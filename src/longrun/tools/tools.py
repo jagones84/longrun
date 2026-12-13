@@ -3733,6 +3733,29 @@ def _improve(args, run_id=None):
                             "why", "rewritten")}
                           for it in (rep.get("items") or [])],
                 "stdout": "\n".join(rows) or "(nothing to review)"}
+    if scope == "review_apply" or action == "review_apply":
+        rep = improve.review_apply(
+            min_confidence=float(args.get("min_confidence") or 0.7),
+            limit=int(args.get("limit") or 60))
+        lines = ["applied %d (invalidated %d, superseded %d) · skipped %d · errors %d"
+                 % (len(rep.get("applied") or []),
+                    rep.get("counts", {}).get("invalidated", 0),
+                    rep.get("counts", {}).get("superseded", 0),
+                    len(rep.get("skipped") or []),
+                    len(rep.get("errors") or []))]
+        lines += ["[applied] %s verdict=%s%s" % (a.get("id"), a.get("verdict"),
+                                                (" new=%s" % a["new_id"]) if a.get("new_id") else "")
+                  for a in rep.get("applied") or []]
+        lines += ["[skipped] %s — %s" % (s.get("id"), s.get("reason"))
+                  for s in rep.get("skipped") or []]
+        lines += ["[error] %s — %s" % (e.get("id"), e.get("error"))
+                  for e in rep.get("errors") or []]
+        return {"ok": rep.get("ok", True), "counts": rep.get("counts"),
+                "applied": rep.get("applied") or [],
+                "skipped": rep.get("skipped") or [],
+                "errors": rep.get("errors") or [],
+                "report": rep.get("report"),
+                "stdout": "\n".join(lines)}
     if scope == "scan" or action == "scan":
         # E-5 (2026-11-04): read the operator's own sessions and PROPOSE routines.
         # They are created DISABLED — a scan never enables an automation.

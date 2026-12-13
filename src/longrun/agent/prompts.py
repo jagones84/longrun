@@ -110,6 +110,10 @@ MEMORY_POLICY = (
     "- CORE: the always-visible CORE block of durable facts. Read with "
     "`memory.core`, REWRITE with `memory.set_core` {content:'...'} when it "
     "changes; it rides every prompt, so keep it short and current.\n"
+    "- STALE: after an evolve merge or a harness upgrade, run the backlog "
+    "audit `improve.review` and then `improve.review_apply` to retire or "
+    "rewrite memory the current code already replaced (idempotent, "
+    "memory-only, confidence >= 0.7).\n"
     "Never store ephemeral chatter, and never store secrets."
 )
 

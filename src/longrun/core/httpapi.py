@@ -4567,6 +4567,16 @@ class Handler(BaseHTTPRequestHandler):
             publish("improve.review", reviewed=len(rep.get("items") or []),
                     counts=rep.get("counts"), model=rep.get("model"))
             return self._send(200 if rep.get("ok") else 500, rep)
+        if path == "/api/improvement/review/apply":
+            from longrun.util import improve as improve_mod
+            try:
+                min_conf = float(body.get("min_confidence") or 0.7)
+            except (TypeError, ValueError):
+                min_conf = 0.7
+            rep = improve_mod.review_apply(min_confidence=min_conf)
+            publish("improve.review_apply", applied=len(rep.get("applied") or []),
+                    counts=rep.get("counts"))
+            return self._send(200 if rep.get("ok") else 500, rep)
         if path == "/api/chat/start":
             from longrun.core import chat_starts
             message, key = body.get("message"), body.get("idempotency_key")

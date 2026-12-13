@@ -1734,6 +1734,7 @@ _SUBTOOL_REQUIRED = {
     # fallback trap as `improve.repairs`).
     "improve.discard": ["path"],
     "improve.review": [],
+    "improve.review_apply": [],
     # C3: scan does not read `scope`; inheriting improve's namespace requirement
     # advertised a meaningless argument.
     "improve.scan": [],
@@ -2199,6 +2200,12 @@ _SUBTOOL_GUIDANCE = {
         "LLM-audit the whole backlog (proposals + distilled lessons) against the "
         "current code: keep / implemented / obsolete / update / conflict. "
         "Nothing is decided by the review."
+    ),
+    "improve.review_apply": (
+        "Apply the latest persisted review's verdicts to MEMORY only: "
+        "implemented/obsolete -> invalidate, update -> store rewritten + "
+        "supersede old. Only confidence >= min_confidence (default 0.7). "
+        "Idempotent, proposals skipped. Call after evolve merge to close the loop."
     ),
     "improve.ledger": (
         "Check the improvement AUDIT LEDGER's hash chain: has any row been altered, "

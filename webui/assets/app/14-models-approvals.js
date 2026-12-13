@@ -1329,6 +1329,29 @@ async function runImprovementReview() {
     if (btn) { btn.disabled = false; btn.textContent = "🧠 review with LLM"; }
   }
 }
+async function applyImprovementReview() {
+  const msg = $("impReviewMsg"), btn = $("impReviewApply");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ applying…"; }
+  try {
+    const r = await api("POST", "/api/improvement/review/apply", { min_confidence: 0.7 });
+    if (!r || !r.ok) {
+      if (msg) msg.innerHTML = '✕ <b>apply failed</b> — ' + esc((r && r.error) || "no response");
+      if (typeof toast === "function") toast("review apply failed", "err");
+      return;
+    }
+    const c = r.counts || {};
+    if (msg) msg.innerHTML = "✓ <b>applied</b> — " + (r.applied || []).length + " memory item(s) · " +
+      "invalidated " + (c.invalidated || 0) + " · superseded " + (c.superseded || 0) +
+      " · skipped " + (c.skipped || 0);
+    if (typeof toast === "function") toast("review verdicts applied to memory", "ok");
+    loadImprovement();
+  } catch (e) {
+    if (msg) msg.innerHTML = "✕ <b>apply failed</b> — " + esc(String(e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "✓ apply to memory"; }
+  }
+}
 /* 11470fa4b9b7: delete the DECIDED proposals. Pending ones survive, and the ledger keeps
    the audit trail, so this is history cleanup, not data loss. */
 async function clearDecidedProposals() {
@@ -2098,7 +2121,7 @@ async function loadImprovement() {
 /* ---- agent loop (tool-enabled, SSE) ---- */
 
 // M3: module exports
-export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
+export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
@@ -2108,4 +2131,4 @@ function _setSessList(v) { _sessList = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { approvalsClear, copyDiagnostics, draftRepairsNow, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
+Object.assign(window, { approvalsClear, applyImprovementReview, copyDiagnostics, draftRepairsNow, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
