@@ -11,7 +11,7 @@
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
