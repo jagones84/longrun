@@ -110,7 +110,7 @@ check("D7 the borrowed goal bar keeps padding inside the dropup",
 # ---- E. the verdict detail travels WITH its bar (no overlap) ------------------
 _insp = _read("webui/assets/app/18-inspector.js")
 check("E1 _csOpen borrows the verdict detail into the dropup with its bar",
-      "_cs.verdictNode = vd" in _insp and '$("csBody").appendChild(vd)' in _insp)
+      "_cs.verdictNode = vd" in _insp and "body.appendChild(vd)" in _insp)
 check("E2 _csReturn puts the verdict home before the dropup is emptied",
       "if (_cs.verdictNode) {" in _insp
       and "_cs.verdictParent.insertBefore(_cs.verdictNode" in _insp)
@@ -128,6 +128,25 @@ check("F3 resume starts the pursuing turn (not just the record)",
 check("F4 the menu wires verify/resume(pause)/edit/delete to those actions",
       'goalAct("verify"' in _ui13 and 'goalAct(st === "paused" ? "resume" : "pause")' in _ui13
       and 'goalAct("edit"' in _ui13 and 'goalAct("delete")' in _ui13)
+
+# ---- G. the frame hugs its text, and the sub-panels CHAIN (no overlap) --------
+# 2026-12-13 (operator: the verdict frame still had a big empty band, and the editor
+# covered the verdict). `pre-wrap` on the whole frame rendered the markup indentation
+# as blank lines (measured 67 px); inside the dropup the sub-panels must be a flow.
+check("G1 pre-wrap belongs to the verdict TEXT element, never to the frame",
+      "white-space: normal; word-break: break-word" in _css
+      and "#goalVerdictText { white-space: pre-wrap; }" in _css)
+check("G2 inside the dropup the verdict grows (no 140px inner scroll; the panel scrolls)",
+      ".cs-body .gb-verdict { width: auto; max-width: 100%; max-height: none;" in _css
+      and "overflow: visible;" in _css)
+check("G3 inside the dropup the editor is a FLOW row, not a fixed popover",
+      ".cs-body .gb-editor { position: static;" in _css)
+check("G4 the dropup borrows the EDITOR above the bar and returns it home",
+      '_cs.editorNode = ed' in _insp and "body.insertBefore(ed, node)" in _insp
+      and "if (_cs.editorNode) {" in _insp
+      and "_cs.editorParent.insertBefore(_cs.editorNode" in _insp)
+check("G5 the editor only uses the fixed placement OUTSIDE the dropup",
+      'if (panel.parentElement !== $("csBody")) _gbPlaceDropup(panel, true);' in _ui13)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

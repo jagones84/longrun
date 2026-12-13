@@ -246,13 +246,18 @@ function _csReturn() {
   const key = _cs.key;
   // A fixed goal popover must not outlive its bar: close both before the node goes home.
   if (key === "goal") { goalMenuClose(); goalEditCancel(); }
-  // 2026-12-13: the verdict DETAIL travels with its bar into the dropup (see
-  // _csOpen) — it must go HOME before csBody is emptied, otherwise it was left
-  // in the composer flow under the absolute dropup (the unreadable overlap).
+  // 2026-12-13: the verdict DETAIL and the EDITOR travel with their bar into the
+  // dropup (see _csOpen) — both must go HOME before csBody is emptied, otherwise
+  // they were left in the composer flow under the absolute dropup.
   if (_cs.verdictNode) {
     if (_cs.verdictParent) _cs.verdictParent.insertBefore(_cs.verdictNode, _cs.verdictNext || null);
     _cs.verdictNode.hidden = _cs.verdictWasHidden;
     _cs.verdictNode = _cs.verdictParent = _cs.verdictNext = null;
+  }
+  if (_cs.editorNode) {
+    if (_cs.editorParent) _cs.editorParent.insertBefore(_cs.editorNode, _cs.editorNext || null);
+    _cs.editorNode.hidden = _cs.editorWasHidden;
+    _cs.editorNode = _cs.editorParent = _cs.editorNext = null;
   }
   if (_cs.node) {
     if (_cs.parent) _cs.parent.insertBefore(_cs.node, _cs.next || null);
@@ -309,15 +314,24 @@ function _csOpen(key) {
   if (sec) sec.classList.add("cs-lent");
   node.hidden = false;
   $("csBody").appendChild(node);
-  // The verdict detail belongs to this bar: borrow it too, so badge, objective
-  // and detail stack INSIDE the dropup instead of overlapping it from the
-  // composer flow. (_csReturn puts it home.)
+  // 2026-12-13 (operator: "verification is not visible over other goal part panel …
+  // anchor panels so not overlap"): the goal's sub-panels are NOT floating popovers
+  // any more — the EDITOR and the VERDICT are borrowed into the dropup too, so the
+  // panel is ONE flow: editor on top, then the bar, then the verdict. `_csReturn`
+  // puts both home. CSS makes them static inside `.cs-body`.
   if (key === "goal") {
+    const body = $("csBody");
+    const ed = $("goalEditPanel");
+    if (ed && ed.parentNode !== body) {
+      _cs.editorNode = ed; _cs.editorParent = ed.parentNode;
+      _cs.editorNext = ed.nextSibling; _cs.editorWasHidden = ed.hidden;
+      body.insertBefore(ed, node);          // the editor sits ABOVE the bar
+    }
     const vd = $("goalVerdict");
-    if (vd && vd.parentNode !== $("csBody")) {
+    if (vd && vd.parentNode !== body) {
       _cs.verdictNode = vd; _cs.verdictParent = vd.parentNode;
       _cs.verdictNext = vd.nextSibling; _cs.verdictWasHidden = vd.hidden;
-      $("csBody").appendChild(vd);
+      body.appendChild(vd);                 // the detail sits BELOW the bar
     }
   }
   $("csBody").hidden = false;
