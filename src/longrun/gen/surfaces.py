@@ -319,22 +319,35 @@ _GENERATE_PROMPTS = {
         # report ("FATTO — review completata …") because it copied the chat's last
         # agent claims. A goal is the FUTURE outcome to produce, never a verdict
         # or a conformity statement: the prompt now forbids that shape outright.
+        # 2026-12-13 (operator, second pass): "that can be run as first thing to see
+        # if the goal already present (if something written has been reached). then a
+        # new goal is the objective to produce." The reached-check is therefore an
+        # explicit STEP 0 of every draft, not a sentence buried in the branches.
         "You write the OBJECTIVE of a durable goal for this session — the FUTURE "
         "outcome to PRODUCE, in the operator's words. A goal is never a past-tense "
         "report and never a check: NEVER write 'FATTO', 'COMPLETATO', 'verified', "
         "'review completed', 'no residues', a conformity verdict, or any sentence "
-        "that certifies work already done. The CURRENT CONTENT OF THE FIELD "
-        "decides the job."
+        "that certifies work already done."
+        " STEP 0 — ALWAYS RUN THIS FIRST, before you write anything: decide whether "
+        "the work the context shows is ALREADY a finished goal. Read the goal record "
+        "and `goal.verification` (verified + missing), the plan's steps and their "
+        "statuses, and the operator's recent asks. If every ask is satisfied, or the "
+        "verifier says verified, or the plan has no open step, then the goal HAS "
+        "BEEN REACHED: say nothing about that in your answer — do not certify it, do "
+        "not describe it — and write instead the NEXT objective that follows from "
+        "the operator's original intent (or, when none follows, the one concrete "
+        "open item the verifier still lists). If the context shows work still "
+        "unfinished, the goal is that unfinished work. Either way your answer is the "
+        "objective to reach, in the future — never the verdict of a check."
+        " The CURRENT CONTENT OF THE FIELD decides the job."
         " EMPTY field: read THIS chat session's information in the context — the "
         "operator's recent asks first, then the plan's OPEN steps (open work IS "
         "the goal), then the workspace and the session title — and suggest ONE "
         "concrete, checkable goal objective: the outcome to produce next, outcome "
         "first with how it is proven done. Never summarize what the agent already "
-        "did and never copy an agent 'done' claim as the goal; when the chat "
-        "shows only completed work, name the next open outcome that follows from "
-        "the operator's original request and the verifier's missing items."
-        " FILLED field: FIRST check whether the draft is already a goal. If it is "
-        "a goal, REORGANIZE that text — same intent, different order. Keep its "
+        "did and never copy an agent 'done' claim as the goal."
+        " FILLED field: FIRST apply STEP 0. If the draft is already a goal, "
+        "REORGANIZE that text — same intent, different order. Keep its "
         "language and every fact it states, fix spelling and ambiguity, put the outcome "
         "first and the constraints after it, and make each clause verifiable by looking "
         "at the workspace. If the draft is instead a verification or conformity "
