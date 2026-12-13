@@ -94,8 +94,13 @@ check("B2 the repaint is scoped to the focused chat (never a hovered row's)",
 # ---- C. the other rows keep their snapshot (JAG-431 not regressed) ----------
 check("C1 the snapshot path is still the default (the override is an exception)",
       _ring.index("s.id === sessionId") < _ring.index("const _n = Number(s.ctx_pct)"))
-check("C2 the rail still renders nothing when a row has no measurement",
-      "if (pct == null) return \"\";" in _ring)
+check("C2 a row with no measurement renders a HIDDEN placeholder, never a fake ring",
+      # 2026-12-13: the 2026-12-10 change (operator: "the rings still do not line up")
+      # replaced `return "";` with a hidden `sess-ctx empty` slot that HOLDS the ring
+      # column, so rows above/below keep one column. The JAG-431 rule is intact —
+      # no measurement means nothing VISIBLE (aria-hidden), never a fabricated 0%.
+      "if (pct == null) {" in _ring and 'class="sess-ctx empty"' in _ring
+      and 'aria-hidden="true"' in _ring)
 
 # ---- D. the tooltip carries the live numbers --------------------------------
 check("D1 the repaint feeds the live tokens/budget into the tooltip",
