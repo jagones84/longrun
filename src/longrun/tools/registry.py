@@ -2058,6 +2058,12 @@ _SUBTOOL_GUIDANCE = {
         "`skills.read` before following that skill."
     ),
     "skills.read": "Read the complete SKILL.md for the exact `name` returned by skills.search.",
+    "skills.install": (
+        "Install a new skill: `content` carries the full SKILL.md body (then "
+        "`name` is the folder name, `category` defaults to `created`), or `path` "
+        "points at a .zip; `overwrite` replaces an existing skill (zip form "
+        "only). Search first — never install a second skill for the same job."
+    ),
     "knowledge.read_source": (
         "Read one indexed source. `ref` is its exact indexed path or source ID; "
         "when scoping with `notebook`, use its ID or exact name from "

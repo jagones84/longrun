@@ -52,7 +52,8 @@ def audit(text, repo=None, names=None, repo_root=None):
     repo = repo_root or repo or os.getcwd()
     names = set(names) if names is not None else _names()
     out = []
-    for i, line in enumerate(str(text or "").splitlines(), 1):
+    _lines = str(text or "").splitlines()
+    for i, line in enumerate(_lines, 1):
         for tok in _TOKEN.findall(line):
             tok = tok.strip()
             if _TOOLISH.match(tok):
@@ -62,6 +63,20 @@ def audit(text, repo=None, names=None, repo_root=None):
                     continue
                 if tok in names:
                     continue
+                # 2026-12-13 (31b63c922371): `commands.*` is TWO namespaces. A game
+                # project's `project.yaml` has its own `commands:` mapping (runner
+                # keys like `commands.test`/`commands.smoke`), and the gamedev
+                # skills name those keys — not Longrun tools. A token framed as a
+                # CONFIG KEY (the line or the next one says where the key lives,
+                # or that it may be set/unset) is not a tool call. Scoped to the
+                # `commands.` namespace only: Longrun commands live in
+                # data/commands.yaml, never project.yaml, so a real stale
+                # `commands.*` tool ref cannot hide behind this rule.
+                if ns == "commands.":
+                    _ctx = line + "\n" + (_lines[i] if i < len(_lines) else "")
+                    if re.search(r"project\.yaml|unset|when set|if set|wrapper|executable",
+                                 _ctx, re.I):
+                        continue
                 # Two high-precision signals that this token is a TOOL reference
                 # and not a config key (`team.size`, `docs.density`): a close
                 # catalog neighbour (a typo/rename), or an explicit tool word on

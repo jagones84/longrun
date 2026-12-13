@@ -703,7 +703,12 @@ function _turnChannel(sid, turnId) {
       // (the per-turn stream and the page feed), so a repeated id is the same event
       // arriving twice and is dropped here — the single place every consumer passes
       // through. Id-less frames are never deduped.
-      const fid = id ? String(id) : "";
+      // 2026-12-13: the key is kind + id, not id alone. A terminal frame is
+      // PROJECTED into a second kind (`chat.stream.end` -> `done`, same id) and an
+      // id-only key dropped the projection — the turn never left run mode on the
+      // feed path (f961feac94bf: 0 `done` for `chat.done` + `chat.stream.end`).
+      // A repeat is the same KIND with the same id; a projection is a new kind.
+      const fid = id ? (kind + ":" + String(id)) : "";
       if (fid) {
         if (chan._lrSeenIds[fid]) return;
         chan._lrSeenIds[fid] = 1;
