@@ -78,9 +78,18 @@ check("B2 the fetched record feeds the SAME renderer (no second sheet builder)",
       re.search(r"const\s+sh\s*=\s*_jobSheet\(rec\)", INTO) is not None
       and SRC.count("className = \"jobsheet\"") == 1)
 check("B3 the in-flight marker stops the two events of one dispatch fetching twice",
-      "card.dataset.jsheet" in INTO and "=== jid" in INTO)
+      # 2026-12-13 (JAG-669b): the guard is `jsflight` (in-flight), separate from
+      # the permanent `jsheet` binding — the second event of one dispatch sees the
+      # marker and returns before fetching; the terminal event re-reads via
+      # `_refreshJobSheet`. The old single-marker form is superseded.
+      "card.dataset.jsflight" in INTO and "=== full" in INTO
+      and "card.dataset.jsheet = full" in INTO)
 check("B4 a failed fetch is never a silent hole",
-      ".catch(" in INTO and "delete card.dataset.jsheet" in INTO)
+      # The catch releases ONLY the in-flight marker (so a later event retries)
+      # and logs — it must NOT delete `jsheet`, which is the card's permanent
+      # binding. Deleting the binding would unbind the card, not retry it.
+      ".catch(" in INTO and "delete card.dataset.jsflight" in INTO
+      and "console.debug(" in INTO)
 
 # ---- C: the chip is wired ----------------------------------------------------
 check("C1 the sheet emits a .jt-job chip carrying data-job",
