@@ -126,9 +126,13 @@ check("B1 one group per job: runtime | objects | panel jumps | chat",
       # the order this pin asserts changed; each group still owns one job.
       # 2026-11-21 (operator): *"the feed and terminal icon in the sidebar shall be placed
       # on the very top of the sidebar"* — the runtime group is now FIRST.
+      # 2026-12-10 (operator: "is the order and grouping weird? propose and fix"):
+      # chat moved ABOVE the jumps — on a short screen the bottom scrolls off
+      # first, and chat controls are touched while writing. Order now:
+      # runtime | objects | chat | panel jumps.
       HTML.count('<div class="tb-sec"') >= 4
-      and HTML.index('id="inspJumpRuntime"') < HTML.index('id="inspJump"')
-      and HTML.index('id="inspJump"') < HTML.index('id="chatViewSec"'))
+      and HTML.index('id="inspJumpRuntime"') < HTML.index('id="chatViewSec"')
+      and HTML.index('id="chatViewSec"') < HTML.index('id="inspJump"'))
 check("B2 the sections that already own a badged object button are not repeated",
       'const INSP_JUMP_SKIP = ["approvals", "files"];' in HTML
       and 'if (!key || INSP_JUMP_SKIP.indexOf(key) >= 0) return;' in HTML)
