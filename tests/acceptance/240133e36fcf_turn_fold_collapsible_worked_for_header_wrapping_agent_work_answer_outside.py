@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""240133e36fcf — turn fold: collapsible worked-for header wrapping agent work, answer outside
+"""240133e36fcf — turn group: ONE collapsible Turn.N header with the Worked-for timer, answer in-group
 
 WHY: operator, 2026-12-13: "I want to say worked for x minutes that shall be collapsable
-with all agent work underneath, not thought." The per-turn "Worked for X" header used to be
-a flat one-line `div` with the turn's tool cards / harness rows / chain-of-thought scattered
-BELOW it as siblings. The header is now a `<details>` FOLD: its summary carries the dot +
-"Worked for X" + tally, and `.turn-kids` nests every work item under it — the FINAL answer
-bubble is routed OUTSIDE the fold, so the reply reads while the fold is collapsed.
+with all agent work underneath, not thought." 2026-12-14 SUPERSEDE (operator: one header
+per turn — the Turn.N group IS the turn): the separate `details.turnhead` fold is gone.
+The Turn.N group's OWN summary carries "Worked for X" + tally, and `.tg-kids` nests every
+work item under it — the FINAL answer bubble is appended to the group itself, so the reply
+reads while the turn is collapsed.
 
 Static source pins: no browser, server or network.
 Run: python3 tests/acceptance/240133e36fcf_turn_fold_collapsible_worked_for_header_wrapping_agent_work_answer_outside.py
@@ -48,20 +48,20 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)) if detail and not ok else ""))
 
 
-# B1 — the header is a `<details>` fold, opened by default so live work stays visible.
-check("B1 header is a details fold, opened by default",
-      'const head = document.createElement("details");' in html
-      and "head.open = true;" in html)
-# B2 — the header row (dot + label + tally) moved into the fold's summary.
-check("B2 summary carries dot/label/tally",
-      '<summary><span class="tdot"></span><span class="twork"></span>'
-      '<span class="tally"></span></summary>' in html)
-# B3 — the fold body container exists.
-check("B3 fold body is .turn-kids", '<div class="turn-kids"></div>' in html)
-# B4 — the accessor returns the body only while the turn is open.
-check("B4 _turnKids() exposes the open fold body",
+# B1 — ONE header per turn: the Turn.N group, opened by default.
+check("B1 turn group is a details group, opened by default",
+      'det.className = "tgroup"; det.open = true;' in html)
+# B2 — the group summary carries the timer slots (no second fold anywhere).
+check("B2 group summary carries the Worked-for timer slots",
+      '<span class="twork"></span><span class="tally"></span>' in html
+      and 'className = "turnhead"' not in html
+      and 'class="turnhead"' not in html)
+# B3 — the turn body container exists on the group.
+check("B3 turn body is .tg-kids", '<div class="tg-kids"></div>' in html)
+# B4 — the accessor returns the group's body only while the turn is open.
+check("B4 _turnKids() exposes the open turn body",
       "function _turnKids() {" in html
-      and 'return _turnHeadEl.querySelector(".turn-kids");' in html)
+      and 'return _turnHeadEl.querySelector(".tg-kids");' in html)
 # B5 — the FINAL answer (a non-think `.msg.ai`) is routed OUTSIDE the fold; all other
 # work items (tool cards, harness rows, the chain-of-thought, the model's NARRATION)
 # fold under the header. 2026-12-13: the model's interleaved NARRATION ("gli stream")
@@ -83,35 +83,25 @@ check("B10 narration mark is one-shot and consumed at the top of _logAppend",
 check("B11 both narration sites mark the row as work",
       'if (d.say) { _markSayWork(); who("ai", d.say, null); }' in html
       and 'if (v.say) { _markSayWork(); who("ai", v.say, null); }' in html)
-# B12 — never delete the turn's WORK with an unfit header (the fold holds it now), so a
-# fold with children is emptied to the header's place before the bare header is dropped.
-# 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i FREE"):
-# the fold is the OUTERMOST container of the turn — a todo section is BORN inside it
-# (`_mkSection` parents into the open fold), a group the turn creates is born inside it
-# (`_freeNew`/`_headGroup` via `_logParent`), and the header anchors INSIDE the
-# operator's free group. With no fold open everything falls back to the log root,
-# exactly as before.
-check("B12 removing an unfit header moves the fold's work out first",
-      "const _fold = _turnHeadEl.querySelector(\".turn-kids\");" in html
-      and "if (_fold && _fold.children.length && _turnHeadEl.parentNode) {" in html)
-check("B13 todo sections are born inside the open fold",
-      "const _tk = _turnKids();" in html
-      and "if (_tk) _tk.appendChild(det); else $(\"log\").appendChild(det);" in html
-      # the fold is pinged (lazy-born) before the section lands:
-      and "_turnHeadPing();\n  const _tk = _turnKids();" in html)
-check("B14 free groups the turn creates are born inside the open fold",
+# B12 — a turn with no time and no counted tool shows NO clock: the timer spans are
+# cleared instead of printing "Worked for 0s", while the group (prompt + work) stays.
+check("B12 an untimed turn clears its timer spans, never deletes work",
+      '_turnHeadEl.querySelectorAll(".twork,.tally")' in html
+      and ".textContent = \"\";" in html.replace("'", '"'))
+check("B13 todo sections are born inside the turn's OWN group",
+      "_turnGroupKids()" in html
+      and "if (_tk) _tk.appendChild(det); else $(\"log\").appendChild(det);" in html)
+check("B14 turn groups are ALWAYS top-level (the tree cannot invert)",
       "function _logParent() {" in html
-      and "const _tk = _turnKids();\n  return _tk || $(\"log\");\n}" in html
-      and "_logParent().appendChild(det);" in html
-      and "_freeAppendWithTurn();" in html
-      and "_turnStart(d); _freeAppendWithTurn();" in html)
-check("B15 the fold anchors inside the free group, after the anchor bubble",
-      "if (_turnAnchor.parentNode) _turnAnchor.after(head);" in html)
-# B16 — the mover moves a section to the bottom of THE CONTAINER IT LIVES IN (the
-# fold while the turn is open), not of the log root.
-check("B16 the step mover moves within its own container",
-      "const _root = _logParent();" in html
-      and "if (last && last.isConnected && last.parentNode === _root) {" in html
+      and 'return $("log");' in html)
+check("B15 the timer binds the turn's OWN group (head excluded)",
+      "_turnHeadEl = _turnGroup" in html
+      and 'contains("head")' in html)
+# B16 — the mover keeps ONE section per (todo, turn): it reuses the section that
+# already lives in the current turn group, births a fresh one otherwise.
+check("B16 the step mover reuses the turn's own section",
+      "_chatSections[nid]" in html
+      and "d.closest(\"details.tgroup\") === _turnGroup" in html
       and "if (_next) _root.appendChild(last);" in html)
 # B17 — the reload's chain-of-thought is WORK too: with a fold open it nests there, the
 # same place the live `ensureThink` puts it (read BEFORE `_turnEnd` closes the fold).
@@ -119,22 +109,20 @@ check("B17 reload CoT nests in the fold, anchor kept as fallback",
       "const _fk = (t && d) ? _turnKids() : null;" in html
       and "if (_fk) _fk.appendChild(t);" in html
       and "else if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);" in html)
-# B6 — an EMPTY fold (work landed in task sections, or none) renders as a plain line,
-# never a collapsible with nothing inside.
-check("B6 empty fold is marked .nofold",
-      'if (_kids && !_kids.children.length) _turnHeadEl.classList.add("nofold");' in html)
+# B6 — the group header freezes at turn end (finished turns keep their number).
+check("B6 finished turn group is marked .frozen",
+      '_turnHeadEl.classList.add("frozen");' in html)
 # B7 — the chain-of-thought nests WITH the work when a fold is open; the old
 # "anchor above the answer" fallback stays for the no-fold path.
 check("B7 thought nests in the fold, anchor kept as fallback",
       "const _fk = _turnKids();" in html
       and "if (_fk) _fk.appendChild(d);" in html
       and "else if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);" in html)
-# B8 — CSS: `.turnhead` is now a `<details>`; the flex row is on its summary, the fold
-# body is indented, and `.nofold` hides the marker.
-check("B8 CSS renders the fold (summary flex, .turn-kids, .nofold)",
-      ".turnhead > summary { display: flex;" in html
-      and ".turnhead .turn-kids {" in html
-      and ".turnhead.nofold > summary::before { display: none; }" in html)
+# B8 — CSS: the Turn.N summary row carries the timer; empty spans take no space.
+check("B8 CSS renders the in-header timer (.twork/.tally, frozen cue)",
+      ".tgroup > summary .twork" in html
+      and ".tgroup > summary .tally" in html
+      and ".tgroup.frozen > summary .twork" in html)
 # B9 — the fold accessor AND the narration mark are exported for the transcript funnel
 # (`_logAppend`) and the narration call sites.
 check("B9 _turnKids + the narration mark are exported",

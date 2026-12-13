@@ -1,6 +1,6 @@
 """Router / LLM backend I/O.
 
-Talks to the local llama.cpp router (127.0.0.1:8080) and, via `providers`, to
+Talks to the local llama.cpp router (127.0.0.1:8180) and, via `providers`, to
 remote OpenAI-compatible endpoints: the model roster (`router_models`,
 `model_context_window`, `default_model`), the warm-up / load path
 (`_router_load`, `ensure_model`), the streaming completion with retry + idle
@@ -30,7 +30,9 @@ from longrun.util.textkit import redact_dsml, strip_think
 # 2026-11-05: the numbers are `config/tools.yaml` -> `limits:` (operator: "no
 # hardcoding"); only the ENDPOINT stays an env var (a location, not a limit).
 ROUTER_ENV = "LONGRUN_ROUTER"
-ROUTER_BASE = os.environ.get(ROUTER_ENV, "http://127.0.0.1:8080")
+# 2026-12-14 (5607e41a58ad): the shipped router is llama-swap on :8180 — :8080
+# is connection-refused on this host (measured). Override with LONGRUN_ROUTER.
+ROUTER_BASE = os.environ.get(ROUTER_ENV, "http://127.0.0.1:8180")
 ROUTER_RETRIES = ctx_limits.limit("router_retries")
 ROUTER_BACKOFF = ctx_limits.limitf("router_backoff")
 ROUTER_BACKOFF_MAX = ctx_limits.limitf("router_backoff_max")
@@ -54,6 +56,11 @@ def _parse_roster(data):
     non-zero ``status.exit_code``) is flagged ``failed``. Before this the broken
     signal was discarded, so routing happily selected a model that can never load
     and the caller hung until the load timeout (root cause of "subagent timeout").
+    5607e41a58ad: the live llama-swap ``/v1/models`` serves the OpenAI shape
+    (``id``/``name``/``object``/``owned_by``, ``meta.llamaswap``, an OPTIONAL
+    ``status``) — no ``args``, no ``meta.n_ctx``. Such entries parse with the
+    fields present (``loaded`` falls back to an explicit ``loaded`` flag when
+    the old ``status.value`` is absent) instead of vanishing from the roster.
     """
     out = []
     for m in (data or {}).get("data", []):
@@ -83,7 +90,8 @@ def _parse_roster(data):
         # catalogue flag so `model_supports_vision` can trust the live server state.
         mmproj = any(isinstance(a, str) and (a == "--mmproj" or a.startswith("--mmproj="))
                      for a in args)
-        out.append({"alias": m.get("id"), "status": st, "loaded": st == "loaded",
+        out.append({"alias": m.get("id"), "status": st,
+                    "loaded": st == "loaded" or bool(m.get("loaded")),
                     "failed": failed, "n_ctx": int(n_ctx or 0), "mmproj": mmproj})
     return out
 
@@ -224,12 +232,35 @@ COMPACT_FORCE_RATIO = ctx_limits.limitf("compact_force_ratio")
 SUMMARIZER_MAX_CHARS = ctx_limits.limit("summarizer_max_chars")
 
 
+def _roster_key(ref):
+    """Bare roster alias for `ref` (5607e41a58ad).
+
+    The router roster carries BARE aliases (``strata-qwen4-35b-a3b``) while the
+    harness passes PROVIDER-QUALIFIED refs (``dgx:strata-qwen4-35b-a3b``) —
+    comparing the two verbatim missed every qualified ref (``unknown_model``).
+    A ref that resolves through the providers catalogue strips to its model id;
+    anything else passes through unchanged (old behaviour, incl. OpenRouter ids
+    that carry their own ``:variant`` suffix).
+    """
+    if not ref:
+        return ref
+    try:
+        from longrun.model import providers as _pv
+        hit = _pv.resolve(ref)
+        if hit is not None:
+            return hit[1]
+    except Exception:  # noqa: BLE001 — the catalogue must never break a lookup
+        pass
+    return ref
+
+
 def model_context_window(alias=None):
     """Real context window (tokens) of `alias`, else the loaded model, else 0."""
     ms = router_models()
+    key = _roster_key(alias)
     if alias:
         for m in ms:
-            if m.get("alias") == alias and m.get("n_ctx"):
+            if m.get("alias") == key and m.get("n_ctx"):
                 return m["n_ctx"]
     for m in ms:
         if m.get("loaded") and m.get("n_ctx"):
@@ -313,8 +344,9 @@ def default_model():
 
 def model_loaded(alias):
     """(loaded_bool, model_dict_or_None) for one alias from the live roster."""
+    key = _roster_key(alias)
     for m in router_models():
-        if m.get("alias") == alias:
+        if m.get("alias") == key:
             return bool(m.get("loaded")), m
     return False, None
 
@@ -451,7 +483,7 @@ def ensure_model(alias, timeout=None, on_event=None):
           detail="loading cold model before first token")
     err = None
     try:
-        _router_load(alias, timeout=timeout)
+        _router_load(_roster_key(alias), timeout=timeout)
     except Exception as e:  # noqa: BLE001
         err = str(e)
     # Poll until loaded (the load call may return before the weights are up).

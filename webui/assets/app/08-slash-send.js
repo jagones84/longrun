@@ -6,7 +6,7 @@
 import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId} from './01-core.js';
 import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
 import { authHeaders, authQS, scroll, who } from './03-pwa.js';
-import { _draftClear, _historySeq, _isChildFrame, _markSayWork, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
+import { _draftClear, _historySeq, _isChildFrame, _markSayWork, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, _turnBegin, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
 import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
 import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
@@ -515,7 +515,7 @@ async function send(text, display, atts) {
       if (reload) { loadPlan(); loadGraph(); loadCtx(); loadRole(); refreshEdits(); linkifyAll(); loadCosts(); loadDocBar();
         // JAG-506: the Files panel carries no tree anymore; the pending-changes
         // list refreshes through refreshEdits() above.
-        // JAG-431j/431p: a finished turn may have added/renamed Free.* groups — refresh
+        // JAG-431j/431p: a finished turn may have added/renamed Turn.* groups — refresh
         // the labels from the ledger + chapters. NOTE: this does NOT rebuild the chat
         // (loadHistory APPENDS; it must only be called after clearing #log).
         loadThreadTitles(turnSession || sessionId).then(applyThreadTitles); }
@@ -626,6 +626,10 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("heartbeat", () => { es._lrSeen = Date.now(); });
   es.addEventListener("chat.run", e => { const d = JSON.parse(e.data); adopt(d.session);
     setRunning(d.session, true); if (!live()) return; setRun(d.run_id);
+    // 2026-12-14: a turn this tab did not begin (a verifier/job/teammate CONTINUE)
+    // gets its OWN "Worked for" fold here — `chat.run` is the one turn boundary, and
+    // without this the continuation re-timed the PREVIOUS turn's frozen header.
+    _turnBegin();
     _setActiveScope(null); _setActiveNodeId(null); _setNowLast(""); _setSysInjectEl(null); _updateNowBar(); });
   // 2026-11-08 (operator): the "waiting for the model — the harness is between you and
   // the provider" sentence is GONE. The event still carries a real fact: once the

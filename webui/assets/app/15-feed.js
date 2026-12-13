@@ -24,7 +24,7 @@ function _userAttachmentsPresent(atts) {
 import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
 import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
 import { authQS, who } from './03-pwa.js';
-import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnEnd, endStream } from './04-toolcards.js';
+import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnBegin, _turnEnd, endStream } from './04-toolcards.js';
 import { _applyFinalReply, _attachmentPending, _goalVerdictRow, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -1063,23 +1063,33 @@ function _startBuildWatch() {
   try {
     const _bc = $("buildChip");
     if (_bc) _bc.onclick = () => location.reload();
-    let _seen = null;
+    let _seen = null;        // "build|started_at" — the answerING PROCESS identity
+    let _seenBuild = null;   // the shell fingerprint alone (drives the reload chip)
     const _check = async () => {
       try {
         const d = await api("GET", "/api/build");
         const b = d && d.build;
         if (!b) return;
-        if (_seen === null) _seen = b;
-        else if (_seen !== b) {
-          // 2026-12-13 (operator: the top-bar "1 issue" badge kept a stale count
-          // after a restart, and only cleared when the Diagnostics panel was
-          // opened): a changed fingerprint means the service was restarted or
-          // redeployed, so the freshness verdict ("the running service is older
-          // than the code on disk") may have FLIPPED. Re-run the settings
-          // diagnostics, or the badge keeps the pre-restart issue forever.
-          if (_bc) _bc.hidden = false;
-          scheduleDiagnosticsRefresh();
-        }
+        // 2026-12-14 (operator: "why i get always the issue icon ... is diag
+        // rerun each restart?"): `d.build` is the SHELL fingerprint (`shell_build`
+        // = mtime+size of the webui files), so a restart that changed ONLY Python
+        // under `src/…` leaves it IDENTICAL — and THAT is exactly the restart that
+        // flips `service.stale` ("the running service is older than the code on
+        // disk"). The badge then kept the pre-restart count until the feed
+        // happened to reconnect. `/api/build` also returns `started_at` (the same
+        // epoch `/api/health` counts uptime from), so watching it makes ANY
+        // restart seen on this poll. `_seen` MUST be reassigned on change — it
+        // used to stay at the boot value, so every later poll re-fired the
+        // refresh forever.
+        const seen = b + "|" + String(d.started_at == null ? "" : d.started_at);
+        if (_seen === null) { _seen = seen; _seenBuild = b; return; }
+        if (_seen === seen) return;
+        // The reload chip is about the SHELL (webui files): a pure-Python restart
+        // re-runs the diagnostics but needs no page reload.
+        if (b !== _seenBuild && _bc) _bc.hidden = false;
+        _seen = seen;
+        _seenBuild = b;
+        scheduleDiagnosticsRefresh();
       } catch (_) {}
     };
     _check();
@@ -1233,6 +1243,11 @@ function connectFeed() {
   es.addEventListener("chat.run", e => {
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); }
+    // 2026-12-14: the feed is the ONE page-wide turn boundary (the per-turn stream is
+    // no longer one, f961feac94bf). A turn this tab did not begin — a verifier/job/
+    // teammate CONTINUE — must get its OWN "Worked for" fold here, or it would re-time
+    // the PREVIOUS turn's frozen header. Idempotent: the own-send path already opened it.
+    if (d.session && d.session === sessionId) _turnBegin();
   });
   // JAG-310: a turn can START on the open session WITHOUT this browser beginning
   // it — a headless JOB turn (the coordinator's "Team results" synthesis) or a
@@ -1470,7 +1485,7 @@ function connectFeed() {
     if (d.session) _forgetChatScrollState(d.session);
     push("🧹 session cleared"); if (!d.session || d.session === sessionId) { $("log").innerHTML = ""; loadHistory(); loadPlan(); } loadSessions(); });
   es.addEventListener("session.renamed", e => { loadSessions(); });
-  // JAG-431r8: a Free.N title/summary written by the agent (the `chapters` tool)
+  // JAG-431r8: a Turn.N title/summary written by the agent (the `chapters` tool)
   // now repaints the group labels/summaries LIVE — it used to need a reload.
   es.addEventListener("threads.updated", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
@@ -1488,7 +1503,7 @@ function connectFeed() {
       toast("🏷 named " + (d.titled || 0) + " · " + d.remaining
             + " still untitled (the model returned no summary)", "warn"); return;
     }
-    toast("🏷 named " + (d.titled || 0) + " Free.* group(s)"
+    toast("🏷 named " + (d.titled || 0) + " Turn.* group(s)"
           + (d.model ? " · " + String(d.model).split("/").pop() : ""), "ok"); });
   es.addEventListener("context.built", e => { const d = JSON.parse(e.data);
     push(`📊 context: ${d.final_tokens}/${d.budget_tokens} tok`); loadCtxSoon(); });

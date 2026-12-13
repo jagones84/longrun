@@ -83,7 +83,7 @@ check("A2 the row height is one token (28px), not a per-type number",
       "--row-h: 28px" in HTML and "min-height: var(--row-h)" in _HEAD
       and "26px" not in _HEAD, _HEAD[:140])
 check("A3 the nested rails are gone — the log has ONE vertical line",
-      "#log .tctree .tc-kids, #log .fgroup .fg-kids {" in HTML
+      "#log .tctree .tc-kids, #log .tgroup .tg-kids {" in HTML
       and "margin-left: 0; padding-left: 0; border-left: 0;" in HTML)
 check("A4 no chevron in the transcript: the label is the control",
       "tc-chev" not in HTML and "details.think > summary::before" not in HTML

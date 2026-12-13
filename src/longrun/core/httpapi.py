@@ -69,7 +69,7 @@ from longrun.core import events  # design decoupling: the runtime registry's pub
 from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
                                    forget_session_state, persist_tombstones,
                                    purge_session_artifacts, remember_ctx, session_stamp,
-                                   set_session_model, valid_sid)
+                                   set_session_harness, set_session_model, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -765,6 +765,11 @@ _BRIDGED_KINDS = frozenset((
     "tool.call", "tool.result", "tool.output", "tool.blocked",
     "agent.thought", "agent.think", "agent.finish",
     "subagent.start", "subagent.done",
+    # The worker's TODO frames. Without these the launching chat painted the todo
+    # CARDS (tool.call/result) but never the plan itself, so its Plan panel and task
+    # strip stayed empty while the transcript showed the groups. Same session rewrite
+    # as every other bridged kind — the frames are read, never turned into turn state.
+    "graph.node.added", "graph.node.updated",
 ))
 
 
@@ -2099,7 +2104,7 @@ def prepare_session_for_turn(sess, model=None):
         usage = context_usage(sess["id"], model=model)
         if not usage.get("available") or not usage.get("over_threshold"):
             return sess
-        # NOTE (2026-11-07): a free group used to be "titled" here, deterministically,
+        # NOTE (2026-11-07): a turn group used to be "titled" here, deterministically,
         # from its own request before compaction — i.e. the prompt was copied onto the
         # rail. That is not a title (the operator's words: it is just a copy); naming is a model
         # job (the 🏷 subroutine or `chapters action=title`) and a group that is still
@@ -2391,7 +2396,7 @@ def _summarize_with_llm(messages, model=None, session=None, meta=None, cancel=No
         return None
 
 
-# The 🏷 autoname subroutine: one direct model call names EVERY untitled Free.*
+# The 🏷 autoname subroutine: one direct model call names EVERY untitled Turn.*
 # group (see `autoname_untitled`). Kept next to the summarizer because both are
 # "harness calls the model outside the tool loop" jobs.
 def _output_language():
@@ -2431,7 +2436,7 @@ def _name_instruction(language):
                        "language the request itself is in" % str(language))
     return (
         "You are labelling the CHAPTERS of a coding-assistant chat. Each item below is a "
-        "FREE group: a user request and the answer that followed. For EVERY item, produce a "
+        "TURN group: a user request and the answer that followed. For EVERY item, produce a "
         "short TITLE and a one-line SUMMARY, " + lang_clause + ".\n"
         "TITLE: a PARAPHRASE, 3-7 words, of what the user wanted DONE. Never reuse the "
         "request's own wording or a slice "
@@ -2544,7 +2549,7 @@ def _parse_name_json(text):
 
 
 def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
-    """Name EVERY untitled FREE group with the chat model — no tool-call budget.
+    """Name EVERY untitled TURN group with the chat model — no tool-call budget.
 
     The 🏷 button used to just PROMPT the agent ("use `chapters` action=untitled…"),
     and that turn always died after one page: `chapters action=untitled` shows at
@@ -2588,7 +2593,7 @@ def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
             # cancelled call returned "", the copy-retry fired, and the loop paid
             # another (cancelled) generation — the "rename loop" the operator hit.
             break
-        groups = th.untitled_free(sid)
+        groups = th.untitled_turn(sid)
         if not groups:
             break
         chunk = groups[:max(1, min(batch, len(groups)))]
@@ -2644,7 +2649,7 @@ def autoname_untitled(session, model=None, cancel=None, rounds_max=40):
         if retried:
             break          # two copies in a row: leave the groups untitled
         retried = True     # the model only reprinted the prompt — ask once, stricter
-    remaining = len(th.untitled_free(sid))
+    remaining = len(th.untitled_turn(sid))
     return {"ok": True, "session": sid, "titled": titled,
             "remaining": remaining, "model": used, "rounds": rounds}
 
@@ -3015,7 +3020,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
     # JAG-431r/JAG-461: EVERY compaction leaves a visible mark. The head `system`
     # marker is for the LLM (it must precede the summary); the TAIL card is for the
     # operator, where the reader is looking. Before JAG-461 ONLY `origin == "auto"`
-    # did this, so a MANUAL compaction silently folded the visible chat (Free.*
+    # did this, so a MANUAL compaction silently folded the visible chat (Turn.*
     # groups included) into a hidden summary and the operator thought it was deleted.
     if msgs:
         from longrun.memory import stores as _stores
@@ -3023,16 +3028,16 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
         from longrun.plan import taskgraph as _tg
         before_n = len(messages)
         after_n = len(msgs)
-        # JAG-431r: list the compacted-away free groups and open todos so the
+        # JAG-431r: list the compacted-away turn groups and open todos so the
         # "long memory" stays visible in the chat after compaction. The ledger
         # and plan files still hold the full data; this marker is the user-facing
         # signpost that says "these groups still exist, use `chapters list` to
-        # recall them". Without this the free.x labels vanished from the chat
+        # recall them". Without this the Turn.X labels vanished from the chat
         # view and the user thought compaction DELETED them.
         try:
-            free_groups = [g for g in (_th.outline(session) or []) if g.get("kind") == "free"]
+            turn_groups = [g for g in (_th.outline(session) or []) if g.get("kind") == "turn"]
         except Exception:  # noqa: BLE001 — a marker must never break a compaction
-            free_groups = []
+            turn_groups = []
         try:
             plan = _tg.load(session) or {}
         except Exception:  # noqa: BLE001 — a marker must never break a compaction
@@ -3066,9 +3071,9 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
                      "short session), so this compaction alone does not move the "
                      "context bar under the %d%% trigger.")
                     % int(round(rllm.AUTOCOMPACT_PCT)))]
-        if free_groups:
-            titled = [(g.get("id"), g.get("title") or "(untitled)") for g in free_groups]
-            lines.append("Free threads preserved in the ledger (%d): %s"
+        if turn_groups:
+            titled = [(g.get("id"), g.get("title") or "(untitled)") for g in turn_groups]
+            lines.append("Turns preserved in the ledger (%d): %s"
                          % (len(titled),
                             ", ".join("%s=%s" % (gid, (t or "")[:30]) for gid, t in titled[:12])
                             + (" …" if len(titled) > 12 else "")))
@@ -3931,7 +3936,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not real:
                     return self._send(400, {"error": "cannot create folder: %s" % ws})
                 ws = real
-            sess = get_or_create_session(None, qs.get("title"), ws)
+            sess = get_or_create_session(None, qs.get("title"), ws,
+                                         harness_path=qs.get("harness_path"))
             publish("session.created", session=sess["id"], title=sess["title"])
             return self._send(200, sess)
         if path == "/api/history":
@@ -3965,8 +3971,8 @@ class Handler(BaseHTTPRequestHandler):
             out = lineage(eid, depth=_int_arg(qs, "depth", 8))
             return self._send(404 if out.get("truncated_by") == "no-event" else 200, out)
         if path == "/api/threads":
-            # JAG-431j: THIS session's chat GROUPS in order (task + free) with the
-            # free groups' agent-assigned titles + a content digest — the read view of
+            # JAG-431j: THIS session's chat GROUPS in order (task + turn) with the
+            # turn groups' agent-assigned titles + a content digest — the read view of
             # the durable thread ledger (written before compaction can rewrite the
             # transcript). Backfills once for a session that predates the ledger.
             sid = qs.get("session")
@@ -4872,7 +4878,7 @@ class Handler(BaseHTTPRequestHandler):
             res = set_compaction_policy(body)
             return self._send(200 if "error" not in res else 400, res)
         if path.startswith("/api/sessions/") and path.endswith("/chapters/autoname"):
-            # 🏷 → name EVERY untitled Free.* group with the chat model, in ONE
+            # 🏷 → name EVERY untitled Turn.* group with the chat model, in ONE
             # subroutine (no tool-call budget) — see autoname_untitled (JAG-473).
             # The call runs in the BACKGROUND: it takes minutes on a local reasoning
             # model and holding the request open made the button look dead.
@@ -4885,9 +4891,34 @@ class Handler(BaseHTTPRequestHandler):
             res = autoname_async(sess, model=body.get("model"))
             return self._send(200 if res.get("ok") else 400, res)
         if path == "/api/sessions":
-            sess = get_or_create_session(None, body.get("title"))
+            _hp = (body or {}).get("harness_path")
+            sess = get_or_create_session(None, body.get("title"),
+                                         harness_path=_hp)
             publish("session.created", session=sess["id"], title=sess["title"])
             return self._send(200, sess)
+        if path.startswith("/api/sessions/") and path.endswith("/harness"):
+            # Metaharness paperclip: point this session at an external harness
+            # (or detach with ""). The path is probed first — a dead harness is
+            # refused (400) instead of silently labelled; probe=unknown still
+            # attaches, and the label says the probe could not classify it.
+            from longrun.core import harness_attach as _hattach
+            sid = path[len("/api/sessions/"):-len("/harness")].strip("/")
+            if not sid or "/" in sid or ".." in sid:
+                return self._send(404, {"error": "session not found"})
+            sess = load_session(sid)
+            if not sess:
+                return self._send(404, {"error": "session not found"})
+            raw = str((body or {}).get("harness_path") or "")
+            if raw.strip():
+                probe = _hattach.probe_harness(raw)
+                if not probe["harness_path"] or probe["status"] == "dead":
+                    return self._send(400, {"error": "harness not found or dead: %s" % raw,
+                                            "probe": probe})
+                ref = set_session_harness(sid, probe["harness_path"])
+                return self._send(200, {"ok": True, "session": sid,
+                                        "harness_path": ref, "probe": probe})
+            ref = set_session_harness(sid, "")
+            return self._send(200, {"ok": True, "session": sid, "harness_path": ref})
         if path.startswith("/api/sessions/") and path.endswith("/model"):
             # JAG-157: per-session model — the session remembers its own LLM.
             sid = path[len("/api/sessions/"):-len("/model")].strip("/")

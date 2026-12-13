@@ -91,7 +91,7 @@ def _read(*parts):
 
 # ---- A: offload is clean + a large read reaches the model --------------------
 wrap = ("[chapters] exit=0 backend=host sandboxed=False\n"
-        "stdout: THREAD (this session) — 2 group(s)\n  #1 free [UNTITLED] …")
+        "stdout: THREAD (this session) — 2 group(s)\n  #1 turn [UNTITLED] …")
 check("A1 _clean_offload drops the [tool] header",
       A._clean_offload(wrap).startswith("THREAD (this session)"), A._clean_offload(wrap)[:40])
 check("A2 _clean_offload drops the stdout:/content: prefix",
@@ -148,15 +148,15 @@ stores.append_message(s, "assistant", "first answer")
 stores.append_message(s, "user", "second ask")
 stores.append_message(s, "assistant", "second answer")
 groups = th.outline(sid)
-check("B1 two free groups derived", len(groups) == 2
-      and all(g["kind"] == "free" for g in groups), [g["kind"] for g in groups])
+check("B1 two turn groups derived", len(groups) == 2
+      and all(g["kind"] == "turn" for g in groups), [g["kind"] for g in groups])
 out = T.execute("chapters", {"session": sid, "action": "list"}, run_id=sid).get("stdout", "")
-check("B2 untitled free groups are flagged [UNTITLED] in list",
-      out.count("free [UNTITLED]") == 2, out[:140])
+check("B2 untitled turn groups are flagged [UNTITLED] in list",
+      out.count("turn [UNTITLED]") == 2, out[:140])
 T.execute("chapters", {"session": sid, "action": "title", "id": groups[0]["id"],
                        "title": "request to label the opener"}, run_id=sid)   # RH-25: prefix stripped
 out = T.execute("chapters", {"session": sid, "action": "list"}, run_id=sid).get("stdout", "")
-check("B3 after titling one, exactly one [UNTITLED] remains", out.count("free [UNTITLED]") == 1)
+check("B3 after titling one, exactly one [UNTITLED] remains", out.count("turn [UNTITLED]") == 1)
 check("B3b a title written through the tool drops the legacy 'request to ' prefix (RH-25)",
       (th.get(sid, groups[0]["id"]) or {}).get("title") == "label the opener",
       (th.get(sid, groups[0]["id"]) or {}).get("title"))
@@ -171,7 +171,7 @@ check("C2 the controls use var(--txt) on var(--panel2) (visible on the light San
       "#toolsBar button {" in html and "background: var(--panel2)" in html
       and "color: var(--txt)" in html)
 check("C3 the nameThreads prompt points at the [UNTITLED] marker",
-      "UNTITLED Free" in html and "action=untitled" in html)
+      "UNTITLED Turn" in html and "action=untitled" in html)
 
 # ---- D: pre-compaction auto-naming + a visible compaction card --------------
 # (Compaction is triggered at 70% of the model budget, read from config/compaction.yaml.)
@@ -200,7 +200,7 @@ stores.append_message(s4, "user", "please audit the longrun codebase for bugs")
 stores.append_message(s4, "assistant", "on it")
 stores.append_message(s4, "user", "now summarise the book report")
 stores.append_message(s4, "assistant", "done")
-untitled = [g for g in th.outline(sid4) if g["kind"] == "free" and not g.get("title")]
+untitled = [g for g in th.outline(sid4) if g["kind"] == "turn" and not g.get("title")]
 check("D3 two free groups start untitled", len(untitled) == 2, len(untitled))
 _ok4, _err4 = th.set_title(sid4, untitled[0]["id"],
                            "please audit the longrun codebase")
@@ -215,21 +215,21 @@ check("D5 a paraphrase is stored as the title",
 _thp = th.path_for(sid4)
 with open(_thp, encoding="utf-8") as f:
     _doc4 = json.load(f)
-_free4 = [g for g in _doc4["groups"] if g["kind"] == "free"]
-_free4[1]["title"] = "now summarise the book report"          # a COPY of its own request
-_free4[1]["summary"] = "now summarise the book report"
+_turn4 = [g for g in _doc4["groups"] if g["kind"] == "turn"]
+_turn4[1]["title"] = "now summarise the book report"          # a COPY of its own request
+_turn4[1]["summary"] = "now summarise the book report"
 with open(_thp, "w", encoding="utf-8") as f:
     json.dump(_doc4, f)
-_g4 = [g for g in th.outline(sid4) if g["kind"] == "free"]
+_g4 = [g for g in th.outline(sid4) if g["kind"] == "turn"]
 check("D6 a stored COPY title+summary is dropped when the ledger is read",
       not _g4[1].get("title") and not _g4[1].get("summary"),
       (_g4[1].get("title"), _g4[1].get("summary")))
 with open(_thp, encoding="utf-8") as f:
-    _disk4 = [g for g in json.load(f)["groups"] if g["kind"] == "free"]
+    _disk4 = [g for g in json.load(f)["groups"] if g["kind"] == "turn"]
 check("D6b the repair is PERSISTED (one truth: the ledger file spells it too)",
       not _disk4[1].get("title") and not _disk4[1].get("summary"),
       (_disk4[1].get("title"), _disk4[1].get("summary")))
-_g4b = [g for g in th.outline(sid4) if g["kind"] == "free"]
+_g4b = [g for g in th.outline(sid4) if g["kind"] == "turn"]
 check("D7 the normaliser is idempotent (a second read changes nothing)",
       _g4b[1].get("title") is None and (_g4b[0].get("title") or "") == "Audit the codebase for bugs")
 # nothing names a group from its own request any more

@@ -1,10 +1,10 @@
 """Session thread ledger — a durable, compaction-proof outline of a session's chat.
 
 A long chat is a chronological stream of GROUPS: TASK groups (a contiguous run of
-work on a todo-graph node) and FREE groups (runs of chat with no todo behind them —
-the WebUI's ``Free.N``). Long sessions are compacted IN PLACE: ``compact_session``
+work on a todo-graph node) and TURN groups (runs of chat with no todo behind them —
+the WebUI's ``Turn.N``). Long sessions are compacted IN PLACE: ``compact_session``
 rewrites ``sess["messages"]`` (older turns collapse into a single summary), so the
-prose of an old free thread is DESTROYED. The durable event log cannot help either —
+prose of an old turn is DESTROYED. The durable event log cannot help either —
 it is a pruned REPLAY buffer, not an archive.
 
 This module keeps its OWN tiny per-session ledger (``data/threads/<sid>.json``)
@@ -13,14 +13,14 @@ updated at the ONE choke point every persisted item goes through
 BEFORE any compaction can touch the transcript — so that after any number of
 compactions the agent can still:
 
-  * see the WHOLE thread in chronological order (task + free), and
+  * see the WHOLE thread in chronological order (task + turn), and
   * recover a bounded DIGEST of a group whose content was compacted away, so it can
     give that group a meaningful TITLE.
 
 Grouping mirrors the WebUI ``who()`` logic: an item carrying a ``node`` belongs to
-that node's TASK group; a node-less item belongs to the current FREE group; a USER
-message always opens a NEW free group; a node-less item after a task group opens a
-new free group too. Stdlib-only.
+that node's TASK group; a node-less item belongs to the current TURN group; a USER
+message always opens a NEW turn group; a node-less item after a task group opens a
+new turn group too. Stdlib-only.
 """
 import os
 import re
@@ -47,7 +47,7 @@ VERSION = 2
 def _publish(kind, **data):
     """Fan out to the harness feed; never let the feed break a title write.
 
-    JAG-431r8: a Free.N title/summary set by the `chapters` tool must reach the
+    JAG-431r8: a Turn.N title/summary set by the `chapters` tool must reach the
     open WebUI live (it used to need a reload).
     """
     try:
@@ -97,7 +97,7 @@ def _cap(doc):
         doc["groups"] = groups[-MAX_GROUPS:]
 
 
-# A free-group title is a SUMMARY of the user's request, never a copy of it. Two
+# A turn-group title is a SUMMARY of the user's request, never a copy of it. Two
 # defects lived at this boundary: the legacy "request to " prefix (JAG-431m/JAG-451,
 # RH-25) and a deterministic fallback that titled a group with the request's own
 # first words — the rail filled with truncated prompts (operator, 2026-11-07: "just a
@@ -108,11 +108,11 @@ _LEGACY_PREFIX = re.compile(r"^\s*request\s+to\s*:?\s*", re.I)
 
 
 def _clean_title(text):
-    """A free-group title without the legacy "request to " prefix."""
+    """A turn-group title without the legacy "request to " prefix."""
     return _LEGACY_PREFIX.sub("", str(text or "")).strip()
 
 
-# Words that carry no meaning for a free-group label.
+# Words that carry no meaning for a turn-group label.
 _STOP = {"the", "a", "an", "please", "can", "you", "could", "would", "i", "me",
          "my", "to", "of", "and", "or", "for", "is", "are", "it", "this", "that",
          "with", "in", "on", "at", "do", "does", "make", "let", "us", "we"}
@@ -201,15 +201,15 @@ def _feed(doc, node, role, text, idx):
             g = _open(doc, "task", node, idx)
     else:
         if is_user or last is None or last.get("kind") == "task":
-            g = _open(doc, "free", None, idx)
+            g = _open(doc, "turn", None, idx)
         else:
             g = last
     g["items"] = int(g.get("items", 0)) + 1
     if idx is not None:
         g["to"] = idx
-    # A free thread is usually STARTED by a user turn: remember that request text and
-    # its message index (the rewind anchor + the free-group title source).
-    if is_user and g.get("kind") == "free" and not g.get("req"):
+    # A turn is usually STARTED by a user turn: remember that request text and
+    # its message index (the rewind anchor + the turn-group title source).
+    if is_user and g.get("kind") == "turn" and not g.get("req"):
         g["req"] = str(text or "").strip().replace("\n", " ")[:200]
         g["req_from"] = idx
     _digest(g, text)
@@ -266,6 +266,24 @@ def _backfill(sess):
 # ------------------------------------------------------------------- public --
 
 
+def _kind(g):
+    """Normalised group kind: legacy ledger groups were written `free`, now `turn`."""
+    k = (g or {}).get("kind")
+    return "turn" if k in ("turn", "free") else k
+
+
+def _migrate_kinds(doc):
+    """Rewrite legacy `free` kinds to `turn` in place; returns changed count."""
+    n = 0
+    for g in (doc.get("groups") or []):
+        if isinstance(g, dict) and g.get("kind") == "free":
+            g["kind"] = "turn"
+            n += 1
+    if n:
+        _save(doc)
+    return n
+
+
 def _carry_meta(old, new):
     """Keep the agent-set title/summary across a schema REBUILD.
 
@@ -280,7 +298,7 @@ def _carry_meta(old, new):
         if i >= len(og):
             break
         o = og[i]
-        if not isinstance(o, dict) or o.get("kind") != g.get("kind"):
+        if not isinstance(o, dict) or _kind(o) != _kind(g):
             continue
         if o.get("title") and not g.get("title"):
             g["title"] = o["title"]
@@ -296,6 +314,7 @@ def _doc_for(sid, sess=None):
     """
     doc = _load(sid)
     if doc is not None and doc.get("v") == VERSION:
+        _migrate_kinds(doc)
         _normalise_titles(doc)
         return doc
     if sess is None:
@@ -338,7 +357,7 @@ def record(sess, node=None, role=None, text="", idx=None):
 
 
 def outline(sid):
-    """Ordered groups of a session (task + free), oldest first.
+    """Ordered groups of a session (task + turn), oldest first.
 
     Backfills once, on demand, for a session that predates this ledger (or was
     written by an older schema version).
@@ -374,9 +393,9 @@ def node_for(sid, node_id):
 
 
 def set_title(sid, gid, title, summary=None):
-    """Set a FREE group's TITLE and/or SUMMARY (its justification).
+    """Set a TURN group's TITLE and/or SUMMARY (its justification).
 
-    `summary` is the free-group equivalent of a todo's evidence: a short "what/why it
+    `summary` is the turn-group equivalent of a todo's evidence: a short "what/why it
     was about" note — stored in the durable ledger, so the agent can recollect it after
     any number of compactions. A title that only reprints the group's request is
     REFUSED here (the ONE write point every namer goes through) with the reason, so
@@ -390,13 +409,13 @@ def set_title(sid, gid, title, summary=None):
             return False, "no thread ledger for session %r" % sid
         for g in doc.get("groups", []):
             if g.get("id") == gid:
-                if g.get("kind") != "free":
+                if g.get("kind") != "turn":
                     return False, ("group %s is a TASK group — a todo already carries "
-                                   "its node label + evidence; only free groups take a "
+                                   "its node label + evidence; only turn groups take a "
                                    "title/summary" % gid)
                 src = g.get("req") or g.get("digest") or ""
                 if title and _is_copy(title, src):
-                    return False, ("title %r is only the request's own words — a free "
+                    return False, ("title %r is only the request's own words — a turn "
                                    "group is labelled with a SUMMARY of what the user "
                                    "wanted (3-7 words, a paraphrase), never a copy of "
                                    "the prompt" % title)
@@ -405,7 +424,7 @@ def set_title(sid, gid, title, summary=None):
                 if summary is not None:
                     g["summary"] = None if (summ and _is_copy_summary(summ, src)) else (summ or None)
                 _save(doc)
-                # JAG-431r8: tell the feed so any open WebUI repaints the Free.N
+                # JAG-431r8: tell the feed so any open WebUI repaints the Turn.N
                 # label/summary live (only for the session that changed).
                 _publish("threads.updated", session=sid, gid=gid,
                          title=g.get("title"), summary=g.get("summary"))
@@ -417,8 +436,8 @@ def _norm(s):
     return re.sub(r"\s+", " ", str(s or "")).strip()
 
 
-def untitled_free(sid):
-    """Every FREE group still missing a title, oldest first.
+def untitled_turn(sid):
+    """Every TURN group still missing a title, oldest first.
 
     The FULL list, with NO page cap — the 🏷 autoname subroutine (one direct LLM
     call, no tool budget) names them all at once. `render_untitled` pages the same
@@ -426,26 +445,26 @@ def untitled_free(sid):
     because a chat turn may spend a bounded number of tool calls.
     """
     return [g for g in outline(sid)
-            if g.get("kind") == "free" and not g.get("title")]
+            if g.get("kind") == "turn" and not g.get("title")]
 
 
 def render_untitled(sid, limit=8):
-    """Render a compact batch of free groups that still need titles.
+    """Render a compact batch of turn groups that still need titles.
 
     The full thread can exceed the chat observation budget and be offloaded.
     This view returns only missing titles, with bounded previews, so the model
     can reach every group without reading a large offload.
     """
-    groups = untitled_free(sid)
+    groups = untitled_turn(sid)
     if not groups:
-        return "UNTITLED FREE GROUPS: none (0 remain)."
+        return "UNTITLED TURN GROUPS: none (0 remain)."
     try:
         page_size = max(1, min(int(limit or 8), 16))
     except (TypeError, ValueError):
         page_size = 8
     batch = groups[:page_size]
     lines = [
-        "UNTITLED FREE GROUPS: %d remain; showing %d. "
+        "UNTITLED TURN GROUPS: %d remain; showing %d. "
         "Title each listed id, then call action=untitled again."
         % (len(groups), len(batch))
     ]
@@ -461,16 +480,16 @@ def render_untitled(sid, limit=8):
     return "\n".join(lines)
 
 
-# NOTE (2026-11-07): `autotitle_untitled` used to give every untitled free group a
+# NOTE (2026-11-07): `autotitle_untitled` used to give every untitled turn group a
 # deterministic "title" built from the first words of its request (JAG-451's safety
 # net). That is a COPY of the prompt, not a summary — the operator's rail filled with
-# truncated prompts. A free group is now named ONLY by a model (`autoname_untitled`,
+# truncated prompts. A turn group is now named ONLY by a model (`autoname_untitled`,
 # the 🏷 button, or the agent's `chapters action=title`); when no model answer is
 # usable the group stays UNTITLED, which is honest, and the ledger keeps `req` +
 # `digest` so it can be named later.
 
 def _anchor_index(msgs, g):
-    """Message index that STARTS a free group (its first USER request, else its first
+    """Message index that STARTS a turn group (its first USER request, else its first
     message), or None.
 
     The stored ``req_from``/``from`` is a message index captured at append time, so
@@ -505,9 +524,9 @@ def _anchor_index(msgs, g):
 
 
 def sync_chapters(sess):
-    """Mirror each TITLED free group's title/summary onto the message that STARTS it.
+    """Mirror each TITLED turn group's title/summary onto the message that STARTS it.
 
-    The WebUI labels a rendered free group from the CHAPTER metadata carried by that
+    The WebUI labels a rendered turn group from the CHAPTER metadata carried by that
     message (``messages[i]["chapter"]``), NOT from an ordinal — so the label follows
     the group wherever it is rendered and SURVIVES compaction (a retained message is
     kept verbatim; a group whose start message was summarized away is not rendered
@@ -526,7 +545,7 @@ def sync_chapters(sess):
     msgs = sess.get("messages") or []
     changed = 0
     for g in (doc.get("groups") or []):
-        if g.get("kind") != "free":
+        if g.get("kind") != "turn":
             continue
         title, summary = _clean_title(g.get("title")), g.get("summary")
         if not (title or summary):
@@ -618,7 +637,7 @@ def _why(node):
 def render(sid, limit=200):
     """The whole thread as a compact ordered text block (for the `chapters` tool).
 
-    Carries the JUSTIFICATION of every group (a todo's evidence / a free group's
+    Carries the JUSTIFICATION of every group (a todo's evidence / a turn group's
     summary), so the agent can recollect WHY after any number of compactions.
     """
     groups = outline(sid)
@@ -629,7 +648,7 @@ def render(sid, limit=200):
     show = groups[-int(limit):] if limit else groups
     base = len(groups) - len(show)
     lines = ["THREAD (this session) — %d group(s), chronological "
-             "(task = a todo node; free = chat with no todo):" % len(groups)]
+             "(task = a todo node; turn = chat with no todo):" % len(groups)]
     for i, g in enumerate(show, base + 1):
         where = "msg %s-%s \u00b7 %s item%s" % (g.get("from"), g.get("to"),
                                                 g.get("items"),
@@ -645,7 +664,7 @@ def render(sid, limit=200):
             dig = (g.get("digest") or "").strip()
             body = req or dig
             # JAG-451: an explicit [UNTITLED] marker lets the agent find every
-            # free group that still lacks a name WITHOUT parsing the `title=`
+            # turn group that still lacks a name WITHOUT parsing the `title=`
             # token (which also appears in the tool's own instructions and so
             # produced false positives / silently skipped groups).
             tag = "" if g.get("title") else " [UNTITLED]"
@@ -654,11 +673,11 @@ def render(sid, limit=200):
                 extra += " \u00b7 title=\u201c%s\u201d" % str(g["title"])[:80]
             if g.get("summary"):
                 extra += " \u00b7 summary=\u201c%s\u201d" % str(g["summary"]).replace("\n", " ")[:200]
-            lines.append("  #%d free%s %s%s  <%s \u00b7 id=%s>"
+            lines.append("  #%d turn%s %s%s  <%s \u00b7 id=%s>"
                          % (i, tag, "\u201c%s\u201d" % body if body else "(no text yet)",
                             extra, where, g.get("id")))
-    lines.append("Every group carries its justification (a task's evidence / a free "
-                 "group's summary). Use action=read id=<gN> for the full record. A free "
+    lines.append("Every group carries its justification (a task's evidence / a turn "
+                 "group's summary). Use action=read id=<gN> for the full record. A turn "
                  "group marked [UNTITLED] has no name yet: title it with action=title "
                  "id=<gN> title=\"<3-7 word SUMMARY of the ask>\" "
                  "summary=\"<what/why, one line>\" \u2014 a paraphrase, NEVER a copy of "

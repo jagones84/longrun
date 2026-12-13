@@ -116,19 +116,19 @@ check("2f it only errors if creation truly failed",
       "cannot create folder" in nw, "")
 
 # --- 3: one toggle per job (d2e58ffba442) -------------------------------------------
-# JAG-431g: the fold toggle acts on _allGroups() (task groups + free threads).
+# JAG-431g: the fold toggle cycles _allGroups() (task groups + turn groups).
 check("3a the group selector covers the task groups (details.tctree)",
       "details.tctree" in _fn(HTML, "function _allGroups("), "")
 gbody = _fn(HTML, "function toggleGroups(")
-check("3b ONE fold control opens AND closes the groups",
-      "_allGroups()" in gbody and "d.open = !open" in gbody, "")
+check("3b ONE fold control cycles expanded -> todos folded -> turns folded -> expanded",
+      "_applyGroupCycle(next)" in gbody and "_groupCycleState(sessionId)" in gbody, "")
 check("3c collapsing groups no longer hides the reasoning (the eye owns it)",
       "think" not in gbody, "")
 check("3d the two-button pair is gone",
       'data-call="expandAllTodos"' not in HTML
       and 'data-call="collapseAllTodos"' not in HTML, "")
-check("3e the toggle paints its glyph from the real state",
-      'classList.toggle("is-open", gOpen)' in _fn(HTML, "function _updateTreeTools("), "")
+check("3e the toggle paints its glyph from the cycle state",
+      'classList.toggle("is-open", gState === 0)' in _fn(HTML, "function _updateTreeTools("), "")
 # JAG-513 / d2e58ffba442: the CoT has its own toggle, so the groups can stay open.
 tbody = _fn(HTML, "function toggleThoughts(")
 check("3f the eye toggles every chain-of-thought block",

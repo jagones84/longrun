@@ -8,7 +8,7 @@
 
 // M3: cross-module imports
 import { $, TOKEN, sessionId, setSessionId, setTOKEN, _linkJobsIn, _jobNotice} from './01-core.js';
-import { _activeNodeId, _activeScope, _alignChatNodeTop, _freeAppend, _freeAppendWithTurn, _freeClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _alignChatNodeTop, _turnGroupAppend, _turnGroupAppendWithTurn, _turnGroupClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
 import { _historyReplaySession, _turnStart, _turnAnchor, ensureAnswer } from './04-toolcards.js';
 import { copyText, toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
@@ -375,7 +375,7 @@ function buildDotRail() {
     b.onclick = () => {
       _stick = false;
       const log = $("log");
-      // JAG-463: a bookmark can live INSIDE a collapsed Free.* / todo section. Open
+      // JAG-463: a bookmark can live INSIDE a collapsed Turn.* / todo section. Open
       // every ancestor <details> first, then align — otherwise the alignment measures
       // a hidden box and the chat does not reach the user message at all.
       let _p = m.parentElement, _opened = false;
@@ -539,20 +539,20 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   // back to the exact dispatch card in the sender's chat, so the two chats are
   // navigable in both directions instead of being two disconnected transcripts.
   if (sender && senderSession) _whoLink(d, senderSession);
-  // JAG-166/JAG-431g: user turns start a NEW free thread group (top-level when a
+  // JAG-166/JAG-431g: user turns start a NEW turn group (top-level when a
   // task group is active); harness/agent output nests under the active todo node.
   // 2026-11-11: a user turn is a BOUNDARY — it closes the task scope too, so the
   // next event of the previous step cannot move that section BELOW the operator's
   // own message (which buried it mid-transcript: "my message is not in the chat").
   if (role === "user") {
     _setActiveNodeId(null); _setActiveScope(null);
-    _freeClose(); _freeAppend(d, chapter);
+    _turnGroupClose(); _turnGroupAppend(d, chapter);
     // 2026-11-16: a new turn header starts at a real request, not at a UI notice
     // (`rawText` is only set by the send path and by the history replay).
-    // 2026-12-13: the turn fold is born WITH the free group and stays the OUTERMOST
-    // container of everything the turn emits (see `_turnHeadPing` +
-    // `_freeAppendWithTurn`): every user message is its OWN turn with its own fold.
-    if (rawText != null) { _turnStart(d); _freeAppendWithTurn(); }
+    // 2026-12-14: the Turn.N group IS the turn — one header per turn, carrying the
+    // Worked-for timer in its own summary (see `_turnHeadPing` +
+    // `_turnGroupAppendWithTurn`): every user message is its OWN turn with its own group.
+    if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }
     buildDotRail();
   } else { _logAppend(d, chapter); }
   _chatSearchScheduleRefresh();

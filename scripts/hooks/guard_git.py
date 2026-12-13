@@ -11,15 +11,20 @@ worktree or the `evolve` tool, never straight onto the checkout everyone shares.
 Reads `LONGRUN_TOOL` / `LONGRUN_ARGS` (JSON), runs from the shared checkout.
 
 BLOCK (exit 2, reason on stdout):
-  * `git commit`/`add`/`reset`/`checkout`/`switch`/`restore`/`clean`/`stash`/
-    `cherry-pick`/`revert`/`rebase`/`merge` that target the MAIN checkout;
-  * `git push` to `main`/`master`/`Experimental-Refactor` (any refspec);
+  * `git commit`/`add`/`reset`/`checkout`/`switch`/`restore`/`clean`/
+    `cherry-pick`/`revert`/`rebase`/`merge` that target the MAIN checkout
+    (read-only `stash list`/`show` passes; other stash forms stay blocked);
+  * shell `git branch`/`tag`/`notes`/`worktree` that MINT or move a ref on the
+    MAIN checkout (bare `branch`, `tag -l`, `worktree list`, `notes list` pass);
+  * `git push` to `main`/`master`/`Experimental-Refactor` (any refspec), and
+    `push --all`/`--mirror`/`--tags`/`HEAD` from anywhere;
   * the `git` tool's destructive verbs (`reset`, `branch_switch`, `cherry_pick`,
-    `revert`, `branch_delete -f`, `worktree_remove -f`) on the main checkout;
+    `revert`, `branch_delete`, `worktree_remove`) on the main checkout;
   * the `git` tool's ref-minting verbs (`tag_create`, `tag_delete`,
     `branch_create`, `branch_rename`, `note_add`, `worktree_add`, `fork`) on the
     main checkout — tags/branches/notes/worktrees are minted in a linked
-    worktree or via the `evolve` tool, never straight onto the shared tree.
+    worktree or via the `evolve` tool, never straight onto the shared tree;
+    a forced `tag_create` (moving a tag) is refused from ANY checkout.
 ALLOW:
   * any READ; the `evolve` tool (it isolates by construction);
   * a command whose target is a LINKED worktree (`git -C <worktree> ...`, a path under
@@ -38,7 +43,8 @@ import sys
 
 DANGEROUS_SUB = {"commit", "add", "reset", "checkout", "switch", "restore", "clean",
                  "stash", "cherry-pick", "revert", "rebase", "merge", "rm", "mv"}
-DESTRUCTIVE_VERBS = {"reset", "branch_switch", "cherry_pick", "revert"}
+DESTRUCTIVE_VERBS = {"reset", "branch_switch", "cherry_pick", "revert",
+                     "branch_delete", "worktree_remove"}
 #: Structured `git.*` verbs that mint/move a REF on the checkout they target:
 #: allowed only inside a linked worktree, never on the shared checkout.
 TRUNK_BLOCKED_VERBS = {"tag_create", "tag_delete", "branch_create",
@@ -192,6 +198,62 @@ def _is_linked(target, main, linked):
     return real != main and real in linked
 
 
+def _rest_after(seg, sub):
+    """Tokens after the SUB word of a shell segment (first match, lowercase)."""
+    toks = seg.replace("`", " ").split()
+    for i, t in enumerate(toks):
+        if t.lower() == sub:
+            return toks[i + 1:]
+    return []
+
+
+#: Shell flags that REWRITE branch state (`-d` deletes, `-m` renames, …).
+_BRANCH_WRITE = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C",
+                 "--copy", "--edit-description", "-u", "--unset-upstream"}
+
+
+def _shell_read_only(sub, seg):
+    """True when a shell `git branch/tag/notes/worktree/stash` is a pure READ.
+
+    Those subcommands mint refs too (`branch <name>`, `tag <name>`, `notes
+    add`, `worktree add/remove`), so on the shared checkout only the listing
+    forms pass; everything else is a write and the caller blocks it.
+    """
+    rest = _rest_after(seg, sub)
+    if sub == "branch":
+        if any(t in _BRANCH_WRITE or t.startswith("--set-upstream-to") for t in rest):
+            return False
+        if not rest:
+            return True
+        if "--list" in rest or "--show-current" in rest:
+            return True
+        return not any(not t.startswith("-") for t in rest)
+    if sub == "tag":
+        return not rest or rest[0] in ("-l", "--list", "-n")
+    if sub == "notes":
+        if not rest:
+            return True
+        for t in rest:
+            if not t.startswith("-"):
+                return t.lower() in ("list", "show")
+        return True
+    if sub == "worktree":
+        if not rest:
+            return True
+        for t in rest:
+            if not t.startswith("-"):
+                return t.lower() == "list"
+        return True
+    if sub == "stash":
+        if not rest:
+            return False  # bare `git stash` pushes (a write)
+        for t in rest:
+            if not t.startswith("-"):
+                return t.lower() in ("list", "show")
+        return False
+    return False
+
+
 def _decide_op(target, sub, seg, main, linked):
     s = (sub or "").lower()
     if not s:
@@ -199,13 +261,33 @@ def _decide_op(target, sub, seg, main, linked):
     if s == "push":
         # never push to main/master/Experimental-Refactor from an agent (any
         # refspec / --all to those) — the integration branch is written by the
-        # `evolve` tool alone.
+        # `evolve` tool alone. `--all`/`--mirror`/`--tags` sweep the protected
+        # branches along, and `HEAD` IS the current branch (possibly the trunk),
+        # so both are blocked even when no protected NAME is spelled out.
         tail = seg.split("push", 1)[1] if "push" in seg else ""
         if re.search(r"\b(main|master|Experimental-Refactor)\b", tail):
             return _block("pushing to main/master/Experimental-Refactor is forbidden — "
                           "experiments stay LOCAL or on a private fork "
                           "(see the gitevolve skill).")
+        if (re.search(r"(^|\s)--(all|mirror|tags)\b", tail)
+                or re.search(r"\bHEAD\b", tail)):
+            return _block("`git push --all/--mirror/--tags/HEAD` is forbidden — it "
+                          "sweeps the protected trunk along (see the gitevolve skill).")
         return 0
+    if s in ("branch", "tag", "notes", "worktree", "stash"):
+        # ref-minting subcommands double as readers (`branch`, `tag -l`,
+        # `worktree list`, `stash list/show`): reads pass, writes never do.
+        if _is_linked(target, main, linked):
+            return 0  # a linked worktree is the owner's to change
+        if _shell_read_only(s, seg):
+            return 0
+        if s == "stash":
+            return _block("`git stash` (beyond list/show) on the SHARED checkout is "
+                          "forbidden — stash inside a linked worktree "
+                          "(`git -C <worktree> …`). See the gitevolve skill.")
+        return _block("`git %s` mints/moves a ref on the SHARED checkout — isolate it "
+                      "in a linked worktree (`git -C <worktree> …`). "
+                      "See the gitevolve skill." % s)
     if s in DANGEROUS_SUB:
         if _is_linked(target, main, linked):
             return 0  # a linked worktree is the owner's to change
@@ -232,13 +314,18 @@ def _guard_git(args, tool, main, linked, here):
             code = _decide_op(target or target_default, sub, seg, main, linked) or code
         return code
     target = _norm(args.get("repo")) if args.get("repo") else here
+    if verb == "tag_create" and _truthy(args.get("force")):
+        # moving a tag by force rewrites SHARED history (evo/base-* save points
+        # live in the same namespace) — never by hand, from any checkout.
+        return _block("moving a tag by force (`git.tag_create` + force) is forbidden "
+                      "everywhere — tags are minted once, never moved by hand. "
+                      "See the gitevolve skill.")
     if verb in TRUNK_BLOCKED_VERBS:
         if target != main and target in linked:
             return 0
         return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "
                       "worktree or use the `evolve` tool. See the gitevolve skill." % verb)
-    if verb in DESTRUCTIVE_VERBS or (
-            verb in ("branch_delete", "worktree_remove") and _truthy(args.get("force"))):
+    if verb in DESTRUCTIVE_VERBS:
         if target != main and target in linked:
             return 0
         return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "

@@ -1975,10 +1975,16 @@ _PROMISE_VERBS = (
     r"generating|implementing|verifying|analyzing|executing|starting|"
     r"continuing|preparing|merging|committing|staging|working"
 )
+# 2026-12-14 (fix/promise-it): the live announcement "Prima verifico se ho un
+# verbo che legge il DOM" MISSED — the prefix list had adesso/ora/poi/… but no
+# "prima" (nor English "first"), so no verb could match at the anchor and the
+# close loop took the prose path instead of the mid-work re-arm. Verbs are
+# UNCHANGED ("verifico" already matches); bare check/verify stay OUT on
+# purpose — a result tail like "Verify: 14/14" must not read as a promise.
 _PROMISE_RE = re.compile(
     r"(?:^|\n|[.!?]\s+)\s*(?:\*\*)?"
-    r"(?:da ora|adesso|ora|poi|quindi|dopo|subito|allora|"
-    r"then|now|next|soon|from now)?\s*(?:\*\*)?(?:" + _PROMISE_VERBS + r")\b",
+    r"(?:da ora|adesso|ora|prima|poi|quindi|dopo|subito|allora|"
+    r"first|then|now|next|soon|from now)?\s*(?:\*\*)?(?:" + _PROMISE_VERBS + r")\b",
     re.IGNORECASE)
 
 
@@ -7200,7 +7206,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # PERSISTED with the step it belongs to (`node=_cur_node()` below, the same
     # value `persist_tool_card`/`persist_inject` store), so a reload nests the work
     # under that todo. The LIVE events carried no node, so the stream appended the
-    # work into the free group ABOVE the todo cards and only a manual reload
+    # work into the turn group ABOVE the todo cards and only a manual reload
     # rebuilt the nesting. Stamp the SAME node on the live render events — one wrapper, so a
     # new emitter cannot forget it (and the re-attach replay nests identically).
     _live_on_event = on_event

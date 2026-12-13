@@ -4653,7 +4653,7 @@ def _sessions(args, run_id):
                 "backend": "host", "sandboxed": False}
     if action in ("peek", "summary", "outline", "thread"):
         # Lightweight reuse check before delegating to an EXISTING agent: todos +
-        # justifications + FREE titles/summaries only, never the full transcript.
+        # justifications + TURN titles/summaries only, never the full transcript.
         # ONE implementation: the labelled procedure in `memory.threads` (render),
         # also behind `chapters list` — this door only re-targets it at another
         # session, it duplicates no function.
@@ -4780,17 +4780,17 @@ def _sessions(args, run_id):
 def _chapters(args, run_id):
     """JAG-431j: the CURRENT session's THREAD — its chat groups, in order.
 
-    The chat is a stream of GROUPS: TASK groups (one per todo-graph node) and FREE
-    groups ("Free.N" — chat with no todo behind them). Long sessions are compacted IN
+    The chat is a stream of GROUPS: TASK groups (one per todo-graph node) and TURN
+    groups ("Turn.N" — chat with no todo behind them). Long sessions are compacted IN
     PLACE (older turns collapse into one summary), so the agent can no longer READ an
-    old free thread from its own context — even though the operator still sees it in
+    old turn from its own context — even though the operator still sees it in
     the chat. This tool reads the harness's durable LEDGER instead (written before
     compaction can touch the transcript), so the agent can list, recover and TITLE
     groups from any point of a very long run.
     action=list (default) -> the whole thread, chronological (ids, ranges, previews).
-    action=untitled -> a compact batch of free groups that still need titles.
+    action=untitled -> a compact batch of turn groups that still need titles.
     action=read  id=<gN>   -> one group's preserved content.
-    action=title id=<gN> title="…" -> name a FREE group (todos already carry a label).
+    action=title id=<gN> title="…" -> name a TURN group (todos already carry a label).
     """
     from longrun.memory import threads as th
     args = args or {}

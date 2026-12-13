@@ -1,7 +1,7 @@
-"""0d9881b4eff2 — "free" chat-thread groups (JAG-431g).
+"""0d9881b4eff2 — "turn" chat-thread groups (JAG-431g).
 
 Between task groups a chat has "free" threads (a user turn + its answer). They are now
-wrapped in a collapsible <details class="fgroup"> ("Free.N") so they collapse/expand
+wrapped in a collapsible <details class="tgroup"> ("Turn.N") so they collapse/expand
 with the SAME ⊞/⊟ controls as the task groups. Pins the wiring in webui/index.html.
 
 Deterministic, offline.
@@ -77,44 +77,52 @@ def _fn(src, header):
 
 # --- the container + helpers -------------------------------------------------
 check("1a the free-group state + helpers exist",
-      all(s in HTML for s in ("function _freeKids(", "function _freeNew(",
-                              "function _freeAppend(", "function _freeClose(")), "")
-check("1b the group is labelled Free.N (+ the agent title when the chapter is known)",
-      '"Free." + n' in HTML and "function _freePaint(" in HTML, "")
-check("1c a .fgroup style is defined", ".fgroup > summary" in HTML, "")
+      all(s in HTML for s in ("function _turnGroupKids(", "function _turnGroupNew(",
+                              "function _turnGroupAppend(", "function _turnGroupClose(")), "")
+check("1b the group is labelled Turn.N (+ the agent title when the chapter is known)",
+      '"Turn." + n' in HTML and "function _turnGroupPaint(" in HTML, "")
+check("1c a .tgroup style is defined", ".tgroup > summary" in HTML, "")
 
 # --- routing -----------------------------------------------------------------
 la = _fn(HTML, "function _logAppend(")
 # 2026-12-13: the tail now goes through `_logParent()`, which resolves to the `$("log")`
 # root when no turn fold is open — the property pinned here is unchanged: no spurious
-# new Free.N for non-user messages.
+# new Turn.N for non-user messages.
 check("2a free content is appended to the active free group or directly to "
-      "the log (no spurious new Free.N for non-user messages)",
-      "_freeKids()" in la and "_activeScope" in la and "_logParent().appendChild" in la, "")
+      "the log (no spurious new Turn.N for non-user messages)",
+      "_turnGroupKids()" in la and "_activeScope" in la and "_logParent().appendChild" in la, "")
 # JAG-431r7b: a turn's TAIL (final CoT/answer, last nudge) with no active scope and
 # no free group must reuse the LAST section instead of floating at the root — so it
 # stays inside the task/free group that produced it (live AND reload, both funnel
-# through _logAppend). Never creates a spurious Free.N (JAG-431r3 preserved).
+# through _logAppend). Never creates a spurious Turn.N (JAG-431r3 preserved).
 check("2f the turn tail reuses the last section instead of floating at the root",
       "lastElementChild" in la
-      and "fg-kids" in la and "tc-kids" in la, "")
+      and "tg-kids" in la and "tc-kids" in la, "")
 sc = _fn(HTML, "function _scope(")
 check("2b _scope() prefers the active task scope, then the free group",
-      "_activeScope" in sc and "_freeKids()" in sc, "")
+      "_activeScope" in sc and "_turnGroupKids()" in sc, "")
 
 who = _fn(HTML, "function who(")
 check("2c a user turn opens a NEW free thread (unless inside a task group)",
-      "_freeClose()" in who and "_freeAppend(d, chapter)" in who, "")
-check("2d starting a task step closes the free group",
-      HTML.count("_freeClose();") >= 3, "count=%d" % HTML.count("_freeClose();"))
+      "_turnGroupClose()" in who and "_turnGroupAppend(d, chapter)" in who, "")
+# 2026-12-14 SUPERSEDE (operator: one header per turn): a task step no longer closes
+# the turn — work routes into a todo section INSIDE the open turn via activeScope, and
+# the turn's answer lands in the turn. The group closes ONLY on the next user turn.
+check("2d starting a task step keeps the turn group open (work nests via scope)",
+      HTML.count("_turnGroupClose();") == 1, "count=%d" % HTML.count("_turnGroupClose();"))
 check("2e reset clears the free groups",
-      "_setFreeGroup(null); _setFreeN(0);" in _fn(HTML, "function _resetChatTree("), "")
+      "_setTurnGroup(null); _setTurnN(0);" in _fn(HTML, "function _resetChatTree("), "")
 
 # --- the ⊞/⊟ controls also drive free groups --------------------------------
 ag = _fn(HTML, "function _allGroups(")
-check("3a the group selector includes details.fgroup", "details.fgroup" in ag, "")
-check("3b the one fold toggle operates on _allGroups()",
-      "_allGroups()" in _fn(HTML, "function toggleGroups("), "")
+check("3a the group selector includes details.tgroup", "details.tgroup" in ag, "")
+# 2026-12-14 SUPERSEDE: no second fold exists anymore — the cycle walks turn groups
+# (open) -> todos closed -> all closed, with the timer in the turn header itself.
+check("3b the one toggle cycles turns+todos through the 3 states, no second fold",
+      "_applyGroupCycle(next)" in _fn(HTML, "function toggleGroups(")
+      and "_allTodos()" in _fn(HTML, "function _applyGroupCycle(")
+      and "details.tgroup" in _fn(HTML, "function _applyGroupCycle(")
+      and "turnhead" not in _fn(HTML, "function _applyGroupCycle("), "")
 check("3c the controls show when any group exists",
       "_allGroups()" in _fn(HTML, "function _updateTreeTools("), "")
 

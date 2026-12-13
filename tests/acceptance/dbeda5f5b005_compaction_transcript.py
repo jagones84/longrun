@@ -184,10 +184,10 @@ check("4c a replayed summary is labelled 'compacted history' with no timestamp r
 check("4d the compacted head is wrapped in a 'compacted history' group, not left at the root",
       # 2026-11-29: `_headGroup` now takes the compaction's token string ("10k → 2k
       # tokens") so the header shows the ENTITY of the compaction.
-      "function _headGroup(tok)" in ui and 'det.className = "fgroup head"' in ui
+      "function _headGroup(tok)" in ui and 'det.className = "tgroup head"' in ui
       and "_headGroup(_cmpStr(s.compaction))" in ui)
-check("4e the head group neither consumes a Free.N ordinal nor is renamed by the ledger",
-      ui.count('details.fgroup:not(.head)') >= 2)
+check("4e the head group neither consumes a Turn.N ordinal nor is renamed by the ledger",
+      ui.count('details.tgroup:not(.head)') >= 2)
 
 # ---- 6. the compaction shows its ENTITY (before → after tokens, 2026-11-29) --
 check("6a the session carries a durable compaction record (before→after)",
@@ -201,7 +201,7 @@ check("6b the marker (WebUI tail card + Telegram) names the token pair",
       str(stats.get("marker") or "")[:100])
 check("6c the WebUI formats and renders the token string in the compacted-history header",
       "function _shortTok(" in ui and "function _cmpStr(" in ui
-      and "class=\"fgtok\"" in ui and "_cmpStr(s.compaction)" in ui)
+      and "class=\"tgtok\"" in ui and "_cmpStr(s.compaction)" in ui)
 check("6d the compact outcome (toast + SSE pushes) names the token pair",
       "_shortTok(r.tokens_before)" in ui and "_shortTok(d.tokens_before)" in ui
       and "_shortTok(d.before)" in ui)

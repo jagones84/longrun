@@ -9,9 +9,9 @@
 
 // M3: cross-module imports
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
-import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _freeClose, _freeGroup, _freeN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setFreeGroup, _setFreeN, _setNowLast} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnHeadPing, _turnKids, _turnT0, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -182,7 +182,7 @@ function _applyFinalReply(d) {
   if (last && String(last.dataset.raw || "").trim() === t.trim()) return;
   _foot(who("ai", t, d.ts || null));
 }
-function _resetChatTree() { _setChatNodes({}); _setChatSections({}); _setActiveScope(null); _setActiveNodeId(null); _setSysInjectEl(null); _setFreeGroup(null); _setFreeN(0); _setNowLast(""); _setTurnHeadEl(null); _setTurnT0(0); _setTurnElapsed(0); _setTurnCounts({}); _setTurnCards([]); _setCiteIndex({}); if (_turnTimer) { clearInterval(_turnTimer); _setTurnTimer(null); } _updateNowBar(); buildDotRail(); }
+function _resetChatTree() { _setChatNodes({}); _setChatData(new Map()); _setChatSections({}); _setActiveScope(null); _setActiveNodeId(null); _setSysInjectEl(null); _setTurnGroup(null); _setTurnN(0); _setNowLast(""); _setTurnHeadEl(null); _setTurnT0(0); _setTurnElapsed(0); _setTurnCounts({}); _setTurnCards([]); _setCiteIndex({}); if (_turnTimer) { clearInterval(_turnTimer); _setTurnTimer(null); } _updateNowBar(); buildDotRail(); }
 function _nodeDepth(id, d) {
   // JAG-170: depth from the GRAPH hierarchy, independent of draw order, so the
   // indentation stays aligned even when the parent has not been rendered yet.
@@ -209,6 +209,9 @@ function _whyOf(node) {
 }
 function _paintNode(node, det) {
   det = det || _chatNodes[node.id]; if (!det) return;
+  // The transcript's OWN node data (id -> node), in chat order: what the Plan panel
+  // and the compact strip fall back to when the session's stored graph is empty.
+  _chatData.set(node.id, node);
   det.dataset.st = node.status || "todo";
   const st = det.querySelector(".st");
   if (st) { st.textContent = node.status || "todo"; st.className = "st " + (node.status || "todo"); }
@@ -234,13 +237,11 @@ function _mkSection(node) {
   det.className = "tctree"; det.dataset.id = node.id;
   det.style.marginLeft = (_nodeDepth(node.id) * 14) + "px";
   det.innerHTML = '<summary><span class="tcmeta"><span class="st"></span><span class="tids"></span></span><span class="tclabel"></span></summary><button class="tc-rw" data-rw="' + _attr(node.id) + '" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button><div class="tc-kids"></div>';
-  // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-  // FREE … quel tempo di lavoro contiene tutti i messaggi di tutti i todo"): the
-  // todo section is BORN INSIDE the open turn fold, so the todo rows themselves
-  // (expandable) live in the fold together with the tool cards, thoughts and the
-  // narration — the fold matches the timer and the tally, which count every todo.
-  _turnHeadPing();
-  const _tk = _turnKids();
+  // 2026-12-14 (operator: one header per turn): the todo section is BORN INSIDE
+  // the turn's OWN group — the section a turn worked lives in that turn, next to
+  // that turn's cards and thoughts. The same todo worked in another turn gets its
+  // own section there: the chat is a timeline, not a todo tree.
+  const _tk = _turnGroupKids();
   if (_tk) _tk.appendChild(det); else $("log").appendChild(det);
   (_chatSections[node.id] = _chatSections[node.id] || []).push(det);
   _chatNodes[node.id] = det;
@@ -253,7 +254,9 @@ function chatNodeAdd(node) {
   const det = _mkSection(node);
   if (node.status === "doing") {
     det.open = true; _setActiveNodeId(node.id); _setActiveScope(det.querySelector(".tc-kids"));
-    _freeClose();                    // JAG-431g: work now nests in the task group
+    // 2026-12-14: the turn group stays OPEN through todo work — the todo section
+    // nests inside the turn, and the turn's answer lands in the turn. Work still
+    // routes via activeScope (see `_logAppend`).
     _updateNowBar();
   }
   scroll();
@@ -267,7 +270,7 @@ function chatNodeUpdate(node) {
     secs.forEach(d => { d.open = true; });
     const det = _chatNodes[node.id];
     _setActiveNodeId(node.id); _setActiveScope(det.querySelector(".tc-kids"));
-    _freeClose();                    // JAG-431g: work now nests in the task group
+    // 2026-12-14: group stays open (see chatNodeAdd) — the turn owns the work.
   } else if (node.status === "done" || node.status === "cancelled" || node.status === "superseded") {
     // 2026-11-15: a reload REOPENS every step that already holds work (loadHistory),
     // so collapsing a COMPLETED step live hid its workflow behind the card until a
@@ -382,7 +385,7 @@ function harnessInject(d) {
     _harnessScope(kind) + " · " + (d.role || (kind === "system" || kind === "compacted history" ? "system" : "user"));
   det.querySelector(".hbody").textContent = text;   // verbatim wire content
   // JAG-431r7: render EVERY harness injection CHRONOLOGICALLY via _logAppend, so it
-  // lands inside the current turn's group (Free.N / task section) in stream order.
+  // lands inside the current turn's group (Turn.N / task section) in stream order.
   _logAppend(det);
   if (kind === "system") _setSysInjectEl(det);
   scroll();
