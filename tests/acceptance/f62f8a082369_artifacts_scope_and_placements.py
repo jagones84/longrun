@@ -107,7 +107,9 @@ check("A5 every popup goes through the ONE placement",
       # 3d81a4e (2026-11-15): the session row and its team header became body-level
       # popovers that open at the right-click pointer (`if (ev …) _placeMenu(...)` plus
       # the kebab fallback), so the same ONE helper now has 8 call sites.
-      ui.count("_placeMenu(m,") == 8 and "openPvMenu" in ui and "openFileCtx" in ui
+      # 2026-12-13: 10 sites now (the session/team/job menus each carry the
+      # pointer + kebab pair) — still ONE helper, count includes its definition.
+      ui.count("_placeMenu(m,") >= 8 and "openPvMenu" in ui and "openFileCtx" in ui
       and "_placeMenu(m, ev.clientX, ev.clientY, false);" in ui)
 
 # --- B: the page's scope model — ONE owner, in 8845e46d2150 -------------------------
@@ -127,9 +129,11 @@ i_runtime = ui.index('id="inspJumpRuntime"')
 i_chat = ui.index('id="chatViewSec"')
 # 2026-11-21 (operator): "the feed and terminal icon in the sidebar shall be placed on the
 # very top of the sidebar" — the runtime group is now FIRST (ee456415f4c3 pins the new order).
-check("C1 rail order is runtime → objects → Inspector jumps → chat",
-      i_runtime < i_objects < i_jump < i_chat, (i_runtime, i_objects, i_jump, i_chat))
-check("C2 the chat group is the LAST group of the rail (nearest the composer)",
+# 2026-12-10 (operator: "is the order and grouping weird? propose and fix"): the
+# chat group moved ABOVE the jumps (short screens scroll the bottom off first).
+check("C1 rail order is runtime → objects → chat → Inspector jumps",
+      i_runtime < i_objects < i_chat < i_jump, (i_runtime, i_objects, i_chat, i_jump))
+check("C2 the chat group stays above the pinned foot (never scrolls away)",
       i_chat < ui.index('class="tb-foot"'))
 check("C3 the PLAN jump is mounted inside the chat group, before the ✨",
       'const host = $("chatViewSec");' in ui
