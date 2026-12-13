@@ -58,4 +58,9 @@ def execute(args, run_id=None, subtool=None):
         lines.append("  … %d more (raise `limit` or name a `session`/`kind`)" % (total - len(rows[:60])))
     if res.get("error"):
         return {"ok": False, "error": res["error"], "stdout": "\n".join(lines)}
-    return {"ok": True, "stdout": "\n".join(lines), "count": total, "result": res}
+    # Bounded payload: the backend row set (312 live) carried full metadata and was
+    # offloaded to a file. Return the count/kinds plus the rows we actually PRINT.
+    return {"ok": True, "stdout": "\n".join(lines), "count": total,
+            "kinds": res.get("kinds") or {},
+            "artifacts": [{"path": it.get("path"), "kind": it.get("kind"),
+                           "session": it.get("session")} for it in rows[:60]]}

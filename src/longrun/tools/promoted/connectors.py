@@ -60,8 +60,13 @@ def execute(args, run_id=None, subtool=None):
                             ("  missing:" + miss) if miss else ""))
         if len(rows) > 60:
             lines.append("  … %d more (filter by name)" % (len(rows) - 60))
+        # Bounded payload: 200 full rows (keys/publisher/…) offloaded mid-turn.
+        compact = [{"id": c.get("id"), "name": c.get("name"),
+                    "title": (c.get("title") or "")[:120], "category": c.get("category"),
+                    "installed": bool(c.get("installed")), "enabled": bool(c.get("enabled")),
+                    "missing": c.get("missing") or []} for c in rows[:60]]
         return {"ok": True, "stdout": "\n".join(lines), "count": len(rows),
-                "connectors": rows[:200],
+                "connectors": compact,
                 "errors": res.get("errors") or [], "note": res.get("note")}
 
     if st == "install":
