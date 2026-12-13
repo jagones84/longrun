@@ -11,7 +11,7 @@
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _freeClose, _freeGroup, _freeN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setFreeGroup, _setFreeN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnT0, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnHeadEl, _turnHeadPing, _turnKids, _turnT0, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -111,6 +111,37 @@ function _turnFoot(el, m) {
   }
   if (gv) _renderGoalVerdict(el, gv);
 }
+/* 2026-12-13 (operator: "il goal mi pare lo ha nella webui in location apposita anche
+   quello andrebbe messo pure nella chat thread … espandibile come harness messages …
+   o meglio come verifier message forse"): the goal's INDEPENDENT verdict belongs in
+   the THREAD too, as an expandable harness-style row tagged `harness Verifier` —
+   not only as the one-line `.goalverdict` inside the answer bubble. `el` is the turn's
+   answer; the row lands right after it, outside the turn fold (it is a verdict ABOUT
+   the turn, printed when the turn closes). `detail` carries the live event's
+   `{objective, how, missing}`; on a reload only the persisted boolean survives, so
+   the row degrades to the one-liner. */
+function _goalVerdictRow(el, ok, detail) {
+  if (!el || !el.parentNode) return null;
+  // One verdict row per answer: the live event AND the reload both reach this
+  // renderer for the same turn, so a second call must not stack a second row.
+  const _next = el.nextElementSibling;
+  if (_next && _next.classList && _next.classList.contains("verdictrow")) return null;
+  const det = document.createElement("details");
+  det.className = "verdictrow " + (ok ? "ok" : "warn");
+  det.innerHTML = '<summary><span class="vtag">harness Verifier</span><span class="vstate"></span></summary><pre class="vbody" hidden></pre>';
+  det.querySelector(".vstate").textContent = ok
+    ? "goal verified — the independent check passed"
+    : "goal NOT verified — the independent check did not pass";
+  const body = det.querySelector(".vbody");
+  const lines = [];
+  if (detail && detail.objective) lines.push("objective: " + detail.objective);
+  if (detail && detail.how) lines.push(detail.how);
+  const miss = (detail && detail.missing) || [];
+  if (miss.length) lines.push("missing:\n" + miss.map(m => "  • " + m).join("\n"));
+  if (lines.length) { body.textContent = lines.join("\n"); body.hidden = false; det.open = false; }
+  el.parentNode.insertBefore(det, el.nextSibling);
+  return det;
+}
 /* 2026-11-11 (operator: "in sessione devo vedere tutto quello che succede"): the
    answer deltas carry the MODEL's words; `chat.final` carries the reply the server
    STORED — the same text a reload shows. They differ when the harness synthesises
@@ -203,7 +234,14 @@ function _mkSection(node) {
   det.className = "tctree"; det.dataset.id = node.id;
   det.style.marginLeft = (_nodeDepth(node.id) * 14) + "px";
   det.innerHTML = '<summary><span class="tcmeta"><span class="st"></span><span class="tids"></span></span><span class="tclabel"></span></summary><button class="tc-rw" data-rw="' + _attr(node.id) + '" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button><div class="tc-kids"></div>';
-  $("log").appendChild(det);
+  // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
+  // FREE … quel tempo di lavoro contiene tutti i messaggi di tutti i todo"): the
+  // todo section is BORN INSIDE the open turn fold, so the todo rows themselves
+  // (expandable) live in the fold together with the tool cards, thoughts and the
+  // narration — the fold matches the timer and the tally, which count every todo.
+  _turnHeadPing();
+  const _tk = _turnKids();
+  if (_tk) _tk.appendChild(det); else $("log").appendChild(det);
   (_chatSections[node.id] = _chatSections[node.id] || []).push(det);
   _chatNodes[node.id] = det;
   _paintNode(node, det);
@@ -266,7 +304,8 @@ function _repaintChatNodes() {
    counter on the message it repeats instead of a block of its own. */
 const _HARNESS_SCOPE = {
   observation: "Observation", nudge: "Nudge", continue: "Continue",
-  system: "System", inject: "Inject", "compacted history": "Compacted history"
+  system: "System", inject: "Inject", "compacted history": "Compacted history",
+  verifier: "Verifier"
 };
 function _harnessScope(k) {
   const s = String(k || "");
@@ -301,6 +340,25 @@ function harnessInject(d) {
     n.className = "hnote audit";
     n.setAttribute("role", "status");
     n.textContent = "\u26a0 report audit: " + text.replace(/^harness:\s*/i, "");
+    _logAppend(n);
+    scroll();
+    return;
+  }
+  // 2026-12-13 (operator: "il verifier message non lo vedo nell harness ci vuole un
+  // tag verifier (tipo harness) o meglio harness Verifier"): the independent
+  // post-turn verifier's verdict — the CONTINUE text it injected when it found the
+  // turn INCOMPLETE — used to render as the generic collapsed `harness Verifier · user`
+  // chip, born closed, so nobody could find it. Like the work-report audit above it
+  // is a verdict SENTENCE, so it renders as the same readable rail line — visible
+  // immediately, carrying its tag (the `[harness] ` wire prefix is dropped, like the
+  // audit's — the operator reads the sentence, never the wire tag).
+  if (kind === "verifier") {
+    const body = text.replace(/^\[harness\]\s*/i, "");
+    const n = document.createElement("div");
+    n.className = "hnote verifier";
+    n.setAttribute("role", "status");
+    n.innerHTML = '<span class="vtag">harness Verifier</span> <span class="vtxt"></span>';
+    n.querySelector(".vtxt").textContent = body;
     _logAppend(n);
     scroll();
     return;
@@ -749,7 +807,7 @@ function _attachBlock() {
 }
 
 // M3: module exports
-export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
+export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

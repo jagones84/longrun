@@ -85,12 +85,37 @@ check("B11 both narration sites mark the row as work",
       and 'if (v.say) { _markSayWork(); who("ai", v.say, null); }' in html)
 # B12 — never delete the turn's WORK with an unfit header (the fold holds it now), so a
 # fold with children is emptied to the header's place before the bare header is dropped.
+# 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i FREE"):
+# the fold is the OUTERMOST container of the turn — a todo section is BORN inside it
+# (`_mkSection` parents into the open fold), a group the turn creates is born inside it
+# (`_freeNew`/`_headGroup` via `_logParent`), and the header anchors INSIDE the
+# operator's free group. With no fold open everything falls back to the log root,
+# exactly as before.
 check("B12 removing an unfit header moves the fold's work out first",
       "const _fold = _turnHeadEl.querySelector(\".turn-kids\");" in html
       and "if (_fold && _fold.children.length && _turnHeadEl.parentNode) {" in html)
-# B13 — the reload's chain-of-thought is WORK too: with a fold open it nests there, the
+check("B13 todo sections are born inside the open fold",
+      "const _tk = _turnKids();" in html
+      and "if (_tk) _tk.appendChild(det); else $(\"log\").appendChild(det);" in html
+      # the fold is pinged (lazy-born) before the section lands:
+      and "_turnHeadPing();\n  const _tk = _turnKids();" in html)
+check("B14 free groups the turn creates are born inside the open fold",
+      "function _logParent() {" in html
+      and "const _tk = _turnKids();\n  return _tk || $(\"log\");\n}" in html
+      and "_logParent().appendChild(det);" in html
+      and "_freeAppendWithTurn();" in html
+      and "_turnStart(d); _freeAppendWithTurn();" in html)
+check("B15 the fold anchors inside the free group, after the anchor bubble",
+      "if (_turnAnchor.parentNode) _turnAnchor.after(head);" in html)
+# B16 — the mover moves a section to the bottom of THE CONTAINER IT LIVES IN (the
+# fold while the turn is open), not of the log root.
+check("B16 the step mover moves within its own container",
+      "const _root = _logParent();" in html
+      and "if (last && last.isConnected && last.parentNode === _root) {" in html
+      and "if (_next) _root.appendChild(last);" in html)
+# B17 — the reload's chain-of-thought is WORK too: with a fold open it nests there, the
 # same place the live `ensureThink` puts it (read BEFORE `_turnEnd` closes the fold).
-check("B13 reload CoT nests in the fold, anchor kept as fallback",
+check("B17 reload CoT nests in the fold, anchor kept as fallback",
       "const _fk = (t && d) ? _turnKids() : null;" in html
       and "if (_fk) _fk.appendChild(t);" in html
       and "else if (t && d && d.parentNode) d.parentNode.insertBefore(t, d);" in html)

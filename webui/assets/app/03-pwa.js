@@ -8,8 +8,8 @@
 
 // M3: cross-module imports
 import { $, TOKEN, sessionId, setSessionId, setTOKEN, _linkJobsIn, _jobNotice} from './01-core.js';
-import { _activeNodeId, _activeScope, _alignChatNodeTop, _freeAppend, _freeClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
-import { _historyReplaySession, _turnStart, ensureAnswer } from './04-toolcards.js';
+import { _activeNodeId, _activeScope, _alignChatNodeTop, _freeAppend, _freeAppendWithTurn, _freeClose, _logAppend, _whoLink, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
+import { _historyReplaySession, _turnStart, _turnAnchor, ensureAnswer } from './04-toolcards.js';
 import { copyText, toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
 import { _forceExpandActive, _setForceExpandActive} from './09-sessions.js';
@@ -526,7 +526,10 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
     _freeClose(); _freeAppend(d, chapter);
     // 2026-11-16: a new turn header starts at a real request, not at a UI notice
     // (`rawText` is only set by the send path and by the history replay).
-    if (rawText != null) _turnStart(d);
+    // 2026-12-13: the turn fold is born WITH the free group and stays the OUTERMOST
+    // container of everything the turn emits (see `_turnHeadPing` +
+    // `_freeAppendWithTurn`): every user message is its OWN turn with its own fold.
+    if (rawText != null) { _turnStart(d); _freeAppendWithTurn(); }
     buildDotRail();
   } else { _logAppend(d, chapter); }
   _chatSearchScheduleRefresh();

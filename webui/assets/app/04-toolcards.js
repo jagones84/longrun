@@ -231,6 +231,12 @@ function _turnHeadPing() {
   // work underneath, not thought"): the header is a FOLD. Its own work — tool cards,
   // harness rows, the chain-of-thought — nests in `.turn-kids`; the FINAL answer is
   // routed OUTSIDE it (see `_logAppend`), so the reply is always readable unexpanded.
+  // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
+  // FREE"): the fold anchors INSIDE the operator's free group — `_turnAnchor` is
+  // the anchor bubble itself (set by `_turnStart` at the user message), so
+  // `after(head)` puts the fold right after that message, before the turn's work.
+  // `_freeAppendWithTurn` inserts it eagerly, so a free group created LATER (or a
+  // fold that fell below the whole group on reload) cannot bury the header.
   const head = document.createElement("details");
   head.className = "turnhead";
   head.open = true;
@@ -243,7 +249,10 @@ function _turnHeadPing() {
   _turnPaint();
 }
 /* 2026-12-13: the body of the turn FOLD while the turn is STILL OPEN — every work item
-   the transcript funnels through `_logAppend` lands here (the final answer excepted).
+   the transcript funnels through `_logAppend` lands here, PLUS the todo sections
+   (`_mkSection`) and the free groups created by the turn (`_freeNew`/`_headGroup`),
+   because the fold is the OUTERMOST container of the turn. The FINAL answer bubble is
+   the one exception (routed OUTSIDE so the reply stays readable collapsed).
    `null` once the turn ended (`_turnT0` cleared) or the header was removed, so trailing
    harness rows stay OUTSIDE the fold, after the answer. */
 function _turnKids() {
@@ -1399,8 +1408,10 @@ function ensureThink() {
     // channel streams first. A reasoning-first model put it above the answer, but
     // when the answer arrived first the CoT was appended BELOW — the position
     // looked random. Anchor it before the answer when one already exists.
-    // 2026-12-13: with a turn FOLD open the reasoning nests WITH the work instead
-    // (its own kind of "work"); only with no fold does it keep the anchor above.
+    // 2026-12-13: with a turn FOLD open the reasoning nests WITH the work (the fold is
+    // the OUTERMOST container, so it is the fold, never a sibling section); only with
+    // no fold does it keep the anchor above the answer.
+    _turnHeadPing();
     const _fk = _turnKids();
     if (_fk) _fk.appendChild(d);
     else if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);

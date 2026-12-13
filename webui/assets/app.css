@@ -1528,6 +1528,33 @@
      above (`⚠ report audit: this report makes N claim(s) its record does not
      establish …`), so it wraps on the rail instead of being a one-line row. */
   .hnote.audit { display: block; white-space: pre-wrap; padding-top: 4px; padding-bottom: 4px; }
+  /* 2026-12-13 (operator: "ci vuole un tag verifier (tipo harness) o meglio harness
+     Verifier"): the independent verifier's verdict is a readable rail line with its
+     tag — the CONTINUE sentence the verifier injected when the turn was INCOMPLETE,
+     visible at once (never the collapsed generic chip). */
+  .hnote.verifier { display: block; white-space: pre-wrap; padding-top: 4px;
+    padding-bottom: 4px; color: var(--txt); font-size: 12px; }
+  .hnote.verifier .vtag { font-weight: 700; color: var(--warn); letter-spacing: .03em; }
+  /* 2026-12-13 (operator: the goal verdict belongs in the chat thread too,
+     expandable like harness messages): the `harness Verifier` row after a turn's
+     answer — a `<details>` fold whose summary carries the verdict and whose body
+     the objective, how and missing items. */
+  .verdictrow { margin: 2px 0 6px; padding: 2px 0 2px 14px; border-left: 1px dotted
+    var(--rail-line); font-size: 12px; }
+  .verdictrow > summary { list-style: none; display: flex; align-items: baseline;
+    gap: 8px; cursor: pointer; }
+  .verdictrow > summary::-webkit-details-marker { display: none; }
+  .verdictrow > summary::before { content: "\25B8"; font-size: 9px; color: var(--dim);
+    flex: 0 0 auto; display: inline-block; transition: transform .12s ease; }
+  .verdictrow[open] > summary::before { transform: rotate(90deg); }
+  .verdictrow .vtag { font-weight: 700; letter-spacing: .03em; }
+  .verdictrow.ok .vtag { color: var(--ok); }
+  .verdictrow.warn .vtag { color: var(--warn); }
+  .verdictrow .vstate { color: var(--dim); }
+  .verdictrow.ok .vstate { color: var(--ok); }
+  .verdictrow.warn .vstate { color: var(--warn); }
+  .verdictrow .vbody { margin: 6px 0 4px; padding-left: 12px; white-space: pre-wrap;
+    color: var(--txt); font-size: 12px; }
   /* 2026-12-13 (operator: an AgentCall completion renders as three one-word
      columns): the FINISHED/ENDED banner outgrew the one-line `.hnote` flex row.
      A long job notice is a collapsible card instead — one summary line, one
