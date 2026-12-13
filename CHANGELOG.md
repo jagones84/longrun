@@ -6,6 +6,21 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Minimal harness prompt, zero overlap (2026-12-14).** `agent/prompts.py`:
+  the identity section now carries only fundamentals — fundamental concepts
+  (agent=session, task list, delegation), fundamental tools (dedicated tool
+  beats shell), fundamental skills (`gitevolve` mandatory-full,
+  `repo-orientation` on first contact), where things are in Longrun, and an
+  explicit HOW TO SEARCH order (content → files → skills → tools → memory →
+  docs → web). Policies (rules, chat-tool, verify, honesty, security,
+  engineering) trimmed in place; the failed-search discipline moved to the
+  search section (one home). `AGENTS.md` closing-turn section now points to
+  the built-in discipline instead of restating it. Assembled prompt still
+  fits the 49000-char budget (`1518b5dbfb7f`, `1ea5495ec579`,
+  `bafb852b3cdd` green, 47/47 with UI guard).
+
 ### Fixed
 - **An aborted turn no longer blames the operator for a stop he never made (2026-12-12).**
   Operator, after a turn died at 19:34 while he pressed nothing: *"why his stop? is soem
