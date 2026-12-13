@@ -1067,8 +1067,14 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "authority": authority["decision"], "chain": st.delegation["chain"],
             })
             entry["done"].set()
+        # 2026-12-14 (operator: a batch child cut by the anti-spin guard showed the
+        # chip `FAILED: … ERROR`, not the real cause): the done frame carried only the
+        # raw run `status` — "done" even for a `no_progress`/`max_steps` cut — and the
+        # WebUI read that as success. Emit the SAME `_verdict` the collector uses (the
+        # one honest `ok` + reason), so the chip names WHY the child ended.
+        _v_ok, _v_err = _verdict(entry.get("result"))
         _tagged("subagent.done", parent=parent_run_id, run_id=st.id, goal=goal,
-                status=status_txt, steps=steps_n)
+                status=status_txt, steps=steps_n, ok=_v_ok, error=_v_err)
 
     threading.Thread(target=_run, daemon=True, name="subagent-%s" % sid).start()
     _publish_event(parent_run_id, "subagent.spawned",
