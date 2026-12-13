@@ -265,12 +265,29 @@ def repo_root():
 
 # ------------------------------------------------------------------- git core
 
+#: Both author and committer are pinned in code — never inherited: the toolhost
+#: injects its own identity unless the caller overrides per-command, and history
+#: showed the operator's name with a capital ``A`` while the rule is ``jagones84``.
+_GIT_IDENTITY_ENV = {
+    "GIT_AUTHOR_NAME": "jagones84",
+    "GIT_AUTHOR_EMAIL": "alabard84@hotmail.com",
+    "GIT_COMMITTER_NAME": "jagones84",
+    "GIT_COMMITTER_EMAIL": "alabard84@hotmail.com",
+}
+
+
+def _git_env():
+    """The process env with the pinned git identity, for every git invocation."""
+    return dict(os.environ, **_GIT_IDENTITY_ENV)
+
+
 def _git(args, cwd=None, timeout=60):
     """One git command. Returns `{ok, code, out, err}` — never raises."""
     import subprocess
     try:
         p = subprocess.run(["git", "-C", cwd or repo_root()] + list(args),
-                           capture_output=True, text=True, timeout=timeout)
+                           capture_output=True, text=True, timeout=timeout,
+                           env=_git_env())
     except Exception as e:  # noqa: BLE001 — a broken git is data, not a crash
         return {"ok": False, "code": 1, "out": "", "err": "git failed: %s" % e}
     return {"ok": p.returncode == 0, "code": p.returncode,
@@ -717,7 +734,14 @@ def list_experiments():
     rows = []
     for branch in _experiments_raw():
         name = branch[len(EVO_PREFIX):]
-        base_tag = "%sbase-%s" % (TAG_PREFIX, name)
+        _stem = "%sbase-%s" % (TAG_PREFIX, name)
+        # `create()` never force-moves a base tag: a recreated name used a
+        # `-2`/`-3` suffix, and THE base of this branch is the NEWEST one.
+        base_tag = _stem
+        _n = 1
+        while _tag_exists("%s-%d" % (_stem, _n + 1)):
+            _n += 1
+            base_tag = "%s-%d" % (_stem, _n)
         base_sha = ""
         if _tag_exists(base_tag):
             base_sha = _git(["rev-parse", "--short", base_tag])["out"].strip()
@@ -762,8 +786,11 @@ def create(name, base=None):
     if not rb["ok"]:
         return {"ok": False, "error": "base %r is not a valid ref" % base_ref}
     base_sha = _git(["rev-parse", base_ref])["out"].strip()
-    base_tag = "%sbase-%s" % (TAG_PREFIX, n)
-    tg = _git(["tag", "-f", base_tag, base_sha])
+    # Non-force, like `prepare()`: a base tag is a restore point — never move it.
+    # A reused name takes the next free `-2`/`-3` suffix instead (see
+    # `_free_restore_tag`); `list_experiments()` resolves the same way.
+    base_tag = _free_restore_tag("%sbase-%s" % (TAG_PREFIX, n))
+    tg = _git(["tag", base_tag, base_sha])
     if not tg["ok"]:
         return {"ok": False, "error": tg["err"] or "could not tag the base commit"}
     try:
@@ -1385,7 +1412,9 @@ def _tag_merged(name, sha):
     """
     if not sha:
         return
-    _git(["tag", "-f", "merged/" + str(name), sha])
+    # Non-force, like `prepare()`: provenance is never moved either — a reused
+    # name takes the next free `-2`/`-3` suffix instead.
+    _git(["tag", _free_restore_tag("merged/" + str(name)), sha])
 
 
 @_targeted

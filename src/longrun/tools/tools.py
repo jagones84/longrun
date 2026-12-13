@@ -1322,8 +1322,15 @@ def _git(args, run_id):
                 "backend": "host(git)", "sandboxed": False}
     t0 = time.time()
     import subprocess
+    # Pinned identity (never inherited): the toolhost injects its own unless the
+    # caller overrides per-command — the raw runner is the agent's commit path.
+    _git_env = dict(os.environ, GIT_AUTHOR_NAME="jagones84",
+                    GIT_AUTHOR_EMAIL="alabard84@hotmail.com",
+                    GIT_COMMITTER_NAME="jagones84",
+                    GIT_COMMITTER_EMAIL="alabard84@hotmail.com")
     try:
-        p = subprocess.run(["git"] + argv, cwd=cwd, capture_output=True, text=True, timeout=25)
+        p = subprocess.run(["git"] + argv, cwd=cwd, capture_output=True, text=True,
+                           timeout=25, env=_git_env)
         return {"ok": p.returncode == 0, "exit_code": p.returncode,
                 "stdout": p.stdout, "stderr": p.stderr, "cwd": cwd,
                 "duration_ms": int((time.time() - t0) * 1000),
