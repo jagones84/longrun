@@ -341,7 +341,9 @@ function _seqKindLabel(el) {
   if (el.matches(".msg.ai.think")) return ["thought", "thoughts"];
   const t = String(el.dataset && el.dataset.tool || "");
   for (const [k, one, many] of _SEQ_KIND) if (t === k || t.indexOf(k + ".") === 0) return [one, many];
-  return [t || "tool call", (t || "tool call") + "s"];
+  // Unknown tools keep their raw name unchanged ("2 agent.get") — a naive +s
+  // printed "toolss"/"gets" and hid the batch's contents instead of naming them.
+  return [t || "tool call", t || "tool calls"];
 }
 function _seqLabel(kids) {
   if (!kids || !kids.length) return "steps";
