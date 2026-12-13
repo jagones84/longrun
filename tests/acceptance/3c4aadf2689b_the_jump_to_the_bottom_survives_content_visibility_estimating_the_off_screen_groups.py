@@ -42,6 +42,7 @@ def _read(path):
 CSS = _read("webui/assets/app.css")
 PWA = _read("webui/assets/app/03-pwa.js")
 SESS = _read("webui/assets/app/10-session-actions.js")
+TOOL = _read("webui/assets/app/04-toolcards.js")
 
 
 def _body(src, header, span=2400):
@@ -81,8 +82,12 @@ check("C2 it calls the callback AFTER restoring the scroll behaviour",
 check("D1 the rebuild passes a callback that turns stick ON",
       bool(re.search(r"_jumpLogToBottom\(\(\) => _setStick\(true\)\)", SESS)), SESS[400:700])
 check("D2 a restored reading position still decides with _nearBottom()",
-      bool(re.search(r"\}\s*else\s*\{\s*_setStick\(_nearBottom\(\)\);", SESS))
-      or bool(re.search(r"_setStick\(_nearBottom\(\)\)[\s\S]{0,80}?\}", SESS)), SESS[400:800])
+      # 2026-12-13 (JAG-667): the verdict moved INTO _restoreChatScrollState's
+      # settle loop (04-toolcards.js) — judging synchronously in the caller read
+      # half-laid content-visibility geometry and pinned the chat away from the
+      # restored position. Pin the new home, not the old caller shape.
+      "_setStick(_nearBottom())" in _body(TOOL, "function _restoreChatScrollState", 2400),
+      SESS[400:800])
 check("D3 the old one-shot call (jump then unconditional _nearBottom) is gone",
       "if (!_restoreChatScrollState(_historySid)) _jumpLogToBottom();" not in SESS, "old shape still present")
 
