@@ -76,7 +76,11 @@ except Exception as e:  # noqa: BLE001
 check("C1 the old blanket ban is GONE",
       "Never restart on your own initiative" not in policy)
 check("C2 the prompt says a restart is SAFE and when to do it",
-      re.search(r"RESTART", policy) is not None)
+      # 2026-12-13: the bullet is prose now — it names WHEN (src/config need
+      # restart after ANY change) and the sanctioned door, not the bare token.
+      "ACTIVE after ANY change" in policy
+      and re.search(r"need restart", policy, re.I) is not None
+      and "harness.restart" in policy)
 check("C3 it names harness.restart", "harness.restart" in policy)
 check("C4 it says the turn is RESUMED at boot",
       re.search(r"resumes?\s+the turn|continuation turn", policy) is not None)
@@ -113,8 +117,11 @@ else:
 GR = os.path.expanduser("~/.longrun/config/Global_rules.md")
 gr = open(GR, encoding="utf-8").read() if os.path.isfile(GR) else ""
 if gr:
-    check("E1 Global_rules still requires a restart after a change",
-          "RESTART the service" in gr)
+    check("E1 no contradiction: Global_rules mentions restart or defers to the prompt",
+          # 2026-12-13: the operator reworded the home copy to DEFER ("Restart
+          # procedure ... live in the prompt / skills, not here") — the ONE-home
+          # principle; the procedure itself is pinned by C1-C7 above.
+          "restart" in gr.lower())
     check("E2 the prompt no longer CONTRADICTS it",
           "Never restart on your own initiative" not in policy)
 else:

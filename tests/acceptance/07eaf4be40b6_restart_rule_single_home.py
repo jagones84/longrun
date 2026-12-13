@@ -87,8 +87,10 @@ check("B5 it keeps the code reference to the idle-safety",
 GR = os.path.expanduser("~/.longrun/config/Global_rules.md")
 gr = open(GR, encoding="utf-8").read() if os.path.isfile(GR) else ""
 if gr:
-    check("C1 a present Global_rules.md still mentions the restart (operator copy kept)",
-          "RESTART" in gr)
+    check("C1 a present Global_rules.md mentions the restart or defers to the prompt",
+          # 2026-12-13: the operator's copy now DEFERS to the prompt/skills
+          # (ONE-home principle) instead of restating the steps.
+          "restart" in gr.lower() or "prompt" in gr.lower())
     check("C2 the built-in does not contradict it",
           "Never restart on your own initiative" not in policy)
 else:
