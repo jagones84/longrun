@@ -939,8 +939,20 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # as parent_run_id, so depth_of(session) never matched the run key and the
     # depth gate never fired on that path (authority failed closed instead).
     # Record the session too, so the gate is reachable from both keyings.
+    #
+    # BUG-028 (2026-12-14, live CRITICAL): BUG-004 wrote the CHILD's depth here.
+    # Both the `batch` tool (agent.py) and the SJ dispatcher (session_jobs.py)
+    # compute the next child's depth as `depth_of(session) + 1`, so writing
+    # `int(depth)` made the session read one level deeper on EVERY spawn:
+    # depth grew 1,2,3… and the fail-closed gate above (`parent_allow is None
+    # and _parent_depth > 0`) refused the 2nd spawn on. A plain session has no
+    # org role, so `api_v02.session_scope` returns (None, None) → the gate fired
+    # from the second spawn onward: ONE subagent per session, forever.
+    # The session's OWN depth is what belongs here: `setdefault` keeps it 0 for
+    # a top-level session (gate stays out of its way) and still records a
+    # genuinely nested session, so BUG-004's "reachable from both keyings" holds.
     if session:
-        _DEPTH[str(session)] = int(depth)
+        _DEPTH.setdefault(str(session), depth_of(str(session)))
     taskgraph.ensure(st.id, session_id=st.id, goal=goal)
 
     entry = {
