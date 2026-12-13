@@ -5,7 +5,7 @@ import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCu
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _freeGroup, _freeKids, _headGroup, _logAppend, _openSection, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setFreeGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
 import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnEnd, _turnKids, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
-import { _attachments, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
+import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
 import { _agentNum, loadSessions } from './09-sessions.js';
@@ -548,6 +548,13 @@ async function loadHistory() {
         _attachSources(d, m.content);
         // 2026-11-15: the persisted turn summary (same shape chat.final paints live)
         _turnFoot(d, m);
+        // 2026-12-13 (operator: the goal verdict belongs in the chat thread too): the
+        // expandable `harness Verifier` row after the answer, rebuilt from the
+        // PERSISTED verdict on the message meta (the same source `_turnFoot` reads).
+        // The live event carried the detail (objective, missing); the reload keeps the
+        // boolean and paints the one-liner row — same row, same place.
+        const _gv = m.goal_verdict || (m.meta && m.meta.goal_verdict);
+        if (_gv) _goalVerdictRow(d, _gv === "verified");
       }
       const cot = m.reasoning || tail;
       if (cot) {

@@ -101,10 +101,12 @@ check("JAG-240 the CoT is no longer appended below the answer in loadHistory",
 # after the section is a TURN BOUNDARY, and moving past it would drag the section
 # below the operator's own message (operator: "il messaggio non appare nella chat").
 # The rule this pin owns is unchanged: one section per node, reused, never a copy.
+# 2026-12-13: the section now moves within its own container (the fold while the turn
+# is open, else the log root) — the property pinned here is unchanged.
 check("JAG-274 _openSection reuses the node's section instead of duplicating it",
-      'last.isConnected && last.parentNode === lg' in ui
+      'last.isConnected && last.parentNode === _root' in ui
       and "const _next = last.nextElementSibling;" in ui
-      and "if (_next) lg.appendChild(last);" in ui)
+      and "if (_next) _root.appendChild(last);" in ui)
 check("JAG-274 a user message after the section is a turn boundary, not a move target",
       "const _boundary = _next && _next.classList" in ui
       and 'contains("msg")' in ui and 'contains("fgroup")' in ui

@@ -85,9 +85,12 @@ check("1c a .fgroup style is defined", ".fgroup > summary" in HTML, "")
 
 # --- routing -----------------------------------------------------------------
 la = _fn(HTML, "function _logAppend(")
+# 2026-12-13: the tail now goes through `_logParent()`, which resolves to the `$("log")`
+# root when no turn fold is open — the property pinned here is unchanged: no spurious
+# new Free.N for non-user messages.
 check("2a free content is appended to the active free group or directly to "
       "the log (no spurious new Free.N for non-user messages)",
-      "_freeKids()" in la and "_activeScope" in la and "$(\"log\").appendChild" in la, "")
+      "_freeKids()" in la and "_activeScope" in la and "_logParent().appendChild" in la, "")
 # JAG-431r7b: a turn's TAIL (final CoT/answer, last nudge) with no active scope and
 # no free group must reuse the LAST section instead of floating at the root — so it
 # stays inside the task/free group that produced it (live AND reload, both funnel

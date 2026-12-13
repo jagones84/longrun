@@ -25,7 +25,7 @@ import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
 import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
 import { authQS, who } from './03-pwa.js';
 import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnEnd, endStream } from './04-toolcards.js';
-import { _applyFinalReply, _attachmentPending, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
+import { _applyFinalReply, _attachmentPending, _goalVerdictRow, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
 import { _agentNum, _agents, _sidebarOrder, loadAgents, loadSessions, openSessMenu, selectSession } from './09-sessions.js';
@@ -1406,7 +1406,10 @@ function connectFeed() {
   // 05-transcript.js can import the one renderer for the reload path.)
   es.addEventListener("goal.verified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && sessionId && d.session !== sessionId) return;
-    push("✓ goal verified — the independent check passed"); loadGoal(); _goalVerdictFoot(true); });
+    push("✓ goal verified — the independent check passed"); loadGoal(); _goalVerdictFoot(true);
+    // 2026-12-13 (operator: the goal verdict belongs in the chat thread too, as an
+    // expandable verifier row): the live row carries the event's detail.
+    _goalVerdictRow([...document.querySelectorAll("#log .msg.ai")].pop(), true, d); });
   // F (2026-12-13): the NOT-verified end — the plan is complete but the check failed.
   // Say it in the chat (the goal bar carries the detail); a silent pause is unreadable.
   es.addEventListener("goal.unverified", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
@@ -1419,7 +1422,9 @@ function connectFeed() {
       ? "the check could not confirm: " + miss.slice(0, 3).join(" · ")
         + (miss.length > 3 ? " · +" + (miss.length - 3) + " more" : "")
       : "the plan is complete, the check failed (see the goal bar)"));
-    loadGoal(); _goalVerdictFoot(false); });
+    loadGoal(); _goalVerdictFoot(false);
+    // 2026-12-13: the NOT-verified expandable row, with WHAT the check could not confirm.
+    _goalVerdictRow([...document.querySelectorAll("#log .msg.ai")].pop(), false, d); });
   es.addEventListener("model.runaway", e => { const d = JSON.parse(e.data);
     push(`⚠ runaway: model repetition stopped (${d.model || "?"})`); });
   es.addEventListener("agent.control", e => { const d = JSON.parse(e.data);

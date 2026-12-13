@@ -52,6 +52,15 @@ function _freePaint(det, n) {
   const rw = det.querySelector(".fgroup-rw");
   if (rw) { rw.hidden = (st.req_from == null); rw.dataset.n = String(n); }
 }
+/* 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
+   FREE"): a free group created while a turn fold is OPEN is BORN INSIDE it — the
+   fold must hold EVERYTHING the turn emitted (delegations and other turn-created
+   groups included), so the fold's contents match the timer and the tally. */
+function _logParent() {
+  _turnHeadPing();
+  const _tk = _turnKids();
+  return _tk || $("log");
+}
 function _freeNew(chapter) {
   _freeN += 1;
   const n = _freeN;
@@ -65,7 +74,7 @@ function _freeNew(chapter) {
   const rw = det.querySelector(".fgroup-rw");
   rw.onclick = (e) => { e.stopPropagation(); e.preventDefault(); rewindFreeGroup(+(rw.dataset.n || n)); };
   _freePaint(det, n);
-  $("log").appendChild(det);
+  _logParent().appendChild(det);
   _freeGroup = det;
   return det.querySelector(".fg-kids");
 }
@@ -73,6 +82,15 @@ function _freeAppend(el, chapter) {
   const k = _freeKids();
   if (k) { k.appendChild(el); return; }
   _freeNew(chapter).appendChild(el);
+}
+/* 2026-12-13: the turn fold is BORN WITH the operator's free group — every user
+   message is its OWN turn with its own fold. Called from `who()` right after
+   `_turnStart(anchor)` (whose anchor is the user bubble itself), so the fold is
+   inserted AFTER the user message, inside its free group. It then stays the
+   OUTERMOST container of everything the turn emits: the todo sections, the tool
+   cards, the thoughts, the narration, the harness rows and the delegations. */
+function _freeAppendWithTurn() {
+  _turnHeadPing();
 }
 /* JAG-486: after a compaction the transcript no longer STARTS with a user turn —
    its first item is the summary of the compacted-away turns, followed by the
@@ -104,7 +122,7 @@ function _headGroup(tok) {
   det.querySelector(".fglabel").textContent = "compacted history";
   const tk = det.querySelector(".fgtok");
   if (tk) { if (tok) { tk.textContent = tok; tk.hidden = false; } else { tk.hidden = true; } }
-  $("log").appendChild(det);
+  _logParent().appendChild(det);
   _freeGroup = det;
   return det.querySelector(".fg-kids");
 }
@@ -284,8 +302,13 @@ function _openSection(nid) {
   // agent-set titles landed on the wrong Free.N / the last ones stayed untitled).
   _freeClose();
   const lg = $("log");
+  // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
+  // FREE"): with the turn fold as the OUTERMOST container, a section moves to the
+  // bottom of THE CONTAINER IT LIVES IN (the fold while the turn is open, else the
+  // log root) — the section's siblings are its fold-mates, never the log root.
+  const _root = _logParent();
   const last = _chatNodes[nid];
-  if (last && last.isConnected && last.parentNode === lg) {
+  if (last && last.isConnected && last.parentNode === _root) {
     // 2026-11-11 (operator: "il messaggio non appare nella chat"): a USER message
     // after this section is a turn boundary. Moving the section to the bottom used
     // to drag it BELOW the operator's own message, so the message landed in the
@@ -297,7 +320,7 @@ function _openSection(nid) {
     if (_boundary) {
       _activeNodeId = null; _activeScope = null; return lg;
     }
-    if (_next) lg.appendChild(last);
+    if (_next) _root.appendChild(last);
     // 2026-11-15: a step is BORN closed (chatNodeAdd on a `todo` node leaves the
     // default <details> closed), so the live work appended into it was invisible
     // while a reload (which creates sections through here) shows it expanded.
@@ -321,10 +344,13 @@ function _logAppend(el, chapter) {
   if (_activeScope) { _activeScope.appendChild(el); return; }
   // 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
   // work underneath, not thought"): the turn's OWN work — tool cards, harness rows,
-  // the chain-of-thought, and the model's NARRATION between tool calls — folds under
-  // its header. The FINAL answer bubble is NOT work: it is routed OUTSIDE the fold
-  // (the free group / root below) so the reply is always readable without expanding.
-  // A `details.think` is work and folds; a narration row is work too (`_sayWork`).
+  // the chain-of-thought, the model's NARRATION between tool calls — folds under
+  // its header, joined by the todo sections and the free groups the turn created
+  // (the fold is the OUTERMOST container of the turn, so the elapsed time and the
+  // tally count exactly what folds). The FINAL answer bubble is NOT work: it is
+  // routed OUTSIDE the fold (the free group / root below) so the reply is always
+  // readable without expanding. A `details.think` is work and folds; a narration
+  // row is work too (`_sayWork`).
   const _answer = !!(el && el.classList && el.classList.contains("msg")
     && el.classList.contains("ai") && !el.classList.contains("think"));
   if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }
@@ -341,11 +367,25 @@ function _logAppend(el, chapter) {
   // same "still last -> keep appending" rule _openSection uses), so the tail stays
   // inside the turn that produced it. Applies to BOTH live and reload (both funnel
   // through here) and NEVER creates a spurious Free.N (JAG-431r3 preserved).
-  const _last = $("log").lastElementChild;
-  const _kids = _last ? [..._last.children].find(_c => _c.classList
-    && (_c.classList.contains("fg-kids") || _c.classList.contains("tc-kids"))) : null;
+  // 2026-12-13: the "last element" is the TAIL OF THE TURN, not of the log root —
+  // the fold's last child (and, through a free group, its last kid) is the current
+  // turn's tail when the turn fold is the outermost container.
+  const _tailKids = () => {
+    let node = $("log").lastElementChild;
+    if (node && node.classList && node.classList.contains("turnhead")) {
+      node = node.querySelector(".turn-kids");
+      node = node ? node.lastElementChild : null;
+    }
+    if (node && node.classList && node.classList.contains("fgroup")) {
+      node = node.querySelector(".fg-kids");
+      node = node ? node.lastElementChild : null;
+    }
+    return node ? [...node.children].find(_c => _c.classList
+      && (_c.classList.contains("fg-kids") || _c.classList.contains("tc-kids"))) : null;
+  };
+  const _kids = _tailKids();
   if (_kids) { _kids.appendChild(el); return; }
-  $("log").appendChild(el);
+  _logParent().appendChild(el);
 }
 function _latestSection(nid) {
   const secs = _chatSections[nid] || [];
@@ -609,7 +649,7 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _freeGroup, _freeN, _threadGroups, _freeKids, _freeClose, _freeMeta, _freePaint, _freeNew, _freeAppend, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _freeReqText, applyThreadTitles, rewindFreeGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatSections, _setFreeGroup, _setFreeN, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _freeGroup, _freeN, _threadGroups, _freeKids, _freeClose, _freeMeta, _freePaint, _freeNew, _freeAppend, _freeAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _freeReqText, applyThreadTitles, rewindFreeGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatSections, _setFreeGroup, _setFreeN, _setNowLast, _setSysInjectEl, setCursorEl};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

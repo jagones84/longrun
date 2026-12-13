@@ -87,13 +87,16 @@ check("the latest activity is stamped on the bar", '_setNowLast("→ " + name);'
 
 # --- open-at-bottom sections ---------------------------------------------------
 check("_openSection exists", "function _openSection(nid) {" in html)
+# 2026-12-13: the section now moves within THE CONTAINER IT LIVES IN (the fold while
+# the turn is open, else the log root) — the property pinned here is unchanged: one
+# section per node, reused and moved to the bottom, never a copy.
 check("a node's section is REUSED and moved to the bottom (no duplicated tree)",
-      'last.isConnected && last.parentNode === lg' in html
+      'last.isConnected && last.parentNode === _root' in html
       # 05c68d0 (2026-11-10): a user message after the section is a turn boundary —
       # the section is then history and stays ABOVE it; otherwise it is moved down.
       and "const _next = last.nextElementSibling;" in html
       and "if (_boundary) {" in html
-      and "if (_next) lg.appendChild(last);" in html)
+      and "if (_next) _root.appendChild(last);" in html)
 check("a section opens fresh only when the node has none yet",
       "const det = _mkSection(_nodeById(nid) || { id: nid, label: \"\", status: \"doing\" });" in html)
 check("_logAppend routes through _openSection",
