@@ -95,8 +95,15 @@ check("A5 the fingerprint covers orbit.html AND webui/assets (a script fix count
 # ---------------- B: the page stages updates and recovers a cached launch ----
 check("B1 registration bypasses the HTTP cache for the worker script",
       'register("/sw.js", { updateViaCache: "none" })' in UI, "")
+# 2026-12-13: B2 asserted "the worker NEVER activates". Measured on the phone + tablet
+# an installed PWA that is only BACKGROUNDED never releases its last client, so the
+# newer worker waited FOREVER and the app kept painting the previous shell. The worker
+# now activates ONLY on the page's explicit `SKIP_WAITING` request (sent by `03-pwa.js
+# _healWaiting` when IDLE) — never on its own, and never via an unsolicited
+# `controllerchange` navigation. INTENDED narrowing; see f549a369a673.
 check("B2 an update waits for the active page instead of forcing a navigation",
-      "self.skipWaiting()" not in SW and "self.clients.claim()" not in SW
+      "self.clients.claim()" not in SW and SW.count("self.skipWaiting()") == 1
+      and 'if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();' in SW
       and 'addEventListener("controllerchange"' not in UI, "")
 check("B3 a cached launch probes a tiny public URL and reloads when the server answers",
       "function _shellAlive()" in UI and 'fetch("/sw.js", { cache: "no-store" })' in UI

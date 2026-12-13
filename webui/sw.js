@@ -112,6 +112,17 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
+// 2026-12-13 (operator, phone + tablet: "the app looks old ... is it an old cache?"):
+// the worker still never self-activates — the live-page guarantee is unchanged — but
+// the PAGE may ask it to, and only when it is safe (no turn in flight). Without this a
+// new worker sat in `waiting` forever whenever the installed app was only BACKGROUNDED
+// (the old client never closes on Android), and the app kept painting the previous
+// shell. Measured live on the phone: waiting:true, caches {longrun-shell-304b5e2771a3
+// (old, serving the page), longrun-shell-a0d45e296e7a (new)}. See 03-pwa.js `_healWaiting`.
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   let url;

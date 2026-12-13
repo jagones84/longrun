@@ -223,16 +223,42 @@ function setupPWA() {
         const update = function () {
           if (Date.now() - last < 30000) return;
           last = Date.now();
-          reg.update().catch(function () {});
+          reg.update().then(function () { _healWaiting(reg); }).catch(function () {});
         };
         addEventListener("online", update);
         document.addEventListener("visibilitychange", function () { if (!document.hidden) update(); });
         update();
+        // Boot: a worker may ALREADY be waiting from a previous session. Delay so the
+        // feed has populated `runningSessions` — otherwise a turn that is live on the
+        // server looks idle here and the reload would blank a running chat.
+        setTimeout(function () { _healWaiting(reg); }, 8000);
       }).catch(function () {});
     }
   } catch (e) {}
   // A cached launch is a launch whose network fetch failed: keep probing.
   _shellAlive().then(function (ok) { if (!ok) _shellRecover(1); });
+}
+
+/* 2026-12-13 (operator, phone + tablet: "the app looks old ... is it an old cache?").
+ * An installed PWA that is only BACKGROUNDED never releases its last client, so a
+ * newer worker sat in `waiting` FOREVER and the app kept painting the previous shell.
+ * Measured live on the phone: `waiting: true`, caches {longrun-shell-304b5e2771a3
+ * (old, serving the page), longrun-shell-a0d45e296e7a (new)} — server build current.
+ * The worker never self-activates (pin f549: an update must not tear down a live
+ * conversation), so the page supplies the missing half: when a newer worker is WAITING
+ * and NO turn is in flight, ask it to activate (sw.js `SKIP_WAITING`) and reload ONCE.
+ * Gated on idle + visible + one reload / 30 s, so a streaming chat is never blanked. */
+function _healWaiting(reg) {
+  if (!reg || !reg.waiting || document.hidden) return;
+  let busy = false;
+  try { busy = Object.keys(runningSessions || {}).some(function (k) { return runningSessions[k]; }); } catch (_) {}
+  if (busy) return;
+  let last = 0;
+  try { last = +sessionStorage.getItem("lr_sw_heal_ts") || 0; } catch (_) {}
+  if (Date.now() - last < 30000) return;
+  try { sessionStorage.setItem("lr_sw_heal_ts", String(Date.now())); } catch (_) {}
+  try { reg.waiting.postMessage({ type: "SKIP_WAITING" }); } catch (_) {}
+  setTimeout(function () { location.reload(); }, 200);
 }
 
 /* JAG-116: never yank the reader to the bottom mid-stream — auto-scroll only when
