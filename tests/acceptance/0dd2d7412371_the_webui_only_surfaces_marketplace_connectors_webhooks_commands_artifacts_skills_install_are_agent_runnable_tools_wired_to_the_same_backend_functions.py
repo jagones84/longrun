@@ -87,6 +87,17 @@ check("webhooks.list executes", res.get("ok") and "hooks" in res, list(res)[:6])
 res = TOOLS.execute("connectors.list", {})
 check("connectors.list executes with a bound payload",
       res.get("ok") and len(res.get("connectors") or []) <= 200, res.get("count"))
+# 2026-12-13 (live, a338e70cc38e): `scope=journal` is cross-session; the tool must
+# NOT narrow it to the CALLING session, or the agent reads 0 while artifacts exist.
+res = TOOLS.execute("artifacts.list", {"scope": "journal", "limit": 5}, run_id="deadbeefcafe")
+check("artifacts.list lists the cross-session journal, never narrowed to the caller",
+      res.get("ok") and "session=" not in (res.get("stdout") or ""), res.get("stdout"))
+# the full row set was ~20k chars (offload churn): the catalog page is trimmed.
+res = TOOLS.execute("market.catalog", {"limit": 40})
+row = (res.get("items") or [{}])[0]
+check("market.catalog returns the compact discovery row",
+      res.get("ok") and set(row) <= {"id", "name", "kind", "title", "category",
+                                     "origin", "installable"}, list(row))
 
 print("\n%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

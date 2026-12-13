@@ -43,13 +43,19 @@ def execute(args, run_id=None, subtool=None):
                          ("limit", "limit"), ("workspace", "workspace")):
         if a.get(k_src) not in (None, ""):
             qs[k_dst] = a.get(k_src)
-    if not qs.get("session"):
-        qs["session"] = run_id or ""
+    # 2026-12-13 (live, session a338e70cc38e): do NOT default `session` to the
+    # CALLING session. `scope=journal` is the CROSS-session index, and naming the
+    # caller narrowed it to its own (empty) workspace — the agent read "0
+    # artifacts" while 312 existed. Only a session the caller NAMED narrows it.
     res = artifacts_list(qs)
-    rows = res.get("items") or res.get("files") or res.get("artifacts") or []
-    lines = ["%d artifact(s) (scope=%s)" % (len(rows), qs["scope"])]
+    rows = res.get("artifacts") or res.get("items") or res.get("files") or []
+    total = int(res.get("count") or len(rows))
+    lines = ["%d artifact(s) (scope=%s%s)"
+             % (total, qs["scope"], ", session=%s" % qs["session"] if qs.get("session") else "")]
     for it in rows[:60]:
         lines.append("  %s" % (it.get("path") or it.get("name") or it))
+    if total > len(rows[:60]):
+        lines.append("  … %d more (raise `limit` or name a `session`/`kind`)" % (total - len(rows[:60])))
     if res.get("error"):
         return {"ok": False, "error": res["error"], "stdout": "\n".join(lines)}
-    return {"ok": True, "stdout": "\n".join(lines), "result": res}
+    return {"ok": True, "stdout": "\n".join(lines), "count": total, "result": res}
