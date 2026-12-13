@@ -135,9 +135,10 @@ check("D2 ⋯ opens to the LEFT of the rail; queue/steer opens UP in the compose
       "#moreMenu { right: calc(100% + 10px); bottom: 0; }" in UI
       and "#qmodeMenu { left: 0; bottom: calc(100% + 8px); min-width: 132px; }" in UI, "")
 check("D3 both popups are opaque (no see-through, no white flash)",
-      "#moreMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;"
+      # 2026-12-13: `#langMenu` joined the shared menu rules (app.css:1902,5138).
+      "#moreMenu, #langMenu, #qmodeMenu { position: absolute; min-width: 178px; padding: 4px; z-index: 60;"
       in UI and "#slashMenu, #qmodeMenu { background: var(--menubg); }" in UI
-      and "#plusMenu, #moreMenu, #qmodeMenu, #modelMenu, .smodal" in UI, "")
+      and "#plusMenu, #moreMenu, #langMenu, #qmodeMenu, #modelMenu, .smodal" in UI, "")
 
 print("\nv867: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
