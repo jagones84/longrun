@@ -108,7 +108,10 @@ def main():
           "genuinely impossible" in agent and "cannot both hold" in agent
           and "only the operator can grant" in agent)
     check("C4 it forbids the excuses",
-          "did not have time" in agent and "you can do it yourself" in agent)
+          # 2026-12-14 (minimal prompt, budget-tight): the rule names the excuse
+          # that matters as "NOT a reason" (the older second phrase was condensed
+          # away to fit the 49000 budget); the concept is unchanged.
+          "did not have time" in agent and "is NOT a reason" in agent)
     check("C5 it sits in the same policy block as Finish",
           agent.index("- **Finish.**") < agent.index("EVERYTHING the user asked"))
 

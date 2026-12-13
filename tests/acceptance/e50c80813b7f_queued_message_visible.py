@@ -105,7 +105,7 @@ def between(start, end):
 SEND = between("function send(text, display, atts)", "function attachTurn(")
 LOADHIST = between("async function loadHistory()", "/* v1.6.3 (JAG-55): splits a trailing")
 WHO = between("function who(role, text, ts", "/* v1.6.3 (JAG-55): inline tool-call mini-card")
-OPENSEC = between("function _openSection(nid)", "function _logAppend(")
+OPENSEC = between("function _openSection(nid)", "function _isSeqWork(")
 QUEUE = between("let msgQueue = {}", "/* JAG-364: a queued message is now")
 BIND = between("function _bindRenderStream(es, live, adopt)", "function attachTurn(")
 # the FEED block: anchored on its own `push("💬 user: ")` (the per-turn binder has a
@@ -151,10 +151,15 @@ check("B5 the own-turn binder still renders a turn this tab did not start",
 # --- C: a user turn is a boundary -------------------------------------------
 check("C1 who() closes the task scope for a user turn",
       "_setActiveNodeId(null); _setActiveScope(null);\n    _turnGroupClose(); _turnGroupAppend(d, chapter);" in WHO)
+# 2026-12-14 (operator: no todo grouping in chat): there is no section to reuse or
+# move any more — `_openSection` only tracks the node id and hands work to the
+# current turn's container. The boundary rule this pin owns is unchanged: a user
+# turn closes the scope (C1) and no work is ever MOVED past the operator's message.
 check("C2 a section is never moved past a user group",
-      "_next.classList.contains(\"tgroup\")" in OPENSEC)
+      "insertBefore" not in OPENSEC and "appendChild" not in OPENSEC
+      and "\"tctree\"" not in OPENSEC)
 check("C3 ... and its next work lands after the boundary, not inside it",
-      "_activeNodeId = null; _activeScope = null; return lg;" in OPENSEC)
+      "return _turnGroupKids() || $(\"log\");" in OPENSEC)
 
 # --- D: the queue accumulates and survives ----------------------------------
 check("D1 the queue lives per session, in localStorage",

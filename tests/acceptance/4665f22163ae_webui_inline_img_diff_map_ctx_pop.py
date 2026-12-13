@@ -143,13 +143,16 @@ if not RULES:
     print("SKIP R1/R2: .trae/rules/project_rules.md is gitignored and absent here")
 else:
     check("R1 the impeccable/frontendui rule is recorded",
-          # 2026-11-28: the doc now reads "USE `impeccable` + `frontendui`, AND READ THE
-          # NEIGHBOURS FIRST" (the old Italian phrase is gone after the reword).
+          # 2026-12-14: the concept moved into the topic file `.trae/rules/webui.md`
+          # (§Graphics rules #10 "Read the neighbours first") — the old doc phrase
+          # and casing changed with the reword; the rule itself is unchanged.
           "impeccab" in RULES and "frontendui" in RULES
-          and "READ THE NEIGHBOURS FIRST" in RULES)
+          and "Read the neighbours first" in RULES)
     check("R2 the close-your-todos rule is recorded",
-          "A TASK IS NOT FINISHED UNTIL ITS TODO LIST IS CLOSED" in RULES
-          and "re-read the todo list" in RULES)
+          # 2026-12-14: same reworded rule (#11) — an abandoned step needs a
+          # written reason, it is never left open.
+          "A task is not finished until its todo list is closed" in RULES
+          and "closed with a written reason" in RULES)
 
 print("\n---")
 print("4665f22163ae: %d/%d PASS" % (sum(results), len(results)))

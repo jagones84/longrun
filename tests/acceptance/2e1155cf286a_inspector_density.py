@@ -89,7 +89,9 @@ check("A2 the clear-decided action survives as an inline link",
       'class="lnk" data-call="approvalsClear"' in UI
       and 'data-call="approvalsClear"' in UI)
 check("A3 an empty queue renders an EMPTY body, not a text node",
-      'if (!pend.length) { box.innerHTML = ""; return; }' in UI)
+      # 2026-12-13: the inbox now keeps a read-only DECIDED history under the
+      # pending cards, so the body is empty only when BOTH are empty.
+      'if (!pend.length && !dec.length) { box.innerHTML = ""; return; }' in UI)
 check("A4 the pending summary still drives the section header",
       '_isum("apprCount", pend.length ? (pend.length + " pending") : "none"' in UI)
 

@@ -64,9 +64,14 @@ check("A2 _markSayWork is imported by the approvals module",
 # ...and the mark really means "fold" in the funnel: _logAppend consumes it and
 # routes marked rows into the turn fold.
 check("A3 the mark routes marked rows into the fold",
+      # 2026-12-14 (operator: TRAE-style, no todo grouping): the fold is now the
+      # Turn.N group itself. The mark is still consumed at the top of `_logAppend`;
+      # a marked `.msg.ai` card is NOT seq work, so it lands directly in the turn
+      # group (below the user bubble) — the reply/answer and the gate share the
+      # same container, so the card can never sink to the thread's end.
       "const _sayWork = _takeSayWork();" in spa
-      and "if (_sayWork || !_answer)" in spa
-      and "_tk.appendChild(el)" in spa)
+      and "if (_isSeqWork(el)) { _seqAppend(el); return; }" in spa
+      and "const k = _turnGroupKids();\n  if (k) { k.appendChild(el); return; }" in spa)
 
 # (b) the inbox keeps decided rows: one fetch, client-side split, read-only
 # decided fold under the pending cards; the badge still counts the QUEUE.

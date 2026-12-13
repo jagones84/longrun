@@ -64,7 +64,10 @@ check("1c restored disclosure state is applied to chat todo sections",
       and '_restoreTodoOpenState(_historySid)' in html)
 check("1d manual disclosure changes capture that session's open todo ids",
       'document.addEventListener("toggle"' in html
-      and 'e.target.matches("details.tctree, details.tgroup")' in html
+      # 2026-12-14 (operator: TRAE-style sequential batches): the disclosure
+      # selector now also covers the new `details.seqgroup` fold — same rule
+      # (a manual open/close is captured), one more fold kind.
+      and 'e.target.matches("details.tctree, details.tgroup, details.seqgroup")' in html
       and '_saveTodoOpenState(sessionId, open)' in html)
 
 # Deleted and cleared sessions must not leave stale local UI state. The session

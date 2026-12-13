@@ -94,11 +94,17 @@ check("a string dep resolves by node id",
 
 # --- the contract taught to the model is id-first ----------------------------
 check("CHAT_TOOL_PROMPT teaches the node id",
-      "each step by its STABLE id" in S.CHAT_TOOL_PROMPT
-      and '"id":"<node id' in S.CHAT_TOOL_PROMPT)
+      # 2026-12-14 (minimal harness prompt): id-first is one clause now
+      # ("FOLLOW it by its STABLE id") plus the concrete `"id":"n3"` examples
+      # (todo.update / done) — same contract, condensed wording.
+      "FOLLOW it by its STABLE id" in S.CHAT_TOOL_PROMPT
+      and '"id":"n3"' in S.CHAT_TOOL_PROMPT)
 check("CHAT_TOOL_PROMPT keeps index as a fallback",
-      "id is preferred" in S.CHAT_TOOL_PROMPT
-      and "0-based `index` still works" in S.CHAT_TOOL_PROMPT)
+      # The minimal prompt no longer advertises the positional index in prose: the
+      # model is taught the id form ONLY, and the 0-based `index` stays a
+      # resolver-level fallback (asserted just above — 'resolve by index').
+      "FOLLOW it by its STABLE id" in S.CHAT_TOOL_PROMPT
+      and '"index":"' not in S.CHAT_TOOL_PROMPT)
 check("TASK_POLICY closes 'superseded' by id with a REQUIRED reason",
       "it by id with a SPECIFIC" in S.TASK_POLICY and "REQUIRED" in S.TASK_POLICY
       and '"id":"<node id>"' in S.TASK_POLICY)

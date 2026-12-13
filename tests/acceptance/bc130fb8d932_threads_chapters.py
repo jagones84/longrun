@@ -295,9 +295,9 @@ check("9e sync_chapters is idempotent (0 changes when nothing moved)",
 # the turn group — groups are born ONLY on user messages, so the rendered sequence
 # still matches the ledger exactly, and a todo worked in a turn gets its section in
 # THAT turn (at most one section per todo per turn).
-check("10a a TASK item keeps the turn group (one section per todo per turn)",
+check("10a a TASK item keeps the turn group (groups are born only on a user turn)",
       "a TASK item CLOSES the current turn group" not in idx
-      and "ONE section per (todo, turn)" in idx)
+      and "only USER messages create a new Turn.N group" in idx)
 check("10b free groups are labelled from chapter metadata",
       "function _turnGroupMeta(" in idx and "chapter.title || \"\"" in idx)
 check("10c the ordinal-only label helper is gone", "function _turnGroupLabel(" not in idx)

@@ -59,8 +59,11 @@ def check(name, ok, detail=""):
 # the whole header-building block: everything before the dropdown body,
 # wide enough to include the preview/stale consts above the innerHTML line.
 _wide = HTML.split('<div class="goalfull-body">')[0][-2500:]
-_segs = HTML.split('graphHead")')
-_head = _segs[2].split("taskCount")[0] if len(_segs) > 2 else ""
+# The plan-header block. 2026-12-14: a new `$("graphHead").textContent = ""` reset
+# line shifted the old positional `split('graphHead")')[2]`; anchor the block on its
+# ONE header-building assignment instead (up to the following taskCount write).
+_head = (HTML.split('$("graphHead").innerHTML =')[1].split("taskCount")[0]
+         if '$("graphHead").innerHTML =' in HTML else "")
 
 check("T1 the plan header carries no session/job number prefix",
       # 2026-12-13: scope the `_jid` clause to the HEADER block, not the whole SPA.
