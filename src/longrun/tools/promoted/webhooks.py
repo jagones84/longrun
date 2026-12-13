@@ -5,7 +5,7 @@ observed (`observe`) or be triaged (`triage`). The WebUI drives it fully; no age
 tool existed. Each action delegates to `core/webhooks`, the ONE store and the ONE
 implementation the HTTP endpoints use.
 """
-_ACTION_DOC = "list | get | save | delete | deliveries"
+_ACTION_DOC = "search | list | get | save | delete | deliveries"
 
 # Fields `core/webhooks.save_hook` reads; the tool passes them through unchanged
 # so the WebUI form and the agent call create the SAME object.
@@ -21,8 +21,26 @@ def _hook_line(h):
 
 
 TOOL_SCHEMAS = {
+    "webhooks.search": {
+        "description": (
+            "Find webhooks by `keys` — comma-separated patterns (`*`/`?` wildcards, "
+            "case-insensitive), e.g. `keys=\"*deploy*,*ci*\"`. Matches on "
+            "id/agent/aim; ANY key matches (OR). Returns only the matches with mode, "
+            "enabled, target agent and brief (no secret). The token-cheap lookup."
+        ),
+        "type": "object",
+        "properties": {
+            "keys": {"type": "string", "description": "patterns to match, comma-separated, e.g. '*deploy*,*ci*'"},
+        },
+        "required": [],
+        "approval": "auto",
+    },
     "webhooks.list": {
-        "description": "List every webhook with its mode, enabled flag, target agent and brief (no secret).",
+        "description": (
+            "List EVERY webhook with its mode, enabled flag, target agent and brief "
+            "(no secret). "
+            "DEPRECATED (token-heavy): prefer `webhooks.search` with `keys`."
+        ),
         "type": "object",
         "properties": {},
         "required": [],
@@ -80,13 +98,19 @@ TOOL_SCHEMAS = {
 def execute(args, run_id=None, subtool=None):
     from longrun.core import webhooks as _wh
     a = args or {}
-    st = str(subtool or "list").strip().lower()
+    st = str(subtool or "search").strip().lower()
 
-    if st == "list":
+    if st in ("search", "list"):
+        from longrun.tools.promoted._patterns import filter_rows
         res = _wh.list_hooks()
         hooks = res.get("hooks") or []
-        lines = ["%d webhook(s)" % len(hooks)] + [_hook_line(h) for h in hooks[:60]]
-        return {"ok": True, "stdout": "\n".join(lines), "hooks": hooks}
+        if st == "search":
+            hooks = filter_rows(hooks, a.get("keys") or a.get("query"),
+                                fields=("id", "agent", "aim", "goal", "mode"))
+        lines = ["%d webhook(s)%s"
+                 % (len(hooks), " matching %r" % a.get("keys") if st == "search" and a.get("keys") else "")]
+        lines += [_hook_line(h) for h in hooks[:60]]
+        return {"ok": True, "stdout": "\n".join(lines), "count": len(hooks), "hooks": hooks[:60]}
 
     if st == "get":
         hid = str(a.get("id") or "").strip()

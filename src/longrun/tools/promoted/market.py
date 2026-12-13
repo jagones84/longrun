@@ -9,8 +9,8 @@ WebUI and the agent share ONE implementation and the two can never drift.
 from longrun.core import market as _mkt
 
 _ACTION_DOC = (
-    "catalog | installed | item | install | remove | audit | sources | remote | "
-    "sync | sync_status | import | plugins | plugin_import | reload"
+    "search | catalog | installed | item | install | remove | audit | sources | "
+    "remote | sync | sync_status | import | plugins | plugin_import | reload"
 )
 
 
@@ -22,6 +22,23 @@ def _sum(lines, **extra):
 
 
 TOOL_SCHEMAS = {
+    "market.search": {
+        "description": (
+            "Find marketplace items by `keys` — comma-separated patterns (`*`/`?` "
+            "wildcards, case-insensitive), e.g. `keys=\"*git*,*time*\"`. Matches on "
+            "id/name/title; ANY key matches (OR). `kind` narrows to one kind "
+            "(skill|mcp|connector|plugin). Returns only the matches as compact rows "
+            "(id/name/kind/title/…) — the token-cheap way to find an item to install."
+        ),
+        "type": "object",
+        "properties": {
+            "keys": {"type": "string", "description": "patterns to match, comma-separated, e.g. '*git*,*time*'"},
+            "kind": {"type": "string", "description": "item kind filter (skill|mcp|connector|plugin|matrix)"},
+            "limit": {"type": "integer", "default": 40, "description": "max matches returned"},
+        },
+        "required": [],
+        "approval": "auto",
+    },
     "market.catalog": {
         "description": (
             "Browse or SEARCH the Marketplace catalog (installable skills, MCP "
@@ -183,11 +200,33 @@ TOOL_SCHEMAS = {
 }
 
 
+def _compact(items):
+    return [{"id": it.get("id"), "name": it.get("name"), "kind": it.get("kind"),
+             "title": (it.get("title") or "")[:120], "category": it.get("category"),
+             "origin": it.get("origin"), "installable": it.get("installable")}
+            for it in items]
+
+
 def execute(args, run_id=None, subtool=None):
     from longrun.core import market_sync as _ms
     from longrun.core import market_plugins as _mp
     a = args or {}
     st = str(subtool or "catalog").strip().lower()
+
+    if st == "search":
+        from longrun.tools.promoted._patterns import filter_rows
+        # Pull a wide page WITHOUT a text query, then filter by the wildcard keys
+        # here — the backend `search` only does a single substring, not OR-patterns.
+        res = _mkt.search("", a.get("kind") or None, None, False, 100000, None, 0)
+        matched = filter_rows(res.get("items") or [], a.get("keys") or a.get("query"),
+                              fields=("id", "name", "title", "description"))
+        limit = int(a.get("limit") or 40)
+        page = _compact(matched[:limit])
+        lines = ["%d item(s) matching %r (showing %d)"
+                 % (len(matched), a.get("keys"), len(page))]
+        for it in page:
+            lines.append("  %-32s %-10s %s" % (it["id"], it["kind"], (it["title"] or "")[:70]))
+        return _sum(lines, ok=True, count=len(matched), items=page)
 
     if st == "catalog":
         res = _mkt.search(
@@ -200,10 +239,7 @@ def execute(args, run_id=None, subtool=None):
         # 2026-12-13 (live): the full rows (keys/publisher/description…) were ~20k
         # chars, offloaded to a file and re-read mid-turn. Discovery needs the
         # identity + the one field `market.install` reads (`id`); keep those.
-        items = [{"id": it.get("id"), "name": it.get("name"), "kind": it.get("kind"),
-                  "title": (it.get("title") or "")[:120], "category": it.get("category"),
-                  "origin": it.get("origin"), "installable": it.get("installable")}
-                 for it in raw]
+        items = _compact(raw)
         lines = ["%d item(s) matched (showing %d)"
                  % (stats.get("matched", len(raw)), len(raw))]
         for it in items[:60]:
