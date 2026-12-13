@@ -880,6 +880,140 @@ def service_freshness_issues(repo_root: str | None = None,
         "service:freshness", file=rel, panel="diagnostics")]
 
 
+def mcp_issues() -> list[dict]:
+    """check: an ENABLED MCP client that is configured but NOT working.
+
+    <evidence>: the panel ``mcp`` is reserved by `_issue` (the whitelist) and its
+    own Settings view diagnoses a broken client (`f378fa7aba8d`), but no
+    `collect()` check ever filled it — so a broken MCP server (launcher missing,
+    initialize failed, or connected with zero tools) produced NO badge finding.
+    Reads the manager's IN-PROCESS state (`mcp_client.status`); never starts a
+    client or sends a request. When MCP was never started, the subsystem is off
+    and every client would read "not connected" — so stay silent. Read-only;
+    never raises.
+    """
+    try:
+        from longrun.interop import mcp_client
+        st = mcp_client.status()
+    except Exception:  # noqa: BLE001 — a status read must never break diagnostics
+        return []
+    if not st.get("started"):
+        return []
+    issues = []
+    for name, c in sorted((st.get("clients") or {}).items()):
+        if not isinstance(c, dict) or not c.get("enabled"):
+            continue
+        err = str(c.get("error") or "").strip()
+        why = (": " + err) if err else ""
+        if c.get("launcher_ok") is False:
+            issues.append(_issue(
+                "mcp.launcher_missing", "warning",
+                "MCP server %r cannot launch" % name,
+                "The MCP client %r needs the command %r, which is not on PATH here%s. "
+                "Install the launcher (or fix its command), then reload MCP."
+                % (name, c.get("launcher"), why),
+                "mcp:%s" % name, panel="mcp"))
+        elif not c.get("connected"):
+            issues.append(_issue(
+                "mcp.client_down", "warning",
+                "MCP server %r is enabled but not connected" % name,
+                "The MCP client %r is enabled but has no live session%s. Reconnect from "
+                "Settings \u25b8 MCP (or restart the service)." % (name, why),
+                "mcp:%s" % name, panel="mcp"))
+        elif not int(c.get("tools") or 0):
+            issues.append(_issue(
+                "mcp.zero_tools", "warning",
+                "MCP server %r is connected but exposes no tools" % name,
+                "The MCP client %r is connected yet lists 0 tools%s \u2014 check its "
+                "configuration (e.g. a filesystem server needs an allowed directory)."
+                % (name, why),
+                "mcp:%s" % name, panel="mcp"))
+    return issues
+
+
+#: The smallest missing-embedding SHARE worth a warning (a smaller tail is not
+#: actionable — see `knowledge_issues`). `embedded == 0` warns regardless.
+_EMBED_MISSING_SHARE = 0.01
+
+
+def knowledge_issues() -> list[dict]:
+    """check: the knowledge index whose EMBEDDINGS are incomplete (KB/embed).
+
+    <evidence>: the panel ``knowledge`` is reserved and no check filled it. JAG-403
+    measured a build that embedded 0 of N chunks and reported only a count; the
+    index then silently falls back to keyword (bm25) retrieval, so a failing
+    embedding endpoint left NO diagnostics signal. Reads the index status and the
+    embedding module's last reason \u2014 both local. Lexical-only is a SUPPORTED mode:
+    with no embedding model configured, missing vectors are expected, not a fault.
+    Read-only; never raises.
+    """
+    try:
+        from longrun.memory import knowledge
+        st = knowledge.status()
+    except Exception:  # noqa: BLE001 — an index read must never break diagnostics
+        return []
+    if not st.get("exists"):
+        return []
+    chunks = int(st.get("chunks") or 0)
+    embedded = int(st.get("embedded") or 0)
+    model = str(st.get("embed_model") or "").strip()
+    if not model or chunks <= 0 or embedded >= chunks:
+        return []
+    # A couple of stale chunks beside a fully built index is NOT actionable: the
+    # badge must not cry wolf on a 0.07% tail (measured here: 2 of 2856). Fire on a
+    # TOTAL failure (nothing embedded) or a MEANINGFUL share missing \u2014 the JAG-403
+    # "0 of 4810" case. `_EMBED_MISSING_SHARE` is the floor of a real gap.
+    missing = chunks - embedded
+    if embedded and (missing / chunks) < _EMBED_MISSING_SHARE:
+        return []
+    try:
+        from longrun.model import embed
+        reason = str(embed.last_error() or "")
+    except Exception:  # noqa: BLE001
+        reason = ""
+    return [_issue(
+        "knowledge.embeddings_missing", "warning",
+        "%d of %d knowledge chunks have no embedding" % (chunks - embedded, chunks),
+        "The knowledge index holds %d of %d chunks embedded, so semantic retrieval "
+        "falls back to keyword search%s. Rebuild from Settings \u25b8 Knowledge (the "
+        "embedding model %r is configured)."
+        % (embedded, chunks, (": " + reason) if reason else "", model),
+        "knowledge:index", panel="knowledge")]
+
+
+def sandbox_issues() -> list[dict]:
+    """check: an EXPLICIT sandbox backend this host cannot actually provide.
+
+    <evidence>: JAG-431r4b \u2014 an explicit `sandbox.backend` that fails its probe used
+    to silently fall back to HOST execution (an isolation regression invisible to
+    the operator); the runtime now refuses, but only when the sandbox is USED.
+    Nothing surfaces it beforehand, and the panel ``sandbox`` was reserved but
+    unfilled. This reads the ALREADY CACHED probe (the health board probes once at
+    startup) and NEVER forces one \u2014 no container is started here. Read-only; never
+    raises.
+    """
+    try:
+        from longrun.tools import sandbox
+        cached = getattr(sandbox, "_probe_cache", None)
+    except Exception:  # noqa: BLE001 — a probe read must never break diagnostics
+        return []
+    if not isinstance(cached, dict):
+        return []
+    requested = str(cached.get("requested") or "")
+    if requested in ("", "none", "auto"):
+        return []
+    available = (cached.get("available") or {}).get(requested) or {}
+    if available.get("ok"):
+        return []
+    return [_issue(
+        "sandbox.backend_unavailable", "warning",
+        "Sandbox backend %r is requested but not available" % requested,
+        "The explicit sandbox backend %r failed its probe (%s); the runtime refuses to "
+        "fall back to host execution. Install it, or set sandbox.backend=auto in "
+        "Settings \u25b8 Sandbox." % (requested, available.get("detail") or "no detail"),
+        "sandbox:probe", panel="sandbox")]
+
+
 def summarize(issues: list[dict]) -> dict:
     """Count findings without treating optional information as actionable."""
     counts = {severity: 0 for severity in ("error", "warning", "info")}
@@ -1189,6 +1323,9 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("channels", _channels),
         ("governance", governance_issues),
         ("guardrails", guardrails_issues),
+        ("mcp", mcp_issues),
+        ("knowledge", knowledge_issues),
+        ("sandbox", sandbox_issues),
         ("service freshness", service_freshness_issues),
     ]
     issues = _dedupe(run_checks(checks))
