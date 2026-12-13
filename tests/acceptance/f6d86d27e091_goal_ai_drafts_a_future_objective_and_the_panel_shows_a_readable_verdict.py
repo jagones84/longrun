@@ -49,11 +49,23 @@ check("A3 EMPTY field suggests from THIS chat's session information (open work f
       and "OPEN steps" in _GOAL and "operator's recent asks" in _GOAL
       and "Never summarize" in _GOAL)
 check("A4 FILLED field first-checks goal-vs-verdict and converts a verdict, never repeats it",
-      "FIRST check" in _GOAL and "do NOT repeat it" in _GOAL
+      "FIRST apply STEP 0" in _GOAL and "do NOT repeat it" in _GOAL
       and "convert it into the objective that would PRODUCE" in _GOAL)
 check("A5 the reorganize contract the panel pins still holds",
       "REORGANIZE that text" in _GOAL and "REPLACES" in _GOAL
       and "CURRENT CONTENT OF THE FIELD decides the job" in _GOAL)
+# 2026-12-13 (operator, second pass): the reached-check is the FIRST thing the
+# draft does — "run as first thing to see if the goal already present (if
+# something written has been reached). then a new goal is the objective to
+# produce" — and a reached goal yields the NEXT objective, never a certification.
+check("A6 STEP 0 runs first: decide whether the goal is already reached, then write the next outcome",
+      "STEP 0 — ALWAYS RUN THIS FIRST" in _GOAL
+      and "ALREADY a finished goal" in _GOAL
+      and "HAS BEEN REACHED" in _GOAL
+      and "write instead the NEXT objective" in _GOAL
+      and "do not certify it" in _GOAL
+      and _GOAL.find("STEP 0") < _GOAL.find("EMPTY field")
+      and _GOAL.find("STEP 0") < _GOAL.find("FILLED field"))
 
 # ---- B. the AI sees whether the goal is ALREADY reached ----------------------
 _src = _read("src/longrun/gen/generate.py")
