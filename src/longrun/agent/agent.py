@@ -9854,9 +9854,33 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 break
             msgs.append({"role": "assistant", "content": final_answer or ""})
             _mid_work = False
-            _inject(
-                "That was still an announcement/JSON, not a result. Give the "
-                "final RESULT in plain prose now.", "final")
+            if (_final_incomplete and _midwork_left > 0
+                    and not is_aborted(sess["id"])):
+                # 2026-12-13 (operator, live session `architect`: *"the chat
+                # stops with a thought after the response and does not continue
+                # … even if the verifier said it had to continue"*): the closing
+                # round ended on an ANNOUNCEMENT of the next action while the
+                # independent verifier had ALREADY judged the turn INCOMPLETE.
+                # The generic "give me the RESULT" nudge asks for a result the
+                # model cannot have (the verifier says the work is still
+                # missing), so the model can only re-announce, `_tries` runs out
+                # and the turn dies mid-intent — measured: 75 rounds / 63 steps /
+                # 5.33M tokens closed as `incomplete` on "Prima verifico se ho un
+                # verbo che legge il DOM" (the reasoning even said "Let me go").
+                # An announcement to finish work the verifier still owes IS the
+                # model "still working": grant a real WORK round — the SAME
+                # bounded re-arm the executed-call path below/above uses — and
+                # ask for the TOOL CALL, not for prose.
+                _midwork_left -= 1
+                _work_left = CHAT_CLOSE_ACTIONS
+                _mid_work = True
+                _tries += 1
+                _inject(_turn_verify_text((_final_incomplete or {}).get("missing")),
+                        "verifier")
+            else:
+                _inject(
+                    "That was still an announcement/JSON, not a result. Give the "
+                    "final RESULT in plain prose now.", "final")
         else:
             # last resort: stream whatever prose we have (never leak JSON)
             if final_answer and not looks_like_json_action(final_answer):
