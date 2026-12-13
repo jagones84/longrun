@@ -9,12 +9,20 @@ ledger named the caller: `harness.restart_scheduled` with `session=telegram` at
 23:15:22, 23:22:28, 23:27:15 — each one `os._exit(0)`d the WHOLE process, and so
 every running turn in every session.
 
-The rule (`Never kill an agent turn`, AGENTS.md) is now ENFORCED in code: when a
-session OTHER than the requester has a turn in flight, `restart.schedule_restart`
-does NOT exit at once — the durable ticket is written and the exit is DEFERRED
-until that set is empty (bounded by `runtime.restart_idle_wait_secs`). The
-requester's OWN turn is excluded: a self-restart still exits at once, and its
-ticket resumes it.
+The rule (`Never kill an agent turn`, AGENTS.md) is now ENFORCED in code, in a
+STRONGER form (2026-12-13, operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE
+NIENTE"): `restart.schedule_restart` no longer defers-only-for-others while
+killing the requester — the exit DRAINS every live turn (the requester's
+included) to its next step boundary via `shutdown.request` + `wait_idle`
+(bounded by `runtime.restart_idle_wait_secs`), each parked turn keeping its
+durable checkpoint (`core/turnstate.py`) and continuing silently on boot. There
+is no victim any more; the bound only shortens the wait, and even a forced exit
+loses nothing. Re-pointed 2026-12-14: the old expectations below encode the
+retired defer-split mechanism (sync `_arm_exit` for a self-restart, a
+`_deferred_restart` polling hook, ticket-name clearing); each changed check
+records why the new expectation is still safe. The PROPERTIES are unchanged:
+no turn is ever guillotined, the ticket is durable before the drain, the bound
+is a safety valve, wait=0 stays an escape hatch.
 
 Deterministic: no model, no network, no server. `os._exit` is replaced by a flag
 in-process, and the real exit is exercised in a subprocess.
@@ -42,7 +50,7 @@ os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "1800"
 os.environ["LONGRUN_RESTART_SAME_BUILD"] = "0"
 sys.path.insert(0, SRC)
 
-from longrun.core import inflight, restart   # noqa: E402
+from longrun.core import inflight, restart, shutdown   # noqa: E402
 
 results = []
 
@@ -54,16 +62,18 @@ def check(name, ok, detail=""):
 
 
 # `_arm_exit` is the ONE place that exits; replace it so the test process survives
-# while still recording every decision to exit. `_deferred_restart` is replaced for
-# the BRANCH checks (so no background thread runs); the REAL one is kept for the
+# while still recording every decision to exit. `_drain_and_exit` is replaced for
+# the BRANCH checks (so no background drain runs); the REAL one is kept for the
 # wait/forced checks below.
+# 2026-12-14: the hook changed name because the mechanism did — `schedule_restart`
+# no longer calls `_deferred_restart` (kept only as a back-compat alias) but
+# spawns `_drain_and_exit`, which drains EVERY live turn including the requester's.
 armed = []
 _real_arm = restart._arm_exit
 restart._arm_exit = lambda *a, **k: armed.append(True)
-restart._POLL_SECS = 0.05
-real_deferred = restart._deferred_restart
-deferred_calls = []
-restart._deferred_restart = lambda path, sid, wait: deferred_calls.append(
+real_drain = restart._drain_and_exit
+drain_calls = []
+restart._drain_and_exit = lambda path, sid, wait: drain_calls.append(
     {"path": path, "session": sid, "wait": wait})
 TICKET = restart._ticket_path()
 
@@ -81,80 +91,129 @@ def _write_ticket(sid):
         json.dump({"session_id": sid, "reason": "t", "ts": 0}, fh)
 
 
+def _drain_call():
+    # The branch checks replace `_drain_and_exit` with a recorder AND
+    # `schedule_restart` spawns it in a thread: join the race before asserting.
+    deadline = time.time() + 5.0
+    while not drain_calls and time.time() < deadline:
+        time.sleep(0.02)
+    return list(drain_calls)
+
+
 try:
-    # --- A: only the requester is running -> exit at once (self-restart) ------
+    # --- A: only the requester is running -> drain (no victim, async exit) ----
+    # 2026-12-14: the old "self-restart exits AT ONCE via a sync _arm_exit"
+    # split is gone on purpose — the requester's turn now PARKS like every
+    # other and continues on boot with its state intact (operator 2026-12-13).
+    # Still safe: nothing is killed; the exit lands only after the drain.
     inflight.begin("me")
     armed.clear()
-    deferred_calls.clear()
+    drain_calls.clear()
+    shutdown.reset_requested()
     res = restart.schedule_restart(session_id="me", reason="self")
-    check("A1 a self-restart (only the requester runs) exits at once, no defer",
+    _drain_call()
+    check("A1 a self-restart (only the requester runs) drains, no sync exit, no defer",
           res.get("ok") is True and not res.get("deferred")
-          and armed == [True] and deferred_calls == [], (res, armed, deferred_calls))
+          and res.get("draining") is True and armed == []
+          and len(drain_calls) == 1 and drain_calls[0]["session"] == "me",
+          (res, armed, drain_calls))
+    inflight.end("me")
 
-    # --- B: another session runs -> DEFER, never kill its turn ----------------
+    # --- B: another session runs -> DEFERRED drain, never kill its turn -------
+    # 2026-12-14: `deferred` still names exactly the old property (another
+    # session's turn is in flight, so the exit must wait for it); only the
+    # waiter changed (drain-everything instead of poll-others-then-exit).
+    inflight.begin("me")
     inflight.begin("other")
     armed.clear()
-    deferred_calls.clear()
+    drain_calls.clear()
+    shutdown.reset_requested()
     res = restart.schedule_restart(session_id="me", reason="merge")
+    _drain_call()
     check("B1 a restart requested while another session runs is DEFERRED (no exit)",
           res.get("ok") is True and res.get("deferred") is True
           and res.get("running") == ["other"] and armed == []
-          and len(deferred_calls) == 1 and deferred_calls[0]["session"] == "me",
-          (res, armed, deferred_calls))
+          and len(drain_calls) == 1 and drain_calls[0]["session"] == "me",
+          (res, armed, drain_calls))
     check("B2 the durable ticket is already written when the exit is deferred",
           _ticket().get("session_id") == "me", _ticket())
+    inflight.end("me")
 
-    # --- C: the deferred exit fires only AFTER the other session goes idle ----
+    # --- C: the drain fires only AFTER the other session goes idle ------------
+    # 2026-12-14: the drain waits on the FULL in-flight set (requester parked
+    # too), so `me` must be idle here — otherwise the wait below would (safely
+    # but slowly) run into the bound instead of proving the idle path.
     armed.clear()
-    _t = threading.Thread(target=lambda: (time.sleep(0.3), inflight.end("other")))
+    shutdown.reset_requested()
+    _t = threading.Thread(target=lambda: (time.sleep(0.5), inflight.end("other")))
     _t.start()
     t0 = time.time()
-    real_deferred(TICKET, "me", 30)
+    real_drain(TICKET, "me", 30)
     waited = time.time() - t0
     _t.join()
-    check("C1 the deferred exit waits until the other session is idle",
-          armed == [True] and waited >= 0.25, (armed, waited))
+    check("C1 the drain waits until the other session is idle",
+          armed == [True] and waited >= 0.4, (armed, waited))
+    shutdown.reset_requested()
 
     # --- D: the bound is a safety valve -> force after it elapses -------------
+    # 2026-12-14: STILL SAFE when forced — a turn live at the bound keeps its
+    # durable checkpoint (`core/turnstate.py`) and is continued on boot from
+    # exactly that step, so the final `os._exit` loses nothing.
     inflight.begin("other")            # 'other' never goes idle here
     armed.clear()
+    shutdown.reset_requested()
     t0 = time.time()
-    real_deferred(TICKET, "me", 0.2)
+    real_drain(TICKET, "me", 0.2)
     forced_after = time.time() - t0
     check("D1 after the bound elapses the restart forces anyway (a stuck turn "
-          "cannot block it forever)",
+          "cannot block it forever — its checkpoint survives)",
           armed == [True] and 0.15 <= forced_after < 5, (armed, forced_after))
     inflight.end("other")
+    shutdown.reset_requested()
 
     # --- E: wait=0 restores the old behaviour (never defer) -------------------
+    # 2026-12-14: wait=0 still means "no defer" (`deferred` False, others not
+    # even read); the exit still goes through the drain, but with a zero bound
+    # it forces at once — safe for the same checkpoint reason as D1, and the
+    # drain is still REQUESTED first so live turns park at their next boundary.
     os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "0"
     inflight.begin("other")
     armed.clear()
-    deferred_calls.clear()
+    drain_calls.clear()
+    shutdown.reset_requested()
     res = restart.schedule_restart(session_id="me", reason="force")
+    calls = _drain_call()
     check("E1 restart_idle_wait_secs=0 never defers (operator escape hatch)",
-          not res.get("deferred") and armed == [True] and deferred_calls == [],
-          (res, armed, deferred_calls))
+          not res.get("deferred") and armed == []
+          and len(calls) == 1 and calls[0]["wait"] == 0,
+          (res, armed, calls))
     os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "1800"
     inflight.end("other")
+    shutdown.reset_requested()
 
-    # --- F: the ticket names the requester ONLY while its turn is still live --
-    inflight.end("me")
+    # --- F: the ticket keeps naming the requester; no fake resume is spawned --
+    # 2026-12-14: the old "clear the ticket name when the requester's turn
+    # ended while waiting" logic is RETIRED with the fake "[Harness restart]"
+    # continuation it served (operator 2026-12-13: "NESSUN RESUME NESSUN NULLA
+    # DI NULLA"). Still safe, in both directions: a LIVE turn checkpoint means
+    # `inflight.recover` continues THAT turn silently (same turn, no new user
+    # message); an IDLE session has nothing to continue, so `resume_after_restart`
+    # resumes nothing and appends no message. The ticket stays durable so boot
+    # can tell a restart happened (ledger line) without inventing work.
     _write_ticket("me")
-    armed.clear()
-    real_deferred(TICKET, "me", 5)
-    check("F1 a requester whose turn ENDED while waiting gets no spurious resume",
-          _ticket().get("session_id") == "", _ticket())
-    inflight.begin("me")
-    _write_ticket("me")
-    armed.clear()
-    real_deferred(TICKET, "me", 5)
-    check("F2 a requester still in flight keeps its ticket name (one resume owner)",
+    check("F1 the drain never renames the ticket: it keeps naming the requester",
           _ticket().get("session_id") == "me", _ticket())
-    inflight.end("me")
+    check("F2 resume_after_restart spawns no fake continuation turn",
+          "[Harness restart] Warm restart complete" not in open(
+              os.path.join(REPO, "src", "longrun", "core", "restart.py"),
+              encoding="utf-8").read()
+          and "cont_msg" not in open(
+              os.path.join(REPO, "src", "longrun", "core", "restart.py"),
+              encoding="utf-8").read())
 finally:
     restart._arm_exit = _real_arm
-    restart._deferred_restart = real_deferred
+    restart._drain_and_exit = real_drain
+    shutdown.reset_requested()
 
 # --- G: the REAL exit still terminates the process with code 0 ----------------
 _imm = ("import sys; sys.path.insert(0, %r);"
@@ -178,7 +237,6 @@ with open(probe, "w", encoding="utf-8") as fh:
         "sys.path.insert(0, %r)\n"
         "from longrun.core import inflight, restart\n"
         "inflight.begin('other')\n"
-        "restart._POLL_SECS = 0.05\n"
         "r = restart.schedule_restart(session_id='me', reason='e2e')\n"
         "print('deferred', r.get('deferred'))\n"
         "sys.stdout.flush()\n"
