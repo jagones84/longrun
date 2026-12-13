@@ -1601,11 +1601,13 @@
           <select aria-label="subagent fallback model" id="subFallbackPick" class="inp u-w100 u-p610 u-fs12 u-mt6"></select>
           <div class="remaining u-mt4" id="subFallbackNote"></div>
         </div>
-        <h2 title="depth → config/tools.yaml ▸ runtime.subagent_max_depth · parallel agents → config/subagents.yaml ▸ max_parallel · parallel tools → config/tools.yaml ▸ runtime.max_parallel_tools.">Limits</h2>
+        <h2 title="depth → config/tools.yaml ▸ runtime.subagent_max_depth · parallel agents, per-run spawn budget, step cap → config/subagents.yaml ▸ max_parallel / max_per_run / max_steps · parallel tools → config/tools.yaml ▸ runtime.max_parallel_tools.">Limits</h2>
         <div class="card">
           <div class="sub-limits">
             <label title="Maximum nesting depth of subagents (0 = none).">Max depth<input class="inp" id="subDepth" type="number" min="0" value="2"></label>
             <label title="Maximum subagents running at once across the harness (0 = no cap). A batch action may spawn several subagents; they run in waves of this size.">Max parallel agents<input class="inp" id="subParallel" type="number" min="0" value="4"></label>
+            <label title="Maximum subagents ONE parent run may spawn in total (0 = no cap). Guards a spawn→collect→spawn loop from creating unbounded paid children.">Max per run<input class="inp" id="subPerRun" type="number" min="0" value="24"></label>
+            <label title="Step cap for ONE child run (config/subagents.yaml ▸ max_steps). A child that reaches it is truncated and its delegated step is NOT done.">Max steps / child<input class="inp" id="subMaxSteps" type="number" min="1" value="1000"></label>
             <label title="Subagents currently running.">Running<input class="inp" id="subRunning" type="number" readonly></label>
           </div>
         </div>

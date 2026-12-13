@@ -1651,6 +1651,11 @@ async function loadSubagents() {
   };
   if ($("subDepth")) { $("subDepth").value = d.max_depth ?? 2; $("subDepth").oninput = subSaveSoon; }
   if ($("subParallel")) { $("subParallel").value = d.max_parallel ?? 0; $("subParallel").oninput = subSaveSoon; }
+  // 2026-12-14: the per-run spawn budget and the child STEP cap are now editable
+  // here (GET echoed them but no input bound them). Both persist through the same
+  // overlay writer the panel already uses for the parallel cap.
+  if ($("subPerRun")) { $("subPerRun").value = d.max_per_run ?? 0; $("subPerRun").oninput = subSaveSoon; }
+  if ($("subMaxSteps")) { $("subMaxSteps").value = d.max_steps ?? 0; $("subMaxSteps").oninput = subSaveSoon; }
   if ($("subRunning")) $("subRunning").value = d.running ?? 0;
   // 8d4da57cf3d5: the context explanation lives in the panel's title tooltip; the
   // config path is the one fact the tooltip does not carry.
@@ -1843,7 +1848,11 @@ function settingsSyncFromBackend(ev) {
    is in it, so a debounced auto-save and a half-typed brief are never stolen. */
 function subagentsSyncFromBackend(ev) {
   const f = String((ev && (ev.file || ev.name)) || "");
-  if (f && f !== "subagents.yaml") return;
+  // 2026-12-14: a save from this panel lands in `subagents.overlay.yaml` (the
+  // overlay writer) while a hand/CLI edit lands in `subagents.yaml`; the config
+  // watch publishes the BASENAME of whichever changed. Accept BOTH — filtering out
+  // the overlay name meant a save in one window never refreshed another.
+  if (f && f !== "subagents.yaml" && f !== "subagents.overlay.yaml") return;
   const panel = document.querySelector('.sw-cat[data-cat="subagents"]');
   if (!panel || panel.hidden) return;
   if (_subSaveTimer) return;                        // a save of ours is in flight
@@ -1859,6 +1868,10 @@ async function saveSubagents(reload = true) {
     max_parallel: $("subParallel") ? Number($("subParallel").value || 0) : 0,
     roles: _subRoles || {},
   };
+  // 2026-12-14: only send these two when their inputs exist — a missing field must
+  // never persist a 0 (which the backend would floor to an unintended value).
+  if ($("subPerRun")) body.max_per_run = Number($("subPerRun").value || 0);
+  if ($("subMaxSteps")) body.max_steps = Number($("subMaxSteps").value || 0);
   const r = await api("POST", "/api/subagents", body);
   if ($("subResult")) $("subResult").textContent = r.error ? ("error: " + r.error) : "saved ✓ (auto)";
   // depth lives in tools.yaml runtime; save it through the tools endpoint too

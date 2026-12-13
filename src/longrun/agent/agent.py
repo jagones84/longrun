@@ -2362,6 +2362,63 @@ def _close_todos_text(open_n, next_line):
             % (open_n, next_line))
 
 
+def _failed_delegation_gate(sess, close_rounds, close_max):
+    """The CLOSE-path guard for an UNRESOLVED failed delegation (2026-12-14).
+
+    The `done` guard (JAG-320) covers only the `todo.update` path: a step whose
+    subagent FAILED cannot be closed `done`. But the model could still WALK AWAY —
+    emit a final prose/`finish` answer and end the turn with the failed step left
+    OPEN. That is the operator's live complaint ("why did architect finish the turn
+    abruptly after a tool failure? that is NOT how this harness works!"): the child
+    was truncated (`FAILED: SUBAGENT TRUNCATED`), the observation named the step as
+    NOT done, and the turn closed anyway with the step dangling. This is the close
+    path's twin of that guard.
+
+    Within the SAME dedicated close budget as the generic forcing
+    (`_close_todo_max`, reset each turn) the harness demands ONE of the three real
+    outcomes — retry the delegation, do the work in-process, or mark the step
+    blocked/superseded WITH a written reason. Past the bound it stops, but the stop
+    carries the typed reason `delegation_failed` (never a silent `open_todos` or a
+    bare `blocked`), so the operator SEES why. Bounded, never a loop.
+
+    Pure read: the graph in, a verdict out; never raises. Returns
+    ``{"open": [ids], "continue": bool, "reason": str|None}``.
+    """
+    try:
+        g = taskgraph.load(sess["id"]) or {}
+        bad = [n for n in taskgraph.plan_nodes(g)
+               if n.get("status") in taskgraph.OPEN_STATUSES
+               and isinstance(n.get("delegation"), dict)
+               and n["delegation"].get("ok") is False]
+    except Exception:  # noqa: BLE001 — the guard must never break a turn
+        bad = []
+    ids = [str(n.get("id")) for n in bad]
+    if not bad:
+        return {"open": [], "continue": False, "reason": None}
+    if int(close_rounds) < int(close_max):
+        return {"open": ids, "continue": True, "reason": "failed_delegation"}
+    return {"open": ids, "continue": False, "reason": "delegation_failed"}
+
+
+def _failed_delegation_text(ids, sess):
+    """The harness demand when the turn tries to close over a FAILED delegation.
+
+    Names the unresolved step(s) and the THREE real outcomes with evidence; the
+    model may not simply stop. ONE owner, so the prose answer and the explicit
+    `finish` face the same wording.
+    """
+    names = ", ".join(str(i) for i in (ids or []) if str(i).strip()) or "?"
+    return ("STOP — a delegated subagent FAILED and its step is still OPEN (%s). "
+            "That delegated step is NOT done, so the turn cannot close. Resolve it "
+            "NOW with ONE of:\n"
+            "(a) RETRY the delegation (call the subagent again, a longer try);\n"
+            "(b) do the work YOURSELF with your own tools, then mark the step "
+            "'done' with the concrete evidence; or\n"
+            "(c) mark the step 'blocked' (or 'superseded') WITH a written reason "
+            "saying WHY it cannot proceed — an unexplained block is NOT accepted. "
+            "Then deliver the final answer. %s" % (names, _next_open_line(sess)))
+
+
 def _goal_resend_tail(session_id):
     """The goal, verbatim, as the FINAL lines of a continue instruction.
 
@@ -9437,6 +9494,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _g = taskgraph.load(sess["id"]) or {}
             _nodes = taskgraph.plan_nodes(_g)
             _open = [n for n in _nodes if n.get("status") in taskgraph.OPEN_STATUSES]
+            # 2026-12-14: the close-path twin of the JAG-320 `done` guard — an
+            # unresolved failed delegation must not let the turn close silently.
+            _fdg = _failed_delegation_gate(sess, _close_todo_rounds, _close_todo_max)
             _cur = _kg.state_hash(_nodes)
             # JAG-268: see the note at the budget branch — a round that ran tools is
             # NOT 'no progress' just because the list hash did not move.
@@ -9491,12 +9551,23 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     and not is_aborted(sess["id"])
                     and _close_todo_rounds < _close_todo_max):
                 _dec = {"continue": True, "reason": "close_todos"}
+            # 2026-12-14: an UNRESOLVED failed delegation takes precedence over the
+            # generic close forcing — the demand NAMES the failure and the three
+            # real outcomes, and the final stop is typed `delegation_failed` so the
+            # operator sees WHY (the operator's "abandoned turn after a tool failure").
+            if (_fdg["open"] and not _user_pivot and not plan_only and not autonomous
+                    and not is_aborted(sess["id"]) and _fdg["continue"]):
+                _dec = {"continue": True, "reason": "failed_delegation"}
             if _dec["continue"]:
                 _kg_rounds += 1
-                if _dec.get("reason") == "close_todos":
+                if _dec.get("reason") in ("close_todos", "failed_delegation"):
                     # JAG-402's forcing is paid from its OWN budget (`_close_todo_max`,
                     # 4 rounds): charging it to the continuation budget as well threw
-                    # the work away — see `_kg_charged`.
+                    # the work away — see `_kg_charged`. 2026-12-14: the
+                    # failed-delegation close guard shares that SAME bound, so the
+                    # demand for one real outcome is BOUNDED — it cannot loop on a
+                    # failed child forever; past the bound the turn stops with the
+                    # visible reason `delegation_failed`.
                     _close_todo_rounds += 1
                 else:
                     _kg_charged += 1
@@ -9512,6 +9583,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_pivot_sync_text(len(_open), _open_todo_brief(sess)[1]), "pivot")
                 elif goal_mode and _dec.get("reason") == "goal_recovery":
                     _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
+                elif _dec.get("reason") == "failed_delegation":
+                    _inject(_failed_delegation_text(_fdg["open"], sess), "continue")
                 elif _dec.get("reason") == "close_todos":
                     _inject(
                         _close_todos_text(len(_open), _next_open_line(sess)),
@@ -9616,7 +9689,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the objective AND the original request before the stop is final.
                 continue
             _kg_stop_reason = _dec["reason"]
-            on_event("plan.stopped", session=sess["id"], reason=_dec["reason"],
+            if _fdg.get("open") and not _user_pivot:
+                # 2026-12-14: the turn ends with an UNRESOLVED failed delegation still
+                # open — name the REAL cause (`delegation_failed`), never a silent
+                # `open_todos` or a bare `blocked`: the operator must SEE why the
+                # turn stopped (their "abandoned turn after a tool failure").
+                _kg_stop_reason = "delegation_failed"
+            on_event("plan.stopped", session=sess["id"], reason=_kg_stop_reason,
                      open=len(_open), total=len(_nodes), rounds=_kg_rounds,
                      difficulty=_diff_level,
                      duration_s=round(time.time() - _kg_started, 1))

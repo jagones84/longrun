@@ -90,7 +90,7 @@ DEFAULTS = {
     # lives in the config and is settable from the WebUI.
     "fanout_max_steps": 12,
     "open_todo_brief_limit": 10,
-    "subagent_wait_secs": 2400,
+    "subagent_wait_secs": 14400,
 }
 
 #: Env overrides kept for tests / one-off runs. A name absent here has no env
