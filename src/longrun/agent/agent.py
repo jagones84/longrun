@@ -7724,6 +7724,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         except Exception:  # noqa: BLE001 — a notice must never break a turn
             pass
         collected = []
+        # 2026-12-13 (operator: *"the last doesn't produce intermediate output, only at
+        # the end … Trae gives it mid-through"*): the model's PROSE before a tool call is
+        # its NARRATION ("Let me read the file", "Git state: …"), the live commentary a
+        # modern harness (Trae, Claude Code) shows between tool cards. It used to be
+        # DISCARDED — never streamed, never persisted — so a tool-calling turn showed
+        # cards but no words. Extract it once per round and hang it on that round's first
+        # tool card (live + reload). A message that is NOTHING but a call has no prose.
+        _round_say = ""
 
         def _capture(ch, t, _c=collected):
             # JAG-65: stream the model's REASONING live, so a tool-calling turn
@@ -8089,6 +8097,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                          scores=[round(s, 3) for _, s in _scores])
                 answer = _best
         act = extract_action(answer)
+        # 2026-12-13: hang the round's NARRATION on its first tool card (see `_round_say`).
+        # The prose BEFORE the call is the model's words; a message that is ONLY a call
+        # yields "" (nothing is shown). A trailing call is cut so raw JSON never becomes
+        # narration — the same split `_answer_from_reply` uses for the final reply.
+        if not _round_say:
+            try:
+                _say_cand = _reply_prose_before_call(_visible_reply(answer))
+                if _say_cand and not looks_like_json_action(_say_cand):
+                    _round_say = _say_cand
+            except Exception:  # noqa: BLE001 — narration must never break a turn
+                _round_say = ""
         if isinstance(act, dict) and act.get("action") == "todo.write":
             _user_pivot = False   # JAG-189: the model re-engaged the plan
             n = apply_chat_todos(sess, act, on_event, after=_after())
@@ -8506,7 +8525,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _claim_step(sess, on_event)
             # HD-4: capture the call's event id so its result can name it (`caused_by`).
             _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
-                                args=_card_args(_raw_tool, args), inline=True)  # JAG-536: no echo action
+                                args=_card_args(_raw_tool, args), inline=True,
+                                say=(_round_say or None))  # JAG-536: no echo action
             # HA-2: default to "not benign" for THIS iteration — the flag is set only
             # when the tool executed with an explained non-zero exit (below). It is
             # read on the failure path, so it must be bound even when `gated_call`
@@ -8614,6 +8634,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                   exit_code=sub.get("exit_code"),
                                   backend=sub.get("backend") or "harness",
                                   node=_cur_node(), think=_think_buf["t"].strip(),
+                                  # 2026-12-13: the round's NARRATION (the model's own
+                                  # words before this call), stored so a reload rebuilds
+                                  # the interleaved transcript (see `_round_say`).
+                                  say=(_round_say or None),
                                   after=_after(), data=sub.get("data"))
                 _think_buf["t"] = ""   # JAG-170: fresh CoT for the next action
                 on_event("tool.result", session=sess["id"], **tool_event(
