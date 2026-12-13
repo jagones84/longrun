@@ -72,7 +72,14 @@ st = read("src", "longrun", "memory", "stores.py")
 check("the persistence layer no longer pops the active registry (owner-only)",
       "_ACTIVE_CHAT.pop(" not in st)
 check("the owner keeps both pops (guarded turn bracket + forget path)",
-      ev.count("_ACTIVE_CHAT.pop(") == 2)
+      # 2026-12-13: THREE pops now — the Dec-12 liveness fix added the sweep
+      # reaper (idle-window OR hard-ceiling eviction with a `why`). The turn
+      # bracket stays token-guarded (`is tok`) and the forget path stays a
+      # deliberate clear; the reaper only takes registrations NEITHER bound
+      # still covers. Count 3, and each site keeps its guard.
+      ev.count("_ACTIVE_CHAT.pop(") == 3
+      and 'if tok is None or (cur or {}).get("tok") is tok:' in ev
+      and '"why": "idle" if idle else "hard"' in ev)
 
 # -------------------------------------------------------------- console.html
 c = _read_console(REPO)
