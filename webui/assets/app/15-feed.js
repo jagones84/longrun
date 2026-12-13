@@ -24,7 +24,7 @@ function _userAttachmentsPresent(atts) {
 import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
 import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
 import { authQS, who } from './03-pwa.js';
-import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnEnd, endStream } from './04-toolcards.js';
+import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnBegin, _turnEnd, endStream } from './04-toolcards.js';
 import { _applyFinalReply, _attachmentPending, _goalVerdictRow, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -1243,6 +1243,11 @@ function connectFeed() {
   es.addEventListener("chat.run", e => {
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); }
+    // 2026-12-14: the feed is the ONE page-wide turn boundary (the per-turn stream is
+    // no longer one, f961feac94bf). A turn this tab did not begin — a verifier/job/
+    // teammate CONTINUE — must get its OWN "Worked for" fold here, or it would re-time
+    // the PREVIOUS turn's frozen header. Idempotent: the own-send path already opened it.
+    if (d.session && d.session === sessionId) _turnBegin();
   });
   // JAG-310: a turn can START on the open session WITHOUT this browser beginning
   // it — a headless JOB turn (the coordinator's "Team results" synthesis) or a
