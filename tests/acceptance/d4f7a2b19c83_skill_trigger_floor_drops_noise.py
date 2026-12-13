@@ -63,6 +63,7 @@ for _slug, (_name, _desc) in _FIXTURE.items():
 
 sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.memory import skills  # noqa: E402
+from longrun.tools import registry  # noqa: E402
 
 results = []
 
@@ -106,8 +107,15 @@ _src = open(os.path.join(REPO, "src", "longrun", "memory", "skills.py"),
             encoding="utf-8").read()
 check("C1 the floor comes from config, not a bare literal in the loop",
       "trigger_floor" in _src and "def _score_floor" in _src)
-check("C2 the default is a number, never a raise on an unreadable config",
-      isinstance(skills._score_floor(), float))
+# 2026-12-13 (bughunt): C2 used to assert only `isinstance(..., float)`, which the
+# exception FALLBACK satisfied — so it stayed green while `_score_floor` read an
+# undefined `load_config()` and ALWAYS returned 12.0, making `skills.trigger_floor`
+# unreachable. The pin now drives the CONFIG path: a scoped config must win, so a
+# moved/broken loader that silently falls back to the default is a FAIL.
+with registry.scoped_config({"skills": {"trigger_floor": 77.0}}):
+    _configured = skills._score_floor()
+check("C2 the floor is READ FROM CONFIG (a broken loader cannot silently fall back)",
+      isinstance(skills._score_floor(), float) and _configured == 77.0, _configured)
 check("C3 an explicit floor overrides the config (a caller can force 0)",
       # A term the fixture DOES share ("dgx") with a huge explicit floor drops it,
       # while floor=0 keeps it — the floor is a caller argument, not a constant.

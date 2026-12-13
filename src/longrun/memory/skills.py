@@ -33,6 +33,7 @@ from longrun.util import paths
 from longrun.util.fswrite import write_json  # 9edf9047f49e: atomic skill trust baseline
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR as APP_DATA_DIR
 from longrun.model import context_limits as ctx_limits
+from longrun.tools import registry
 SKILLS_DIR = os.environ.get("LONGRUN_SKILLS_DIR") or os.path.join(REPO, "skills")
 
 LOCAL_CATEGORY = "local"
@@ -985,7 +986,8 @@ def _score_floor():
     still make, while a false positive costs attention on EVERY turn.
     """
     try:
-        return float((load_config() or {}).get("skills", {}).get("trigger_floor", 12.0))
+        cfg = registry.load_config() or {}
+        return float((cfg.get("skills") or {}).get("trigger_floor", 12.0))
     except Exception:  # noqa: BLE001 — a config read must never break a turn
         return 12.0
 
