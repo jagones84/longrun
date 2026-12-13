@@ -427,7 +427,10 @@ check("G15 it never polls while the panel is collapsed",
       # 2026-12-08: the running poll is now visibility-gated (it also skips while the TAB
       # is hidden, not only the panel) — `setInterval(_pollWhenVisible(loadRunning), 5000)`.
       # That is the same intent, stronger; follow the real call.
-      and "setInterval(_pollWhenVisible(loadRunning), 5000)" in gui)
+      # 2026-12-13: gate renamed — `_pollRunning = _pollOnly(loadRunning)` with the
+      # collapsed-panel guard INSIDE `loadRunning` (15-feed.js:925). Double-gated.
+      and "const _pollRunning = _pollOnly(loadRunning);" in gui
+      and "setInterval(_pollRunning, 5000)" in gui)
 check("G16 opening the Feed section populates it immediately",
       'else if (key === "feed") { loadRunning(); }' in gui)
 
