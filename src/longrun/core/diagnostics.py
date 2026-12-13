@@ -129,7 +129,7 @@ def _issue(code: str, severity: str, title: str, message: str,
                            "permissions", "sandbox", "mcp", "connectors",
                            "channels", "commands", "skills", "rules",
                            "knowledge", "compaction", "improvement", "hooks",
-                           "webhooks", "harness", "config", "market",
+                           "webhooks", "harness", "config", "market", "data",
                            "appearance", "diagnostics", "info"):
         out["panel"] = panel
     if occurred_at is not None:
@@ -735,6 +735,78 @@ def _structured_setting_issues(config_issues: list[dict]) -> list[dict]:
     return issues
 
 
+def backup_issues() -> list[dict]:
+    """The 15-minute snapshot is the only insurance against a data-home wipe.
+
+    2026-12-13: the data home was recreated empty and NO copy existed after
+    2026-10-23 — six weeks of sessions lost. This check makes that failure
+    LOUD in Diagnostics (and on the Data & Backup panel itself): unsafe
+    location, no snapshot yet, a stale snapshot, an unreadable archive, or
+    a dead timer each get one actionable issue. Read-only; never raises.
+    """
+    try:
+        from longrun.util import paths
+        issues = []
+        bdir = paths.backup_dir()
+        bfile = paths.backup_file()
+        from longrun.util.fswrite import path_under as _inside
+        if _inside(bdir, paths.DATA_DIR) or _inside(bdir, paths.HOME_DIR):
+            issues.append(_issue(
+                "backup.unsafe_location", "error",
+                "The backup folder lives inside the data home",
+                "A wipe of the data home would take the backup with it — the exact "
+                "2026-12-13 failure. Move it outside in Settings ▸ Data & Backup.",
+                "data:backup", panel="data"))
+            return issues
+        try:
+            st = os.stat(bfile)
+        except OSError:
+            issues.append(_issue(
+                "backup.none", "warning",
+                "No snapshot yet",
+                "The 15-minute snapshot has not landed at %s. If the timer is on, "
+                "the first one arrives within 15 minutes; otherwise check "
+                "longrun-data-backup.timer." % bdir,
+                "data:backup", panel="data"))
+            return issues
+        if time.time() - st.st_mtime > 1800:
+            issues.append(_issue(
+                "backup.stale", "warning",
+                "The snapshot is stale (%d min old)"
+                % int((time.time() - st.st_mtime) / 60),
+                "The last snapshot at %s is older than 30 minutes. The 15-minute "
+                "timer probably stopped — check longrun-data-backup.timer." % bfile,
+                "data:backup", panel="data"))
+        entries = paths.backup_entries()
+        if not {"data", "config"} <= set(entries):
+            issues.append(_issue(
+                "backup.incomplete", "error",
+                "The snapshot does not hold the whole data folder",
+                "%s does not contain both data/ and config/ — the snapshot is not "
+                "correctly done. Re-run the backup (the timer does it every 15 "
+                "minutes) and check Settings ▸ Data & Backup." % bfile,
+                "data:backup", panel="data"))
+        # The timer itself: local read, no network. Anything odd means skip.
+        try:
+            import subprocess
+            r = subprocess.run(
+                ["systemctl", "--user", "is-active", "longrun-data-backup.timer"],
+                capture_output=True, text=True, timeout=3)
+            if r.returncode != 0 and "inactive" in (r.stdout or ""):
+                issues.append(_issue(
+                    "backup.timer_dead", "warning",
+                    "The 15-minute backup timer is not running",
+                    "longrun-data-backup.timer is inactive, so no new snapshots "
+                    "arrive. Start it with: systemctl --user start "
+                    "longrun-data-backup.timer",
+                    "data:backup", panel="data"))
+        except Exception:  # noqa: BLE001 — systemctl absent/mocked: silent skip
+            pass
+        return issues
+    except Exception:  # noqa: BLE001 — a backup read must never break diagnostics
+        return []
+
+
 def governance_issues() -> list[dict]:
     """9e9f9719457e: surface an EXPLICIT exclusive-tool grant to a NON-top-leader.
 
@@ -1321,6 +1393,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("configuration", _configuration),
         ("model providers", _models),
         ("channels", _channels),
+        ("backup", backup_issues),
         ("governance", governance_issues),
         ("guardrails", guardrails_issues),
         ("mcp", mcp_issues),

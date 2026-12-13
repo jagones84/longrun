@@ -376,9 +376,18 @@ async function loadHome() {
   const binfo = $("backupInfo");
   if (binfo) {
     const last = h.backup_last || {};
-    binfo.textContent = last.size
-      ? "last snapshot: " + (Number(last.size) / 1024).toFixed(0) + " KB · " + new Date(Number(last.mtime) * 1000).toLocaleString()
-      : "no snapshot yet — the timer writes the first one within 15 minutes";
+    // 2026-12-13 (operator): "show the latest backup if correctly done" —
+    // size, age AND what a restore would bring back (the WHOLE data folder,
+    // top-level names). "Correctly done" = readable tar with the data dir.
+    const _entries = Array.isArray(h.backup_entries) ? h.backup_entries : [];
+    const _inside = _entries.filter(n => n === "data" || n === "config").length;
+    const _ok = last.size && _inside === 2;
+    binfo.textContent = !last.size ? "no snapshot yet — the timer writes the first one within 15 minutes"
+      : "last snapshot: " + (Number(last.size) / 1048576).toFixed(1) + " MB · "
+        + new Date(Number(last.mtime) * 1000).toLocaleString()
+        + (_ok ? " ✓ complete (data + config)" : " ⚠ incomplete — check diagnostics")
+        + (_entries.length ? " · inside: " + _entries.slice(0, 12).join(", ") + (_entries.length > 12 ? " …" : "") : "");
+    binfo.style.color = last.size ? (_ok ? "" : "var(--warn,#e0a400)") : "";
   }
   applyHomeProgress(m);
 }

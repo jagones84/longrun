@@ -342,6 +342,31 @@ def backup_file():
     return os.path.join(backup_dir(), "longrun-15min-latest.tar.gz")
 
 
+def backup_entries(limit=40):
+    """Top-level names inside the last snapshot (what a restore would bring).
+
+    The snapshot is the WHOLE data folder, so this is the operator's proof
+    that the backup is complete-correct — never raises, [] when there is no
+    (or an unreadable) snapshot. The file is replaced atomically, so a read
+    never sees a half-written tar.
+    """
+    import tarfile
+    try:
+        with tarfile.open(backup_file(), "r:gz") as tf:
+            seen = []
+            for m in tf.getmembers():
+                top = m.name.split("/", 1)[0].strip()
+                if not top or top in (".", ".."):
+                    continue
+                if top not in seen:
+                    seen.append(top)
+                    if len(seen) >= limit:
+                        break
+            return sorted(seen)
+    except Exception:  # noqa: BLE001 — a missing/corrupt snapshot is [], never an error
+        return []
+
+
 def home_status():
     """Everything the Settings panel needs to describe the data home."""
     _bf = backup_file()
@@ -366,4 +391,5 @@ def home_status():
         "backup_dir": backup_dir(),
         "backup_file": _bf,
         "backup_last": backup_last,
+        "backup_entries": backup_entries(),
     }
