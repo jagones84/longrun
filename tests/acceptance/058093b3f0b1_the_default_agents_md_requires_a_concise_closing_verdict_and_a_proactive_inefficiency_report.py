@@ -42,7 +42,10 @@ def check(name, ok, detail=""):
 with open(AGENTS, encoding="utf-8") as _f:
     BODY = _f.read()
 
-TITLE = "## Closing a turn — be concise, and name the inefficiency you saw"
+# 2026-12-14: the section heading was renamed when its full format moved into the
+# built-in Operating discipline (AGENTS.md now POINTS there). The same rule survives
+# under the new heading.
+TITLE = "## Closing a turn — verdict first, then evidence"
 
 # ---- A. the section exists, with the exact heading -------------------------
 check("A1 the section heading is present verbatim", TITLE in BODY,
@@ -67,8 +70,12 @@ check("D2 a finding plus its fix is called a deliverable",
       "deliverable" in SECTION.lower())
 check("E1 token efficiency is stated as part of the job",
       "token" in SECTION.lower())
-check("E2 it forbids re-running a command whose result you have",
-      "never re-run a command whose result you already hold" in SECTION.lower())
+check("E2 it names a wasteful repeated command as wasted work",
+      # 2026-12-14: the standalone token-efficiency bullet ("never re-run a command
+      # whose result you already hold") was folded into the "wasted work" bullet, so
+      # the re-run prohibition is asserted through the sentence that now ships it.
+      "a repeated tool call" in SECTION.lower()
+      and "bought nothing" in SECTION.lower())
 check("F0 the section never hides an unfixed defect",
       "open item" in SECTION.lower())
 

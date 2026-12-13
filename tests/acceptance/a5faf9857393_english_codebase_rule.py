@@ -30,12 +30,15 @@ def main():
     check("A2 it says ALWAYS, not 'prefer'", "ENGLISH. Always.**" in flat)
     check("A3 it covers comments, docstrings and commit messages",
           "comment, docstring, commit" in flat)
+    # 2026-12-14 (minimal prompt): the bullet was condensed to fit the 49000-char
+    # budget — the same rule survives with terser words, pinned here at the sentence
+    # the prompt really renders.
     check("A4 it is a DEFAULT independent of the chat language",
-          "does not depend on the language the operator speaks" in flat)
+          "whatever the chat language" in flat)
 
     # The operator's own words must be EXEMPT, or the rule destroys evidence.
     check("B1 a quoted phrase stays verbatim",
-          "The ONE exception is a QUOTED phrase" in flat)
+          "The one exception is a QUOTED phrase" in flat)
     check("B2 and the reason is stated (it is evidence)",
           "a bug report is evidence" in flat)
 
@@ -49,9 +52,9 @@ def main():
 
     # Scope limit: no drive-by translation of untouched files.
     check("D1 existing non-English text is left alone",
-          "Existing non-English text is left alone" in flat)
+          "translate existing text" in flat)
     check("D2 no opening a file just to translate it",
-          "do not open a file to translate it" in flat)
+          "Do not open a file to translate" in flat)
 
     # It sits with the other coding rules, not in a random section.
     check("E1 it follows the Scope rule",

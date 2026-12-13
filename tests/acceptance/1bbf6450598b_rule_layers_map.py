@@ -94,7 +94,10 @@ check("D4 it forbids reporting unproven work as done",
 check("D5 it requires an ACTIVE verdict after every change", "ACTIVE" in POLICY)
 check("D6 restarting is ALLOWED when the work needs it — the real prohibition is "
       "killing ANOTHER session's turn",
-      "When the work needs it" in POLICY and "another session's turn by force" in POLICY)
+      # 2026-12-14 (minimal prompt): the clause reads "need restart via `harness.restart`"
+      # and "Never kill another session's turn." — same law, terser words.
+      "need restart via `harness.restart`" in POLICY
+      and "kill another session's turn" in POLICY)
 # 2026-12-05 (operator: "dov'e' scritto che non devi riavviare? le sessioni resistono
 # anche se erano in run"). The old pin asserted "propose it" — a generalisation the
 # operator corrected, because `Global_rules.md` says a merged change never restarted

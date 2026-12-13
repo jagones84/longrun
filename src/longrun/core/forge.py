@@ -35,6 +35,7 @@ Usage:
   python3 forge.py architect [status|reports|writes] [--session SID] [--limit N]
                           | architect access SESSION on|off   # the exclusive-tool grants + ledger
   python3 forge.py harness [GROUP]      # every per-paper group: actions + where its JSON goes
+  python3 forge.py harness-path [probe|attach|detach|show|ls] ...  # point a session at an external harness CLI
   python3 forge.py docsguard            # the tracked docs' links + anchors (local, no server)
   python3 forge.py skills stale | skills value FILE.json | skills repair FILE.json --map old=new
   python3 forge.py harness-audit audit FILE.json   # the per-paper harness audit doc
