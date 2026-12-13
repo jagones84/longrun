@@ -132,7 +132,10 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # total=46,595). The pin was ALREADY RED at base 39550e19; the growth is INTENDED
 # always-on content (the 2026-12-13 liveness HARD rule in the mandatory `gitevolve`
 # skill + the 2026-12-12 lessons), not a duplicate. Kept EQUAL (checks F1/F2 there).
-BUDGET = 47500  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-13 (fix/reds-1213): 47500 -> 49000, same rise as 1518b5dbfb7f
+# (MEASURED total=47,270 / assembled=47,981). INTENDED always-on content (see
+# the 1518 ledger comment), not a duplicate. Kept EQUAL (checks F1/F2 there).
+BUDGET = 49000  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 
