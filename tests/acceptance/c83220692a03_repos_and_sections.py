@@ -206,7 +206,10 @@ pins = [
     # paints the continuous lanes. The claim (files expand UNDER the row) stands.
     ("a commit expands its files UNDER the row",
      "_gitCommitFilesHtml(repo, row, lanes.width)"),
-    ("the files block is nested", 'class="gitcfiles"'),
+    # 2026-12-13: the block gained a lane-gutter variant (` gitcfiles-lanes`
+    # appended when lanes are painted), so the literal `class="gitcfiles"` with
+    # closing quote is gone — match the class stem instead.
+    ("the files block is nested", 'class="gitcfiles'),
     ("a file row opens the diff", "data-git-cfile="),
     ("a commit row is keyboard reachable", 'row.onkeydown = ev =>'),
     ("the sparkle has a 30px target", ".gitsc .gen-bar .gen-spark { width: 30px"),
