@@ -39,6 +39,7 @@ import contextlib
 import functools
 import os
 import re
+import sys
 import threading
 import time
 
@@ -1305,6 +1306,44 @@ def merge(name, push=False):
                             "loss suspect; restore point %s, roll back with "
                             "`git reset --hard %s` and harmonise first"
                             % (", ".join(_missing), rp.get("tag"), rp.get("tag")))
+    # Gate 4 — test oracle on the MERGED tree (SAM-lite, arXiv 2310.02395):
+    # a semantic conflict across DIFFERENT files (one side changes a
+    # signature, the other adds a caller) merges clean and only fails at
+    # runtime. The acceptance pins changed by EITHER side since the base are
+    # the partial specifications: run them here, on HEAD as merged, and a
+    # red pin is the conflict git cannot see. Verdict RED with the restore
+    # tag — the merge STANDS, the caller decides whether to roll back.
+    _tests = []
+    if _mbsha:
+        for _side in (branch, merge_branch):
+            _r = _git(["diff", "--name-only", _mbsha, _side, "--", "tests/acceptance"])
+            for _p in (_r["out"] or "").splitlines():
+                _p = _p.strip()
+                if _p.endswith(".py") and _p in _head_paths and _p not in _tests:
+                    _tests.append(_p)
+    if _tests:
+        import subprocess as _sp
+        _env = dict(os.environ, LONGRUN_OFFLINE="1")
+        _oracle_failed = []
+        for _t in _tests[:10]:
+            try:
+                _p = _sp.run([sys.executable, _t], cwd=repo_root(), env=_env,
+                             capture_output=True, text=True, timeout=120)
+                if _p.returncode != 0:
+                    _oracle_failed.append(_t)
+            except Exception:  # noqa: BLE001 — a hung test is a red oracle, not a crash
+                _oracle_failed.append(_t)
+        out["test_oracle"] = {"tests": _tests[:10], "failed": _oracle_failed,
+                              "truncated": len(_tests) > 10}
+        if _oracle_failed:
+            out["ok"] = False
+            out["error"] = ("merge landed but the test oracle is RED on the merged "
+                            "tree: %s — semantic conflict across files; restore "
+                            "point %s, roll back with `git reset --hard %s` and "
+                            "harmonise first"
+                            % (", ".join(_oracle_failed), rp.get("tag"), rp.get("tag")))
+    else:
+        out["test_oracle"] = "no acceptance test changed on either side — no oracle"
     # JAG-666: the ONE place a merge succeeds, so ONE event says the Source Control
     # panel's durable view just changed. Without it the panel kept a stale
     # "1 unmerged branch" on screen until a manual reload (measured 2026-12-08:
