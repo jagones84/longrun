@@ -1664,9 +1664,14 @@
   /* 2026-12-13 (operator: "text unreadable, height vspace margins"): 11px dim/yellow
      text crammed on one line. The detail is now a READABLE box — 12.5px body text,
      loose line boxes, real padding/margins — while the badge keeps the verdict word. */
+  /* 2026-12-13 (operator: "still the frame of the verification text is wrong, too much
+     margin space"): the container carried `white-space: pre-wrap`, so the INDENTATION
+     of the markup (#goalVerdict's pretty-printed children) rendered as blank lines —
+     measured a 67 px empty band above the text. `pre-wrap` belongs to the TEXT node's
+     own element, not to the frame. */
   .gb-verdict { position: relative; margin: 6px 0; padding: 8px 24px 8px 10px;
     border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px;
-    color: var(--txt); white-space: pre-wrap; word-break: break-word;
+    color: var(--txt); white-space: normal; word-break: break-word;
     /* RH-13: the yellow verdict is a MESSAGE too — it hugs its text instead of
        spanning the whole composer, and it still stops at the composer's width. */
     width: fit-content; max-width: 100%;
@@ -1676,6 +1681,8 @@
        and read as a TALL box around two short lines. Pin it tight — the verdict hugs
        the text it carries. */
     line-height: 1.55; }
+  /* The newlines in the verdict text belong to the TEXT element only. */
+  #goalVerdictText { white-space: pre-wrap; }
   .gb-verdict[hidden] { display: none; }
   .gb-verdict .gb-x { position: absolute; top: 3px; right: 6px; background: none; border: none;
     padding: 0 2px; margin: 0; font: inherit; color: inherit; opacity: .7; cursor: pointer;
@@ -5037,6 +5044,15 @@
   .cs-body #goalBar { border: 0; padding: 4px 2px; background: transparent; }
   .cs-body #queueBar { border: 0; padding: 0; background: transparent; }
   .cs-body #goalBar .gb-meta { font-size: 11.5px; line-height: 1.4; }
+  /* 2026-12-13 (operator: "encapsulate it in the frame correctly … anchor panels so not
+     overlap"): INSIDE the dropup the sub-panels are a FLOW, not floating popovers.
+     The editor and the verdict stack with the bar (editor first), the verdict takes
+     the full panel width and grows instead of scrolling inside a 140 px box — the
+     PANEL is the only scroll container. */
+  .cs-body .gb-editor { position: static; width: auto; margin: 0 0 8px;
+    box-shadow: none; background: var(--panel2); }
+  .cs-body .gb-verdict { width: auto; max-width: 100%; max-height: none;
+    overflow: visible; margin: 8px 2px 2px; }
   .cs-bg { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; }
   .cs-bgrow { display: flex; align-items: center; gap: 7px; min-width: 0; }
   .cs-bgrow .cs-bgcmd { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;

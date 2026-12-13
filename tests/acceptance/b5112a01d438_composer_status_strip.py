@@ -207,9 +207,13 @@ check("F2 the placement reads the panel rect and opens ABOVE it",
       "const r = body.getBoundingClientRect();" in HELP
       and "let top = r.top - 6 - h;" in HELP
       and "if (top < 8) top = Math.min(r.bottom + 6, vh - h - 8);" in HELP)
+# 2026-12-13: the editor is a FLOW row while it lives in the dropup (18-inspector
+# borrows it; `.cs-body .gb-editor` is static), so the fixed placement now applies
+# only to the standalone case — placing it there made it cover the bar and the verdict.
 check("F3 both openers place the popover, and closing the panel closes them",
       "if (!m.hidden) _gbPlaceDropup(m, false);" in UI
-      and "_growGoalEdit();\n  _gbPlaceDropup(panel, true);" in UI
+      and '_growGoalEdit();\n  // 2026-12-13: inside the status dropup the editor is a FLOW row' in UI
+      and 'if (panel.parentElement !== $("csBody")) _gbPlaceDropup(panel, true);' in UI
       and 'if (key === "goal") { goalMenuClose(); goalEditCancel(); }' in UI)
 
 print("\n---\nv1262: %d/%d PASS" % (sum(results), len(results)))

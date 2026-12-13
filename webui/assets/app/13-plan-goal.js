@@ -534,7 +534,11 @@ function goalEdit() {
   // generic "write this field with AI" name while the field already held text.
   box.dispatchEvent(new Event("input", { bubbles: true }));
   _growGoalEdit();
-  _gbPlaceDropup(panel, true);
+  // 2026-12-13: inside the status dropup the editor is a FLOW row (18-inspector
+  // borrows it, CSS `.cs-body .gb-editor` is static) — placing it as a fixed
+  // popover there made it cover the bar and the verdict. Only the standalone
+  // (composer) case needs the fixed placement.
+  if (panel.parentElement !== $("csBody")) _gbPlaceDropup(panel, true);
   box.focus();
   try { box.setSelectionRange(box.value.length, box.value.length); } catch (e) {}
   return null;
