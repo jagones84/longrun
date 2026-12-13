@@ -135,6 +135,52 @@ def _http_transport_error(resp) -> bool:
     return error.get("code") == -1
 
 
+# Measured 2026-12-14 (service journal): an otherwise healthy GitHub client died on
+# startup with `tools/list failed: HTTP status 404 (HTTP transport failure (404))`
+# on an endpoint that had answered 46 tools 40 s earlier and answered 46 tools again
+# after a manual `mcp.reload`. ONE transient transport error marked the session
+# disconnected and `start_all` kept it in the error state ("MCP server 'github' is
+# enabled but not connected") until a human intervened.
+#
+# The replay is BOUNDED and READ-ONLY by construction: `tools/list` is idempotent,
+# while replaying `tools/call` could double-apply a write (github__merge_pull_request),
+# so only `fetch_tools` retries — never `call_tool`.
+TOOLS_LIST_RETRIES = 2          # 1 attempt + 2 replays
+TOOLS_LIST_BACKOFF = (0.5, 1.0)  # seconds before replay 1 and replay 2
+# A status that MEANS "try again" (a proxy blip, a rate limit, a gateway hiccup).
+# 400/401/403/405 are deterministic: the same request fails the same way, so the
+# replay would only delay the honest error by 1.5 s.
+_TRANSIENT_STATUSES = frozenset((404, 408, 425, 429))
+
+
+def _tools_list_retryable(resp) -> bool:
+    """True when a `tools/list` answer is a TRANSIENT transport failure.
+
+    A JSON-RPC error (bad method, bad params) is NOT retryable: replaying it
+    returns the same answer. Only the transport-level class is, and only for a
+    status that can clear by itself.
+    """
+    if not _http_transport_error(resp):
+        return False
+    status = resp.get("_http_status")
+    if isinstance(status, int):
+        return status in _TRANSIENT_STATUSES or 500 <= status < 600
+    return True  # connection-level failure (code -1): no status at all
+
+
+def _transport_status(resp) -> str:
+    """Short label for a transport failure, for the retry log line."""
+    if not isinstance(resp, dict):
+        return "no response"
+    status = resp.get("_http_status")
+    if isinstance(status, int):
+        return "HTTP %d" % status
+    error = resp.get("error")
+    if isinstance(error, dict):
+        return str(error.get("message") or "transport failure")[:80]
+    return "transport failure"
+
+
 # --------------------------------------------------------------- session ---
 
 class MCPSession:
@@ -475,6 +521,31 @@ class MCPSession:
     def fetch_tools(self):
         self.tool_error = None
         resp = self._send_raw({"method": "tools/list"}, timeout=30)
+        # A transient transport blip on a HEALTHY endpoint used to be fatal: that
+        # one `_send_raw` marked the session disconnected and `start_all` reported
+        # it as "enabled but not connected" until a human ran `mcp.reload`.
+        # `tools/list` is idempotent and read-only, so replaying it is safe; a
+        # TIMEOUT (`resp is None`) is deliberately NOT replayed — 3 x the 30 s
+        # budget would stall the first tool lookup instead of failing fast.
+        recovered = False
+        for attempt in range(1, TOOLS_LIST_RETRIES + 1):
+            if not _tools_list_retryable(resp):
+                break
+            wait = TOOLS_LIST_BACKOFF[min(attempt, len(TOOLS_LIST_BACKOFF)) - 1]
+            log("%s: tools/list retry %d/%d (%s) in %.1fs", self.name, attempt,
+                TOOLS_LIST_RETRIES, _transport_status(resp), wait)
+            time.sleep(wait)
+            resp = self._send_raw({"method": "tools/list"}, timeout=30)
+            if not _tools_list_retryable(resp):
+                recovered = resp is not None
+                break
+        if recovered:
+            # The endpoint answered: the blip is over, so the session is live
+            # again and the stale error must not outlive it (it is what the panel
+            # reads to paint the client's dot).
+            with self._lock:
+                self._connected = True
+                self.connection_error = None
         if resp is None:
             self.tool_error = "tools/list returned no response"
             return []
