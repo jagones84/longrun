@@ -238,6 +238,14 @@ def _continue_turnstate(sid, state):
     Mirrors the chat worker's bracket (turn lock + turn_begin/turn_end), so a
     user message sent into the session while the continuation runs waits its
     turn instead of racing it. Never raises; the bracket always closes.
+
+    A resumed turn that RAISES is not silent (2026-12-14, item 7): the operator
+    saw a pinned session stop with no reason — the old code dropped the
+    checkpoint but persisted no reply and published no terminal error, then
+    `turn_end` published `chat.done`, so the UI closed the turn as if it had
+    finished. The failure now leaves the SAME trace the chat worker does: an
+    explicit `⚠️ error: <reason>` reply in the transcript, a `chat.error`
+    terminal event, and NO misleading `chat.done` (`publish_done=False`).
     """
     try:
         from longrun.core import events as _events
@@ -248,6 +256,7 @@ def _continue_turnstate(sid, state):
         return
     lock = None
     tok = None
+    failed = False
     try:
         lock = _events.turn_lock(sid)
         lock.acquire()
@@ -273,15 +282,41 @@ def _continue_turnstate(sid, state):
                     and isinstance(m.get("content"), str):
                 last_user = m["content"]
                 break
+        # JAG-51: the pre-turn boundary. If the resumed turn dies before an
+        # assistant reply lands, `ensure_reply_persisted` below detects it on
+        # the SAME mark the chat worker uses (`session_mark`).
+        since = _stores.session_mark(sess)
         try:
             _ag.chat_once(sess, last_user, model=sess.get("model"),
                           autonomous=goal_mode, goal_mode=goal_mode,
                           resume=state)
-        except Exception:  # noqa: BLE001 — the turn ended in error
+        except Exception as e:  # noqa: BLE001 — the turn ended in error
+            failed = True
+            reason = str(e) or e.__class__.__name__
             # Forget the checkpoint: an errored turn must not be resurrected by
-            # a later boot (same rule as the httpapi error paths).
+            # a later boot (same rule as the httpapi error paths). Do it BEFORE
+            # ensure_reply_persisted: a leftover `parked` state makes the helper
+            # skip the error turn ("the reply lands after boot") and the reason
+            # would vanish again.
             try:
                 _turnstate.drop(sid)
+            except Exception:  # noqa: BLE001
+                pass
+            # JAG-51 parity with the chat worker (httpapi.py:1106): the operator
+            # ALWAYS sees why the resumed turn stopped — an explicit error reply
+            # in the transcript, never a silent idle.
+            try:
+                _fresh = _stores.load_session(sid) or sess
+                _stores.ensure_reply_persisted(_fresh, since, error=reason,
+                                               model=sess.get("model"))
+            except Exception:  # noqa: BLE001 — a persistence failure must not crash recovery
+                pass
+            # ...and a terminal `chat.error` (the frame the stream/Telegram paths
+            # treat as the failed turn's end). `turn_end` must NOT then publish a
+            # misleading `chat.done` for this turn (see the finally below).
+            try:
+                _events.publish("chat.error", session=sid, error=reason,
+                                stored=True)
             except Exception:  # noqa: BLE001
                 pass
     except Exception:  # noqa: BLE001 — one session must not stop the others
@@ -289,7 +324,10 @@ def _continue_turnstate(sid, state):
     finally:
         try:
             if tok is not None:
-                _events.turn_end(sid, tok)
+                # `publish_done=False` on a FAILED turn: `chat.error` is already
+                # the terminal frame, and a second `chat.done` would close the
+                # turn as if it had finished (the silent death this fixes).
+                _events.turn_end(sid, tok, publish_done=not failed)
         except Exception:  # noqa: BLE001
             pass
         try:
