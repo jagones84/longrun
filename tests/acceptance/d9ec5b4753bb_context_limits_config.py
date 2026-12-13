@@ -126,14 +126,15 @@ check("A5h tools/term.py binds the shell limits",
       and int(T.IDLE_TIMEOUT) == CL.shell("idle_timeout_secs")
       and int(T.BACKLOG) == CL.shell("backlog"),
       (T.MAX_SHELLS, T.IDLE_TIMEOUT, T.BACKLOG))
-check("A5i the shell block is reachable by hand (raw YAML — no panel card renders it)",
-      # 2026-12-05: this asserted `== "Settings ▸ Harness"`, a claim the Harness panel
-      # never kept (measured: only a tooltip on the terminal + button names `max_shells`;
-      # no control reads or writes `shell.*`). The label now says the truth, and f523e771060d
-      # A6/A7 make a bare panel claim impossible without a real control — so the value
-      # stays settable by hand (Settings ▸ Config, the whole config/ store) and the
-      # registry no longer points at a panel that renders nothing.
-      str((S.DEDICATED.get("tools.yaml") or {}).get("shell") or "").startswith("config/tools.yaml"))
+# 2026-12-13: 2026-12-12 gave the block a real FORM SECTION (`shell_pool`, Harness
+# panel) — it is no longer raw-YAML-only, so the old `config/tools.yaml` claim went
+# stale. It is settable in the WebUI when a section renders `shell.*` fields.
+_shell_sec = next((s for s in S.SECTIONS if s.get("id") == "shell_pool"), None)
+check("A5i the shell block is settable in the WebUI (a Harness form section renders shell.*)",
+      _shell_sec is not None
+      and any(f.get("path", "").startswith("shell.")
+              for f in (_shell_sec.get("fields") or [])),
+      _shell_sec and _shell_sec.get("panel"))
 
 # -------------------------------------------------------- the `limits:` block
 # Every value that used to be `int(os.environ.get("LONGRUN_…", <literal>))` in
@@ -222,10 +223,15 @@ check("A5p the lazily-read limits agree with the resolver",
       == CL.limit("job_retries")
       and __import__("longrun.orchestrate.teams", fromlist=["x"]).local_slots()
       == CL.limit("team_local_slots"))
-check("A5q the limits block is reachable by hand (raw YAML — no panel card renders it)",
-      # Same correction as A5i (2026-12-05): 45 advanced router/retention knobs had NO
-      # control while the registry claimed the Harness panel owned them.
-      str((S.DEDICATED.get("tools.yaml") or {}).get("limits") or "").startswith("config/tools.yaml"))
+# 2026-12-13: same as A5i — 2026-12-12 rendered the block as form sections
+# (`router_io`, `retention` …). Settable in the WebUI when a section renders
+# `limits.*` fields.
+_limits_secs = [s for s in S.SECTIONS
+                if any(f.get("path", "").startswith("limits.")
+                       for f in (s.get("fields") or []))]
+check("A5q the limits block is settable in the WebUI (Harness form sections render limits.*)",
+      bool(_limits_secs),
+      sorted({s.get("id") for s in _limits_secs})[:4])
 # `limit_set` is how a module asks "did the operator pin this?" without reading
 # the env var itself (`rllm.context_budget` is the one consumer).
 check("A5r an untouched row is not reported as pinned", not CL.limit_set("context_budget"))

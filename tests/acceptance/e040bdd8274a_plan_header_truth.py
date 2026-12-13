@@ -62,8 +62,12 @@ _wide = HTML.split('<div class="goalfull-body">')[0][-2500:]
 _segs = HTML.split('graphHead")')
 _head = _segs[2].split("taskCount")[0] if len(_segs) > 2 else ""
 
-check("T1 the header carries no session/job number prefix",
-      "const _jid" not in HTML and '"J" + curJob + " · "' not in HTML
+check("T1 the plan header carries no session/job number prefix",
+      # 2026-12-13: scope the `_jid` clause to the HEADER block, not the whole SPA.
+      # `04-toolcards.js` legitimately reuses the name `_jid` for a job-sheet regex
+      # (unrelated to this header), which made the old whole-HTML scan a false
+      # positive. The header's own prefix is gone; the intent is unchanged.
+      "const _jid" not in _head and '"J" + curJob + " · "' not in HTML
       and "session number" not in _head,
       "run id identifies the run, nothing else")
 check("T2 a run-start goal is labelled as such once plans moved on",
