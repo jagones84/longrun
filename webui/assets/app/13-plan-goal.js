@@ -63,7 +63,15 @@ let _goalVerdictOpen = false;
 function goalVisible() {
   if (!(sessionId && goalRec && goalRec.goal)) return false;
   const status = String(goalRec.effective_status || goalRec.goal.status || "");
-  return status !== "completed";
+  // 2026-12-13 (operator: "goal vanished but 'not verified' still appears"): a
+  // goal's bar hid on EVERY `completed`, so a non-verified completion looked
+  // "annulled" while its footer still said unverified. The server's own verdict
+  // (`plan/goal.py:is_visible`) decides: only a VERIFIED completion hides; an
+  // unverified completion keeps its row so "no bar" can never read as "done".
+  if (status !== "completed") return true;
+  if (typeof goalRec.visible === "boolean") return goalRec.visible;
+  const v = goalRec.verification || ((goalRec.goal || {}).verification) || {};
+  return !v.verified;
 }
 
 /* 2026-12-12 (operator): the turn footer and the goal badge contradicted each other
