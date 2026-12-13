@@ -15,8 +15,14 @@ max_per_run: 24
 # final-answer turn (2026-11-07 SJ1.1: `steps: 5, max_steps: 4`); 8 then cut a real
 # TODO/FIXME audit off at 8. 32 leaves room for the whole chain AND a read-back.
 # 2026-12-12 (operator, four children in one day died at 33 steps): 32 still cut
-# multi-file fixes short, so 64 now carries the whole chain plus the read-back.
-max_steps: 64
+# multi-file fixes short, so 64 then carried the whole chain plus the read-back.
+# 2026-12-14 (operator: "max turns 64 far too small, I want 1000"): even 64 still
+# cut a long child, so 1000 now carries any realistic chain. The wait ceiling
+# (`context.subagent_wait_secs`) was raised alongside it so a 1000-step child is
+# not guillotined by a 40-minute wait; the persisted-trace slice follows the
+# budget too. Keep in step with `subagent.DEFAULT_CFG["max_steps"]` — parity test
+# c7ad83796ee2 pins the two.
+max_steps: 1000
 # I-1: a role may carry `tools`, the ONLY thing that limits what its agent can
 # call. Exact names ("fs.read") or a whole namespace ("fs" = every fs.* tool).
 # NO `tools` key = unrestricted (the pre-I-1 behaviour), so a role that was never

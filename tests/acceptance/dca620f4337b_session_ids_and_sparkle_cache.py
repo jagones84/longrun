@@ -161,7 +161,10 @@ check("D1b a policy write reloads the visible Settings panel through the same fe
       '"policy.changed": ev => { settingsSyncFromBackend(ev); },' in UI
       and "function settingsSyncFromBackend(ev)" in UI)
 check("D2 the sync is guarded: its own file, visible panel, no pending save, nobody typing",
-      'if (f && f !== "subagents.yaml") return;' in UI
+      # 2026-12-14: the panel's own save lands in `subagents.overlay.yaml` while a
+      # hand/CLI/`webui.configure` edit lands in `subagents.yaml`; both basenames must
+      # reach the panel (RH-22 bidirectional sync), so the filter accepts BOTH.
+      'if (f && f !== "subagents.yaml" && f !== "subagents.overlay.yaml") return;' in UI
       and "if (_subSaveTimer) return;" in UI
       and "if (ae && panel.contains(ae)) return;" in UI
       and "loadSubagents();" in UI)

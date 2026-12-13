@@ -283,8 +283,10 @@ context:
   # 180 s was shorter than a legitimately long child (connect -> 5 searches ->
   # compose); the parent reported "subagent timeout" while the child was still
   # working and re-spawned it. Must stay comfortably above one child at the
-  # `max_steps` budget in config/subagents.yaml.
-  subagent_wait_secs: 2400
+  # `max_steps` budget in config/subagents.yaml. 2026-12-14 (operator raised the
+  # child step budget 64 -> 1000): 2400 s (40 min) could guillotine a long child,
+  # so 14400 s (4 h) gives a 1000-step child room to finish and report.
+  subagent_wait_secs: 14400
 
 # ---- limits (2026-11-05) ----------------------------------------------------
 # Every value that used to be `int(os.environ.get("LONGRUN_…", <literal>))` in

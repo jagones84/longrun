@@ -100,9 +100,10 @@ DEFAULT_CFG = {
     "max_per_run": 24,
     # Step cap for a child run; `config/subagents.yaml` ships the same row and is
     # the source of truth (this dict is only the broken/missing-file fallback).
-    # 2026-12-12: kept in step with the file (64) — four children in one day were
-    # cut at 33 steps on multi-file fixes, so the fallback must not be lower.
-    "max_steps": 64,
+    # 2026-12-14 (operator: "max turns 64 far too small, I want 1000"): raised to
+    # 1000 in step with the file — the c7ad83796ee2 parity test pins the two, so
+    # raise this dict and the shipped row in the SAME commit or the test is red.
+    "max_steps": 1000,
     # Same SHAPE as the file: each role is a dict with `brief` + `trigger`, never
     # a bare string. A string entry lost the trigger, so `role_trigger()`
     # answered "" and the prompt's delegation router was blank for every role.
@@ -624,7 +625,7 @@ def _verdict(result):
     return ok, err
 
 
-def _trace_slice(trace):
+def _trace_slice(trace, limit=None):
     """The persisted slice of a child run's transcript (2026-12-12, Trae parity).
 
     The WebUI rebuilds a finished subagent card from the durable record — after a
@@ -633,14 +634,24 @@ def _trace_slice(trace):
     and nothing else: thought (capped), action/tool/args (args bounded), one
     observation (capped), finish summary, and the per-step verdict (`ok`,
     derived once from the tool meta so the replay never re-interprets it).
-    Bounded per field, so a 64-step run stays a ~100 KB record, not a dump.
+    Bounded per field, so a budget-length run stays a manageable record, not a dump.
+
+    2026-12-14: the slice bound FOLLOWS the step budget (`default_steps()`), not a
+    literal 64 — a child raised past 64 steps would otherwise persist a trace whose
+    later steps the WebUI replay silently dropped. `limit` stays overridable for a
+    caller that needs a different cap.
     """
     out = []
     try:
         from longrun.memory.stores import bounded_json as _bj
     except Exception:  # noqa: BLE001 — never break persistence
         _bj = None
-    for e in (trace or [])[:64]:
+    if limit is None:
+        try:
+            limit = default_steps()
+        except Exception:  # noqa: BLE001 — never break persistence
+            limit = int(DEFAULT_CFG["max_steps"])
+    for e in (trace or [])[:max(1, int(limit))]:
         if not isinstance(e, dict):
             continue
         action = str(e.get("action") or ("tool" if e.get("tool") else ""))

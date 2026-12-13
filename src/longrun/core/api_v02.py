@@ -4022,6 +4022,20 @@ def handle(handler, method, path, qs, body):
                         cfg["max_parallel"] = max(0, int(body["max_parallel"]))
                     except (TypeError, ValueError):
                         return _r(handler, 400, {"error": "max_parallel must be an integer"})
+                # 2026-12-14: the Subagents panel now edits the per-run spawn budget
+                # and the child STEP cap too (GET already echoed both). They persist
+                # through the SAME overlay writer as every other key here, so the
+                # operator overlay still wins over the shipped file.
+                if "max_per_run" in body:
+                    try:
+                        cfg["max_per_run"] = max(0, int(body["max_per_run"]))
+                    except (TypeError, ValueError):
+                        return _r(handler, 400, {"error": "max_per_run must be an integer"})
+                if "max_steps" in body:
+                    try:
+                        cfg["max_steps"] = max(1, int(body["max_steps"]))
+                    except (TypeError, ValueError):
+                        return _r(handler, 400, {"error": "max_steps must be an integer"})
                 if isinstance(body.get("roles"), dict):
                     # I-1: merge, never flatten — a role may carry `tools`.
                     cfg["roles"] = _sub.merge_roles(cfg.get("roles") or {},
@@ -4035,6 +4049,12 @@ def handle(handler, method, path, qs, body):
                     _lazy('routing')
                     _ROUTING.update({"roles": {"subagent": upd}})
                 _sub.save_cfg(cfg)
+                # 2026-12-14: announce the save so EVERY other Settings window /
+                # viewer re-reads the panel. The write lands in the operator overlay
+                # (`_sub.overlay_path()`); the config-watch publishes that SAME
+                # basename for a hand/CLI edit, so one event name covers both.
+                _publish("settings.changed", area="subagents",
+                         file=os.path.basename(_sub.overlay_path()))
                 return _r(handler, 200, {"ok": True})
             except Exception as e:  # noqa: BLE001
                 return _r(handler, 500, {"error": str(e)})
