@@ -205,6 +205,18 @@ def _handler(gw):
             except ValueError:
                 return self._deny(400, "invalid content length")
             if length <= 0 or length > gw.max_body:
+                if length > gw.max_body:
+                    # Drain the body BEFORE answering 413: closing with unread
+                    # request bytes makes the kernel RST the connection, so the
+                    # client sees a hangup instead of the refusal (measured:
+                    # RemoteDisconnected where the pin expects 413). Same
+                    # drain-then-reject shape as httpapi._read_bounded_body.
+                    _drain = length
+                    while _drain > 0:
+                        _chunk = self.rfile.read(min(65536, _drain))
+                        if not _chunk:
+                            break
+                        _drain -= len(_chunk)
                 return self._deny(413, "request body exceeds gateway bound")
             raw = self.rfile.read(length)
             try:
