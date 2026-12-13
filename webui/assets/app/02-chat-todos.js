@@ -299,39 +299,89 @@ function _atNode(nid) {
  * tree in the render ("todo duplicati"). `_chatNodes[id]` is the single live section
  * (repaint + sidebar scroll); legacy sessions with extra copies keep using the latest. */
 function _openSection(nid) {
+  // 2026-12-14 (operator: remove EVERY todo grouping from the chat thread —
+  // positioning under a TODO looked random): the chat is now a deterministic
+  // timeline — Turn.N groups outermost, sequential work batches inside, prose
+  // outside. A todo node is still tracked (`_activeNodeId` for the now-bar) but
+  // never wraps chat rows in a `tctree` section again: work appends to the
+  // current turn in stream order, so its position is always chronological.
   if (!nid) { _activeNodeId = null; _activeScope = null; return $("log"); }
-  const lg = $("log");
-  // 2026-12-14 (operator: one header per turn): a todo worked in THIS turn gets its
-  // section in THIS turn's group — at most ONE section per (todo, turn). Reuse the
-  // section when it already lives in the current group (moved to the bottom, still
-  // chronological); otherwise _mkSection births a fresh one there. The same todo in
-  // another turn gets its own section in that turn — the chat is a timeline.
-  // A USER message after the section is a turn boundary: the section is history,
-  // the new work lands after the boundary (2026-11-11: "il messaggio non appare").
-  const _tgk = _turnGroupKids();
-  const _root = _tgk || lg;
-  const secs = _chatSections[nid] || [];
-  const last = secs.filter(d => d && d.isConnected).reverse()
-    .find(d => _tgk ? (d.closest("details.tgroup") === _turnGroup) : (d.parentNode === lg));
-  if (last) {
-    const _next = last.nextElementSibling;
-    const _boundary = _next && _next.classList
-      && (_next.classList.contains("msg") || _next.classList.contains("tgroup"));
-    if (_boundary) {
-      _activeNodeId = null; _activeScope = null; return lg;
-    }
-    if (_next) _root.appendChild(last);
-    // 2026-11-15: a step is BORN closed, so live work appended into it was invisible
-    // while a reload shows it expanded. Work landing in a step is the cue: open it.
-    last.open = true;
-    _activeNodeId = nid; _activeScope = last.querySelector(".tc-kids");
-    return _activeScope;
-  }
-  const det = _mkSection(_nodeById(nid) || { id: nid, label: "", status: "doing" });
-  det.open = true;
-  _activeNodeId = nid; _activeScope = det.querySelector(".tc-kids");
+  _activeNodeId = nid; _activeScope = null;
   _updateNowBar();
-  return _activeScope;
+  return _turnGroupKids() || $("log");
+}
+/* 2026-12-14 (operator: TRAE-style nesting — consecutive tool calls and harness
+   messages between two prose rows collapse as ONE batch): a sequential group
+   (`details.seqgroup`) holds a run of WORK rows inside one Turn.N. Deterministic
+   rule: a work row joins the batch iff the previous sibling in the same turn is
+   already a batch; ANY other row (user bubble, prose/answer, verdict, HITL)
+   breaks the run, so the next work row starts a fresh batch. Live and reload
+   share `_logAppend`, so both group identically. */
+const _SEQ_WORK_SEL = ".toolcard, details.hinj, .msg.ai.think, div.hnote, details.subgroup";
+function _isSeqWork(el) {
+  return !!(el && el.matches && el.matches(_SEQ_WORK_SEL));
+}
+/* TRAE-style summary: counts by kind in first-seen order —
+   "Read 1 file, Searched files 2 times". Harness rows count as harness
+   messages. A single row keeps its own head text. */
+const _SEQ_KIND = [
+  ["fs.read", "file read", "files read"],
+  ["fs.write", "file written", "files written"],
+  ["fs.edit", "file edited", "files edited"],
+  ["glob", "folder listed", "folders listed"],
+  ["grep", "search", "searches"],
+  ["search", "search", "searches"],
+  ["shell", "command", "commands"],
+  ["web.search", "web search", "web searches"],
+  ["web.fetch", "page opened", "pages opened"],
+];
+function _seqKindLabel(el) {
+  if (!el) return ["step", "steps"];
+  if (el.matches("details.hinj") || el.matches("div.hnote")) return ["harness message", "harness messages"];
+  if (el.matches(".msg.ai.think")) return ["thought", "thoughts"];
+  const t = String(el.dataset && el.dataset.tool || "");
+  for (const [k, one, many] of _SEQ_KIND) if (t === k || t.indexOf(k + ".") === 0) return [one, many];
+  return [t || "tool call", (t || "tool call") + "s"];
+}
+function _seqLabel(kids) {
+  if (!kids || !kids.length) return "steps";
+  if (kids.length === 1) {
+    const one = kids[0];
+    const nm = one.querySelector && one.querySelector(".tc-name");
+    if (nm && nm.textContent.trim()) return nm.textContent.trim();
+    const h = one.querySelector && one.querySelector("details.hinj > summary, .hinj > summary");
+    if (h) return h.textContent.trim().replace(/\s+/g, " ").slice(0, 80);
+    const [sg, pl] = _seqKindLabel(one);
+    return "1 " + sg;
+  }
+  const order = [];
+  const count = {};
+  kids.forEach(el => {
+    const [one, many] = _seqKindLabel(el);
+    const key = one;
+    if (!(key in count)) { count[key] = { n: 0, one, many }; order.push(key); }
+    count[key].n += 1;
+  });
+  return order.map(k => count[k].n + " " + (count[k].n === 1 ? count[k].one : count[k].many)).join(", ");
+}
+function _seqPaint(det) {
+  const lbl = det && det.querySelector(".seqlabel");
+  if (lbl) lbl.textContent = _seqLabel([...det.querySelectorAll(":scope > .seq-kids > *")]);
+}
+function _seqAppend(el) {
+  const parent = _turnKids() || _turnGroupKids() || $("log");
+  let last = parent && parent.lastElementChild;
+  if (last && last.classList && last.classList.contains("seqgroup")) {
+    last.querySelector(".seq-kids").appendChild(el);
+    _seqPaint(last);
+    return;
+  }
+  const det = document.createElement("details");
+  det.className = "seqgroup"; det.open = true;
+  det.innerHTML = '<summary><span class="seqlabel"></span></summary><div class="seq-kids"></div>';
+  parent.appendChild(det);
+  det.querySelector(".seq-kids").appendChild(el);
+  _seqPaint(det);
 }
 function _logAppend(el, chapter) {
   // 2026-12-13: consume the one-shot NARRATION mark FIRST — even on the early returns
@@ -339,44 +389,18 @@ function _logAppend(el, chapter) {
   const _sayWork = _takeSayWork();
   _turnHeadPing();   // 2026-11-16: the turn header lands above the first work item
   _openSection(_activeNodeId);
-  if (_activeScope) { _activeScope.appendChild(el); return; }
-  // The turn's OWN work — tool cards, harness rows, the chain-of-thought, the
-  // model's NARRATION between tool calls — nests under the turn's OWN group header,
-  // joined by the todo sections the turn worked (the group is the OUTERMOST
-  // container of the turn, so the header timer and tally count exactly what it
-  // holds). The FINAL answer bubble is NOT work: it is routed to the group itself
-  // (below the work) so the reply is always readable without expanding.
-  // A `details.think` is work and folds; a narration row is work too (`_sayWork`).
-  const _answer = !!(el && el.classList && el.classList.contains("msg")
-    && el.classList.contains("ai") && !el.classList.contains("think"));
-  if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }
+  // Deterministic timeline (2026-12-14): work rows go into the current sequential
+  // batch; every other row lands directly in the turn, breaking the run. No todo
+  // wrapper ever intercepts the append (see `_openSection`). Narration rows
+  // (`_sayWork`) are prose: they land in the turn like any answer, never inside
+  // a batch — exactly the TRAE shape (prose outside, tool run inside).
+  if (_isSeqWork(el)) { _seqAppend(el); return; }
   // JAG-431r3: only USER messages create a new Turn.N group. Assistant/system
   // messages that arrive with no active turn group are appended directly to the
   // log — otherwise a compaction-summary system message would create a spurious
   // untitled "Turn.1" group that no ledger entry can title.
   const k = _turnGroupKids();
   if (k) { k.appendChild(el); return; }
-  // JAG-431r7b: no active scope and no turn group -> the turn's TAIL (final
-  // CoT/answer, last nudge) used to land at the ROOT, floating BELOW the task
-  // group it belongs to — the "harness message not inside any group" the operator
-  // saw. Reuse the LAST section if it is still the last element of the log (the
-  // same "still last -> keep appending" rule _openSection uses), so the tail stays
-  // inside the turn that produced it. Applies to BOTH live and reload (both funnel
-  // through here) and NEVER creates a spurious Turn.N (JAG-431r3 preserved).
-  // 2026-12-14: the "last element" is the TAIL OF THE TURN — the last kid of the
-  // last turn group, whose own tail is the turn's tail. The turn group is the
-  // outermost container, so the tail stays inside the turn that produced it.
-  const _tailKids = () => {
-    let node = $("log").lastElementChild;
-    if (node && node.classList && node.classList.contains("tgroup")) {
-      node = node.querySelector(".tg-kids");
-      node = node ? node.lastElementChild : null;
-    }
-    return node ? [...node.children].find(_c => _c.classList
-      && (_c.classList.contains("tg-kids") || _c.classList.contains("tc-kids"))) : null;
-  };
-  const _kids = _tailKids();
-  if (_kids) { _kids.appendChild(el); return; }
   _logParent().appendChild(el);
 }
 function _latestSection(nid) {
@@ -452,7 +476,9 @@ function _whoLink(msgEl, senderSession) {
 }
 function _scrollToNode(nid) {
   const det = _latestSection(nid) || _chatNodes[nid];
-  if (!det) return false;
+  // 2026-12-14: todo sections are detached records, never in the chat — a node
+  // has no chat position to jump to, so there is nothing to align.
+  if (!det || !det.isConnected) return false;
   det.open = true;
   _setStick(false);
   const log = $("log");
@@ -492,29 +518,27 @@ function _updateNowBar() {
  * The groups are <details class="tctree"> appended to #log; setting `.open` is enough.
  * A manual expand/collapse is an explicit user intent, so it deliberately overrides
  * the harness's per-node auto-open (which re-opens the active "doing" node on update). */
-function _allTodos() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree")] : []; }
-/* JAG-431g: ⊞/⊟ also drive the "Turn.N" turn groups, not just the task groups. */
-function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree, details.tgroup")] : []; }
-/* 2026-12-14 (operator): the sidebar group button cycles through THREE states
-   instead of the old two-state all-open/all-closed toggle, so the TODOs stay
-   reachable in every step. One header per turn (the Turn.N group carries the
-   Worked-for timer in its own summary row) — collapsing a turn hides its work
-   but never its header:
-   0 expanded      — turns and todos all open;
-   1 todos folded  — turns open, every todo CLOSED: turn headers (with timers)
-                     + todo headers show, messages under todos hidden;
-   2 turns folded  — turns CLOSED (todos closed too): only the Turn.N headers
-                     with their frozen timers show.
+function _allSeqs() { const l = $("log"); return l ? [...l.querySelectorAll("details.seqgroup")] : []; }
+function _allTodos() { return _allSeqs(); }   // 2026-12-14: the foldable level IS the sequential batch (no todo sections in chat anymore)
+/* JAG-431g: ⊞/⊟ also drive the "Turn.N" turn groups, not just the batch groups. */
+function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("details.seqgroup, details.tgroup")] : []; }
+/* 2026-12-14 (operator: gradual collapse by levels): the sidebar group button
+   walks THREE levels, one nester at a time, so the operator can fold as deep
+   as he wants without losing the headers:
+   0 expanded       — turns open, batches open (individual cards visible);
+   1 batches folded — turns open, every batch CLOSED: Turn.N headers + one
+                      summary row per tool run show, the run's cards hidden;
+   2 turns folded   — turns CLOSED (batches closed too): only the Turn.N headers
+                      with their frozen timers show.
    Successive clicks walk 0 -> 1 -> 2 -> 0. The state is kept per session in
-   localStorage (`sf_group_cycle`), like the todo open state in 04-toolcards,
-   and re-applied after every history rebuild (`_restoreGroupCycle`). A manual
-   single-group toggle does not move the cycle: the next button click still
-   applies the next cycle state to every group. */
+   localStorage (`sf_group_cycle`) and re-applied after every history rebuild
+   (`_restoreGroupCycle`). A manual single-group toggle does not move the cycle:
+   the next button click still applies the next cycle state to every group. */
 const _groupCycleStorageKey = "sf_group_cycle";
 const _GROUP_CYCLE_LABELS = [
-  "collapse todos — keep turn headers with their timers",
+  "collapse tool sequences — keep Turn.N headers",
   "collapse turns — show only Turn.N headers",
-  "expand all turns and todos",
+  "expand all turns and sequences",
 ];
 function _groupCycleMap() {
   try {
@@ -535,9 +559,9 @@ function _saveGroupCycleState(sid, state) {
 }
 function _allTurnHeads() { return []; }   // 2026-12-14: no second fold exists anymore
 function _applyGroupCycle(state) {
-  const todosOpen = state === 0;
+  const seqsOpen = state === 0;
   const turnsOpen = state < 2;
-  _allTodos().forEach(d => { d.open = todosOpen; });
+  _allSeqs().forEach(d => { d.open = seqsOpen; });
   const l = $("log");
   if (l) [...l.querySelectorAll("details.tgroup")].forEach(d => { d.open = turnsOpen; });
   _updateTreeTools();
@@ -592,7 +616,7 @@ function _updateTreeTools() {
   t.querySelectorAll("[data-tree-todos]").forEach(b => { b.hidden = !groups.length; });
   // d2e58ffba442: the glyph is the STATE, the name is the ACTION (one control, one name).
   // 2026-12-14: the name is the NEXT cycle step — state 0 (expanded) collapses
-  // the todos, state 1 collapses the turns, state 2 expands everything.
+  // the sequences, state 1 collapses the turns, state 2 expands everything.
   const gState = _groupCycleState(sessionId);
   const gBtn = t.querySelector('[data-call="toggleGroups"]');
   if (gBtn) {
@@ -697,7 +721,7 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveNodeId(v) { _activeNodeId = v; return v; }

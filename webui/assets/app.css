@@ -1515,6 +1515,20 @@
   .tgroup > summary .tally { flex: 0 0 auto; color: var(--dim); font-weight: 400; }
   .tgroup > summary .twork:empty, .tgroup > summary .tally:empty { display: none; }
   .tgroup.frozen > summary .twork { opacity: .75; }
+  /* 2026-12-14 (operator: TRAE-style nesting): a sequential batch of tool calls
+     + harness rows between two prose rows. Same fold rhythm as a turn: one
+     summary row when folded, cards indented when open. */
+  .seqgroup { margin: 4px 0; }
+  .seqgroup > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 400; color: var(--dim); padding: 3px 8px;
+    border: 1px dashed var(--line); border-radius: 8px; }
+  .seqgroup > summary::-webkit-details-marker { display: none; }
+  .seqgroup > summary::before { content: "›"; font-size: 13px; color: var(--dim); }
+  .seqgroup[open] > summary::before { content: "⌄"; }
+  .seqgroup > summary:hover { color: var(--txt); border-color: var(--acc); }
+  .seqgroup[open] > summary { border-style: solid; }
+  .seqgroup .seqlabel { color: var(--txt); }
+  .seqgroup .seq-kids { padding-left: 12px; margin-top: 2px; }
   /* 2026-11-22 ROUND 169 (operator): *"harness → LLM lo toglierei … chiamalo harness e
      basta … lo scope tipo Observation va tenuto … ma messo carino, no in stampatello"*. The
      row is the SAME rhythm as a tool line: glyph, "harness", the soft scope ("Observation ·

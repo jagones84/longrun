@@ -62,6 +62,13 @@ with open(os.path.join(REPO, "src", "longrun", "agent/agent.py"), encoding="utf-
 results = []
 
 
+def _fn(src, sig):
+    i = src.find(sig)
+    assert i >= 0, sig
+    j = src.find("\nfunction ", i + 1)
+    return src[i:j if j > 0 else len(src)]
+
+
 def check(name, ok, detail=""):
     results.append(bool(ok))
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if detail else ""))
@@ -87,22 +94,20 @@ check("the latest activity is stamped on the bar", '_setNowLast("→ " + name);'
 
 # --- open-at-bottom sections ---------------------------------------------------
 check("_openSection exists", "function _openSection(nid) {" in html)
-# 2026-12-13: the section now moves within THE CONTAINER IT LIVES IN (the fold while
-# the turn is open, else the log root) — the property pinned here is unchanged: one
-# section per node, reused and moved to the bottom, never a copy.
-check("a node's section is REUSED and moved to the bottom (no duplicated tree)",
-      'last.isConnected && last.parentNode === _root' in html
-      # 05c68d0 (2026-11-10): a user message after the section is a turn boundary —
-      # the section is then history and stays ABOVE it; otherwise it is moved down.
-      and "const _next = last.nextElementSibling;" in html
-      and "if (_boundary) {" in html
-      and "if (_next) _root.appendChild(last);" in html)
-check("a section opens fresh only when the node has none yet",
-      "const det = _mkSection(_nodeById(nid) || { id: nid, label: \"\", status: \"doing\" });" in html)
+# 2026-12-14 SUPERSEDE (operator: no todo grouping in chat — the JAG-274 mover
+# and the fresh/open section are gone): the property pinned here is the one
+# that survives — the node's id is tracked, and NO chat section is ever
+# created, moved or duplicated (there is nothing to duplicate).
+check("a node's section is never created/moved/duplicated in the chat",
+      "_mkSection" not in _fn(html, "function _openSection(")
+      and "_activeScope = null" in _fn(html, "function _openSection(")
+      and "if (_next) _root.appendChild(last);" not in html)
+check("the section record is still registered for Plan fallback (detached)",
+      "_chatNodes[node.id] = det;" in html and "_paintNode(node, det);" in html)
 check("_logAppend routes through _openSection",
       "function _logAppend(el, chapter) {" in html and "_openSection(_activeNodeId)" in html)
 check("_resetChatTree clears the section map (no session leak)",
-      "function _resetChatTree() { _setChatNodes({}); _setChatSections({});" in html)
+      "function _resetChatTree() { _setChatNodes({}); _setChatData(new Map()); _setChatSections({});" in html)
 check("done/cancelled/superseded close the section",
       'node.status === "done" || node.status === "cancelled" || node.status === "superseded"' in html)
 

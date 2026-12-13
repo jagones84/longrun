@@ -42,6 +42,13 @@ html = _read_spa(REPO)
 RESULTS = []
 
 
+def _fn(src, sig):
+    i = src.find(sig)
+    assert i >= 0, sig
+    j = src.find("\nfunction ", i + 1)
+    return src[i:j if j > 0 else len(src)]
+
+
 def check(name, ok, detail=""):
     RESULTS.append(bool(ok))
     print(("PASS " if ok else "FAIL ") + name
@@ -67,11 +74,15 @@ check("B4 _turnKids() exposes the open turn body",
 # fold under the header. 2026-12-13: the model's interleaved NARRATION ("gli stream")
 # is WORK, not the reply — the narration call sites mark it so it folds WITH the cards
 # instead of clumping below the whole fold.
-check("B5 answer stays outside the fold, work (and narration) folds in",
-      "const _answer = !!(el && el.classList && el.classList.contains(\"msg\")" in html
-      and "if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }"
-          in html
-      and '&& el.classList.contains("ai") && !el.classList.contains("think"));' in html)
+# 2026-12-14 SUPERSEDE (operator: TRAE-style batches): the answer classifier is
+# replaced by the work classifier — work rows fold into batches inside the turn,
+# the answer (and narration, a prose row) lands in the turn itself, outside the
+# batches. Same guarantee: reply always readable without expanding.
+check("B5 answer stays outside the batches, work folds in",
+      "_isSeqWork(el)" in html
+      and "_seqAppend(el)" in html
+      and "_turnGroupKids()" in html
+      and "const _answer = " not in _fn(html, "function _logAppend("))
 # B10 — the one-shot NARRATION mark: defined and consumed BEFORE any early return (a
 # hint must never leak to a later, unrelated row).
 check("B10 narration mark is one-shot and consumed at the top of _logAppend",
@@ -88,21 +99,24 @@ check("B11 both narration sites mark the row as work",
 check("B12 an untimed turn clears its timer spans, never deletes work",
       '_turnHeadEl.querySelectorAll(".twork,.tally")' in html
       and ".textContent = \"\";" in html.replace("'", '"'))
-check("B13 todo sections are born inside the turn's OWN group",
-      "_turnGroupKids()" in html
-      and "if (_tk) _tk.appendChild(det); else $(\"log\").appendChild(det);" in html)
+# 2026-12-14 SUPERSEDE (operator: no todo grouping in chat): the section record
+# is registered but never appended to the chat — the invariant is now the
+# NEGATIVE: no chat wrapper is born anywhere.
+check("B13 no todo section is ever born into the chat",
+      "$(\"log\").appendChild(det)" not in _fn(html, "function _mkSection(")
+      and "_turnGroupKids" not in _fn(html, "function _mkSection("))
 check("B14 turn groups are ALWAYS top-level (the tree cannot invert)",
       "function _logParent() {" in html
       and 'return $("log");' in html)
 check("B15 the timer binds the turn's OWN group (head excluded)",
       "_turnHeadEl = _turnGroup" in html
       and 'contains("head")' in html)
-# B16 — the mover keeps ONE section per (todo, turn): it reuses the section that
-# already lives in the current turn group, births a fresh one otherwise.
-check("B16 the step mover reuses the turn's own section",
-      "_chatSections[nid]" in html
-      and "d.closest(\"details.tgroup\") === _turnGroup" in html
-      and "if (_next) _root.appendChild(last);" in html)
+# B16 — 2026-12-14 SUPERSEDE (operator: no todo grouping in chat): the mover is
+# gone — `_openSection` tracks the node id only; work always appends in stream
+# order, so there is no section to reuse/move/dupe.
+check("B16 the step mover is gone (id tracking only, no chat wrapper)",
+      "_mkSection" not in _fn(html, "function _openSection(")
+      and "_activeScope = null" in _fn(html, "function _openSection("))
 # B17 — the reload's chain-of-thought is WORK too: with a fold open it nests there, the
 # same place the live `ensureThink` puts it (read BEFORE `_turnEnd` closes the fold).
 check("B17 reload CoT nests in the fold, anchor kept as fallback",

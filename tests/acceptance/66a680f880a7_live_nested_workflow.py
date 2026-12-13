@@ -122,8 +122,12 @@ check("B2 a live tool card is placed under its step",
 check("B3 a live harness inject is placed under its step",
       "_atNode(d.node); harnessInject(d)" in UI)
 _open = _body(UI, "function _openSection(nid) {", "function _logAppend(el, chapter)")
-check("B4 reusing a step OPENS it, so work landing there is visible live",
-      "last.open = true;" in _open)
+# 2026-12-14 SUPERSEDE (operator: no todo grouping in chat): there is no step
+# section to open — work under a step is visible live by construction because
+# it appends straight to the turn/batch (no hidden wrapper).
+check("B4 work under a step is visible live (no wrapper, straight to the turn)",
+      "_activeNodeId = nid" in _open and "_activeScope = null" in _open
+      and "_updateNowBar()" in _open)
 _upd = _body(UI, "function chatNodeUpdate(node) {", "function _repaintChatNodes()")
 check("B5 a completed step with cards is never collapsed (a reload reopens it)",
       "kids.children.length" in _upd
