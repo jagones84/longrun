@@ -227,15 +227,28 @@ function _turnStart(anchor) {
 let _turnAnchor = null;
 function _turnHeadPing() {
   if (_turnHeadEl || !_turnT0 || !_turnAnchor) return;
-  const head = document.createElement("div");
+  // 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
+  // work underneath, not thought"): the header is a FOLD. Its own work — tool cards,
+  // harness rows, the chain-of-thought — nests in `.turn-kids`; the FINAL answer is
+  // routed OUTSIDE it (see `_logAppend`), so the reply is always readable unexpanded.
+  const head = document.createElement("details");
   head.className = "turnhead";
-  head.innerHTML = '<span class="tdot"></span><span class="twork"></span><span class="tally"></span>';
+  head.open = true;
+  head.innerHTML = '<summary><span class="tdot"></span><span class="twork"></span><span class="tally"></span></summary><div class="turn-kids"></div>';
   if (_turnAnchor.parentNode) _turnAnchor.after(head);
   else $("log").appendChild(head);
   _turnHeadEl = head;
   if (_turnTimer) clearInterval(_turnTimer);
   _turnTimer = setInterval(_turnPaint, 1000);
   _turnPaint();
+}
+/* 2026-12-13: the body of the turn FOLD while the turn is STILL OPEN — every work item
+   the transcript funnels through `_logAppend` lands here (the final answer excepted).
+   `null` once the turn ended (`_turnT0` cleared) or the header was removed, so trailing
+   harness rows stay OUTSIDE the fold, after the answer. */
+function _turnKids() {
+  if (!_turnT0 || !_turnHeadEl || !_turnHeadEl.isConnected) return null;
+  return _turnHeadEl.querySelector(".turn-kids");
 }
 function _turnTallyText() {
   return Object.keys(_turnCounts).map(k => {
@@ -271,7 +284,14 @@ function _turnEnd(seconds, fromClock) {
     _turnHeadEl.remove(); _turnHeadEl = null;
   } else {
     _turnPaint();
-    if (_turnHeadEl) _turnHeadEl.classList.add("frozen");
+    if (_turnHeadEl) {
+      _turnHeadEl.classList.add("frozen");
+      // 2026-12-13: a turn whose work landed in task sections — or that produced none —
+      // leaves the fold EMPTY. Mark it so it renders as the plain "Worked for X" line,
+      // never as a collapsible with nothing inside to open.
+      const _kids = _turnHeadEl.querySelector(".turn-kids");
+      if (_kids && !_kids.children.length) _turnHeadEl.classList.add("nofold");
+    }
   }
   _turnT0 = 0;
 }
@@ -1360,7 +1380,11 @@ function ensureThink() {
     // channel streams first. A reasoning-first model put it above the answer, but
     // when the answer arrived first the CoT was appended BELOW — the position
     // looked random. Anchor it before the answer when one already exists.
-    if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
+    // 2026-12-13: with a turn FOLD open the reasoning nests WITH the work instead
+    // (its own kind of "work"); only with no fold does it keep the anchor above.
+    const _fk = _turnKids();
+    if (_fk) _fk.appendChild(d);
+    else if (curAns && curAns.parentNode) curAns.parentNode.insertBefore(d, curAns);
     else _logAppend(d);
     setCurThink(d); scroll();
   }
@@ -1630,7 +1654,7 @@ let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
 
 // M3: module exports
-export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnAnchor, _turnHeadPing, _turnKids, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
 
 // M3: globals for inline handlers / classic assets
 window._hostOf = _hostOf;
