@@ -177,11 +177,12 @@ else:
       and "(MANDATORY)" in _RULESN
       and "ALREADY done / PARTIAL / genuinely MISSING" in _RULESN)
     check("C2 branch policy: Experimental works, master is the backup",
-          # 2026-11-28: the current sentence is "Never merge/FF into it unless the
-          # operator explicitly asks" (the doc reworded the verb).
-          "`Experimental-Refactor` is the working branch" in _RULESN
-          and "`master` is the BACKUP branch" in _RULESN
-          and "Never merge/FF into it" in _RULESN)
+          # 2026-12-14: the rule now lives in `.trae/rules/git-workflows.md`
+          # §Branch policy and was reworded; the CONCEPT is unchanged
+          # (Experimental works, master is a backup, never a silent FF).
+          "`Experimental-Refactor` = working branch" in _RULESN
+          and "`master` = BACKUP, operator-only" in _RULESN
+          and 'merge/FF only on explicit `"ff master"`' in _RULESN)
 
 # ---- D. interactive descendants own their click -------------------------------
 check("D1 DragSort ignores pointerdown on a button/link inside a drag handle",

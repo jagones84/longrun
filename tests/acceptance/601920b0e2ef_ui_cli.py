@@ -95,9 +95,12 @@ sv = read("src", "longrun", "core/server.py")
 # answer bubble, so the CoT has no `d` to sit before and is appended as its own
 # block. The rule this pin owns is unchanged: the CoT goes ABOVE the answer.
 check("JAG-240 loadHistory inserts the CoT before the answer",
-      # 2026-12-13 (operator: one thread style): the CoT comes from renderThink
-      # (same builder), placed with the same insertBefore — plus a null-guard.
-      "d.parentNode.insertBefore(t, d)" in ui and "d && d.parentNode" in ui)
+      # 2026-12-14 (operator: TRAE-style, one CoT placement owner): the reload no
+      # longer inlines an `insertBefore` — it hands the row to `_placeWork`, the
+      # ONE owner shared with the live `ensureThink` (folds it with the turn's work
+      # ABOVE the reply, else anchors immediately before the answer). The RULE is
+      # unchanged: the CoT renders ABOVE its answer on the history rebuild.
+      "if (t && !_placeWork(t, d)) _logAppend(t);" in ui)
 check("JAG-240 the CoT is no longer appended below the answer in loadHistory",
       'd.appendChild(det)' not in ui)
 

@@ -70,9 +70,14 @@ check("A5 _turnEnd FREEZES the group and DETACHES the finished turn",
       and "_turnHeadEl.classList.add(\"frozen\");" in CARDS
       and "_turnCounts = {}; _turnCards = []; _citeIndex = {};" in CARDS,
       "freeze/detach wiring missing")
-check("A6 todo sections are born inside the turn's group",
-      "_turnGroupKids()" in _read("webui", "assets", "app", "05-transcript.js"),
-      "_mkSection does not route into the turn group")
+_TR05 = _read("webui", "assets", "app", "05-transcript.js")
+_mksec = __import__("re").search(r"function _mkSection\(node\) \{[\s\S]*?\n\}", _TR05)
+check("A6 todo sections are RECORDED, never appended to the chat thread",
+      _mksec is not None
+      and "_chatNodes[node.id] = det;" in _mksec.group(0)
+      and "appendChild" not in _mksec.group(0)
+      and "_logAppend" not in _mksec.group(0),
+      "_mkSection still appends the section into the chat")
 check("A7 turn groups are always top-level (never nested)",
       "function _logParent() {\n  return $(\"log\");" in TODOS,
       "_logParent can still nest a group inside another container")
@@ -228,11 +233,11 @@ if shutil.which("node"):
     check("B1 ONE header per turn: two top-level Turn.N groups, nothing else",
           J.get("turnsTotal") == 2 and J.get("topShape") == "TURN,TURN",
           str(J.get("turnsTotal")) + " / " + str(J.get("topShape")))
-    check("B2 turn 1 holds its bubble, card, todo, thought and answer (5 kids)",
-          J.get("turnsAfterT1") == 1 and J.get("t1kids") == 5,
+    check("B2 turn 1 holds its bubble, card, thought and answer (4 kids)",
+          J.get("turnsAfterT1") == 1 and J.get("t1kids") == 4,
           "turns=" + str(J.get("turnsAfterT1")) + " kids=" + str(J.get("t1kids")))
-    check("B3 the todo section lives INSIDE turn 1 (not at the root, not in a fold)",
-          J.get("secInT1") is True, str(J.get("secInT1")))
+    check("B3 the todo section is a DETACHED record (never in the chat, never in a fold)",
+          J.get("secInT1") is False, str(J.get("secInT1")))
     check("B4 the finished turn keeps its frozen timer (30, not the next turn's 5)",
           J.get("t1frozen") is True and str(J.get("t1timer", "")).find("30") >= 0
           and str(J.get("t1timerAfterT2", "")).find("30") >= 0,

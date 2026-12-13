@@ -56,8 +56,11 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail else ""))
 
 
-_segs = HTML.split('graphHead")')
-_head = _segs[2].split("taskCount")[0] if len(_segs) > 2 else ""
+# The plan-header block. 2026-12-14: a new `$("graphHead").textContent = ""` reset
+# line shifted the old positional `split('graphHead")')[2]`; anchor the block on its
+# ONE header-building assignment instead (up to the following taskCount write).
+_head = (HTML.split('$("graphHead").innerHTML =')[1].split("taskCount")[0]
+         if '$("graphHead").innerHTML =' in HTML else "")
 
 check("T1 no silent 40-char goal cut in the header",
       "goal.slice(0, 40)" not in _head)
