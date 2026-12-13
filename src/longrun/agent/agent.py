@@ -4871,6 +4871,19 @@ def publish_system_prompt(sess, msgs, on_event):
             sess["injects"] = [r for r in (sess.get("injects") or [])
                                if isinstance(r, dict) and r.get("kind") != "system"]
             persist_inject(sess, "system", text, after=0)
+            # persist_inject first ADOPTS the disk injects (concurrent-append safety,
+            # 07f1266a), which re-adds a prior system chip still on disk and undoes the
+            # drop above — a reload then showed BOTH prompts (pin 5e2a0c3a38fe C). Prune
+            # to the NEWEST system record, leaving every non-system inject untouched.
+            _inj = sess.get("injects") or []
+            _sys = [r for r in _inj
+                    if isinstance(r, dict) and r.get("kind") == "system"]
+            if len(_sys) > 1:
+                _newest = _sys[-1]
+                sess["injects"] = [r for r in _inj
+                                   if r is _newest
+                                   or not (isinstance(r, dict) and r.get("kind") == "system")]
+                save_session(sess)
         except Exception:  # noqa: BLE001 — the chip must never break the turn
             pass
         return True
@@ -7352,7 +7365,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     continue
                 _c = _m.get("content")
                 if _m.get("role") == "assistant" and isinstance(_c, str):
-                    _c = redact_dsml(_c)
+                    # 2026-12-13 (pin 5424efbbcfcf F6): a row flushed durable leaves the
+                    # turn EARLY, so the end-of-turn `_cut_mark` loop — which skips a
+                    # `_durable` row — never reaches it and an earlier cut would persist
+                    # unmarked. Mark here, the ONE point every assistant row passes, so a
+                    # reload and `turn_reply(longest=True)` agree on the incompleteness.
+                    _c = redact_dsml(_cut_mark(_c, _cut_texts))
                 _row = {k: v for k, v in _m.items() if k != "_durable"}
                 _row["content"] = _c
                 _row["internal"] = True

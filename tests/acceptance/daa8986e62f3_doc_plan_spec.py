@@ -248,7 +248,10 @@ docs.create_plan(sid, "unlock me")
 _unlock_path = docs.status(sid)["active"]["path"]
 unl = docs.unlock(sid)
 check("C2 unlock releases the lock AND forgets the record (bar can close)",
-      unl.get("plan_mode") is False and unl.get("active") is None
+      # BUG-016 (2026-12-13): an empty answer now carries an EMPTY record, never `None`
+      # (`status()` forces `active={}` + `count=0` when there is no document, docs.py:594-596);
+      # K1d below pins the same `{}`. The rule is unchanged: no active document survives.
+      unl.get("plan_mode") is False and unl.get("active") == {}
       and stores.load_session(sid).get("plan") is None
       and os.path.isfile(_unlock_path), unl.get("active"))
 

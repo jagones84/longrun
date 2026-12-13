@@ -127,30 +127,41 @@ with tempfile.TemporaryDirectory() as tmp:
               resumed.get("resumed") is False
               and restart.consume_resume_ticket() is None)
 
-        # G3/G4: ONE resume owner. A turn that left an inflight record is
-        # continued by inflight.recover; the ticket path only spawns its own
-        # turn when there is no record to recover.
+        # G3/G4: ONE resume owner (2026-12-13, eb882eb2). The ticket path NEVER spawns
+        # its own turn any more — the fake "[Harness restart]" continuation is retired.
+        # A live turn checkpoint makes it DEFER to `inflight.recover` (which runs next
+        # and continues THAT turn with its counters); with nothing to continue it does
+        # nothing. `inflight.recover` is the ONE owner of the standard `[Harness restart]`
+        # continuation.
         from longrun.core import inflight
+        from longrun.core import turnstate
         from longrun.memory import stores
         _sid = "sess_resume_1"
         stores.save_session({"id": _sid, "title": _sid, "created": 0.0,
                              "messages": [{"role": "user", "content": "work"}],
                              "interrupted": {"ts": 1.0}})
-        inflight.begin(_sid, object())
+        turnstate.begin(_sid)                       # a live checkpoint: the turn was mid-step
         with open(restart._ticket_path(), "w", encoding="utf-8") as f:
             json.dump({"session_id": _sid, "reason": "evolution", "ts": 0}, f)
         r3 = restart.resume_after_restart(spawn_turn=False)
         _msgs = (stores.load_session(_sid) or {}).get("messages") or []
-        check("G3 an inflight record keeps the standard `[Harness restart]` resume (no second turn)",
-              r3.get("deferred") == "inflight" and len(_msgs) == 1)
-        inflight.end(_sid)
+        check("G3 a live turn checkpoint makes the ticket path DEFER (no second turn)",
+              r3.get("deferred") == "turnstate" and len(_msgs) == 1)
+        turnstate.drop(_sid)
         with open(restart._ticket_path(), "w", encoding="utf-8") as f:
             json.dump({"session_id": _sid, "reason": "evolution", "ts": 0}, f)
         r4 = restart.resume_after_restart(spawn_turn=False)
         _msgs = (stores.load_session(_sid) or {}).get("messages") or []
-        check("G4 a caller with no inflight record still gets the fallback continuation",
-              r4.get("resumed") is True and r4.get("deferred") is None
-              and any("[Harness restart]" in str(m.get("content")) for m in _msgs))
+        check("G4 the ticket path never spawns its own turn (no fake continuation)",
+              r4.get("resumed") is False and r4.get("deferred") is None
+              and not any("[Harness restart]" in str(m.get("content")) for m in _msgs))
+        # ...and the ONE owner still DELIVERS that continuation (its own path).
+        inflight.begin(_sid, object())
+        _delivered = []
+        inflight.recover(window_secs=0, active=lambda _s: False,
+                         deliver=lambda _s, _t: (_delivered.append(_t), {"ok": True})[1])
+        check("G4b the standard `[Harness restart]` continuation is delivered by inflight.recover",
+              any("[Harness restart]" in t for t in _delivered))
 
         # H: `restart` is a HARNESS tool now, and the old spelling still routes.
         matrix_enum = (registry.TOOL_SCHEMAS.get("matrix") or {}).get("properties", {}) \
