@@ -1058,6 +1058,11 @@ LEGACY_SCHEMAS = {
                                           "promote that collides is refused")},
             "limit": {"type": "integer",
                       "description": "review: how many artifacts to audit (max 60)"},
+            # Round 60 precedent (min_severity): a subtool may only carry a
+            # field the namespace declares. review_apply reads min_confidence,
+            # so the declaration is what was missing (3fd4232fc175 B6).
+            "min_confidence": {"type": "number",
+                               "description": "review_apply: only apply verdicts with confidence >= this (default 0.7)"},
             # Round 60: `repairs` and `failures` READ these two, and
             # `_SUBTOOL_FIELDS` already listed them — but the namespace declared
             # neither, so the canonical schema (`improve.repairs`,
@@ -1584,6 +1589,8 @@ _SUBTOOL_FIELDS = {
         # 2026-12-10: the draft store's exit — moves it out, never deletes it.
         "discard": ["path"],
         "review": ["limit", "model"],
+        # review_apply closes the stale-memory loop (memory-only, idempotent).
+        "review_apply": ["min_confidence", "limit"],
         # E-5: scan reads the operator's sessions and proposes routines.
         "scan": ["limit", "model", "agent"],
         # Round 14: the integrity check of the improvement ledger itself, and the

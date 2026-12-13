@@ -138,7 +138,14 @@ def check(name, ok, detail=""):
 # repeated long lines and no section is pasted twice — so the growth is INTENDED
 # content, not a runaway. Bound raised to the measured value + margin (kept EQUAL to
 # 1ea5495ec579, checks F1/F2); it still fails a ~1.5x runaway dump.
-BUDGET = 47500
+# 2026-12-13 (fix/reds-1213): 47500 -> 49000 (MEASURED assembled=47,981 /
+# sections=47,270 on a clean tmp workspace). The +481 since 47500 is INTENDED
+# always-on content: the two 04001e9a lessons, the 0796066f merge-loss-gate
+# pointer, the b61b4255 orphan-rule (gitevolve is injected verbatim) and the
+# ad44ee04 MEMORY_POLICY review_apply line — zero repeated long lines, no
+# section pasted twice. Kept EQUAL to 1ea5495ec579 (checks F1/F2); still fails
+# a ~1.5x runaway dump.
+BUDGET = 49000
 
 
 def render(sec, sess, ws):
