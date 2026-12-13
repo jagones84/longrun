@@ -2108,22 +2108,6 @@ _SUBTOOL_GUIDANCE = {
         "prior stop: a steer redirects at the next loop boundary and never aborts "
         "the turn (`sessions.stop` is the halt, a separate flag)."
     ),
-    "sessions.goal": (
-        "Give `session` (or `to`) a durable objective: it delivers `/goal <objective>` "
-        "(or `message`/`text`) into that session, so the target's next turn runs the "
-        "same evidence-backed goal loop the operator's `/goal` command starts. A "
-        "running peer is steered; an idle peer starts a goal turn. Use it to hand a "
-        "subordinate a LONG, verifiable task ('run until the plan is evidence-backed "
-        "complete') instead of a one-shot `send`."
-    ),
-    "sessions.stop": (
-        "HARD abort the target's LIVE run now: `session` (or `to`) names the agent, "
-        "and BOTH its in-flight chat turn and every background run it owns are "
-        "aborted. A coordinator may stop any agent BELOW it in the reporting line at "
-        "any depth; never upward or sideways (permission = the reporting line). "
-        "Reserve for a proven stuck/looping delegate — a soft `send` (steer) is the "
-        "first resort."
-    ),
     "sessions.wait": (
         "Wait for a message sent by `sessions.send` to finish. Pass its exact "
         "`message_id`; returns the peer's last assistant reply when the turn ends. "
@@ -4500,9 +4484,6 @@ def openai_tools(limit=None, names=None):
     # first call failed exit=64. `description` sits on the ROW (the catalogue publishes
     # only the four schema keys inside `inputSchema`), so it is carried over too; one
     # resolver now feeds both sides and they cannot disagree again.
-    schema_of = {t["name"]: dict(t.get("inputSchema") or {},
-                                  description=t.get("description") or "")
-                 for t in rows}
     if names is not None:
         order = [n for n in names if n in enabled]
     else:

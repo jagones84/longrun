@@ -78,8 +78,16 @@ check("C2 the CAUSE is gone too (no stale label for the next turn)",
 
 # ---- D. the label names the real cause -------------------------------------
 _agent = read("src/longrun/agent/agent.py")
-check("D1 the abort branch asks for the recorded cause",
-      "abort_reason(sess[\"id\"])" in _agent)
+# 2026-12-13 (bughunt): D1 used to be a bare substring, so it PASSED on the
+# buggy `steering.abort_reason(sess["id"])` — `agent.py` imports the FUNCTION
+# (`from longrun.util.steering import … abort_reason`), it never binds the
+# MODULE `steering`, so that call raised NameError on every real abort. The pin
+# now also forbids the unimported module prefix, which is what made the bug
+# invisible: the substring matched a call that could never run.
+check("D1 the abort branch calls the IMPORTED cause reader (not an unbound module)",
+      "abort_reason(sess[\"id\"])" in _agent
+      and "steering.abort_reason" not in _agent,
+      "agent.py must call the imported abort_reason, never `steering.abort_reason`")
 check("D2 a disconnected client is named as such, not blamed on the user",
       "the client that opened it disconnected" in _agent)
 check("D3 the operator label survives for a REAL stop",

@@ -7833,7 +7833,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # cause — a dropped client socket, a session delete/clear, a
                 # Telegram /stop, a delegated stop — names itself instead of
                 # accusing the human of pressing a button he never touched.
-                final_answer = _abort_label(steering.abort_reason(sess["id"]))
+                final_answer = _abort_label(abort_reason(sess["id"]))
                 on_delta("answer", final_answer)
             _kg_stop_reason = "user_stop"
             break
