@@ -139,9 +139,17 @@ check("D2 a phone hides it (the chat head directly below already names the sessi
       "#sessBadge { display: none !important; }" in ui)
 
 # ---- E. the two topbar actions ----------------------------------------------
+# 2026-12-13: the second clause counted the gear's centre circle
+# (`<circle cx="12" cy="12" r="3">`) over the WHOLE SPA, expecting exactly ONE.
+# The `emoji-ratchet` merge added an `eye:` glyph to the drawn vocabulary
+# (`01-core.js`) with the SAME centre-circle geometry, so the count legitimately
+# became 2 and the pin went red. Scope the clause to the settings BUTTON: the
+# intent — the gear is one monochrome drawn SVG, not a text glyph — is unchanged.
+_SETTINGS_BTN = ui[ui.index('id="settingsBtn"'):]
+_SETTINGS_BTN = _SETTINGS_BTN[:_SETTINGS_BTN.index("</button>")]
 check("E1 settings and search share one monochrome 32px box",
       "#settingsBtn, #palette-open { width: 32px; height: 32px; padding: 0; border-radius: 8px;" in ui
-      and ui.count("<circle cx=\"12\" cy=\"12\" r=\"3\"") == 1)
+      and "<circle cx=\"12\" cy=\"12\" r=\"3\"" in _SETTINGS_BTN)
 PAL = ui[ui.index("function paletteItems() {"):]
 PAL = PAL[:PAL.index("\n}\n")]
 check("E2 the command palette rows carry no colour glyph (⚙ / 🗂)",
