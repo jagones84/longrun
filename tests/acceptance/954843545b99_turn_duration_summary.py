@@ -129,7 +129,12 @@ check("C4 the transient run-footer bubble is GONE; metrics only fills the footer
 check("C5 the footer is styled and survives a theme (no colour emoji)",
       ".msg .turnfoot" in UI and "var(--dim)" in _body(UI, ".msg .turnfoot", "details.think"))
 check("C6 the stop label rides on the SAME persisted summary",
-      "stopLabel(m.stop_reason)" in foot
+      # 2026-12-13: the stop reason reads top-level OR meta (same both-sources
+      # pattern as duration/rounds/steps — reload nests stats under `meta`,
+      # live events carry them flat). Pin the read + the push, not the exact
+      # call text.
+      "stopLabel(stop)" in foot
+      and "m.stop_reason || meta.stop_reason" in foot
       and 'stop_reason' in stats)
 check("C7 plan.stopped is no longer a transient chat bubble",
       "function planStopped" not in UI
