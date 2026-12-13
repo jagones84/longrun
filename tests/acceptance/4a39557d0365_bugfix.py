@@ -131,7 +131,9 @@ check("button copy call sites use copyBtn",
       and gui.count("copyBtn(") >= 3)  # definition + 2 call sites
 check("renderTools escapes description", "esc(t.description)" in gui and "${t.description}" not in gui)
 check("loadApprovals is guarded",
-      'try { out = await api("GET", "/api/approvals?status=pending"); }' in gui)
+      # 2026-12-13: one unfiltered fetch (pending + decided, split client-side) —
+      # the guarded try/catch is the property, the url is not.
+      'try { out = await api("GET", "/api/approvals?limit=200"); }' in gui)
 
 # ---------------------------------------------------------------- orbit.html
 orbit = _read_deck(REPO)

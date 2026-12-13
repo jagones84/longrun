@@ -110,8 +110,10 @@ check("B2 the chip is styled once, on the rail, not per button",
 
 # ---------------- C: the counts come from the REAL endpoints ----------------
 check("C1 approvals count is painted from the pending queue",
+      # 2026-12-13: one fetch, pending split client-side (pend.length) — the
+      # badge still counts the QUEUE, not the whole inbox.
       '_setRailBadge("apprBtn", pend.length);' in ui
-      and '"/api/approvals?status=pending"' in ui)
+      and '"/api/approvals?limit=200"' in ui)
 check("C2 changes count is painted from the session's own edit list",
       '_setRailBadge("editsBtn", files.length);' in ui
       and ' _setRailBadge("editsBtn", ((_editsBase' in ui

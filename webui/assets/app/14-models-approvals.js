@@ -2,6 +2,7 @@
    persisted in localStorage (ref = "<provider>:<model>"). */
 
 // M3: cross-module imports
+import { _markSayWork } from './04-toolcards.js';
 import { $, _nodeIds, sessionId, approvalCardHTML } from './01-core.js';
 import { _logAppend, _setRailBadge } from './02-chat-todos.js';
 import { updateJump, who } from './03-pwa.js';
@@ -869,13 +870,19 @@ async function restartService(sid) {
    both queues under /api/approvals; improvement ids are prefixed `imp:`. */
 async function loadApprovals() {
   let out;
-  try { out = await api("GET", "/api/approvals?status=pending"); }
+  // 2026-12-13 (operator): ONE fetch answers pending AND decided — the panel used
+  // to ask for `status=pending` only, so a decided approval vanished from the
+  // inbox the moment it was decided ("perché non compaiono nel RH panel?").
+  // Splitting client-side keeps the scan count identical (one unified_bundle).
+  try { out = await api("GET", "/api/approvals?limit=200"); }
   catch (e) { return; }   // polled every 4s: a transient failure must not spam unhandled rejections
   const box = $("approvals"); box.innerHTML = "";
-  const pend = out.approvals || [];
+  const rows = out.approvals || [];
+  const pend = rows.filter(a => a.status === "pending");
+  const dec = rows.filter(a => a.status !== "pending");
   _isum("apprCount", pend.length ? (pend.length + " pending") : "none", pend.length ? "warn" : "");
   _setRailBadge("apprBtn", pend.length);
-  if (!pend.length) { box.innerHTML = ""; return; }   // 2e1155cf286a: the header summary says `none`
+  if (!pend.length && !dec.length) { box.innerHTML = ""; return; }   // 2e1155cf286a: the header summary says `none`
   pend.forEach(a => {
     const d = document.createElement("div"); d.className = "card";
     // 2026-12-08 (operator's screenshot): the card printed the SAME string three
@@ -945,6 +952,24 @@ async function loadApprovals() {
     };
     d.appendChild(row); d.appendChild(feedback); box.appendChild(d);
   });
+  // ---- decided approvals history (2026-12-13, operator): the mirror of the proposals
+  // panel — a decided approval stays visible, read-only, under the pending ones,
+  // so the inbox tells the whole story instead of going blank after a decision.
+  if (dec.length) {
+    const det = document.createElement("details"); det.className = "imp-card";
+    det.innerHTML = '<summary class="remaining" style="cursor:pointer">decided (' +
+      dec.length + ') — history</summary>';
+    const dbox = document.createElement("div"); dbox.className = "imp-ledger";
+    dec.forEach(a => {
+      const row = document.createElement("div"); row.className = "imp-row";
+      const col = a.status === "approved" ? "var(--ok)" : "var(--err)";
+      row.innerHTML = "<b>" + esc(a.tool || a.kind || "") + '</b> <span style="color:' + col + '">' +
+        esc(a.status || "") + '</span> <span class="remaining">' + esc(a.session_title || a.session || "") + "</span> " +
+        esc(String(a.summary || "").slice(0, 120));
+      dbox.appendChild(row);
+    });
+    det.appendChild(dbox); box.appendChild(det);
+  }
 }
 async function decide(id, decision) {
   const r = await api("POST", "/api/approvals/" + id, { decision, by: "webui" });
@@ -1009,6 +1034,11 @@ function approvalCard(d) {
   row.appendChild(ok); row.appendChild(no);
   bub.appendChild(title); bub.appendChild(sum); bub.appendChild(row); bub.appendChild(feedback);
   card.appendChild(whoEl); card.appendChild(bub);
+  // 2026-12-13 (operator): the card used to sink to the END of the thread — it is a
+  // `.msg.ai` row, so `_logAppend` classed it as the final ANSWER and routed it
+  // outside the turn fold, no matter when the gate fired. A gate is WORK the turn
+  // hit mid-flight: mark it so the card folds where the approval happened.
+  _markSayWork();
   _logAppend(card); updateJump(); return card;
 }
 /* JAG-127f: at end of turn, if the persistent plan still has open steps, warn
