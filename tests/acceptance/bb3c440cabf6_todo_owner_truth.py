@@ -73,7 +73,10 @@ check("T2 the todo prefix is always a REAL agent id (EV-30: no session sequence)
       # own A<n> and the J sequence no longer exists — there is nothing to fabricate.
       '"J" + curJob' not in HTML and '"A" + curJob' in _todo)
 check("T3 the Plan header carries no session/job number (8a74f5953eca)",
-      "const _jid" not in HTML and "session number" not in _head,
+      # 2026-12-13: `const _jid` legitimately lives in the JOB-CARD module
+      # (04-toolcards.js) for the tool-card identity — the pin's intent is the
+      # PLAN HEADER (`_head`) showing the run id, not the whole SPA.
+      "const _jid" not in _head and "session number" not in _head,
       "run id only; sidebar owns session identity")
 check("T4 no regression (counts, dropdown, history, rewind, roster map)",
       "nodes \u00b7 " in _head and "goalfull" in _head

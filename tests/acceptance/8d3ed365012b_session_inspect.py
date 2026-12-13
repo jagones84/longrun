@@ -52,10 +52,13 @@ sch = registry.TOOL_SCHEMAS.get("sessions") or {}
 _actions = set((sch.get("properties", {}).get("action", {}) or {}).get("enum", []))
 check("A4 it documents list + read + send + wait (+ compact/reset, b4c7176b0330, "
       "card/counterfactual, 09f6c9caa472, model_counterfactual, b304a6c69860, "
-      "counterfactual_chain, CausalFlow chain)",
+      "counterfactual_chain, CausalFlow chain, peek/goal/stop)",
+      # 2026-12-13: peek (a cheap live snapshot, registry:1522), goal (durable
+      # objective, :1525) and stop (hard abort, :1526) joined the enum, each with
+      # its own field map + handler.
       _actions == {"list", "read", "send", "wait", "compact", "reset",
                    "card", "counterfactual", "model_counterfactual",
-                   "counterfactual_chain"},
+                   "counterfactual_chain", "peek", "goal", "stop"},
       str(sorted(_actions)))
 
 # --- B: list — discovery (which session?) -----------------------------------
