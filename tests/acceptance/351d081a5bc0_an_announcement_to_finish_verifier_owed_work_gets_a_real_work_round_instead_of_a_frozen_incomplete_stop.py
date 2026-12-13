@@ -84,6 +84,10 @@ P_BAD = "Ho fatto una parte; manca ancora la verifica."
 P_GOOD = "Fatto: la causa e' stata corretta e il catalogo e' tornato a 410."
 # The announcement the live turn ended on: a first-person promise, no tool call.
 ANNOUNCE = "Adesso verifico se ho un verbo che legge il DOM."
+# 2026-12-14 (fix/promise-it): the EXACT live wording (turn 9bba0c58fa88438a909f3fbb1dcc230e,
+# quoted in agent.py above the re-arm). It opens with "Prima", which _PROMISE_RE
+# did not list — so the guard missed it while the "Adesso" paraphrase fired.
+ANNOUNCE_PRIMA = "Prima verifico se ho un verbo che legge il DOM."
 
 calls = []
 
@@ -126,12 +130,12 @@ SCRIPT = [OPENING, P_BAD, A1, P_BAD, ANNOUNCE, ANNOUNCE, ANNOUNCE, A2, P_GOOD]
 TAIL = A2
 
 
-def run_turn(sid, rearm):
+def run_turn(sid, rearm, script=None):
     calls.clear()
     _calls["n"] = 0
     A.CHAT_CLOSE_ACTIONS = 3
     A.CHAT_MIDWORK_REARMS = rearm
-    server.stream_with_fallback = FakeStream(SCRIPT, TAIL)
+    server.stream_with_fallback = FakeStream(script or SCRIPT, TAIL)
     return server.chat_once({"id": sid, "messages": [], "workspace": ""},
                             "riprendi il piano e chiudi le verifiche mancanti",
                             model="mock", on_delta=lambda c, t: None,
@@ -143,6 +147,8 @@ check("G1 the fix targets a real promise (ANNOUNCE is an announcement)",
       A._looks_like_promise(ANNOUNCE), ANNOUNCE)
 check("G2 the rejected prose is NOT an announcement (it is a result-shaped claim)",
       not A._looks_like_promise(P_BAD), P_BAD)
+check("G3 the EXACT live wording (Prima ...) IS an announcement too",
+      A._looks_like_promise(ANNOUNCE_PRIMA), ANNOUNCE_PRIMA)
 
 # ---- A. the re-arm keeps a verifier-owed announcement WORKING ------------------
 _msg_on, _ = run_turn("announce-on", rearm=3)
@@ -163,6 +169,17 @@ check("B1 A/B — with the re-arm OFF the announced action never runs",
       sorted(a.get("path") for (_t, a) in _ran_off))
 check("B2 A/B — the re-armed turn did MORE work than the dead-ended one",
       len(_ran_on) > len(_ran_off), (len(_ran_on), len(_ran_off)))
+
+# ---- E. the EXACT live wording re-arms the same way ---------------------------
+SCRIPT_PRIMA = [ANNOUNCE_PRIMA if s == ANNOUNCE else s for s in SCRIPT]
+_msg_e, _ = run_turn("announce-prima", rearm=3, script=SCRIPT_PRIMA)
+_body_e = str((_msg_e or {}).get("content") or "")
+_ran_e = list(calls)
+check("E1 the Prima-worded promise re-arms: the announced action ACTUALLY RAN",
+      any(a.get("path") == "after-promise.py" for (_t, a) in _ran_e),
+      sorted(a.get("path") for (_t, a) in _ran_e))
+check("E2 the Prima-worded turn ends on the prose RESULT, not the announcement",
+      P_GOOD[:20] in _body_e and _body_e.strip() != ANNOUNCE_PRIMA, _body_e[:300])
 
 # ---- C. a normal prose close is untouched --------------------------------------
 A._turn_verify_verdict = lambda *a, **k: {"ok": True, "missing": []}
