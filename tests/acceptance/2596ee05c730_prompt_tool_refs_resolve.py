@@ -52,7 +52,8 @@ for k, sch in (R.TOOL_SCHEMAS or {}).items():
         sources["schema:" + k] = d
 
 # ---- the naming exceptions (NOT tools by design) ----------------------------
-_FILE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".py", ".txt", ".sh")
+_FILE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".py", ".txt", ".sh",
+                  ".html", ".css", ".js")
 _PREFIXES = ("self.info.", "pmcp__", "config.", "runtime.", "agent.", "sessions.")
 # `agent.*`/`sessions.*` ARE tools, but the namespace is also used for ids/fields in
 # prose; keep them OUT of the allow-by-prefix and let the registry decide, so a real

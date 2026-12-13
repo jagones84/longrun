@@ -66,7 +66,17 @@ if os.path.exists(G.path(SID_A)):
     os.remove(G.path(SID_A))
 
 probe = os.path.join(home, '.longrun', 'data', 'goals')
+os.makedirs(probe, exist_ok=True)
 names = sorted(n for n in os.listdir(probe) if n.endswith('.json')) if os.path.isdir(probe) else []
+# FIXTURE, owned by this test: the live home may hold no goal yet, so CITING one
+# must not depend on it. If none exists, write ONE real file under ~ and cite it
+# (removed in cleanup below). It is the subject of the probe, not a source.
+_created = None
+if not names:
+    _created = os.path.join(probe, 'acc-4b7e1d2c9a05-fixture.json')
+    with open(_created, 'w', encoding='utf-8') as _f:
+        json.dump({'session': 'acc-4b7e1d2c9a05-fixture'}, _f)
+    names = ['acc-4b7e1d2c9a05-fixture.json']
 check('A4a a real ~ file exists to cite (fixture sanity)', bool(names), probe)
 
 if names:
@@ -86,6 +96,8 @@ if names:
     _TG.reset(SID_A)
     if os.path.exists(G.path(SID_A)):
         os.remove(G.path(SID_A))
+if _created and os.path.exists(_created):
+    os.remove(_created)
 
 # A workspace-relative path must keep resolving (no regression).
 c = G._path_candidate('src/longrun/plan/goal.py')

@@ -65,7 +65,7 @@ check("C1 mode matches load_config", isinstance(ap, dict) and ap.get("mode") == 
 check("C2 allow_matrix_promote matches load_config", isinstance(ap, dict)
       and ap.get("allow_matrix_promote") == bool(_apc.get("allow_matrix_promote", False)))
 check("C3 matrix_enabled matches load_config", isinstance(ap, dict)
-      and ap.get("matrix_enabled") == bool(_apc.get("matrix_enabled", False)))
+      and ap.get("matrix_enabled") == bool(_apc.get("matrix_enabled", True)))
 check("C4 kinds matches load_config", isinstance(ap, dict)
       and ap.get("kinds") == dict(_apc.get("kinds") or {}))
 

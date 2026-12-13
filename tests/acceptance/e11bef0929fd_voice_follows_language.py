@@ -78,13 +78,23 @@ if has_it and has_en:
 else:
     check("B1-B3 only one voice installed — language pick not testable here", True,
           "installed: %s" % (voices or "none"))
-check("B4 a single-voice install still synthesises (no crash)",
-      o.get("it_voice") is not None or o.get("en_voice") is not None,
-      [o.get("it_voice"), o.get("en_voice")])
+if voices:
+    check("B4 a single-voice install still synthesises (no crash)",
+          o.get("it_voice") is not None or o.get("en_voice") is not None,
+          [o.get("it_voice"), o.get("en_voice")])
+else:
+    # No pack on this host: there is nothing to synthesise WITH, so the fallback
+    # cannot be exercised — same skip the B1-B3 branch already takes.
+    check("B4 no voice pack installed — synthesis not testable here", True,
+          "installed: none")
 
-check("C1 an explicit voice id overrides the guess",
-      o.get("explicit_ok") is True and o.get("explicit_voice") == (voices[0] if voices else None),
-      [o.get("explicit_voice"), voices[:1]])
+if voices:
+    check("C1 an explicit voice id overrides the guess",
+          o.get("explicit_ok") is True and o.get("explicit_voice") == voices[0],
+          [o.get("explicit_voice"), voices[:1]])
+else:
+    check("C1 no voice pack installed — explicit pick not testable here", True,
+          "installed: none")
 
 check("D1 accent-only text is still guessed (no function words needed)",
       o.get("accent") == "it", o.get("accent"))
