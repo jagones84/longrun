@@ -1006,6 +1006,19 @@ TOOL_SCHEMAS = {
     # (the same `kb.create_notebook` / `kb.add_sources` underneath). Only the
     # verbs the nucleous tool genuinely LACKS stay exclusive: rename, delete,
     # source removal and a full re-embed.
+    # BUG-018 (2026-12-13): the notebook API was split across two namespaces
+    # (`kb.notebook_delete` here, `knowledge.list_notebooks` in the registry).
+    # Alias the natural spelling kb.list_notebooks so the family is reachable
+    # under ONE namespace and one noun form.
+    "kb.list_notebooks": {
+        "description": "kb.list_notebooks — List knowledge notebooks (alias of knowledge.list_notebooks).",
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "_origin": "exclusive",
+        "_namespace": "kb",
+        "_subtool": "list_notebooks",
+    },
     "kb.notebook_rename": {
         "description": "kb.notebook_rename — Rename ONE knowledge notebook.",
         "type": "object",
@@ -2348,7 +2361,7 @@ def _agent_update(args):
 
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     if not ag:
         des = agents_mod.REGISTRY.designate(sid)
         if not des.get("ok"):
@@ -2440,7 +2453,7 @@ def _agent_get(args):
 
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     try:
         text = roles_mod.read(sid) or ""
         path = roles_mod.path_for(sid)
@@ -2454,6 +2467,12 @@ def _agent_get(args):
         "prompt_path": path,
         "prompt_chars": len(text),
     }
+
+def _not_found(noun, ident):
+    """BUG-016 (2026-12-13): ONE not-found envelope for get/status tools —
+    same `code` + shape everywhere instead of four spellings across six tools."""
+    return {"ok": False, "exit_code": 1, "code": "not_found",
+            "subject": ident, "error": "%s not found: %s" % (noun, ident)}
 
 
 def _agent_list(args=None):
@@ -2478,8 +2497,11 @@ def _agent_list(args=None):
     if ref:
         mid = str((reg.resolve(ref) or {}).get("id") or "")
         if not mid:
-            return {"ok": False, "exit_code": 1, "agents": [], "count": 0,
-                    "stdout": "", "stderr": "",
+            # BUG-017 (2026-12-13): an unknown subject used to return the hard
+            # error AND a benign empty agents/count payload at once. One
+            # answer: hard error, no payload.
+            return {"ok": False, "exit_code": 1, "code": "not_found",
+                    "subject": ref, "unknown": True,
                     "error": "unknown agent: %s" % ref,
                     "backend": "host", "sandboxed": False}
         want = set(reg.subtree(mid))
@@ -2607,7 +2629,7 @@ def _agent_delete(args):
 
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     if sid == ARCHITECT_SESSION_ID:
         return {"ok": False,
                 "error": "architect is a permanent system session and cannot be deleted"}
@@ -2653,7 +2675,7 @@ def _agent_prompt_set(args):
     target = args.get("agent")
     sid, ag = _resolve_agent_session(target)
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % target}
+        return _not_found("agent", target)
     if not ag:
         des = agents_mod.REGISTRY.designate(sid)
         if des.get("ok"):
@@ -2680,7 +2702,7 @@ def _agent_prompt_get(args):
 
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     text = ""
     try:
         text = roles_mod.read(sid) or ""
@@ -2701,7 +2723,7 @@ def _agent_prompt_clear(args):
 
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     res = roles_mod.delete(sid)
     res.setdefault("ok", True)
     res["agent"] = (ag or {}).get("id") or sid
@@ -2715,7 +2737,7 @@ def _team_get(args):
 
     t = teams_mod.REGISTRY.get(args.get("team"))
     if not t:
-        return {"ok": False, "error": "team not found: %s" % args.get("team")}
+        return _not_found("team", args.get("team"))
     return {"ok": True, "team": t, "palette": teams_mod.palette()}
 
 
@@ -2734,7 +2756,7 @@ def _team_update(args):
 
     t = teams_mod.REGISTRY.get(args.get("team"))
     if not t:
-        return {"ok": False, "error": "team not found: %s" % args.get("team")}
+        return _not_found("team", args.get("team"))
     kw = {}
     if args.get("name") is not None:
         nm = str(args.get("name") or "").strip()[:80]
@@ -2768,7 +2790,7 @@ def _team_delete(args):
 
     t = teams_mod.REGISTRY.get(args.get("team"))
     if not t:
-        return {"ok": False, "error": "team not found: %s" % args.get("team")}
+        return _not_found("team", args.get("team"))
     members = list(t.get("members") or [])
     res = teams_mod.REGISTRY.delete(t["id"])
     if not res.get("ok"):
@@ -2793,10 +2815,10 @@ def _team_membership(args, remove):
 
     t = teams_mod.REGISTRY.get(args.get("team"))
     if not t:
-        return {"ok": False, "error": "team not found: %s" % args.get("team")}
+        return _not_found("team", args.get("team"))
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     if not ag:
         des = agents_mod.REGISTRY.designate(sid)
         if not des.get("ok"):
@@ -2823,7 +2845,7 @@ def _team_models_set(args):
 
     t = teams_mod.REGISTRY.get(args.get("team"))
     if not t:
-        return {"ok": False, "error": "team not found: %s" % args.get("team")}
+        return _not_found("team", args.get("team"))
     kw = {}
     for key in ("lead_model", "member_model"):
         if args.get(key) is not None:
@@ -3061,7 +3083,7 @@ def _job_get(args, caller=None):
     jid = str(args.get("job") or "").strip()
     job = jobs_mod.JOBS.detail(jid) if jid else None
     if not job:
-        return {"ok": False, "error": "job not found: %s" % jid}
+        return _not_found("job", jid)
     scope = coordinator_scope(caller)
     if scope is not None and not _job_in_scope(job, scope, caller=caller):
         return _scope_denied("job.get",
@@ -3099,7 +3121,7 @@ def _job_wait(args, caller=None):
     timeout = max(5.0, min(timeout, 3600.0))
     job = jobs_mod.JOBS.get(jid)
     if not job:
-        return {"ok": False, "error": "job not found: %s" % jid}
+        return _not_found("job", jid)
     scope = coordinator_scope(caller)
     if scope is not None and not _job_in_scope(job, scope, caller=caller):
         return _scope_denied("job.wait",
@@ -3234,7 +3256,7 @@ def _routine_create(args):
 
     sid, ag = _resolve_agent_session(args.get("agent"))
     if not sid:
-        return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+        return _not_found("agent", args.get("agent"))
     # 042bd2933c1e: the switch has TWO spellings (`enabled` / `disabled`) and the layer
     # below already reads both (`routines._enabled_arg`). This mapping hardcoded
     # `bool(args.get("enabled", True))`, so `disabled:true` was silently overruled
@@ -3264,7 +3286,7 @@ def _routine_update(args):
     if args.get("agent") is not None:
         sid, _ag = _resolve_agent_session(args.get("agent"))
         if not sid:
-            return {"ok": False, "error": "agent not found: %s" % args.get("agent")}
+            return _not_found("agent", args.get("agent"))
         kw["agent"] = sid
     # 042bd2933c1e: `disabled` is part of the same switch — it was dropped here, so a patch
     # that ONLY disables answered "nothing to update" (the operator's retest).
@@ -3290,7 +3312,7 @@ def _routine_get(args):
     rid = str(args.get("routine") or "").strip()
     rec = routines_mod.REGISTRY.get(rid) if rid else None
     if not rec:
-        return {"ok": False, "error": "routine not found: %s" % rid}
+        return _not_found("routine", rid)
     return {"ok": True, "routine": rec}
 
 
@@ -3391,7 +3413,7 @@ def _session_delete_preview(args):
     else:
         t = teams_mod.REGISTRY.get(scope_arg)
         if not t:
-            return {"ok": False, "error": "team not found: %s" % scope_arg}
+            return _not_found("team", scope_arg)
         ids = [a.get("session") for a in agents_mod.REGISTRY.agents_of_team(t["id"])
                if a.get("session")]
         scope = t["id"]
@@ -4177,7 +4199,11 @@ def _webui_knowledge(args, op):
     from longrun.core import api_v02
     from longrun.core.events import publish
 
-    if op == "notebook.create":
+    if op == "notebook.list":
+        from longrun.memory import knowledge as kb
+        res = {"ok": True, "notebooks": kb.list_notebooks(),
+               "stdout": "knowledge notebook.list applied"}
+    elif op == "notebook.create":
         res = api_v02.knowledge_notebook_action({"action": "create", "name": args.get("name")})
     elif op == "notebook.rename":
         res = api_v02.knowledge_notebook_action({
@@ -4253,6 +4279,7 @@ _SUBTOOL_MAP = {
     "mcp.remove": lambda a: _webui_mcp(a, "remove"),
     "mcp.test": lambda a: _webui_mcp(a, "test"),
     "mcp.reload": lambda a: _webui_mcp(a, "reload"),
+    "kb.list_notebooks": lambda a: _webui_knowledge(a, "notebook.list"),
     "kb.notebook_rename": lambda a: _webui_knowledge(a, "notebook.rename"),
     "kb.notebook_delete": lambda a: _webui_knowledge(a, "notebook.delete"),
     "kb.source_remove": lambda a: _webui_knowledge(a, "source.remove"),

@@ -482,7 +482,7 @@ def _harness_action_answer(name):
     }
 
 
-def tools_report(tool=None, query=None, semantic=None) -> dict:
+def tools_report(tool=None, query=None, semantic=None, **extra) -> dict:
     """What the harness can do right now: native tools + their policy + MCP.
 
     JAG-513: this is the TOOL DISCOVERY surface the system prompt points at, so
@@ -503,6 +503,13 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
     A name the registry does not know is an ERROR with near-miss suggestions —
     never a silent empty answer, which is how the model used to start guessing.
     """
+    # BUG-003: computed once so EVERY return path (tool branch, index, query)
+    # echoes unknown args instead of dropping them silently. When `tool` is
+    # named, `query` has no meaning on that branch, so it is ignored too —
+    # agents used to pass query:'both' and get ok:true with no word of it.
+    _ignored = sorted(extra) if extra else []
+    if tool and query is not None:
+        _ignored = sorted(set(_ignored) | {"query"})
     try:
         from longrun.tools import registry
         cat = registry.catalog()
@@ -588,7 +595,10 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
             "roots": spec.get("roots"),
             "deny": _deny_for(want),
             "immutable": _immutable_marker(),
-        }, "hint": _tool_hint(want, _deny_for(want))}
+        }, "hint": _tool_hint(want, _deny_for(want)),
+            **({"ignored_args": _ignored,
+                "warning": ("ignored unknown argument(s): %s"
+                            % ", ".join(_ignored))} if _ignored else {})}
     if query:
         # cf2025b11c29: this used to require the WHOLE query string as a literal
         # substring of a name or a description, so `query:"job dispatch"` answered
@@ -727,6 +737,14 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
                for n, e in index.items()}}
     if query:
         out["query"] = query
+        # BUG-014 (2026-12-13): harness actions were invisible to queries, so
+        # `query:'todo plan'` read as "this harness has no task list". A fixed
+        # actions list answers on every query (one truth: HARNESS_ACTION_NAMES).
+        try:
+            from longrun.agent import agent as _agent
+            out["actions"] = list(getattr(_agent, "HARNESS_ACTION_NAMES", ()) or ())
+        except Exception:  # noqa: BLE001 — actions are advisory
+            out["actions"] = []
     if sem_used:
         out["semantic"] = True     # the rank blended the embedding half (hybrid)
     if capped:
@@ -743,6 +761,14 @@ def tools_report(tool=None, query=None, semantic=None) -> dict:
     if query and not native and not external:
         out["hint"] = ("no tool matches those words — try fewer/other words, or "
                        "call self {action:'tools'} without a query for the index")
+    # BUG-003 (2026-12-13): unknown arguments were silently dropped
+    # (`self.tools {tool:'fs.read', query:'both'}` answered ok:true and never
+    # mentioned `query`). Echo what was ignored, never drop it silently.
+    if extra:
+        _ignored = sorted(extra)
+        out["ignored_args"] = _ignored
+        out["warning"] = ("ignored unknown argument(s): %s"
+                          % ", ".join(_ignored))
     return out
 
 

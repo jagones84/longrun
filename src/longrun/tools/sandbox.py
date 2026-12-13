@@ -290,7 +290,13 @@ def _run_tracked(argv, timeout=None, cwd=None, env=None, job_id=None, output_lim
     res = {"exit_code": proc.returncode, "stdout": out or "", "stderr": err or "",
            "duration_ms": int((time.time() - t0) * 1000)}
     if why == "timeout":
+        # BUG-019: explicit reset marker (see run_probe).
+        _ws = cwd or os.getcwd()
         res.update({"exit_code": 124, "timeout": True,
+                    "terminal_reset": True, "cwd_after_reset": _ws,
+                    "warning": ("the terminal was RESET; this call's effect is "
+                                "unknown and the next command starts in %s — "
+                                "re-read any path before trusting it" % _ws),
                     "stderr": (res["stderr"] or "") + "\ntimeout after %ss" % timeout})
     elif why == "cancelled":
         res.update({"cancelled": True, "exit_code": 130,
@@ -339,7 +345,15 @@ def run_probe(argv, timeout=None, cwd=None, env=None):
     res = {"exit_code": p.returncode, "stdout": out, "stderr": err,
            "duration_ms": int((time.time() - t0) * 1000)}
     if timed_out:
+        # BUG-019 (2026-12-13): after a shell TIMEOUT the next observation
+        # answered about the wrong cwd, so a known file looked missing. Carry
+        # an explicit marker + where the shell restarted, never inherit blindly.
+        _ws = cwd or os.getcwd()
         res.update({"exit_code": 124, "timeout": True,
+                    "terminal_reset": True, "cwd_after_reset": _ws,
+                    "warning": ("the terminal was RESET; this call's effect is "
+                                "unknown and the next command starts in %s — "
+                                "re-read any path before trusting it" % _ws),
                     "stderr": err + "\ntimeout after %ss" % timeout})
     return res
 

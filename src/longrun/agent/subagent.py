@@ -935,6 +935,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                    clamped=authority.get("clamped") or [],
                    chain=_path + [sid])
     _DEPTH[st.id] = int(depth)
+    # BUG-004 (2026-12-13): the session-jobs dispatcher passes the SESSION id
+    # as parent_run_id, so depth_of(session) never matched the run key and the
+    # depth gate never fired on that path (authority failed closed instead).
+    # Record the session too, so the gate is reachable from both keyings.
+    if session:
+        _DEPTH[str(session)] = int(depth)
     taskgraph.ensure(st.id, session_id=st.id, goal=goal)
 
     entry = {

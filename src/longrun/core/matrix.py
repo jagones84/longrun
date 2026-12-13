@@ -1059,15 +1059,24 @@ def _invoke_matrix_tool_fn(fn, args, run_id, subtool=None):
     call_args = dict(args or {})
     if subtool and "action" not in call_args:
         call_args["action"] = subtool
+    # BUG-001 (2026-12-13): the probe decides the signature ONCE, OUTSIDE the
+    # call. Wrapping the real call in the same try swallowed a TOOL exception
+    # and re-executed it without `subtool` ("unknown subtool ''").
+    accepts_subtool = False
     try:
         import inspect
         sig = inspect.signature(fn)
         params = list(sig.parameters.values())
-        accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
-        if "subtool" in sig.parameters or accepts_var_kw or len(params) >= 3:
-            return fn(call_args, run_id, subtool=subtool)
-    except Exception:  # noqa: BLE001
-        pass
+        accepts_subtool = (
+            "subtool" in sig.parameters
+            or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
+            or len(params) >= 3)
+    except (TypeError, ValueError):
+        accepts_subtool = False
+    # Exactly ONE execution. A tool exception propagates to the caller's
+    # _ISOLATED boundary, which reports the real error.
+    if accepts_subtool:
+        return fn(call_args, run_id, subtool=subtool)
     return fn(call_args, run_id)
 
 
@@ -1248,6 +1257,23 @@ def _hotload_locked(msrc):
                         "error": "module must define dict TOOL_SCHEMAS (or TOOL_SCHEMA) and callable execute(args, run_id=None, subtool=None)",
                     })
                     continue
+                # BUG-015 (2026-12-13): an execute branch with no schema row is a
+                # silent no-op. Compare the `if sub == "..."` literals in
+                # execute() against the advertised subtool names and REPORT
+                # the difference in errors[] instead of hiding it.
+                try:
+                    with open(p, encoding="utf-8") as _f:
+                        _src = _f.read()
+                    _branches = set(re.findall(
+                        r'if sub == ["\']([a-z0-9_.]+)["\']', _src))
+                    _declared = {k.split(".", 1)[-1] for k in extracted}
+                    for _missing in sorted(_branches - _declared):
+                        errors.append({
+                            "file": bn, "tool": tname,
+                            "error": ("execute() handles %r but TOOL_SCHEMAS "
+                                      "never advertises it" % _missing)})
+                except OSError:
+                    pass
                 for full_name, entry in extracted.items():
                     if entry.get("schema_error"):
                         errors.append({

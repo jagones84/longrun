@@ -2045,7 +2045,18 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             else:
                 repeated, last_sig = 1, sig
             if repeated >= 2:
-                summary = "no progress: %r repeated; concluding run" % action
+                # BUG-005 (2026-12-13): the guard used to report only the
+                # repeated ACTION name, never the cause, so the operator had
+                # to open the trace to learn what actually failed. Carry the
+                # last observation into the summary and a dedicated field.
+                last_obs = ""
+                for entry in reversed(st.trace):
+                    if isinstance(entry, dict) and entry.get("observation"):
+                        last_obs = str(entry["observation"])[:200]
+                        break
+                summary = "no progress: %r repeated; concluding run (%s)" % (
+                    action, last_obs or "no observation")
+                st.last_error = last_obs
                 st.summary, st.status, st.termination = summary, "done", "no_progress"
                 on_event("agent.finish", run=st.id, summary=summary,
                          termination=st.termination, no_progress=True)
