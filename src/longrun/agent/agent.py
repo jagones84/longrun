@@ -3904,14 +3904,22 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                        deps=spec.get("deps") or []), inline=True)
                     return
                 _ok = spec.get("status") == "done"
-                _out = str(spec.get("result") or spec.get("error") or "")[:4000]
+                # 2026-12-14 (operator: a batch child killed by the anti-spin guard
+                # showed `FAILED: SUBAGENT SJ6.1 (S1): ERROR` while the fold named the
+                # real cause `no progress: ...`): the SJ hook dropped `spec["error"]`
+                # and forwarded only a summary, so the chip lost the WHY. Carry the
+                # subjob's own error (already computed by the scheduler) into the
+                # frame's args and the persisted card, so the failed chip names it.
+                _err = spec.get("error")
+                _out = str(spec.get("result") or _err or "")[:4000]
                 if _ok:
                     _record_delegated(state, "subagent", spec.get("label"),
                                       spec.get("subagent_id"), _out)
                 on_event("tool.result", session=sess["id"], tool="subagent", ok=_ok,
                          exit_code=0 if _ok else 1, backend="subagent",
                          args=dict(_brief, sj=spec.get("id"),
-                                   subagent_id=spec.get("subagent_id")),
+                                   subagent_id=spec.get("subagent_id"),
+                                   error=_err),
                          output=_out,
                          summary="subagent %s (%s): %s"
                                  % (spec.get("id"), spec.get("label") or "",
@@ -3920,8 +3928,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     persist_tool_card(sess, "subagent", _ok,
                                       args=dict(_brief, sj=spec.get("id"),
                                                 label=spec.get("label"),
-                                                subagent_id=spec.get("subagent_id")),
+                                                subagent_id=spec.get("subagent_id"),
+                                                error=_err),
                                       result=_out, exit_code=0 if _ok else 1,
+                                      error=_err,
                                       backend="subagent", node=node, after=after)
                 except Exception:  # noqa: BLE001
                     pass

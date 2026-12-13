@@ -1197,9 +1197,25 @@ function updateToolCard(data, root) {
   const child = !!root;
   const scope = root || $("log");
   const tool = data.tool || "tool";
+  // 2026-12-14 (operator: TWO parallel batch children each stayed `working` while
+  // the answer sat right below on the SAME row): the card was picked by TOOL NAME
+  // ONLY, last pending — with two `subagent` cards the first result landed on a
+  // SIBLING's anchor, closed it, and left this one open forever. Match the card
+  // that CARRIES THIS ID: the backend forwards `subagent_id` on every subagent
+  // `tool.result` (the SJ hook too), and `sj` is the fallback for a result raised
+  // before the child got an id. A non-subagent tool keeps the old name match.
+  const _args0 = _argsObj(data.args);
+  const _sid = tool === "subagent" ? String(_args0.subagent_id || "") : "";
+  const _sj = tool === "subagent" ? String(_args0.sj || "") : "";
   const cards = Array.from(scope.querySelectorAll(".toolcard.pending"));
-  const card = cards.reverse().find(c => c.dataset.tool === tool)
-    || toolCard(tool, undefined, child ? { container: root, child: true } : undefined);
+  let card = _sid ? cards.find(c => c.dataset.sub === _sid) : null;
+  if (!card && _sj) {
+    card = cards.find(c => String(_argsObj(c._toolArgs).sj || "") === _sj);
+  }
+  if (!card) {
+    card = cards.slice().reverse().find(c => c.dataset.tool === tool)
+      || toolCard(tool, undefined, child ? { container: root, child: true } : undefined);
+  }
   // A child (and gated) `tool.result` carries no args. Without the CALL's args the
   // label was recomputed with `_toolUI(tool, undefined)` and turned "Read events.py"
   // into a bare "Read" the moment it finished. Keep the call's args on the card.
@@ -1236,10 +1252,24 @@ function updateToolCard(data, root) {
     const st = _subBind(card, _sa.subagent_id,
                         card.dataset.sub === _sa.subagent_id);
     if (st) {
+      // 2026-12-14: the reason rides the frame's args too (the SJ hook carries
+      // `error=spec["error"]`, e.g. `no progress: ...`), so a batch child's chip
+      // names WHY it failed instead of the bare word `error`. args first, then the
+      // top-level `error` the single path emits, then the summary.
       _subDone(st, data.ok !== false, (_sa.steps || 0) || 0,
-               data.error || data.summary || "");
+               _sa.error || data.error || data.summary || "");
       if (!child) _subTrace(card, _sa.run_id);
     }
+  }
+  // Safety net (BUG 1): a terminal verdict for one id must leave NO card bound to
+  // that id still `pending` — the defect left a sibling's anchor `working`
+  // forever. The matched card was closed above; this closes any late duplicate.
+  if (_sid) {
+    Array.from(scope.querySelectorAll('.toolcard.pending[data-sub="' + CSS.escape(_sid) + '"]'))
+      .forEach(c => {
+        c.classList.remove("pending");
+        c.classList.add(data.ok === false ? "err" : "ok");
+      });
   }
   // 2026-11-01: no text write — `ok`/`err` above already paints the .tc-ic pip.
   // JAG-669 (operator: *"when a job is created the UI must show a card with every

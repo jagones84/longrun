@@ -607,6 +607,28 @@ async function send(text, display, atts) {
   _postStart();
 }
 
+/* 2026-12-14 (operator: TWO parallel batch children each showed a SECOND card
+   stuck on `working`): a BATCH subagent's `tool.call` (the SJ hook) carries no
+   `subagent_id` — the backend assigns the id only when the child spawns — so the
+   `subagent.start` frame could not find it and painted a second anchor. ADOPT the
+   pending call card instead: the child's `goal` is the call's `aim` plus its
+   dependency input, so the LONGEST/most specific `aim` that PREFIXES the goal
+   wins; with no prefix match the oldest pending call card is taken (FIFO, the
+   order the scheduler emitted them). No pending call card (a harness-launched
+   child) returns null so the caller paints its own. */
+function _pendingSubCall(goal) {
+  const scope = document.querySelector("#log") || document;
+  const cards = Array.from(
+    scope.querySelectorAll('.toolcard.pending[data-tool="subagent"]'))
+    .filter(c => !c.dataset.sub);
+  if (!cards.length) return null;
+  const g = String(goal || "");
+  const byAim = cards.find(c => {
+    const a = String(_argsObj(c._toolArgs).aim || "");
+    return a && g.indexOf(a) === 0;
+  });
+  return byAim || cards[0] || null;
+}
 /* JAG-431r8: ONE binder for the turn's RENDER events, shared by the live own-turn
    stream (`send`) and the re-attached background/job stream (`attachTurn`). Before,
    `attachTurn` handled ONLY chat.delta — so while a turn the browser did not begin
@@ -717,14 +739,30 @@ function _bindRenderStream(es, live, adopt) {
       // ever bound — every live child frame died in `_subCall`/`_subProse`.
       // The start frame IS the anchor: paint the call card now (input first),
       // and the child's tool rows nest under it as they stream in.
-      const card = toolCard("subagent",
-        { role: d.role || "", aim: d.goal || "", subagent_id: d.subagent_id });
-      st = _subBind(card, d.subagent_id, true);
+      // 2026-12-14 (operator: TWO parallel batch children each stayed `working`
+      // forever, answer rendered below an orphan badge): a BATCH child's call card
+      // carries no `subagent_id`, so this painted a SECOND anchor and left the call
+      // card orphaned. ADOPT the pending call card instead — ONE card per child,
+      // and the result closes the one it belongs to.
+      const reuse = _pendingSubCall(d.goal);
+      if (reuse) {
+        st = _subBind(reuse, d.subagent_id, true);
+      } else {
+        const card = toolCard("subagent",
+          { role: d.role || "", aim: d.goal || "", subagent_id: d.subagent_id });
+        st = _subBind(card, d.subagent_id, true);
+      }
     }
     if (st) _subStatus(st, "live", "working"); });
   es.addEventListener("subagent.done", e => { const d = JSON.parse(e.data); if (!live()) return;
     const st = _subEnsure(d.subagent_id);
-    if (st) _subDone(st, d.status !== "error" && d.status !== "failed", d.steps);
+    // 2026-12-14: the frame now carries the verdict `ok`/`error` (`_verdict`), so a
+    // child cut by the anti-spin guard (`status "done"`, `termination no_progress`)
+    // is painted FAILED with its cause, not as a success. `status` is the fallback
+    // for a frame from an older producer.
+    if (st) _subDone(st,
+      d.ok !== undefined ? !!d.ok : (d.status !== "error" && d.status !== "failed"),
+      d.steps, d.error || "");
     // 2026-12-13 (operator: the nested journal must survive the end of the
     // run): a harness-launched child never got a `tool.result` with a run id,
     // so no "Subagent activity" loader was ever added. The done frame carries
