@@ -84,7 +84,9 @@ check("R1 a bad action names the tools it probably meant",
 check("R2 the rejection points at the QUERY and the SCHEMA lookup",
       'self.tools {query:' in note and 'self.tools {tool:' in note, note[-220:])
 check("R3 it still states the three valid shapes",
-      '"action":"tool"' in note and "todo.write" in note and "plain prose" in note)
+      '"action":"tool"' in note or '"action": "tool"' in note)
+check("R3b it names the todo action and the plain-prose shape",
+      "todo.write" in note and "plain prose" in note)
 check("R4 it echoes what the model emitted",
       '"action": "web"' in note or '"action":"web"' in note, note[:120])
 _bare = A._invalid_action_note(None, "I will now do it")

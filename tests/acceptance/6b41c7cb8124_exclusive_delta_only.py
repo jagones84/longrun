@@ -75,6 +75,10 @@ DELTA = {
     "routine.delete",
     "session.create", "session.rename", "session.delete",
     "session.delete_preview", "session.model_set",
+    # 2026-12-13 (BUG-018): kb.list_notebooks shipped as an exclusive alias of the
+    # builtin knowledge.list_notebooks so the kb.* family is reachable under ONE
+    # namespace (61b87e750a41 pins the alias). It is part of the delta now.
+    "kb.list_notebooks",
     "kb.notebook_rename", "kb.notebook_delete", "kb.source_remove", "kb.reembed",
     "mcp.upsert", "mcp.remove", "mcp.test", "mcp.reload",
     "provider.upsert", "provider.remove", "provider.add_model",

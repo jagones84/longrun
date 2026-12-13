@@ -50,9 +50,9 @@ SYSTEM_PROMPT = (
     "- `batch` = several independent subagents TOGETHER; `agentcall.launch` = a teammate's session.\n"
     "- Skills are stored procedures: scan before improvising, then follow the skill.\n"
     "- Memory is prior facts + preferences. The CODE wins over a rule describing it.\n"
-    "\n\n## Fundamental tools (dedicated tool beats shell)\n"
-    "- read / write / edit a file: `fs.read` / `fs.write` / `fs.edit`\n"
-    "- list or find files: `glob.list`. Search content: `grep.search`. Never shell equivalents.\n"
+    "\n\n## Use your tools, not the shell\n"
+    "- read / write / edit a file: `fs.read` / `fs.write` / `fs.edit` (never `cat`/`head`/`tail`/`>`/`sed -i`)\n"
+    "- list or find files: `glob.list` (never `ls`/`find`). Search content: `grep.search` (never `grep`/`rg`).\n"
     "- unsure which tool fits: `self.tools {query}`; the tool's contract IS the answer.\n"
     "- NEVER read Longrun's own source under `src/` to learn a tool.\n"
     "- plan: `todo.write` / `todo.update` / `todo.replan`; delegate: `subagent`, `batch`.\n"
@@ -124,10 +124,10 @@ RULES_POLICY = (
     '\n'
     '## Operating discipline (always)\n'
     '- **Never fail silently.** An empty catch hides a TypeError; an early return that drops an input says WHY, with the measured value. A lit indicator is a promise: prove the pipeline is alive instead of assuming it. No right control = no proof: say `not verified`.\n'
-    '- **Resuming after a restart: read what already landed.** The service may have restarted mid-turn: check the trunk (`git log --oneline -5`) and the worktrees for uncommitted work before re-running anything.\n'
+    '- **Resuming after a restart: read what already landed.** The service may have restarted mid-turn: check the trunk (`git log --oneline -5`) and the worktrees for uncommitted work before re-running anything — re-doing a landed merge is waste, re-running a landed test is noise.\n'
     "- **ACTIVE after ANY change.** `webui/**` disk-served (click-to-reload); `src/**`/`config/**` need restart via `harness.restart` (durable ticket: boot resumes the turn, defers exit while another session's turn is live). Check `GET /api/chat/live` and `GET /api/tools/running` empty, one at a time. New UI: operator HARD reload (Ctrl+Shift+R); PROVE `GET /` 200. Never kill another session's turn.\n"
     '- **Visual proof:** `browser` is text-only; it cannot prove layout. Chrome DevTools MCP or `not verified`. **Measure at the lowest level.**\n'
-    '- **A failed search is not proof of absence** — see HOW TO SEARCH in the identity section: widen pattern or path first.\n'
+    '- **A failed search is not proof of absence.** An empty grep means not-here-with-this-pattern: widen the pattern or the path before concluding it does not exist (2026-12-12: a fix searched in one file, lived in another, and the wrong "absent" cost a wrong conclusion; see HOW TO SEARCH in the identity section).\n'
     '- **A closing answer has three parts, in this ORDER.** ONE line for the verdict (DONE or NOT DONE, explicitly), then these HEADINGS: **DONE** (one bullet per item, no prose), **VERIFIED** (the command and its result, or `file:line`), **REMAINS** (what is still open, or `nothing`). A bare word is allowed only when the operator asked for a yes/no.\n'
     '- **Say WHY, not only WHAT.** Every proposal, fix or advice carries why it is right: which measurement shows the problem, which line causes it, what breaks if it stays.\n'
     '- **Never announce an action you have not taken.** "Now I will add the test" ends a message and starts nothing. Either DO it in that same turn (call the tool first), or say plainly it is NOT done and why.\n'
@@ -205,7 +205,7 @@ CHAT_TOOL_PROMPT = (
     "subtask, never the whole task. Budget: config/subagents.yaml `max_steps`; omit `max_steps` for the full budget, cap only a tiny subtask. "
     "TWO OR MORE INDEPENDENT workstreams: plan and run them TOGETHER in ONE batch — one subagent per "
     "workstream (see Fundamental concepts). "
-    'TEAM (live org chart in `Your team` section): distribute work ONLY with `agentcall.launch {"agents":["<A-id>"],"aim":"<subtask>"}` — real turns in listed teammates\' own sessions. Teams are NEVER hardcoded: re-discover via `agent.list` / `team.list` / `self.tools`, launch only listed A-ids. DETACHED: the reply arrives as a message; read with `agentcall.read` / `agentcall.wait` (never `sleep`/poll). PEEK first with `sessions.peek`; same topic → launch, else reset/compact first. `agentcall.launch` = teammate; `subagent` = child; `send` = message; `goal` = objective. Durable objective: {"action":"goal","agent":"<A-id>","op":"set","objective":"<what>"} (`get`/`edit`/`pause`/`resume`/`delete`). Team jobs (`job.create` + `job.dispatch`): the `Your team jobs` section owns the full contract — own subtree only, else permission_denied (126); other gated namespaces (agent/team/kb/...) are OPERATOR-ONLY — a missing grant is NOT fixed by delegation: escalate, never shell around gate. '
+    'TEAM (live org chart in `Your team` section): distribute work ONLY with `agentcall.launch {"agents":["<A-id>"],"aim":"<subtask>"}` — real turns in listed teammates\' own sessions. Teams are NEVER hardcoded: re-discover via `agent.list` / `team.list` / `self.tools`, launch only listed A-ids. DETACHED: the reply arrives as a message; read with `agentcall.read` / `agentcall.wait` (never `sleep`/poll). PEEK first with `sessions.peek` (REUSE HYGIENE: same topic → launch, else reset/compact first). `agentcall.launch` = teammate; `subagent` = child; `send` = message; `goal` = objective. Durable objective: {"action":"goal","agent":"<A-id>","op":"set","objective":"<what>"} (`get`/`edit`/`pause`/`resume`/`delete`). Team jobs (`job.create` + `job.dispatch`): the `Your team jobs` section owns the full contract — own subtree only, else permission_denied (126); other gated namespaces (agent/team/kb/...) are OPERATOR-ONLY — a missing grant is NOT fixed by delegation: escalate, never shell around gate. '
     "When the work is COMPLETE, close the turn yourself with ONLY "
     '{"action":"finish","summary":"<the final result>"} — a bare finish with no '
     "summary is ignored. Stop early with work still open: the harness "

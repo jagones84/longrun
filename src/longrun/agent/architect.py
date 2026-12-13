@@ -1009,7 +1009,7 @@ TOOL_SCHEMAS = {
     # BUG-018 (2026-12-13): the notebook API was split across two namespaces
     # (`kb.notebook_delete` here, `knowledge.list_notebooks` in the registry).
     # Alias the natural spelling kb.list_notebooks so the family is reachable
-    # under ONE namespace and one noun form.
+    # under ONE namespace and one noun form (61b87e750a41 pins the alias).
     "kb.list_notebooks": {
         "description": "kb.list_notebooks — List knowledge notebooks (alias of knowledge.list_notebooks).",
         "type": "object",

@@ -62,8 +62,10 @@ def check(name, ok, detail=""):
 
 
 _todo = HTML.split("function _todoid")[1][:600]
-_segs = HTML.split('graphHead")')
-_head = _segs[2].split("taskCount")[0] if len(_segs) > 2 else ""
+# The Plan header is the module's `$("graphHead").innerHTML` assignment; anchor on
+# it (13-plan-goal.js) so a second `graphHead` write cannot shift the window.
+_segs = HTML.split('$("graphHead").innerHTML')
+_head = _segs[1].split("taskCount")[0] if len(_segs) > 1 else ""
 
 check("T1 the label owner resolves against the roster (designated agent)",
       "_agents[sessionId]" in _todo)
