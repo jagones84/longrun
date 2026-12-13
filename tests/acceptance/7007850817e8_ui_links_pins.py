@@ -85,7 +85,10 @@ def check(name, ok, detail=""):
 
 # --- A1: pinned sessions are marked in the rail ------------------------------
 check("P1 pinned rows carry a marker span + class",
-      '<span class="pin" title="pinned session">📌</span>' in HTML
+      # 2026-12-13: the marker is now the icon system (`uiIcon("pin")`), not a
+      # literal 📌 emoji — same span + class + title, one vocabulary.
+      '<span class="pin" title="pinned session">' in HTML
+      and 'uiIcon("pin")' in HTML
       and 'pinnedIds.includes(s.id) ? " pinned"' in HTML, "")
 check("P2 the pin marker has its own style",
       ".sess .pin {" in HTML and ".sess.pinned .t {" in HTML, "")
