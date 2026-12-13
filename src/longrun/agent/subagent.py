@@ -97,7 +97,11 @@ DEFAULT_CFG = {
     # A parent doing spawn->collect->spawn in a loop could otherwise create
     # unbounded serial subagents (each a paid model run) while staying under
     # the parallel cap and the depth bound. 0 = no cap.
-    "max_per_run": 24,
+    # 2026-12-14 (operator: "Max per run 24 no! more!"): 24 -> 200, in step with the
+    # shipped `config/subagents.yaml` row (the c7ad83796ee2 parity pin requires the
+    # two to agree). It bounds LIVE children per parent run (a slot frees on child
+    # end), so raising it does not raise concurrency — `max_parallel` does.
+    "max_per_run": 200,
     # Step cap for a child run; `config/subagents.yaml` ships the same row and is
     # the source of truth (this dict is only the broken/missing-file fallback).
     # 2026-12-14 (operator: "max turns 64 far too small, I want 1000"): raised to
@@ -868,7 +872,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # CONCURRENT children per parent session — not total spawns ever. A
     # looping parent is still caught by the no-progress + frequency guards.
     try:
-        _run_cap = int(load_cfg().get("max_per_run", 24) or 0)
+        _run_cap = int(load_cfg().get("max_per_run", 200) or 0)
     except (TypeError, ValueError):
         _run_cap = 0
     if _run_cap and parent_run_id:

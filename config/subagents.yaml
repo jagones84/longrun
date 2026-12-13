@@ -7,8 +7,12 @@ version: '1'
 #   max_steps    8 -> 32 -> 64  (2026-12-12: 32 still cut multi-file fixes; live row below is 64)
 max_parallel: 8
 # M8: per-run spawn budget (DeerFlow max_total_per_run parity). LIVE concurrency
-# per parent session, not a lifetime total — see subagent.spawn.
-max_per_run: 24
+# per parent session, not a lifetime total — see subagent.spawn. 2026-12-14
+# (operator: "Max per run 24 no! more!"): 24 -> 200. This row no longer refuses a
+# realistic org; the ACTUAL simultaneity is still throttled by `max_parallel`
+# above (and by the no-progress/frequency guards), so raising it does not raise
+# concurrent load by itself. `0` = no cap.
+max_per_run: 200
 # Real tool steps a child run may take before it stops (`termination: max_steps`).
 # This is the step cap ONLY; the spawn/subjob/MCP/HTTP call paths that used to
 # default to a literal 4 read this row. 4 cut a research child off before its
