@@ -96,8 +96,19 @@ def _session_ctx(sid, own_workspace_only=False):
         st = goal_mod.status(sid) or {}
         rec = st.get("goal") or {}
         if rec:
-            out["goal"] = {"objective": _clip(rec.get("objective"), 400),
-                           "status": st.get("effective_status")}
+            # 2026-12-13: the goal editor's AI must see whether the goal is
+            # ALREADY reached (the verifier's missing items) before it can
+            # suggest a NEW outcome to produce — an objective alone tells it
+            # nothing about what is still open.
+            _goal_ctx = {"objective": _clip(rec.get("objective"), 400),
+                         "status": st.get("effective_status")}
+            _ver = st.get("verification") or rec.get("verification") or {}
+            if _ver:
+                _goal_ctx["verification"] = {
+                    "verified": bool(_ver.get("verified")),
+                    "missing": [_clip(m, 200) for m in (_ver.get("missing") or [])][:6],
+                }
+            out["goal"] = _goal_ctx
     except Exception:  # noqa: BLE001
         pass
     return out
