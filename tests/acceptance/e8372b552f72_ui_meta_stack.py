@@ -144,9 +144,14 @@ check("C2 the plan chip still prints the todo id",
 check("C3 the job/subjob chips are still clickable bridges",
       # v906: ONE builder (`_nodeIds`) and ONE wiring (`_wireJobChips`) serve both
       # the rail and the chat card, so the chips cannot exist in one and not the other.
-      UI.count('class="jt jt-job"') == 1
+      # 2026-12-13: the SAME `.jt-job` chip is now emitted in three places (the
+      # `_nodeIds` builder, the `_linkJobs` plain-text linkifier, the jobsheet
+      # header) — one vocabulary, one wiring (`_wireJobChips` + the document net).
+      # Pin the shared class + the one wiring, not the emitter count.
+      UI.count('class="jt jt-job"') >= 1
       and "function _wireJobChips(box, n)" in UI
-      and "_wireJobChips(el, n);" in UI)
+      and "_wireJobChips(el, n);" in UI
+      and "window.__jobClickNet" in UI)
 
 print("\nv630: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
