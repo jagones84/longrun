@@ -23,6 +23,11 @@ let _chatNodes = {}, _chatSections = {}, _activeScope = null, _activeNodeId = nu
 /* JAG-431g: "turn" chat threads — user turns and harness output that sit BETWEEN
    task groups. They are wrapped in a collapsible <details class="tgroup"> ("Turn.N")
    so they collapse/expand with the same ⊞/⊟ buttons as the todo groups. */
+/* The node DATA the transcript has painted, keyed by id, in chat order (a Map keeps
+   insertion order). `_chatNodes` holds the rendered <details class="tctree"> ELEMENT;
+   this holds the node itself, so the Plan panel and the compact strip can render the
+   tasks the CURRENT chat displays even when the session's stored graph is empty. */
+let _chatData = new Map();
 let _turnGroup = null, _turnN = 0;
 /* JAG-431j/m: the ledger's TURN groups of THIS session, in order (each carries its
    id, agent title, request text and the rewind anchor). The k-th turn group on screen
@@ -704,13 +709,13 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
-
+export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveNodeId(v) { _activeNodeId = v; return v; }
 function _setActiveScope(v) { _activeScope = v; return v; }
 function _setChatNodes(v) { _chatNodes = v; return v; }
+function _setChatData(v) { _chatData = v; return v; }
 function _setChatSections(v) { _chatSections = v; return v; }
 function _setTurnGroup(v) { _turnGroup = v; return v; }
 function _setTurnN(v) { _turnN = v; return v; }
