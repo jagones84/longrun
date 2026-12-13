@@ -48,6 +48,17 @@ def _reset():
         os.remove(I.STOP_MARK)
     except OSError:
         pass
+    try:
+        # 2026-12-13: the durable idempotence guard (data/inflight_resumed.json,
+        # sid -> record ts) SURVIVES I.clear() by design — it must survive a real
+        # restart. But section F reuses the sid section D already resumed; when
+        # both `begin()` calls land in the same millisecond the guard matches and
+        # F3 sees "for this interruption" instead of the tail-meta reason — a
+        # coin flip under battery load. Each section is a fresh scenario, so the
+        # reset clears the guard too. Production behavior unchanged.
+        os.remove(I.RESUMED)
+    except OSError:
+        pass
 
 
 def _sess(interrupted=True, resumed_key=None):
@@ -143,6 +154,22 @@ rep, calls = _run({"s-1": _sess(), "s-2": _sess()}, maxn=1)
 check("G1 the cap resumes one and reports the other",
       len(rep["resumed"]) == 1 and any(s.get("why") == "cap reached" for s in rep["skipped"]),
       rep)
+
+# --- H) the durable guard: the SAME interruption never resumes twice --------
+# 2026-12-13: the [Harness restart] 3x-in-15min loop. Once an interruption is
+# delivered, its (sid, ts) is marked; a replay of the SAME record must skip
+# even when the transcript carries no marker at all.
+_reset()
+I.begin("s-dup", object())
+_dup_ts = I.snapshot()["s-dup"]["ts"]
+rep, calls = _run({"s-dup": _sess()})
+check("H1 the first delivery resumes", rep["resumed"] == ["s-dup"], rep)
+I._write(I.INFLIGHT, {"s-dup": {"ts": _dup_ts, "pid": 1, "turn": 1}})
+rep2, calls2 = _run({"s-dup": _sess()})
+check("H2 the same interruption is not resumed twice",
+      rep2["resumed"] == [] and calls2 == []
+      and {"session": "s-dup", "why": "already resumed for this interruption"}
+      in rep2["skipped"], rep2)
 
 _reset()
 print("---")
