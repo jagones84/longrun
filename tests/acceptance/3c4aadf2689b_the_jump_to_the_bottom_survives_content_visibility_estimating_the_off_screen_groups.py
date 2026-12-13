@@ -55,7 +55,7 @@ JUMP = _body(PWA, "function _jumpLogToBottom", 1800)
 
 # ---- A. the optimization is still declared ---------------------------------
 check("A1 transcript groups skip off-screen layout (content-visibility: auto)",
-      bool(re.search(r"#log\s*>\s*\.fgroup[\s\S]{0,200}?content-visibility:\s*auto", CSS)),
+      bool(re.search(r"#log\s*>\s*\.tgroup[\s\S]{0,200}?content-visibility:\s*auto", CSS)),
       "rule missing from app.css")
 check("A2 the estimate is remembered, so the scrollbar cannot jump",
       "contain-intrinsic-size: auto" in CSS, CSS[-400:])

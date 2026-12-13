@@ -7200,7 +7200,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # PERSISTED with the step it belongs to (`node=_cur_node()` below, the same
     # value `persist_tool_card`/`persist_inject` store), so a reload nests the work
     # under that todo. The LIVE events carried no node, so the stream appended the
-    # work into the free group ABOVE the todo cards and only a manual reload
+    # work into the turn group ABOVE the todo cards and only a manual reload
     # rebuilt the nesting. Stamp the SAME node on the live render events — one wrapper, so a
     # new emitter cannot forget it (and the re-attach replay nests identically).
     _live_on_event = on_event

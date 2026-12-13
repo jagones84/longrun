@@ -541,7 +541,7 @@ def save_session(sess, truncate=False):
             # first must carry it, or the operator's own words vanish from the chat.
             # It is keyed by its own id, so a steer typed AFTER the clear still lands.
             adopt_live_steers(sess)
-        # JAG-431p: carry each TITLED free group's title/summary onto the message that
+        # JAG-431p: carry each TITLED turn group's title/summary onto the message that
         # STARTS it, so the WebUI labels groups by data that rides the transcript (and
         # therefore survives compaction) instead of by an ordinal. Best-effort.
         try:

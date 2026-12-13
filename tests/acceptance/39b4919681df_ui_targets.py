@@ -7,7 +7,7 @@ settings etcetera many are full of unuseful spacings and text".
 
 Baseline measured live before the change (headless CDP, `ui_goldens.py`):
   * 419 interactive controls at 1440x1000, **372** of them under 24x24 — the WCAG 2.2
-    AA minimum (2.5.8). The worst recurring ones: `.fgroup-rw` / `.tc-rw` at 20x15 and
+    AA minimum (2.5.8). The worst recurring ones: `.tgroup-rw` / `.tc-rw` at 20x15 and
     `.msg .copy` at 28x21, i.e. a hit area smaller than the glyph;
   * micro-type in the session rail: the role label at 9px, the message count at 10px,
     the id chip at 9.5px — three sizes for three facts in the same row;
@@ -117,12 +117,12 @@ check("A4 the row count is declared once too (the older 10px copy is gone)",
 copy = rule(".msg .copy")
 check("B1 the transcript copy button is at least 28x24",
       "min-height: 24px" in copy and "min-width: 28px" in copy, copy[:140])
-rw = rule(".tc-rw, .task-rw, .fgroup-rw")
+rw = rule(".tc-rw, .task-rw, .tgroup-rw")
 check("B2 the three group-rewind glyphs are 24x24 boxes",
       "width: 24px" in rw and "height: 24px" in rw
       and "align-items: center" in rw and "justify-content: center" in rw, rw[:160])
 check("B3 the rewind rule is still ONE selector list (no per-class drift)",
-      ui.count(".tc-rw, .task-rw, .fgroup-rw {") == 1)
+      ui.count(".tc-rw, .task-rw, .tgroup-rw {") == 1)
 check("B4 the rail head controls are 24x24 and sized in ONE place",
       any("width: 24px; height: 24px" in r for r in rules(".srail-tools button"))
       and sum(1 for r in rules(".srail-tools button") if "width:" in r) == 1,
@@ -146,7 +146,7 @@ check("B6 the tool-card verdict is a pip painted by the row state",
 check("C1 the copy hover still uses the accent",
       ".msg .copy:hover { color: var(--txt); border-color: var(--acc); }" in ui)
 check("C2 the rail rewind buttons keep their class names (behaviour pins)",
-      'class="tc-rw"' in ui and 'class="task-rw"' in ui and 'class="fgroup-rw"' in ui)
+      'class="tc-rw"' in ui and 'class="task-rw"' in ui and 'class="tgroup-rw"' in ui)
 
 # ---- C2b. RH-13 (operator, 2026-11-03): a box fits its message ---------------
 # "perché tutto sto spazio per il messaggio? le dimensioni finestra si adattino al

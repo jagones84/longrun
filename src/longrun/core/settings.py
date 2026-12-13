@@ -309,13 +309,13 @@ SECTIONS = [
     {
         # 2026-12-05 (operator: "switcha in automatico ... non voglio hardcodare
         # lingue"): one knob for the language the harness asks a model to WRITE IN
-        # for text it generates on the operator's behalf — the Free.* group
+        # for text it generates on the operator's behalf — the Turn.* group
         # titles/justifications (the 🏷 button, the `chapters` tool). DEFAULT `auto`
         # = follow each request's own language; set a name (English/Italian/…) to
         # PIN every label. Read by `registry.output_language`.
         "file": "tools.yaml", "id": "language", "panel": "harness",
         "title": "Output language",
-        "help": ("The language generated labels are written in — the Free.* group "
+        "help": ("The language generated labels are written in — the Turn.* group "
                  "titles and one-line justifications named by the 🏷 button and the "
                  "`chapters` tool. `auto` (default) follows each request's own "
                  "language; a language name such as English or Italian pins EVERY "

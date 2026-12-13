@@ -109,7 +109,7 @@ check("JAG-274 _openSection reuses the node's section instead of duplicating it"
       and "if (_next) _root.appendChild(last);" in ui)
 check("JAG-274 a user message after the section is a turn boundary, not a move target",
       "const _boundary = _next && _next.classList" in ui
-      and 'contains("msg")' in ui and 'contains("fgroup")' in ui
+      and 'contains("msg")' in ui and 'contains("tgroup")' in ui
       and "if (_boundary) {" in ui)
 check("JAG-274 a fresh section opens only when the node has none yet",
       'const det = _mkSection(_nodeById(nid)' in ui)

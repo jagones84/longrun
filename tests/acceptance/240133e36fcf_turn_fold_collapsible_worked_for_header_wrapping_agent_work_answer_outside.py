@@ -85,11 +85,11 @@ check("B11 both narration sites mark the row as work",
       and 'if (v.say) { _markSayWork(); who("ai", v.say, null); }' in html)
 # B12 — never delete the turn's WORK with an unfit header (the fold holds it now), so a
 # fold with children is emptied to the header's place before the bare header is dropped.
-# 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i FREE"):
+# 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i TURN"):
 # the fold is the OUTERMOST container of the turn — a todo section is BORN inside it
 # (`_mkSection` parents into the open fold), a group the turn creates is born inside it
-# (`_freeNew`/`_headGroup` via `_logParent`), and the header anchors INSIDE the
-# operator's free group. With no fold open everything falls back to the log root,
+# (`_turnGroupNew`/`_headGroup` via `_logParent`), and the header anchors INSIDE the
+# operator's turn group. With no fold open everything falls back to the log root,
 # exactly as before.
 check("B12 removing an unfit header moves the fold's work out first",
       "const _fold = _turnHeadEl.querySelector(\".turn-kids\");" in html
@@ -99,13 +99,13 @@ check("B13 todo sections are born inside the open fold",
       and "if (_tk) _tk.appendChild(det); else $(\"log\").appendChild(det);" in html
       # the fold is pinged (lazy-born) before the section lands:
       and "_turnHeadPing();\n  const _tk = _turnKids();" in html)
-check("B14 free groups the turn creates are born inside the open fold",
+check("B14 turn groups the turn creates are born inside the open fold",
       "function _logParent() {" in html
       and "const _tk = _turnKids();\n  return _tk || $(\"log\");\n}" in html
       and "_logParent().appendChild(det);" in html
-      and "_freeAppendWithTurn();" in html
-      and "_turnStart(d); _freeAppendWithTurn();" in html)
-check("B15 the fold anchors inside the free group, after the anchor bubble",
+      and "_turnGroupAppendWithTurn();" in html
+      and "_turnStart(d); _turnGroupAppendWithTurn();" in html)
+check("B15 the fold anchors inside the turn group, after the anchor bubble",
       "if (_turnAnchor.parentNode) _turnAnchor.after(head);" in html)
 # B16 — the mover moves a section to the bottom of THE CONTAINER IT LIVES IN (the
 # fold while the turn is open), not of the log root.

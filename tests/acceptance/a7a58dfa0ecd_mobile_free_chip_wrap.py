@@ -2,7 +2,7 @@
 """a7a58dfa0ecd — mobile free-chip wrap + thread-title matching (72e626dcba52, operator screenshots).
 
 Three defects from the operator's phone screenshots:
-  1. the Free.N chip label never WRAPPED (.fglabel nowrap) — long titles ran out
+  1. the Turn.N chip label never WRAPPED (.tglabel nowrap) — long titles ran out
      of the visible width;
   2. the Inspector's worktree rows cut the names ('evo…', 'lo…') and the
      worktree/nested tag covered them on touch;
@@ -10,7 +10,7 @@ Three defects from the operator's phone screenshots:
      NO user request, so the request-text match never fired and the group
      stayed untitled even though the ledger HAD its title.
 
-  A  .fglabel wraps (no nowrap) and the summary rides its own row
+  A  .tglabel wraps (no nowrap) and the summary rides its own row
   B  .gitrepo-name wraps (no nowrap/ellipsis) on touch
   C  .gitrepo-br wraps; on coarse pointers the tag drops below (order:10)
   D  applyThreadTitles: a rendered free group with NO user request still gets
@@ -68,16 +68,16 @@ def check(name, cond):
         FAIL.append(name)
 
 
-# ---- A: the Free.N chip label wraps ------------------------------------------
-fg = re.search(r"\.fgroup \.fglabel\{?[^}]*}", html)
-fglabel_css = fg.group(0) if fg else ""
-check("A1 .fglabel rule exists", bool(fglabel_css))
-check("A2 .fglabel does NOT force nowrap", "white-space: normal" in fglabel_css)
-check("A3 .fglabel can shrink and wrap (min-width + overflow-wrap)",
-      "min-width: 0" in fglabel_css and "overflow-wrap" in fglabel_css)
-check("A4 .fgsum hidden closed, visible ONLY when the group is open (todo's .tcwhy rule)",
-      re.search(r"\.fgroup \.fgsum \{ display: none; \}", html) is not None
-      and re.search(r"\.fgroup\[open\] \.fgsum \{ display: block", html) is not None)
+# ---- A: the Turn.N chip label wraps ------------------------------------------
+fg = re.search(r"\.tgroup \.tglabel\{?[^}]*}", html)
+tglabel_css = fg.group(0) if fg else ""
+check("A1 .tglabel rule exists", bool(tglabel_css))
+check("A2 .tglabel does NOT force nowrap", "white-space: normal" in tglabel_css)
+check("A3 .tglabel can shrink and wrap (min-width + overflow-wrap)",
+      "min-width: 0" in tglabel_css and "overflow-wrap" in tglabel_css)
+check("A4 .tgsum hidden closed, visible ONLY when the group is open (todo's .tcwhy rule)",
+      re.search(r"\.tgroup \.tgsum \{ display: none; \}", html) is not None
+      and re.search(r"\.tgroup\[open\] \.tgsum \{ display: block", html) is not None)
 
 # ---- B: the worktree repo name wraps ----------------------------------------
 name_css = re.search(r"\.gitsc \.gitrepo-name \{[^}]*}", html)
@@ -134,9 +134,9 @@ check("C4 coarse pointer: the row wraps",
       re.search(r"\.gitsc \.gitrepo \{ flex-wrap: wrap", coarse) is not None)
 
 # ---- D: the free-ordinal fallback in applyThreadTitles -----------------------
-check("D1 fallback comment names the operator defect", "FREE.2 stayed blank" in html)
+check("D1 fallback comment names the operator defect", "TURN.2 stayed blank" in html)
 check("D2 fallback filters the ledger to titled groups",
-      re.search(r"freeLedger\[i\];   // i = the i-th RENDERED free group", html) is not None)
+      re.search(r"turnLedger\[i\];   // i = the i-th RENDERED turn group", html) is not None)
 check("D3 fallback is guarded (used + title/summary)",
       re.search(r"cand && !used\[cand\.id\] && \(cand\.title \|\| cand\.summary\)\) lg = cand", html) is not None)
 

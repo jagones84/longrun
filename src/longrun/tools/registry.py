@@ -847,17 +847,17 @@ LEGACY_SCHEMAS = {
     },
     "chapters": {
         "description": ("THIS session's THREAD — every chat GROUP in order (task = a "
-                        "todo node; free = 'Free.N' chat with no todo behind it). "
+                        "todo node; turn = 'Turn.N' chat with no todo behind it). "
                         "list -> the ordered outline (ids, ranges, previews) WITH each "
-                        "group's JUSTIFICATION (a todo's evidence / a free group's "
+                        "group's JUSTIFICATION (a todo's evidence / a turn group's "
                         "summary), so you can recall WHY even after many compactions; "
-                        "untitled -> a compact batch of FREE groups missing a title "
+                        "untitled -> a compact batch of TURN groups missing a title "
                         "(IDs + short request/context previews; title these, then repeat "
                         "until it returns none; use this instead of list to name all groups); "
-                        "an unnamed FREE group is flagged [UNTITLED] in the list so you "
+                        "an unnamed TURN group is flagged [UNTITLED] in the list so you "
                         "can find every one that still needs a name; "
                         "read id=<gN> -> a group's full record; title id=<gN> "
-                        "title=\"…\" summary=\"…\" -> name a FREE group (it is a user "
+                        "title=\"…\" summary=\"…\" -> name a TURN group (it is a user "
                         "request + its answer, so title it with a 3-7 word SUMMARY of "
                         "the ask — a paraphrase in the configured OUTPUT LANGUAGE "
                         "(Settings ▸ Harness; `auto`, the default, follows the request's "
@@ -873,7 +873,7 @@ LEGACY_SCHEMAS = {
             "id": {"type": "string", "description": "group id (gN) for read/title"},
             "title": {"type": "string", "description": "new title (action=title)"},
             "summary": {"type": "string",
-                        "description": "one-line justification for a free group (action=title)"},
+                        "description": "one-line justification for a turn group (action=title)"},
             "limit": {"type": "integer", "default": 8,
                       "description": "max results for action=untitled (1-16)"},
             "session": {"type": "string",
@@ -2393,13 +2393,13 @@ _SUBTOOL_GUIDANCE = {
     "sessions.model_counterfactual": "Replace ONE message of the stored transcript (`index` = the `#N` from `sessions.read`, -1 = last) and re-ask the model; reports whether its next action changed (`same-action` / `different-action`). Nothing executes; costs one model call.",
     "sessions.counterfactual_chain": "Score a CHAIN of recorded steps: `steps` is a list of {\"handle\": \"#h\", \"change\": {...}} entries, each replayed like a single counterfactual. The ranking names the step that alone flips the outcome to success (CausalFlow CRS), or says the trace has no single cause. At most 12 steps.",
     "sessions.read": "Read one session's full transcript in order — messages carry their `#N` index (the address `model_counterfactual` takes); `session` required, `limit`/`tail` bound it.",
-    "sessions.peek": "Lightweight reuse check for an EXISTING agent: todos + justifications + FREE titles/summaries only (the durable thread ledger), never the full transcript. Same ledger `chapters.list` reads, retargeted at `session`. Peek BEFORE dispatching to an existing agent; `session` required.",
+    "sessions.peek": "Lightweight reuse check for an EXISTING agent: todos + justifications + TURN titles/summaries only (the durable thread ledger), never the full transcript. Same ledger `chapters.list` reads, retargeted at `session`. Peek BEFORE dispatching to an existing agent; `session` required.",
     "sessions.compact": "Compact one session now; `session` (or `to`) selects it, `force=true` only when the operator explicitly asked to compact early.",
     "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive: ABORTS a running turn. Same topic: NEVER reset — `sessions.stop` halts and keeps the transcript. Reset is for a NEW topic only.",
     "sessions.goal": "Give a target agent a durable objective: it delivers `/goal <objective>` into that session so its next turn runs the evidence-backed goal loop; `session`(or `to`) + `objective`(or `message`/`text`).",
     "sessions.stop": "HARD abort the target agent's live run (in-flight turn + its background runs) immediately; a coordinator may stop any agent below it, never upward-sideways; `session`(or `to`) required.",
     "chapters.list": "List this session's thread groups in order with ids, ranges, previews and justifications; optional `session`.",
-    "chapters.untitled": "List free groups missing a title (ids plus previews) so you can title them; optional `session` and `limit`.",
+    "chapters.untitled": "List turn groups missing a title (ids plus previews) so you can title them; optional `session` and `limit`.",
     "chapters.read": "Read one thread group by `id`; optional `session`.",
     "chapters.title": "Set the `title` (and optional `summary`) of thread group `id`; optional `session`.",
     "context.status": "Report this session's context tokens, budget, pct and over_threshold flag; optional `session`.",
@@ -3065,7 +3065,7 @@ DEFAULT_OUTPUT_LANGUAGE = "auto"
 def output_language():
     """The language the harness asks a model to WRITE IN for generated labels.
 
-    Governs the text the harness generates on the operator's behalf — the Free.*
+    Governs the text the harness generates on the operator's behalf — the Turn.*
     group titles/justifications named by the 🏷 button (`httpapi.autoname_untitled`)
     and the `chapters` tool. Read from `config/tools.yaml` `language.output`
     (Settings ▸ Harness). DEFAULT `auto`: follow the language of each item's own

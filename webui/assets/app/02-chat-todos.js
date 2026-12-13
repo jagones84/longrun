@@ -20,40 +20,40 @@ import { loadEdits } from './20-git.js';
 import { _pageScale, _settleHandles, _toggleMobileDrawer, _vw } from './23-layout-boot.js';
 
 let _chatNodes = {}, _chatSections = {}, _activeScope = null, _activeNodeId = null, _sysInjectEl = null;
-/* JAG-431g: "free" chat threads — user turns and harness output that sit BETWEEN
-   task groups. They are wrapped in a collapsible <details class="fgroup"> ("Free.N")
+/* JAG-431g: "turn" chat threads — user turns and harness output that sit BETWEEN
+   task groups. They are wrapped in a collapsible <details class="tgroup"> ("Turn.N")
    so they collapse/expand with the same ⊞/⊟ buttons as the todo groups. */
-let _freeGroup = null, _freeN = 0;
-/* JAG-431j/m: the ledger's FREE groups of THIS session, in order (each carries its
-   id, agent title, request text and the rewind anchor). The k-th free group on screen
-   maps to the k-th free group in the ledger. */
+let _turnGroup = null, _turnN = 0;
+/* JAG-431j/m: the ledger's TURN groups of THIS session, in order (each carries its
+   id, agent title, request text and the rewind anchor). The k-th turn group on screen
+   maps to the k-th turn group in the ledger. */
 let _threadGroups = [];
-function _freeKids() { return (_freeGroup && _freeGroup.isConnected) ? _freeGroup.querySelector(".fg-kids") : null; }
-function _freeClose() { _freeGroup = null; }
-/* JAG-431p: a free group's TITLE/SUMMARY is the CHAPTER metadata carried on the
+function _turnGroupKids() { return (_turnGroup && _turnGroup.isConnected) ? _turnGroup.querySelector(".tg-kids") : null; }
+function _turnGroupClose() { _turnGroup = null; }
+/* JAG-431p: a turn group's TITLE/SUMMARY is the CHAPTER metadata carried on the
    message that STARTS it (`m.chapter`, written by the harness; it rides the
    transcript so it survives compaction). The ledger ordinal (`_threadGroups[n-1]`)
    is a fallback used ONLY by `applyThreadTitles` and ONLY when the rendered and
-   ledger free-group counts MATCH — after a compaction they don't, and an ordinal
+   ledger turn-group counts MATCH — after a compaction they don't, and an ordinal
    would stamp an old (compacted-away) group's title onto a new group. */
-function _freeMeta(chapter) {
+function _turnGroupMeta(chapter) {
   chapter = chapter || {};
   return { title: chapter.title || "", summary: chapter.summary || "",
            req_from: (chapter.req_from != null ? chapter.req_from : null) };
 }
-function _freePaint(det, n) {
+function _turnGroupPaint(det, n) {
   const st = det._chapter || {};
-  const lbl = det.querySelector(".fglabel");
-  if (lbl) lbl.textContent = "Free." + n + (st.title ? " · " + st.title : "");
-  const sum = det.querySelector(".fgsum");
+  const lbl = det.querySelector(".tglabel");
+  if (lbl) lbl.textContent = "Turn." + n + (st.title ? " · " + st.title : "");
+  const sum = det.querySelector(".tgsum");
   if (sum) { sum.textContent = st.summary || ""; sum.hidden = !st.summary; }
   const hd = det.querySelector("summary");
   if (hd) { if (st.summary) hd.title = st.summary; else hd.removeAttribute("title"); }
-  const rw = det.querySelector(".fgroup-rw");
+  const rw = det.querySelector(".tgroup-rw");
   if (rw) { rw.hidden = (st.req_from == null); rw.dataset.n = String(n); }
 }
 /* 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-   FREE"): a free group created while a turn fold is OPEN is BORN INSIDE it — the
+   TURN"): a turn group created while a turn fold is OPEN is BORN INSIDE it — the
    fold must hold EVERYTHING the turn emitted (delegations and other turn-created
    groups included), so the fold's contents match the timer and the tally. */
 function _logParent() {
@@ -61,44 +61,44 @@ function _logParent() {
   const _tk = _turnKids();
   return _tk || $("log");
 }
-function _freeNew(chapter) {
-  _freeN += 1;
-  const n = _freeN;
+function _turnGroupNew(chapter) {
+  _turnN += 1;
+  const n = _turnN;
   const det = document.createElement("details");
-  det.className = "fgroup"; det.open = true;
-  det.dataset.chapter = "free#" + n;   // JAG-431j: stable slot for the ledger title
-  det._chapter = _freeMeta(chapter);
-  det.innerHTML = '<summary><span class="fglabel"></span><span class="fgsum" hidden></span></summary>' +
-    '<button class="fgroup-rw" title="rewind to just before this free thread (it starts with a request)" aria-label="rewind to before this free thread">⏮</button>' +
-    '<div class="fg-kids"></div>';
-  const rw = det.querySelector(".fgroup-rw");
-  rw.onclick = (e) => { e.stopPropagation(); e.preventDefault(); rewindFreeGroup(+(rw.dataset.n || n)); };
-  _freePaint(det, n);
+  det.className = "tgroup"; det.open = true;
+  det.dataset.chapter = "turn#" + n;   // JAG-431j: stable slot for the ledger title
+  det._chapter = _turnGroupMeta(chapter);
+  det.innerHTML = '<summary><span class="tglabel"></span><span class="tgsum" hidden></span></summary>' +
+    '<button class="tgroup-rw" title="rewind to just before this turn (it starts with a request)" aria-label="rewind to before this turn">⏮</button>' +
+    '<div class="tg-kids"></div>';
+  const rw = det.querySelector(".tgroup-rw");
+  rw.onclick = (e) => { e.stopPropagation(); e.preventDefault(); rewindTurnGroup(+(rw.dataset.n || n)); };
+  _turnGroupPaint(det, n);
   _logParent().appendChild(det);
-  _freeGroup = det;
-  return det.querySelector(".fg-kids");
+  _turnGroup = det;
+  return det.querySelector(".tg-kids");
 }
-function _freeAppend(el, chapter) {
-  const k = _freeKids();
+function _turnGroupAppend(el, chapter) {
+  const k = _turnGroupKids();
   if (k) { k.appendChild(el); return; }
-  _freeNew(chapter).appendChild(el);
+  _turnGroupNew(chapter).appendChild(el);
 }
-/* 2026-12-13: the turn fold is BORN WITH the operator's free group — every user
+/* 2026-12-13: the turn fold is BORN WITH the operator's turn group — every user
    message is its OWN turn with its own fold. Called from `who()` right after
    `_turnStart(anchor)` (whose anchor is the user bubble itself), so the fold is
-   inserted AFTER the user message, inside its free group. It then stays the
+   inserted AFTER the user message, inside its turn group. It then stays the
    OUTERMOST container of everything the turn emits: the todo sections, the tool
    cards, the thoughts, the narration, the harness rows and the delegations. */
-function _freeAppendWithTurn() {
+function _turnGroupAppendWithTurn() {
   _turnHeadPing();
 }
 /* JAG-486: after a compaction the transcript no longer STARTS with a user turn —
    its first item is the summary of the compacted-away turns, followed by the
    retained answer and the `compact` marker, and only then a real user turn. Those
    head items used to float at the ROOT, outside every group ("text out of a
-   Free.X session"). Wrap them in ONE collapsible "compacted history" group that
+   Turn.X session"). Wrap them in ONE collapsible "compacted history" group that
    the summary opens and the first retained user turn closes (it creates the first
-   real Free.N). It is NOT a Free.N: it has no ledger counterpart, so it must not
+   real Turn.N). It is NOT a Turn.N: it has no ledger counterpart, so it must not
    consume an ordinal and must not be renamed by `applyThreadTitles`. */
 /* 2026-11-29: the compaction's magnitude as ONE string ("10k → 2k tokens"), the same
    rule the server's `_short_tokens` writes (>= 10k -> Nk). Read from the durable
@@ -113,26 +113,26 @@ function _cmpStr(c) {
 }
 function _headGroup(tok) {
   const det = document.createElement("details");
-  det.className = "fgroup head"; det.open = true;
+  det.className = "tgroup head"; det.open = true;
   det.dataset.chapter = "compacted-history";
   det._chapter = { title: "compacted history" };
-  det.innerHTML = '<summary><span class="fglabel"></span><span class="fgtok" hidden></span>' +
-    '<span class="fgsum" hidden></span></summary>' +
-    '<div class="fg-kids"></div>';
-  det.querySelector(".fglabel").textContent = "compacted history";
-  const tk = det.querySelector(".fgtok");
+  det.innerHTML = '<summary><span class="tglabel"></span><span class="tgtok" hidden></span>' +
+    '<span class="tgsum" hidden></span></summary>' +
+    '<div class="tg-kids"></div>';
+  det.querySelector(".tglabel").textContent = "compacted history";
+  const tk = det.querySelector(".tgtok");
   if (tk) { if (tok) { tk.textContent = tok; tk.hidden = false; } else { tk.hidden = true; } }
   _logParent().appendChild(det);
-  _freeGroup = det;
-  return det.querySelector(".fg-kids");
+  _turnGroup = det;
+  return det.querySelector(".tg-kids");
 }
-/* JAG-431j: pull the free groups (titles + rewind anchors) from the durable ledger. */
+/* JAG-431j: pull the turn groups (titles + rewind anchors) from the durable ledger. */
 async function loadThreadTitles(sid) {
   _threadGroups = [];
   if (!sid) return;
   try {
     const r = await api("GET", "/api/threads?session=" + encodeURIComponent(sid));
-    _threadGroups = ((r && r.groups) || []).filter(g => g.kind === "free");
+    _threadGroups = ((r && r.groups) || []).filter(g => g.kind === "turn" || g.kind === "free");
   } catch (e) { _threadGroups = []; }
 }
 /* JAG-431r3: fill any gap in the rendered groups from the ledger. Strategy:
@@ -142,18 +142,18 @@ async function loadThreadTitles(sid) {
    2. For groups without a gid, fill from the ledger by position, but ONLY
       when counts match (the original guard — after a compaction counts differ
       and an ordinal could stamp an old group's title onto a new group).
-   The result: every rendered free group that CAN be titled gets titled, and
+   The result: every rendered turn group that CAN be titled gets titled, and
    groups that genuinely can't be matched (e.g. a compaction-summary system
-   message that created a free group) stay as plain "Free.N" with no title. */
+   message that created a turn group) stay as plain "Turn.N" with no title. */
 function _normTxt(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
-/* JAG-474: the user REQUEST that starts a rendered free group, read from its own DOM. */
-function _freeReqText(det) {
+/* JAG-474: the user REQUEST that starts a rendered turn group, read from its own DOM. */
+function _turnGroupReqText(det) {
   const b = det.querySelector(".msg.user .bubble") || det.querySelector(".msg.user");
   return _normTxt(b ? b.textContent : "");
 }
 function applyThreadTitles() {
   const log = $("log"); if (!log) return;
-  const dets = [...log.querySelectorAll("details.fgroup:not(.head)")];
+  const dets = [...log.querySelectorAll("details.tgroup:not(.head)")];
   const same = dets.length === _threadGroups.length;
   // index ledger groups by gid for exact matching
   const byGid = {};
@@ -173,7 +173,7 @@ function applyThreadTitles() {
     let lg = (ch.gid && byGid[ch.gid] && !used[ch.gid]) ? byGid[ch.gid] : null;
     // 2. match by the user request text (survives compaction)
     if (!lg) {
-      const own = _freeReqText(det).slice(0, 60);
+      const own = _turnGroupReqText(det).slice(0, 60);
       if (own) {
         for (const c of byReq) {
           if (used[c.g.id]) continue;
@@ -183,24 +183,24 @@ function applyThreadTitles() {
     }
     // 3. last resort: position match only when counts are identical
     if (!lg && same && _threadGroups[i] && !used[_threadGroups[i].id]) lg = _threadGroups[i];
-    // 3b. 72e626dcba52 (operator: FREE.2 stayed blank): a group whose first item is a
+    // 3b. 72e626dcba52 (operator: TURN.2 stayed blank): a group whose first item is a
     // [harness] system message has NO user request, so match 2 never fires and
     // the group stays untitled even though the ledger HAS its title. Fall back
-    // to the i-th FREE ledger group by free-ordinal (rendered free groups and
-    // ledger free groups are both chronological). Guarded: only when the ledger
-    // holds at least as many free groups as rendered ones, and only an UNUSED
+    // to the i-th TURN ledger group by turn-ordinal (rendered turn groups and
+    // ledger turn groups are both chronological). Guarded: only when the ledger
+    // holds at least as many turn groups as rendered ones, and only an UNUSED
     // candidate that actually carries a title/summary.
     if (!lg) {
-      // 2026-12-05 (operator: "free.14 … non viene etichettato"): index the ledger
-      // by the free groups the UI ACTUALLY RENDERS. A `[harness]` turn with no
-      // user request is stored as its own free group with an EMPTY req, but the
+      // 2026-12-05 (operator: "turn.14 … non viene etichettato"): index the ledger
+      // by the turn groups the UI ACTUALLY RENDERS. A `[harness]` turn with no
+      // user request is stored as its own turn group with an EMPTY req, but the
       // renderer SKIPS `internal` messages — so it never paints that group. Using
       // the RAW ledger list drifted one slot per harness-only group (this session:
       // 18 ledger vs 16 rendered), so the i-th rendered group pointed at an
-      // ALREADY-USED ledger entry and stayed "Free.N". Align on the groups that
+      // ALREADY-USED ledger entry and stayed "Turn.N". Align on the groups that
       // carry a request: the i-th rendered group IS the i-th such ledger group.
-      const freeLedger = (_threadGroups || []).filter(g => g && g.id && _normTxt(g.req));
-      const cand = freeLedger[i];   // i = the i-th RENDERED free group (no .head here)
+      const turnLedger = (_threadGroups || []).filter(g => g && g.id && _normTxt(g.req));
+      const cand = turnLedger[i];   // i = the i-th RENDERED turn group (no .head here)
       if (cand && !used[cand.id] && (cand.title || cand.summary)) lg = cand;
     }
     if (!lg) lg = {};
@@ -216,19 +216,19 @@ function applyThreadTitles() {
       req_from: (ch.req_from != null ? ch.req_from
                 : (lg.req_from != null ? lg.req_from : null)),
     };
-    _freePaint(det, i + 1);
+    _turnGroupPaint(det, i + 1);
   });
   _updateTreeTools();
 }
-/* JAG-431m: rewind to just before a free thread (its first user request). */
-function rewindFreeGroup(n) {
-  const det = $("log").querySelectorAll("details.fgroup:not(.head)")[n - 1];
+/* JAG-431m: rewind to just before a turn (its first user request). */
+function rewindTurnGroup(n) {
+  const det = $("log").querySelectorAll("details.tgroup:not(.head)")[n - 1];
   const st = (det && det._chapter) || {};
   const rf = (st.req_from != null ? st.req_from : null);
-  if (rf == null) { who("ai", "⚠ this free thread has no rewind point"); return; }
+  if (rf == null) { who("ai", "⚠ this turn has no rewind point"); return; }
   doRewind(sessionId, rf);
 }
-/* JAG-473: the 🏷 button names every UNTITLED Free.* group with ONE LLM subroutine
+/* JAG-473: the 🏷 button names every UNTITLED Turn.* group with ONE LLM subroutine
    (the session's own chat model, server-side, like a compaction) — NOT a normal
    agent turn. The old version only PROMPTED the agent to loop `chapters
    action=untitled`: that always stopped after one page (the tool shows ≤8 ids and a
@@ -254,7 +254,7 @@ async function nameThreads() {
     toast("title failed: " + ((e && e.message) || e), "err");
   }
 }
-function _scope() { return _activeScope || _freeKids() || $("log"); }
+function _scope() { return _activeScope || _turnGroupKids() || $("log"); }
 function _nodeById(id) { return ((graph && graph.nodes) || []).find(n => n.id === id) || null; }
 function _queueHistoryGraphEvent(d) {
   const sid = d && (d.session || _historyReplaySession);
@@ -296,14 +296,14 @@ function _atNode(nid) {
  * (repaint + sidebar scroll); legacy sessions with extra copies keep using the latest. */
 function _openSection(nid) {
   if (!nid) { _activeNodeId = null; _activeScope = null; return $("log"); }
-  // JAG-431p: a TASK item CLOSES the current free group, so a node-less item that
-  // follows a task starts a NEW Free.N group — making the RENDERED free-group
+  // JAG-431p: a TASK item CLOSES the current turn group, so a node-less item that
+  // follows a task starts a NEW Turn.N group — making the RENDERED turn-group
   // sequence match the durable ledger's exactly (they diverged before, which is why
-  // agent-set titles landed on the wrong Free.N / the last ones stayed untitled).
-  _freeClose();
+  // agent-set titles landed on the wrong Turn.N / the last ones stayed untitled).
+  _turnGroupClose();
   const lg = $("log");
   // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-  // FREE"): with the turn fold as the OUTERMOST container, a section moves to the
+  // TURN"): with the turn fold as the OUTERMOST container, a section moves to the
   // bottom of THE CONTAINER IT LIVES IN (the fold while the turn is open, else the
   // log root) — the section's siblings are its fold-mates, never the log root.
   const _root = _logParent();
@@ -316,7 +316,7 @@ function _openSection(nid) {
     // The section is history now: the new work lands after the boundary instead.
     const _next = last.nextElementSibling;
     const _boundary = _next && _next.classList
-      && (_next.classList.contains("msg") || _next.classList.contains("fgroup"));
+      && (_next.classList.contains("msg") || _next.classList.contains("tgroup"));
     if (_boundary) {
       _activeNodeId = null; _activeScope = null; return lg;
     }
@@ -345,30 +345,30 @@ function _logAppend(el, chapter) {
   // 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
   // work underneath, not thought"): the turn's OWN work — tool cards, harness rows,
   // the chain-of-thought, the model's NARRATION between tool calls — folds under
-  // its header, joined by the todo sections and the free groups the turn created
+  // its header, joined by the todo sections and the turn groups the turn created
   // (the fold is the OUTERMOST container of the turn, so the elapsed time and the
   // tally count exactly what folds). The FINAL answer bubble is NOT work: it is
-  // routed OUTSIDE the fold (the free group / root below) so the reply is always
+  // routed OUTSIDE the fold (the turn group / root below) so the reply is always
   // readable without expanding. A `details.think` is work and folds; a narration
   // row is work too (`_sayWork`).
   const _answer = !!(el && el.classList && el.classList.contains("msg")
     && el.classList.contains("ai") && !el.classList.contains("think"));
   if (_sayWork || !_answer) { const _tk = _turnKids(); if (_tk) { _tk.appendChild(el); return; } }
-  // JAG-431r3: only USER messages create a new Free.N group. Assistant/system
-  // messages that arrive with no active free group are appended directly to the
+  // JAG-431r3: only USER messages create a new Turn.N group. Assistant/system
+  // messages that arrive with no active turn group are appended directly to the
   // log — otherwise a compaction-summary system message would create a spurious
-  // untitled "Free.1" group that no ledger entry can title.
-  const k = _freeKids();
+  // untitled "Turn.1" group that no ledger entry can title.
+  const k = _turnGroupKids();
   if (k) { k.appendChild(el); return; }
-  // JAG-431r7b: no active scope and no free group -> the turn's TAIL (final
+  // JAG-431r7b: no active scope and no turn group -> the turn's TAIL (final
   // CoT/answer, last nudge) used to land at the ROOT, floating BELOW the task
   // group it belongs to — the "harness message not inside any group" the operator
   // saw. Reuse the LAST section if it is still the last element of the log (the
   // same "still last -> keep appending" rule _openSection uses), so the tail stays
   // inside the turn that produced it. Applies to BOTH live and reload (both funnel
-  // through here) and NEVER creates a spurious Free.N (JAG-431r3 preserved).
+  // through here) and NEVER creates a spurious Turn.N (JAG-431r3 preserved).
   // 2026-12-13: the "last element" is the TAIL OF THE TURN, not of the log root —
-  // the fold's last child (and, through a free group, its last kid) is the current
+  // the fold's last child (and, through a turn group, its last kid) is the current
   // turn's tail when the turn fold is the outermost container.
   const _tailKids = () => {
     let node = $("log").lastElementChild;
@@ -376,12 +376,12 @@ function _logAppend(el, chapter) {
       node = node.querySelector(".turn-kids");
       node = node ? node.lastElementChild : null;
     }
-    if (node && node.classList && node.classList.contains("fgroup")) {
-      node = node.querySelector(".fg-kids");
+    if (node && node.classList && node.classList.contains("tgroup")) {
+      node = node.querySelector(".tg-kids");
       node = node ? node.lastElementChild : null;
     }
     return node ? [...node.children].find(_c => _c.classList
-      && (_c.classList.contains("fg-kids") || _c.classList.contains("tc-kids"))) : null;
+      && (_c.classList.contains("tg-kids") || _c.classList.contains("tc-kids"))) : null;
   };
   const _kids = _tailKids();
   if (_kids) { _kids.appendChild(el); return; }
@@ -501,8 +501,63 @@ function _updateNowBar() {
  * A manual expand/collapse is an explicit user intent, so it deliberately overrides
  * the harness's per-node auto-open (which re-opens the active "doing" node on update). */
 function _allTodos() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree")] : []; }
-/* JAG-431g: ⊞/⊟ also drive the "Free.N" free-thread groups, not just the task groups. */
-function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree, details.fgroup")] : []; }
+/* JAG-431g: ⊞/⊟ also drive the "Turn.N" turn groups, not just the task groups. */
+function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("details.tctree, details.tgroup")] : []; }
+/* 2026-12-14 (operator): the sidebar group button cycles through THREE states
+   instead of the old two-state all-open/all-closed toggle, so the TODOs stay
+   reachable in every step:
+   0 expanded      — turns (Turn.N), worked-for folds and todos all open;
+   1 todos folded  — turns open, worked-for folds open, every todo CLOSED: turn
+                     headers + todo headers show, messages under todos hidden;
+   2 turns folded  — turns CLOSED (worked-for folds and todos closed too): only
+                     the turn headers show.
+   Successive clicks walk 0 -> 1 -> 2 -> 0. The state is kept per session in
+   localStorage (`sf_group_cycle`), like the todo open state in 04-toolcards,
+   and re-applied after every history rebuild (`_restoreGroupCycle`). A manual
+   single-group toggle does not move the cycle: the next button click still
+   applies the next cycle state to every group. */
+const _groupCycleStorageKey = "sf_group_cycle";
+const _GROUP_CYCLE_LABELS = [
+  "collapse todos — keep turns open",
+  "collapse turns — show only turn headers",
+  "expand all groups (turns + todos + worked-for folds)",
+];
+function _groupCycleMap() {
+  try {
+    const map = JSON.parse(localStorage.getItem(_groupCycleStorageKey) || "{}");
+    return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+  } catch (e) { return {}; }
+}
+function _groupCycleState(sid) {
+  const map = _groupCycleMap();
+  const v = Object.prototype.hasOwnProperty.call(map, sid || "") ? Number(map[sid]) : 0;
+  return Number.isFinite(v) ? Math.min(2, Math.max(0, v)) : 0;
+}
+function _saveGroupCycleState(sid, state) {
+  if (!sid) return;
+  const map = _groupCycleMap();
+  map[sid] = state;
+  try { localStorage.setItem(_groupCycleStorageKey, JSON.stringify(map)); } catch (e) {}
+}
+function _allTurnHeads() { const l = $("log"); return l ? [...l.querySelectorAll("details.turnhead")] : []; }
+function _applyGroupCycle(state) {
+  const todosOpen = state === 0;
+  const turnsOpen = state < 2;
+  _allTodos().forEach(d => { d.open = todosOpen; });
+  _allTurnHeads().forEach(d => { d.open = turnsOpen; });
+  const l = $("log");
+  if (l) [...l.querySelectorAll("details.tgroup")].forEach(d => { d.open = turnsOpen; });
+  _updateTreeTools();
+}
+/* Called after a history rebuild (10-session-actions, next to
+   `_restoreTodoOpenState`): the saved cycle state wins over the per-group ids. */
+function _restoreGroupCycle(sid) {
+  if (!sid) return false;
+  const map = _groupCycleMap();
+  if (!Object.prototype.hasOwnProperty.call(map, sid)) return false;
+  _applyGroupCycle(_groupCycleState(sid));
+  return true;
+}
 /* d2e58ffba442 (operator): ONE control per job. ⊞/⊟ were the same meaning twice and the eye
    could only CLOSE the reasoning. A single fold toggle and a single eye toggle now
    carry their STATE on the glyph, and `_updateTreeTools` paints both from the real
@@ -510,10 +565,9 @@ function _allGroups() { const l = $("log"); return l ? [...l.querySelectorAll("d
    concerns are separate again: collapsing groups no longer hides the reasoning,
    the eye owns that. */
 function toggleGroups() {
-  const all = _allGroups();
-  const open = all.some(d => d.open);
-  all.forEach(d => { d.open = !open; });
-  _updateTreeTools();
+  const next = (_groupCycleState(sessionId) + 1) % 3;
+  _saveGroupCycleState(sessionId, next);
+  _applyGroupCycle(next);
 }
 function toggleThoughts() {
   const l = $("log");
@@ -544,12 +598,13 @@ function _updateTreeTools() {
   const groups = _allGroups();
   t.querySelectorAll("[data-tree-todos]").forEach(b => { b.hidden = !groups.length; });
   // d2e58ffba442: the glyph is the STATE, the name is the ACTION (one control, one name).
-  const gOpen = groups.some(d => d.open);
+  // 2026-12-14: the name is the NEXT cycle step — state 0 (expanded) collapses
+  // the todos, state 1 collapses the turns, state 2 expands everything.
+  const gState = _groupCycleState(sessionId);
   const gBtn = t.querySelector('[data-call="toggleGroups"]');
   if (gBtn) {
-    gBtn.classList.toggle("is-open", gOpen);
-    const gl = gOpen ? "collapse all groups (tasks + free threads)"
-                     : "expand all groups (tasks + free threads)";
+    gBtn.classList.toggle("is-open", gState === 0);
+    const gl = _GROUP_CYCLE_LABELS[gState];
     gBtn.title = gl; gBtn.setAttribute("aria-label", gl);
   }
   const thinks = $("log") ? [...$("log").querySelectorAll("details.think")] : [];
@@ -649,7 +704,7 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _freeGroup, _freeN, _threadGroups, _freeKids, _freeClose, _freeMeta, _freePaint, _freeNew, _freeAppend, _freeAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _freeReqText, applyThreadTitles, rewindFreeGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatSections, _setFreeGroup, _setFreeN, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
@@ -657,8 +712,8 @@ function _setActiveNodeId(v) { _activeNodeId = v; return v; }
 function _setActiveScope(v) { _activeScope = v; return v; }
 function _setChatNodes(v) { _chatNodes = v; return v; }
 function _setChatSections(v) { _chatSections = v; return v; }
-function _setFreeGroup(v) { _freeGroup = v; return v; }
-function _setFreeN(v) { _freeN = v; return v; }
+function _setTurnGroup(v) { _turnGroup = v; return v; }
+function _setTurnN(v) { _turnN = v; return v; }
 function _setNowLast(v) { _nowLast = v; return v; }
 function _setSysInjectEl(v) { _sysInjectEl = v; return v; }
 function setCursorEl(v) { cursorEl = v; return v; }

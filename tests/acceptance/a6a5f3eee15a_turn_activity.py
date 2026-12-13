@@ -52,10 +52,10 @@ def check(name, ok):
     print(("PASS " if ok else "FAIL ") + name)
 
 
-# 2026-12-13: the turn fold is born WITH the free group (`_freeAppendWithTurn`), so the
+# 2026-12-13: the turn fold is born WITH the turn group (`_turnGroupAppendWithTurn`), so the
 # call site now carries both — the property pinned here is unchanged: the header starts
 # at a real request only.
-check("A1 header starts at a real request", "if (rawText != null) { _turnStart(d); _freeAppendWithTurn(); }" in html)
+check("A1 header starts at a real request", "if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }" in html)
 check("A2 header lands above the first work item",
       "_turnHeadPing();   // 2026-11-16: the turn header lands above the first work item" in html)
 check("A3 header markup", 'head.className = "turnhead";' in html

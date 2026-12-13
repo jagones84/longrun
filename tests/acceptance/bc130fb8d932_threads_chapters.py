@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """bc130fb8d932 — the session THREAD ledger + the `chapters` tool (JAG-431j).
 
-A long session's chat is a stream of GROUPS: TASK groups (todo nodes) and FREE
-groups ("Free.N" — chat with no todo behind them). Compaction rewrites the stored
+A long session's chat is a stream of GROUPS: TASK groups (todo nodes) and TURN
+groups ("Turn.N" — chat with no todo behind them). Compaction rewrites the stored
 transcript IN PLACE, so the prose of an old free thread is destroyed and the agent
 can no longer read it — even though the operator still sees it in the WebUI.
 
@@ -102,10 +102,10 @@ stores.append_message(sess, "assistant", "ok second")
 groups = th.outline(sid)
 kinds = [x["kind"] for x in groups]
 check("1a groups derived from the stream", len(groups) == 3, kinds)
-check("1b order is chronological free/task/free", kinds == ["free", "task", "free"], kinds)
-check("1c a free group opens on a user turn", groups[0]["kind"] == "free" and groups[0]["items"] >= 2)
+check("1b order is chronological turn/task/turn", kinds == ["turn", "task", "turn"], kinds)
+check("1c a turn group opens on a user turn", groups[0]["kind"] == "turn" and groups[0]["items"] >= 2)
 check("1d a task group carries its node", any(x["kind"] == "task" and x["node"] == n1["id"] for x in groups))
-check("1e free groups captured a digest", all(x["digest"] for x in groups if x["kind"] == "free"),
+check("1e turn groups captured a digest", all(x["digest"] for x in groups if x["kind"] == "turn"),
       [x["digest"][:24] for x in groups])
 check("1f a free group records the user REQUEST + its rewind index (JAG-431m)",
       (groups[0].get("req") or "").startswith("free chat one opener")
@@ -131,11 +131,11 @@ stores.save_session({"id": sid2, "title": "old", "created": time.time(), "messag
 ]})
 bf = th.outline(sid2)
 check("3a backfill derives groups from the transcript",
-      len(bf) == 1 and bf[0]["kind"] == "free" and "backfilled free one" in bf[0]["digest"], bf)
+      len(bf) == 1 and bf[0]["kind"] == "turn" and "backfilled free one" in bf[0]["digest"], bf)
 
 # ---- 4. the `chapters` tool: list / read / title -----------------------------
-free = [x for x in groups if x["kind"] == "free"]
-fid = free[0]["id"]
+turn = [x for x in groups if x["kind"] == "turn"]
+fid = turn[0]["id"]
 task = [x for x in groups if x["kind"] == "task"][0]
 r = T.execute("chapters", {"session": sid, "action": "list"}, run_id=sid)
 check("4a list -> the whole thread with ids", r.get("ok") is True and ("id=%s" % fid) in r.get("stdout", ""),
@@ -144,7 +144,7 @@ r = T.execute("chapters", {"session": sid, "action": "read", "id": fid}, run_id=
 check("4b read -> a group's preserved content", r.get("ok") is True and "free chat one opener" in r.get("stdout", ""),
       (r.get("stdout") or "")[:80])
 r = T.execute("chapters", {"session": sid, "action": "title", "id": fid, "title": "Opener"}, run_id=sid)
-check("4c title -> sets a FREE group's title", r.get("ok") is True and th.get(sid, fid)["title"] == "Opener")
+check("4c title -> sets a TURN group's title", r.get("ok") is True and th.get(sid, fid)["title"] == "Opener")
 r = T.execute("chapters", {"session": sid, "action": "title", "id": task["id"], "title": "nope"}, run_id=sid)
 check("4d a TASK group refuses a title (todos keep their node label)", r.get("ok") is False)
 check("4e read of an unknown id is refused",
@@ -219,9 +219,9 @@ check("5d the schema exposes a summary for a free group's justification",
 # ---- 6. WebUI + API wiring ---------------------------------------------------
 idx = _read_spa(REPO)
 check("6a the 🏷 button exists next to the group controls", 'data-call="nameThreads"' in idx)
-check("6b the button names the Free.* groups via the autoname subroutine (no agent turn)",
+check("6b the button names the Turn.* groups via the autoname subroutine (no agent turn)",
       "async function nameThreads(" in idx and "/chapters/autoname" in idx)
-check("6c Free groups carry a stable chapter slot", 'det.dataset.chapter = "free#"' in idx)
+check("6c Turn groups carry a stable chapter slot", 'det.dataset.chapter = "turn#"' in idx)
 check("6d titles are read from the ledger", "loadThreadTitles" in idx and "/api/threads?session=" in idx)
 http = _read("src/longrun/core/httpapi.py")
 check("6e GET /api/threads is routed", '"/api/threads"' in http and "threads_mod.outline" in http)
@@ -239,7 +239,7 @@ check("7b the naming subroutine asks for a PARAPHRASE of the ask (no copy, no pr
       "You are labelling the CHAPTERS" in http and "a PARAPHRASE" in http
       and "Never reuse the request" in _http_src, http[-90:])
 check("7c free groups carry a rewind control",
-      'class="fgroup-rw"' in idx and "function rewindFreeGroup(" in idx)
+      'class="tgroup-rw"' in idx and "function rewindTurnGroup(" in idx)
 check("7d the free rewind reuses the per-turn rewind API",
       "doRewind(sessionId, rf)" in idx)
 check("7e the ledger render says every group carries its justification",
@@ -249,7 +249,7 @@ check("7e the ledger render says every group carries its justification",
 import json as _json   # noqa: E402
 with open(th.path_for(sid2), "w", encoding="utf-8") as f:
     _json.dump({"session": sid2, "seq": 1, "groups": [
-        {"id": "g1", "kind": "free", "node": None, "from": 0, "to": 1,
+        {"id": "g1", "kind": "turn", "node": None, "from": 0, "to": 1,
          "items": 2, "title": "stale", "digest": "stale"}]}, f)
 up = th.outline(sid2)
 check("8a a pre-version ledger is rebuilt with the new fields",
@@ -292,17 +292,17 @@ check("9e sync_chapters is idempotent (0 changes when nothing moved)",
 
 # ---- 10. the WebUI labels by chapter, not by ordinal -------------------------
 check("10a a TASK item closes the free group (render sequence == ledger)",
-      "a TASK item CLOSES the current free group" in idx)
+      "a TASK item CLOSES the current turn group" in idx)
 check("10b free groups are labelled from chapter metadata",
-      "function _freeMeta(" in idx and "chapter.title || \"\"" in idx)
-check("10c the ordinal-only label helper is gone", "function _freeLabel(" not in idx)
+      "function _turnGroupMeta(" in idx and "chapter.title || \"\"" in idx)
+check("10c the ordinal-only label helper is gone", "function _turnGroupLabel(" not in idx)
 check("10d loadHistory hands the chapter to the renderer",
       "who(\"user\", m.content, m.ts, m.sender, m.subjob, m.chapter" in idx
       and "who(\"ai\", reply, m.ts, null, null, m.chapter)" in idx)
 check("10e the free-group summary is shown on the group header",
-      'class="fgsum"' in idx and ".fgroup .fgsum" in idx)
-check("10f the per-free rewind uses the chapter's anchor",
-      "function rewindFreeGroup(" in idx and "st.req_from" in idx)
+      'class="tgsum"' in idx and ".tgroup .tgsum" in idx)
+check("10f the per-turn rewind uses the chapter's anchor",
+      "function rewindTurnGroup(" in idx and "st.req_from" in idx)
 # a compaction makes the rendered vs ledger free-group counts diverge; the ledger
 # ordinal fallback must then be SKIPPED, or it stamps a compacted-away group's title
 # onto a new group.

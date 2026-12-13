@@ -232,10 +232,10 @@ function _turnHeadPing() {
   // harness rows, the chain-of-thought — nests in `.turn-kids`; the FINAL answer is
   // routed OUTSIDE it (see `_logAppend`), so the reply is always readable unexpanded.
   // 2026-12-13 (operator: "il Worked for è più generale dei todo e non va sotto i
-  // FREE"): the fold anchors INSIDE the operator's free group — `_turnAnchor` is
+  // TURN"): the fold anchors INSIDE the operator's turn group — `_turnAnchor` is
   // the anchor bubble itself (set by `_turnStart` at the user message), so
   // `after(head)` puts the fold right after that message, before the turn's work.
-  // `_freeAppendWithTurn` inserts it eagerly, so a free group created LATER (or a
+  // `_turnGroupAppendWithTurn` inserts it eagerly, so a turn group created LATER (or a
   // fold that fell below the whole group on reload) cannot bury the header.
   const head = document.createElement("details");
   head.className = "turnhead";
@@ -250,7 +250,7 @@ function _turnHeadPing() {
 }
 /* 2026-12-13: the body of the turn FOLD while the turn is STILL OPEN — every work item
    the transcript funnels through `_logAppend` lands here, PLUS the todo sections
-   (`_mkSection`) and the free groups created by the turn (`_freeNew`/`_headGroup`),
+   (`_mkSection`) and the turn groups created by the turn (`_turnGroupNew`/`_headGroup`),
    because the fold is the OUTERMOST container of the turn. The FINAL answer bubble is
    the one exception (routed OUTSIDE so the reply stays readable collapsed).
    `null` once the turn ended (`_turnT0` cleared) or the header was removed, so trailing
@@ -1671,14 +1671,14 @@ function _restoreTodoOpenState(sid) {
   $("log").querySelectorAll("details.tctree").forEach(det => {
     det.open = open.has(String(det.dataset.id || ""));
   });
-  $("log").querySelectorAll("details.fgroup").forEach(det => {
+  $("log").querySelectorAll("details.tgroup").forEach(det => {
     det.open = open.has(String(det.dataset.chapter || ""));
   });
   return true;
 }
 document.addEventListener("toggle", e => {
   /* 2026-12-14: ONE delegated listener for every transcript fold (<details>
-     tctree/fgroup/tcfold/hinj/think/subtrace/…): while the reader is stuck to
+     tctree/tgroup/tcfold/hinj/think/subtrace/…): while the reader is stuck to
      the bottom, re-settle there — a fold growing #log left it short before.
      Guarded by _stick (a mid-transcript reader is never yanked) and never
      during a history replay, where _restoreChatScrollState owns the position.
@@ -1686,10 +1686,10 @@ document.addEventListener("toggle", e => {
   if (_historyReplaySession !== sessionId && _stick && e.target.matches
       && e.target.matches("details") && e.target.closest("#log")) _pinLogBottom();
   if (_historyReplaySession === sessionId || !sessionId || !e.target.matches
-      || !e.target.matches("details.tctree, details.fgroup")) return;
+      || !e.target.matches("details.tctree, details.tgroup")) return;
   const open = [
     ...[...$("log").querySelectorAll("details.tctree[open]")].map(d => d.dataset.id),
-    ...[...$("log").querySelectorAll("details.fgroup[open]")].map(d => d.dataset.chapter)
+    ...[...$("log").querySelectorAll("details.tgroup[open]")].map(d => d.dataset.chapter)
   ].filter(Boolean);
   _saveTodoOpenState(sessionId, open);
 }, true);

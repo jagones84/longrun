@@ -78,7 +78,7 @@ body = src.split("def autoname_untitled", 1)[1].split("def autoname_async", 1)[0
 check("C1 the loop checks Stop BEFORE every round",
       "while rounds < int(rounds_max):" in body
       and body.index("if cancel is not None and cancel():")
-      < body.index("groups = th.untitled_free(sid)"), "loop head")
+      < body.index("groups = th.untitled_turn(sid)"), "loop head")
 check("C2 it checks Stop again right after the model call",
       body.count("if cancel is not None and cancel():") >= 2,
       body.count("if cancel is not None and cancel():"))

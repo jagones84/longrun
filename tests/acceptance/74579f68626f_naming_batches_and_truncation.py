@@ -87,8 +87,8 @@ check("A7 ids inside a string brace do not confuse the scanner",
 N = 60
 sid = "v864-big"
 _grow(sid, N)
-check("B1 sixty untitled groups exist", len(th.untitled_free(sid)) == N,
-      len(th.untitled_free(sid)))
+check("B1 sixty untitled groups exist", len(th.untitled_turn(sid)) == N,
+      len(th.untitled_turn(sid)))
 
 calls = []
 
@@ -107,7 +107,7 @@ biggest = max(len(c) for c in calls)
 check("B2 the ask is bounded: no call carries more than _NAME_BATCH items",
       biggest <= H._NAME_BATCH, (biggest, H._NAME_BATCH))
 check("B3 a 60-group chat is named COMPLETELY (0 remain)",
-      res.get("titled") == N and res.get("remaining") == 0 and not th.untitled_free(sid), res)
+      res.get("titled") == N and res.get("remaining") == 0 and not th.untitled_turn(sid), res)
 check("B4 it took several passes over the batch, not one oversized call",
       len(calls) >= 3, len(calls))
 check("B5 no group is asked twice in the same run",

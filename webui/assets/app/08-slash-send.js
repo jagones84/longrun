@@ -515,7 +515,7 @@ async function send(text, display, atts) {
       if (reload) { loadPlan(); loadGraph(); loadCtx(); loadRole(); refreshEdits(); linkifyAll(); loadCosts(); loadDocBar();
         // JAG-506: the Files panel carries no tree anymore; the pending-changes
         // list refreshes through refreshEdits() above.
-        // JAG-431j/431p: a finished turn may have added/renamed Free.* groups — refresh
+        // JAG-431j/431p: a finished turn may have added/renamed Turn.* groups — refresh
         // the labels from the ledger + chapters. NOTE: this does NOT rebuild the chat
         // (loadHistory APPENDS; it must only be called after clearing #log).
         loadThreadTitles(turnSession || sessionId).then(applyThreadTitles); }

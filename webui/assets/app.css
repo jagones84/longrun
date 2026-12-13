@@ -1320,10 +1320,10 @@
   .hinj .hrole { font-size: 10.5px; letter-spacing: 0; text-transform: none;
     color: var(--dim); margin-left: 0; }
   /* 2026-11-22 ROUND 169: ONE timeline. A nested group used to add its OWN solid rail
-     (16+10px on `tc-kids`, 8px on `fg-kids`), so a tool row, a harness row and a message
+     (16+10px on `tc-kids`, 8px on `tg-kids`), so a tool row, a harness row and a message
      sat on three different x. The group summary already shows nesting; the rows share the
      transcript column, and the dotted rail is the only vertical line in the log. */
-  #log .tctree .tc-kids, #log .fgroup .fg-kids {
+  #log .tctree .tc-kids, #log .tgroup .tg-kids {
     margin-left: 0; padding-left: 0; border-left: 0; }
   #log .tctree .tc-kids > .toolcard::before,
   #log .tctree .tc-kids > .msg::before { display: none; }
@@ -1440,9 +1440,9 @@
   /* JAG-431d: per-todo rewind (⏮) — undo this step and everything after it.
      In the chat it sits on the group's summary line as a SIBLING of <summary>
      (an interactive control nested inside <summary> is an a11y anti-pattern). */
-  .tc-rw, .task-rw, .fgroup-rw { background: none; border: 1px solid transparent; color: var(--dim);
+  .tc-rw, .task-rw, .tgroup-rw { background: none; border: 1px solid transparent; color: var(--dim);
     cursor: pointer; font-size: 12px; line-height: 1;
-    /* 2026-11-01: 24x24 (WCAG 2.2 AA). Measured before: fgroup-rw 20x15, tc-rw 20x15 —
+    /* 2026-11-01: 24x24 (WCAG 2.2 AA). Measured before: tgroup-rw 20x15, tc-rw 20x15 —
        an absolute-positioned glyph whose hit area was smaller than the glyph itself. */
     display: inline-flex; align-items: center; justify-content: center;
     width: 24px; height: 24px; padding: 0; border-radius: 6px; flex: 0 0 auto; }
@@ -1450,9 +1450,9 @@
   .task-rw { margin-left: 6px; }
   /* JAG-431m: per-free-thread rewind (⏮) — a SIBLING of <summary> (positioned
      absolute), same a11y pattern as the todo rewind. */
-  .fgroup > .fgroup-rw { position: absolute; top: 3px; right: 6px; z-index: 2; }
-  .fgroup-rw[hidden] { display: none; }
-  .tc-rw:hover, .task-rw:hover, .fgroup-rw:hover { color: var(--err); border-color: var(--err); }
+  .tgroup > .tgroup-rw { position: absolute; top: 3px; right: 6px; z-index: 2; }
+  .tgroup-rw[hidden] { display: none; }
+  .tc-rw:hover, .task-rw:hover, .tgroup-rw:hover { color: var(--err); border-color: var(--err); }
   /* JAG-514: the ✕ that deletes an "older plan" sits OUTSIDE the <details>, on its
      summary line (a control nested in <summary> is an a11y anti-pattern, and a
      CLOSED <details> renders none of its children). A flex row keeps the two
@@ -1473,41 +1473,41 @@
     border: 1px solid var(--line); border-radius: 8px; max-height: 30vh; overflow: auto; }
   /* JAG-431g: a "free" chat thread group (turns not tied to a task) — collapsible
      with the same ⊞/⊟ controls as the task groups. */
-  .fgroup { margin: 6px 0; position: relative; }
+  .tgroup { margin: 6px 0; position: relative; }
   /* 2026-12-05 (operator: "la justification viene messa a destra invece va messa
      sotto come nei todos groups"): `flex-wrap: wrap` is what makes the open
-     justification (.fgsum, flex-basis 100% below) drop onto its OWN full-width
+     justification (.tgsum, flex-basis 100% below) drop onto its OWN full-width
      line UNDER the title — without it a flex row never wraps, so the summary was
      squeezed to the RIGHT of the label instead of under it like a todo's .tcwhy. */
-  .fgroup > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  .tgroup > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
     font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dim);
     padding: 2px 8px; border: 1px dashed var(--line); border-radius: 8px; }
-  .fgroup > summary::-webkit-details-marker { display: none; }
-  .fgroup > summary:hover { color: var(--txt); border-color: var(--acc); }
-  .fgroup[open] > summary { border-style: solid; }
-  .fgroup .fg-kids { padding-left: 8px; margin-top: 4px; }
-  /* JAG-431p: the free group's SUMMARY (its justification, the free-tier analogue of a
+  .tgroup > summary::-webkit-details-marker { display: none; }
+  .tgroup > summary:hover { color: var(--txt); border-color: var(--acc); }
+  .tgroup[open] > summary { border-style: solid; }
+  .tgroup .tg-kids { padding-left: 8px; margin-top: 4px; }
+  /* JAG-431p: the turn group's SUMMARY (its justification, the free-tier analogue of a
      todo's evidence) rides on the summary line, muted, ellipsized to one line. */
   /* 72e626dcba52 (operator, mobile screenshots): the label must WRAP inside the chip —
      nowrap pushed long titles out of the visible width. */
-  .fgroup .fglabel { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .tgroup .tglabel { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   /* e56c11a133f9→e68b7f7dd7cb (operator): the summary rides UNDER the title, on its own full-width
      row, and shows ONLY when the group is OPEN — the same rule as a todo group's
      justification (.tcwhy: full-width line under the row, visible when open).
      Closed chip = the title is the ONE visible sentence; open chip = title +
      the more detailed justification below it. */
-  .fgroup .fgsum { display: none; }
-  .fgroup[open] .fgsum { display: block; flex: 1 1 100%; min-width: 0; }
-  .fgroup .fgsum { flex: 1 1 auto; min-width: 0; text-transform: none; letter-spacing: 0;
+  .tgroup .tgsum { display: none; }
+  .tgroup[open] .tgsum { display: block; flex: 1 1 100%; min-width: 0; }
+  .tgroup .tgsum { flex: 1 1 auto; min-width: 0; text-transform: none; letter-spacing: 0;
     font-weight: 400; color: var(--dim); opacity: .8; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
-  .fgroup .fgsum[hidden] { display: none; }
+  .tgroup .tgsum[hidden] { display: none; }
   /* 2026-11-29: the compaction's magnitude ("10k → 2k tokens") sits right of the
      "compacted history" label — a dim mono chip, the same type the metrics use. */
-  .fgroup .fgtok { flex: 0 0 auto; font-family: ui-monospace, monospace; font-size: 10px;
+  .tgroup .tgtok { flex: 0 0 auto; font-family: ui-monospace, monospace; font-size: 10px;
     font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted);
     border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; }
-  .fgroup .fgtok[hidden] { display: none; }
+  .tgroup .tgtok[hidden] { display: none; }
   /* 2026-11-22 ROUND 169 (operator): *"harness → LLM lo toglierei … chiamalo harness e
      basta … lo scope tipo Observation va tenuto … ma messo carino, no in stampatello"*. The
      row is the SAME rhythm as a tool line: glyph, "harness", the soft scope ("Observation ·
@@ -4989,7 +4989,7 @@
   .toolcard { border-radius: 0; background: transparent; padding: 0 6px 0 14px; }
   .tctree > summary { border-radius: var(--r-sm); background: transparent; }
   .tctree > summary:hover { background: var(--hover); }
-  .fgroup > summary { border-radius: var(--r-sm); }
+  .tgroup > summary { border-radius: var(--r-sm); }
   #dots { scrollbar-width: none; }
   #jumpBtn { border-radius: 50%; box-shadow: var(--shadow-1); border-color: var(--line-2);
     background: var(--panel2); color: var(--txt); }
@@ -5729,7 +5729,7 @@
    groups while keeping every node in the DOM (nothing is removed, no re-render, scroll
    height stable via `contain-intrinsic-size: auto` which remembers each group's measured
    size). Big transcript → cheap scroll/input, same content. */
-#log > .fgroup,
+#log > .tgroup,
 #log > .tctree,
 #log > .msg {
   content-visibility: auto;

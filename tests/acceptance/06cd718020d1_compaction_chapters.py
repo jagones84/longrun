@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""06cd718020d1 — auto-compaction keeps the thread's Free.* names/summaries (JAG-431q).
+"""06cd718020d1 — auto-compaction keeps the thread's Turn.* names/summaries (JAG-431q).
 
 The harness AUTO-compacts the stored transcript IN PLACE at the start of a turn when
 the context is over threshold (`httpapi.prepare_session_for_turn` -> `compact_session`):
@@ -63,20 +63,20 @@ stores.persist_tool_card(sess, "shell", True, args={"command": "ls"}, result="ok
 stores.append_message(sess, "user", "second free request about gadgets")
 stores.append_message(sess, "assistant", "answer two")
 
-free = [x for x in th.outline(sid) if x["kind"] == "free"]
+turn = [x for x in th.outline(sid) if x["kind"] == "turn"]
 check("1a the session grew two free threads + one task",
-      len(free) == 2 and any(x["kind"] == "task" for x in th.outline(sid)),
+      len(turn) == 2 and any(x["kind"] == "task" for x in th.outline(sid)),
       [x["kind"] for x in th.outline(sid)])
 # RH-25: a title written WITH the legacy "request to " prefix is normalised on write.
-th.set_title(sid, free[0]["id"], "request to ask about widgets", summary="asked about widgets; answered")
-th.set_title(sid, free[1]["id"], "request to ask about gadgets", summary="asked about gadgets; answered")
+th.set_title(sid, turn[0]["id"], "request to ask about widgets", summary="asked about widgets; answered")
+th.set_title(sid, turn[1]["id"], "request to ask about gadgets", summary="asked about gadgets; answered")
 stores.save_session(sess)          # choke point -> chapters onto the start messages
 
 before = stores.load_session(sid)
 check("1b both titles+summaries are in the durable ledger (RH-25: no 'request to ' prefix)",
       all((x.get("title") or "").startswith("ask about")
-          for x in th.outline(sid) if x["kind"] == "free"),
-      [x.get("title") for x in th.outline(sid) if x["kind"] == "free"])
+          for x in th.outline(sid) if x["kind"] == "turn"),
+      [x.get("title") for x in th.outline(sid) if x["kind"] == "turn"])
 check("1c both chapters were written to the transcript BEFORE any compaction",
       len(_chapters(before)) == 2, _chapters(before))
 groups_before = len(th.outline(sid))
@@ -111,8 +111,8 @@ check("3a the ledger still holds EVERY group (compaction-proof)", len(th.outline
       (groups_before, len(th.outline(sid))))
 check("3b every free group still has its title+summary after compaction",
       all((x.get("title") or "").startswith("ask about") and x.get("summary")
-          for x in th.outline(sid) if x["kind"] == "free"),
-      [(x.get("title"), x.get("summary")) for x in th.outline(sid) if x["kind"] == "free"])
+          for x in th.outline(sid) if x["kind"] == "turn"),
+      [(x.get("title"), x.get("summary")) for x in th.outline(sid) if x["kind"] == "turn"])
 check("3c a task's evidence (its justification) survives too",
       any((n.get("evidence") or []) and n["evidence"][-1].get("text") == "did it, verified"
           for n in (taskgraph.load(sid) or {}).get("nodes", [])))
@@ -127,7 +127,7 @@ check("4a chapters list still returns the free groups' titles+summaries",
       "ask about widgets" in out and "ask about gadgets" in out, out[:0])
 check("4b chapters list still returns the task's justification",
       "why: \u201cdid it, verified" in out, out[:0])
-r = T.execute("chapters", {"session": sid, "action": "read", "id": free[0]["id"]}, run_id=sid)
+r = T.execute("chapters", {"session": sid, "action": "read", "id": turn[0]["id"]}, run_id=sid)
 check("4c chapters read still returns a compacted-away group's title+summary",
       "title: ask about widgets" in (r.get("stdout") or "")
       and "summary: asked about widgets" in (r.get("stdout") or ""), (r.get("stdout") or "")[:60])

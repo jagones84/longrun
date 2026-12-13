@@ -28,7 +28,7 @@ what it owns, so a symbol lives in exactly ONE module and is consumed by name el
 | # | file | owns |
 |---|------|------|
 | 01 | `01-core.js` | leaf: `$`, `R`, icons, the mutable session/turn state + its setters |
-| 02 | `02-chat-todos.js` | the in-chat task tree (scope/node state, thread titles, free groups) |
+| 02 | `02-chat-todos.js` | the in-chat task tree (scope/node state, thread titles, turn groups) |
 | 03 | `03-pwa.js` | the token (probe/store/strip), shell recovery, bottom-pin state, copy helpers |
 | 04 | `04-toolcards.js` | tool labels/icons, the turn card, sub-steps, sources, per-session scroll/draft maps |
 | 05 | `05-transcript.js` | the transcript tree: node paint, sections, think/answer streams, the send queue, attachments |
