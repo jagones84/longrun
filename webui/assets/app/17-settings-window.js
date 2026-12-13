@@ -1776,7 +1776,13 @@ function subRenderRoles() {
     // the reply's `trigger` field (already part of the subagent draft contract,
     // see subDraftAgent) fills the trigger line too.
     mountSparkle(row, "subagent.brief", {
-      field: () => ta.value,
+      // 2026-12-14: `field` is an ELEMENT everywhere else (`field: _ta` in the
+      // Settings sections, `field: f` in the chat pairs) — the mount reads `f.value`
+      // to name the ✨ and the fill reads `field().value`. This caller passed the
+      // VALUE (`() => ta.value`), so `_f.addEventListener` threw an uncaught
+      // TypeError on every Subagents open (4× per render) and the ✨ could never see
+      // the box as filled. Bind the element.
+      field: ta,
       context: () => ({ role: name }),
       onText: (text, st) => {
         let o = null;
