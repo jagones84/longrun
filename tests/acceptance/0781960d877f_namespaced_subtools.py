@@ -162,8 +162,14 @@ job_states = {"job-peer-idle": {
 ]}
 
 
-def _fake_dispatch(session: str, message: str, model: str | None = None) -> dict:
-    dispatched.append({"session": session, "message": message, "model": model})
+def _fake_dispatch(session: str, message: str, model: str | None = None,
+                   mode: str = "chat") -> dict:
+    # 2026-12-13: production calls dispatch_message(sid, body, mode=_mode)
+    # (inbox._turn; `mode` selects chat vs goal turns). The double predated the
+    # `mode` keyword and blew up with TypeError, so every idle-peer send died
+    # with "turn could not start" and no message_id existed (F2/F6/F8/F9).
+    dispatched.append({"session": session, "message": message, "model": model,
+                       "mode": mode})
     return {"ok": True, "count": 1,
             "jobs": [{"job": "job-" + session, "session": session, "state": "running"}]}
 

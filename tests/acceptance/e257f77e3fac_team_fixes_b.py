@@ -58,11 +58,20 @@ check("F2d orchestrator records busy jobs with retry/steer",
       '"state": "busy"' in ORCH or "'state': 'busy'" in ORCH or '"busy"' in ORCH
       and "retry later" in ORCH and "sessions.send" in ORCH, "busy+retry+steer")
 AG = _read("src", "longrun", "agent", "agent.py")
-check("F2e agent dispatch fails fast on busy teammate",
-      "turn_active" in AG and "is busy" in AG and "sessions.send" in AG)
-TOOLS_SRC = _read("src", "longrun", "tools", "tools.py")
+INBOX = _read("src", "longrun", "util", "inbox.py")
+check("F2e a busy teammate never starts a second turn (steer/queue + fail-fast busy)",
+      # 2026-12-13: agent `dispatch` is RETIRED (evo/retire-dispatch) — delivery
+      # lives in `inbox.deliver`, which probes `events.turn_active` and queues
+      # ("steer") or reports "session %s is busy" instead of starting a turn.
+      "dispatch is retired" in AG
+      and "turn_active" in INBOX and "is busy" in INBOX and '"steer"' in INBOX)
+# (the old tools.py home is retired; the wait engine is read below)
+DELIVERY = _read("src", "longrun", "util", "delivery.py")
 check("F2f sessions.wait surfaces busy without blocking",
-      'job_info.get("state") == "busy"' in TOOLS_SRC)
+      # 2026-12-13: the wait engine moved to `util.delivery.wait_on` (ONE engine
+      # for sessions.*/agentcall.*); the busy branch answers at once, never
+      # blocking to timeout.
+      'job_info.get("state") == "busy"' in DELIVERY)
 
 # ---- Fix3: knowledge idempotent ---------------------------------------------
 from longrun.memory import knowledge as kb  # noqa: E402
