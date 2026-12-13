@@ -1346,12 +1346,30 @@
   .webhit .wid { color: var(--dim); font-family: ui-monospace, monospace; font-size: 9.5px; }
   .webmore { background: none; border: 0; color: var(--acc); font-size: 11px;
     cursor: pointer; padding: 3px 2px; text-align: left; }
-  .turnhead { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px;
-    font-size: 11.5px; color: var(--dim); letter-spacing: .02em; }
+  /* 2026-12-13 (operator: "worked for x minutes shall be collapsible with all agent
+     work underneath, not thought"): `.turnhead` is a `<details>` FOLD. The header row
+     (dot + "Worked for X" + tally) moves to its `summary`; every work item the turn
+     produced nests in `.turn-kids` UNDER it. The FINAL answer is routed OUTSIDE the
+     fold (see `_logAppend`), so the reply reads while the fold is collapsed. */
+  .turnhead { margin: 2px 0 8px; font-size: 11.5px; color: var(--dim);
+    letter-spacing: .02em; }
+  .turnhead > summary { display: flex; align-items: center; gap: 8px; cursor: pointer;
+    list-style: none; }
+  .turnhead > summary::-webkit-details-marker { display: none; }
+  .turnhead > summary::before { content: "\25B8"; font-size: 9px; color: var(--dim);
+    flex: 0 0 auto; display: inline-block; transition: transform .12s ease; }
+  .turnhead[open] > summary::before { transform: rotate(90deg); }
+  .turnhead > summary:hover { color: var(--txt); }
   .turnhead .tdot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc);
     flex: 0 0 auto; }
   .turnhead.frozen .tdot { background: var(--ok); }
   .turnhead .twork { color: var(--txt); font-weight: 600; }
+  .turnhead .turn-kids { display: flex; flex-direction: column; gap: 8px;
+    margin: 8px 0 4px; padding-left: 15px; border-left: 1px solid var(--line); }
+  /* A turn whose work landed in task sections — or that produced none — leaves the
+     fold EMPTY: hide the marker so it reads as the plain "Worked for X" line. */
+  .turnhead.nofold > summary { cursor: default; }
+  .turnhead.nofold > summary::before { display: none; }
   .sources { margin: 6px 0 4px; }
   .sources > summary { cursor: pointer; font-size: 11px; color: var(--acc);
     letter-spacing: .08em; list-style: none; }
