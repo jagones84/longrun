@@ -7477,13 +7477,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _wsig = "|".join(sorted(str(w.get("summary") or "") for w in _ww))
             if sess.get("git_wip_seen") != _wsig:
                 sess["git_wip_seen"] = _wsig
-                _inject("Uncommitted work needs a decision: %s. A BRANCH tree holds "
-                        "files no live owner will commit — salvage it (`git.salvage`) or "
-                        "review the diff before touching it; a DETACHED scratch tree is "
-                        "removed (`git.worktree_remove`), never salvaged as someone's work. "
-                        "Never prune a dirty branch tree."
-                        % " · ".join(str(w.get("summary") or "") for w in _ww[:4]),
-                        "wip-warning")
+                # 2026-12-13: the notice text is ONE pure builder in `repogit` (next to
+                # `wip_warnings`), so the harness relays a KIND-CORRECT remedy — a real
+                # WIP keeps its tools, a `phantom-dir` gets the only act that works
+                # (remove/move by hand), never the `git.salvage`/`git.worktree_remove` the
+                # generic header used to offer for a folder git cannot see as a worktree.
+                _inject(_rgw.wip_warning_notice(_ww), "wip-warning")
         else:
             sess.pop("git_wip_seen", None)
     except Exception:  # noqa: BLE001 — a detection never breaks a turn
