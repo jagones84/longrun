@@ -171,6 +171,8 @@ class RoutinesView {
       '<div class="rt-cronrow" hidden><input class="inp rt-cron" placeholder="cron: m h dom mon dow" value="' + esc(seed.cron || ((r && r.cron) || '')) + '"></div>' +
       '<div class="rt-cronrow2" hidden><input class="inp rt-every" type="number" min="30" value="' + esc(seed.every || '300') + '" aria-label="every N seconds"><span class="small muted">seconds, min 30</span></div>' +
       '<label class="rt-lbl" for="rtAim">What do you want Trae to do?</label>' +
+      '<div class="rt-genrow"><button type="button" class="btn ghost" data-genfield="routine.goal" data-gen-target="#rtAim" data-genstatus="routine.goal" title="draft this automation with AI — it writes the aim AND picks the agent to fire it, from the agents this panel offers">✨</button>' +
+      '<span class="small muted" data-genstatus="routine.goal"></span></div>' +
       '<textarea class="inp rt-aim" id="rtAim" placeholder="Describe the task the agent re-runs on this cadence…">' + esc((r && (r.aim || r.goal)) || '') + '</textarea>' +
       '<div class="rt-foot">' +
       '<select class="inp rt-agent" aria-label="agent">' +

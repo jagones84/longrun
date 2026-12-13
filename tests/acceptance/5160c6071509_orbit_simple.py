@@ -114,7 +114,16 @@ check("the old panels are gone",
 
 import re  # noqa: E402
 _ids = set(re.findall(r'\$\("([A-Za-z0-9_]+)"\)', ui))
-_missing = sorted(i for i in _ids if ('id="%s"' % i) not in ui)
+# 2026-12-13: `rtAgent`/`rtGoal` are DOCUMENTED legacy fallbacks, not dangling
+# ids — the routine aim + agent picker moved from the inline bar into the Edit
+# Automation Task modal (`.rt-aim`/`.rt-agent`), and 09-app.js keeps the old
+# inline ids as a fallback for decks built before the modal
+# (`document.querySelector(".rt-agent") || $("rtAgent")`,
+# `document.querySelector(".rt-aim") || $("rtGoal")`). A guarded `if ($(...))`
+# or `|| $(...)` fallback must not trip the every-id-exists invariant.
+_LEGACY_FALLBACK_IDS = {"rtAgent", "rtGoal"}
+_missing = sorted(i for i in _ids if ('id="%s"' % i) not in ui
+                  and i not in _LEGACY_FALLBACK_IDS)
 check("every $() id used by the JS exists in the markup", _missing == [],
       "missing=" + ",".join(_missing))
 
