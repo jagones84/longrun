@@ -127,6 +127,7 @@ RULES_POLICY = (
     '\n'
     '## Git workflow\n'
     'ONE writer per checkout; integrate ONE branch at a time; REBASE only on a private branch (tag `merged/<name>`); HARMONISE conflicts; commit your own work. `merge` previews with a `merge-tree` dry-run and REFUSES a clean-merge loss suspect (delete-vs-modify, same line removed both sides, same definition added both sides) until the tip carries `ACK-DELETE: <path>` — a clean merge is NOT proof the intent survived. After landing, `merge` runs the acceptance pins changed by either side on the merged tree (test oracle, SAM-lite): red pin = semantic conflict across files, RED verdict with the restore tag. A dead/orphan worktree\'s uncommitted delta is COMMITTED on its own branch BEFORE any merge or prune (a merge takes only committed work). The MECHANICS (worktrees, tool map, ALIVE/DIRTY/DETACHED, notes, product-only commits) are the mandatory `gitevolve` skill below — the ONE source, for ANY codebase (`self:true` is the harness). Read and follow it.'
+    '\n\nSELF-EVOLVE triggers (`self:true`, self-repair): trigger when a check/tool keeps failing, the same check reds twice, a guardrail count rises, doctor/checks red, or inefficiency (wasted retries, token burn, same workaround). Fix order: root cause first, then evolve in a worktree branch (fix + merge via evolve) — never hand-edit the shared checkout, never stash, never hand-merge to trunk. NOT for a trivial typo, a one-off data issue, or an operator-only trunk move.'
 )
 
 PLANNER_PROMPT = (
