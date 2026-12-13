@@ -1095,6 +1095,10 @@ APPROVAL_DEFAULTS = {
     "outside_workspace": "required",
     "allow_nucleous_write": False,
     "allow_matrix_promote": False,
+    # 2026-12-13: the two switches the approvals panel owns but this map lacked —
+    # agents/reports never saw them unset and guessed the shipped default.
+    "auto_implement_documents": False,
+    "matrix_enabled": True,   # the gate default (matrix.py is_enabled)
 }
 
 
@@ -1124,9 +1128,9 @@ def view():
 
 
 def _write_overlay(path, doc):
-    """Atomic YAML overlay write (gitignored)."""
+    """Atomic YAML overlay write (gitignored; previous version kept at `.bak`)."""
     from longrun.util.fswrite import write_text
-    write_text(path, dataio.dump_yaml(doc or {}))
+    write_text(path, dataio.dump_yaml(doc or {}), bak=True)
 
 
 def _save(name, clean):

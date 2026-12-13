@@ -188,6 +188,11 @@ def config():
     """`config/market.yaml` <- `market.local.yaml`, memoised on (mtime, size)."""
     path = _config_path()
     local = CONFIG_LOCAL_PATH
+    try:  # 2026-12-13: a lost `.local` heals from its `.bak`, never to defaults.
+        from longrun.util.fswrite import restore_bak
+        restore_bak(local)
+    except Exception:  # noqa: BLE001 — healing must never break the read
+        pass
     try:
         st = os.stat(path)
         sig = (path, st.st_mtime, st.st_size)

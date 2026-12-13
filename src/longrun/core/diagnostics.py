@@ -807,6 +807,55 @@ def backup_issues() -> list[dict]:
         return []
 
 
+def overlay_issues() -> list[dict]:
+    """Operator-approved settings overlays are never silent about their loss.
+
+    2026-12-13: approved checkboxes reverted to shipped defaults after a code
+    change + restart — the overlay file had vanished with the recreated data
+    home and nothing said so. `tools.overlay.yaml` is now backed up (`.bak` +
+    a mirror in the bootstrap config dir) and healed on read; this check makes
+    the three interesting states LOUD instead of a quiet revert: healed from
+    backup (info), never backed up, or a `.local` file lost without a `.bak`.
+    Read-only; never raises.
+    """
+    try:
+        from longrun.tools import registry
+        issues = []
+        status = registry.overlay_status()
+        if status == "restored":
+            issues.append(_issue(
+                "overlay.healed", "warning",
+                "The tools overlay was healed from its backup",
+                "tools.overlay.yaml was missing or corrupt and the `.bak`/mirror "
+                "copy was restored, so approved values survived. Check why the "
+                "live file disappeared (data-home wipe? manual delete?).",
+                "data:tools.overlay.yaml", panel="data"))
+        elif status == "corrupt":
+            issues.append(_issue(
+                "overlay.corrupt", "error",
+                "The tools overlay is missing but a backup exists",
+                "tools.overlay.yaml is absent while a `.bak`/mirror copy exists "
+                "— the next load heals it. Save any approvals once to re-arm the "
+                "live file.",
+                "data:tools.overlay.yaml", panel="data"))
+        elif status == "absent":
+            # Fresh install OR a wiped home with no mirror yet. Only say
+            # something when the service has sessions (a lived-in install).
+            from longrun.util import paths
+            if os.path.isdir(os.path.join(paths.DATA_DIR, "sessions")):
+                issues.append(_issue(
+                    "overlay.absent", "warning",
+                    "No tools overlay on a lived-in data home",
+                    "tools.overlay.yaml is absent, so every approval switch "
+                    "reads the shipped default. If values were approved before, "
+                    "restore the last snapshot (Settings ▸ Data & Backup) or "
+                    "re-approve them.",
+                    "data:tools.overlay.yaml", panel="data"))
+        return issues
+    except Exception:  # noqa: BLE001 — diagnostics must never break a caller
+        return []
+
+
 def governance_issues() -> list[dict]:
     """9e9f9719457e: surface an EXPLICIT exclusive-tool grant to a NON-top-leader.
 
@@ -1394,6 +1443,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("model providers", _models),
         ("channels", _channels),
         ("backup", backup_issues),
+        ("overlays", overlay_issues),
         ("governance", governance_issues),
         ("guardrails", guardrails_issues),
         ("mcp", mcp_issues),

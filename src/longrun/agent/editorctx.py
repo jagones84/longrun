@@ -53,6 +53,11 @@ def _mtime(path):
 
 
 def _read_file(path):
+    try:  # 2026-12-13: a lost `.local` heals from its `.bak`, never to defaults.
+        from longrun.util.fswrite import restore_bak
+        restore_bak(path)
+    except Exception:  # noqa: BLE001 — healing must never break the read
+        pass
     if not os.path.isfile(path):
         return {}
     try:

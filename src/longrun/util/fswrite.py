@@ -35,6 +35,42 @@ def _existing_mode(path):
         return None
 
 
+def _fail_back(path):
+    """Copy the live file to ``<path>.bak`` before an atomic replace (best effort).
+
+    2026-12-13 incident: the data home was recreated empty once (cause unknown)
+    and every operator-approved setting silently became the shipped default —
+    there was exactly ONE copy of each overlay. The `.bak` is the last-known-good
+    previous version: `restore_bak` heals a missing/corrupt live file from it,
+    loudly (returns True) instead of silently serving defaults.
+    """
+    try:
+        with open(path, "rb") as f:
+            body = f.read()
+        with open(path + ".bak", "wb") as f:
+            f.write(body)
+    except OSError:
+        pass
+
+
+def restore_bak(path):
+    """Restore ``path`` from ``<path>.bak`` when the live file is missing.
+
+    Returns True when restored. A corrupt-but-present live file is healed by the
+    CALLER (it knows the parser): this only answers "is there a previous good
+    copy?" — `read_yaml_bak` below is the YAML-shaped spelling.
+    """
+    bak = path + ".bak"
+    if os.path.isfile(path) or not os.path.isfile(bak):
+        return False
+    try:
+        import shutil
+        shutil.copy2(bak, path)
+        return True
+    except OSError:
+        return False
+
+
 def read_json(path, default=None):
     """Return the JSON document at ``path``, or ``default`` on any read/parse error."""
     try:
@@ -78,16 +114,19 @@ def retract_seq(d, key):
     return d
 
 
-def write_json(path, obj, *, indent=2, ensure_ascii=False, sort_keys=False):
+def write_json(path, obj, *, indent=2, ensure_ascii=False, sort_keys=False, bak=False):
     """Atomically write ``obj`` as JSON to ``path``.
 
     Writes to a unique ``<path>.<uuid>.tmp`` in the same directory, then
     ``os.replace`` it onto the target so a reader never sees a half-written
     file. The unique temp name is deliberate — see the module docstring. An
-    existing target keeps its own mode (v1446).
+    existing target keeps its own mode (v1446). ``bak=True`` keeps the previous
+    version at ``<path>.bak`` for `restore_bak` (overlay/``.local`` owners).
     """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     mode = _existing_mode(path)
+    if bak and os.path.isfile(path):
+        _fail_back(path)
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -106,7 +145,7 @@ def write_json(path, obj, *, indent=2, ensure_ascii=False, sort_keys=False):
                 pass
 
 
-def write_text(path, text, *, mode=None):
+def write_text(path, text, *, mode=None, bak=False):
     """Atomically write ``text`` (UTF-8) to ``path`` using a unique temp file.
 
     When ``mode`` is given (e.g. ``0o600`` for a secrets file such as the repo
@@ -114,9 +153,12 @@ def write_text(path, text, *, mode=None):
     permissions from birth — no window where the target is world-readable, and
     no in-place truncate that a crash could leave empty (3f58c896aa8e). When ``mode`` is
     absent and the target already exists, the target's OWN mode is reused, so an
-    atomic overwrite never resets it (v1446).
+    atomic overwrite never resets it (v1446). ``bak=True`` keeps the previous
+    version at ``<path>.bak`` for `restore_bak` (overlay/``.local`` owners).
     """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    if bak and os.path.isfile(path):
+        _fail_back(path)
     if mode is None:
         mode = _existing_mode(path)
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex)

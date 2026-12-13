@@ -3095,21 +3095,84 @@ _OVERLAY_HEADER = (
 )
 
 
+#: The last time the live overlay had to be healed from its `.bak` copy
+#: (empty string = never). Read by diagnostics; never raises.
+_OVERLAY_RESTORED_AT = ""
+
+
+def overlay_status():
+    """How the live tools overlay was found: ``live|restored|absent|corrupt``.
+
+    2026-12-13 incident: the data home was recreated empty (cause unknown) and
+    every approved checkbox silently became the shipped default. The overlay
+    now heals from `<file>.bak` on read instead of silently serving defaults.
+    """
+    live = os.path.isfile(OVERLAY_YAML) or os.path.isfile(OVERLAY_JSON)
+    if live:
+        return "restored" if _OVERLAY_RESTORED_AT else "live"
+    if os.path.isfile(OVERLAY_YAML + ".bak") or os.path.isfile(OVERLAY_JSON + ".bak"):
+        return "corrupt"          # a bak exists but no live file — loader heals it
+    return "absent"               # fresh install: shipped file is the truth
+
+
+def _parse_overlay_file(path):
+    """Parse ONE overlay file; ``None`` = missing/corrupt (heal from `.bak`)."""
+    if not os.path.isfile(path):
+        return None
+    try:
+        import yaml
+        with open(path, "r", encoding="utf-8") as f:
+            return yaml.safe_load(f)
+    except Exception:  # noqa: BLE001 — fall through to the `.bak` copy
+        pass
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _heal_overlay(path):
+    """Restore ``path``; True when it parses after healing.
+
+    Order: the bootstrap-config mirror (the LATEST good write) first, then the
+    near `<file>.bak` (the previous version). A corrupt live file mostly means
+    one save went bad — the near `.bak` is the version before it, while the
+    mirror is the version of the last COMPLETED save.
+    """
+    global _OVERLAY_RESTORED_AT
+    from longrun.util import fswrite
+    try:
+        from longrun.util import paths as _paths
+        mirror = os.path.join(_paths.config_dir(), os.path.basename(path) + ".bak")
+        if os.path.isfile(mirror):
+            import shutil
+            shutil.copy2(mirror, path)
+            shutil.copy2(path, path + ".bak")   # re-seed the near `.bak`
+            _OVERLAY_RESTORED_AT = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+            return True
+    except OSError:
+        pass
+    if not fswrite.restore_bak(path):
+        return False
+    _OVERLAY_RESTORED_AT = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+    return True
+
+
 def _load_overlay():
-    """The programmatic policy overlay (data/tools.overlay.yaml), or {}."""
-    if os.path.exists(OVERLAY_YAML):
-        try:
-            import yaml
-            with open(OVERLAY_YAML, "r", encoding="utf-8") as f:
-                return yaml.safe_load(f) or {}
-        except Exception:
-            return {}
-    if os.path.exists(OVERLAY_JSON):
-        try:
-            with open(OVERLAY_JSON, "r", encoding="utf-8") as f:
-                return json.load(f) or {}
-        except Exception:
-            return {}
+    """The programmatic policy overlay (data/tools.overlay.yaml), or {}.
+
+    A missing or corrupt live file is healed from the `.bak` copy the writer
+    keeps (2026-12-13 incident) — never silently treated as "no overlay".
+    """
+    for path in (OVERLAY_YAML, OVERLAY_JSON):
+        got = _parse_overlay_file(path)
+        if isinstance(got, dict):
+            return got
+        if _heal_overlay(path):
+            got = _parse_overlay_file(path)
+            if isinstance(got, dict):
+                return got
     return {}
 
 
@@ -3199,6 +3262,20 @@ def shipped_tool(name, ship=None):
     return None
 
 
+def _mirror_overlay(path, body):
+    """Mirror the just-written overlay into the bootstrap config dir (best effort).
+
+    The mirror is the whole-data-home-wipe survivor: `<file>.bak` beside the
+    live file dies with the data home; `~/.longrun/config/` does not.
+    """
+    try:
+        from longrun.util import paths as _paths
+        from longrun.util.fswrite import write_text as _wt
+        _wt(os.path.join(_paths.config_dir(), os.path.basename(path) + ".bak"), body)
+    except Exception:  # noqa: BLE001 — the mirror must never break the save
+        pass
+
+
 def _write_overlay(overlay):
     """Atomically write the sparse overlay (never touches config/tools.yaml)."""
     from longrun.util.fswrite import write_json, write_text
@@ -3207,9 +3284,12 @@ def _write_overlay(overlay):
         body = _OVERLAY_HEADER + (
             yaml.safe_dump(overlay, sort_keys=False, allow_unicode=True,
                            default_flow_style=False) if overlay else "{}\n")
-        write_text(OVERLAY_YAML, body)
+        # 2026-12-13 incident: keep the previous version at `<file>.bak` so a
+        # lost/corrupt overlay heals instead of silently reverting to defaults.
+        write_text(OVERLAY_YAML, body, bak=True)
+        _mirror_overlay(OVERLAY_YAML, body)
     except ImportError:
-        write_json(OVERLAY_JSON, overlay)
+        write_json(OVERLAY_JSON, overlay, bak=True)
 
 
 def save_config(cfg):
