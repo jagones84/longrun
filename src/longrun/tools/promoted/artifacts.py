@@ -89,7 +89,7 @@ def execute(args, run_id=None, subtool=None):
     if keys:
         rows = [r for r in rows if _key_ok(r.get("path") or r.get("name") or "", r.get("kind"), keys)]
     total = len(rows) if keys else int(res.get("count") or len(rows))
-    page = rows[:want]
+    page = rows[:min(want, 40)]
     lines = ["%d artifact(s)%s (scope=%s%s)"
              % (total, " matching %r" % a.get("keys") if keys else "", qs["scope"],
                 ", session=%s" % qs["session"] if qs.get("session") else "")]
@@ -99,9 +99,8 @@ def execute(args, run_id=None, subtool=None):
         lines.append("  … %d more (narrow `keys`, or raise `limit`)" % (total - len(page)))
     if res.get("error"):
         return {"ok": False, "error": res["error"], "stdout": "\n".join(lines)}
-    # Bounded payload: the backend row set (312 live) carried full metadata and was
-    # offloaded to a file. Return the count/kinds plus the rows we actually PRINT.
+    # No second copy of the rows: the stdout above already lists them, and a
+    # duplicated `artifacts` array pushed a 102-match search past the offload limit
+    # (live 2026-12-13). The count + kinds are the machine-readable summary.
     return {"ok": True, "stdout": "\n".join(lines), "count": total,
-            "kinds": res.get("kinds") or {},
-            "artifacts": [{"path": it.get("path"), "kind": it.get("kind"),
-                           "session": it.get("session")} for it in page]}
+            "kinds": res.get("kinds") or {}}
