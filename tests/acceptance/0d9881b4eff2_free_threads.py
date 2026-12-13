@@ -88,16 +88,19 @@ la = _fn(HTML, "function _logAppend(")
 # 2026-12-13: the tail now goes through `_logParent()`, which resolves to the `$("log")`
 # root when no turn fold is open — the property pinned here is unchanged: no spurious
 # new Turn.N for non-user messages.
+# 2026-12-14 SUPERSEDE (operator: remove EVERY todo grouping from the chat thread):
+# routing no longer goes through a todo scope at all — work rows land in the
+# sequential batch (`_seqAppend`), every other row lands in the active free
+# group or directly at the log root. No spurious Turn.N, same guarantee.
 check("2a free content is appended to the active free group or directly to "
       "the log (no spurious new Turn.N for non-user messages)",
-      "_turnGroupKids()" in la and "_activeScope" in la and "_logParent().appendChild" in la, "")
-# JAG-431r7b: a turn's TAIL (final CoT/answer, last nudge) with no active scope and
-# no free group must reuse the LAST section instead of floating at the root — so it
-# stays inside the task/free group that produced it (live AND reload, both funnel
-# through _logAppend). Never creates a spurious Turn.N (JAG-431r3 preserved).
-check("2f the turn tail reuses the last section instead of floating at the root",
-      "lastElementChild" in la
-      and "tg-kids" in la and "tc-kids" in la, "")
+      "_turnGroupKids()" in la and "_seqAppend(el)" in la and "_logParent().appendChild" in la, "")
+# 2026-12-14 SUPERSEDE: the "reuse the last section" tail rule dies with the todo
+# wrappers — a turn's tail now stays inside its turn by construction (the batch
+# and the turn are the only nesters, both chronological): `tc-kids` must be gone
+# from the append path.
+check("2f the turn tail stays inside its turn (no floating rows at the root)",
+      "_seqAppend(el)" in la and "tc-kids" not in la, "")
 sc = _fn(HTML, "function _scope(")
 check("2b _scope() prefers the active task scope, then the free group",
       "_activeScope" in sc and "_turnGroupKids()" in sc, "")
@@ -116,11 +119,12 @@ check("2e reset clears the free groups",
 # --- the ⊞/⊟ controls also drive free groups --------------------------------
 ag = _fn(HTML, "function _allGroups(")
 check("3a the group selector includes details.tgroup", "details.tgroup" in ag, "")
-# 2026-12-14 SUPERSEDE: no second fold exists anymore — the cycle walks turn groups
-# (open) -> todos closed -> all closed, with the timer in the turn header itself.
-check("3b the one toggle cycles turns+todos through the 3 states, no second fold",
+# 2026-12-14 SUPERSEDE (operator: gradual collapse by levels): no second fold
+# exists anymore — the cycle walks batches open -> batches closed -> turns
+# closed (TRAE-style sequential batches replaced the todo level entirely).
+check("3b the one toggle cycles batches+turns through the 3 states, no second fold",
       "_applyGroupCycle(next)" in _fn(HTML, "function toggleGroups(")
-      and "_allTodos()" in _fn(HTML, "function _applyGroupCycle(")
+      and "_allSeqs()" in _fn(HTML, "function _applyGroupCycle(")
       and "details.tgroup" in _fn(HTML, "function _applyGroupCycle(")
       and "turnhead" not in _fn(HTML, "function _applyGroupCycle("), "")
 check("3c the controls show when any group exists",

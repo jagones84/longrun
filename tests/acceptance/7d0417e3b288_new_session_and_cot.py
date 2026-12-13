@@ -116,11 +116,13 @@ check("2f it only errors if creation truly failed",
       "cannot create folder" in nw, "")
 
 # --- 3: one toggle per job (d2e58ffba442) -------------------------------------------
-# JAG-431g: the fold toggle cycles _allGroups() (task groups + turn groups).
-check("3a the group selector covers the task groups (details.tctree)",
-      "details.tctree" in _fn(HTML, "function _allGroups("), "")
+# JAG-431g: the fold toggle cycles _allGroups() (batches + turn groups).
+# 2026-12-14 SUPERSEDE (operator: no todo grouping in chat): the foldable
+# level is the TRAE-style sequential batch, not the todo section.
+check("3a the group selector covers the batches (details.seqgroup)",
+      "details.seqgroup" in _fn(HTML, "function _allGroups("), "")
 gbody = _fn(HTML, "function toggleGroups(")
-check("3b ONE fold control cycles expanded -> todos folded -> turns folded -> expanded",
+check("3b ONE fold control cycles expanded -> batches folded -> turns folded -> expanded",
       "_applyGroupCycle(next)" in gbody and "_groupCycleState(sessionId)" in gbody, "")
 check("3c collapsing groups no longer hides the reasoning (the eye owns it)",
       "think" not in gbody, "")

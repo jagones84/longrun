@@ -628,8 +628,9 @@ async function loadHistory() {
   _restoreGroupCycle(_historySid);
   const _doing = _src.find(n => n.status === "doing");
   if (_doing && _chatNodes[_doing.id]) {
+    // 2026-12-14: no chat wrapper — track the id for the now-bar only.
     _setActiveNodeId(_doing.id);
-    _setActiveScope(_chatNodes[_doing.id].querySelector(".tc-kids"));
+    _setActiveScope(null);
   } else { _setActiveNodeId(null); _setActiveScope(null); }
   _updateNowBar();
   _repaintChatNodes();   // JAG-465: fill labels/status of every row from the graph

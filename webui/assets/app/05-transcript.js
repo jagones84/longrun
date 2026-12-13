@@ -9,7 +9,7 @@
 
 // M3: cross-module imports
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
-import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setNowLast} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _seqPaint, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
 import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
@@ -237,12 +237,11 @@ function _mkSection(node) {
   det.className = "tctree"; det.dataset.id = node.id;
   det.style.marginLeft = (_nodeDepth(node.id) * 14) + "px";
   det.innerHTML = '<summary><span class="tcmeta"><span class="st"></span><span class="tids"></span></span><span class="tclabel"></span></summary><button class="tc-rw" data-rw="' + _attr(node.id) + '" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button><div class="tc-kids"></div>';
-  // 2026-12-14 (operator: one header per turn): the todo section is BORN INSIDE
-  // the turn's OWN group — the section a turn worked lives in that turn, next to
-  // that turn's cards and thoughts. The same todo worked in another turn gets its
-  // own section there: the chat is a timeline, not a todo tree.
-  const _tk = _turnGroupKids();
-  if (_tk) _tk.appendChild(det); else $("log").appendChild(det);
+  // 2026-12-14 (operator: remove EVERY todo grouping from the chat thread):
+  // the section record is still registered (`_chatNodes`/`_chatSections` /
+  // `_chatData`) so the Plan panel + compact strip can fall back to the chat's
+  // todo data, but it is NEVER appended to the chat log — the chat is a
+  // Turn.N + sequential-batch timeline, not a todo tree.
   (_chatSections[node.id] = _chatSections[node.id] || []).push(det);
   _chatNodes[node.id] = det;
   _paintNode(node, det);
@@ -253,10 +252,9 @@ function chatNodeAdd(node) {
   if (_chatNodes[node.id]) { chatNodeUpdate(node); return; }
   const det = _mkSection(node);
   if (node.status === "doing") {
-    det.open = true; _setActiveNodeId(node.id); _setActiveScope(det.querySelector(".tc-kids"));
-    // 2026-12-14: the turn group stays OPEN through todo work — the todo section
-    // nests inside the turn, and the turn's answer lands in the turn. Work still
-    // routes via activeScope (see `_logAppend`).
+    // 2026-12-14: no chat wrapper anymore (see `_openSection`) — only the node
+    // id is tracked, for the now-bar. Work routes by turn + sequence.
+    det.open = true; _setActiveNodeId(node.id); _setActiveScope(null);
     _updateNowBar();
   }
   scroll();
@@ -268,19 +266,15 @@ function chatNodeUpdate(node) {
   secs.forEach(det => _paintNode(node, det));
   if (node.status === "doing") {
     secs.forEach(d => { d.open = true; });
-    const det = _chatNodes[node.id];
-    _setActiveNodeId(node.id); _setActiveScope(det.querySelector(".tc-kids"));
-    // 2026-12-14: group stays open (see chatNodeAdd) — the turn owns the work.
+    _setActiveNodeId(node.id); _setActiveScope(null);
+    // 2026-12-14: no chat wrapper anymore — the turn owns the work.
   } else if (node.status === "done" || node.status === "cancelled" || node.status === "superseded") {
-    // 2026-11-15: a reload REOPENS every step that already holds work (loadHistory),
-    // so collapsing a COMPLETED step live hid its workflow behind the card until a
-    // manual refresh ("i don't see the chat workflow under the todo/justifications").
-    // Close only an EMPTY step — never one that holds cards.
+    // Detached records: open/close no longer affects the chat. Keep the
+    // empty-step close so the Plan-panel record state stays as it was.
     secs.forEach(d => {
       const kids = d.querySelector(".tc-kids");
       if (!kids || !kids.children.length) d.open = false;
     });
-    if (secs.some(d => d.querySelector(".tc-kids") === _activeScope)) { _setActiveScope(null); _setActiveNodeId(null); }
   }
   _updateNowBar();
   scroll();
@@ -398,7 +392,14 @@ function harnessDrop(d) {
   const blocks = [...$("log").querySelectorAll(".hinj")];
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i].querySelector(".hbody");
-    if (b && b.textContent === d.text) { blocks[i].remove(); scroll(); return; }
+    if (b && b.textContent === d.text) {
+      const seq = blocks[i].closest("details.seqgroup");
+      blocks[i].remove();
+      // A batch emptied by the drop must not linger as an empty fold.
+      if (seq && !seq.querySelector(".seq-kids").children.length) seq.remove();
+      else if (seq) _seqPaint(seq);
+      scroll(); return;
+    }
   }
 }
 /* JAG-170: a persisted chain-of-thought block (the reasoning that preceded a

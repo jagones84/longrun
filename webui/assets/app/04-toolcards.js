@@ -1700,7 +1700,7 @@ document.addEventListener("toggle", e => {
   if (_historyReplaySession !== sessionId && _stick && e.target.matches
       && e.target.matches("details") && e.target.closest("#log")) _pinLogBottom();
   if (_historyReplaySession === sessionId || !sessionId || !e.target.matches
-      || !e.target.matches("details.tctree, details.tgroup")) return;
+      || !e.target.matches("details.tctree, details.tgroup, details.seqgroup")) return;
   const open = [
     ...[...$("log").querySelectorAll("details.tctree[open]")].map(d => d.dataset.id),
     ...[...$("log").querySelectorAll("details.tgroup[open]")].map(d => d.dataset.chapter)
