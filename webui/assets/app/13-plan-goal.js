@@ -799,6 +799,7 @@ function renderTaskList(host) {
 }
 function _taskGo(id) {
   if (!id) return;
+  // Keep the existing behaviour: flash + scroll the step's transcript section.
   let det = null;
   try { det = document.querySelector('#log details.tctree[data-id="' + CSS.escape(String(id)) + '"]'); }
   catch (e) { det = null; }
@@ -807,10 +808,36 @@ function _taskGo(id) {
     det.classList.add("tctree-flash");
     try { det.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { det.scrollIntoView(); }
     setTimeout(() => det.classList.remove("tctree-flash"), 1400);
-    return;
   }
-  // Not in the transcript yet: the RH inspector's Plan section is the detailed view.
+  // 2026-12-14: selecting a strip row must select the SAME node in the RH plan/todo
+  // panel that clicking its own RH row does. ONE selection path — the shared
+  // `_focusPlanNode` already used by the deep-link and postMessage entries — so the
+  // two surfaces stay one object (webui.md rule 4), never a second copy. Before this
+  // the strip click only flashed the transcript and left the panel unchanged.
+  _focusPlanNode(id);
+  // A node with no row in the RH panel (its plan was deleted, or an unreferenced
+  // done/cancelled/superseded step) must still give the operator an explicit,
+  // VISIBLE outcome — never a silent no-op (webui.md rule 1: a state is seen,
+  // never a blank/mute surface). The row is in the DOM synchronously: both surfaces
+  // are painted together from the same node set, so a present row means
+  // `_focusPlanNode` already selected it.
+  let row = null;
+  try { row = document.querySelector('#tasks .task[data-id="' + CSS.escape(String(id)) + '"]'); }
+  catch (e) { row = null; }
+  if (!row) _taskNotSelectable(id);
+}
+/* The clicked task has no row in the RH panel. Show the node's own detail from the
+   chat registry when the transcript still holds it, otherwise say plainly that it
+   cannot be selected. The Plan inspector section is opened first so the outcome is
+   SEEN, not written into a collapsed pane. */
+function _taskNotSelectable(id) {
   focusInsp("plan");
+  const node = _chatData.get(String(id)) || null;
+  if (node) { _lastPlanNode = node.id; showNodeDetail(node); return; }
+  const box = $("taskDetail");
+  if (!box) return;
+  box.innerHTML = '<div class="cs-empty" role="status">task ' + esc(String(id))
+    + ' is not in the plan panel — its plan was deleted, or it is an old step with no card.</div>';
 }
 function renderGraph() {
   // ONE renderer for the compact list: while its pane is open in #csBody it follows
