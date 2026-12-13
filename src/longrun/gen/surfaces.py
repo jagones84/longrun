@@ -315,14 +315,32 @@ _GENERATE_PROMPTS = {
         "that are not in the context." + _BARE
     ),
     "goal.objective": (
-        "You write the OBJECTIVE of a durable goal for this session — the outcome to "
-        "reach, in the operator's words. The CURRENT CONTENT OF THE FIELD decides the job."
-        " EMPTY field: use the chat's context (recent turns, the task list, the workspace) "
-        "to state a concrete, checkable RESULT — an outcome, not a process."
-        " FILLED field: REORGANIZE that text — same intent, different order. Keep its "
+        # 2026-12-13 (operator): the editor's AI used to return a past-tense done
+        # report ("FATTO — review completata …") because it copied the chat's last
+        # agent claims. A goal is the FUTURE outcome to produce, never a verdict
+        # or a conformity statement: the prompt now forbids that shape outright.
+        "You write the OBJECTIVE of a durable goal for this session — the FUTURE "
+        "outcome to PRODUCE, in the operator's words. A goal is never a past-tense "
+        "report and never a check: NEVER write 'FATTO', 'COMPLETATO', 'verified', "
+        "'review completed', 'no residues', a conformity verdict, or any sentence "
+        "that certifies work already done. The CURRENT CONTENT OF THE FIELD "
+        "decides the job."
+        " EMPTY field: read THIS chat session's information in the context — the "
+        "operator's recent asks first, then the plan's OPEN steps (open work IS "
+        "the goal), then the workspace and the session title — and suggest ONE "
+        "concrete, checkable goal objective: the outcome to produce next, outcome "
+        "first with how it is proven done. Never summarize what the agent already "
+        "did and never copy an agent 'done' claim as the goal; when the chat "
+        "shows only completed work, name the next open outcome that follows from "
+        "the operator's original request and the verifier's missing items."
+        " FILLED field: FIRST check whether the draft is already a goal. If it is "
+        "a goal, REORGANIZE that text — same intent, different order. Keep its "
         "language and every fact it states, fix spelling and ambiguity, put the outcome "
         "first and the constraints after it, and make each clause verifiable by looking "
-        "at the workspace. Overlap with the draft is intended (the rewrite REPLACES it); "
+        "at the workspace. If the draft is instead a verification or conformity "
+        "statement (a done report, a verdict, a check result), do NOT repeat it: "
+        "convert it into the objective that would PRODUCE that state — the same "
+        "facts, rewritten as the future outcome to reach. Overlap with the draft is intended (the rewrite REPLACES it); "
         "add nothing the draft or the context does not support — no new features, names, "
         "paths or numbers."
         " One paragraph, at most two." + _BARE

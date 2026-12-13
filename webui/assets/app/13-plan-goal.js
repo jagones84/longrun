@@ -145,10 +145,14 @@ function renderGoalVerdict() {
   if (badge) {
     badge.classList.toggle("ok", ok);
     badge.classList.toggle("bad", !ok);
-    badge.textContent = (ok ? "✓ verified" : "✕ not verified") + (when ? " · " + when : "");
-    badge.title = ok
-      ? "the harness's independent check passed — click for the detail"
-      : "the harness's independent check FAILED (not the agent's claim) — click for what is missing";
+    // 2026-12-13 (operator: the row crammed the verdict + clock + absolute
+    // workspace path into one narrow pill, so the objective shrank to "A…"):
+    // the badge is the verdict WORD only; the time lives in the detail + title.
+    badge.textContent = ok ? "✓ verified" : "✕ not verified";
+    badge.title = (ok
+      ? "the harness's independent check passed"
+      : "the harness's independent check FAILED (not the agent's claim) — click for what is missing")
+      + (when ? " · checked " + when : "");
     badge.hidden = false;
   }
   if (!vd) return;
@@ -158,9 +162,14 @@ function renderGoalVerdict() {
   // JAG-2b (operator: "leva la frase The harness's independent check — failed, togli
   // spazio"): the body carries ONLY the verdict, no heading. WHOSE check it is lives
   // in the badge's tooltip (`badge.title`), which costs no vertical space.
-  const txt = (ok ? "✓ verified" : "✕ not verified") + (when ? " · " + when : "")
-    + (v.workspace ? " · " + v.workspace : "")
-    + ((!ok && (v.missing || []).length) ? "\nmissing: " + v.missing.slice(0, 4).join("; ") : "");
+  // 2026-12-13: one line per missing item, the workspace on its own line — the old
+  // single line crammed verdict + clock + path + `; `-joined gaps into unreadable
+  // small yellow text.
+  const _lines = [(ok ? "✓ verified" : "✕ not verified") + (when ? " · " + when : "")];
+  if (!ok && (v.missing || []).length)
+    v.missing.slice(0, 6).forEach(m => _lines.push("• " + String(m)));
+  if (v.workspace) _lines.push("workspace: " + String(v.workspace));
+  const txt = _lines.join("\n");
   const t = $("goalVerdictText");
   if (t) t.textContent = txt; else vd.textContent = txt;
 }
@@ -520,6 +529,10 @@ function goalEdit() {
     });
   }
   panel.hidden = false;
+  // Programmatic fill must sync the editor's ✨ name (empty = suggest a new
+  // goal from this chat, filled = reorganize) — without the event it kept the
+  // generic "write this field with AI" name while the field already held text.
+  box.dispatchEvent(new Event("input", { bubbles: true }));
   _growGoalEdit();
   _gbPlaceDropup(panel, true);
   box.focus();
