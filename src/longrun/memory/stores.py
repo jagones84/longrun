@@ -2205,7 +2205,7 @@ def _card_args(args):
 
 def persist_tool_card(sess, tool, ok, args=None, result="", error="",
                       exit_code=None, backend=None, node=None, think=None, after=None,
-                      data=None):
+                      data=None, say=None):
     """JAG-96: persist an inline tool card so cold-start UIs can rebuild it.
 
     Stored in `sess["tool_cards"]` — NOT in `messages` — so it never reaches the
@@ -2240,6 +2240,10 @@ def persist_tool_card(sess, tool, ok, args=None, result="", error="",
             "backend": backend,
             "node": node,
             "think": (str(think)[:6000] if think else None),
+            # 2026-12-13: the model's NARRATION before this call — the prose a modern
+            # harness shows between tool cards (the live frame carries the same field).
+            # Capped like `think`; lives INSIDE the card, never in `messages`.
+            "say": (str(say).strip()[:4000] if say and str(say).strip() else None),
             "after": (len(sess.get("messages", [])) if after is None else int(after)),
             "ts": round(time.time(), 3),
         }

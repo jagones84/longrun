@@ -582,6 +582,9 @@ async function loadHistory() {
     _setActiveNodeId(_nid(v.node)); _setActiveScope(null);
     if (e.t === "c") {
       if (v.think) renderThink(v.think);   // JAG-170: the CoT that led here
+      // 2026-12-13: the model's NARRATION before this call — the interleaved prose the
+      // live frame painted via `tool.call.say`. Same assistant row, before the card.
+      if (v.say) who("ai", v.say, null);
       toolCard(v.tool, undefined);
       updateToolCard({ tool: v.tool, ok: v.ok, exit_code: v.exit_code,
                        backend: v.backend, result: v.result, error: v.error,

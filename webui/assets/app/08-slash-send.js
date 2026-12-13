@@ -689,7 +689,13 @@ function _bindRenderStream(es, live, adopt) {
   // still render as the top-level card that HOLDS the child.
   es.addEventListener("tool.call", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (_isChildFrame(d)) { _subCall(d); return; }
-    _atNode(d.node); toolCard(d.tool, d.args); });
+    _atNode(d.node);
+    // 2026-12-13 (operator: *"the last doesn't produce intermediate output, only at the
+    // end … Trae gives it mid-through"*): the model's NARRATION before this call — the
+    // prose it wrote to explain the step — used to be discarded. Paint it as an
+    // assistant row BEFORE the card (same markup a reload rebuilds from `v.say`).
+    if (d.say) who("ai", d.say, null);
+    toolCard(d.tool, d.args); });
   es.addEventListener("tool.result", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (_isChildFrame(d)) { _subResult(d); return; }
     updateToolCard(d); });
