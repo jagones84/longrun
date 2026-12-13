@@ -310,18 +310,36 @@ check("K3 the benchmark arm sends its budget and records it",
       "the arm must send max_steps and the row must show it")
 
 # L — a settings save cannot eat the operator's comments (EV-24) -----------
+# 2026-12-13 re-derived: the old `_preserve_comments` re-serialised the shipped
+# routing.yaml in place; the overlay split replaced it — the shipped file is
+# READ-ONLY and saves persist only the delta into the overlay, so comments in
+# the shipped file can never be eaten. Pin that behaviour, not the dead helper.
 from longrun.model import routing as _rt  # noqa: E402
 
-_old = "# why this exists\nquota_cooldown: true\nroles:\n  chat:\n    model: a\n"
-_new = "roles:\n  chat:\n    model: b\nquota_cooldown: false\n"
-_kept = _rt._preserve_comments(_old, _new)
-check("L1 a comment block survives a re-serialised save",
-      "# why this exists\nquota_cooldown: false" in _kept, _kept)
-check("L2 an anchor that disappeared loses only its own note",
-      "roles:" in _kept and _kept.count("#") == 1, _kept)
+_L_BASE = os.path.join(TMP, "routing-base.yaml")
+_L_OVL = os.path.join(TMP, "routing.overlay.yaml")
+_L_TEXT = "# why this exists\nquota_cooldown: true\nroles:\n  chat:\n    model: a\n"
+with open(_L_BASE, "w", encoding="utf-8") as _f:
+    _f.write(_L_TEXT)
+os.environ["LONGRUN_ROUTING_CFG"] = _L_BASE
+os.environ["LONGRUN_ROUTING_OVERLAY"] = _L_OVL
+try:
+    _rt.save_config({"quota_cooldown": False, "roles": {"chat": {"model": "b"}}})
+finally:
+    os.environ.pop("LONGRUN_ROUTING_CFG", None)
+    os.environ.pop("LONGRUN_ROUTING_OVERLAY", None)
+with open(_L_BASE, encoding="utf-8") as _f:
+    _kept_base = _f.read()
+with open(_L_OVL, encoding="utf-8") as _f:
+    _kept_ovl = _f.read()
+check("L1 the shipped routing file is never rewritten (comments intact)",
+      _kept_base == _L_TEXT, _kept_base)
+check("L2 the save persists only the delta, into the overlay",
+      "quota_cooldown: false" in _kept_ovl and "model: b" in _kept_ovl, _kept_ovl)
 _rsrc = open(os.path.join(REPO, "src", "longrun", "model", "routing.py"), encoding="utf-8").read()
-check("L3 save_config is the path that uses it",
-      "_preserve_comments(old, new)" in _rsrc, "save_config must not strip comments")
+check("L3 save_config is the overlay path (_diff_overlay), no in-place rewrite",
+      "_diff_overlay(cfg or {}, base)" in _rsrc
+      and "write_text(opath" in _rsrc, "save_config must not rewrite the shipped file")
 
 # M — the NO-HARNESS control: a raw model, judged like the others ----------
 check("M1 one model, three spellings: the raw arm takes the bare id",

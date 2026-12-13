@@ -71,7 +71,7 @@ BAD_CFG["runtime"]["max_wall_secs"] = 0
 BAD_SUB = json.loads(json.dumps(GOOD_SUB))
 BAD_SUB["roles"]["writer"] = {"brief": "writes", "tools": ["fs.red"]}   # typo
 BAD_SUB["roles"]["silent"] = {"brief": "", "tools": ["fs.read"]}
-BAD_SUB["max_parallel"] = 0
+BAD_SUB["max_parallel"] = -1   # 2026-12-13: 0 = no cap (INV-7 re-derived 2026-12-12); negative is unsatisfiable
 bad = invariants.check(tools_cfg=BAD_CFG, sub_cfg=BAD_SUB)
 bstatus = {r["id"]: r for r in bad["rows"]}
 check("INV-3 catches an unknown sandbox backend",

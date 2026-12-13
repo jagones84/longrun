@@ -68,7 +68,8 @@ check("B4 the parallel-subagent cap reads subagents.yaml max_parallel (8)",
       SJw._worker_cap() == 8, SJw._worker_cap())
 _orig_load = SA.load_cfg
 SA.load_cfg = lambda reload=False: {"max_parallel": 0}
-check("B5 a subagent cap of 0 clamps to 1", SJw._worker_cap() == 1)
+check("B5 a subagent cap of 0 means no cap (2026-12-12: one meaning for 0)",
+      SJw._worker_cap() == 0)
 SA.load_cfg = _orig_load
 
 check("C batch_items reads calls / tool_calls / batch / parallel",
