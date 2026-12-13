@@ -170,6 +170,31 @@ python forge.py paperclip-bot     # one invocation JSON on stdin, NDJSON frames 
 
 See `integrations/paperclip/README.md` for the adapter install and configuration.
 
+### Metaharness paperclip: point a session at an external harness
+
+| Command | Endpoint | Notes |
+|---|---|---|
+| `harness-path probe <path>` | — (local) | validate + harmlessly probe a harness path (`--version`/`--help`, exit 0 = working) |
+| `harness-path attach <SID> <path>` | `POST /api/sessions/<id>/harness` | probe first; the server refuses a dead harness |
+| `harness-path detach <SID>` | `POST /api/sessions/<id>/harness` (`""`) | back to a plain Longrun session |
+| `harness-path show --session <SID>` | `GET /api/sessions` | the session's `harness_path` + `HARNESS:` label |
+| `harness-path ls` | `GET /api/sessions` | every session with a harness attached |
+| `sessions new "t" --harness <path>` | `POST /api/sessions` (or `GET /api/sessions/new?...&harness_path=…`) | born already pointed |
+
+The attached harness is a HARNESS, not a model: `harness_path` is the
+filesystem path of an already installed harness (Claude Code, Codex CLI,
+OpenClaw, Hermes, Trae, Longrun itself — see `HARNESS_PATH.md`), rendered as
+a `HARNESS:` label distinct from the LLM `model` label. `sessions ls` prints
+`[harness: <path>]` on the row. Executing a turn ON the external harness is
+deferred — see `HARNESS_PATH.md` §Deferred.
+
+```bash
+python3 forge.py harness-path probe claude
+python3 forge.py harness-path attach 4f503dc92a29 claude
+python3 forge.py sessions ls            # the row says [harness: /home/.../claude]
+python3 forge.py harness-path detach 4f503dc92a29
+```
+
 ### Sessions & history
 
 | Command | Endpoint |
@@ -853,6 +878,7 @@ are aliases of the same verbs.
 | POST | `/api/sessions` | `sessions new` |
 | POST | `/api/sessions/<id>/fork` | `sessions fork` |
 | POST | `/api/sessions/<id>/counterfactual` | `sessions counterfactual HANDLE --arg k=v` (one read-only call re-executed with one fact changed; the response carries the `repair` the moved fact implies) |
+| POST | `/api/sessions/<id>/harness` | `harness-path attach` / `harness-path detach` (point a session at an external harness; a dead path is refused) |
 | POST | `/api/sessions/<id>/counterfactual/model` | `sessions model-counterfactual INDEX --content "text"` (one stored message replaced; the model re-asked, nothing executed; `-1` = last intervenable message; verdict `same-action`/`different-action`/`no-action`) |
 | POST | `/api/sessions/<id>/counterfactual/chain` | `sessions counterfactual-chain '[{"handle":"#a","change":{…}}, …]'` (CausalFlow causal score over SEVERAL recorded steps: each replayed, then aggregated; `single-culprit`/`multiple-sufficient`/`no-single-culprit`; bounded at 12 steps) |
 | POST | `/api/docs/plan` | `docs plan` |
