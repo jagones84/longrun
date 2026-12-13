@@ -1641,6 +1641,9 @@ _SUBTOOL_FIELDS = {
         "merge": ["name", "push", "self", "repo"],
         "abandon": ["name", "self", "repo"],
         "rollback": ["name", "self", "repo"],
+        # 2026-12-13 (pin 3fd4232fc175): the handler reads `name` or `branch`
+        # (tools.py `restore_trunk`); without this row the contract lies.
+        "restore_trunk": ["name", "branch", "self", "repo"],
         "failure": ["self", "repo"],
         "ack-failure": ["self", "repo"],
         "webuifailure": ["self", "repo"],
@@ -1839,18 +1842,14 @@ _SUBTOOL_GUIDANCE = {
     "git.branches": "Every branch of one checkout with its tip and upstream.",
     "git.tags": "Every tag of one checkout (`limit`).",
     "git.worktrees": (
+        # 2026-12-13 (pin 3fd4232fc175 D4): trimmed under the 700-char ceiling.
         "Every linked worktree with its OWNERSHIP row: `owner`, the stable `agent_id` "
-        "(`A<n>`), `alive` (the owner SESSION has a turn in flight — anywhere, not "
-        "necessarily in that tree — else a session file touched <15 min; `null` = unknown), "
-        "`orphan` (dead owner left uncommitted files or unmerged commits), `dirty` count, "
-        "`ahead`/`behind`, tip `age_min`, `warn`. The report also carries `warnings` — "
-        "DIRTY trees with NO live/known owner (`orphan-wip`/`unowned-wip`) plus `phantom-dir` "
-        "folders in the worktree root git never listed (dead leftovers; advisory only, "
-        "sweep cannot delete them — also in `phantom_dirs`), the same list "
-        "the Source panel shows. The owner comes from the OWNER REGISTRY "
-        "(`worktree_owners.json` in the data home, `<data>`: `~/.longrun/data/`), falling back to the PATH. Read BEFORE touching a "
-        "tree you did not create: `alive:true` with pending work (dirty/unmerged) = hands off; "
-        "`orphan:true` = review the diff, ADOPT only if COMPLETE, else escalate."),
+        "(`A<n>`), `alive` (the owner SESSION has a turn in flight, else a session file "
+        "touched <15 min; `null` = unknown), `orphan` (a dead owner left work), `dirty` "
+        "count, `ahead`/`behind`, tip `age_min`, plus `warnings` for DIRTY trees with no "
+        "live owner and `phantom_dirs`. Read BEFORE touching a tree you did not create: "
+        "`alive:true` with pending work = hands off; `orphan:true` = review the diff, "
+        "ADOPT only if COMPLETE, else escalate."),
     "git.unmerged": (
         "The branches whose tip is NOT reachable from the checkout's own branch. `base` "
         "overrides the branch to compare against. Each `detail` row carries `added` and "
@@ -2006,6 +2005,12 @@ _SUBTOOL_GUIDANCE = {
     "evolve.rollback": (
         "Undo the newest landed merge of an experiment by REVERTING it (`git revert -m 1`) "
         "— the previous configuration returns without rewriting history."
+    ),
+    # 2026-12-13 (pin 3fd4232fc175): the action shipped with no guidance entry.
+    "evolve.restore_trunk": (
+        "Restore the integration checkout's UNCLEAN paths byte-identical to a NAMED "
+        "branch (`name`, or `branch`); refuses anything with unique edits. The "
+        "sanctioned way back after dirtying the shared tree."
     ),
     "evolve.abandon": (
         "Remove an experiment's worktree and branch; its tags stay as a record. A tree "

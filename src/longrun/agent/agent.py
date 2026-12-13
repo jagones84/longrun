@@ -1260,6 +1260,16 @@ def _decode_wire_tool(name):
             except Exception:  # noqa: BLE001
                 pass
     if "." in n:
+        # 2026-12-13 (pin 05310d847a73): the FULL dotted name wins — `matrix.test`
+        # is a real tool and the strip below rewrote it to the bare `test`. Strip
+        # a leading segment ONLY when the full name does NOT resolve and the
+        # remainder does (the 2026-12-09 `default.git__worktrees` case).
+        try:
+            from longrun.tools import registry as _reg
+            if _reg.resolved_schema(n, external=False)[0]:
+                return n
+        except Exception:  # noqa: BLE001 — on doubt fall through to the strip
+            pass
         # 2026-12-09 (session `architect`, screenshot): the model emitted
         # `default.git__worktrees` (double underscore: an MCP-client-style
         # qualifier it had seen, dotted onto the NATIVE wire spelling) — and the
