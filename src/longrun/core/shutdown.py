@@ -26,6 +26,64 @@ _DONE = False
 _HOOKS_VERBOSE = os.environ.get("LONGRUN_SHUTDOWN_QUIET") != "1"
 
 
+# ---------------------------------------------------------------------------
+# 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"):
+# a restart must never kill a turn. On shutdown the server asks every live
+# turn to PARK at its next step boundary (see `requested()` in the turn loop)
+# and stops accepting new ones; `run_all` then waits — bounded — for the
+# in-flight set to empty before the process is allowed to die. A turn that
+# parks is continued on boot from its durable checkpoint (`core/turnstate.py`)
+# with the same counters: nothing is lost, and no fake "[Harness restart]"
+# user message is ever needed again.
+_REQUESTED = False
+_REQUESTED_LOCK = threading.Lock()
+
+
+def request():
+    """Ask every live turn to park at its next step boundary (idempotent)."""
+    global _REQUESTED
+    with _REQUESTED_LOCK:
+        _REQUESTED = True
+
+
+def requested():
+    """True while a drain is in progress (new turns must be refused)."""
+    with _REQUESTED_LOCK:
+        return _REQUESTED
+
+
+def reset_requested():
+    """Test seam: a fresh process state (mirrors `reset()` below)."""
+    global _REQUESTED
+    with _REQUESTED_LOCK:
+        _REQUESTED = False
+
+
+def wait_idle(timeout=60.0, poll=0.25):
+    """Wait (bounded) for every in-flight turn to park and leave.
+
+    Returns True when the in-flight set went empty (every turn parked — the
+    process may exit, nothing is lost); False when the bound elapsed with
+    turns still live (the caller exits anyway: their durable checkpoints
+    survive, and boot continues them — a slow drain is never a deadlock).
+    Never raises.
+    """
+    try:
+        from longrun.core import inflight as _inflight
+    except Exception:  # noqa: BLE001 — no reader is "nothing to wait for"
+        return True
+    deadline = time.monotonic() + max(0.0, float(timeout or 0))
+    while True:
+        try:
+            if not (_inflight.snapshot() or {}):
+                return True
+        except Exception:  # noqa: BLE001 — a failed read is not a live turn
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+
+
 def register(name, fn):
     """Register a cooperative stopper `fn(timeout)` for the worker `name`.
 

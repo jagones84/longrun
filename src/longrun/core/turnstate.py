@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Durable per-session TURN checkpoint: what the session was in the middle of.
+
+Operator (2026-12-13): *"IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE DI
+NINETE NESSUN GOAL NESSUN RESUME NESSUN NULLA DI NULLA … tutto ciò che stava
+facendo la sessione va salvato da qualche parte (data? dove sono le sessioni
+storate — sono databases immagino)."*
+
+Where sessions live: `data/sessions/<sid>.json` — one JSON file per session,
+rewritten atomically on EVERY message and EVERY tool card (never a database;
+`data/events.db` is the event log only). So the transcript already survives a
+restart byte for byte.
+
+What did NOT survive: the TURN that owns the transcript. Its state — loop
+round, work-step budget, nudges spent, and the tool call in flight — lived
+only in the process. A restart threw it away, and recovery rebuilt the turn
+from a fake `[Harness restart]` user message: fresh counters, re-done steps,
+"0.0s" folds, error banners.
+
+This module is the other half of the durability. At every step boundary the
+turn loop writes `data/turnstate/<sid>.json` (atomic, best-effort). After ANY
+death — a graceful drain, SIGTERM, a crash, kill -9 — boot reads it and
+re-enters the SAME turn with the SAME counters: no fake user message, no
+error banner, no new fold. A tool call that was dispatched when the process
+died stays recorded as `pending_tool`: boot tells the model its result is
+unknown and the tool is re-run instead of the model guessing.
+
+`state` is `"running"` while the loop is live and `"parked"` after a clean
+drain (shutdown requested — the loop stopped at the NEXT step boundary, never
+mid-step). Both are continuable; `drop()` removes the file when the turn ends
+normally, so a file on disk always means "a turn was here".
+
+Nothing here may break a turn: every write is best-effort.
+"""
+import os
+import time
+
+from longrun.util import fswrite
+from longrun.util.paths import DATA_DIR
+
+_DIR = os.path.join(DATA_DIR, "turnstate")
+
+#: The states boot knows how to continue. Anything else is "no turn".
+LIVE_STATES = ("running", "parked")
+
+
+def _path(sid):
+    sid = str(sid or "").strip()
+    if not sid or not sid.replace("-", "").replace("_", "").isalnum():
+        return None
+    return os.path.join(_DIR, sid + ".json")
+
+
+def _write(sid, data):
+    p = _path(sid)
+    if not p:
+        return
+    data["sid"] = str(sid)
+    data["ts"] = round(time.time(), 3)
+    try:
+        fswrite.write_json(p, data)
+    except Exception:  # noqa: BLE001 — bookkeeping must never break a turn
+        pass
+
+
+def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0):
+    """Open the turn's checkpoint (counters start at zero for a fresh turn)."""
+    _write(sid, {"state": "running", "iters": int(iters or 0),
+                 "work_steps": int(work_steps or 0),
+                 "total_work_steps": int(total_work_steps or 0),
+                 "nudges": int(nudges or 0), "pending_tool": None})
+
+
+def checkpoint(sid, *, iters=None, work_steps=None, total_work_steps=None,
+               nudges=None, pending_tool=..., state=None):
+    """Persist the loop's counters (call at every step boundary).
+
+    Only the fields passed are written — pass `pending_tool=None` explicitly
+    to clear it (the default `...` means "leave as it is").
+    """
+    cur = load(sid) or {}
+    if iters is not None:
+        cur["iters"] = int(iters)
+    if work_steps is not None:
+        cur["work_steps"] = int(work_steps)
+    if total_work_steps is not None:
+        cur["total_work_steps"] = int(total_work_steps)
+    if nudges is not None:
+        cur["nudges"] = int(nudges)
+    if pending_tool is not ...:
+        cur["pending_tool"] = pending_tool
+    if state is not None:
+        cur["state"] = state
+    cur.setdefault("state", "running")
+    _write(sid, cur)
+
+
+def park(sid):
+    """Mark a clean drain stop: the turn is parked, never killed."""
+    checkpoint(sid, state="parked")
+
+
+def pending_tool(sid, tool, args):
+    """Record a tool dispatch BEFORE it runs (result unknown if we die now)."""
+    try:
+        checkpoint(sid, pending_tool={"tool": str(tool),
+                                      "args": args if isinstance(args, dict) else {},
+                                      "dispatched_ts": round(time.time(), 3)})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def clear_pending_tool(sid):
+    """The tool returned and its card is durable — no longer unknown."""
+    checkpoint(sid, pending_tool=None)
+
+
+def load(sid):
+    """The session's turn checkpoint, or None (never a stale raise)."""
+    p = _path(sid)
+    if not p:
+        return None
+    try:
+        import json
+        with open(p, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except Exception:  # noqa: BLE001 — a missing/corrupt file means "no turn"
+        return None
+
+
+def live(sid):
+    """True when a turn checkpoint exists in a continuable state."""
+    cur = load(sid)
+    return bool(cur) and cur.get("state") in LIVE_STATES
+
+
+def resumable():
+    """`sid -> checkpoint` for every session with a live turn ({} when none)."""
+    out = {}
+    try:
+        names = os.listdir(_DIR)
+    except OSError:
+        return out
+    for fn in names:
+        if not fn.endswith(".json"):
+            continue
+        sid = fn[:-5]
+        cur = load(sid)
+        if cur and cur.get("state") in LIVE_STATES:
+            out[sid] = cur
+    return out
+
+
+def drop(sid):
+    """The turn ended normally — forget its checkpoint."""
+    p = _path(sid)
+    if not p:
+        return
+    try:
+        os.remove(p)
+    except OSError:
+        pass

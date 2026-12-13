@@ -112,45 +112,51 @@ check("B3 a turn with no record still closes cleanly",
 from longrun.core import restart  # noqa: E402
 
 armed = []
-_deferred = []
+_drained = []
 _real_arm = restart._arm_exit
-_real_def = restart._deferred_restart
+_real_def = restart._drain_and_exit
 restart._arm_exit = lambda *a, **k: armed.append(True)
-restart._deferred_restart = lambda path, sid, wait: _deferred.append(sid)
+# 2026-12-13 (operator): schedule_restart now spawns the drain thread
+# (`_drain_and_exit`) instead of `_deferred_restart` + `_arm_exit` inline — a
+# synchronous recorder replaces the thread so the pin stays deterministic.
+restart._drain_and_exit = lambda path, sid, wait: _drained.append(sid)
 _real_versions = restart._versions
 TICKET = restart._ticket_path()
 try:
     restart._versions = lambda: ("1.2.0+gabc", "1.2.0+gabc")
     res = restart.schedule_restart(session_id="me", reason="load my merges")
-    check("C1 served == checkout -> REFUSED, no ticket, no exit",
+    check("C1 served == checkout -> REFUSED, no ticket, no drain, no exit",
           res.get("ok") is False and res.get("refused") == "same_build"
-          and not os.path.isfile(TICKET) and armed == [] and _deferred == [], res)
+          and not os.path.isfile(TICKET) and armed == [] and _drained == [], res)
 
     res_f = restart.schedule_restart(session_id="me", reason="wedge", force=True)
     check("C2 force:true bypasses the guard (a restart not about loading code)",
-          res_f.get("ok") is True and armed == [True]
-          and os.path.isfile(TICKET), (res_f, armed))
+          res_f.get("ok") is True and res_f.get("draining") is True
+          and _drained == ["me"] and os.path.isfile(TICKET), (res_f, _drained))
 
     try:
         os.remove(TICKET)
     except OSError:
         pass
     armed.clear()
+    _drained.clear()
     restart._versions = lambda: ("1.2.0+gabc", "1.2.0+gdef")
     res_m = restart.schedule_restart(session_id="me", reason="merged new code")
     check("C3 a changed checkout is ALLOWED (the merge must be served)",
-          res_m.get("ok") is True and armed == [True]
-          and os.path.isfile(TICKET), (res_m, armed))
+          res_m.get("ok") is True and res_m.get("draining") is True
+          and _drained == ["me"] and os.path.isfile(TICKET), (res_m, _drained))
 
     try:
         os.remove(TICKET)
     except OSError:
         pass
     armed.clear()
+    _drained.clear()
     restart._versions = lambda: ("1.2.0+gabc.dirty", "1.2.0+gabc.dirty")
     res_dirty = restart.schedule_restart(session_id="me", reason="edited a tracked file")
     check("C4 a DIRTY tree is never refused (the string cannot tell which file changed)",
-          res_dirty.get("ok") is True and armed == [True], (res_dirty, armed))
+          res_dirty.get("ok") is True and res_dirty.get("draining") is True
+          and _drained == ["me"], (res_dirty, _drained))
 
     try:
         os.remove(TICKET)

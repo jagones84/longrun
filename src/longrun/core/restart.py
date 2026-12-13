@@ -153,32 +153,34 @@ def _arm_exit(delay=0.6):
     threading.Thread(target=_go, daemon=True).start()
 
 
-def _deferred_restart(path, sid, wait_secs):
-    """Wait for the other sessions to go idle, then exit (bounded by `wait_secs`).
+def _drain_and_exit(path, sid, wait_secs):
+    """Drain every live turn to its next step boundary, then exit (2026-12-13).
 
-    The ticket is already durable; this only delays the exit, never cancels it.
+    Operator: *"IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE."* The
+    requester's turn parks like every other — there is no victim any more
+    (the old defer-for-others + kill-the-requester split is gone). The bounded
+    wait only shortens the restart: a turn still live when it elapses keeps
+    its durable checkpoint (`core/turnstate.py`) and is continued on boot from
+    exactly that step. The final `os._exit` therefore loses nothing: every
+    turn has parked or is checkpointed.
     """
-    deadline = time.time() + max(0.0, float(wait_secs or 0))
-    while time.time() < deadline:
-        if not _others_running(sid):
-            break
-        time.sleep(_POLL_SECS)
-    forced = bool(_others_running(sid))
-    # The ticket names the requester; if its turn already ENDED while we waited,
-    # clear the name so boot does not spawn a continuation turn nobody needs
-    # (`inflight.recover` still owns any turn the exit really interrupted).
     try:
-        if sid:
-            from longrun.core import inflight
-            if sid not in (inflight.snapshot() or {}):
-                t = _read(path) or {}
-                if t.get("session_id"):
-                    t["session_id"] = ""
-                    fswrite.write_json(path, t)
+        from longrun.core import shutdown as _shutdown
+        _shutdown.request()
     except Exception:  # noqa: BLE001
         pass
-    _ledger("harness.restart_executed", session=sid, forced=forced)
+    try:
+        from longrun.core import shutdown as _shutdown
+        idle = _shutdown.wait_idle(timeout=float(wait_secs or 0))
+    except Exception:  # noqa: BLE001
+        idle = False
+    _ledger("harness.restart_executed", session=sid, forced=not idle)
     _arm_exit()
+
+
+def _deferred_restart(path, sid, wait_secs):
+    """Back-compat alias: the drain path above IS the deferred restart now."""
+    _drain_and_exit(path, sid, wait_secs)
 
 
 def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False,
@@ -224,18 +226,18 @@ def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False,
     if dry_run:
         return {"ok": True, "ticket": ticket, "dry_run": True}
     wait = _idle_wait_secs()
+    # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE
+    # NIENTE"): the exit DRAINS — every live turn (the requester's included)
+    # parks at its next step boundary and continues on boot with its state
+    # intact. There is no victim any more; the bound only shortens the wait.
     others = _others_running(sid) if wait > 0 else set()
-    if others:
-        # Another session is working: NEVER kill its turn. The ticket is durable,
-        # so the restart lands at the next idle moment (or when the bound elapses).
-        _ledger("harness.restart_deferred", session=sid, reason=ticket["reason"],
-                running=sorted(others), wait_secs=wait)
-        threading.Thread(target=_deferred_restart, args=(path, sid, wait),
-                         daemon=True).start()
-        return {"ok": True, "ticket": ticket, "dry_run": False,
-                "deferred": True, "running": sorted(others)}
-    _arm_exit()
-    return {"ok": True, "ticket": ticket, "dry_run": False}
+    _ledger("harness.restart_draining", session=sid, reason=ticket["reason"],
+            running=sorted(others), wait_secs=wait)
+    threading.Thread(target=_drain_and_exit, args=(path, sid, wait),
+                     daemon=True).start()
+    return {"ok": True, "ticket": ticket, "dry_run": False,
+            "deferred": bool(others), "draining": True,
+            "running": sorted(others)}
 
 
 def consume_resume_ticket(data_dir=None):
@@ -262,64 +264,21 @@ def resume_after_restart(data_dir=None, spawn_turn=True):
         from longrun.memory import stores
         sess = stores.load_session(sid)
         if sess is not None:
-            # ONE resume owner: an interrupted turn is already recoverable, so
-            # `inflight.recover` (which runs next) delivers the standard
-            # continuation. Only a caller with no inflight record needs the
-            # fallback turn below.
+            # 2026-12-13 (operator: "NESSUN GOAL NESSUN RESUME NESSUN NULLA DI
+            # NULLA"): the fake "[Harness restart]" continuation is retired.
+            # A live turn checkpoint means `inflight.recover` (which runs next)
+            # continues THAT turn with its counters — silently, same turn, no
+            # new user message. An idle session has nothing to continue: the
+            # restart loaded code, the ticket is a ledger line only. A goal is
+            # durable state, not a turn — it is never paused by a restart.
             try:
-                from longrun.core import inflight as _inflight
-                _running = sid in (_inflight.snapshot() or {})
+                from longrun.core import turnstate as _turnstate
+                if _turnstate.live(sid):
+                    return {"resumed": True, "session_id": sid,
+                            "deferred": "turnstate"}
             except Exception:  # noqa: BLE001
-                _running = False
-            if _running and (sess.get("interrupted") or {}):
-                return {"resumed": True, "session_id": sid, "deferred": "inflight"}
-            msgs = sess.get("messages") or []
-            if msgs and (msgs[-1].get("meta") or {}).get("error_detail") == "interrupted-by-restart":
-                msgs.pop()
-            stores.append_message(
-                sess,
-                "assistant",
-                "[Harness restart] Service restarted cleanly (%s). Continuing session." % reason,
-                meta={"restart_resumed": True, "reason": reason},
-            )
-            cont_msg = (
-                "[Harness restart] Warm restart complete (%s). "
-                "Verify your changes and continue the active run." % reason
-            )
-            if spawn_turn:
-                stores.append_message(
-                    sess,
-                    "user",
-                    cont_msg,
-                    meta={"restart_continuation": True, "reason": reason},
-                )
-                # 2026-12-12 (operator: "a goal shall not be paused by webui restart
-                # and reload"): the continuation turn used to call `chat_once` WITHOUT
-                # `goal_mode`, and that parameter defaults to False. With goal mode off
-                # `_goal_end` returns early (`httpapi.py: "if not goal_mode: return
-                # None"`), so no fresh verdict was recorded and the durable goal simply
-                # dropped out of the loop — then the bar blamed a missing verifier.
-                # A restart is TRANSPORT, never a decision: an ACTIVE goal stays in goal
-                # mode across it, and a goal the operator PAUSED is not resurrected.
-                _goal_active = False
-                try:
-                    from longrun.plan import goal as _goal_mod
-                    _rec = _goal_mod.load(sid)
-                    _goal_active = bool(_rec and _rec.get("status") == "active")
-                except Exception:  # noqa: BLE001 — no readable record means no goal mode
-                    _goal_active = False
-
-                def _run_cont(_gm=_goal_active):
-                    try:
-                        from longrun.agent import agent as _ag
-                        s2 = stores.load_session(sid)
-                        if s2 is not None:
-                            _ag.chat_once(s2, cont_msg, model=s2.get("model"),
-                                          autonomous=True, goal_mode=_gm)
-                    except Exception:  # noqa: BLE001
-                        pass
-                threading.Thread(target=_run_cont, daemon=True).start()
-            return {"resumed": True, "session_id": sid, "reason": reason}
+                pass
+            return {"resumed": False, "session_id": sid, "reason": reason}
     except Exception:  # noqa: BLE001
         pass
     return {"resumed": False, "session_id": sid}

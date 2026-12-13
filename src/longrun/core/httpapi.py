@@ -816,6 +816,21 @@ def parent_bridge(parent_session, agent=None, subjob=None, job=None):
     return _emit
 
 
+def _draining():
+    """True while a restart drain is in progress (new turns must be refused).
+
+    2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"):
+    a turn started during a drain could never finish — the process is leaving.
+    Refusing with 503 (before the user message is appended) is honest; the
+    message is never persisted, never orphaned.
+    """
+    try:
+        from longrun.core import shutdown as _shutdown
+        return _shutdown.requested()
+    except Exception:  # noqa: BLE001 — a probe must never block a turn
+        return False
+
+
 def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=None,
                        sender=None, subjob=None, plan_only=False, sender_session=None,
                        goal_mode=False, goal_started=None, max_steps=None,
@@ -1075,6 +1090,14 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             except Exception:  # noqa: BLE001 — a record must never mask the failure
                 pass
             issue = _chat_failure_issue(e, sess["id"], target)
+            try:
+                # 2026-12-13: the turn ENDED in error — forget its checkpoint,
+                # or boot would resurrect a turn that already answered with an
+                # error. (A parked turn never reaches this path.)
+                from longrun.core import turnstate as _turnstate_x
+                _turnstate_x.drop(sess["id"])
+            except Exception:  # noqa: BLE001
+                pass
             ensure_reply_persisted(sess, since, error=issue["message"], model=target)
             try:
                 from longrun.model import runmetrics
@@ -1145,9 +1168,16 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                             on_finish("failed" if _worker_failed else "finished")
                     finally:
                         event_log.set_turn_event_context(None, None)
+                        # 2026-12-13: a PARKED turn (restart drain) is not a
+                        # failure and must not spawn a goal continuation — the
+                        # goal continues on boot with its state intact.
+                        _parked = (isinstance(goal_reply, dict)
+                                   and isinstance(goal_reply.get("meta"), dict)
+                                   and goal_reply["meta"].get("parked_by_shutdown"))
                         if goal_mode:
                             _continue_goal_after_turn(
-                                sess, True, result=goal_reply, failed=_worker_failed)
+                                sess, True, result=goal_reply,
+                                failed=_worker_failed or _parked)
                         # 2026-12-09: a steer/notice stranded by this turn must run.
                         try:
                             _redeliver_stranded_steers(sess)
@@ -1162,6 +1192,17 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         raise
     def finish_stream():
         if not t.is_alive():
+            try:
+                # 2026-12-13: a dead worker with a NON-parked checkpoint means
+                # the turn died without reaching an end — the explicit error
+                # turn below ends it, so its checkpoint must go too. A PARKED
+                # turn is untouched: it continues on boot.
+                from longrun.core import turnstate as _turnstate_f
+                _ts = _turnstate_f.load(sess["id"]) or {}
+                if _ts and _ts.get("state") != "parked":
+                    _turnstate_f.drop(sess["id"])
+            except Exception:  # noqa: BLE001
+                pass
             ensure_reply_persisted(sess, since, error="stream ended without a reply")
     return t, q, finish_stream
 
@@ -1182,6 +1223,10 @@ def start_session_turn(sid, message, mode="", model=None, max_steps=None,
     Returns `{ok, session, turn_id, goal_mode}` or
     `{ok: False, status, error}` (the status the HTTP route would have sent).
     """
+    if _draining():
+        return {"ok": False, "status": 503,
+                "error": "service is restarting — turn not started, nothing was "
+                         "entered and nothing was lost"}
     sess = _open_session(sid)
     if sess is None:
         return {"ok": False, "status": 404, "error": "session was deleted"}
@@ -3969,6 +4014,9 @@ class Handler(BaseHTTPRequestHandler):
                                                   requested=_goal_requested)
             if not _goal_ok:
                 return self._send(409, _goal_payload)
+            if _draining():
+                return self._send(503, {"error": "service is restarting - turn not "
+                                               "started, nothing was entered"})
             return sse_response(self, chat_stream_gen(
                 sess, message, qs.get("model"), None, autonomous=_goal_requested,
                 goal_mode=_goal_mode,
@@ -4447,6 +4495,13 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:  # noqa: BLE001 — a record must never mask it
                         pass
                     issue = _chat_failure_issue(e, sess["id"], failed_model)
+                    try:
+                        # 2026-12-13: the turn ENDED in error — forget its
+                        # checkpoint (see the streaming path for the same rule).
+                        from longrun.core import turnstate as _turnstate_s
+                        _turnstate_s.drop(sess["id"])
+                    except Exception:  # noqa: BLE001
+                        pass
                     ensure_reply_persisted(sess, mark, error=issue["message"],
                                            model=failed_model)
                     if trace:
@@ -4460,9 +4515,14 @@ class Handler(BaseHTTPRequestHandler):
                     _stop_watch.set()                  # 85a43eb0a89b: the watcher dies with the turn
                     turn_end(sess["id"], _turn_tok)   # JAG-325: clear the running signal
                     _goal_end(sess, _goal_mode)       # G-1: complete only on real evidence
+                    # 2026-12-13: a PARKED turn is not a failure and must not
+                    # spawn a goal continuation (the goal continues on boot).
+                    _parked = (isinstance(_goal_reply, dict)
+                               and isinstance((_goal_reply or {}).get("meta"), dict)
+                               and (_goal_reply or {}).get("meta", {}).get("parked_by_shutdown"))
                     _continue_goal_after_turn(
                         sess, _goal_mode, result=_goal_reply,
-                        failed=(_goal_mode and _goal_reply is None))
+                        failed=(_goal_mode and (_goal_reply is None or _parked)))
                     # 2026-12-09: a steer/notice stranded by this turn must run.
                     try:
                         _redeliver_stranded_steers(sess)
@@ -4617,6 +4677,9 @@ class Handler(BaseHTTPRequestHandler):
                 ok, goal_payload = _goal_begin(sess, goal_mode, message, requested=requested)
                 if not ok:
                     return self._send(409, goal_payload)
+                if _draining():
+                    return self._send(503, {"error": "service is restarting - turn not "
+                                                   "started, nothing was entered"})
                 turn_id = uuid.uuid4().hex
                 chat_starts.reserve(key, digest, sess["id"], turn_id)
                 chat_starts.mark_live(turn_id)
@@ -4649,6 +4712,9 @@ class Handler(BaseHTTPRequestHandler):
             if not _goal_ok:
                 return self._send(409, _goal_payload)
             _headless = bool(body.get("headless") or qs.get("headless"))   # JAG-526
+            if _draining():
+                return self._send(503, {"error": "service is restarting - turn not "
+                                               "started, nothing was entered"})
             return sse_response(self, chat_stream_gen(
                 sess, message, body.get("model") or qs.get("model"), None,
                 autonomous=_goal_requested, goal_mode=_goal_mode,
@@ -5394,10 +5460,22 @@ def main():
     # (core/inflight.py). Without a handler the default action kills the process
     # immediately, the marker is missing, and the next boot would read a deliberate
     # `systemctl stop` as a crash and resume work the operator wanted stopped.
+    #
+    # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"):
+    # the clean exit now DRAINS. The handler asks every live turn to park at its
+    # next step boundary, refuses new turns (503), and waits (bounded) for the
+    # in-flight set to empty before the process is allowed to die. A parked turn
+    # continues on boot with its state intact; a turn still live when the bound
+    # elapses keeps its durable checkpoint and is continued the same way — the
+    # drain shortens the restart wait, it is never what preserves the work (the
+    # checkpoint does).
     def _on_stop(signum, _frame):
         try:
             from longrun.core import inflight as _inflight
+            from longrun.core import shutdown as _shutdown
             _inflight.note_stop("signal:%d" % signum)
+            _shutdown.request()
+            _shutdown.wait_idle(timeout=60.0)
         finally:
             raise SystemExit(0)
 

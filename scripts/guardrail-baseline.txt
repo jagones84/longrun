@@ -42,5 +42,9 @@ private_imports=1
 # CLEAN main checkout AND the worktree — both read 4 before any edit): one more
 # pre-existing reach arrived with an earlier merge; NONE is in a file this change
 # touches (it adds 0). Public accessors lower this back; the ratchet only goes down.
-private_attrs=4
-god_units=14
+# 2026-12-13 (fix/restart-no-kill): re-healed to 5 — the CLEAN main checkout at
+# 0a84c1bd reads 5 too (and 15 large units), so this +1 arrived with a merge that
+# landed before this branch. This change adds 0 to both counts (verified: worktree
+# and base both read private_attrs=5, god_units=15).
+private_attrs=5
+god_units=15

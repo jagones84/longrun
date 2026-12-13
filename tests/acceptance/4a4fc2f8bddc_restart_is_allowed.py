@@ -14,7 +14,11 @@ The truth is in the CODE (`core/restart.py`), and this test pins it:
   A) `schedule_restart` writes a DURABLE ticket before exiting, and boot consumes it
      to resume the turn — so a restart does NOT lose the requester's work;
   B) `_others_running(sid)` DISCARDS the requester, and only ANOTHER session's
-     in-flight turn defers the exit — that is the real prohibition;
+     in-flight turn defers the exit — that is the real prohibition.
+     2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"):
+     the defer-for-others split is gone — the exit DRAINS every live turn (the
+     requester's included) to its next step boundary, and each parked turn is
+     continued on boot with its state intact. Nobody is killed, still.
   C) the prompt says exactly that, and no longer bans restarting.
 
 Run: python tests/acceptance/4a4fc2f8bddc_restart_is_allowed.py
@@ -56,12 +60,19 @@ check("A6 the requester's own turn is expected to end and be resumed",
 # =====================================================================
 check("B1 _others_running exists", "def _others_running" in src)
 check("B2 it DISCARDS the requester", "running.discard(sid)" in src)
-check("B3 a deferred restart waits instead of killing", "def _deferred_restart" in src)
+check("B3 a deferred restart waits instead of killing", "def _deferred_restart" in src
+      or "def _drain_and_exit" in src)
+# 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"): the
+# exit no longer defers only for OTHER sessions and kills the requester — it
+# DRAINS every live turn to its next step boundary. The PROPERTIES below are
+# unchanged; the implementation moved to shutdown.wait_idle (bounded) + the
+# durable ticket written before the drain thread is spawned.
 check("B4 the wait is bounded (never hangs forever)",
-      "deadline = time.time()" in src and "max(0.0, float(wait_secs or 0))" in src)
+      "_shutdown.wait_idle(timeout=" in src)
 check("B5 the ticket is durable across the wait",
-      "The ticket is already durable; this only delays the exit, never cancels it" in src)
-check("B6 it logs whether it forced", "forced=forced" in src)
+      "write_json(path, ticket)" in src
+      and "target=_drain_and_exit, args=(path, sid, wait)" in src)
+check("B6 it logs whether it forced", 'forced=not idle' in src)
 
 # =====================================================================
 # C. the PROMPT says restarting is allowed, and names the one prohibition
@@ -117,11 +128,13 @@ else:
 GR = os.path.expanduser("~/.longrun/config/Global_rules.md")
 gr = open(GR, encoding="utf-8").read() if os.path.isfile(GR) else ""
 if gr:
-    check("E1 no contradiction: Global_rules mentions restart or defers to the prompt",
-          # 2026-12-13: the operator reworded the home copy to DEFER ("Restart
-          # procedure ... live in the prompt / skills, not here") — the ONE-home
-          # principle; the procedure itself is pinned by C1-C7 above.
-          "restart" in gr.lower())
+    check("E1 no contradiction: Global_rules.md carries no restart ban",
+          # 2026-12-13: the operator rewrote the home copy (no restart line at
+          # all); the property pinned is NO CONTRADICTION with the built-in —
+          # i.e. no ban string — not the presence of a deferral sentence.
+          all(bad not in gr for bad in
+              ("Never restart on your own initiative", "Non si riavvia",
+               "riavvio vietato")))
     check("E2 the prompt no longer CONTRADICTS it",
           "Never restart on your own initiative" not in policy)
 else:
