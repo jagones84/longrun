@@ -5,11 +5,28 @@ them from Settings; no agent tool existed. Each action delegates to
 `core/commands`, the ONE store (`data/commands.yaml`) the HTTP endpoints use, so
 the built-in names and the collision rules are enforced in one place.
 """
-_ACTION_DOC = "list | get | save | delete"
+_ACTION_DOC = "search | list | get | save | delete"
 
 TOOL_SCHEMAS = {
+    "commands.search": {
+        "description": (
+            "Find user `/` commands by `keys` — comma-separated patterns (`*`/`?` "
+            "wildcards, case-insensitive), e.g. `keys=\"*deploy*,*fix*\"`. Matches on "
+            "name/description/aliases; ANY key matches (OR). Returns only the matches "
+            "(name, description, aliases, mode). The token-cheap lookup."
+        ),
+        "type": "object",
+        "properties": {
+            "keys": {"type": "string", "description": "patterns to match, comma-separated, e.g. '*deploy*,*fix*'"},
+        },
+        "required": [],
+        "approval": "auto",
+    },
     "commands.list": {
-        "description": "List every user-defined `/` command (name, description, aliases, mode).",
+        "description": (
+            "List EVERY user-defined `/` command (name, description, aliases, mode). "
+            "DEPRECATED (token-heavy): prefer `commands.search` with `keys`."
+        ),
         "type": "object",
         "properties": {},
         "required": [],
@@ -52,15 +69,22 @@ TOOL_SCHEMAS = {
 def execute(args, run_id=None, subtool=None):
     from longrun.core import commands as _cmds
     a = args or {}
-    st = str(subtool or "list").strip().lower()
+    st = str(subtool or "search").strip().lower()
 
-    if st == "list":
+    if st in ("search", "list"):
+        from longrun.tools.promoted._patterns import filter_rows
         res = _cmds.list_commands()
         rows = res.get("commands") or []
-        lines = ["%d command(s) in %s" % (len(rows), res.get("path") or "")]
+        if st == "search":
+            rows = filter_rows(rows, a.get("keys") or a.get("query"),
+                               fields=("name", "description", "aliases"))
+        lines = ["%d command(s)%s in %s"
+                 % (len(rows),
+                    " matching %r" % a.get("keys") if st == "search" and a.get("keys") else "",
+                    res.get("path") or "")]
         for c in rows[:80]:
             lines.append("  /%-20s %s" % (c.get("name"), (c.get("description") or "")[:70]))
-        return {"ok": True, "stdout": "\n".join(lines), "commands": rows,
+        return {"ok": True, "stdout": "\n".join(lines), "count": len(rows), "commands": rows,
                 "path": res.get("path"), "reserved": res.get("reserved") or []}
 
     if st == "get":

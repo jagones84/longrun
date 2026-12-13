@@ -53,6 +53,9 @@ expected = {
     "commands.list", "commands.get", "commands.save", "commands.delete",
     "artifacts.list",
     "skills.install",
+    # 2026-12-13: the token-cheap SEARCH verbs (a `list` stays, deprecated).
+    "market.search", "connectors.search", "webhooks.search",
+    "commands.search", "artifacts.search",
 }
 missing = sorted(expected - names)
 check("every WebUI-only surface is now an agent tool", not missing, missing)
@@ -98,6 +101,32 @@ row = (res.get("items") or [{}])[0]
 check("market.catalog returns the compact discovery row",
       res.get("ok") and set(row) <= {"id", "name", "kind", "title", "category",
                                      "origin", "installable"}, list(row))
+
+# ---- 5. the token-cheap `search` verbs (multiple wildcard keys) ------------
+from longrun.tools.promoted import _patterns as P  # noqa: E402
+check("a wildcard key matches a field ANCHORED, not the joined row",
+      P.row_matches({"path": "/a/b/report.md", "kind": "document"}, ["*.md"],
+                    ("path", "kind"))
+      and not P.row_matches({"path": "/a/x.txt", "kind": "document"}, ["*.md"],
+                            ("path", "kind")),
+      "*.md must match the path, never the joined haystack")
+check("multiple keys are OR, comma-separated",
+      P.parse_keys("*git*, *time*") == ["*git*", "*time*"]
+      and P.row_matches({"name": "time"}, ["*git*", "*time*"])
+      and P.row_matches({"name": "git"}, ["*git*", "*time*"])
+      and not P.row_matches({"name": "http"}, ["*git*", "*time*"]))
+check("no keys = no filter (empty matches nothing out)",
+      P.row_matches({"name": "x"}, []) and P.row_matches({"name": "x"}, None))
+
+res = TOOLS.execute("market.search", {"keys": "*time*,*git*", "kind": "mcp", "limit": 5})
+check("market.search filters server-side to the compact rows",
+      res.get("ok") and res.get("count", 0) > 0 and len(res.get("items") or []) <= 5
+      and set((res.get("items") or [{}])[0]) <= {"id", "name", "kind", "title",
+                                                 "category", "origin", "installable"},
+      {"count": res.get("count"), "n": len(res.get("items") or [])})
+for t in ("connectors.search", "webhooks.search", "commands.search", "artifacts.search"):
+    r = TOOLS.execute(t, {"keys": "*x*"})
+    check("%s executes with keys" % t, r.get("ok") is True, r.get("error"))
 
 print("\n%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

@@ -572,7 +572,8 @@ LEGACY_SCHEMAS = {
                         "(from a SKILL.md body or a .zip), audit the library, "
                         "or retire the machine-created skills that were never "
                         "opened — moved to skills/_retired/, never deleted, dry "
-                        "run unless confirm=true."),
+                        "run unless confirm=true. Prefer action=search (token-cheap) "
+                        "over action=list, which returns the WHOLE library."),
         "type": "object",
         "properties": {
             "action": {"type": "string",

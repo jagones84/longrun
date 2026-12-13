@@ -4,14 +4,35 @@ The WebUI can list, install and TEST connectors (market items of kind
 `connector`); no agent tool existed, so the same act was WebUI-only. Each action
 delegates to `core/connectors`, the ONE implementation the HTTP endpoints use.
 """
-_ACTION_DOC = "list | install | test"
+_ACTION_DOC = "search | list | install | test"
 
 TOOL_SCHEMAS = {
+    "connectors.search": {
+        "description": (
+            "Find connectors by `keys` — a comma-separated list of patterns (`*` "
+            "and `?` are wildcards, case-insensitive), e.g. `keys=\"*git*,*slack*\"`. "
+            "Matches on name/title/category/id; ANY key matches (OR). Returns only "
+            "the matches with key state (set/missing) and client state "
+            "(installed/enabled). Names only — key VALUES never leave the .env. "
+            "This is the token-cheap way to look up connectors."
+        ),
+        "type": "object",
+        "properties": {
+            "keys": {
+                "type": "string",
+                "description": "patterns to match, comma-separated, `*`/`?` wildcards, e.g. '*git*,*time*'",
+            },
+        },
+        "required": [],
+        "approval": "auto",
+    },
     "connectors.list": {
         "description": (
-            "List every connector in the catalog with its key state (set/missing) "
+            "List EVERY connector in the catalog with its key state (set/missing) "
             "and client state (installed/enabled). Names only — key VALUES never "
-            "leave the gitignored .env."
+            "leave the gitignored .env. "
+            "DEPRECATED (token-heavy): prefer `connectors.search` with `keys`, which "
+            "filters server-side and returns only the matches."
         ),
         "type": "object",
         "properties": {},
@@ -43,13 +64,17 @@ TOOL_SCHEMAS = {
 
 def execute(args, run_id=None, subtool=None):
     from longrun.core import connectors as _conn
+    from longrun.tools.promoted._patterns import filter_rows
     a = args or {}
-    st = str(subtool or "list").strip().lower()
+    st = str(subtool or "search").strip().lower()
 
-    if st == "list":
+    if st in ("search", "list"):
         res = _conn.available()
         rows = res.get("connectors") or []
-        lines = ["%d connector(s)" % len(rows)]
+        if st == "search":
+            rows = filter_rows(rows, a.get("keys") or a.get("query"))
+        total = len(rows)
+        lines = ["%d connector(s)%s" % (total, " matching %r" % a.get("keys") if st == "search" and a.get("keys") else "")]
         for c in rows[:60]:
             state = "installed" if c.get("installed") else "—"
             if c.get("enabled"):
@@ -58,14 +83,14 @@ def execute(args, run_id=None, subtool=None):
             lines.append("  %-24s %-9s %s%s"
                          % (c.get("name"), state, (c.get("title") or "")[:60],
                             ("  missing:" + miss) if miss else ""))
-        if len(rows) > 60:
-            lines.append("  … %d more (filter by name)" % (len(rows) - 60))
+        if total > 60:
+            lines.append("  … %d more (narrow `keys`)" % (total - 60))
         # Bounded payload: 200 full rows (keys/publisher/…) offloaded mid-turn.
         compact = [{"id": c.get("id"), "name": c.get("name"),
                     "title": (c.get("title") or "")[:120], "category": c.get("category"),
                     "installed": bool(c.get("installed")), "enabled": bool(c.get("enabled")),
                     "missing": c.get("missing") or []} for c in rows[:60]]
-        return {"ok": True, "stdout": "\n".join(lines), "count": len(rows),
+        return {"ok": True, "stdout": "\n".join(lines), "count": total,
                 "connectors": compact,
                 "errors": res.get("errors") or [], "note": res.get("note")}
 
