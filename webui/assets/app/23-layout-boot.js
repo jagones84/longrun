@@ -356,7 +356,14 @@ function _openDeckPanel(panel) {
   if (el.hidden) _DP.trigger = document.activeElement;
   _DP.panel = panel;
   _DP.sid = sessionId || null;
-  _dpAnchor();
+  /* 2026-12-14 (operator: "I resize the panel, switch tab, and it auto-resizes"):
+     the window is only (re-)anchored when it is about to be SHOWN
+     (hidden -> shown: first open, or re-open after a close). A tab switch
+     while the window is already up must keep the operator's manual size —
+     the live inline geometry, already mirrored into `sf_panel_geo` by the
+     resize/drag handlers — never a recomputed, clamped or fitted box.
+     `el.hidden` still reflects the pre-call state here (it is cleared below). */
+  if (el.hidden) _dpAnchor();
   const f = $("panelFrame");
   const reload = !f.getAttribute("src") || _DP.loadedSid !== _DP.sid;
   if (reload) {
