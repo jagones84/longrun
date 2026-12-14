@@ -435,8 +435,26 @@ def _valid_name(name):
 
 
 def _worktree_path(name):
+    """Where experiment `name`'s worktree LIVES: the registered path wins.
+
+    Config decides where NEW worktrees go; git's own registration
+    (`git worktree list --porcelain` — the source `list_experiments` reports)
+    decides where an EXISTING one is. 2026-12-14: a worktree created under a
+    different effective root (the SELF default vs the active target's
+    DATA_DIR/evo-worktrees/<slug>) left every `os.path.isdir` refusal site
+    answering "unknown experiment (no worktree)" for an experiment `status`
+    reported live:true. The fallback heals commit/rebase/continue/abort and
+    the merge hints; when NEITHER path exists the caller's refusal stands —
+    a registration-less branch never conjures a worktree.
+    """
     root = str(_cfg().get("worktrees_root") or _defaults()["worktrees_root"])
-    return os.path.join(root, EVO_PREFIX.rstrip("/") + "-" + name)
+    path = os.path.join(root, EVO_PREFIX.rstrip("/") + "-" + name)
+    if os.path.isdir(path):
+        return path
+    registered = _worktree_map().get(EVO_PREFIX + name, "")
+    if registered and os.path.isdir(registered):
+        return registered
+    return path
 
 
 # ------------------------------------------------------------- restore points
