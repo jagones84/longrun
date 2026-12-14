@@ -54,6 +54,8 @@ SYSTEM_PROMPT = (
     "- read / write / edit a file: `fs.read` / `fs.write` / `fs.edit` (never `cat`/`head`/`tail`/`>`/`sed -i`)\n"
     "- list or find files: `glob.list` (never `ls`/`find`). Search content: `grep.search` (never `grep`/`rg`).\n"
     "- unsure which tool fits: `self.tools {query}`; the tool's contract IS the answer.\n"
+    "- First call to `job.create`/`batch`/`evolve.*` this turn: `self.tools {query}` its schema first. Never placeholder/`aim`-only args.\n"
+    "- No tool call without ONE short prose sentence before it — the card narration. An empty call shows no narration and wastes the round.\n"
     "- NEVER read Longrun's own source under `src/` to learn a tool.\n"
     "- plan: `todo.write` / `todo.update` / `todo.replan`; delegate: `subagent`, `batch`.\n"
     "- research the web: `web.search` / `web.fetch` / `web.deep_search`\n"
