@@ -43,10 +43,11 @@ check("A7 empty delta yields empty", RL._reasoning_delta_text({"content": "answe
 check("A8 non-dict yields empty", RL._reasoning_delta_text(None) == "")
 check("A9 non-streaming msg shape", RL._reasoning_delta_text({"reasoning_details": [{"text": "x"}]}) == "x")
 
-# --- B. narration shows every round like modern harnesses (no dedupe) --------
+# --- B. identical narration is deduped (one owner: _last_say) -----------------
 src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
-check("B1 no dedupe state", '_last_say' not in src)
-check("B2 narration assigned directly", '_round_say = _say_cand' in src)
+check("B1 dedupe state exists", '_last_say = {"t": ""}' in src)
+check("B2 dedupe compares normalized", '_say_norm != _last_say["t"]' in src)
+check("B3 dedupe records the last", '_last_say["t"] = _say_norm' in src)
 
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
