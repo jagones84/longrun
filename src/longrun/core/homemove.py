@@ -222,11 +222,27 @@ def restart_supervised():
 
     A manual `python server.py` has nothing to come back, so exiting would just
     kill the harness: in that case the UI tells the operator to restart.
+
+    2026-12-14 (operator: "a restart killing the running agent shall not
+    occur … for any type of restart from anywhere"): this door used to call
+    `os._exit(3)` in 0.4 s — no ticket, no drain, every running turn killed.
+    It now goes through the ONE restart owner (`core/restart.schedule_restart`,
+    `force=True`: the operator asked, so the same-build guard does not apply,
+    but the unbounded drain always does).
     """
     supervised = bool(os.environ.get("INVOCATION_ID") or
                       os.environ.get("LONGRUN_SUPERVISED"))
     if not supervised:
         return {"ok": False,
                 "error": "not supervised — restart the server manually to apply"}
-    threading.Timer(0.4, lambda: os._exit(3)).start()
-    return {"ok": True, "restarting": True}
+    try:
+        from longrun.core import restart as _restart
+        res = _restart.schedule_restart(
+            reason="operator supervised restart (home/restart)",
+            force=True)
+        if isinstance(res, dict) and res.get("ok") is False:
+            return {"ok": False, "error": str(res.get("error") or "restart refused")}
+        return {"ok": True, "restarting": True, "draining": True,
+                "ticket": (res or {}).get("ticket") if isinstance(res, dict) else None}
+    except Exception as exc:  # noqa: BLE001 — the door must never raise
+        return {"ok": False, "error": "restart failed: %s" % exc}

@@ -65,14 +65,21 @@ check("B3 a deferred restart waits instead of killing", "def _deferred_restart" 
 # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"): the
 # exit no longer defers only for OTHER sessions and kills the requester — it
 # DRAINS every live turn to its next step boundary. The PROPERTIES below are
-# unchanged; the implementation moved to shutdown.wait_idle (bounded) + the
+# unchanged; the implementation moved to shutdown.wait_idle + the
 # durable ticket written before the drain thread is spawned.
-check("B4 the wait is bounded (never hangs forever)",
-      "_shutdown.wait_idle(timeout=" in src)
+# 2026-12-14 RE-POINT (operator: "a restart killing the running agent shall
+# not occur … 100% reliable"): the wait is UNBOUNDED — the old B4 bounded a
+# kill deadline and B6 logged `forced=not idle`. Both asserted the retired
+# forced exit. The new contract is stricter: the wait re-polls until the set
+# is empty and the executed ledger records forced=False ALWAYS. (The one
+# deadline left is the service manager's SIGKILL of a wedged process.)
+check("B4 the wait re-polls until idle (no kill deadline)",
+      "while True:" in src and "_shutdown.wait_idle(timeout=chunk)" in src)
 check("B5 the ticket is durable across the wait",
       "write_json(path, ticket)" in src
       and "target=_drain_and_exit, args=(path, sid, wait)" in src)
-check("B6 it logs whether it forced", 'forced=not idle' in src)
+check("B6 it never forces (executed ledger always forced=False)",
+      "forced=False" in src and "forced=not idle" not in src)
 
 # =====================================================================
 # C. the PROMPT says restarting is allowed, and names the one prohibition

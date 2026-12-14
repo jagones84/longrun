@@ -164,8 +164,12 @@ check("E2 reconcile_orphan_turns skips checkpointed",
 
 # ---------------------------------------------------------------- E3 httpapi drain
 _http_src = read(os.path.join(ROOT, "src/longrun/core/httpapi.py"))
-check("E3 SIGTERM requests drain + waits", "_shutdown.request()" in _http_src
-      and "_shutdown.wait_idle(timeout=60.0)" in _http_src)
+# 2026-12-14 RE-POINT (operator: a restart shall never kill a turn): the SIGTERM
+# drain is UNBOUNDED (5 s slices re-polled until idle) — the old 60 s bound
+# still exited with turns live, which is the kill the rule forbids. Stricter.
+check("E3 SIGTERM requests drain + waits unbounded",
+      "_shutdown.request()" in _http_src
+      and "while not _shutdown.wait_idle(timeout=5.0):" in _http_src)
 check("E3 chat routes refuse while draining", "_draining()" in _http_src
       and "service is restarting" in _http_src)
 check("E3 error paths drop the checkpoint", "_turnstate" in _http_src
