@@ -145,8 +145,19 @@ src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
 check("G1 the single tool path claims before running a non-todo tool",
       "if not str(_raw_tool or \"\").startswith(\"todo.\"):" in src
       and "_claim_step(sess, on_event)" in src, src.count("_claim_step(sess, on_event)"))
+# BUG-036 (2026-12-14): the window was a fixed [:6000] slice; the BUG-036 fix
+# added its WHY comment before the call site and pushed _claim_step past 6000
+# chars (measured: pos 5964 -> 7192) with behaviour intact. The invariant is
+# not a char count and NOT an ordering: measured on trunk, the batch item's
+# av02.gated_call (agent.py:3894) runs BEFORE the claim (agent.py:3942) —
+# claim-after-execute is the shipped design. What G2 must pin is presence:
+# the batch path claims its tool items' step, inside _apply_chat_batch's body
+# (bounded at the next column-0 def; nested helpers are indented).
+_seg = src.split("def _apply_chat_batch", 1)[1]
+_end = _seg.find("\ndef ")
+_body = _seg[:_end] if _end > 0 else _seg
 check("G2 the batch path claims once for its tool items",
-      "_claim_step(sess, on_event)" in src.split("def _apply_chat_batch")[1][:6000])
+      "_claim_step(sess, on_event)" in _body)
 check("G3 subagent turns claim their step; retired dispatch claims nothing (a nudge, not work)",
       src.count("_claim_step(sess, on_event)") >= 3
       and "dispatch is retired: use the `agentcall` tool" in src,
