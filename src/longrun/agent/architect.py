@@ -1120,8 +1120,9 @@ def is_system_session(sid):
     """True when `sid` is a resident SYSTEM session (`architect` or `telegram`).
 
     ONE set (`SYSTEM_SESSIONS`) for every "is this systemic?" question. It is NOT
-    the delete guard any more: the Architect is undeletable, the Telegram twin is
-    not — use `is_undeletable` for that (core/httpapi.delete_session).
+    the delete guard: the Architect is undeletable (`is_undeletable`) and the
+    onboarded Telegram twin is undeletable too (`telegram.is_bound`) — both are
+    enforced in `core/httpapi.delete_session` (and `_agent_delete`).
     """
     return str(sid or "").strip() in SYSTEM_SESSIONS
 
@@ -1520,10 +1521,10 @@ def ensure_telegram_session():
 def is_undeletable(sid):
     """True when `sid` is a session the operator must not delete (the Architect).
 
-    Decoupled from `is_system_session` (2026-11-28): the Telegram twin is a system
-    session too, but it IS deletable. The Architect is undeletable by identity; any
-    other session by its own `undeletable` flag. This is the delete guard's ONLY
-    question (`core/httpapi.delete_session`).
+    Decoupled from `is_system_session` (2026-11-28): the Architect is undeletable
+    by identity; any other session by its own `undeletable` flag. The onboarded
+    Telegram twin is a separate case, guarded by `telegram.is_bound` (2026-12-13).
+    One of the delete guard's questions (`core/httpapi.delete_session`).
     """
     sid = str(sid or "").strip()
     if not sid:
@@ -2633,6 +2634,14 @@ def _agent_delete(args):
     if sid == ARCHITECT_SESSION_ID:
         return {"ok": False,
                 "error": "architect is a permanent system session and cannot be deleted"}
+    # 2026-12-13 (operator): deleting the resident would delete its session and,
+    # with it, wipe the Telegram channel binding. Same guard as
+    # `core/httpapi.delete_session` — one predicate (`telegram.is_bound`).
+    from longrun.core import telegram as _tg_guard
+    if _tg_guard.is_bound(sid):
+        return {"ok": False,
+                "error": ("agent %s is bound to the live Telegram channel; logout "
+                          "the channel first to delete it" % (args.get("agent"),))}
     aid = (ag or {}).get("id")
     workspace = (ag or {}).get("workspace") or ""
 
