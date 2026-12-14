@@ -4375,7 +4375,9 @@ def _sessions(args, run_id):
         # worker, so the blocking acquire deadlocked the turn (2026-11-15 18:38).
         got = clear_session(target, from_turn=(str(run_id or "").strip() == target))
         if got is None:
-            return {"ok": False, "exit_code": 1, "session": target, "stdout": "",
+            # BUG-016: same not-found envelope (text kept for existing matchers).
+            return {"ok": False, "exit_code": 1, "code": "not_found",
+                    "subject": target, "session": target, "stdout": "",
                     "stderr": "", "error": "no such session: %s" % target,
                     "backend": "host", "sandboxed": False}
         return {"ok": True, "exit_code": 0, "session": target,
@@ -4741,7 +4743,10 @@ def _sessions(args, run_id):
                     "backend": "host", "sandboxed": False}
         sess = server.load_session(sid)
         if not sess:
-            return {"ok": False, "stdout": "", "stderr": "",
+            # BUG-016: same not-found envelope as job.get/agent.get, keeping the
+            # "no such session" text existing matchers (delivery/httpapi) rely on.
+            return {"ok": False, "exit_code": 1, "code": "not_found",
+                    "subject": sid, "stdout": "", "stderr": "",
                     "error": "no such session: %s" % sid,
                     "backend": "host", "sandboxed": False}
         try:

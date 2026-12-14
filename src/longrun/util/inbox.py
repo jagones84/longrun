@@ -75,7 +75,10 @@ def deliver(sess_id, text, from_session=None):
         return {"ok": False, "mode": "", "session": sid, "messages": 0,
                 "error": "session lookup failed: %s" % e}
     if not sess:
+        # BUG-016: same not-found envelope as the sessions tools (text kept for
+        # the substring matchers in delivery.py / httpapi.py).
         return {"ok": False, "mode": "", "session": sid, "messages": 0,
+                "code": "not_found", "subject": sid,
                 "error": "no such session: %s" % sid}
     before = len(sess.get("messages") or [])
     if _busy(sid) or _recent_turn(sid):
