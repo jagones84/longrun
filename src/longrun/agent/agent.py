@@ -4678,6 +4678,18 @@ def user_turn_context(session_id=None, sess=None, history=None):
             parts.append(_state)
     except Exception:  # noqa: BLE001
         pass
+    # 2026-12-14 (evo/research-upgrade): Freehand meter + EvoHint hints ride the
+    # user turn like every other volatile block, so the system prompt stays
+    # cache-stable. ONE owner (`prompt.meter_hint_block`); the context meter
+    # counts it through the same call.
+    try:
+        from longrun.model import prompt as _prompt2
+        _meter = _prompt2.meter_hint_block(
+            sess, ws=(sess or {}).get("workspace"), history=None)
+        if _meter:
+            parts.append(_meter)
+    except Exception:  # noqa: BLE001 — a prompt block must never break a turn
+        pass
     # RSI.md §5: a failed self-evolution was rolled back and PRESERVED; the restored
     # harness must tell the agent WHICH error it produced and that it must fix it.
     # One owner (`core.evolution.boot_failure_block`), the watchdog wrote the record.
