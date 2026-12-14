@@ -216,41 +216,57 @@ def _shell_read_only(sub, seg):
     """True when a shell `git branch/tag/notes/worktree/stash` is a pure READ.
 
     Those subcommands mint refs too (`branch <name>`, `tag <name>`, `notes
-    add`, `worktree add/remove`), so on the shared checkout only the listing
-    forms pass; everything else is a write and the caller blocks it.
+    add`, `worktree add/remove`), so on the shared checkout the READ forms pass
+    and the WRITE forms are blocked. Measured 2026-12-14 (telegram): `-vv`,
+    `--no-merged`, `--merged`, `--points-at`, `-a`, `-r`, `--all` are all READS —
+    they print state and mint nothing — but the branch case treated any
+    unrecognised positional as a write and blocked them. A token is a WRITE
+    marker only when it is a write flag or a WRITE subcommand of that family;
+    every other token is read-shaped and passes.
     """
     rest = _rest_after(seg, sub)
+    # Flags that CONSUME the next token (`-l 'v*'`, `show -p stash@{0}`, `-p v1`):
+    # the value is DATA, never a write marker — skip it so a glob pattern or a
+    # rev argument is not read as a positional write.
+    _CONSUME = {"-l", "--list", "-n", "-p", "--patch", "--format", "--ref",
+                "--points-at", "--merged", "--no-merged", "--contains",
+                "--with", "--without", "--column", "--sort"}
+    toks = []
+    i = 0
+    while i < len(rest):
+        t = rest[i]
+        if t in _CONSUME and i + 1 < len(rest):
+            i += 2
+            continue
+        toks.append(t)
+        i += 1
+    rest = toks
     if sub == "branch":
-        if any(t in _BRANCH_WRITE or t.startswith("--set-upstream-to") for t in rest):
+        # `-vv`, `-a`, `-r`, `--all`, `--merged`, `--no-merged` are reads; a
+        # write is a write FLAG (`-d/-D/-m/...`) or a positional (the new name).
+        if any(t in _BRANCH_WRITE or t.startswith("--set-upstream") for t in rest):
             return False
-        if not rest:
-            return True
-        if "--list" in rest or "--show-current" in rest:
-            return True
         return not any(not t.startswith("-") for t in rest)
     if sub == "tag":
-        return not rest or rest[0] in ("-l", "--list", "-n")
+        # A positional IS the new tag name (a write); flags/filters are reads.
+        if any(t in _BRANCH_WRITE for t in rest):
+            return False
+        return not any(not t.startswith("-") for t in rest)
     if sub == "notes":
-        if not rest:
-            return True
-        for t in rest:
-            if not t.startswith("-"):
-                return t.lower() in ("list", "show")
-        return True
+        # A positional IS the write verb (`add`/`remove`/`prune`); `list`/`show`
+        # and flag-only forms (`--ref=X list`) are reads.
+        return not any(not t.startswith("-")
+                       and t.lower() not in ("list", "show") for t in rest)
     if sub == "worktree":
-        if not rest:
-            return True
-        for t in rest:
-            if not t.startswith("-"):
-                return t.lower() == "list"
-        return True
+        # Same: `add`/`remove`/`move`/`lock`/`unlock`/`repair`/`prune` write.
+        return not any(not t.startswith("-")
+                       and t.lower() not in ("list",) for t in rest)
     if sub == "stash":
+        # Bare `git stash` pushes (a write); `list`/`show` read.
         if not rest:
-            return False  # bare `git stash` pushes (a write)
-        for t in rest:
-            if not t.startswith("-"):
-                return t.lower() in ("list", "show")
-        return False
+            return False
+        return not any(not t.startswith("-")
+                       and t.lower() not in ("list", "show") for t in rest)
     return False
 
 
