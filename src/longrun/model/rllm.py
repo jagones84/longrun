@@ -1295,6 +1295,37 @@ def _reachable(url, timeout=None):
         return False
 
 
+def _reasoning_delta_text(delta):
+    """The reasoning text in one streamed delta, across every provider dialect.
+
+    2026-12-14 (operator: "thought disappeared"): llama.cpp / vLLM use
+    `reasoning_content`, OpenRouter uses `reasoning` — but a structured
+    `reasoning_details` array (OpenRouter's documented shape for reasoning
+    models such as meta/muse-ember) carried the whole chain of thought while
+    the two flat fields stayed empty, so the live Thought row never appeared.
+    Each detail entry may carry `text`, `summary` or `content`.
+    """
+    if not isinstance(delta, dict):
+        return ""
+    rc = delta.get("reasoning_content") or delta.get("reasoning") or ""
+    if isinstance(rc, str) and rc:
+        return rc
+    details = delta.get("reasoning_details") or []
+    if isinstance(details, list):
+        parts = []
+        for d in details:
+            if not isinstance(d, dict):
+                continue
+            for k in ("text", "summary", "content"):
+                v = d.get(k)
+                if isinstance(v, str) and v:
+                    parts.append(v)
+                    break
+        if parts:
+            return "".join(parts)
+    return ""
+
+
 def _acc_tool_calls(acc, frags):
     """Accumulate streamed `delta.tool_calls` fragments into `acc` (index -> call).
 
@@ -1515,7 +1546,9 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
                 # `reasoning_content` silently DROPPED every OpenRouter model's chain of
                 # thought (e.g. deepseek-v4.1-flash), so the live CoT drawer and the
                 # persisted `reasoning` stayed empty ("I can't see thoughts").
-                rc = delta.get("reasoning_content") or delta.get("reasoning")
+                # Both flat names stay the primary read (pinned by 28c30f3a8428);
+                # the helper adds the structured `reasoning_details` array.
+                rc = delta.get("reasoning_content") or delta.get("reasoning") or _reasoning_delta_text(delta)
                 c = delta.get("content")
                 piece = (rc or "") + (c or "")
                 if rg is not None and piece and rg.feed(piece):
@@ -1573,7 +1606,9 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
         # 2026-12-02: the non-streaming reply carries the whole `tool_calls` array.
         if msg.get("tool_calls"):
             _acc_tool_calls(tool_calls, msg["tool_calls"])
-        rc = msg.get("reasoning_content") or msg.get("reasoning") or ""
+        # Both flat names stay the primary read (pinned by 28c30f3a8428);
+        # the helper adds the structured `reasoning_details` array.
+        rc = msg.get("reasoning_content") or msg.get("reasoning") or _reasoning_delta_text(msg)
         c = msg.get("content") or ""
         if rc:
             # JAG-383: append BEFORE emitting, exactly like the streaming branch — the

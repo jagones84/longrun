@@ -8046,6 +8046,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # cards but no words. Extract it once per round and hang it on that round's first
         # tool card (live + reload). A message that is NOTHING but a call has no prose.
         _round_say = ""
+        # 2026-12-14 (operator: identical narration rows repeated): the model
+        # often re-emits the SAME preamble before every call of a turn. It is
+        # narration, not a new answer — the last distinct one is kept so the
+        # chat never shows a stack of copy-pasted rows.
+        _last_say = {"t": ""}
 
         def _capture(ch, t, _c=collected):
             # JAG-65: stream the model's REASONING live, so a tool-calling turn
@@ -8419,7 +8424,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             try:
                 _say_cand = _reply_prose_before_call(_visible_reply(answer))
                 if _say_cand and not looks_like_json_action(_say_cand):
-                    _round_say = _say_cand
+                    _say_norm = " ".join(str(_say_cand).split())
+                    if _say_norm and _say_norm != _last_say["t"]:
+                        _round_say = _say_cand
+                        _last_say["t"] = _say_norm
             except Exception:  # noqa: BLE001 — narration must never break a turn
                 _round_say = ""
         if isinstance(act, dict) and act.get("action") == "todo.write":
