@@ -217,6 +217,31 @@ def deliberate_stop(window_secs):
     return age > max(0.0, float(window_secs or 0))
 
 
+def _rollback_since(stop_ts):
+    """True when the watchdog rolled back AFTER the recorded stop (a restart).
+
+    2026-12-15 (drill2, measured live): a rolled-back restart always takes
+    >60 s (drain + broken-boot retries + the watchdog's 60 s tick + boot), so
+    the `restart_resume_window_secs` heuristic reads EVERY rollback restart
+    as a "deliberate stop" and drops every parked turn (`service.resume`
+    `stopped: true`, checkpoint dropped, no message). A fresh failure record
+    at/after the stop marker is the watchdog's own proof this was a restart.
+    """
+    try:
+        from longrun.core import evolution as _evo
+        d = _evo.boot_failure()
+        if not d:
+            return False
+        ts = str(d.get("ts") or "")
+        try:
+            epoch = int(time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%S%z")))
+        except ValueError:
+            return False
+        return epoch >= float(stop_ts or 0)
+    except Exception:  # noqa: BLE001 — an unreadable record is plain old behaviour
+        return False
+
+
 def clear():
     """Forget the running set (after recovery, or after a deliberate stop)."""
     try:
@@ -346,6 +371,21 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
     """
     rec = snapshot()
     stop = _consume_stop()
+    # 2026-12-15 (operator: restart interrupted every session): the volatile
+    # `inflight_turns.json` cursor is CLEARED by a clean drain — every turn
+    # parks (`turnstate.park`) then `turn_end` drops its inflight entry — so
+    # the requester's parked turn had NO cursor left and never resumed
+    # (642391: `turnstate` stayed `parked` forever). Union in the DURABLE
+    # checkpoints: a checkpoint-only turn resumes through the same turnstate
+    # branch below, whose idempotence keys on the checkpoint `ts`.
+    try:
+        from longrun.core import turnstate as _turnstate0
+        for _sid2, _cur in (_turnstate0.resumable() or {}).items():
+            if str(_sid2) not in rec:
+                rec[str(_sid2)] = {"ts": (_cur or {}).get("ts"),
+                                   "checkpoint_only": True}
+    except Exception:  # noqa: BLE001 — no checkpoint means the legacy path
+        pass
     out = {"file": INFLIGHT, "running": sorted(rec), "resumed": [],
            "skipped": [], "stopped": False}
     if not rec:
@@ -354,7 +394,9 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         age = time.time() - float((stop or {}).get("ts") or 0)
     except (TypeError, ValueError):
         age = None
-    if stop is not None and age is not None and age > max(0.0, float(window_secs or 0)):
+    if (stop is not None and age is not None
+            and age > max(0.0, float(window_secs or 0))
+            and not _rollback_since((stop or {}).get("ts"))):
         # A deliberate stop followed by a later start: close the record, no
         # resume. The turn checkpoints go too (a parked turn from days ago must
         # not fire on a much-later manual start) — the TRANSCRIPT stays intact,

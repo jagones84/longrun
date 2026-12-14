@@ -172,9 +172,43 @@ def failed_unit_output(limit=120):
     return _one_failure_cycle(out)[-4000:]
 
 
+def _broken_worktree(head):
+    """The worktree the FAILED merge came from: (`<path>`, `<branch>`) or ("","").
+
+    2026-12-15 (operator: the message must name the broken worktree, so the
+    fix lands in THAT worktree): the failed HEAD is the merge commit; its
+    second parent is the evolution branch tip, and that branch is (still)
+    checked out in one worktree whose HEAD equals it. Exact-match only —
+    a moved branch names nothing rather than a wrong worktree.
+    """
+    parts = _git("rev-list", "--parents", "-n", "1", head).stdout.split()
+    if len(parts) < 3:
+        return "", ""
+    side = parts[2]
+    path, branch = "", ""
+    cur = {}
+    for ln in _git("worktree", "list", "--porcelain").stdout.splitlines() + [""]:
+        if not ln.strip():
+            if cur.get("HEAD") == side:
+                path = cur.get("worktree", "")
+                branch = (cur.get("branch", "") or "").replace(
+                    "refs/heads/", "", 1)
+                break
+            cur = {}
+            continue
+        if ln.startswith("worktree "):
+            cur = {"worktree": ln[len("worktree "):]}
+            continue
+        for key in ("branch", "HEAD"):
+            if ln.startswith(key + " "):
+                cur[key] = ln[len(key) + 1:]
+    return path, branch
+
+
 def write_failed_record(head, good, tag):
     """Persist the failure the restored harness will read (`FAILED_FILE`)."""
     import json
+    wt, br = _broken_worktree(head)
     rec = {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "unit": UNIT,
@@ -182,6 +216,8 @@ def write_failed_record(head, good, tag):
         "last_good": good,
         "tag": tag,
         "error": failed_unit_output(),
+        "worktree": wt,
+        "branch": br,
     }
     try:
         os.makedirs(STATE_DIR, exist_ok=True)

@@ -1727,6 +1727,10 @@ def boot_failure_block(limit=1600):
     unit = str(d.get("unit") or "longrun")
     when = str(d.get("ts") or "")
     tag = d.get("tag")
+    wt = str(d.get("worktree") or "")
+    br = str(d.get("branch") or "")
+    wt_line = (("The broken worktree is `%s` (branch `%s`) — fix it THERE, in\n"
+                "that worktree, not in a new branch.\n" % (wt, br)) if wt else "")
     return (
         "## A self-evolution FAILED to boot — fix it\n"
         "The previous evolution commit `%s` did not start (unit `%s`%s). The\n"
@@ -1739,13 +1743,15 @@ def boot_failure_block(limit=1600):
         "  the failed commit left it.\n"
         "- Deeper logs are the OPERATOR's: `%s` and\n"
         "  `journalctl --user -u %s -n 200`.\n"
-        "Inspect the failed commit (`git show %s`), fix the ROOT CAUSE in a new\n"
-        "commit on the evolution branch, restart to prove it boots, then clear this\n"
-        "record with `evolve` action `ack-failure`."
+        "%s"
+        "Inspect the failed commit (`git show %s`), fix the ROOT CAUSE there\n"
+        "(`%s`), restart to prove it boots, then clear this record with\n"
+        "`evolve` action `ack-failure`."
         % (short(d.get("head")), unit, (" on " + when) if when else "",
            short(d.get("last_good")), tag,
            err or "(the unit produced no output)", state, tag, tag,
-           os.path.join(state, "watchdog.log"), unit, tag)
+           os.path.join(state, "watchdog.log"), unit, wt_line, tag, wt or br
+           or "the evolution branch")
     ) + _operator_note()
 
 
