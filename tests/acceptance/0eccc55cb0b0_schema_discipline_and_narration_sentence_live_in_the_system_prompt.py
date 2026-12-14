@@ -34,13 +34,13 @@ check("A2 no placeholder args",
 check("A3 covers job.create/batch/evolve",
       "`job.create`/`batch`/`evolve.*`" in src)
 check("B1 narration sentence per call",
-      "write ONE short prose sentence for its card" in src)
+      "No tool call without ONE short prose sentence" in src)
 check("B2 one-form-only wording without losing dedupe context",
-      "empty call = no narration" in src)
+      "An empty call shows no narration" in src)
 # The two lines stay terse: the tool-map rule (1518b5dbfb7f G1, <=140 chars)
 # is what keeps the prompt budget from being eaten in this section.
 lines = [ln for ln in src.splitlines()
-         if "its schema first. Never" in ln or "prose sentence for its card" in ln]
+         if "its schema first. Never" in ln or "short prose sentence before it" in ln]
 check("C1 both lines present", len(lines) == 2, str(len(lines)))
 check("C2 both lines <=140 chars", all(len(ln) <= 142 for ln in lines),
       str([len(ln) for ln in lines]))
