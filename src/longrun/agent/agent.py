@@ -3855,8 +3855,26 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                 _why = ("%r is a TOP-LEVEL harness action, not a tool: emit it as "
                         '{"action":"%s",...} on its own, outside `calls`' % (_nm, _nm))
             else:
+                # BUG-036 (2026-12-14): the top-level refusal for an unknown name
+                # appends `_tool_near_misses`' "Did you mean" — or, when the args
+                # identify one tool, names THAT (2026-12-08 lesson: args outrank
+                # the spelling) — so ONE retry fixes the name. The batch item
+                # bounced bare and the model repeated it verbatim. Same suggestion
+                # engine, batch phrasing; the original message is unchanged.
+                _argv = it.get("args") if isinstance(it.get("args"), dict) else None
+                _shape = _tool_by_args_and_name(_nm, _argv) if _argv else ""
                 _why = ("batch item is not a valid tool call: %s"
                         % json.dumps(it, ensure_ascii=False, default=str)[:200])
+                if _shape:
+                    _why += ('\nunknown tool "%s": your args are `%s`\'s inputs: '
+                             '{"action":"tool","tool":"%s","args":{…}}.'
+                             % (_nm, _shape, _shape))
+                else:
+                    _near = _tool_near_misses(_nm)
+                    if _near:
+                        _why += ('\nunknown tool "%s" — Did you mean: %s ? Emit '
+                                 '{"action":"tool","tool":"<name>","args":{…}}.'
+                                 % (_nm, ", ".join("`%s`" % n for n in _near)))
             return {"tool": _nm, "ok": False, "obs": _why}
         tool, args = tc
         # 2026-12-08: same rule as the single-call lane — an empty call for a tool
