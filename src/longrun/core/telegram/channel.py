@@ -2060,7 +2060,7 @@ class _Live:
                 text = "<i>%s</i>\n%s" % (_esc(say[:280]), text)
             mid = self._send_card(text)
             if mid is not None:
-                self._open_cards.setdefault(tool, []).append((mid, hint, args))
+                self._open_cards.setdefault(tool, []).append((mid, hint, args, say))
             return
         ok = event.get("ok") is not False
         extra = []
@@ -2072,12 +2072,16 @@ class _Live:
                      or event.get("error") or "")
         pending = self._open_cards.get(tool) or []
         mid = hint = call_args = None
+        call_say = ""
         if pending:
-            mid, hint, call_args = pending.pop(0)
+            mid, hint, call_args, call_say = pending.pop(0)
         hint = hint or _tool_hint(args)
         merged = call_args if isinstance(call_args, dict) and call_args else args
         body = _cap_body(_tool_body(merged, _clean_output(tool, output)), cap)
         text = _tool_card(tool, hint, "ok" if ok else "fail", " · ".join(extra), body)
+        # keep the narration line on the edited card (same text as on the call)
+        if call_say:
+            text = "<i>%s</i>\n%s" % (_esc(call_say[:280]), text)
         if mid is not None and self._edit_card(mid, text):
             return
         self._send_card(text)
