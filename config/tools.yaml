@@ -104,17 +104,18 @@ language:
   output: auto
 
 # ---- runtime / long-horizon (JAG-129) ---------------------------------------
-# Controlla il loop di completamento: l'harness non lascia chiudere il turno
-# finche' la TASK LIST ha passi aperti. Editabile anche dalla WebUI (Config).
+# Guards the completion loop: the harness never lets the turn close while the
+# TASK LIST has open steps. Editable in the WebUI (Config) too.
 runtime:
-  keepgoing_max: 16          # giri di continuazione prima dello stop 'budget'
-  no_progress_rounds: 2     # giri senza progresso prima dello stop 'no_progress'
-  # 2026-12-12 (operator): un piano COMPLETO il cui goal non e' verificato non chiude
-  # piu' il turno sul posto — continua per al massimo N giri sui gap che il verifier
-  # inietta nel prompt, poi si ferma come 'goal_unverified'. 0 = vecchio stop immediato.
+  keepgoing_max: 16          # continuation rounds before the 'budget' stop
+  no_progress_rounds: 2     # progress-free rounds before the 'no_progress' stop
+  # 2026-12-12 (operator): a COMPLETE plan whose goal is unverified never
+  # closes the turn on the spot — it continues for at most N rounds over the
+  # gaps the verifier injects into the prompt, then stops as 'goal_unverified'.
+  # 0 = the old immediate stop.
   goal_unverified_rounds: 4
-  max_wall_secs: 7200       # tetto di tempo per run
-  subagent_max_depth: 3     # profondita' massima della matrioska
+  max_wall_secs: 7200       # wall-clock ceiling per run
+  subagent_max_depth: 3     # maximum nesting depth (matrioska)
   # JAG-533: how many TOOL calls of one `batch` action the agent may run at the
   # same time (0 or negative = 1). The `batch` action lets the model issue
   # several INDEPENDENT calls in one turn instead of one per turn. The matching
@@ -354,8 +355,8 @@ limits:
   # --- My Artifacts page ------------------------------------------------------
   # How many file rows the My Artifacts page may list in ONE view (this session's
   # folder, or every session's folders). It was a hardcoded 500 in the WebUI and a
-  # 2000 clamp in `tools/edits.py` (operator, 2026-12-07: "perche la pagina mostra
-  # solo 500 ... niente hardcoding, settabile dalla webui"). The page says
+  # 2000 clamp in `tools/edits.py` (operator, 2026-12-07: "because the page
+  # shows only 500 ... no hardcoding, settable from the webui"). The page says
   # "N of TOTAL files" when a folder holds more, and this ONE value is the cap the
   # server enforces on every request. Bound on read, so a change applies to the
   # next view without a restart. Settable in Settings ▸ Harness ("My Artifacts").
@@ -452,9 +453,9 @@ reasoning:
   budget_reserve: 1024      # answer room kept strictly below `max_tokens`
 
 # ---- verifier "apply-only-if-green" (JAG-131) -------------------------------
-# Quando attivo, dopo OGNI fs.write/fs.edit l'harness esegue `command` nella
-# sandbox: se NON passa, la modifica viene annullata (rollback) e il modello
-# riceve l'errore.
+# When on, after EVERY fs.write/fs.edit the harness runs `command` in the
+# sandbox: if it does NOT pass, the edit is rolled back and the model
+# receives the error.
 # JAG-1 (operator, 2026-11-02): ON by default — the Harness panel shows it ticked
 # and the goal verifier reuses the same command. With an EMPTY command it is a
 # no-op, so enabling it changes nothing until a command is set; set one (e.g. the
@@ -467,8 +468,8 @@ verifier:
   # Per-edit verification is expensive: prefer `closeout: true`, which resolves
   # "auto" by itself and pays for the suite once per closed step.
   command: ""
-  timeout_secs: 120         # timeout del check
-  paths: []                 # se non vuoto, verifica solo i path che contengono uno di questi
+  timeout_secs: 120         # check timeout
+  paths: []                 # if non-empty, verify only paths containing one of these
   closeout: false           # F1: verify ONCE at closeout when the step changed the environment
 
 # ---- goal verification (JAG-1) ----------------------------------------------
@@ -529,15 +530,15 @@ budget:
   warn_pct: 0.8
 
 # ---- best-of-N + rank (JAG-132) ---------------------------------------------
-# Test-time compute: per uno step non banale campiona N candidati e sceglie il
-# migliore con il ranker deterministico (prm.rank_text), invece del primo.
+# Test-time compute: for a non-trivial step it samples N candidates and picks
+# the best with the deterministic ranker (prm.rank_text), not the first one.
 # JAG-1 (operator, 2026-11-02): ON by default (the Harness panel shows it ticked).
 # `n: 1` keeps it a no-op until N is raised — or let `difficulty` scale N per task
 # (easy_n/medium_n/hard_n below).
 bestofn:
   enabled: false
   n: 1
-  min_score: 0.0            # se il migliore resta sotto questa soglia -> nessuna scelta
+  min_score: 0.0            # if the best stays under this threshold -> no pick
   # 4e35c91e43ef (measured 2026-11-06): the ranker (`prm.rank_text`) scores TEXT, so two
   # parseable ACTIONS both score 0.9 and the length bonus picks the longer one.
   # Sampling an action step measured 34.5% of the token bill over three days
@@ -545,32 +546,33 @@ bestofn:
   # prose answers only. `true` restores the previous gate.
   on_actions: false
 
-# ---- difficulty / budget adattivo (JAG-134) ---------------------------------
-# Compute-optimal test-time compute: stima la difficolta' del task (deterministica,
-# dai segnali che l'harness gia' ha) e scala di conseguenza N (best-of-N) e i giri
-# di continuazione (keepgoing_max). Con enabled: false tutto torna al budget fisso.
+# ---- adaptive difficulty / budget (JAG-134) ---------------------------------
+# Compute-optimal test-time compute: it estimates the task difficulty
+# (deterministic, from the signals the harness already has) and scales N
+# (best-of-N) and the continuation rounds (keepgoing_max) accordingly. With
+# enabled: false everything returns to the fixed budget.
 difficulty:
   enabled: true
-  easy_n: 1                 # candidati best-of-N per task facile
+  easy_n: 1                 # best-of-N candidates for an easy task
   medium_n: 2
   hard_n: 3
-  medium_at: 0.35           # punteggio >= -> "medium"
-  hard_at: 0.65             # punteggio >= -> "hard"
+  medium_at: 0.35           # score >= -> "medium"
+  hard_at: 0.65             # score >= -> "hard"
 
 # ---- self-evolving skills (JAG-133/135) -------------------------------------
-# Se l'harness ripete la stessa sequenza di tool su run diversi, la impacchetta
-# come skill. Stadio 1 = bozza; stadio 2 = synth + verify in sandbox + archive
-# (solo se verde). min_len/min_count/max_len = soglie del miner.
+# When the harness repeats the same tool sequence across runs, it packs it
+# as a skill. Stage 1 = draft; stage 2 = synth + verify in sandbox + archive
+# (only if green). min_len/min_count/max_len = the miner's thresholds.
 skills_miner:
-  # 94d1bdc3d0b0: min_len 2 -> 3 — una coppia di tool (fs.read + shell) è generica, non
-  # una skill: i suoi draft dicevano all'operatore esattamente niente.
-  min_len: 3                # lunghezza minima della sequenza (n. tool)
-  min_count: 3              # su quante run diverse deve ripetersi
-  max_len: 6                # lunghezza massima cercata
+  # 94d1bdc3d0b0: min_len 2 -> 3 — a pair of tools (fs.read + shell) is
+  # generic, not a skill: its drafts told the operator exactly nothing.
+  min_len: 3                # minimum sequence length (n. tools)
+  min_count: 3              # on how many distinct runs it must repeat
+  max_len: 6                # maximum length searched
   # JAG-426: auto-generated skills are confined to skills/created/ (the built-in
   # skills/core library is immutable and can never be written by the miner).
   category: created         # skills/<category>/<name> at promotion time
-  verify_timeout: 60        # timeout del check in sandbox
+  verify_timeout: 60        # sandbox check timeout
   # EV-13: evolve's CODE arm. A green pattern is also forged into a Matrix tool
   # (`learned_<slug>.run`) that replays the sequence; it stays only after its own
   # generated test and the sha-bound contract gate pass (removed otherwise).
@@ -625,8 +627,8 @@ loop_detection:
 # request body (the pre-2026-12-02 text-only path).
 llm:
   native_tools: true
-  # 2026-12-06 (operator: "c'è il discovery dei Tools... gli butti i tools dentro
-  # meno che non siano proprio i supereroi principali"): the request carries the
+  # 2026-12-06 (operator: "there is the Tools discovery... throw the tools in,
+  # except the really main superheroes"): the request carries the
   # 23 CORE schemas (_NATIVE_PRIORITY in tools/registry.py) — fs/shell/python/
   # search/web/memory/skills/sessions/job/agent/human.ask. Everything else stays
   # ENABLED and reachable on the discovery path (`self.tools {query}` names it,

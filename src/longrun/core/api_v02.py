@@ -3842,8 +3842,12 @@ def handle(handler, method, path, qs, body):
             if not goal:
                 return _r(handler, 400, {"error": "aim required"})
             max_steps = _int(body.get("max_steps", 0), 0) or _SUBAGENT.default_steps()
-            result = _SUBAGENT.spawn(goal, parent_run_id=body.get("run_id"),
-                                     max_steps=max_steps, model=body.get("model"))
+            # BUG-032 (2026-12-14): this door passed no depth, so the depth
+            # gate never fired here (nesting was unbounded on the API path).
+            result = _SUBAGENT.spawn(
+                goal, parent_run_id=body.get("run_id"),
+                max_steps=max_steps, model=body.get("model"),
+                depth=_SUBAGENT.depth_of(body.get("run_id")) + 1)
             return _r(handler, 200, result)
 
         if path == "/api/subagent/collect":
