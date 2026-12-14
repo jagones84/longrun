@@ -787,7 +787,7 @@ def depth_of(run_id):
 
 
 def depth_allowed(depth, max_depth=None):
-    """True se si puo' ancora annidare (matrioska) sotto `depth` livelli."""
+    """True when one more nesting level (matrioska) fits under `depth` levels."""
     from longrun.plan import keepgoing
     md = int(keepgoing.cfg()["subagent_max_depth"])
     if max_depth is not None:
@@ -855,8 +855,15 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         except Exception:  # noqa: BLE001 — routing must never block a spawn
             model = None
     if not depth_allowed(depth):
+        # BUG-034 (2026-12-14): the refusal now names the cap value — a
+        # depth refusal with no number cannot be acted on.
+        try:
+            from longrun.plan import keepgoing as _kg
+            _cap = int(_kg.cfg()["subagent_max_depth"])
+        except Exception:  # noqa: BLE001 — the error must never fail
+            _cap = 0
         return {"subagent_id": None, "run_id": None, "goal": goal,
-                "error": "max subagent depth reached"}
+                "error": "max subagent depth reached (cap %d)" % _cap}
     # JAG-451: enforce the configured parallel cap (0 = no cap).
     try:
         _cap = int(load_cfg().get("max_parallel") or 0)

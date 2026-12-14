@@ -351,8 +351,10 @@ class Coordinator:
         for sg in subgoal_entries:
             worker_goal = "Blackboard worker: %s\n\nBlackboard goal id: %s\nSub-goal id: %s" % (
                 sg["content"][:200], goal_entry["id"], sg["id"])
+            # BUG-032 (2026-12-14): workers are level 1 — record it, or the
+            # depth gate can never bound what a worker spawns.
             spawned = subagent.spawn(worker_goal, max_steps=max_steps_per_worker,
-                                     model=model)
+                                     model=model, depth=1)
             worker_results.append(spawned)
 
         # 3. Collect results
