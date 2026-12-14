@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""d2cf2a4b5031 — telegram relay keeps the narration line on the edited card, same text as the webui row
+"""d2cf2a4b5031 — telegram relay keeps the narration on the edited card, same text as the webui row
 
-WHY: measured 2026-12-14 in `relay_tool`: the `tool.call` branch rendered the
-narration as a line above the card, but the `tool.result` branch rebuilt the
-card text from `_tool_card` alone — the edit that marks the card ok/fail
-DROPPED the narration, so on Telegram it vanished once the tool finished.
-The operator wants the Telegram view to carry the same narration as the
-WebUI row, not a different transcript.
+WHY: measured 2026-12-14 in `relay_tool`: the narration identity is the same
+sentence the WebUI shows — but its nesting differs unless it is its own
+message. Operator, 2026-12-15: "no voglio ciò che vedo da telegram sia
+diverso" — the Telegram mirror must nest narration the same way the WebUI
+thread does (narration row, then card), so `say` goes out as its OWN message
+before the card, and the card text (call AND edited ok/fail) carries no
+narration at all.
 
-Fix: the call branch stashes `say` in the `_open_cards` tuple and the result
-branch re-prepends it to the edited card text.
+Fix: the call branch sends `say` as its own message before the card; the
+result branch just edits the card (the narration message above it already
+carries the sentence and never moves).
 
 Run: python3 tests/acceptance/d2cf2a4b5031_telegram_relay_keeps_the_narration_line_on_the_edited_card_same_text_as_the_webui_row.py
 """
@@ -39,19 +41,24 @@ live._edit_card = lambda mid, text: edited.append((mid, text)) or True
 NARR = "Now I'll read the first line of each file."
 live.relay_tool({"kind": "tool.call", "tool": "fs.read",
                  "args": {"path": "README.md"}, "say": NARR})
-check("A1 call card carries the narration", len(sent) == 1 and NARR in sent[0],
-      str(sent)[:120])
+# narration is its own message BEFORE the card (WebUI nesting), card is clean
+check("A1 narration sent as its own message first",
+      len(sent) == 2 and sent[0] == "<i>%s</i>" % NARR and "fs.read" not in sent[0],
+      str(sent)[:160])
+check("A2 card text carries no narration", "fs.read" in sent[1] and NARR not in sent[1],
+      str(sent[1])[:120])
 
 live.relay_tool({"kind": "tool.result", "tool": "fs.read", "ok": True,
                  "output": "# AGENTS.md — start here"})
-check("A2 card edited in place", len(sent) == 1 and len(edited) == 1)
-check("A3 edited card keeps the narration", edited and NARR in edited[0][1],
+check("A3 card edited in place", len(sent) == 2 and len(edited) == 1)
+check("A4 edited card stays clean (narration already above it)",
+      edited and NARR not in edited[0][1] and "# AGENTS.md" in edited[0][1],
       str(edited)[:160])
 
-# a call without narration renders bare, as before
+# a call without narration sends only the card
 live.relay_tool({"kind": "tool.call", "tool": "shell.exec",
                  "args": {"command": "echo x"}})
-check("A4 bare call stays bare", len(sent) == 2 and "running" in sent[1])
+check("A5 bare call sends only its card", len(sent) == 3 and "running" in sent[2])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
