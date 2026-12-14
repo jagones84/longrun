@@ -67,6 +67,48 @@ try:
     time.sleep(0.3)
     check("A4 same interruption is not resumed twice",
           sid not in out2["resumed"] and seen == [], str(out2))
+
+    # A5 — a rollback restart older than the window is NOT a deliberate stop
+    # (drill2 measured live: `service.resume stopped: true`, checkpoint dropped).
+    # An OLD stop marker + a FRESH failure record at/after it = a restart.
+    import time as _time
+    sid2 = "sessresume2"
+    TS.begin(sid2, iters=1)
+    TS.park(sid2)
+    with open(IF.STOP_MARK, "w") as fh:
+        json.dump({"ts": _time.time() - 1000, "reason": "signal:15"}, fh)
+    _st_dir = os.path.join(tmp, "evo")
+    os.makedirs(_st_dir, exist_ok=True)
+    with open(os.path.join(_st_dir, "failed.json"), "w") as fh:
+        json.dump({"tag": "evo/watchdog-failed-x",
+                   "ts": _time.strftime("%Y-%m-%dT%H:%M:%S%z",
+                                        _time.localtime())}, fh)
+    os.environ["LONGRUN_WD_STATE"] = _st_dir
+    seen.clear()
+    out3 = IF.recover(window_secs=60,
+                      load=lambda s: {"id": s, "messages": []},
+                      active=lambda s: False,
+                      deliver=lambda s, t: seen.append((s, t)))
+    for _ in range(50):
+        if seen:
+            break
+        time.sleep(0.1)
+    check("A5 rollback after the stop marker resumes (not stopped)",
+          sid2 in out3["resumed"] and not out3["stopped"], str(out3))
+    # A6 — same old stop without a rollback record: still a deliberate stop.
+    os.remove(os.path.join(_st_dir, "failed.json"))
+    TS.begin(sid2, iters=1)
+    TS.park(sid2)
+    IF.RESUMED and os.path.exists(IF.RESUMED) and os.remove(IF.RESUMED)
+    with open(IF.STOP_MARK, "w") as fh:
+        json.dump({"ts": _time.time() - 1000, "reason": "signal:15"}, fh)
+    seen.clear()
+    out4 = IF.recover(window_secs=60,
+                      load=lambda s: {"id": s, "messages": []},
+                      active=lambda s: False,
+                      deliver=lambda s, t: seen.append((s, t)))
+    check("A6 old stop + no rollback record still stops",
+          sid2 not in out4["resumed"] and out4["stopped"] is True, str(out4))
 finally:
     IF._continue_turnstate = _orig_continue
     IF.INFLIGHT, IF.RESUMED, IF.STOP_MARK = _old_inflight, _old_resumed, _old_stop
