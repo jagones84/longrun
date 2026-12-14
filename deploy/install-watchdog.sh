@@ -63,6 +63,13 @@ Environment=LONGRUN_WD_REPO=$REPO
 # service that came up at 21:24:03 and reset a commit that boots fine. 40s still
 # catches a real failure inside one timer tick (60s), with margin to spare.
 Environment=LONGRUN_WD_GRACE=40
+# A cleanly STOPPED unit is not a failed boot (2026-12-13: a bulk stop took the
+# unit down for ten minutes; the e65c1c76 merge landed while it was down and the
+# port probe alone read that as a boot failure, so a healthy tree was rolled
+# back). The wrapper reports inactive as healthy — the watchdog's own
+# started>=commit guard then keeps last_good unchanged — while `failed` and
+# active-but-hung stay unhealthy so the net still catches them.
+Environment=LONGRUN_WD_HEALTH_CMD=$REPO/deploy/watchdog-health.sh
 ExecStart=$PY $WATCHDOG
 EOF
 
