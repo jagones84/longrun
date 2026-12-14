@@ -398,17 +398,42 @@ function _seqAppend(el) {
 function _placeWork(el, answer) {
   if (!el) return false;
   const kids = _turnKids() || _turnGroupKids();
-  const last = kids && kids.lastElementChild;
-  const grp = (last && last.classList && last.classList.contains("seqgroup")) ? last : null;
-  // The batch is only a valid home when it still sits ABOVE the reply.
-  if (grp && (!answer || (grp.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING))) {
-    grp.querySelector(".seq-kids").appendChild(el);
-    _seqPaint(grp);
+  // 2026-12-14 (operator: an EMPTY fold labelled "1 thought" hung BELOW the answer
+  // and below its "turn took …" footer): this function MOVES a row that its caller —
+  // `renderThink` -> `_logAppend` -> `_seqAppend` — already appended, and the append
+  // may itself have opened a batch BELOW the reply. Capture the row's own batch
+  // BEFORE the move, so the shell it vacates never survives as an orphan.
+  const src = (el.closest && el.closest("details.seqgroup")) || null;
+  // The batch is only a valid home when it still sits ABOVE the reply. Reading only
+  // the LAST child was the defect: when the answer sits last, the valid batch above
+  // it was invisible and a fresh one below it looked like a home.
+  if (src && (!answer || (src.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING))) {
+    _seqPaint(src);   // already at home: nothing moves, the label is re-derived
     return true;
   }
-  if (answer && answer.parentNode) { answer.parentNode.insertBefore(el, answer); return true; }
-  if (kids) { kids.appendChild(el); return true; }
-  return false;
+  let grp = null;
+  if (kids) {
+    const batches = [...kids.querySelectorAll(":scope > details.seqgroup")];
+    for (let i = batches.length - 1; i >= 0; i--) {
+      const b = batches[i];
+      if (b === src) continue;
+      if (!answer || (b.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING)) { grp = b; break; }
+    }
+    // Proved a second time, so no branch can leave a batch that sits BELOW the
+    // reply as the chosen home.
+    if (grp && answer && !(grp.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING)) grp = null;
+  }
+  let landed = false;
+  if (grp) { grp.querySelector(".seq-kids").appendChild(el); _seqPaint(grp); landed = true; }
+  else if (answer && answer.parentNode) { answer.parentNode.insertBefore(el, answer); landed = true; }
+  else if (kids) { kids.appendChild(el); landed = true; }
+  // The vacated shell: removed when the move emptied it, repainted when it survives.
+  if (landed && src && !src.contains(el)) {
+    const body = src.querySelector(".seq-kids");
+    if (!body || !body.children.length) src.remove();
+    else _seqPaint(src);
+  }
+  return landed;
 }
 function _logAppend(el, chapter) {
   // 2026-12-13: consume the one-shot NARRATION mark FIRST — even on the early returns
