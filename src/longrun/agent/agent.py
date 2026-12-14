@@ -2768,7 +2768,7 @@ def _card_args(tool, args):
     return args
 
 
-def apply_chat_todos(sess, act, on_event, node=None, after=None):
+def apply_chat_todos(sess, act, on_event, node=None, after=None, say=None):
     """Harness action `write_todos`: persist the model-authored todo list.
 
     The chat loop is the ONLY writer of the task list (no separate planner
@@ -2783,7 +2783,7 @@ def apply_chat_todos(sess, act, on_event, node=None, after=None):
             todos, _ = taskgraph.parse_todos(todos)
         todo_args = {"todos": todos if isinstance(todos, list) else []}
         on_event("tool.call", session=sess["id"], tool="todo.write", args=todo_args,
-                 inline=True)
+                 inline=True, say=(say or None))
         # JAG-177: a new plan REPLACES the previous OPEN plan — cancel the open
         # steps the model did NOT keep, so re-planning never accumulates a wall of
         # obsolete, overlapping steps (session `test`: 27 nodes from 3 re-plans).
@@ -2830,14 +2830,16 @@ def apply_chat_todos(sess, act, on_event, node=None, after=None):
         # were streamed live but never stored, so they vanished on refresh).
         persist_tool_card(sess, "todo.write", True, args=todo_args,
                           result=out[:2000] or ("+%d node(s)" % len(added)),
-                          exit_code=0, backend="harness", node=node, after=after)
+                          exit_code=0, backend="harness", node=node, after=after,
+                          say=(say or None))
         return len(added)
     except Exception as e:  # noqa: BLE001 — the task list must never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="todo.write",
                      ok=False, backend="harness", stderr=str(e)[:200])
             persist_tool_card(sess, "todo.write", False, error=str(e)[:200],
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
         except Exception:  # noqa: BLE001
             pass
         return 0
@@ -2911,7 +2913,7 @@ def _missing_step_hint(graph):
                ", ".join(ids[:6]), (" +%d more" % more) if more > 0 else ""))
 
 
-def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
+def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None, say=None):
     """Harness action `update_todos`: the MODEL advances its own plan (JAG-75).
 
     `{"action":"todo.update","steps":[{"index":0,"status":"doing"}]}` marks a
@@ -2934,7 +2936,7 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
         if not isinstance(steps, list):
             steps = []
         on_event("tool.call", session=sess["id"], tool="todo.update",
-                 args={"steps": steps}, inline=True)
+                 args={"steps": steps}, inline=True, say=(say or None))
         changed = []
         # JAG-269: reasons/misses are surfaced (not swallowed) so the model learns
         # WHY a close was rejected instead of silently seeing "0/N updated".
@@ -3111,7 +3113,8 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
         # JAG-190: persist so the card survives a reload.
         persist_tool_card(sess, "todo.update", (not errors), args={"steps": steps},
                           result=_out, error=_err, exit_code=(0 if not errors else 1),
-                          backend="harness", node=node, after=after)
+                          backend="harness", node=node, after=after,
+                          say=(say or None))
         # JAG-449: return the REFUSAL reasons too, so the caller can put them in
         # the model-facing nudge (they were previously only in the tool card).
         return len(changed), errors
@@ -3120,13 +3123,14 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None):
             on_event("tool.result", session=sess["id"], tool="todo.update",
                      ok=False, backend="harness", stderr=str(e)[:200])
             persist_tool_card(sess, "todo.update", False, error=str(e)[:200],
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
         except Exception:  # noqa: BLE001
             pass
         return 0, [str(e)[:200]]
 
 
-def _apply_chat_replan(sess, act, on_event, node=None, after=None):
+def _apply_chat_replan(sess, act, on_event, node=None, after=None, say=None):
     """Harness action `replan_todos`: a brief, controlled re-plan (JAG-75).
 
     The model asks for the graph to be extended/corrected; only NEW steps are
@@ -3134,7 +3138,8 @@ def _apply_chat_replan(sess, act, on_event, node=None, after=None):
     """
     try:
         graph = taskgraph.ensure(sess["id"], session_id=sess["id"])
-        on_event("tool.call", session=sess["id"], tool="todo.replan", args={}, inline=True)
+        on_event("tool.call", session=sess["id"], tool="todo.replan", args={}, inline=True,
+                 say=(say or None))
         added = taskgraph.replan_from_model(
             graph, act.get("note") or act.get("goal") or "", on_event=on_event) or []
         on_event("tool.result", session=sess["id"], tool="todo.replan", ok=True,
@@ -3143,20 +3148,22 @@ def _apply_chat_replan(sess, act, on_event, node=None, after=None):
         # JAG-190: persist so the card survives a reload.
         persist_tool_card(sess, "todo.replan", True,
                           result="re-plan: +%d step(s)" % len(added),
-                          exit_code=0, backend="harness", node=node, after=after)
+                          exit_code=0, backend="harness", node=node, after=after,
+                          say=(say or None))
         return len(added)
     except Exception as e:  # noqa: BLE001 — never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="todo.replan",
                      ok=False, backend="harness", stderr=str(e)[:200])
             persist_tool_card(sess, "todo.replan", False, error=str(e)[:200],
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
         except Exception:  # noqa: BLE001
             pass
         return 0
 
 
-def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None):
+def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None, say=None):
     """Harness action `subagent` (JAG-189): delegate ONE subtask to a child run.
 
     The chat loop spawns a subagent (isolated transcript, its own task list, the
@@ -3177,7 +3184,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
                      backend="harness", exit_code=1, summary="subagent: aim required")
             persist_tool_card(sess, "subagent", False, error="aim required",
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
             return "subagent error: aim required"
         try:
             max_steps = int(_act.get("max_steps", _args.get("max_steps",
@@ -3195,7 +3203,7 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
                        "role": role, "subagent_id": sid},
-                 inline=True)
+                 inline=True, say=(say or None))
         spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
                              model=model, depth=_sub.depth_of(sess["id"]) + 1,
                              role=role, session=sess["id"], subagent_id=sid,
@@ -3210,7 +3218,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
             persist_tool_card(sess, "subagent", False, error=str(err),
                               args={"aim": goal, "max_steps": max_steps,
                                     "subagent_id": sid, "role": role},
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
             return "subagent error: %s" % err
         sid = spawned["subagent_id"]
         res = _sub.collect(sid, timeout=SUBAGENT_WAIT) or {}
@@ -3258,7 +3267,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                           # fell back to the bare word 'failed' the operator complained
                           # about. Bounded like the emit (a chip, not a traceback).
                           error=(str(res.get("error") or "")[:300] or None),
-                          backend="subagent", node=node, after=after)
+                          backend="subagent", node=node, after=after,
+                          say=(say or None))
         if ok:
             # The digest is capped; the durable child record is the full deliverable.
             # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the path
@@ -3278,7 +3288,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None)
                      backend="harness", exit_code=1, stderr=str(e)[:200],
                      summary="subagent: error")
             persist_tool_card(sess, "subagent", False, error=str(e)[:200],
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
         except Exception:  # noqa: BLE001
             pass
         return "subagent error: %s" % e
@@ -3320,7 +3331,8 @@ def _dispatch_detached(sess, me, member, aim, on_event, node=None, after=None):
     return ("dispatch is retired: use the `agentcall` tool "
             "(`agentcall.launch {\"agents\":[\"<A-id>\"],\"aim\":\"<subtask>\"}`)")
 
-def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=None):
+def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=None,
+                            say=None):
     """Harness action `goal` (operator 2026-11-28): a LEAD hands a DIRECT REPORT the
     SAME durable goal the `/goal` slash command creates — ONE backend
     (`plan/goal.py` + `httpapi.start_goal_turn`), never a second mechanism — and can
@@ -3363,7 +3375,7 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             on_event("tool.result", session=sess["id"], tool="goal", ok=False,
                      backend="harness", exit_code=1, summary="goal: " + msg)
             persist_tool_card(sess, "goal", False, error=msg, backend="harness",
-                              node=node, after=after)
+                              node=node, after=after, say=(say or None))
             return "goal error: %s" % msg
 
         if not to:
@@ -3382,7 +3394,8 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
 
         on_event("tool.call", session=sess["id"], tool="goal",
                  args={"agent": member.get("id"), "op": op,
-                       "objective": objective[:200], "session": sid2}, inline=True)
+                       "objective": objective[:200], "session": sid2}, inline=True,
+                 say=(say or None))
         model2 = _pick("model") or member.get("model") or None
 
         def _pursue():
@@ -3472,7 +3485,7 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
         persist_tool_card(sess, "goal", True,
                           args={"agent": member.get("id"), "op": op, "session": sid2},
                           result=out, exit_code=0, backend="harness",
-                          node=node, after=after)
+                          node=node, after=after, say=(say or None))
         return out
     except Exception as e:  # noqa: BLE001 — a goal operation must never break chat
         try:
@@ -3480,7 +3493,8 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
                      backend="harness", exit_code=1, stderr=str(e)[:200],
                      summary="goal: error")
             persist_tool_card(sess, "goal", False, error=str(e)[:200],
-                              backend="harness", node=node, after=after)
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
         except Exception:  # noqa: BLE001
             pass
         return "goal error: %s" % e
@@ -3827,7 +3841,7 @@ def _claim_step(sess, on_event=None):
 
 
 def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=None,
-                      state=None, autonomous=False):
+                      state=None, autonomous=False, say=None):
     """Run the calls of a `batch` action (JAG-533).
 
     TOOL items share a thread pool sized by `runtime.max_parallel_tools`.
@@ -3889,7 +3903,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         tool = _card_tool_name(_raw_tool, args)   # JAG-535: one tool, one name in the card
         # HD-4: capture the call's event id so its result can name it (`caused_by`).
         _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
-                            args=_card_args(_raw_tool, args), inline=True)  # JAG-536: no echo action
+                            args=_card_args(_raw_tool, args), inline=True,
+                            say=(say or None))  # JAG-536: no echo action
         try:
             res = av02.gated_call(tool, args, run_id=sess["id"],
                                   timeout=CHAT_APPROVAL_WAIT,
@@ -3929,7 +3944,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         try:
             persist_tool_card(sess, tool, ok, args=args, result=obs,
                               exit_code=0 if ok else 1, node=node, after=after,
-                              data=sub.get("data"))
+                              data=sub.get("data"), say=(say or None))
         except Exception:  # noqa: BLE001
             pass
         return {"tool": tool, "ok": ok, "obs": obs}
@@ -3976,7 +3991,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     on_event("tool.call", session=sess["id"], tool="subagent",
                              args=dict(_brief, sj=spec.get("id"),
                                        label=spec.get("label"),
-                                       deps=spec.get("deps") or []), inline=True)
+                                       deps=spec.get("deps") or []), inline=True,
+                             say=(say or None))
                     return
                 _ok = spec.get("status") == "done"
                 # 2026-12-14 (operator: a batch child killed by the anti-spin guard
@@ -4007,7 +4023,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                                 error=_err),
                                       result=_out, exit_code=0 if _ok else 1,
                                       error=_err,
-                                      backend="subagent", node=node, after=after)
+                                      backend="subagent", node=node, after=after,
+                                      say=(say or None))
                 except Exception:  # noqa: BLE001
                     pass
             # JAG-662: pass THIS turn's emitter down, so a batched child's frames
@@ -8450,7 +8467,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _round_say = ""
         if isinstance(act, dict) and act.get("action") == "todo.write":
             _user_pivot = False   # JAG-189: the model re-engaged the plan
-            n = apply_chat_todos(sess, act, on_event, after=_after())
+            n = apply_chat_todos(sess, act, on_event, after=_after(),
+                                 say=(_round_say or None))
             _invalid_streak = 0
             msgs.append({"role": "assistant", "content": answer})
             _on = _open_todo_brief(sess)[0]
@@ -8484,11 +8502,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _node_here = _cur_node()   # JAG-190: nest the card where it happened
             if act["action"] == "todo.update":
                 _n_ch, _errs = _apply_chat_todo_updates(
-                    sess, act, on_event, node=_node_here, after=_after())
+                    sess, act, on_event, node=_node_here, after=_after(),
+                    say=(_round_say or None))
                 nudge = _nudge_open_todos(sess, errors=_errs, changed=_n_ch)
             else:
                 _apply_chat_replan(sess, act, on_event, node=_node_here,
-                                   after=_after())
+                                   after=_after(), say=(_round_say or None))
                 nudge = ("Plan updated. Now resume following the plan from where you "
                          "left off; do not re-plan again unless something really changed.")
             msgs.append({"role": "assistant", "content": answer})
@@ -8514,7 +8533,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _think_buf["t"] += _th + "\n"
                 on_delta("think", _th + "\n")
             obs = _apply_chat_subagent(sess, act, on_event, node=_cur_node(),
-                                       after=_after(), state=_deliv_state)
+                                       after=_after(), state=_deliv_state,
+                                       say=(_round_say or None))
             msgs.append({"role": "assistant", "content": answer})
             _inject(obs + "\n\nContinue: call the next tool, or report the result.",
                     "observation")
@@ -8560,7 +8580,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _think_buf["t"] += _th + "\n"
                 on_delta("think", _th + "\n")
             obs = _apply_chat_goal_action(sess, act, on_event, node=_cur_node(),
-                                          after=_after(), state=_deliv_state)
+                                          after=_after(), state=_deliv_state,
+                                          say=(_round_say or None))
             msgs.append({"role": "assistant", "content": answer})
             _inject(obs + "\n\nContinue: call the next tool, or report the result.",
                     "observation")
@@ -8580,7 +8601,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _obs_rest = _apply_chat_batch(sess, _rest, on_event, api_v02,
                                                   node=_cur_node(), after=_after(),
                                                   hist=msgs, state=_deliv_state,
-                                                  autonomous=autonomous)
+                                                  autonomous=autonomous,
+                                                  say=(_round_say or None))
                     if _obs_rest:
                         _inject(_obs_rest, "observation")
                 except Exception:  # noqa: BLE001 — the card must never be lost
@@ -8632,13 +8654,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                    if str(x).strip()],
                          "options": list(_hitl["options"])}
             on_event("tool.call", session=sess["id"], tool="human.ask",
-                     args=_ask_args, inline=True)
+                     args=_ask_args, inline=True, say=(_round_say or None))
             on_event("tool.result", session=sess["id"], tool="human.ask", ok=True,
                      exit_code=0, backend="harness", args=_ask_args, output=_q,
                      summary="waiting for the operator's decision")
             persist_tool_card(sess, "human.ask", True, args=_ask_args, result=_q,
                               exit_code=0, backend="harness", node=_cur_node(),
-                              after=_after())
+                              after=_after(), say=(_round_say or None))
             # 2026-11-11: the card must carry the DECISION, not a generic form — the
             # question and the options the agent proposed ride the event too (the
             # synthesized reply that repeats them is persisted, never streamed).
@@ -8676,7 +8698,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         on_delta("think", _th + "\n")
                     obs = _apply_chat_subagent(sess, act, on_event,
                                                node=_cur_node(),
-                                               after=_after(), state=_deliv_state)
+                                               after=_after(), state=_deliv_state,
+                                               say=(_round_say or None))
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(obs + "\n\nContinue: call the next tool, or report the result.",
                             "observation")
@@ -8705,7 +8728,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     on_delta("think", _th + "\n")
                 obs = _apply_chat_batch(sess, act, on_event, api_v02,
                                         node=_cur_node(), after=_after(), hist=msgs,
-                                        state=_deliv_state, autonomous=autonomous)
+                                        state=_deliv_state, autonomous=autonomous,
+                                        say=(_round_say or None))
                 msgs.append({"role": "assistant", "content": answer})
                 # 2026-11-05: the batch builder ALREADY ends the text with its own
                 # Continue line ("… delegate, or report the result"). Appending the
@@ -9902,8 +9926,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             if _closing_tc:
                 _ct_raw, _ct_args = _closing_tc
                 _ct = _card_tool_name(_ct_raw, _ct_args)
+                try:  # 2026-12-14: narration must never kill the close
+                    _ct_say = _reply_prose_before_call(_visible_reply(final_answer))
+                except Exception:  # noqa: BLE001
+                    _ct_say = ""
                 _ct_ev = on_event("tool.call", session=sess["id"], tool=_ct,
-                                  args=_card_args(_ct_raw, _ct_args), inline=True)
+                                  args=_card_args(_ct_raw, _ct_args), inline=True,
+                                  say=(_ct_say or None))
                 try:
                     _ct_res = api_v02.gated_call(
                         _ct_raw, _ct_args, run_id=sess["id"],
@@ -9940,7 +9969,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                       exit_code=_ct_sub.get("exit_code"),
                                       backend=_ct_sub.get("backend") or "harness",
                                       node=_cur_node(), after=_after(),
-                                      data=_ct_sub.get("data"))
+                                      data=_ct_sub.get("data"),
+                                      say=(_ct_say or None))
                 except Exception:  # noqa: BLE001 — the card is best-effort
                     pass
                 _mid_work = True
