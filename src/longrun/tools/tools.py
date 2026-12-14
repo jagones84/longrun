@@ -242,7 +242,24 @@ def _shell_hinted(args, run_id):
     The rule lives here, not inside `_shell`, because `_shell` is pinned by 6cd274236971
     as the function that resolves the session trust and skips the host terminal
     for a locked session; a wrapper keeps that source contract intact.
+
+    2026-12-14 (session `telegram`): a `command` that IS a JSON object (the turn
+    action smuggled into the wrong field) is refused HERE, by name, before `_shell`
+    ever spawns bash — otherwise bash answers `action:batch: command not found`
+    (exit 127) and the model retries the same shape. See `_bare_json_object_command`.
     """
+    obj = _bare_json_object_command((args or {}).get("command")
+                                    if isinstance(args, dict) else None)
+    if obj is not None:
+        shown = ", ".join(sorted(str(k) for k in obj)[:4]) or "keys"
+        return {"ok": False, "exit_code": 1, "backend": "host", "sandboxed": False,
+                "error": (
+                    "`command` is a JSON object (%s), not a shell command — a JSON "
+                    "object is never runnable here, bash would only answer "
+                    "`command not found` (exit 127). If this was a turn ACTION it is "
+                    "in the WRONG field: emit it as your action "
+                    "(`{\"action\":\"…\"}`, e.g. fs.read / todo.write / batch), not "
+                    "inside the `command` field of shell.exec." % shown)}
     res = _shell(args, run_id)
     try:
         cmd = str(args.get("command") or "")
@@ -311,6 +328,29 @@ def _looks_like_wait_poll(cmd):
     """True for a foreground wait/poll LOOP (`for/while/until/seq` + `sleep`)."""
     s = str(cmd or "")
     return "sleep" in s and bool(_WAIT_POLL_RE.search(s))
+
+
+def _bare_json_object_command(cmd):
+    """The dict when the WHOLE command is one JSON object, else None.
+
+    2026-12-14 (measured, session `telegram`): the model put its turn ACTION in
+    the `command` field of `shell.exec` three times — `{"action":"batch",…}`,
+    `{"action":"todo.write",…}`, `{"action":"todo.update",…}` — and bash answered
+    the only thing it can for a JSON blob used as a command:
+    `action:batch: command not found` (exit 127). Nothing named the real mistake,
+    so the model retried the same shape. A JSON object is never a shell command.
+    Only an EXACT object counts (the trimmed text parses as a dict); a command
+    that merely CONTAINS JSON — quoted, piped, an argument — is a real command
+    and is left untouched.
+    """
+    s = str(cmd or "").strip()
+    if not (s.startswith("{") and s.endswith("}")):
+        return None
+    try:
+        val = json.loads(s)
+    except (ValueError, TypeError):
+        return None
+    return val if isinstance(val, dict) else None
 
 
 def _shell(args, run_id):
