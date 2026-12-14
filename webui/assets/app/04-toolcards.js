@@ -310,6 +310,12 @@ function _turnBump(tool) {
   if (_turnHeadEl) _turnPaint();
 }
 function _turnEnd(seconds, fromClock) {
+  // 2026-12-15 (operator: "worked for resets mid-turn"): a history/replay fill
+  // must never kill a LIVE timer. The replay path passes fromClock=false while
+  // a turn is open (_turnT0 set); skipping the global wipe keeps the live clock
+  // total for the whole turn. The footers were already painted element-local
+  // by _turnFoot before this call, so nothing is lost.
+  if (fromClock === false && _turnT0) return;
   if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
   const n = Number(seconds);
   if (isFinite(n) && n > 0) _turnElapsed = n;
