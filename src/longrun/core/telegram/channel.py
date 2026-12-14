@@ -2051,6 +2051,13 @@ class _Live:
             hint = _tool_hint(args)
             body = _cap_body(_tool_body(args), cap)
             text = _tool_card(tool, hint, "call", "running…", body)
+            # 2026-12-14 (operator: "no vedo gli stream narrative"): the model's
+            # narration sentence rides on the call event as `say` — the WebUI
+            # shows it above the card, and this mirror must too. One plain line
+            # above the row, inside the card so it stays with its call.
+            say = str(event.get("say") or "").strip()
+            if say:
+                text = "<i>%s</i>\n%s" % (_esc(say[:280]), text)
             mid = self._send_card(text)
             if mid is not None:
                 self._open_cards.setdefault(tool, []).append((mid, hint, args))
