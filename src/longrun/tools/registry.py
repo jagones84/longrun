@@ -1323,10 +1323,13 @@ LEGACY_SCHEMAS = {
                         "in a single deterministic read (identity, model, context "
                         "saturation vs the max context, plan, approvals, teams). `restart` "
                         "restarts the Longrun process and continues the calling session: the "
-                        "service manager restarts the unit and boot resumes the interrupted "
-                        "turn. Every running turn in every session dies with the process, so "
-                        "use restart only for a change that hotload cannot apply (promoted "
-                        "Nucleous code). `graph` reads the system's graph TOPOLOGY — the ONE "
+                        "service manager restarts the unit and boot resumes the parked turn. "
+                        "Running turns drain and resume — a restart never kills a live turn, "
+                        "so use restart only for a change that hotload cannot apply (promoted "
+                        "Nucleous code). `reload` asks every open WebUI page to reload itself "
+                        "(the brand menu's 'reload interface'): use it after a merge/restart "
+                        "or a tool change instead of asking the operator to press F5. `graph` "
+                        "reads the system's graph TOPOLOGY — the ONE "
                         "census of the execution graphs the architect's tools leave (agents, "
                         "teams, jobs + subjobs) — as a bounded card with a capped frontier. "
                         "`docsguard` re-resolves every link and heading anchor of the tracked "
@@ -1337,8 +1340,10 @@ LEGACY_SCHEMAS = {
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["restart", "status", "graph", "docsguard", "health"],
+                       "enum": ["restart", "reload", "status", "graph", "docsguard", "health"],
                        "default": "restart"},
+            "note": {"type": "string",
+                     "description": "reload: a short reason shown to the operator"},
             "session": {"type": "string",
                         "description": "the session to report (status) or to continue after the restart (restart; default: the calling turn's session)"},
             "reason": {"type": "string", "description": "why the restart is needed"},
@@ -1635,6 +1640,8 @@ _SUBTOOL_FIELDS = {
     },
     "harness": {
         "restart": ["session", "reason", "dry_run", "force"],
+        # 2026-12-14: `harness.reload` — the lifecycle twin of `harness.restart`.
+        "reload": ["note", "reason"],
         "status": ["session"],
         "graph": [],
         "docsguard": [],
@@ -2329,13 +2336,24 @@ _SUBTOOL_GUIDANCE = {
     # suite description (scaffold/remove/git/...) on a plain harness restart.
     "harness.restart": (
         "Restart the Longrun harness itself (not `systemctl restart`): write a "
-        "durable resume ticket for `session` (default: this turn), exit, and the "
-        "service manager brings the process back; boot resumes the interrupted "
-        "turn. Every running turn dies with it, so use it only for a change "
+        "durable resume ticket for `session` (default: this turn), drain every "
+        "running turn to its next step boundary, exit only when nothing is live, "
+        "and the service manager brings the process back; boot resumes the parked "
+        "turn. A restart NEVER kills a live turn, so use it only for a change "
         "hotload cannot apply. A restart that could load NOTHING is REFUSED "
         "(`refused:\"same_build\"` when the process already serves the checkout): "
         "do not retry it; `force:true` is only for a restart that is not about "
         "loading code. `dry_run=true` returns the ticket and leaves no resume."
+    ),
+    "harness.reload": (
+        "Reload the operator's WebUI page (browser tab) so it picks up a new "
+        "build or newly registered tools — the harness-lifecycle twin of "
+        "`harness.restart`, and the SAME door the brand menu's 'reload "
+        "interface' uses. Publishes `webui.reload` on the live feed (one owner: "
+        "`promoted/webui.publish_reload`); every open page refreshes. Use it "
+        "after a merge/restart or a tool change instead of asking the operator "
+        "to press F5. `note` is a short reason shown to the operator. No "
+        "restart, no process exit."
     ),
     "harness.status": (
         "Report EVERYTHING about one session in a single deterministic, read-only "

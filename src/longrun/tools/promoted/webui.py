@@ -33,6 +33,21 @@ TOOL_SCHEMAS = {
 }
 
 
+def publish_reload(note="", by=""):
+    """Publish `webui.reload` on the live feed — the ONE owner (2026-12-14).
+
+    Both doors land here: the `webui.reload` tool (`execute` below) and the
+    `harness.reload` lifecycle action (`tools._harness`), which is the
+    canonical harness twin of `harness.restart` (operator: "the reload window
+    procedure … shall be present as tool similar to harness.restart:
+    harness.reload, create it. no duplicate functions already present"). No
+    second publisher exists anywhere else.
+    """
+    from longrun.core import server as _server
+    _server.publish("webui.reload", note=str(note or "").strip(), by=by or "")
+    return {"ok": True, "reloaded": True, "note": str(note or "").strip()}
+
+
 def execute(args, run_id=None, subtool=None):
     a = args or {}
     st = str(subtool or "run").strip().lower()
@@ -41,10 +56,9 @@ def execute(args, run_id=None, subtool=None):
                 "stdout": ""}
     note = str(a.get("note") or "").strip()
     try:
-        from longrun.core import server as _server
-        _server.publish("webui.reload", note=note, by=run_id or "")
+        res = publish_reload(note=note, by=run_id or "")
     except Exception as e:  # noqa: BLE001 — the publish must not crash the turn
         return {"ok": False, "error": "could not publish webui.reload: %s" % e, "stdout": ""}
-    return {"ok": True, "reloaded": True, "note": note,
+    return {**res,
             "stdout": ("asked every open WebUI page to reload"
                        + (" (%s)" % note if note else ""))}

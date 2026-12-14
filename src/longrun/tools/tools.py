@@ -5534,11 +5534,12 @@ def _harness_health():
 
 
 def _harness(args, run_id):
-    """Harness lifecycle actions (`harness.restart`, `.status`, `.graph`, `.docsguard`,
-    `.health`).
+    """Harness lifecycle actions (`harness.restart`, `.reload`, `.status`, `.graph`,
+    `.docsguard`, `.health`).
 
-    2026-11-15: `restart` moved here from the Matrix suite. It kills the whole
-    process, so it is a harness action, not a Matrix artifact operation.
+    2026-11-15: `restart` moved here from the Matrix suite. It drains every
+    live turn before the process exits, so it is a harness action, not a
+    Matrix artifact operation.
     2026-11-21: `status` joins it — the ONE read-only report about a session.
     2026-11-24: `graph` joins it — the ONE topology census (round 170).
     2026-11-28: `docsguard` joins it — the tracked docs' links/anchors, read-only.
@@ -5567,6 +5568,21 @@ def _harness(args, run_id):
             # is not about loading code — it never bypasses the idle-safe wait.
             force=bool((args or {}).get("force", False)),
         )
+    if action == "reload":
+        # 2026-12-14 (operator: "harness.reload, similar to harness.restart"):
+        # the harness-lifecycle twin of the brand menu's "reload interface".
+        # Delegates to the ONE owner (`promoted/webui.publish_reload`) — no
+        # second publish path. `reason` doubles as the operator-visible note.
+        from longrun.tools.promoted import webui as _webui
+        note = str((args or {}).get("note") or (args or {}).get("reason") or "").strip()
+        try:
+            res = _webui.publish_reload(note=note, by=run_id or "")
+        except Exception as e:  # noqa: BLE001 — a reload must not crash the turn
+            return {"ok": False, "error": "could not publish webui.reload: %s" % e,
+                    "stdout": ""}
+        return {**res,
+                "stdout": ("asked every open WebUI page to reload"
+                           + (" (%s)" % note if note else ""))}
     return {"ok": False, "error": "unknown harness action %r" % action}
 
 
