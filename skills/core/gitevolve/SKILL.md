@@ -62,18 +62,26 @@ Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated
 
 Never force `location.reload()`. `browser` is text-only — Chrome DevTools MCP, or `not verified`.
 
-## Blast radius — touch only what the change needs (2026-12-15, operator)
+## Blast radius — change only what the change needs (2026-12-15, operator order)
 
-A diff touches ONLY its goal plus its PROVEN dependents; everything else stays
-byte-identical. Fixing X must never silently alter unrelated behavior or output
-— no drive-by refactors, no dedupe/restyle/reword of things nobody ordered
-(measured 2026-12-15: a thought-visibility fix also deduped the narration).
-When in doubt the visible behavior stays and the operator is asked.
-A dependent that MUST move with the change is updated CORRECTLY in the same
-commit — code + pin + spec line — with one line saying why it is a dependent
-(grep each changed symbol; an unupdated consumer is a defect). Unrelated
-breakage met along the way is REPORTED, not fixed inside the same diff
-(separate branch and pin), unless the operator orders it in.
+A diff must contain only two things: the goal of the change, and the dependents
+the change provably drags along (found by grepping every changed symbol).
+Everything else stays byte-identical.
+
+Fixing one thing must never silently change anything unrelated — no behavior,
+no output, no wording the operator did not order. The case that created this
+rule: a fix that made the thoughts visible also deduplicated the chat narration
+that nobody had asked to remove. When in doubt, keep the visible behavior and
+ask the operator one question.
+
+A dependent that must move with the change is updated correctly in the same
+commit: the code, its acceptance pin and its spec line together, with one line
+explaining why it is a dependent. A consumer found by grep and left unupdated
+is a defect.
+
+Unrelated breakage met along the way is reported, not fixed inside the same
+diff. It gets its own branch and its own pin, unless the operator orders it
+into the same change.
 
 ## The harness itself (`self:true`)
 
