@@ -62,6 +62,19 @@ Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated
 
 Never force `location.reload()`. `browser` is text-only — Chrome DevTools MCP, or `not verified`.
 
+## Blast radius — touch only what the change needs (2026-12-15, operator)
+
+A diff touches ONLY its goal plus its PROVEN dependents; everything else stays
+byte-identical. Fixing X must never silently alter unrelated behavior or output
+— no drive-by refactors, no dedupe/restyle/reword of things nobody ordered
+(measured 2026-12-15: a thought-visibility fix also deduped the narration).
+When in doubt the visible behavior stays and the operator is asked.
+A dependent that MUST move with the change is updated CORRECTLY in the same
+commit — code + pin + spec line — with one line saying why it is a dependent
+(grep each changed symbol; an unupdated consumer is a defect). Unrelated
+breakage met along the way is REPORTED, not fixed inside the same diff
+(separate branch and pin), unless the operator orders it in.
+
 ## The harness itself (`self:true`)
 
 Target `src/longrun/**`,`webui/**`, gated by `approvals.allow_nucleous_write`; merge branch `Experimental-Refactor`, `master` = operator-only BACKUP. No test change on a SELF source change = refused at merge; code stays OLD until `harness{action:"restart"}`. After the restart PROVE it (`restart_verify.py` 4/4 + `forge.py status` exit 0) BEFORE any prune — the worktree is the repair base if the boot fails and the watchdog rolls back. `watchdog.py` HARD-LOCKED. `merge` keeps the branch: then `abandon` (never abandon UNMERGED).
