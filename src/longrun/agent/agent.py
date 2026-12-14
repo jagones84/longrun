@@ -3857,6 +3857,35 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
     combined observation is fed back as the next step. A batch of fewer than two
     items is NOT handled here — the loop routes it through the single-call path.
     """
+    # 2026-12-15 (operator: "il tuo narration non è applicato a regola d'arte,
+    # scrive narrative identiche a volte"): the round's narration is ONE prose
+    # sentence the model wrote before the whole batch, so it must appear ONCE —
+    # on the FIRST card of the round — never copied onto every card. Fanning it
+    # out painted the same sentence above all 5 cards of a batch. The first
+    # TOOL item (the model's own order) carries it; only when the batch has no
+    # tool item does the first Session-Job subagent start carry it. Thread-safe
+    # (`_one_tool` runs in a pool, the SJ starts are concurrent).
+    import threading as _thr
+    _say_lock = _thr.Lock()
+    # Bound right after `_split_batch_items` below (tool_items/sub_items do not
+    # exist yet at this point).
+    _say_first_item = None
+    _say_sub_pending = [False]
+
+    def _say_for(it):
+        if _say_first_item is not None and it is _say_first_item and say:
+            with _say_lock:
+                return say or None
+        return None
+
+    def _say_for_sub():
+        if say and _say_sub_pending[0]:
+            with _say_lock:
+                if _say_sub_pending[0]:
+                    _say_sub_pending[0] = False
+                    return say or None
+        return None
+
     def _one_tool(it):
         tc = _chat_tool_call(it, av02)
         if not tc:
@@ -3904,7 +3933,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         # HD-4: capture the call's event id so its result can name it (`caused_by`).
         _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
                             args=_card_args(_raw_tool, args), inline=True,
-                            say=(say or None))  # JAG-536: no echo action
+                            say=_say_for(it))  # JAG-536: no echo action; say once
         try:
             res = av02.gated_call(tool, args, run_id=sess["id"],
                                   timeout=CHAT_APPROVAL_WAIT,
@@ -3950,6 +3979,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         return {"tool": tool, "ok": ok, "obs": obs}
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
+    # 2026-12-15: the round's narration goes on the FIRST card — the first TOOL
+    # item (the model's own order), else the first Session-Job subagent start.
+    _say_first_item = tool_items[0] if tool_items else None
+    _say_sub_pending = [bool(say) and not tool_items]
     if tool_items:
         # 3822e472b668: a batch of real tool calls IS work — the step it runs for is `doing`
         # even when the model did not say so, so the plan never shows a flat list
@@ -3992,7 +4025,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                              args=dict(_brief, sj=spec.get("id"),
                                        label=spec.get("label"),
                                        deps=spec.get("deps") or []), inline=True,
-                             say=(say or None))
+                             say=_say_for_sub())
                     return
                 _ok = spec.get("status") == "done"
                 # 2026-12-14 (operator: a batch child killed by the anti-spin guard
@@ -7873,6 +7906,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 % (_pt.get("tool") or "?"), "observation")
         if _turnstate is not None:
             _turnstate.checkpoint(sess["id"], pending_tool=None)
+    # 2026-12-14 (operator, 2026-12-15: "scrive narrative identiche a volte"):
+    # the model often re-emits the SAME preamble before every call of a turn,
+    # and when a batch turn's prose sits in the history it tends to copy it
+    # verbatim on the NEXT turn too. Narration, not a new answer — only the
+    # first copy is shown. `_last_say` holds the last shown narration for the
+    # WHOLE turn: it is declared ONCE here, outside the round loop — declared
+    # inside it was reset every round, so the dedupe could never fire across
+    # rounds (the operator's screenshot: the same sentence above 2 turns).
+    _last_say = {"t": ""}
     while goal_mode or iters < CHAT_TOOL_MAX_ITERS:
         # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE
         # NIENTE"): the step boundary. When the service is draining for a
@@ -8081,11 +8123,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # cards but no words. Extract it once per round and hang it on that round's first
         # tool card (live + reload). A message that is NOTHING but a call has no prose.
         _round_say = ""
-        # 2026-12-14 (operator: identical narration rows repeated): the model
-        # often re-emits the SAME preamble before every call of a turn. It is
-        # narration, not a new answer — only the first copy is shown, so the
-        # chat never carries a stack of copy-pasted rows.
-        _last_say = {"t": ""}
+        # `_last_say` (the last narration shown this turn) is declared ONCE
+        # before the round loop — a per-round copy reset it every round and the
+        # dedupe below could never fire (see the declaration).
 
         def _capture(ch, t, _c=collected):
             # JAG-65: stream the model's REASONING live, so a tool-calling turn
