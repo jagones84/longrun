@@ -346,6 +346,21 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
     """
     rec = snapshot()
     stop = _consume_stop()
+    # 2026-12-15 (operator: restart interrupted every session): the volatile
+    # `inflight_turns.json` cursor is CLEARED by a clean drain — every turn
+    # parks (`turnstate.park`) then `turn_end` drops its inflight entry — so
+    # the requester's parked turn had NO cursor left and never resumed
+    # (642391: `turnstate` stayed `parked` forever). Union in the DURABLE
+    # checkpoints: a checkpoint-only turn resumes through the same turnstate
+    # branch below, whose idempotence keys on the checkpoint `ts`.
+    try:
+        from longrun.core import turnstate as _turnstate0
+        for _sid2, _cur in (_turnstate0.resumable() or {}).items():
+            if str(_sid2) not in rec:
+                rec[str(_sid2)] = {"ts": (_cur or {}).get("ts"),
+                                   "checkpoint_only": True}
+    except Exception:  # noqa: BLE001 — no checkpoint means the legacy path
+        pass
     out = {"file": INFLIGHT, "running": sorted(rec), "resumed": [],
            "skipped": [], "stopped": False}
     if not rec:

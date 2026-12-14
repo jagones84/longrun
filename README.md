@@ -11,9 +11,9 @@
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
 <<<<<<< HEAD
-[![tests](https://img.shields.io/badge/battery-1649%2F1649%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1650%2F1650%20tests-blue.svg)](#tests)
 =======
-[![tests](https://img.shields.io/badge/battery-1649%2F1649%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1650%2F1650%20tests-blue.svg)](#tests)
 >>>>>>> Experimental-Refactor
 
 
@@ -602,9 +602,9 @@ proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
 <<<<<<< HEAD
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1649/1649 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1650/1650 tests
 =======
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1649/1649 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1650/1650 tests
 >>>>>>> Experimental-Refactor
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
