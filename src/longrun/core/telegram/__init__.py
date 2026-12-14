@@ -5,13 +5,15 @@ A Telegram user DMs the bot; the message becomes a turn of the Longrun session
 activity and approval prompts, with inline buttons — comes back on Telegram. The
 session is a TWIN of the Architect A1 (same capabilities and authorisations, so
 every architectural change to the Architect applies here automatically) but keeps
-its OWN transcript and, unlike the Architect, CAN be deleted (deleting it clears
-the binding and the channel must be re-onboarded).
+its OWN transcript. While the channel is onboarded its session is undeletable
+(`is_bound`): a delete would wipe the binding and force a full re-onboard, so the
+operator drops the channel first with `logout()`.
 
 Entry points used elsewhere in the codebase (all cheap; heavy modules import
 lazily inside the functions):
 
     status()                       channel + bot + pairing state for the UI/diagnostics
+    is_bound(sid)                  the delete guard: is the channel bound to this session?
     start() / stop()               the in-process long-poll thread (boot / shutdown)
     setup(token, owner_chat_id=None)  onboarding: validate, persist, create the session
     pair(code) / unpair(chat_id)   the OpenClaw-style pairing gate
@@ -33,6 +35,22 @@ def _channel():
 def status():
     """The channel's live state (never raises)."""
     return _channel().status()
+
+
+def is_bound(sid):
+    """True when `sid` is the session the ONBOARDED channel is bound to.
+
+    ONE predicate for the delete guards (`core/httpapi.delete_session` and
+    `agent.architect._agent_delete`): while the channel is onboarded
+    (`telegram.json` `enabled`), its session must not be deleted — deleting it
+    would run `on_session_deleted`, wipe the binding (bot + paired chats) and
+    force a full re-onboard. The channel is dropped explicitly with `logout()`,
+    which resets `enabled`, after which the session is deletable again.
+    """
+    from longrun.core.telegram import binding
+    doc = binding.load()
+    return (bool(doc.get("enabled"))
+            and str(sid or "").strip() == binding.SESSION_ID)
 
 
 def start():

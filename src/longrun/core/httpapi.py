@@ -5097,10 +5097,20 @@ def delete_session(sid):
     # One owner for the identity (`architect.ARCHITECT_SESSION_ID`), so a rename
     # cannot leave this guard pointing at a session that no longer exists.
     # 2026-11-28: the guard is `is_undeletable`, NOT `is_system_session` — the
-    # Telegram twin is a system session too, but the operator MAY delete it.
+    # Architect is undeletable by identity; any session may opt in with its own
+    # `undeletable` flag.
     if _arch_guard.is_undeletable(sid):
         return {"ok": False, "status": 403,
                 "error": "%s is a permanent system session and cannot be deleted" % sid}
+    # 2026-12-13 (operator): a RESET of a chat must never delete another feature.
+    # The Telegram channel is bound to this session while it is onboarded; a
+    # delete would wipe the binding (bot identity + paired chats) and force a
+    # full re-onboard. Drop the channel explicitly with `logout()` first.
+    from longrun.core import telegram as _tg_bound
+    if _tg_bound.is_bound(sid):
+        return {"ok": False, "status": 409,
+                "error": ("%s is bound to the live Telegram channel; logout the "
+                          "channel first to delete it" % sid)}
     fpath = os.path.join(SESSIONS_DIR, sid + ".json")
     if not os.path.isfile(fpath):
         return {"ok": False, "status": 404, "error": "session not found"}
@@ -5112,8 +5122,10 @@ def delete_session(sid):
     removed = purge_session_artifacts(sid)
     forget_session_state(sid)
     try:
-        # 2026-11-28: deleting the Telegram session clears the channel binding, so
-        # the bot goes idle and onboarding must be redone (the operator's contract).
+        # Only reachable once `is_bound` released the guard (the operator ran
+        # `logout`): then deleting the Telegram session clears the binding, the
+        # bot goes idle and onboarding is redone. While the channel is onboarded
+        # the delete is refused above, so a reset cannot wipe the binding.
         from longrun.core import telegram as _tg
         if _tg.on_session_deleted(sid):
             removed.append("telegram:binding")
