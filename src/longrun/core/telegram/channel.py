@@ -2050,17 +2050,19 @@ class _Live:
         if kind == "tool.call":
             hint = _tool_hint(args)
             body = _cap_body(_tool_body(args), cap)
-            text = _tool_card(tool, hint, "call", "running…", body)
-            # 2026-12-14 (operator: "no vedo gli stream narrative"): the model's
-            # narration sentence rides on the call event as `say` — the WebUI
-            # shows it above the card, and this mirror must too. One plain line
-            # above the row, inside the card so it stays with its call.
+            # 2026-12-14 (operator: "no vedo gli stream narrative"; 2026-12-15
+            # "no voglio ciò che vedo da telegram sia diverso"): the model's
+            # narration sentence rides on the call event as `say`, and on
+            # Telegram it goes out as its own message BEFORE the card — the
+            # same nesting as the WebUI thread (narration row, then card),
+            # not a line folded into the card.
             say = str(event.get("say") or "").strip()
             if say:
-                text = "<i>%s</i>\n%s" % (_esc(say[:280]), text)
+                self._send_card("<i>%s</i>" % _esc(say[:280]))
+            text = _tool_card(tool, hint, "call", "running…", body)
             mid = self._send_card(text)
             if mid is not None:
-                self._open_cards.setdefault(tool, []).append((mid, hint, args, say))
+                self._open_cards.setdefault(tool, []).append((mid, hint, args))
             return
         ok = event.get("ok") is not False
         extra = []
@@ -2072,16 +2074,12 @@ class _Live:
                      or event.get("error") or "")
         pending = self._open_cards.get(tool) or []
         mid = hint = call_args = None
-        call_say = ""
         if pending:
-            mid, hint, call_args, call_say = pending.pop(0)
+            mid, hint, call_args = pending.pop(0)
         hint = hint or _tool_hint(args)
         merged = call_args if isinstance(call_args, dict) and call_args else args
         body = _cap_body(_tool_body(merged, _clean_output(tool, output)), cap)
         text = _tool_card(tool, hint, "ok" if ok else "fail", " · ".join(extra), body)
-        # keep the narration line on the edited card (same text as on the call)
-        if call_say:
-            text = "<i>%s</i>\n%s" % (_esc(call_say[:280]), text)
         if mid is not None and self._edit_card(mid, text):
             return
         self._send_card(text)
