@@ -154,7 +154,14 @@ def check(name, ok, detail=""):
 # (same check the 2026-12-13 raises used), so this is not a runaway. Bound raised
 # to the measured value + margin; kept EQUAL to 1ea5495ec579 (checks F1/F2); it
 # still fails a ~1.5x runaway dump. A real reduction stays a separate task.
-BUDGET = 49400
+# 2026-12-15 (fix/live-gate-3points): 49400 -> 51200 — the pin was ALREADY RED
+# at the base a3f777c2 (MEASURED sections=49,931 / assembled=50,644) from the
+# blast-radius/words/short skill mirrors (5ba83490..cad0a031), plus this
+# change's operator-ordered LIVE-GATE sentence (sections=50,128 /
+# assembled=50,853 with it). The growth is INTENDED always-on content, zero
+# repeated long lines; kept EQUAL to 1ea5495ec579 (checks F1/F2); still fails
+# a ~1.5x runaway dump. A real reduction stays a separate task.
+BUDGET = 51200
 
 
 def render(sec, sess, ws):

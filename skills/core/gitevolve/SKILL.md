@@ -77,7 +77,7 @@ reported, not fixed in the same diff, unless ordered.
 
 ## The harness itself (`self:true`)
 
-Target `src/longrun/**`,`webui/**`, gated by `approvals.allow_nucleous_write`; merge branch `Experimental-Refactor`, `master` = operator-only BACKUP. No test change on a SELF source change = refused at merge; code stays OLD until `harness{action:"restart"}`. After the restart PROVE it (`restart_verify.py` 4/4 + `forge.py status` exit 0) BEFORE any prune — the worktree is the repair base if the boot fails and the watchdog rolls back. `watchdog.py` HARD-LOCKED. `merge` keeps the branch: then `abandon` (never abandon UNMERGED).
+Target `src/longrun/**`,`webui/**`, gated by `approvals.allow_nucleous_write`; merge branch `Experimental-Refactor`, `master` = operator-only BACKUP. No test change on a SELF source change = refused at merge; code stays OLD until `harness{action:"restart"}`. After the restart PROVE it (`restart_verify.py` 4/4 + `forge.py status` exit 0) then one real turn on the live surface — done only when the change is SEEN working in general, before any prune. The worktree is the repair base if the boot fails and the watchdog rolls back. `watchdog.py` HARD-LOCKED. `merge` keeps the branch: then `abandon` (never abandon UNMERGED).
 
 ## Sweep · boundaries
 
