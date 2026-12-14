@@ -625,7 +625,22 @@ def _path(name):
 
 
 def cmd_status(_):
-    print(json.dumps(req(*_route("status")), indent=2))
+    # 2026-12-15 (operator: a dead service must SAY so): the old body printed the
+    # error dict and exited 0 — a silent green for scripts. An unreachable/refusing
+    # service now fails loudly on stderr with exit 2, so a post-restart check can
+    # never mistake "cannot reach" for healthy. Works with the app DOWN (no import
+    # of the harness, only localhost HTTP).
+    out = req(*_route("status"))
+    print(json.dumps(out, indent=2))
+    if isinstance(out, dict) and isinstance(out.get("error"), str):
+        # An ANSWERED error (e.g. "unauthorized" — the app is UP, the token is
+        # missing) is healthy-as-a-process: exit 0. Only a TRANSPORT failure
+        # (nothing listening) fails loudly, so scripts never read a dead
+        # service as green.
+        err = out["error"]
+        if err.startswith(("cannot reach", "request failed", "HTTP ")):
+            print("status: FAIL — %s" % err, file=sys.stderr)
+            sys.exit(2)
 
 
 def cmd_worktrees(_):
