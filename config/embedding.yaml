@@ -99,7 +99,8 @@ models:
     label: OpenRouter · Gemini Embedding 001
     dim: 3072
     price_per_mtok: 0.025
-    notes: Google Gemini embeddings.
+    notes: Google Gemini embeddings — cheap but powerful; the shipped active
+      default for the knowledge index (2026-12-14).
   # --- Local / self-hosted — FREE ---
   - id: local:BAAI/bge-small-en-v1.5
     provider: local
