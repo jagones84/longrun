@@ -692,6 +692,96 @@ def _provider_commands(sess, ws, ctx):
             "\nTyping /name expands to the stored prompt before the turn runs.")
 
 
+def meter_hint_block(sess=None, ws=None, history=None, model=None):
+    """Freehand meter + EvoHint hint block for the CURRENT USER TURN.
+
+    2026-12-14 (evo/research-upgrade): two newest-paper ideas, harmonised with
+    the existing surfaces — Freehand arXiv:2612.02442 (give the model a shell, its
+    own memory and a meter, let it decide pace) and EvoHint (a learnable hint
+    generator that compiles experience into hints). This block rides the user turn
+    (volatile, cache-safe), never the system prompt: the meter shows the token
+    budget and what is used so the model can self-throttle, and the hint list
+    surfaces the support-ranked lessons that keep helping. ONE owner: `agent.
+    user_turn_context` calls it and `httpapi.context_usage` counts it through the
+    same call, so what is measured is what is sent. Fail-open: never break a turn.
+    """
+    try:
+        budget = 0
+        try:
+            from longrun.model import rllm as _rllm
+            budget = int(_rllm.context_budget(model) or 0)
+        except Exception:  # noqa: BLE001
+            budget = 0
+        if not budget:
+            try:
+                budget = int(ctx_limits.limit("context_budget") or 0)
+            except Exception:  # noqa: BLE001
+                budget = 0
+        used = 0
+        sid = (sess or {}).get("id") if isinstance(sess, dict) else sess
+        try:
+            from longrun.util.tracing import real_prompt_tokens as _real
+            if sid:
+                used = int(_real(sid) or 0)
+        except Exception:  # noqa: BLE001
+            pass
+        if not used and history:
+            try:
+                from longrun.model import context_engine as _ce
+                used = sum(_ce.count_tokens(_ce.wire_content(m))
+                           for m in history if isinstance(m, dict))
+            except Exception:  # noqa: BLE001
+                pass
+        pct = round(used / budget * 100, 1) if budget else 0.0
+        try:
+            steps = int(ctx_limits.get("chat_tool_steps") or 0)
+        except Exception:  # noqa: BLE001
+            steps = 0
+        meter = ("## Meter (Freehand spend \u2014 you decide pace)\n"
+                 "Budget: %d tokens \u00b7 used: %d tokens (%s%%) \u00b7 tool steps "
+                 "this turn: %d. If the meter runs hot, prefer fewer tool calls and "
+                 "finish the answer; if it is cool, you may spend more to be thorough."
+                 % (budget, used, pct, steps))
+        hints = []
+        try:
+            from longrun.memory import memory as _mem
+            cap = ctx_limits.get("meter_hint_lessons_cap") or 4
+            rows = _mem.governed_query(kind="agent.note", limit=cap, workspace=ws)
+            def _key(r):
+                try:
+                    sup = int(r.get("support") or 0)
+                except Exception:  # noqa: BLE001
+                    sup = 0
+                try:
+                    ts = float(r.get("ts") or 0)
+                except Exception:  # noqa: BLE001
+                    ts = 0.0
+                return (-sup, -ts)
+            rows = sorted(rows, key=_key)
+            for r in rows:
+                c = " ".join(str(r.get("content", "")).split())
+                if c:
+                    if len(c) > _MEM_ITEM_CHARS:
+                        c = c[:_MEM_ITEM_CHARS] + "\u2026"
+                    hints.append("- " + c)
+        except Exception:  # noqa: BLE001
+            pass
+        parts = [meter]
+        if hints:
+            parts.append("## Hints (EvoHint \u2014 lessons that keep helping, newest first)\n"
+                         + "\n".join(hints))
+        out = "\n\n".join(parts)
+        try:
+            maxc = int(ctx_limits.get("meter_hint_max_chars") or 1200)
+        except Exception:  # noqa: BLE001
+            maxc = 1200
+        if maxc and len(out) > maxc:
+            out = out[:maxc] + "\n\u2026 [meter/hint truncated]"
+        return out
+    except Exception:  # noqa: BLE001 — the prompt must never break the chat
+        return ""
+
+
 # JAG-447: the memory section injected into every prompt is a BOUNDED INDEX, not
 # a dump. Each line is truncated and the whole block is capped, so accumulated
 # memory can never balloon the system prompt (the model recalls more on demand

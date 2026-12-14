@@ -220,6 +220,9 @@ context:
   # injection of everything. Records that carry a `support` count are shown
   # highest-support first; this cap bounds the block itself.
   memory_lessons_cap: 4
+  # 2026-12-14 (evo/research-upgrade): Freehand meter + EvoHint block (user turn).
+  meter_hint_max_chars: 1200
+  meter_hint_lessons_cap: 4
   # System-prompt rules block (GLOBAL harness default AGENTS.md + optional user
   # Global_rules.md + every project .md). Project sources are only
   # <workspace>/.longrun/rules/*.md. This cap must hold the full corpus or the block

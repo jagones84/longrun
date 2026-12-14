@@ -60,6 +60,10 @@ DEFAULTS = {
     "memory_prompt_max_chars": 1200,
     "memory_item_chars": 120,
     "memory_lessons_cap": 4,
+    # 2026-12-14 (evo/research-upgrade): Freehand meter + EvoHint block caps.
+    # Read live via get() (never import-bound), so a Settings save applies next turn.
+    "meter_hint_max_chars": 1200,
+    "meter_hint_lessons_cap": 4,
     "rules_prompt_max_bytes": 131072,
     "shell_capture_max": 200000,
     "fs_read_max_bytes": 65536,
@@ -114,6 +118,8 @@ ENV = {
     "plan_first_steps": "LONGRUN_PLAN_FIRST_STEPS",
     "fanout_max_steps": "LONGRUN_FANOUT_MAX_STEPS",
     "open_todo_brief_limit": "LONGRUN_OPEN_TODO_BRIEF_LIMIT",
+    "meter_hint_max_chars": "LONGRUN_METER_HINT_MAX",
+    "meter_hint_lessons_cap": "LONGRUN_METER_HINT_LESSONS",
     "subagent_wait_secs": "LONGRUN_SUBAGENT_WAIT",
 }
 
