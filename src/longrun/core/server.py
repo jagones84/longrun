@@ -446,6 +446,11 @@ if __name__ == "__main__":
     __getattr__("main")()
 
 
+# DELIBERATE DRILL2 BREAK — operator-ordered LIVE proof of park/resume +
+# rollback message (2026-12-15): fails the harness boot at import time.
+raise RuntimeError("drill2: deliberate import-time failure")
+
+
 
 
 
