@@ -451,3 +451,7 @@ if __name__ == "__main__":
 
 
 
+
+
+# DELIBERATE DRILL BREAK — watchdog rollback test: fails the harness boot at import time.
+raise RuntimeError("boot-break drill: deliberate import-time failure")
