@@ -541,9 +541,9 @@ async function _liveTurnsCount() {
 async function restartLongrun() {
   closeBrandMenu();
   const live = await _liveTurnsCount();
-  const warn = live ? ("\n\n" + live + " turn(s) are running and will be killed.") : "";
+  const warn = live ? ("\n\n" + live + " turn(s) are running — the restart waits for them to park, then resumes them.") : "";
   const ok = await uiConfirm("Restart Longrun?",
-    "The service restarts and comes back. Open chats survive; running turns do not." + warn,
+    "The service restarts and comes back. Running turns drain and resume — a restart never kills a live turn." + warn,
     { okLabel: "restart", danger: true });
   if (!ok) return;
   toast("restarting Longrun…", "ok");
@@ -553,8 +553,18 @@ async function restartLongrun() {
     setTimeout(() => location.reload(), 3500);
   } catch (e) { toast("restart failed: " + e, "err"); }
 }
-function reloadInterface() {
+async function reloadInterface() {
   closeBrandMenu();
+  // 2026-12-14 (operator: "the tree dots menu to left already shall call
+  // backend"): the brand menu's "reload interface" goes through the backend —
+  // the SAME `harness.reload` tool an agent calls — instead of a purely local
+  // reload. The backend publish refreshes every open page (this one too);
+  // the direct reload below is the fallback when the feed frame is missed.
+  try {
+    await api("POST", "/api/tools/call",
+      { tool: "harness", run_id: "ui-reload",
+        args: { action: "reload", note: "operator: reload interface (brand menu)" } });
+  } catch (e) { /* fall through to the local reload */ }
   location.reload();
 }
 async function copyDiagnostics() {
@@ -800,9 +810,9 @@ async function restartService(sid) {
     const _n = _liveNow.length;
     who("ai", "↻ heads-up: " + _n + " live turn" + (_n === 1 ? "" : "s") +
       " (" + _liveNow.slice(0, 3).join(", ") + (_n > 3 ? ", …" : "") + ") " +
-      (_n === 1 ? "is" : "are") + " running — this restart interrupts " +
-      (_n === 1 ? "it" : "them") + "; the harness resumes the interrupted work " +
-      "after the service comes back.");
+      (_n === 1 ? "is" : "are") + " running — this restart waits for " +
+      (_n === 1 ? "it" : "them") + " to park first (a restart never kills a " +
+      "live turn); the harness resumes the parked work after the service comes back.");
   }
   let _boot0 = null;
   try { _boot0 = _bootOf(await api("GET", "/api/build")); } catch (_) {}

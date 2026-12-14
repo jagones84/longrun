@@ -15,15 +15,23 @@ case: the tool ran inside a turn), boot lets `inflight.recover` deliver the
 standard `[Harness restart]` continuation. The ticket path only spawns its own
 turn when there is no inflight record to recover.
 
-The exit is IDLE-SAFE (2026-12-04). A restart kills every running turn in every
-session, so a caller must never guillotine ANOTHER session's work: the operator's
-rule is `Never kill an agent turn` (AGENTS.md). Before exiting we read the durable
-in-flight set (`core/inflight.snapshot()`); when a session OTHER than the requester
-has a turn in flight the exit is DEFERRED until that set is empty (bounded by
-`runtime.restart_idle_wait_secs`), while the ticket is already durable. The
-requester's OWN turn is excluded: a self-restart still exits at once, and its
-ticket resumes it. Measured defect this fixes: a parallel `telegram` merge-restart
-killed the architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27).
+The exit is IDLE-SAFE (2026-12-04) and UNBOUNDED (2026-12-14, operator: "a
+restart killing the running agent shall not occur … robust and 100% reliable
+for any type of restart from anywhere"). A restart kills every running turn in
+every session, so a caller must never guillotine ANY session's work: the
+operator's rule is `Never kill an agent turn` (AGENTS.md). Every live turn
+parks at its next step boundary and the exit waits until the in-flight set is
+EMPTY — `runtime.restart_idle_wait_secs` is only the poll slice, never a kill
+deadline. There is no `forced` exit: a turn still live when a slice elapses
+is waited for, not taken with the process. The ONLY door to the exit is
+`_drain_and_exit` below (this module's one owner); every restart surface —
+the `harness.restart` tool, `/restart`, the brand menu, `POST
+/api/home/restart`, the SIGTERM/SIGINT handler — goes through it, and the
+durable ticket is written FIRST so boot resumes from the checkpoint.
+Measured defects this fixes: a parallel `telegram` merge-restart killed the
+architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27),
+and the bounded (1800 s) + raw `os._exit` doors killed a QA turn that then
+never resumed (2026-12-14).
 
 The request is REFUSED when it could not load anything (2026-12-08). Measured
 defect: the `architect` session scheduled a restart to load its merges, was
@@ -158,23 +166,41 @@ def _drain_and_exit(path, sid, wait_secs):
 
     Operator: *"IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE."* The
     requester's turn parks like every other — there is no victim any more
-    (the old defer-for-others + kill-the-requester split is gone). The bounded
-    wait only shortens the restart: a turn still live when it elapses keeps
-    its durable checkpoint (`core/turnstate.py`) and is continued on boot from
-    exactly that step. The final `os._exit` therefore loses nothing: every
-    turn has parked or is checkpointed.
+    (the old defer-for-others + kill-the-requester split is gone).
+
+    2026-12-14 (operator: *"a restart killing the running agent shall not
+    occur … robust and 100% reliable for any type of restart from
+    anywhere"*): the wait is UNBOUNDED. The old code waited `wait_secs`
+    and then exited ANYWAY (`forced=True`): a turn still live at the bound
+    died mid-step, and the checkpoint resume could not always continue it
+    (the turnstate row stayed `parked` with iters 0 — the measured
+    "interrupted by a service restart" turn that never resumed). NOW the
+    process exits ONLY when the in-flight set is EMPTY: `wait_secs` is the
+    poll slice, re-polled until idle. A restart that must wait an hour
+    waits an hour; it never takes a live turn with it. The durable ticket
+    is already written, so a truly wedged process still comes back on
+    SIGKILL from the service manager with the checkpoint intact — the one
+    kill no code can prevent, and the resume path already owns it.
     """
     try:
         from longrun.core import shutdown as _shutdown
         _shutdown.request()
     except Exception:  # noqa: BLE001
         pass
-    try:
-        from longrun.core import shutdown as _shutdown
-        idle = _shutdown.wait_idle(timeout=float(wait_secs or 0))
-    except Exception:  # noqa: BLE001
-        idle = False
-    _ledger("harness.restart_executed", session=sid, forced=not idle)
+    chunk = float(wait_secs or 0)
+    if chunk <= 0:
+        chunk = 1.0
+    waited = 0.0
+    while True:
+        try:
+            from longrun.core import shutdown as _shutdown
+            if _shutdown.wait_idle(timeout=chunk):
+                break
+        except Exception:  # noqa: BLE001 — a failed read is not a live turn
+            break
+        waited += chunk
+        _ledger("harness.restart_waiting", session=sid, waited_secs=round(waited, 1))
+    _ledger("harness.restart_executed", session=sid, forced=False)
     _arm_exit()
 
 

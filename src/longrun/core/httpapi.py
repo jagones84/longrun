@@ -5506,19 +5506,24 @@ def main():
     #
     # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE NIENTE"):
     # the clean exit now DRAINS. The handler asks every live turn to park at its
-    # next step boundary, refuses new turns (503), and waits (bounded) for the
-    # in-flight set to empty before the process is allowed to die. A parked turn
-    # continues on boot with its state intact; a turn still live when the bound
-    # elapses keeps its durable checkpoint and is continued the same way — the
-    # drain shortens the restart wait, it is never what preserves the work (the
-    # checkpoint does).
+    # next step boundary, refuses new turns (503), and waits for the in-flight
+    # set to empty before the process is allowed to die. A parked turn
+    # continues on boot with its state intact.
+    # 2026-12-14 (operator: "a restart killing the running agent shall not
+    # occur … for any type of restart from anywhere"): the wait is UNBOUNDED
+    # — the old 60 s bound still exited with turns live, which is exactly the
+    # kill the rule forbids. Parked turns leave the in-flight set at their next
+    # step boundary, so an unbounded wait is a short wait in practice; a turn
+    # that truly never parks is taken by the service manager's own SIGKILL
+    # (which no code can prevent) and its durable checkpoint resumes on boot.
     def _on_stop(signum, _frame):
         try:
             from longrun.core import inflight as _inflight
             from longrun.core import shutdown as _shutdown
             _inflight.note_stop("signal:%d" % signum)
             _shutdown.request()
-            _shutdown.wait_idle(timeout=60.0)
+            while not _shutdown.wait_idle(timeout=5.0):
+                pass
         finally:
             raise SystemExit(0)
 

@@ -1843,6 +1843,35 @@ def _on_event(event):
                         _live["obj"] = None
                     _pump()
             return
+        if kind == "chat.parked":
+            # 2026-12-14 (operator: "telegram agent chat stop abruptly with no
+            # message and no reason"): a turn that PARKS (checkpoint at a step
+            # boundary — a drain, a restart, a guard stop) publishes
+            # `chat.parked` + `chat.stream.end`, never `chat.done`/`chat.error`.
+            # The listener handled neither, so the live reply ("…") hung forever
+            # and Telegram saw NOTHING — the abrupt stop. A parked turn is a
+            # terminal frame for Telegram: deliver what the turn produced so far
+            # plus the park reason, then release the FIFO/heartbeat exactly like
+            # the `chat.done` path (the resume opens a fresh `_Live`).
+            live = _live.get("obj")
+            if live is not None:
+                iters = event.get("iters")
+                steps = event.get("steps")
+                where = (" at step %s/%s" % (iters, steps)
+                         if iters is not None and steps is not None else "")
+                parked = ("⏸ turn parked%s — the work so far is above; "
+                          "send a new message to continue." % where)
+                try:
+                    live.buf = ((live.buf.rstrip() + "\n\n") if live.buf.strip()
+                                else "") + parked
+                    live.finish()
+                except Exception:  # noqa: BLE001 — a listener must never raise
+                    log.exception("telegram: finish() failed on chat.parked for %s", sid)
+                finally:
+                    if _live.get("obj") is live:
+                        _live["obj"] = None
+                    _pump()
+            return
         if kind == "harness.inject":
             live = _live.get("obj")
             if live is not None:

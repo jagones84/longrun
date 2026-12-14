@@ -155,27 +155,35 @@ try:
           armed == [True] and waited >= 0.4, (armed, waited))
     shutdown.reset_requested()
 
-    # --- D: the bound is a safety valve -> force after it elapses -------------
-    # 2026-12-14: STILL SAFE when forced — a turn live at the bound keeps its
-    # durable checkpoint (`core/turnstate.py`) and is continued on boot from
-    # exactly that step, so the final `os._exit` loses nothing.
-    inflight.begin("other")            # 'other' never goes idle here
+    # --- D: the bound is a poll slice, re-polled until idle (2026-12-14) ------
+    # RE-POINTED (operator: "a restart killing the running agent shall not
+    # occur … 100% reliable"): the old D1 asserted the retired forced exit
+    # ("after the bound the restart forces anyway") — that IS the kill the
+    # operator forbids, so the new contract is STRICTER: past the slice the
+    # drain keeps waiting and exits only once the set is empty. Proven here:
+    # still armed=False 0.5 s in (3 slices of 0.2 s elapsed), then exits once
+    # 'other' ends.
+    inflight.begin("other")            # 'other' stays live past the slice
     armed.clear()
     shutdown.reset_requested()
-    t0 = time.time()
-    real_drain(TICKET, "me", 0.2)
-    forced_after = time.time() - t0
-    check("D1 after the bound elapses the restart forces anyway (a stuck turn "
-          "cannot block it forever — its checkpoint survives)",
-          armed == [True] and 0.15 <= forced_after < 5, (armed, forced_after))
+    _drain_thread = threading.Thread(
+        target=lambda: real_drain(TICKET, "me", 0.2), daemon=True)
+    _drain_thread.start()
+    time.sleep(0.5)                    # 0.2 s slice elapsed 3x over
+    still_waiting = (armed == [])
+    check("D1 past the poll slice the restart still waits (no forced exit)",
+          still_waiting, armed)
     inflight.end("other")
+    _drain_thread.join(timeout=10)
+    check("D1b once idle the drain exits",
+          armed == [True] and not _drain_thread.is_alive(), armed)
     shutdown.reset_requested()
 
-    # --- E: wait=0 restores the old behaviour (never defer) -------------------
+    # --- E: wait=0 never defers (others not read) -----------------------------
     # 2026-12-14: wait=0 still means "no defer" (`deferred` False, others not
-    # even read); the exit still goes through the drain, but with a zero bound
-    # it forces at once — safe for the same checkpoint reason as D1, and the
-    # drain is still REQUESTED first so live turns park at their next boundary.
+    # even read); the drain still parks every live turn first and then waits
+    # until idle (D1b) — the poll slice is clamped to 1 s, so there is no
+    # forced "escape hatch" any more.
     os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "0"
     inflight.begin("other")
     armed.clear()

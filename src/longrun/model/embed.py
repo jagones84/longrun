@@ -130,6 +130,7 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
     if not texts:
         return [], {"tokens": 0, "cost_usd": None}
     ref = (model if model is not None else model_ref()) or ""
+    provider_error = ""
     if ref:
         try:
             from longrun.model import providers
@@ -143,6 +144,12 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
                 out = _post(base + "/embeddings", providers.headers(p), mid, texts, timeout)
                 if out is not None:
                     return out
+                # 2026-12-14: the provider failure was MASKED by the local
+                # fallback's own error (the fallback overwrote `last_error`),
+                # so a key/model failure read as "no embeddings endpoint
+                # answered" with the real cause lost. Keep the provider's
+                # reason — it is the actionable one.
+                provider_error = last_error()
     try:
         from longrun.model import rllm
         base = (getattr(rllm, "ROUTER_BASE", "") or "").rstrip("/")
@@ -153,7 +160,7 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
                     "default", texts, timeout)
         if out is not None:
             return out
-    reason = last_error() or "no embeddings endpoint answered"
+    reason = provider_error or last_error() or "no embeddings endpoint answered"
     _set_error(reason)
     return None, {"tokens": 0, "cost_usd": None, "error": reason}
 

@@ -10,7 +10,8 @@ This file is the ONE place that remembers, across restarts:
   * whether the operator wants the channel running (`enabled`).
 
 Deleting the bound session clears this file (the channel goes idle ⇒
-re-onboarding), exactly like `webhooks.json` is the one owner of hook state
+re-onboarding; the operator's display prefs survive — `reset()` keeps them),
+exactly like `webhooks.json` is the one owner of hook state
 (`core/webhooks.py`). Writes are atomic through `util.fswrite.write_text`.
 """
 from __future__ import annotations
@@ -59,7 +60,14 @@ def empty():
         # Telegram-ONLY display prefs (they change what the CHANNEL shows, never the
         # Longrun session): think = stream the model's thinking, reason = append the
         # final reasoning, verbose = relay every harness/tool event in real time.
-        "prefs": {"think": False, "reason": False, "verbose": False},
+        # 2026-12-14 (operator: "telegram chat no more reproducing chat flows"):
+        # `verbose` defaults ON — a fresh/re-onboarded binding must reproduce
+        # the chat flows (tool cards + harness notes) out of the box; `/verbose`
+        # still turns it off when the operator wants it quiet. The old default
+        # (all False) plus the 2026-12-13 wipe/re-onboard silently killed every
+        # tool card (QA Boss: `relay_tool`/`relay_harness` return early when
+        # `not self.verbose`).
+        "prefs": {"think": False, "reason": False, "verbose": True},
     }
 
 
@@ -226,5 +234,18 @@ def take_pending(doc, code):
 
 
 def reset():
-    """Wipe the binding to pristine — used when the bound session is deleted."""
-    return save(empty())
+    """Wipe the binding to pristine — used when the bound session is deleted.
+
+    2026-12-14: the operator's Telegram-ONLY display prefs SURVIVE the wipe.
+    `reset()` is called on session delete (and the channel re-onboards right
+    after); wiping prefs there silently reset `verbose` to off and killed the
+    chat-flow relay (measured 2026-12-14: binding prefs `think:false,
+    reason:false, verbose:false` after the 2026-12-13 re-onboard). Display
+    prefs are the operator's, not the identity's.
+    """
+    doc = empty()
+    try:
+        doc["prefs"] = prefs(load())
+    except Exception:  # noqa: BLE001 — a prefs read must never block the wipe
+        pass
+    return save(doc)
