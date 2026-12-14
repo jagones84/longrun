@@ -446,11 +446,6 @@ if __name__ == "__main__":
     __getattr__("main")()
 
 
-# DRILL5 — deliberate import-time failure, operator-ordered drill 2026-12-14:
-# the harness cannot boot, so the watchdog must roll back to the last good commit.
-raise RuntimeError("drill5: deliberate import-time failure")
-
-
 
 
 
