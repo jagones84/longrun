@@ -3110,6 +3110,7 @@ def handle(handler, method, path, qs, body):
             try:
                 from longrun.agent import subagent as _sub
                 from longrun.plan import keepgoing as _kg
+                from longrun.tools import registry as _reg
                 _lazy('routing')
                 _cfg = _sub.load_cfg()
                 return _r(handler, 200, {
@@ -3122,6 +3123,12 @@ def handle(handler, method, path, qs, body):
                     # panel/CLI can read it instead of guessing a number.
                     "max_steps": _sub.default_steps(),
                     "roles": _cfg.get("roles") or {},
+                    # Tool-scope preset source (ONE home): the SAME canonical read-only
+                    # surface a plan-locked session may still call. The panel offers it as
+                    # the "read-only" preset for a role (a search agent that cannot write);
+                    # the persisted truth stays the role's own `tools` list, so the
+                    # operator can still edit it and the config stays the only switch.
+                    "read_only_tools": sorted(_reg.PLAN_READ_ONLY_TOOLS),
                     "running": _sub.running_count(),
                     "context": "isolated",
                     "config_path": _sub.CFG_PATH,

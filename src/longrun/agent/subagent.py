@@ -111,24 +111,30 @@ DEFAULT_CFG = {
     # Same SHAPE as the file: each role is a dict with `brief` + `trigger`, never
     # a bare string. A string entry lost the trigger, so `role_trigger()`
     # answered "" and the prompt's delegation router was blank for every role.
-    # No `tools` key on any of these four — the shipped file has none either,
-    # and adding one would silently NARROW the role (a `tools` key is an ACL).
+    # No `tools` key on any of these four — the shipped file carries none either,
+    # so no role is narrowed by default. A `tools` key IS an ACL: the operator
+    # sets it per role from Settings ▸ Subagents (the `read-only` preset). This
+    # dict is only the broken/missing-file fallback, kept in step with the file.
     "roles": {
         "researcher": {
             "brief": (
                 "Investigate a question against primary sources. Return a compact, "
                 "cited summary (max ~400 words) with inline [title](url) citations "
                 "on every claim plus a link-only Sources section. Do NOT modify "
-                "files."),
+                "files. Stop when the evidence answers the question; if a step makes "
+                "no progress, stop and say so instead of retrying. Never re-read the "
+                "same file twice."),
             "trigger": (
                 "Use proactively for web/source research, fact-finding questions and "
                 "literature lookups that need cited answers."),
         },
         "coder": {
             "brief": (
-                "Implement a small, self-contained code change. Report the exact "
-                "files touched and the commands you ran. Do NOT touch unrelated "
-                "files."),
+                "Implement a small, self-contained code change. Reply with the exact "
+                "files touched (path:line), the commands you ran, and how you "
+                "verified the result. Do NOT touch unrelated files. Stop when the "
+                "change is done AND verified; if blocked, report the blocker instead "
+                "of trying workarounds."),
             "trigger": (
                 "Use for a small, self-contained implementation task with a clear "
                 "deliverable (one fix, one feature, one rename)."),
@@ -137,7 +143,9 @@ DEFAULT_CFG = {
             "brief": (
                 "Audit the given code or output for correctness and risks. Return a "
                 "short, prioritised findings list with file/line references. Do NOT "
-                "modify files."),
+                "modify files. Reply one finding per line: severity, file:line, "
+                "issue, fix. Stop when the evidence is clear; for a large diff, "
+                "report the top findings and say what you did not cover."),
             "trigger": (
                 "Use proactively for code audits, diff reviews and correctness/risk "
                 "checks before a change is called done."),
@@ -150,7 +158,8 @@ DEFAULT_CFG = {
                 "announcements, documentation. Preserve the author's meaning while "
                 "tightening structure, tone, and clarity for the stated audience. "
                 "Return the full revised text plus a brief note on what changed. Do "
-                "NOT touch code files."),
+                "NOT touch code files. Stop when the text is complete; never restate "
+                "the original document."),
             "trigger": (
                 "Use for drafting or revising prose documents (READMEs, changelogs, "
                 "announcements) without touching code."),
