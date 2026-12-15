@@ -558,6 +558,56 @@ def exists(subagent_id):
     return load_record(sid) is not None
 
 
+def reconcile_orphans(before=None):
+    """Boot sweep (C, 2026-12-14): flip records orphaned by a dead process.
+
+    A harness restart drops the in-memory `_running` — a child that was still
+    stepping when the process died can never finish, so its durable record
+    would stay "running" forever and every later `collect` would serve a
+    phantom in-flight answer. At BOOT no live run exists yet, so any record
+    still "running" is by definition orphaned: it is flipped to "interrupted"
+    with the reason named, and `collect` then reports the interruption
+    honestly (D). `before` bounds the sweep to records created before that
+    timestamp, so a run started by THIS boot is never touched. Never raises.
+    """
+    try:
+        if not os.path.isdir(SUBAGENT_DIR):
+            return {"swept": 0, "interrupted": []}
+        cut = None
+        try:
+            cut = float(before) if before is not None else None
+        except (TypeError, ValueError):
+            cut = None
+        flipped = []
+        for fn in os.listdir(SUBAGENT_DIR):
+            if not fn.endswith(".json"):
+                continue
+            p = os.path.join(SUBAGENT_DIR, fn)
+            try:
+                from longrun.util.fswrite import read_json
+                rec = read_json(p, None)
+            except Exception:  # noqa: BLE001 — unreadable is not ours to flip
+                continue
+            if not isinstance(rec, dict) or rec.get("status") != "running":
+                continue
+            if cut is not None:
+                try:
+                    if float(rec.get("created") or 0) >= cut:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            rec["status"] = "interrupted"
+            rec["error"] = "harness restart: the child's process died mid-run"
+            try:
+                _persist(rec)
+                flipped.append(str(rec.get("id") or fn[:-len(".json")]))
+            except Exception:  # noqa: BLE001
+                continue
+        return {"swept": len(flipped), "interrupted": flipped}
+    except Exception:  # noqa: BLE001 — a sweep must never stop the boot
+        return {"swept": 0, "interrupted": []}
+
+
 def purge_parent(parent_run_id):
     """Delete every durable subagent record whose parent is `parent_run_id`.
 
@@ -616,6 +666,12 @@ def _verdict(result):
     ok = status == "done" and term in ("", "completed")
     err = ""
     if status == "done" and term not in ("", "completed"):
+        if term == "parked":
+            # 2026-12-14: a shutdown park is a RESTART interruption, not a
+            # truncation — the child ended cleanly but delivered no result, and
+            # the resumed turn re-runs the delegation. Name the restart, never
+            # "truncated": the work was not cut mid-step, it was parked.
+            return False, "subagent interrupted by harness restart (parked)"
         err = "subagent truncated: termination=%s" % term
         # 8606f9f5ef99: a child truncated at the step cap usually SAID where
         # it stopped — its last note. Surface a bounded excerpt so the
@@ -1167,7 +1223,13 @@ def collect(subagent_id, timeout=None):
         # dropped `_running`). Serve the durable record instead of "not found",
         # so a Session Job's dependency can still read its input after a restart.
         rec = load_record(subagent_id)
-        if rec and rec.get("status") not in (None, "running"):
+        # 2026-12-14 (D): serve EVERY durable record with a status — including
+        # one still "running" (its entry is gone from `_running`, so the
+        # child's process died mid-run: a restart took it) and one already
+        # flipped to "interrupted" by the boot sweep. The parent gets a
+        # structured failure naming the interruption — never "not found" for
+        # work that actually started (the JAG-533 phantom-absence shape).
+        if rec and rec.get("status") is not None:
             _fschema = rec.get("output_schema")
             _fvalid, _ferrs = None, []
             if _fschema is not None:
@@ -1184,6 +1246,13 @@ def collect(subagent_id, timeout=None):
             # recovered from disk after a restart is never called ok when it was
             # truncated (its `status` is "done" but its `termination` is not).
             _fok, _ferr = _verdict(rec)
+            if rec.get("status") in ("running", "interrupted"):
+                # D: the child never delivered — name the restart honestly
+                # instead of a bare verdict with an empty reason.
+                _fok = False
+                _ferr = str(rec.get("error") or _ferr
+                            or "subagent interrupted: harness restart killed "
+                               "the child mid-run")
             return {"ok": _fok, "status": rec.get("status"),
                     "error": str(rec.get("error") or _ferr)[:500],
                     "result": dict(rec), "trace": _ftrace,

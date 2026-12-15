@@ -249,10 +249,28 @@ def cancel_of(st):
     return lambda: bool(st.cancel_ev.is_set() or st.abort or _session_stopped(st))
 
 
+class ParkRun(Exception):
+    """Raised by `checkpoint` when a shutdown is requested: park, never abort."""
+
+
 def checkpoint(st):
-    """Honour pause/abort. Called at every step and while waiting for approvals."""
+    """Honour pause/abort/park. Called at every step and while waiting for approvals."""
     if st is None:
         return
+    # 2026-12-14 (operator: a restart must never kill a running agent): a drain
+    # (`restart._drain_and_exit`) cannot stop a headless run mid-step, so the run
+    # parks ITSELF at the next step boundary when a shutdown is requested — it
+    # ends cleanly (`termination="parked"`, status "done"), its finish action
+    # never runs, and the session's steering flag is untouched (a park is NOT an
+    # abort). Fail-open: a shutdown-probe hiccup must never break a run.
+    try:
+        from longrun.core import shutdown as _shutdown
+        if _shutdown.requested():
+            raise ParkRun()
+    except ParkRun:
+        raise
+    except Exception:  # noqa: BLE001
+        pass
     if st.abort or st.cancel_ev.is_set() or _session_stopped(st):
         if st.status != "aborted":
             st.status = "aborting"
@@ -1712,6 +1730,20 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
     if st is None:
         st = new_run(goal, model, max_steps, script)
     st.goal, st.max_steps, st.script = goal, max_steps, script
+    # 2026-12-14 (B): bracket the HEADLESS run in `inflight` so a restart drain
+    # actually sees it — a chat turn brackets itself in `turn_begin`, but a
+    # subagent child / job / architect run had NO registration, so
+    # `shutdown.wait_idle` could declare the process idle while a run was still
+    # stepping and the exit took it mid-flight. Keyed `run:<id>` (never a session
+    # id), so boot's `inflight.recover` can never mistake it for an interrupted
+    # CHAT turn; the bracket is released in `_result`, which EVERY exit path
+    # (finish, budget, no-progress, loop-cap, max_steps, park, error) passes
+    # through. Best-effort: a bracket hiccup must never break a run.
+    try:
+        from longrun.core import inflight as _inflight
+        _inflight.begin("run:" + st.id)
+    except Exception:  # noqa: BLE001
+        pass
     # S1 (2026-11-15): record run start for the local optimizer
     try:
         from longrun.model import runmetrics as _rm
@@ -2204,6 +2236,20 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             on_event("agent.finish", run=st.id, summary=summary,
                      termination=st.termination)
             st.trace.append({"action": "finish", "summary": summary})
+    except ParkRun:
+        # 2026-12-14 (A): a shutdown park is a CLEAN stop, never an abort — the
+        # run ends `done` with termination="parked" so `collect`/`_verdict` name
+        # the restart honestly, the finish action never ran, and the session's
+        # steering flag is untouched (E: a park is NOT an operator stop).
+        summary = ("parked: harness shutdown or restart requested at step %d; "
+                   "the work resumes after the restart" % len(st.trace))
+        st.summary = summary
+        st.status = "done"
+        st.termination = "parked"
+        _publish("agent.parked", run=st.id, summary=summary)
+        on_event("agent.parked", run=st.id, summary=summary,
+                 termination=st.termination)
+        st.trace.append({"action": "park", "summary": summary})
     except AbortRun:
         st.status = "aborted"
         summary = "aborted by operator at step %d" % len(st.trace)
@@ -2324,6 +2370,15 @@ def max_steps_summary(max_steps, run_id):
 
 
 def _result(st, goal, model):
+    # 2026-12-14 (B): release the headless run's inflight bracket — EVERY exit
+    # path (finish, budget, no-progress, loop-cap, max_steps, park, error)
+    # passes through here, so the drain's wait_idle is never left holding a
+    # phantom. Best-effort: a bookkeeping hiccup must never break a result.
+    try:
+        from longrun.core import inflight as _inflight
+        _inflight.end("run:" + st.id)
+    except Exception:  # noqa: BLE001
+        pass
     if st.status in ("running", "paused", "aborting"):
         st.status = "done"
     if st.termination is None:

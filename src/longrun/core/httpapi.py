@@ -5339,6 +5339,21 @@ def main():
     except Exception:  # noqa: BLE001 — a boot sweep must never stop the boot
         pass
     try:
+        # 2026-12-14 (C): subagent records orphaned by a dead process. A child
+        # still stepping when the process exits can never finish, so its
+        # durable record would stay "running" forever and every later
+        # collect() would serve a phantom in-flight answer (the JAG-533
+        # shape). Boot owns the sweep: no live run exists yet, so any record
+        # still "running" is by definition orphaned — flipped to
+        # "interrupted" and answered honestly by collect() (D).
+        from longrun.agent import subagent as _subagent_boot
+        _sr = _subagent_boot.reconcile_orphans(before=time.time())
+        if _sr.get("swept"):
+            publish("subagents.reconciled", swept=_sr["swept"],
+                    ids=_sr["interrupted"][:20])
+    except Exception:  # noqa: BLE001 — a boot sweep must never stop the boot
+        pass
+    try:
         # 2026-11-28: arm the Telegram channel BEFORE the resume sweep. The channel
         # is the listener that forwards `telegram`'s events back to the chat; if a
         # resumed turn starts first, its output is emitted with nobody attached and
