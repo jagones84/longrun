@@ -33,6 +33,7 @@ import time
 import uuid
 
 from longrun.core.sse import sse_tail
+from longrun.model import context_limits as ctx_limits
 from longrun.tools import registry
 from longrun.util import paths
 from longrun.util.fswrite import write_json
@@ -360,7 +361,24 @@ class Coordinator:
         # 3. Collect results
         summaries = []
         for spawned in worker_results:
-            result = subagent.collect(spawned["subagent_id"], timeout=300)
+            spawned = spawned or {}
+            if not spawned.get("subagent_id"):
+                # A refused spawn is a FAILURE, never a "no summary" — the
+                # error carries the reason (same honest shape as collect).
+                summary = spawned.get("error") or "subagent spawn failed"
+                post("partial_result", summary,
+                     tags=[self.name, "worker"],
+                     parent=goal_entry["id"],
+                     run_id=spawned.get("run_id"),
+                     author="worker/%s" % (spawned.get("subagent_id") or "refused"))
+                summaries.append(summary)
+                continue
+            # The wait is the budget-derived ceiling (`context.
+            # subagent_wait_secs` — the ONE source the chat loop uses as
+            # SUBAGENT_WAIT): a worker that may take 10000 steps must not be
+            # guillotined by a 300 s literal.
+            result = subagent.collect(spawned["subagent_id"],
+                                      timeout=ctx_limits.get("subagent_wait_secs"))
             summary = result.get("summary", "no summary")
             # Post result to blackboard
             post("partial_result", summary,

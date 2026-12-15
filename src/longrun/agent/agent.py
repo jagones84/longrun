@@ -3195,6 +3195,9 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         model = _act.get("model") or _args.get("model") or None
         # JAG-451: an optional named role brief (config/subagents.yaml).
         role = str(_act.get("role") or _args.get("role") or "").strip() or None
+        # Worktree duty (subagent.spawn fail-closed): a coder/editor child
+        # needs its worktree hint, else the spawn refuses loudly.
+        worktree = str(_act.get("worktree") or _args.get("worktree") or "").strip() or None
         # 2026-12-06: the id exists BEFORE the call event, so the card the operator
         # sees already names the child whose activity will nest under it; the same
         # `on_event` is handed to `spawn`, which tags every child frame with this id
@@ -3207,7 +3210,7 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
                              model=model, depth=_sub.depth_of(sess["id"]) + 1,
                              role=role, session=sess["id"], subagent_id=sid,
-                             on_event=on_event) or {}
+                             on_event=on_event, worktree=worktree) or {}
         if not spawned.get("subagent_id"):
             err = spawned.get("error") or "spawn failed"
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
@@ -10842,9 +10845,13 @@ def apply_agent_action(act, run_id=None, session=None, on_event=None):
             max_steps = int(act.get("max_steps", _sub.default_steps()))
         except (TypeError, ValueError):
             max_steps = _sub.default_steps()
+        # Role + worktree hint ride through so the spawn guard can enforce
+        # the worktree duty (fail-closed) on this path too.
         result = _sub.spawn(goal, parent_run_id=run_id, max_steps=max_steps,
                             model=act.get("model"), session=session,
                             on_event=on_event,
+                            role=act.get("role"),
+                            worktree=act.get("worktree"),
                             depth=_sub.depth_of(run_id) + 1)
         if result.get("error"):
             return "subagent error: %s" % result["error"]

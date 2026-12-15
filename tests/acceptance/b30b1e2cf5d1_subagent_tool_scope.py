@@ -287,7 +287,8 @@ try:
     check("E3 spawn stamps the role's scope onto the child run",
           _state is not None and _state.tool_allow == _rs and _state.role == "researcher",
           _state and (_state.role, _state.tool_allow))
-    _sp2 = SUB.spawn("b30b1e2cf5d1 coder probe", role="coder")
+    _sp2 = SUB.spawn("b30b1e2cf5d1 coder probe", role="coder",
+                     worktree="/tmp/v672-coder-wt")
     _state2 = (SUB._running.get(_sp2.get("subagent_id")) or {}).get("state")
     _state2 and (SUB._running[_sp2["subagent_id"]]["done"].wait(2))
     check("E4 a role without `tools` stays unrestricted",
@@ -299,6 +300,7 @@ try:
                   "coder": {"brief": "unrestricted role"}}}
     _chat_spawn = SUB.spawn("bounded chat child", parent_run_id="sess_v672_researcher",
                             role="coder", session="sess_v672_researcher",
+                            worktree="/tmp/v672-coder-wt",
                             depth=SUB.depth_of("sess_v672_researcher") + 1)
     _chat_child = (SUB._running.get(_chat_spawn.get("subagent_id")) or {}).get("state")
     if _chat_spawn.get("subagent_id"):
