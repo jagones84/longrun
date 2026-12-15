@@ -11,6 +11,8 @@ Gap-closure programme from the 2026-12-15 Muse-vs-longrun gap analysis
 
 ### Added
 
+- **Capability awareness block.** The per-turn context now carries a compact live-state block (`core/capabilities.py`, appended by `model/prompt.memory_block` next to the operator memory): connectors with installed/enabled state and missing key NAMES, MCP servers, scheduler, vault and devices — names and states only, never secret values. Fixes the 2026-12-15 incident where the agent, asked about its Google Calendar connector, did not know it existed.
+
 - **Encrypted secret vault (P2/G6).** `model/vault.py`: secret VALUES move
   out of the flat repo `.env` into a Fernet-encrypted store under the data
   home (key and store 0600, outside the repo). `keys.read_secret` resolves

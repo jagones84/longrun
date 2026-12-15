@@ -883,7 +883,13 @@ def memory_block(sess=None, ws=None, ctx=None):
         op = operator_memory.context_block()
     except Exception:  # noqa: BLE001 - operator memory must never break a turn
         op = ''
-    return (base + "\n\n" + op) if (base and op) else (base or op)
+    out = (base + "\n\n" + op) if (base and op) else (base or op)
+    try:  # awareness: the agent must know its OWN installed capabilities
+        from longrun.core import capabilities
+        cap = capabilities.context_block()
+    except Exception:  # noqa: BLE001 - capability state must never break a turn
+        cap = ''
+    return (out + "\n\n" + cap) if (out and cap) else (out or cap)
 
 
 _PROVIDERS = {
