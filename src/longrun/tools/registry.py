@@ -1250,16 +1250,24 @@ LEGACY_SCHEMAS = {
     },
     "human": {
         "description": (
-            "Ask the OPERATOR to decide. This is the ONLY way a HUMAN IN THE LOOP "
-            "card is raised: the harness never opens one on its own. Use it when "
-            "the work genuinely cannot continue without a choice only the human "
-            "can make (a blocked plan, a missing credential/instruction, two "
-            "valid directions). The turn ends with the card; do not use it to "
-            "report progress or to hand back work you can finish yourself."),
+            "Ask the OPERATOR to decide, or FLAG a problem that needs the "
+            "operator before you continue. This is the ONLY way a HUMAN IN THE "
+            "LOOP card is raised: the harness never opens one on its own. Use "
+            "it when the work genuinely cannot continue without a choice only "
+            "the human can make (a blocked plan, a missing "
+            "credential/instruction, two valid directions) — or to flag, "
+            "instead of finishing silently, a problem only the operator can "
+            "resolve before you continue: an instruction that conflicts with "
+            "another, is unlawful, or cannot legitimately be completed, a "
+            "risk you have noticed, or a blocker only the operator can clear. "
+            "Phrase the flag as a question ending in '?'. The turn ends with "
+            "the card; do not use it to report progress or to hand back work "
+            "you can finish yourself."),
         "type": "object",
         "properties": {
             "question": {"type": "string",
-                         "description": "the decision you need, in one sentence"},
+                         "description": "the decision or flag you need answered, "
+                                        "in one sentence ending in '?'"},
             "steps": {"type": "array", "items": {"type": "string"},
                       "description": "the steps awaiting that decision (id + label); "
                                      "defaults to the plan's open steps"},
