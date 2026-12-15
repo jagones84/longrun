@@ -182,6 +182,33 @@ try:
     check("F6 an overlay-only client is reported as overlay-sourced",
           eff.get("beta", {}).get("in_overlay") is True
           and eff.get("beta", {}).get("source") == "overlay", eff.get("beta"))
+    # ---- G. mcp_clients: the canonical local document is JSON (live, 2026-12-15) --
+    # mcp_client.save_local_doc writes mcp_clients.local.json and load_local_doc
+    # merges it OVER the legacy YAML sibling. effective_file used to read only
+    # the YAML (here: one legacy client), so the panel reported almost nothing
+    # while the runtime resolved every server in the JSON.
+    with open(os.path.join(TMP, "mcp_clients.local.json"), "w", encoding="utf-8") as f:
+        f.write("{\"mcpServers\": {\"gamma\": {\"command\": \"run-g\"}, "
+                "\"alpha\": {\"command\": \"run-a\"}}}")
+    r = configfiles.effective_file("mcp_clients.yaml")
+    eff = r["effective"]
+    check("G1 the JSON sibling identities are reported alongside the YAML ones",
+          set(eff) == {"alpha", "beta", "gamma"}, list(eff))
+    check("G2 a JSON-only identity is overlay-sourced",
+          eff.get("gamma", {}).get("in_overlay") is True
+          and eff.get("gamma", {}).get("in_shipped") is False
+          and eff.get("gamma", {}).get("source") == "overlay", eff.get("gamma"))
+    check("G3 both contributing overlay files are named",
+          set(r.get("overlay_files") or []) ==
+          {"mcp_clients.local.yaml", "mcp_clients.local.json"},
+          r.get("overlay_files"))
+    # The JSON alone (legacy YAML removed) must still surface its identities.
+    os.remove(os.path.join(TMP, "mcp_clients.local.yaml"))
+    r = configfiles.effective_file("mcp_clients.yaml")
+    check("G4 with NO legacy YAML the JSON identities still resolve",
+          r["overlay_present"] is True
+          and set(r["effective"]) == {"alpha", "gamma"},
+          list(r["effective"]))
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 

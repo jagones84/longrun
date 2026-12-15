@@ -194,16 +194,30 @@ function _cfgOverlayBanner(r) {
   const eff = r.effective, keys = _cfgOverlayOverridden(eff);
   if (!keys.length) { box.hidden = true; box.innerHTML = ""; return; }
   const name = r.overlay_name || "a .local.yaml overlay";
+  const names = (Array.isArray(r.overlay_files) && r.overlay_files.length > 1)
+    ? r.overlay_files.join(" + ") : name;
   const rows = keys.slice(0, CFG_OVERLAY_MAX).map(k => {
     const v = eff[k] || {};
+    /* by_identity rows (providers, mcp_clients) carry no shipped/effective
+       leaf values: they say WHERE the identity lives (in_shipped /
+       in_overlay / source, plus the keys the overlay sets). Rendering
+       v.shipped for them printed "shipped undefined -> effective undefined"
+       (measured live, 2026-12-15, on providers.yaml). */
+    if (typeof v.in_shipped === "boolean" || typeof v.in_overlay === "boolean") {
+      const where = v.in_overlay && v.in_shipped ? "in shipped + overlay"
+        : (v.in_overlay ? "overlay only" : "shipped only");
+      const ov = (Array.isArray(v.overridden) && v.overridden.length)
+        ? " · overlay sets: " + v.overridden.map(esc).join(", ") : "";
+      return "<li><code>" + esc(k) + "</code>: " + where + ov + "</li>";
+    }
     return "<li><code>" + esc(k) + "</code>: shipped <b>" + esc(v.shipped) +
       "</b> → effective <b>" + esc(v.effective) + "</b></li>";
   }).join("");
   const more = keys.length > CFG_OVERLAY_MAX
     ? '<li class="cfg-ov-more">+' + (keys.length - CFG_OVERLAY_MAX) + " more</li>" : "";
   box.innerHTML =
-    '<div class="cfg-ov-hd">overridden by <code>' + esc(name) + "</code></div>" +
-    "<div>some values in this file are overridden by the local overlay <code>" + esc(name) +
+    '<div class="cfg-ov-hd">overridden by <code>' + esc(names) + "</code></div>" +
+    "<div>some values in this file are overridden by the local overlay <code>" + esc(names) +
     "</code>. The runtime uses the <b>effective</b> value; this textarea edits the " +
     "<b>shipped</b> file only — saving here does not change the effective value. " +
     "Edit the overlay to change what runs.</div>" +
