@@ -80,14 +80,16 @@ def grade(outcome, judgments, attempt=1):
     A missing judgment is UNMET (the dangerous error is over-acceptance:
     never credit a criterion nobody checked).
     """
+    outcome = outcome if isinstance(outcome, dict) else {}
     try:
-        criteria = list((outcome or {}).get("criteria") or [])
+        criteria = list(outcome.get("criteria") or [])
     except Exception:
         criteria = []
     try:
-        budget = int((outcome or {}).get("max_iters") or 3)
+        raw_budget = outcome.get("max_iters"); budget = int(3 if raw_budget is None else raw_budget)
     except (TypeError, ValueError):
         budget = 3
+    budget = max(1, min(10, budget))
     try:
         attempt_n = int(attempt)
     except (TypeError, ValueError):
@@ -102,7 +104,8 @@ def grade(outcome, judgments, attempt=1):
         cid = _text(crit.get("id"))
         judge = judgments.get(cid)
         met = bool(isinstance(judge, dict) and judge.get("met") is True)
-        gap = "" if met else _text((judge or {}).get("gap") or "no passing evidence")
+        judge = judge if isinstance(judge, dict) else {}
+        gap = "" if met else _text(judge.get("gap") or "no passing evidence")
         rows.append({"id": cid, "met": met, "gap": gap})
     gaps = [r for r in rows if not r["met"]]
     if not rows:
