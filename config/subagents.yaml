@@ -34,11 +34,19 @@ max_steps: 1000
 # 2026-12-10 (operator: "full = no limits"): researcher/reviewer whitelists
 # REMOVED — every role is now unrestricted, like coder/editor. The briefs still
 # state the read-only convention, but the gate no longer enforces it.
+# 2026-12-15 (operator: "subagents as concise/precise as Trae's"): the scope is now
+# EDITABLE per role from Settings ▸ Subagents — a text field plus a one-click
+# `read-only` preset (the canonical read-only surface `GET /api/subagents` returns
+# as `read_only_tools`) and a `full` clear. Making a role a read-only "search agent"
+# is an operator choice, not a shipped default: every shipped role below stays
+# unrestricted, exactly as the 2026-12-10 decision requires.
 roles:
   researcher:
     brief: 'Investigate a question against primary sources. Return a compact, cited
       summary (max ~400 words) with inline [title](url) citations on every claim plus
-      a link-only Sources section. Do NOT modify files.
+      a link-only Sources section. Do NOT modify files. Stop when the evidence answers
+      the question; if a step makes no progress, stop and say so instead of retrying.
+      Never re-read the same file twice.
 
       '
     # WHEN TO CALL this role (the delegation router the caller reads) — 2026-12-06.
@@ -47,8 +55,10 @@ roles:
 
       '
   coder:
-    brief: 'Implement a small, self-contained code change. Report the exact files
-      touched and the commands you ran. Do NOT touch unrelated files.
+    brief: 'Implement a small, self-contained code change. Reply with the exact files
+      touched (path:line), the commands you ran, and how you verified the result.
+      Do NOT touch unrelated files. Stop when the change is done AND verified; if
+      blocked, report the blocker instead of trying workarounds.
 
       '
     trigger: 'Use for a small, self-contained implementation task with a clear
@@ -57,7 +67,9 @@ roles:
       '
   reviewer:
     brief: 'Audit the given code or output for correctness and risks. Return a short,
-      prioritised findings list with file/line references. Do NOT modify files.
+      prioritised findings list with file/line references. Do NOT modify files. Reply
+      one finding per line: severity, file:line, issue, fix. Stop when the evidence is
+      clear; for a large diff, report the top findings and say what you did not cover.
 
       '
     trigger: 'Use proactively for code audits, diff reviews and correctness/risk
@@ -70,7 +82,8 @@ roles:
     brief: 'Draft or revise prose documents — READMEs, changelogs, announcements,
       documentation. Preserve the author''s meaning while tightening structure, tone,
       and clarity for the stated audience. Return the full revised text plus a brief
-      note on what changed. Do NOT touch code files.
+      note on what changed. Do NOT touch code files. Stop when the text is complete;
+      never restate the original document.
 
       '
     trigger: 'Use for drafting or revising prose documents (READMEs, changelogs,

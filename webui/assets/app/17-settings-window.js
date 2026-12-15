@@ -1663,6 +1663,10 @@ async function loadSubagents() {
   if (hd && d.config_path) hd.title = hd.title.replace(/\s*config:.*$/, "") +
     " config: " + d.config_path;
   _subRoles = d.roles || {};
+  // I-1: the canonical read-only surface the panel offers as a role preset (the SAME
+  // set a plan-locked session may call) — the ONE source for "a search agent that
+  // cannot write". Absent on an older backend: the preset is then simply unavailable.
+  _subReadOnly = Array.isArray(d.read_only_tools) ? d.read_only_tools : [];
   subRenderRoles();
   // RH-18: the panel's own ✨ — one draft designs name + brief from the existing roles.
   if ($("subDraftHost")) {
@@ -1673,6 +1677,7 @@ async function loadSubagents() {
   }
 }
 let _subRoles = {};
+let _subReadOnly = [];
 let _subFallbacks = [];
 /* RH-18: ONE ✨ designs a whole subagent role — name AND brief — from the roles that
    already exist. The reply is one JSON object (`apply: "json"`), so this handler owns
@@ -1796,13 +1801,54 @@ function subRenderRoles() {
         if (!_brief && !_trig && st) _genState(st, "warn", { title: "the draft carried no brief/trigger" });
       },
     });
+    // I-1: the role's `tools` list is the ONE switch that makes a role a read-only
+    // "search agent" (its callable tools are enforced by `registry.in_scope` on every
+    // delegation path) or a full "coding agent" (empty = any enabled tool). It is a
+    // plain config param: the field edits it, the preset fills the canonical read-only
+    // surface, and the note below states the effective scope. The brief above is left
+    // untouched by every edit here (same merge the textareas use).
     const scope = (_subRoles[name] && typeof _subRoles[name] === "object")
       ? (_subRoles[name].tools || []) : [];
     const sc = document.createElement("div"); sc.className = "remaining";
+    const ti = document.createElement("input");
+    ti.type = "text";
+    ti.style.cssText = "width:100%;font-size:11px;margin-top:4px;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--txt)";
+    ti.placeholder = "tool scope — exact names or namespaces, e.g. fs.read, glob, web (empty = any tool)";
+    ti.setAttribute("aria-label", "tool scope for role " + name);
+    ti.value = scope.join(", ");
+    const _writeScope = (clean, syncInput) => {
+      const cur = _subRoles[name];
+      const base = (cur && typeof cur === "object") ? Object.assign({}, cur)
+        : { brief: String(cur || "") };
+      if (clean.length) base.tools = clean; else delete base.tools;
+      _subRoles[name] = base;
+      if (syncInput) ti.value = clean.join(", ");
+      sc.textContent = clean.length
+        ? "tools restricted to: " + clean.join(", ")
+        : "no tool restriction (role may call any enabled tool)";
+      subSaveSoon();
+    };
+    const _parseTools = (s) => {
+      const out = [];
+      String(s || "").split(/[\s,]+/).forEach(x => { x = x.trim(); if (x && !out.includes(x)) out.push(x); });
+      return out;
+    };
+    ti.oninput = () => _writeScope(_parseTools(ti.value), false);
+    const btns = document.createElement("div"); btns.className = "u-df u-g6 u-mt6";
+    const ro = document.createElement("button"); ro.className = "ghost"; ro.textContent = "read-only";
+    ro.title = "preset the canonical read-only surface — a search agent that cannot write";
+    ro.onclick = () => {
+      if (!_subReadOnly.length) { toast("read-only preset unavailable"); return; }
+      _writeScope(_subReadOnly.slice(), true);
+    };
+    const full = document.createElement("button"); full.className = "ghost"; full.textContent = "full";
+    full.title = "clear the scope — the role may call any enabled tool";
+    full.onclick = () => _writeScope([], true);
+    btns.appendChild(ro); btns.appendChild(full);
     sc.textContent = scope.length
       ? "tools restricted to: " + scope.join(", ")
       : "no tool restriction (role may call any enabled tool)";
-    row.appendChild(sc); box.appendChild(row);
+    row.appendChild(ti); row.appendChild(btns); row.appendChild(sc); box.appendChild(row);
   });
 }
 function subAddRole() {
@@ -1893,7 +1939,7 @@ function moveSettingsCats() {
 moveSettingsCats();
 
 // M3: module exports
-export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subFallbacks, subDraftAgent, subRoleBrief, subRoleTrigger, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };
+export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subReadOnly, _subFallbacks, subDraftAgent, subRoleBrief, subRoleTrigger, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
