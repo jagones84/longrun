@@ -1103,6 +1103,15 @@ def list_tools():
 
 
 def call_tool(full_name, args, run_id=None):
+    # Browser gate (gap G3): payment/checkout via browser-automation MCP
+    # servers is refused by design at this choke point — see browser_gate.
+    try:
+        from longrun.interop import browser_gate
+        _ok, _reason = browser_gate.check(full_name, args)
+        if not _ok:
+            return {"ok": False, "error": _reason, "refused_by": "browser_gate"}
+    except Exception:  # noqa: BLE001 — a broken gate must not block non-browser tools
+        pass
     return get_manager().call_external(full_name, args, run_id)
 
 
