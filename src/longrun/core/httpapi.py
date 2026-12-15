@@ -403,12 +403,16 @@ def _goal_mode_of(sess, requested):
         return False
 
 
-def _goal_verified(sid):
+def goal_verified(sid):
     """The durable goal's INDEPENDENT verdict (`goal.verify`'s stored result).
 
     A goal turn must never close as `goal_reached` on the agent's own plan: the
     record's verdict is the authority (2026-12-12). False/None = unreadable or not
     verified, which `keepgoing.decide` reads as "not verified".
+
+    Public since 2026-12-15: the agent loop is a cross-module caller, and a
+    private name there was the last private cross-module import in the tree
+    (guardrail private_imports 1 -> 0). Same function, same verdict.
     """
     try:
         from longrun.plan import goal as goal_mod
