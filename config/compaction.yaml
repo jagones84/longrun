@@ -12,9 +12,17 @@
 #   target_pct   — after the auto-compaction, the prompt must land at or below
 #                   this share of the model budget. The gap (trigger - target)
 #                   is the headroom the LLM gets to work in before re-triggering.
-#   keep_recent  — number of most-recent turns kept VERBATIM in the transcript.
-#                   Everything older than this is merged into a single summary
-#                   message by the summarizer below.
+#   keep_recent  — number of most-recent messages kept VERBATIM in the
+#                   transcript (messages, not turns: one turn is several
+#                   messages). Everything older than this is merged into a
+#                   single summary message by the summarizer below.
+#   keep_recent_min_tokens — the hybrid tail floor, in TOKENS: the verbatim
+#                   tail is expanded backwards past `keep_recent` messages
+#                   until it holds at least this many tokens (never past the
+#                   model window, and never the whole transcript). A count of
+#                   short messages alone is not a floor — measured live
+#                   2026-12-15, the system prompt beside the tail is itself
+#                   13-18k tokens. 0 disables the expansion.
 #   summarizer.* — model + instruction + max tokens used to compress the old
 #                   turns into the leading summary block.
 #
@@ -39,6 +47,10 @@ compaction:
   # too much room for the summarizer to swallow; with 4 every auto-trigger
   # has meaningful old content to fold into the leading summary block.
   keep_recent: 4
+
+  # Hybrid tail floor (tokens) — see the header. ~15k matches the measured
+  # system-prompt size, so the kept tail is never trivial beside it.
+  keep_recent_min_tokens: 15000
 
   # P1 (N9): when compaction (turn-start auto or mid-turn trim) cannot bring
   # the prompt inside the model window, leave a durable

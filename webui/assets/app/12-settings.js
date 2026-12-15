@@ -415,7 +415,15 @@ function _secComboError(card, sec) {
   const tr = card.querySelector('[data-path="trigger_pct"]');
   const ta = card.querySelector('[data-path="target_pct"]');
   if (!tr || !ta) return "";
-  return _compactionComboError(tr.value, ta.value);
+  const combo = _compactionComboError(tr.value, ta.value);
+  if (combo) return combo;
+  const fl = card.querySelector('[data-path="keep_recent_min_tokens"]');
+  if (fl) {
+    const fv = Number(fl.value);
+    if (!Number.isFinite(fv) || fv < 0 || fv > 200000)
+      return "keep recent tail floor (tokens) must be between 0 and 200000 — 0 keeps the message count only";
+  }
+  return "";
 }
 function _syncSectionDirty(card, sec) {
   const save = card.querySelector("[data-save]");

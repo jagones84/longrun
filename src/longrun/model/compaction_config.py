@@ -44,6 +44,7 @@ _DEFAULTS = {
     "trigger_pct": 70,
     "target_pct": 30,
     "keep_recent": 4,
+    "keep_recent_min_tokens": 15000,
     "summarizer": {
         "mode": "llm",
         "input_max_chars": 40000,
@@ -230,7 +231,7 @@ def _pct(x):
 
 
 def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None,
-         top_patch=None):
+         top_patch=None, keep_recent_min_tokens=None):
     """Persist the user-tunable policy keys into the local overlay.
 
     Writes only the keys passed (the rest keep coming from the shipped file), so
@@ -255,7 +256,24 @@ def save(trigger_pct=None, target_pct=None, keep_recent=None, patch=None,
         raise ValueError("target_pct must be >= 0 and below trigger_pct")
     if not (1 <= keep <= 50):
         raise ValueError("keep_recent must be between 1 and 50")
+    # Hybrid tail floor: an explicit argument wins, else a `top_patch` ride-along
+    # (the Settings form's route for top-level keys). Validated here, once, so
+    # neither route can persist a floor the loader would serve unchecked.
+    top_patch = dict(top_patch or {})
+    _floor_raw = keep_recent_min_tokens
+    if _floor_raw is None and "keep_recent_min_tokens" in top_patch:
+        _floor_raw = top_patch.pop("keep_recent_min_tokens")
+    _floor = None
+    if _floor_raw is not None:
+        try:
+            _floor = int(_floor_raw)
+        except (TypeError, ValueError):
+            raise ValueError("keep_recent_min_tokens must be an integer")
+        if not (0 <= _floor <= 200000):
+            raise ValueError("keep_recent_min_tokens must be between 0 and 200000")
     merged = dict(_read_file(_LOCAL_PATH))
+    if _floor is not None:
+        merged["keep_recent_min_tokens"] = _floor
     merged.update({"trigger_pct": _pct(trig), "target_pct": _pct(targ),
                    "keep_recent": keep})
     for key, val in (top_patch or {}).items():

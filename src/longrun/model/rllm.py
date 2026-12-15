@@ -171,6 +171,7 @@ def _policy():
     if not base:
         # Last-resort fallback: previous defaults kept here only as a safety net.
         return {"trigger_pct": 70.0, "target_pct": 30.0, "keep_recent": 4,
+                "keep_recent_min_tokens": 15000,
                 "summarizer": {"input_max_chars": 40000,
                                "output_max_chars": 6000,
                                "max_parts": 24,
@@ -187,6 +188,9 @@ def __getattr__(name):
         return float(_policy()["target_pct"])
     if name == "KEEP_RECENT":
         return int(_policy()["keep_recent"])
+    if name == "KEEP_RECENT_MIN_TOKENS":
+        # Hybrid tail floor in TOKENS (keep_recent itself counts MESSAGES).
+        return int(_policy().get("keep_recent_min_tokens", 15000))
     if name == "SUMMARIZER_INSTRUCTION":
         return str(_policy().get("summarizer", {}).get("instruction", ""))
     if name == "SUMMARIZER_MAX_CHARS":

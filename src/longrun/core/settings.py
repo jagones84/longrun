@@ -207,6 +207,12 @@ SECTIONS = [
             _f("trigger_pct", "auto trigger (%)", "int", min=1, max=100),
             _f("target_pct", "auto target (%)", "int", min=0, max=99),
             _f("keep_recent", "keep recent messages", "int", min=1, max=50),
+            _f("keep_recent_min_tokens", "keep recent tail floor (tokens)", "int",
+               min=0, max=200000,
+               help="Hybrid tail: the newest `keep recent` MESSAGES are kept "
+                    "verbatim, then the tail expands backwards until it holds "
+                    "at least this many TOKENS (capped by the model window). "
+                    "0 = message count only."),
             _f("summarizer.mode", "compaction mode", "select",
                options=["llm", "extractive"],
                help="C-1 (CliffCompaction): `llm` summarizes the older turns with "
