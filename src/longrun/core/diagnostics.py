@@ -9,6 +9,7 @@ import re
 import socket
 import time
 from collections.abc import Callable, Mapping
+from typing import Any
 from urllib.parse import urlsplit
 
 from longrun.util.paths import DATA_DIR, REPO_ROOT
@@ -1179,8 +1180,9 @@ def compaction_metrics(sessions_dir: str | None = None) -> dict:
     "no compactions recorded", not as a fabricated score.
     """
     if sessions_dir is None:
-        from longrun.util.paths import SESSIONS_DIR as sessions_dir  # noqa: N806
-    out = {
+        from longrun.util.paths import SESSIONS_DIR
+        sessions_dir = SESSIONS_DIR
+    out: dict[str, Any] = {
         "sessions_total": 0,
         "sessions_with_ledger": 0,
         "sessions_with_compaction_record": 0,
