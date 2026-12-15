@@ -155,6 +155,14 @@ def rerank(query, documents, model=None, top_n=None, timeout=None, transport=Non
     docs = [str(d or "") for d in (documents or [])]
     if not query or not docs:
         return {"ok": False, "error": "empty query or documents"}
+    if transport is None and str(os.environ.get("LONGRUN_OFFLINE") or "") \
+            .strip().lower() in ("1", "true", "yes", "on"):
+        # Killswitch (same promise as providers._offline / embed._offline):
+        # the REAL transport is a network POST, so an offline process refuses
+        # here. An INJECTED transport is a deterministic test seam, not a
+        # socket — it stays usable offline (pin 4cd2946873c6 relies on it).
+        return {"ok": False,
+                "error": "offline: rerank is disabled (LONGRUN_OFFLINE=1)"}
     conf = cfg()
     ref = str(model or conf["model"] or "")
     from longrun.model import providers
