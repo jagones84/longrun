@@ -31,6 +31,12 @@ plus PyYAML: no framework to learn, no lock-in to any provider.
 | **Instruction discipline** | Every closing report is one of two shapes — **RESULT** with the inputs actually opened, or **BLOCKED** naming the missing input — and the harness checks the mechanical part (a cited path that does not exist is reported back). Measured on GAIA level 1 — 12 attachment-free questions, one model for both arms, official scorer, two identical runs — it answered **15/24** against **10/24** for openclaw; the gap was answer format, not reasoning. |
 | **Deterministic quality** | Every behavior above is pinned by an isolated acceptance test (see the badge); the battery runs them all in seconds. |
 
+<p align="center">
+  <img src="assets/webui-screenshot.png" alt="The Longrun WebUI: the sessions rail, a live chat with per-tool cards, and the inspector's git graph" width="100%">
+</p>
+
+<p align="center"><em>One self-hosted process: sessions and teams on the left, the live agent chat in the middle, the inspector's git graph on the right.</em></p>
+
 ---
 
 ## Table of Contents
