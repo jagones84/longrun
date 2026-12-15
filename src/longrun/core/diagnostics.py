@@ -1535,6 +1535,14 @@ def _dedupe(issues: list[dict]) -> list[dict]:
         item.get("source", ""), item.get("code", "")))
 
 
+def _scheduler_metrics() -> dict:
+    try:
+        from longrun.core import scheduler as _sched
+        return _sched.summary()
+    except Exception:  # noqa: BLE001 - an optional subsystem reports empty
+        return {"enabled": False, "jobs": 0, "runs_total": 0, "last_runs": []}
+
+
 def collect(session_id: str | None = None, model: str | None = None,
             host: str = "127.0.0.1") -> dict:
     """Collect local-only diagnostics; never sends a model or provider request.
@@ -1614,5 +1622,6 @@ def collect(session_id: str | None = None, model: str | None = None,
         "issues": issues,
         # A measurement, not a finding: compaction quality rides BESIDE the
         # issue list, never inside it (see compaction_metrics).
-        "metrics": {"compaction": compaction_metrics()},
+        "metrics": {"compaction": compaction_metrics(),
+                    "scheduler": _scheduler_metrics()},
     }

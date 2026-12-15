@@ -5559,6 +5559,14 @@ def main():
     except Exception:  # noqa: BLE001 — an optional channel must never block the boot
         pass
     try:
+        # Gap P3: arm the proactive scheduler. Idempotent, config-gated
+        # (scheduler.yaml enabled), and an optional subsystem: a failure
+        # here must never block the boot.
+        from longrun.core import scheduler as _scheduler_boot
+        _scheduler_boot.start_scheduler()
+    except Exception:  # noqa: BLE001 - an optional subsystem must never block the boot
+        pass
+    try:
         # 2026-11-15: the harness restart owns its ticket; Matrix no longer does.
         from longrun.core import restart as _restart_boot
         _restart_boot.resume_after_restart()

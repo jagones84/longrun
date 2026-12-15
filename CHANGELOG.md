@@ -4,6 +4,50 @@ All notable changes to Longrun are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Gap-closure programme from the 2026-12-15 Muse-vs-longrun gap analysis
+(P1-P6 plus the safe subsets of G3/G5). Perimeter shipped, per proposal:
+
+### Added
+
+- **Encrypted secret vault (P2/G6).** `model/vault.py`: secret VALUES move
+  out of the flat repo `.env` into a Fernet-encrypted store under the data
+  home (key and store 0600, outside the repo). `keys.read_secret` resolves
+  vault-first, Settings > Keys writes go to the vault, `providers` seeds
+  `os.environ` from the vault at boot, and the flat `.env` shrinks to a
+  name index. Migration is explicit, verified and reversible; without the
+  optional `cryptography` package everything falls back to the legacy
+  `.env` path unchanged.
+- **Account connectors via MCP (P1/G1).** The connector catalogue gains
+  mail (IMAP) and calendar entries beside GitHub and Supabase: declared key
+  NAMES only, declared scopes, install lands disabled like every connector.
+  Account access exists only through catalogue connectors.
+- **Proactive scheduler (P3/G4).** `core/scheduler.py`: a config-driven
+  clock (Settings-synced `scheduler.yaml`) running declared jobs — a daily
+  health check and an expiry watch ship by default — with three delivery
+  classes (silent, telegram_summary, immediate), a per-day interrupt
+  budget that degrades overflow to summary, a run log, and its metrics
+  beside compaction in diagnostics.
+- **Operator memory (P4/G8).** `memory/operator_memory.py`: a cross-project
+  operator store (fact, date, source, supersession) separate from project
+  memory, read into every turn's memory block, writable ONLY through the
+  explicit `/api/operator-memory` surface with a mandatory source — never
+  from content the agent merely read.
+- **Devices as a tool surface (P5/G2).** `tools/devices.py` formalises the
+  Termux/SSH bridge: devices and per-device action permissions are config
+  (`devices.yaml`, Settings-synced), the one write action (notify) is
+  gated off by default, unreachable devices answer with honest errors.
+- **Artifacts page + sessions registry (P6/G7, G5 subset).** A Web UI
+  Artifacts view lists generated documents/reports/proposals behind
+  stable links (path-traversal safe), and a read-only sessions registry
+  gives one coordinated view of session state. No third-party
+  conversations, no media generation: those stay out of scope by design.
+- **Browser gate (G3 subset).** Browser automation through chrome-devtools
+  MCP passes for reading/navigating, but payment and checkout actions are
+  refused by design at the `mcp_client.call_tool` choke point: no wallet,
+  no payment approval circuit, no exception flag.
+
 ## [1.3.2] — 2026-12-15
 
 The sixth tagged release. Four days of maintenance driven by an external

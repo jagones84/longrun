@@ -229,3 +229,4 @@ desktop.ini
 *.swo
 *~
 config/scheduler.local.yaml
+config/devices.local.yaml

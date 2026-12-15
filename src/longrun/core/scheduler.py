@@ -309,6 +309,29 @@ def _deliver(effective, summary, sender):
     return "logged", "no telegram sender available; logged only"
 
 
+def summary(runs_path=None):
+    """Diagnostics surface: config state + recent run records. Nothing
+    beyond job ids and delivery classes ever leaves the run log."""
+    cfg = load_config()
+    runs = []
+    path = runs_path or RUNS_PATH
+    try:
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                for ln in f:
+                    ln = ln.strip()
+                    if ln:
+                        try:
+                            runs.append(json.loads(ln))
+                        except ValueError:
+                            continue
+    except OSError:
+        runs = []
+    return {"enabled": bool(cfg.get("enabled")),
+            "jobs": len(cfg.get("jobs") or []),
+            "runs_total": len(runs), "last_runs": runs[-5:]}
+
+
 def run_due(now=None, config=None, runs_path=None, state_path=None,
             health_runner=None, sender=None):
     """Run every due job once, append the JSONL records, persist the state.
