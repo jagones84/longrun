@@ -16,6 +16,7 @@ optionally ``cost_usd`` (the EXACT USD cost reported by OpenRouter in
 embedding cost log.
 """
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -35,6 +36,20 @@ TIMEOUT = 30
 # not say WHY it embedded nothing. Keep the last reason per thread (the indexer
 # embeds on its own worker), and let the caller publish it with the count.
 _LAST = threading.local()
+
+
+def _offline():
+    """True when this process promised not to touch the network (`LONGRUN_OFFLINE`).
+
+    The same total promise `model.providers._offline` enforces for probes and
+    metadata fetches (operator rule, 2026-12-08: an offline run opens NO socket
+    at all). This module missed it: under OFFLINE=1 `embed_texts` still POSTed
+    to the configured provider and could wake the local router, so a battery
+    run embedded fixtures with the REAL model and spent real API credit
+    (measured 2026-12-15, pin e27abe503086).
+    """
+    return str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
+        in ("1", "true", "yes", "on")
 
 
 def _set_error(message):
@@ -129,6 +144,13 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
     _set_error(None)
     if not texts:
         return [], {"tokens": 0, "cost_usd": None}
+    if _offline():
+        # Killswitch first, before ANY network path (provider or local
+        # router): an offline process embeds nothing and says why, so every
+        # caller degrades to lexical retrieval exactly as on a dead endpoint.
+        reason = "offline: embeddings are disabled (LONGRUN_OFFLINE=1)"
+        _set_error(reason)
+        return None, {"tokens": 0, "cost_usd": None, "error": reason}
     ref = (model if model is not None else model_ref()) or ""
     provider_error = ""
     if ref:
