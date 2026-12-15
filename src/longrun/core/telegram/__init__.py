@@ -53,6 +53,11 @@ def is_bound(sid):
             and str(sid or "").strip() == binding.SESSION_ID)
 
 
+def notify_operator(text):
+    """Proactive one-line send to the operator (see channel.notify_operator)."""
+    return _channel().notify_operator(text)
+
+
 def start():
     """Arm the channel if a token is configured (idempotent, never raises)."""
     return _channel().start()
