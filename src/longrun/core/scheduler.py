@@ -286,14 +286,17 @@ def _immediate_used_today(runs_path, now):
 
 
 def _default_sender(text):
-    """Telegram send to the operator — NOT AVAILABLE as a public API today.
+    """Telegram send to the operator via the channel's public surface.
 
-    See the module docstring: `core/telegram/` exposes no reusable operator
-    sender, so this returns False and the caller records the delivery as
-    `logged`. The integrator wires a real sender here (or passes one to
-    `run_due`) once `telegram.notify_operator(text)` exists.
+    `telegram.notify_operator` (gap P3 wiring) returns False when telegram
+    is not configured or nobody is paired; the caller then records the
+    delivery as `logged` — a delivery class never silently pretends.
     """
-    return False
+    try:
+        from longrun.core import telegram
+        return bool(telegram.notify_operator(text))
+    except Exception:  # noqa: BLE001 - delivery must never kill the run
+        return False
 
 
 def _deliver(effective, summary, sender):

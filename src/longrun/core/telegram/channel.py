@@ -215,6 +215,30 @@ def start():
     return _spawn(_token())
 
 
+def notify_operator(text):
+    """Send one plain-text line to the operator's active Telegram chat.
+
+    The public proactive-send surface (gap P3): until now every send lived
+    inside a turn relay, so background work (the scheduler) had nowhere
+    legitimate to deliver. Stateless: uses the live poll client when the
+    channel is running, else a short-lived client built from the token.
+    Returns False — never raises — when telegram is not configured, nobody
+    is paired, or the send fails; the caller records a logged delivery.
+    """
+    try:
+        token = _token()
+        if not token:
+            return False
+        chat_id = binding.active_chat(binding.load())
+        if not chat_id:
+            return False
+        cli = _client or client.BotClient(token, timeout=30)
+        res = cli.send_message(chat_id, str(text))
+        return bool(res) and not (isinstance(res, dict) and res.get("error"))
+    except Exception:  # noqa: BLE001 - a notify must never cost the caller
+        return False
+
+
 def _ensure_session():
     """Make sure the bound Longrun session exists (best effort)."""
     try:
