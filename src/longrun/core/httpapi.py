@@ -2832,6 +2832,83 @@ def _resolve_tail(sess, messages, keep_recent, window_tokens, tail_min_tokens,
     return window_tokens, keep, tail, tail_min_tokens
 
 
+def _recovery_pointer(session, messages, kept):
+    """Where the folded history survives: the session's append-only log.
+
+    A pointer by MESSAGE INDEX would rot on contact — compaction itself
+    re-anchors the kept tail (see the re-anchor block in compact_session).
+    The history log (`<sid>.log`, stores round 163) is append-only, so its
+    LINE range and its entry TIMESTAMP range are stable addresses: everything
+    logged up to this compaction sits at lines 1..N, entries ts_first..ts_last.
+    Returns None when there is no log to point at — a pointer to nothing is a
+    lie, so the summary then carries none.
+    """
+    try:
+        from longrun.memory import stores as _stores_rp
+        path = _stores_rp.history_log_path(session)
+        if not path or not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        lines = text.splitlines()
+        if not lines:
+            return None
+        from longrun.harness import recall_log
+        entries = recall_log.entries(text)
+        return {"session": session, "log": path, "lines": [1, len(lines)],
+                "entries": len(entries),
+                "ts_first": entries[0]["ts"] if entries else None,
+                "ts_last": entries[-1]["ts"] if entries else None,
+                "folded_messages": max(0, len(messages or []) - int(kept or 0))}
+    except Exception:  # noqa: BLE001 — a pointer must never fail a compaction
+        return None
+
+
+def _append_recovery_pointer(msgs, pointer):
+    """Append the TWO pointer lines to the summary block; returns lines added.
+
+    The recovery path named is the EXISTING `context` tool (action=grep /
+    action=count over `<sid>.log`, tools._context_recall) — no new tool is
+    registered for this. `chapters` is named only to say it gives a digest.
+    """
+    if not pointer:
+        return 0
+    _span = (" (entries %s to %s)" % (pointer.get("ts_first"), pointer.get("ts_last"))
+             if pointer.get("ts_first") and pointer.get("ts_last") else "")
+    lines = [
+        "[recovery] %d folded message(s) are not lost: they survive verbatim in "
+        "this session's history log, lines %d-%d%s."
+        % (int(pointer.get("folded_messages") or 0),
+           int(pointer["lines"][0]), int(pointer["lines"][1]), _span),
+        "[recovery] Recover any detail with the `context` tool, action=grep "
+        "(pattern=<regex>, session=%s), or count matches with action=count; "
+        "`chapters` returns only a digest." % pointer.get("session"),
+    ]
+    for msg in msgs or []:
+        if isinstance(msg, dict) and msg.get("role") == "system" \
+                and str(msg.get("content") or ""):
+            msg["content"] = str(msg["content"]).rstrip() + "\n" + "\n".join(lines)
+            return 2
+    return 0
+
+
+def _attach_recovery_pointer(session, messages, msgs, stats):
+    """Compute the recovery pointer, store it on stats, append its lines.
+
+    The summary the continuation reads must say WHERE the folded detail
+    survives and HOW to get it back, addressed by log lines + entry ts —
+    never by message index, which this very compaction has just shifted.
+    Fail-open: a pointer must never block a compaction.
+    """
+    try:
+        _ptr = _recovery_pointer(session, messages, int(stats.get("kept") or 0))
+        if _ptr and stats.get("compacted"):
+            stats["recovery_pointer"] = _ptr
+            _append_recovery_pointer(msgs, _ptr)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
                     window_tokens=None, tail_min_tokens=None):
     """Compact a session transcript in place under the token budget (v0.5).
@@ -3007,6 +3084,7 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
                 stats["carry_forward"] = compaction_brief.fit(msgs, _brief)
     except Exception:  # noqa: BLE001 — a brief must never block a compaction
         pass
+    _attach_recovery_pointer(session, messages, msgs, stats)
     sess["messages"] = msgs
     # 2026-12-10 (operator: a compacted session kept showing its pre-compaction
     # saturation — 66% for a transcript compacted to ~2% — until clicked): the
