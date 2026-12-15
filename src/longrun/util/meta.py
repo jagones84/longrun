@@ -229,8 +229,8 @@ def evaluate_candidate(cand, label, eval_task_id=None):
                 from longrun.memory import memory
                 memory.store("meta.eval", json.dumps(result, indent=2),
                              label=label, kind="meta.eval")
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 — logged; the eval result is still returned
+                print("[meta] memory store failed: %s" % exc)
 
     except Exception as e:
         result["error"] = str(e)
@@ -388,8 +388,8 @@ def meta_run(candidates=None, eval_task_id=None):
                          % (len(results), len(frontier),
                             json.dumps(report, indent=2)[:4000]),
                          n_candidates=len(results), frontier_sz=len(frontier))
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 — logged; the report file above is already saved
+            print("[meta] memory store failed: %s" % exc)
 
         return report
 

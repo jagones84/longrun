@@ -1134,7 +1134,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
             else:
                 from longrun.core.server import publish as _publish
                 _publish(kind, **data)
-        except Exception:
+        except Exception:  # noqa: BLE001 — event fan-out is best-effort; the child run is the outcome
             pass
 
     def _run():
@@ -1338,7 +1338,7 @@ def collect(subagent_id, timeout=None):
                             graph, n["id"],
                             evidence="[subagent] " + str(summary)[:400])
                         break
-        except Exception:
+        except Exception:  # noqa: BLE001 — evidence annotation is advisory; the verdict returned below is the outcome
             pass
     # 3e8386539bc2: the LIVE verdict too — `status == "done"` alone called a child cut by
     # its step budget (or aborted) a success, and the caller then closed the
@@ -1519,7 +1519,7 @@ def _publish_event(run_id, kind, **data):
     try:
         from longrun.core.server import publish
         publish(kind, run_id=run_id, **data)
-    except Exception:
+    except Exception:  # noqa: BLE001 — publish is best-effort; the run result travels via state/return
         pass
 
 

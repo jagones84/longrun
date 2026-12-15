@@ -301,8 +301,8 @@ class MCPSession:
                         response_queue.put(msg)
                 elif msg.get("method") and msg.get("params"):
                     pass  # server-initiated notification — ignore for now
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 — logged; _stdio_closed in finally still wakes pending requests
+            log("%s: stdio reader failed: %s", self.name, exc)
         finally:
             self._stdio_closed()
 
@@ -863,7 +863,7 @@ class MCPClientManager:
         except Exception as e:
             try:
                 session.close()
-            except Exception:
+            except Exception:  # noqa: BLE001 — close cleanup must not mask the startup error returned below
                 pass
             return None, str(e)[:200], "exception"
 

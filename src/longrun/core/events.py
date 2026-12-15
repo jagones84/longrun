@@ -841,7 +841,7 @@ def publish(kind, **data):
             for q in list(_sse_queues):
                 try:
                     q.put_nowait(payload)
-                except Exception:
+                except Exception:  # noqa: BLE001 — a slow subscriber drops the live frame; the durable log is already written
                     pass
     try:
         from longrun.core import matrix as _mtx

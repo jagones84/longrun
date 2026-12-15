@@ -1461,7 +1461,7 @@ def telemetry_summary():
                  "--format=csv,noheader,nounits"], text=True, timeout=4).strip()
             util, temp, power = [p.strip() for p in csv.split(",")]
             out["gpu"] = {"util": util, "temp": temp, "power_w": power}
-        except Exception:
+        except Exception:  # noqa: BLE001 — GPU telemetry is optional; the memory-only payload is still returned
             pass
     except ImportError:
         pass
@@ -3498,7 +3498,7 @@ class Handler(BaseHTTPRequestHandler):
                 if int(mtime) <= int(_eu.parsedate_to_datetime(ims).timestamp()):
                     return self._send(304, b"", ctype=ctype, cache_control="no-cache",
                                       last_modified=lm, no_body=True)
-            except Exception:
+            except Exception:  # noqa: BLE001 — a bad If-Modified-Since serves the full asset below, never a stale 304
                 pass
         return self._send(200, data, ctype=ctype, cache_control="no-cache", last_modified=lm)
 
@@ -4237,7 +4237,7 @@ class Handler(BaseHTTPRequestHandler):
                 from longrun.util import stt_worker as _sw
                 from longrun.util import voice as _voice
                 _sw.prewarm(_voice.resolve_model())
-            except Exception:
+            except Exception:  # noqa: BLE001 — prewarm is best-effort; the voice list is still returned
                 pass
             return self._send(200, _tv.list_voices())
         if path.startswith("/api/voice/audio/"):

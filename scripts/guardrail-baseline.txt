@@ -11,6 +11,7 @@
 #   private_imports private cross-module `from mod import _x` (encapsulation)
 #   private_attrs   private cross-module `mod._x` reaches     (encapsulation)
 #   god_units       modules >3000 lines + functions >400 lines (cohesion)
+#   silent_excepts  broad except-pass with no reason comment  (fail-open)
 # 2026-12-12: paid down 2 findings (dead `rec` in promoted/graph.py, unused `re` import
 # in agent/architect.py); measured 305 on the merged tree, so the ratchet follows.
 ruff=305
@@ -48,3 +49,7 @@ private_imports=1
 # and base both read private_attrs=5, god_units=15).
 private_attrs=5
 god_units=15
+# 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
+# base 6e0ed136, each classified (reason comment / tightened / logged); the
+# ratchet starts at the audited value so a new silent swallow fails check.sh.
+silent_excepts=0

@@ -159,7 +159,7 @@ def deduplicate_tool_results(messages):
                 note = "[deduped: see %s output #%d]" % (name, last_index.get(key, 0))
                 try:
                     saved += len(str(payload).encode("utf-8")) - len(note.encode("utf-8"))
-                except Exception:
+                except UnicodeEncodeError:  # saved-bytes is a metric, never the dedupe itself
                     pass
                 tomb["content"] = note
                 tomb.pop("output", None)
@@ -201,7 +201,7 @@ def canonicalize_output(text, max_lines=60, head_lines=20, tail_lines=5):
             compact = _json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
             if len(compact) < len(body):
                 return {"format": FORMAT, "text": compact, "truncated": True}
-        except Exception:
+        except Exception:  # noqa: BLE001 — not compactable JSON; line truncation below is the fallback
             pass
     try:
         limit = int(max_lines)

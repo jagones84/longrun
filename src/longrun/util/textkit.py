@@ -601,7 +601,7 @@ def extract_json(text):
         return None
     try:
         return json.loads(text)
-    except Exception:
+    except Exception:  # noqa: BLE001 — not plain JSON; the prose-tolerant scan below is the fallback
         pass
     objs = iter_json_objects(text)
     return objs[0] if objs else None

@@ -227,7 +227,7 @@ class _WarmWorker:
         except Exception:
             try:
                 self.proc.kill()
-            except Exception:
+            except Exception:  # noqa: BLE001 — kill is last-resort cleanup; stop() must not raise
                 pass
 
 
@@ -312,7 +312,7 @@ def _get_worker(model, device="auto"):
         _DEAD_AT = time.time()
         try:
             w.stop()
-        except Exception:
+        except Exception:  # noqa: BLE001 — cleanup must not mask the start failure re-raised below
             pass
         raise
     _WORKER = w
@@ -347,7 +347,7 @@ def warm_transcribe(wav_path, lang="", model="", device="auto", timeout=120.0):
             _DEAD_AT = time.time()
             try:
                 w.stop()
-            except Exception:
+            except Exception:  # noqa: BLE001 — cleanup must not mask the worker error returned below
                 pass
             if _WORKER is w:
                 _WORKER = None
@@ -368,7 +368,7 @@ def prewarm(model="", device="auto"):
         try:
             with _LOCK:
                 _get_worker(model or "")
-        except Exception:
+        except Exception:  # noqa: BLE001 — prewarming is an optimisation, never a requirement
             pass
     try:
         t = threading.Thread(target=_run, name="stt-prewarm", daemon=True)
@@ -418,7 +418,7 @@ def stt_worker_main(argv=None):
             import torch  # type: ignore
             if torch.cuda.is_available():
                 device, fp16 = "cuda", True
-        except Exception:
+        except Exception:  # noqa: BLE001 — no torch/GPU keeps the CPU fallback already set
             pass
     else:
         fp16 = device != "cpu"

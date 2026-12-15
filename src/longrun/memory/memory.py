@@ -519,7 +519,7 @@ def embed_batch(texts, vocab=None):
     if model is not None:
         try:
             return model.encode(texts, show_progress_bar=False, normalize_embeddings=True)
-        except Exception:
+        except Exception:  # noqa: BLE001 — embedder failure falls through to the endpoint/BoW fallbacks below
             pass
     if not _ENDPOINT_DISABLED:
         try:
