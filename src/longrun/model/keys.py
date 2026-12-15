@@ -80,8 +80,21 @@ def set_key(name, value):
     if not _re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         return {"error": "invalid variable name"}
     value = "" if value is None else str(value)
+    # Vault first (gap P2): with a vault available the VALUE goes there and
+    # the flat .env loses the line entirely (it stays a name index); without
+    # one, the legacy .env write below is the store, unchanged.
+    _in_vault = False
     try:
-        _env_file_upsert(name, value)
+        from longrun.model import vault as _vault
+        if _vault.available():
+            _in_vault = _vault.set(name, value)
+    except Exception:  # noqa: BLE001 — fall through to the flat write
+        _in_vault = False
+    try:
+        if _in_vault:
+            _env_file_upsert(name, "")
+        else:
+            _env_file_upsert(name, value)
     except Exception as e:  # noqa: BLE001
         return {"error": "cannot write %s: %s" % (ENV_FILE, e)}
     if value:
@@ -109,6 +122,15 @@ def read_secret(name):
     name = (name or "").strip()
     if not name:
         return ""
+    # Vault first (gap P2): a value in the encrypted vault is the canonical
+    # one; the flat .env below is the legacy fallback for unmigrated names.
+    try:
+        from longrun.model import vault as _vault
+        _v = _vault.get(name)
+        if _v:
+            return _v
+    except Exception:  # noqa: BLE001 — vault optional
+        pass
     # 9c4e5e05c684: apply an EDITED .env before reading, or this process would keep the
     # value it loaded at boot (an operator replacing a key saw no effect).
     try:
@@ -162,6 +184,14 @@ def reveal_key(name):
     return {"name": name, "value": val or "", "set": bool(val)}
 
 
+def _vault_get(name):
+    try:
+        from longrun.model import vault as _vault
+        return _vault.get(name)
+    except Exception:  # noqa: BLE001 — vault optional
+        return ""
+
+
 def keys_status():
     """JAG-113: which env-var NAMES the harness needs and whether they are set.
 
@@ -206,6 +236,12 @@ def keys_status():
                         _bump(ln.split("=", 1)[0].strip(), "env:.env")
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from longrun.model import vault as _vault
+        for _name in _vault.names():
+            _bump(_name, "vault")
+    except Exception:  # noqa: BLE001 — vault optional
+        pass
     for env, (where, description) in KNOWN_ENV_KEYS.items():
         row = rows.setdefault(env, {
             "env": env, "where": [], "set": False,
@@ -217,7 +253,7 @@ def keys_status():
     for env in sorted(rows):
         r = rows[env]
         r["where"] = sorted(set(r["where"]))
-        r["set"] = bool(os.environ.get(env))
+        r["set"] = bool(os.environ.get(env)) or "vault" in r["where"] and bool(_vault_get(env))
         r.setdefault("description", "Custom environment variable")
         out.append(r)
     return {"keys": out, "env_files": [".env"],

@@ -170,6 +170,19 @@ def refresh_env(force=False):
                         values[k] = v
         except OSError:
             continue
+    # Vault overlay (gap P2): an encrypted-vault value WINS over the flat
+    # files, and a name held ONLY in the vault is seeded from there. This is
+    # what lets the flat .env shrink to a name index without starving any
+    # loader: every consumer reads os.environ, and this is the one place
+    # os.environ is populated from disk.
+    try:
+        from longrun.model import vault as _vault
+        for _name in _vault.names():
+            _val = _vault.get(_name)
+            if _val:
+                values[_name] = _val
+    except Exception:  # noqa: BLE001 — vault is optional; flat files still work
+        pass
     applied = _ENV_STATE["applied"]
     for k, v in values.items():
         current = os.environ.get(k)
