@@ -104,5 +104,14 @@ check("the CSS block for .cfg-ov exists", ".cfg-ov" in css, "no styling for the 
 check("the CSS hides the banner explicitly", re.search(r"\.cfg-ov\[hidden\]\s*\{\s*display:\s*none", css)
       is not None, "a hidden div that still paints")
 
+# 5. by_identity rows (providers/mcp) carry in_shipped/in_overlay/source, NOT
+# shipped/effective leaf values: rendering v.shipped for them printed
+# 'shipped undefined -> effective undefined' (measured live, 2026-12-15).
+check("the banner branches on the by_identity row shape",
+      "in_shipped" in banner and "in_overlay" in banner,
+      "identity rows would render undefined leaf values")
+check("the banner states where an identity lives (overlay only / shipped + overlay)",
+      "overlay only" in banner and "in shipped" in banner,
+      "the operator is not told where the identity lives")
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

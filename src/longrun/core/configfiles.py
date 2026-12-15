@@ -237,6 +237,7 @@ def effective_file(name):
     overlay = {}
     if os.path.isfile(opath):
         out["overlay_present"] = True
+        out["overlay_files"] = [oname]
         try:
             # Same wrapper for both files: an overlay carries the section the
             # shipped file carries, so `providers:` / `clients:` is unwrapped too.
@@ -245,6 +246,33 @@ def effective_file(name):
             # A broken overlay is a REAL problem, but it is not this reader's to
             # raise: report the shipped truth and say the overlay exists.
             overlay = {}
+    if str(name).strip() == "mcp_clients.yaml":
+        # The canonical local MCP document is JSON, not the YAML sibling:
+        # `mcp_client.save_local_doc` writes `mcp_clients.local.json` and
+        # `load_local_doc` merges it OVER the legacy YAML. Reading only the
+        # YAML reported almost nothing while the runtime resolved every
+        # server in the JSON (measured live, 2026-12-15: 7 live servers,
+        # {} identities here). Mirror that merge — YAML underneath, JSON on
+        # top. The JSON stays the MCP panel's file; this reader only reports.
+        jpath = os.path.join(CONFIG_DIR, "mcp_clients.local.json")
+        if os.path.isfile(jpath):
+            out["overlay_present"] = True
+            files = out.setdefault("overlay_files", [])
+            if "mcp_clients.local.json" not in files:
+                files.append("mcp_clients.local.json")
+            try:
+                import json
+                doc = json.loads(_read_text(jpath) or "{}")
+            except (ValueError, OSError):
+                doc = {}
+            raw = {}
+            if isinstance(doc, dict):
+                raw = doc.get("mcpServers") or doc.get("clients") or {}
+            if isinstance(raw, dict) and isinstance(overlay, dict):
+                merged = dict(overlay)
+                for key, row in raw.items():
+                    merged[str(key)] = row if isinstance(row, dict) else {}
+                overlay = merged
     if out["overlay_present"]:
         try:
             out["overlay_text"] = _read_text(opath)
