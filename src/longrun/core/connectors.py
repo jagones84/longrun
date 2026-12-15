@@ -9,6 +9,13 @@ is set, and the ability to test the server before enabling it.
 
 Key values are never returned here. `keys.keys_status()` reports NAME + set,
 and that is all this module exposes.
+
+An entry may also declare a `scope` — what the server will be able to DO with
+the account (read-only mail, read/write calendar, …). `market._normalize`
+builds its item dict field by field and drops `scope`, so `available()` reads
+the declaration back from the raw catalogue documents (see `_declared_scopes`)
+and surfaces it beside the key state: the operator sees the permission before
+installing, not after.
 """
 from __future__ import annotations
 
@@ -35,9 +42,36 @@ def _set_keys(names=()):
     return out
 
 
+def _declared_scopes():
+    """`scope` per catalogue id, from the RAW catalogue documents.
+
+    The normalised catalogue cannot carry the field (see the module
+    docstring), so the declaration is read from the same documents
+    `market.load_sources()` loads, with the same precedence as
+    `market.catalog()`: first source wins. Only the `scope` string is read —
+    no other raw field is surfaced here — and a broken source yields no
+    scopes instead of breaking the panel.
+    """
+    scopes = {}
+    try:
+        _, docs, _ = market.load_sources()
+    except Exception:  # noqa: BLE001 — a broken source must not break the panel
+        return scopes
+    for doc, _origin in docs:
+        rows = doc.get("items") if isinstance(doc, dict) else None
+        for raw in rows if isinstance(rows, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            rid, scope = raw.get("id"), raw.get("scope")
+            if rid and isinstance(scope, str) and scope.strip() and rid not in scopes:
+                scopes[rid] = scope.strip()
+    return scopes
+
+
 def available():
     """Every connector in the catalogue, with key state and client state."""
     items, errors, _ = market.catalog()
+    scopes = _declared_scopes()
     declared = {i["name"]: i.get("keys") or [] for i in items if i["kind"] == "connector"}
     present = _set_keys({k for keys_ in declared.values() for k in keys_})
     clients = mcp_client.load_doc().get("clients") or {}
@@ -53,6 +87,7 @@ def available():
             "publisher": item["publisher"], "version": item["version"],
             "origin": item.get("origin") or "",
             "origin_label": market.origin_label(item.get("origin")),
+            "scope": item.get("scope") or scopes.get(item["id"], ""),
             "keys": [{"name": k, "set": k in present} for k in item["keys"]],
             "missing": missing,
             "installed": bool(spec),
