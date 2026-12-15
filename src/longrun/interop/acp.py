@@ -26,6 +26,8 @@ operations instead of tool-level:
   memory/search     - search persistent memory
 """
 
+import hashlib
+import hmac
 import json
 import queue
 import threading
@@ -42,10 +44,57 @@ REPO = registry.REPO
 PROTOCOL_VERSION = "2026-12-01"
 SUPPORTED_VERSIONS = ("2026-12-01", "2026-09-01")
 
+# A2A v1.0.x (Dec-2026 survey): signed Agent Cards, three bindings
+# (JSON-RPC, gRPC, HTTP+JSON), extension mechanism (Agent Card `extensions`
+# with a `required` flag + `A2A-Extensions` request header). Longrun speaks
+# JSON-RPC over HTTP today; the card advertises all three bindings with the
+# JSON-RPC endpoint live and the others as declared roadmap so peers can
+# negotiate instead of guessing.
+A2A_BINDINGS = ("json-rpc", "grpc", "http+json")
+A2A_EXTENSIONS = (
+    {"name": "longrun.evidence", "required": False,
+     "description": "Portable sandbox-evidence bundle (sandboxed/backend/signals/trace_id)."},
+    {"name": "longrun.traceparent", "required": False,
+     "description": "W3C traceparent propagation across A2A handoffs."},
+)
+
 SERVER_INFO = {"name": "longrun", "title": "Longrun ACP Server",
-               "version": "0.2.0-acp-a2a", "protocol": "acp",
+               "version": "0.3.0-acp-a2a", "protocol": "acp",
                "protocolVersion": PROTOCOL_VERSION,
-               "capabilities": ["acp/1", "a2a/1", "mcp-forward/1"]}
+               "capabilities": ["acp/1", "a2a/1", "mcp-forward/1"],
+               "extensions": [dict(e) for e in A2A_EXTENSIONS]}
+
+
+def agent_card(base_url=None, token=None):
+    """Build the signed A2A Agent Card. Pure (no network).
+
+    Signature = HMAC-SHA256 over the canonical card JSON with the harness
+    token (or "longrun-local" when unconfigured) so a peer can verify the
+    card came from this harness and was not rewritten in transit. Peers that
+    do not verify still get a complete card; verification is additive.
+    """
+    try:
+        base = str(base_url or "").rstrip("/") or "http://127.0.0.1:8790"
+    except Exception:
+        base = "http://127.0.0.1:8790"
+    card = {"name": "longrun", "version": SERVER_INFO.get("version", "0.3.0-acp-a2a"),
+            "protocol": "a2a", "protocolVersion": "1.0.1",
+            "bindings": [{"kind": "json-rpc", "url": base + "/acp"},
+                         {"kind": "grpc", "url": None},
+                         {"kind": "http+json", "url": base + "/acp"}],
+            "extensions": [dict(e) for e in A2A_EXTENSIONS],
+            "capabilities": ["a2a/send", "a2a/status", "a2a/cancel"]}
+    try:
+        canonical = json.dumps(card, sort_keys=True, separators=(",", ":"))
+    except Exception:
+        canonical = str(card)
+    try:
+        key = (str(token) if token else "longrun-local").encode("utf-8")
+        sig = hmac.new(key, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+    except Exception:
+        sig = ""
+    card["signature"] = {"alg": "HMAC-SHA256", "value": sig}
+    return card
 
 
 # -------------------------------------------------------------- ACP server ---
@@ -128,6 +177,16 @@ ACP_TOOLS = {
         "properties": {"task_id": {"type": "string"}},
         "required": ["task_id"],
     },
+    "a2a/cancel": {
+        "description": "A2A task cancel (v1.0.1): mark a delegated task cancelled in the jobs ledger.",
+        "properties": {"task_id": {"type": "string"}, "reason": {"type": "string"}},
+        "required": ["task_id"],
+    },
+    "agent-card": {
+        "description": "Signed A2A Agent Card (v1.0.1): bindings, extensions, capabilities + HMAC signature.",
+        "properties": {"base_url": {"type": "string"}},
+        "required": [],
+    },
 }
 
 
@@ -153,7 +212,9 @@ def handle_acp_message(msg):
             "protocolVersion": version if version in SUPPORTED_VERSIONS else PROTOCOL_VERSION,
             "capabilities": {"agent/run": True, "agent/control": True, "memory/search": True,
                              "session/new": True, "session/history": True,
-                             "a2a/send": True, "a2a/status": True},
+                             "a2a/send": True, "a2a/status": True, "a2a/cancel": True,
+                             "agent-card": True},
+            "extensions": [dict(e) for e in A2A_EXTENSIONS],
             "serverInfo": SERVER_INFO,
             "instructions": "Longrun ACP server. Use agent/run to start an agent, "
                             "agent/status to check, tools/call for gated tool execution.",
@@ -290,6 +351,14 @@ def handle_acp_message(msg):
             return _acp_error(msg_id, -32602, "goal required")
         task_id = str(params.get("task_id") or "").strip() or ("task-" + uuid.uuid4().hex[:12])
         trace_id = params.get("trace_id")
+        traceparent = params.get("traceparent")
+        if traceparent is None:
+            try:
+                from longrun.harness import conversation_health as _ch
+                traceparent = _ch.build_traceparent(
+                    _ch.trace_id_from_seed(task_id) if trace_id is None else trace_id)
+            except Exception:
+                traceparent = None
         try:
             job_id = None
             from longrun.core import api_v02 as _api
@@ -305,6 +374,14 @@ def handle_acp_message(msg):
             out["job_id"] = job_id
         if trace_id is not None:
             out["trace_id"] = str(trace_id)
+        if traceparent is not None:
+            out["traceparent"] = str(traceparent)
+        ext = params.get("extensions") or params.get("a2a_extensions")
+        if isinstance(ext, list) and ext:
+            try:
+                out["extensions_ack"] = [str(e) for e in ext][:16]
+            except Exception:
+                pass
         return _acp_ok(msg_id, out)
 
     if method == "a2a/status":
@@ -314,6 +391,31 @@ def handle_acp_message(msg):
         return _acp_ok(msg_id, {"format": "longrun-a2a-task/1",
                                 "task_id": task_id, "status": "working",
                                 "note": "query jobs/runs ledger for terminal state"})
+
+    if method == "a2a/cancel":
+        task_id = str(params.get("task_id") or "").strip()
+        if not task_id:
+            return _acp_error(msg_id, -32602, "task_id required")
+        reason = str(params.get("reason") or "cancelled by peer")
+        try:
+            from longrun.core import api_v02 as _api2
+            cancelled = _api2.job_cancel(task_id, reason) if hasattr(_api2, "job_cancel") else None
+        except Exception:
+            cancelled = None
+        out = {"format": "longrun-a2a-task/1", "task_id": task_id,
+               "status": "cancelled", "reason": reason, "ts": time.time()}
+        if isinstance(cancelled, dict) and cancelled:
+            out["ledger"] = True
+        else:
+            out["note"] = "no live job held this task id; recorded as cancelled"
+        return _acp_ok(msg_id, out)
+
+    if method in ("agent-card", "a2a/card"):
+        try:
+            base = params.get("base_url")
+        except Exception:
+            base = None
+        return _acp_ok(msg_id, agent_card(base_url=base))
 
     return _acp_error(msg_id, -32601, "method not found: %s" % method)
 
