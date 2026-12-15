@@ -1147,6 +1147,134 @@ def summarize(issues: list[dict]) -> dict:
             "actionable": counts["error"] + counts["warning"]}
 
 
+def compaction_metrics(sessions_dir: str | None = None) -> dict:
+    """Aggregate compaction quality from the durable stores (NOT an issue list).
+
+    `collect()` above is a list of problems; compaction health is a MEASUREMENT,
+    so it lives in its own `metrics.compaction` block and never becomes an
+    issue. Three sources, all already written by a compaction:
+
+    * the brief ledger `<sid>.compactions.jsonl` (memory/stores.py,
+      `append_compaction_audit`): one row per compaction that had anchors —
+      `anchors` / `retained` counts, the `missing` rows, and the `carry` text
+      `compaction_brief.fit` appends when a critical anchor was lost;
+    * the per-session record `session["compaction"]` (httpapi.compact_session):
+      `tokens_before` / `tokens_after` for the last compaction of a session;
+    * the session files themselves, for the denominator.
+
+    RATIO BASIS — the trap this avoids: compact_session stats carry TWO pairs,
+    a transcript-only pair (`input_tokens` -> `tokens_after`) and a prompt pair
+    (`prompt_tokens_before` -> `prompt_tokens_after`: system prompt + per-turn
+    context + transcript). The session record stores the PROMPT pair under
+    `tokens_before`/`tokens_after`, so the ratio below divides after by before
+    on that ONE basis. Mixing bases (transcript-after over prompt-before)
+    would understate the shrink by exactly the system prompt (~13-18k tokens
+    measured live 2026-12-15). `ratio_basis` names the basis in the payload.
+
+    Carry-forward repair rate = of the events that LOST at least one anchor,
+    the share whose ledger row carries a non-empty `carry` block (the repair
+    `fit()` appends to the summary). Rates are None — never 0 or 1 — when
+    their denominator is empty: at the time of writing the live store held
+    39 sessions and ZERO compactions, and an empty store must read as
+    "no compactions recorded", not as a fabricated score.
+    """
+    if sessions_dir is None:
+        from longrun.util.paths import SESSIONS_DIR as sessions_dir  # noqa: N806
+    out = {
+        "sessions_total": 0,
+        "sessions_with_ledger": 0,
+        "sessions_with_compaction_record": 0,
+        "events": 0,
+        "anchors_total": 0,
+        "anchors_retained": 0,
+        "anchors_lost": 0,
+        "anchor_retention_rate": None,
+        "events_with_missing_anchors": 0,
+        "carry_forward_repairs": 0,
+        "carry_forward_repair_rate": None,
+        "tokens_before": 0,
+        "tokens_after": 0,
+        "prompt_ratio_after_before": None,
+        "ratio_basis": ("prompt_tokens (system + turn context + transcript, "
+                        "both sides)"),
+        "last_compaction_ts": None,
+        "corrupt_ledger_lines": 0,
+        "note": None,
+    }
+    try:
+        names = sorted(os.listdir(sessions_dir))
+    except OSError:
+        out["note"] = "no compactions recorded (session store unreadable)"
+        return out
+    for name in names:
+        path = os.path.join(sessions_dir, name)
+        if name.endswith(".compactions.jsonl"):
+            rows = 0
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    lines = fh.readlines()
+            except OSError:
+                continue
+            for line in lines:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    out["corrupt_ledger_lines"] += 1
+                    continue
+                if not isinstance(row, dict):
+                    out["corrupt_ledger_lines"] += 1
+                    continue
+                rows += 1
+                out["events"] += 1
+                anchors = int(row.get("anchors") or 0)
+                retained = int(row.get("retained") or 0)
+                out["anchors_total"] += anchors
+                out["anchors_retained"] += retained
+                missing = row.get("missing") or []
+                if missing:
+                    out["events_with_missing_anchors"] += 1
+                    if str(row.get("carry") or "").strip():
+                        out["carry_forward_repairs"] += 1
+                ts = row.get("ts")
+                if isinstance(ts, (int, float)):
+                    cur = out["last_compaction_ts"]
+                    out["last_compaction_ts"] = max(cur or 0, float(ts))
+            if rows:
+                out["sessions_with_ledger"] += 1
+        elif name.endswith(".json") and not name.startswith("."):
+            out["sessions_total"] += 1
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    doc = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            rec = doc.get("compaction") if isinstance(doc, dict) else None
+            if isinstance(rec, dict) and rec.get("tokens_before"):
+                out["sessions_with_compaction_record"] += 1
+                out["tokens_before"] += int(rec.get("tokens_before") or 0)
+                out["tokens_after"] += int(rec.get("tokens_after") or 0)
+                ts = rec.get("ts")
+                if isinstance(ts, (int, float)):
+                    cur = out["last_compaction_ts"]
+                    out["last_compaction_ts"] = max(cur or 0, float(ts))
+    out["anchors_lost"] = out["anchors_total"] - out["anchors_retained"]
+    if out["anchors_total"]:
+        out["anchor_retention_rate"] = round(
+            out["anchors_retained"] / out["anchors_total"], 4)
+    if out["events_with_missing_anchors"]:
+        out["carry_forward_repair_rate"] = round(
+            out["carry_forward_repairs"] / out["events_with_missing_anchors"], 4)
+    if out["tokens_before"]:
+        out["prompt_ratio_after_before"] = round(
+            out["tokens_after"] / out["tokens_before"], 4)
+    if not out["events"] and not out["sessions_with_compaction_record"]:
+        out["note"] = "no compactions recorded yet"
+    return out
+
+
 def _error_body_text(error: BaseException, limit: int = 4096) -> str:
     """Best-effort, bounded body text of a provider failure (never rendered).
 
@@ -1457,4 +1585,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         "generated_at": time.time(),
         "summary": summarize(issues),
         "issues": issues,
+        # A measurement, not a finding: compaction quality rides BESIDE the
+        # issue list, never inside it (see compaction_metrics).
+        "metrics": {"compaction": compaction_metrics()},
     }
