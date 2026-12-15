@@ -133,6 +133,55 @@ try:
     check("E2 and the next read still resolves the OVERLAY over it",
           r["effective"]["trigger_pct"]["effective"] == 72,
           r["effective"].get("trigger_pct"))
+    # ---- F. by_identity wrappers are NOT single-key roots (live, 2026-12-15) --
+    # providers.yaml carries FOUR root keys and its providers wrapper is a LIST;
+    # mcp_clients.yaml carries TWO root keys. _unwrap_root used to demand
+    # len(data)==1 and a dict wrapper, so effective_file reported providers
+    # as {} and invented a fictitious clients identity for mcp_clients.
+    with open(os.path.join(TMP, "providers.yaml"), "w", encoding="utf-8") as f:
+        f.write("version: '1'\n"
+                "env_files: [.env]\n"
+                "default: null\n"
+                "providers:\n"
+                "  - id: alpha\n"
+                "    kind: openai\n"
+                "  - id: beta\n"
+                "    kind: openai\n")
+    with open(os.path.join(TMP, "providers.local.yaml"), "w", encoding="utf-8") as f:
+        f.write("providers:\n"
+                "  - id: beta\n"
+                "    kind: local\n"
+                "  - id: gamma\n"
+                "    kind: local\n")
+    r = configfiles.effective_file("providers.yaml")
+    eff = r["effective"]
+    check("F1 a by_identity file reports its mode",
+          r["overlay_mode"] == "by_identity", r.get("overlay_mode"))
+    check("F2 provider identities come from the LIST under the wrapper",
+          set(eff) == {"alpha", "beta", "gamma"}, list(eff))
+    check("F3 an identity in both files is marked overlay-sourced",
+          eff.get("beta", {}).get("in_shipped") is True
+          and eff.get("beta", {}).get("in_overlay") is True
+          and eff.get("beta", {}).get("source") == "overlay", eff.get("beta"))
+    check("F4 an overlay-only identity is reported, not dropped",
+          eff.get("gamma", {}).get("in_shipped") is False
+          and eff.get("gamma", {}).get("source") == "overlay", eff.get("gamma"))
+    with open(os.path.join(TMP, "mcp_clients.yaml"), "w", encoding="utf-8") as f:
+        f.write("env_files: [.env]\n"
+                "clients:\n"
+                "  alpha:\n"
+                "    enabled: true\n")
+    with open(os.path.join(TMP, "mcp_clients.local.yaml"), "w", encoding="utf-8") as f:
+        f.write("clients:\n"
+                "  beta:\n"
+                "    enabled: false\n")
+    r = configfiles.effective_file("mcp_clients.yaml")
+    eff = r["effective"]
+    check("F5 mcp identities are the client NAMES, never a fictitious clients row",
+          set(eff) == {"alpha", "beta"}, list(eff))
+    check("F6 an overlay-only client is reported as overlay-sourced",
+          eff.get("beta", {}).get("in_overlay") is True
+          and eff.get("beta", {}).get("source") == "overlay", eff.get("beta"))
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
