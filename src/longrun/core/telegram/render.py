@@ -121,6 +121,87 @@ def md_html(text):
     return src
 
 
+# ------------------------------------------------------------ the web card ----
+#: The WebUI `_webBody`/`_sourcesRows` twin. A web card in the WebUI is not a blob of
+#: JSON: it is the HIT ROWS (title, host, the `wN` id, the snippet), and an answer that
+#: used the web carries a `Sources · N` fold — the content of the "tools subwindow" for
+#: a web tool. Telegram never linkifies a URL inside `<code>`/`<pre>` (see
+#: `demote_links`), which is why these rows are emitted as HTML LINES, never inside a
+#: `<pre>`: the operator's standing rule is that a link must OPEN.
+WEB_LIMIT = 5
+
+
+def web_hits(data):
+    """Every hit of a web payload, deduped by URL (the WebUI `_sourcesRows` twin)."""
+    d = data if isinstance(data, dict) else {}
+    out, seen = [], set()
+    for group in d.get("groups") or []:
+        if not isinstance(group, dict):
+            continue
+        for r in group.get("results") or []:
+            if not isinstance(r, dict):
+                continue
+            url = str(r.get("url") or "")
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            out.append({"id": str(r.get("id") or ""), "title": str(r.get("title") or url),
+                        "url": url, "host": str(r.get("host") or host_of(url)),
+                        "snippet": str(r.get("snippet") or "")})
+    for page in d.get("pages") or []:
+        if not isinstance(page, dict) or not page.get("ok"):
+            continue
+        url = str(page.get("url") or "")
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append({"id": "", "title": url, "url": url,
+                    "host": str(page.get("host") or host_of(url)), "snippet": ""})
+    return out
+
+
+def web_lines(hits, limit=WEB_LIMIT, cited=()):
+    """The hit rows as Telegram HTML lines: `• <a>Title</a> — host · <code>wN</code>`."""
+    marks = set(cited or ())
+    rows = list(hits or [])
+    lines = []
+    for r in rows[:max(0, int(limit))]:
+        rid = str(r.get("id") or "")
+        line = '• <a href="%s">%s</a>' % (str(r.get("url") or "").replace('"', "%22"),
+                                          esc(r.get("title") or r.get("url")))
+        meta = " · ".join(x for x in (esc(r.get("host") or ""),
+                                      ("<code>%s</code>" % esc(rid)) if rid else "") if x)
+        if meta:
+            line += " — " + meta
+        if rid and rid in marks:
+            line = line.replace("• ", "• ★ ", 1)   # cited by the answer (the WebUI sorts those first)
+        lines.append(line)
+        if r.get("snippet"):
+            lines.append("   <i>%s</i>" % safe(flat(r["snippet"])[:200]))
+    rest = len(rows) - int(limit)
+    if rest > 0:
+        lines.append("⋯ %d more" % rest)
+    return lines
+
+
+def sources_html(hits, answer=""):
+    """The `Sources · N` fold under an answer that used the web — `_attachSources` twin."""
+    rows, seen = [], set()
+    for r in list(hits or []):
+        url = str((r or {}).get("url") or "")
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        rows.append(r)
+    if not rows:
+        return ""
+    cited = re.findall(r"\[(w\d+)\]", str(answer or ""))
+    order = {c: i for i, c in enumerate(cited)}
+    rows.sort(key=lambda r: order.get(str(r.get("id") or ""), 999))
+    body = "\n".join(web_lines([r for r in rows if r is not None], limit=8, cited=cited))
+    return "<b>Sources · %d</b>\n<blockquote expandable>%s</blockquote>" % (len(rows), body)
+
+
 # ------------------------------------------------------------- tool text ------
 #: The argument keys worth showing on a row's header line, in order.
 #: `aim` is last: a subagent delegation carries its brief as `aim` (the chat loop
@@ -400,20 +481,36 @@ def harness_scope(k):
     return HARNESS_SCOPE.get(s, (s[:1].upper() + s[1:]) if s else "Inject")
 
 
-def tool_row(tool, args, state, detail="", output="", hint="", *, cap):
-    """One tool row: its friendly label, the hint/detail line, its folded detail."""
+def tool_row(tool, args, state, detail="", output="", hint="", *, cap, data=None):
+    """One tool row: its friendly label, the hint/detail line, its folded detail.
+
+    A WEB tool whose `data` carries hits renders them as LINK ROWS (the WebUI
+    `_webBody` twin) INSTEAD of the raw args/output blob — the row is that tool's
+    "subwindow" — and the hits ride the row as `web`, so the answer can carry the
+    `Sources · N` fold.
+    """
     a = args if isinstance(args, dict) else {}
+    hits = web_hits(data)
     label = row_label(tool, a)
+    if hits:
+        n = len(hits)
+        detail = " · ".join(x for x in ("%d result%s" % (n, "" if n == 1 else "s"), detail) if x)
     meta = " · ".join(x for x in (hint or tool_hint(a), detail) if x)
-    body = cap_body(tool_body(a, clean_output(tool, output) if output else ""), cap)
     icon = {"call": "⚙", "ok": "✅", "fail": "❌"}.get(state, "⚙")
     html_text = "%s <b>%s</b>" % (icon, safe(label))
     if meta:
         html_text += " · <i>%s</i>" % safe(meta)
-    if body:
-        html_text += "\n<pre>%s</pre>" % esc(body)
-    return {"kind": "tool", "tool": str(tool or "tool"), "label": label,
-            "unit": row_unit(tool), "state": state, "html": html_text}
+    if hits:
+        html_text += "\n" + "\n".join(web_lines(hits))
+    else:
+        body = cap_body(tool_body(a, clean_output(tool, output) if output else ""), cap)
+        if body:
+            html_text += "\n<pre>%s</pre>" % esc(body)
+    row = {"kind": "tool", "tool": str(tool or "tool"), "label": label,
+           "unit": row_unit(tool), "state": state, "html": html_text}
+    if hits:
+        row["web"] = hits
+    return row
 
 
 def harness_row(inject_kind, text, role="", *, cap):

@@ -51,7 +51,7 @@ from longrun.core.telegram.render import (  # noqa: F401 — every name is used 
     run_label as _run_label, run_html as _run_html, turn_header as _turn_header,
     tally_text as _tally_text, dur_label as _dur_label, tool_class as _tool_class,
     note_row as _note_row, turn_foot as _turn_foot,
-    goal_verdict_html as _goal_verdict_html,
+    goal_verdict_html as _goal_verdict_html, sources_html as _sources_html,
 )
 
 log = logging.getLogger(__name__)
@@ -2172,6 +2172,7 @@ class _Live:
         self.final_text = ""
         self.summary: dict = {}
         self.goal_verdict = None        # (ok, detail) once the goal's check answered
+        self._web: list = []            # every web hit this turn (the Sources fold)
         # The turn's OWN header first (the WebUI `details.tgroup` summary), then the
         # placeholder the answer streams into. The header is NOT a relayed card: it
         # must not flip `_relayed` (see `_send_note`), or a plain Q&A turn would pay a
@@ -2393,7 +2394,8 @@ class _Live:
             if run is not None:
                 new = _tool_row(tool, merged, "ok" if ok else "fail",
                                 " · ".join(extra), output, hint=hint,
-                                cap=_verbose_preview())
+                                cap=_verbose_preview(), data=event.get("data"))
+                self._collect_web(new)
                 for i, r in enumerate(run["rows"]):
                     if r is row:
                         run["rows"][i] = new
@@ -2402,8 +2404,17 @@ class _Live:
                 return
         # orphan result (no open call — a gated or child frame): it lands as its own row
         self._flush_think()
-        self._run_add(_tool_row(tool, args, "ok" if ok else "fail",
-                                " · ".join(extra), output, cap=_verbose_preview()))
+        row = _tool_row(tool, args, "ok" if ok else "fail",
+                        " · ".join(extra), output, cap=_verbose_preview(),
+                        data=event.get("data"))
+        self._collect_web(row)
+        self._run_add(row)
+
+    def _collect_web(self, row):
+        """Keep a web row's hits for the answer's `Sources · N` fold (the WebUI `_turnAddPayload` twin)."""
+        hits = (row or {}).get("web")
+        if hits:
+            self._web.extend(hits)
 
     def _send_card(self, text):
         try:
@@ -2555,6 +2566,10 @@ class _Live:
             elif i == last:
                 self._send_html(tail)
             self._send_or_edit_html(i, text, part)
+        # The turn's SOURCES — the WebUI `_attachSources` twin: an answer that used the
+        # web carries `Sources · N` (the cited hits first, the fold holding the rest).
+        if self._web:
+            self._send_html(_sources_html(self._web, body))
         # The independent goal verdict lands right AFTER the answer — the WebUI
         # `_goalVerdictRow` position — visibly (the detail folded behind it).
         if self.goal_verdict is not None:
