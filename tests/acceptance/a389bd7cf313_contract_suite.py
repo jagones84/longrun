@@ -50,6 +50,7 @@ from longrun.core import api_v02 as API        # noqa: E402
 from longrun.model import context_engine as CE  # noqa: E402
 from longrun.plan import taskgraph as TG       # noqa: E402
 from longrun.plan import verify as VF          # noqa: E402
+VF._diagnostic_errors = lambda diag=None: []  # noqa: E731 — hermetic (de32f120c199)
 from longrun.tools import approvals            # noqa: E402
 from longrun.tools import registry             # noqa: E402
 from longrun.tools import tools as toolmod     # noqa: E402

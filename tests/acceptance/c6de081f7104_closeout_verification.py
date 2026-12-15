@@ -28,6 +28,7 @@ os.environ["LONGRUN_PROJECTS_DIR"] = os.path.join(TMP, "projects")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.plan import taskgraph, verify      # noqa: E402
+verify._diagnostic_errors = lambda diag=None: []  # noqa: E731 — hermetic (de32f120c199)
 from longrun.tools import registry              # noqa: E402
 from longrun.core import server                 # noqa: E402,F401 — breaks the import cycle
 from longrun.agent import agent                 # noqa: E402

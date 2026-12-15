@@ -47,6 +47,7 @@ registry._external_tools = lambda: {}
 from longrun.core import server          # noqa: E402 — breaks the import cycle
 from longrun.agent import agent as A     # noqa: E402
 from longrun.plan import verify as V     # noqa: E402
+V._diagnostic_errors = lambda diag=None: []  # noqa: E731 — hermetic (de32f120c199)
 from longrun.harness import cycle as HC  # noqa: E402
 
 results = []
