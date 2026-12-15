@@ -161,7 +161,12 @@ def check(name, ok, detail=""):
 # assembled=50,853 with it). The growth is INTENDED always-on content, zero
 # repeated long lines; kept EQUAL to 1ea5495ec579 (checks F1/F2); still fails
 # a ~1.5x runaway dump. A real reduction stays a separate task.
-BUDGET = 51200
+# 2026-12-15 (fix/merge-foreign): 51200 -> 51500 — MEASURED assembled=51,373.
+# The growth is the operator-ordered "any branch merges" rule in the three
+# always-on mirrors (prompts Git-workflow sentence, gitevolve skill line,
+# evolve.commit/merge tool texts). Zero repeated long lines; kept EQUAL to
+# 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
+BUDGET = 51500
 
 
 def render(sec, sess, ws):

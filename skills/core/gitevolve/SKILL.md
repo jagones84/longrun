@@ -20,7 +20,9 @@ always: true
 
 ## Loop · gate · who merges
 
-status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `commit{name, summary, changes, why}` (`evo(<name>): <summary>`+`Changes:`+`Why:`; other tips REFUSED) → `review{name}` (BEFORE merge) → `merge{name}` (or `abandon{name}`). SELF source change with NO test change: refused at merge.
+status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `commit{name, summary, changes, why}` (`evo(<name>): <summary>`+`Changes:`+`Why:`) → `review{name}` (BEFORE merge) → `merge{name}` (or `abandon{name}`). SELF source change with NO test change: refused at merge.
+
+**Any branch merges** — `evo/*` or foreign (by name); never re-copy a worktree.
 
 `merge` takes ONLY committed work. **A delegation is not delivery until its COMMIT is in the trunk** — prove it with `git merge-base --is-ancestor <sha> <base>` (`<base>` = the checkout's own integration branch, READ it, never assume). A turn owning a worktree must not END DIRTY — commit, or `git.note_add` the remainder; a silent dirty tree is a DEFECT. Report the dirty count at START vs END.
 

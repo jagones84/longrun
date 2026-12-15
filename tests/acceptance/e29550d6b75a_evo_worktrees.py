@@ -184,14 +184,19 @@ with tempfile.TemporaryDirectory() as d:
           and "fork" in str(mp.get("push_error", "")).lower(), mp.get("push_error"))
     call(action="abandon", name="pushy")
 
-    # ── H · a NON-convention tip is refused by merge (recognisability enforced) ─
+    # ── H · a NON-convention tip MERGES (2026-12-15 operator order: the evo()
+    # prefix is the evolve-commit contract, not a merge requirement; a foreign
+    # tip merges under the same gates) ─────────────────────────────────────
     hp = call(action="create", name="rawmsg")
     with open(os.path.join(hp["path"], "src", "longrun", "m.py"), "w") as fh:
         fh.write("v=5\n")
+    with open(os.path.join(hp["path"], "tests", "acceptance", "rawmsg_test.py"), "w") as fh:
+        fh.write("z=1\n")
+    _git(hp["path"], "add", "tests/acceptance/rawmsg_test.py")
     _git(hp["path"], "commit", "-aqm", "hand-written message")   # NOT evo(rawmsg): …
     hm = call(action="merge", name="rawmsg")
-    check("H1 merge refuses a branch whose tip is not an evolve commit",
-          not hm.get("ok") and "evolve{action:'commit'}" in hm.get("error", ""), hm.get("error"))
+    check("H1 merge accepts a non-evolve tip (same gates, no prefix required)",
+          bool(hm.get("ok")) and bool(hm.get("merge_commit")), hm.get("error") or hm)
     call(action="abandon", name="rawmsg")
 
     # ── I · merge REFUSES a source change with NO test change (verify gate) ───
