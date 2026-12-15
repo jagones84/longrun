@@ -93,8 +93,10 @@ try:
     # A: the terminal frame of a FAILED turn releases the live reply.
     live = FakeLive(9)
     channel._live["obj"] = live
+    channel._attach_listener()   # the relay worker must run to drain _on_event
     channel._on_event({"kind": "chat.error", "session": channel.binding.SESSION_ID,
                        "error": "The provider refused this request"})
+    channel._relay_flush(timeout=30)
     check("A1 chat.error finishes the live reply",
           live.finishes and "provider refused" in str(live.finishes[-1]), live.finishes)
     check("A2 chat.error clears _live, so the typing heartbeat stops",

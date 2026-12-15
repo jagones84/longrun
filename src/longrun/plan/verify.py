@@ -263,7 +263,30 @@ def touches_tests(node):
     return out[:8]
 
 
-def closeout_gate(node, workspace=None, run_id=None, c=None, check=None):
+def _diagnostic_errors(diag=None):
+    """Error-level `diagnostics.collect()` issues, or [] when nothing blocks.
+
+    ONLY severity == "error" blocks a close; warning and info issues never
+    do — blocking on them would make every turn unclosable. `diag` is the
+    test seam: a zero-argument callable returning the collect() shape; None
+    uses the real collector. Collection is local-only (no model or network
+    request) and runs once per done claim; a failed collection never blocks.
+    """
+    try:
+        if diag is not None:
+            raw = diag()
+        else:
+            from longrun.core import diagnostics
+            raw = diagnostics.collect()
+    except Exception:  # noqa: BLE001 — diagnostics must not break closeout
+        return []
+    issues = (raw or {}).get("issues") if isinstance(raw, dict) else []
+    return [i for i in (issues or [])
+            if isinstance(i, dict) and i.get("severity") == "error"]
+
+
+def closeout_gate(node, workspace=None, run_id=None, c=None, check=None,
+                  diag=None):
     """F1: verify a step ONCE, when it is closed, if it changed the environment.
 
     A node may be closed on a text claim only when it performed no mutating
@@ -283,6 +306,13 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None):
 
     A step that edited the TEST SETUP itself is `tainted`: its own suite cannot
     prove it, so it closes unverified (like `unavailable`) and never green.
+
+    A red diagnostic blocks the close the same way a red check does: only
+    error-level `diagnostics.collect()` issues do (`diag` is the test seam,
+    a zero-argument callable returning the collect() shape; None uses the
+    real collector). Warning and info issues never block; a failed
+    collection never blocks. The collector is local-only and runs once per
+    done claim (no caching).
     """
     c = c or cfg()
     node = node or {}
@@ -291,6 +321,17 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None):
                              if e.get("observed")])
     if not mode or not node.get("mutated") or observed_already:
         return True, {"ran": False}, False
+    # Diagnostics gate (de32f120c199): a red diagnostic blocks done the same
+    # way a red closeout check does. Only error-level issues block; warning
+    # and info never do. The refusal reuses this function's (False, ...) path.
+    diag_errors = _diagnostic_errors(diag)
+    if diag_errors:
+        codes = [str(i.get("code") or "diagnostic_error") for i in diag_errors]
+        return False, {"ran": False, "green": False, "diagnostics": True,
+                       "codes": codes,
+                       "error": "closeout: diagnostics report %d error(s) (%s) — "
+                                "fix them before closing this step"
+                                % (len(codes), ", ".join(codes[:8]))}, False
     auto = str(mode).strip().lower() == "auto"
     cmd = resolve_command(
         workspace, c,

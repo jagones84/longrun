@@ -279,6 +279,7 @@ try:
     check("B1 a message calls start_session_turn on the bound session",
           _started and _started[-1][0] == "telegram" and _started[-1][1] == "hello"
           and _started[-1][2] == "", _started)
+    channel._relay_flush(timeout=30)   # the relay is a worker thread now
     _edits = [p for m, p in channel._client.calls
               if m in ("editMessageText", "sendMessage")]
     check("C1 the answer is relayed to Telegram",
@@ -306,6 +307,7 @@ try:
     try:
         _events.publish("approval.request", run="telegram", id="aid1",
                         tool="fs.write", summary="write a file", args={})
+        channel._relay_flush(timeout=30)
         _kb = [p for m, p in channel._client.calls
                if m == "sendMessage" and p.get("reply_markup")]
         check("C2 an approval sends an inline keyboard", bool(_kb), _kb[-1:] or "none")
@@ -532,6 +534,7 @@ try:
     _events.publish("chat.delta", session="telegram", channel="answer",
                     text="resumed answer")
     _events.publish("chat.done", session="telegram")
+    channel._relay_flush(timeout=30)
     _gtexts = [str(p.get("text")) for m, p in channel._client.calls
                if m in ("sendMessage", "editMessageText")]
     check("L1 a turn the channel did not start reaches Telegram",
@@ -609,6 +612,7 @@ try:
                     marker="[harness] manual: 140k -> 20k tokens")
     _events.publish("context.auto_compact", session="telegram",
                     marker="[harness] auto: 140k -> 20k tokens")
+    channel._relay_flush(timeout=30)
     _ctexts = [str(p.get("text")) for m, p in channel._client.calls if m == "sendMessage"]
     check("N5 a manual compaction reaches Telegram with its numbers",
           any("140k -> 20k" in t and "manual" in t for t in _ctexts), _ctexts[-3:])
@@ -1014,8 +1018,10 @@ _lv = channel._Live(9)
 _lv.verbose = True
 _lv.turn_id = "tX"
 channel._live["obj"] = _lv
+channel._attach_listener()   # the relay worker must run to drain _on_event
 channel._on_event({"kind": "tool.call", "session": "telegram", "tool": "shell.exec",
                    "turn_id": "tX", "args": {"command": "echo hi"}})
+channel._relay_flush(timeout=30)
 _t9 = [str(p.get("text")) for m, p in channel._client.calls if m == "sendMessage"]
 check("T9 a tool.call carrying session+turn_id (no `run`) is relayed",
       any("shell.exec" in t for t in _t9), _t9[-2:])
@@ -1024,6 +1030,7 @@ channel._client = FakeClient()
 _lv.verbose = False
 channel._on_event({"kind": "tool.call", "session": "telegram", "tool": "fs.read",
                    "turn_id": "tX", "args": {"path": "x"}})
+channel._relay_flush(timeout=30)
 check("T10 verbose OFF relays no tool card",
       not any("fs.read" in str(p.get("text")) for m, p in channel._client.calls
               if m == "sendMessage"), channel._client.calls[-2:])
@@ -1032,6 +1039,7 @@ channel._client = FakeClient()
 _lv.verbose = True
 channel._on_event({"kind": "tool.call", "session": "other", "tool": "rg",
                    "turn_id": "tX", "args": {}})
+channel._relay_flush(timeout=30)
 check("T11 a tool event of ANOTHER session is ignored",
       not any("rg" in str(p.get("text")) for m, p in channel._client.calls
               if m == "sendMessage"), channel._client.calls[-2:])
@@ -1039,6 +1047,7 @@ check("T11 a tool event of ANOTHER session is ignored",
 channel._client = FakeClient()
 channel._on_event({"kind": "tool.call", "session": "telegram", "tool": "other.tool",
                    "turn_id": "OTHER", "args": {}})
+channel._relay_flush(timeout=30)
 check("T12 a tool event with a DIFFERENT turn_id is still relayed "
       "(chat.run and tool.call carry different ids in production)",
       any("other.tool" in str(p.get("text")) for m, p in channel._client.calls

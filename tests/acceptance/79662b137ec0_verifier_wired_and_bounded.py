@@ -30,6 +30,7 @@ os.makedirs(os.environ["LONGRUN_CONFIG_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.plan import verify  # noqa: E402
+verify._diagnostic_errors = lambda diag=None: []  # noqa: E731 — hermetic (de32f120c199)
 
 results = []
 
