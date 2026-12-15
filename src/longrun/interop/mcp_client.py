@@ -47,8 +47,9 @@ import threading
 import time
 
 from longrun.util import osutil
-from longrun.util.dataio import read_yaml
+from longrun.util.dataio import read_yaml, dump_yaml
 from longrun.util.fswrite import write_json  # 3e2ec5d94cc6: atomic local MCP config
+from longrun.util.fswrite import write_text
 from longrun.tools import registry
 
 REPO = registry.REPO
@@ -1364,23 +1365,66 @@ def upsert_client(name, spec):
             "enabled_tools": _enable_client_tools(name), **st}
 
 
+def _remove_from_legacy_yaml(name):
+    """Drop `name` from the legacy local YAML, in place, atomically.
+
+    `load_local_doc` merges that file UNDER the canonical JSON, so a
+    removal that only rewrites the JSON leaves a YAML-only client
+    defined: it reappears at the next load while the removal answered
+    ok. The RAW document is rewritten (never the merged one), so sibling
+    clients and the other top-level keys (env_files) survive untouched.
+    Returns True when the file defined the name.
+    """
+    legacy = _read_doc(CONFIG_LOCAL_PATH)
+    if not isinstance(legacy, dict):
+        return False
+    clients = legacy.get("clients")
+    if not isinstance(clients, dict) or name not in clients:
+        return False
+    clients.pop(name)
+    write_text(CONFIG_LOCAL_PATH, dump_yaml(legacy))
+    return True
+
+
 def remove_client(name):
-    """Remove a user client (or disable a base one) and reload (JAG-108)."""
+    """Remove a user client (or disable a base one) and reload (JAG-108).
+
+    A removal is total or it is a lie: the name is dropped from EVERY
+    local source that defines it (the legacy YAML first, then the
+    canonical JSON), because the loader merges them all. A SHIPPED
+    client cannot be deleted out of its tracked file, so it is disabled
+    instead — and that verdict is decided BEFORE the local files are
+    consulted: a local override of a shipped client is a disable, never
+    a delete, and repeating the removal keeps it disabled. The disable
+    override preserves the spec it overrides. A name that exists
+    nowhere writes NEITHER file (no silent migration as a side effect).
+    """
     name = str(name or "").strip()
     if not name:
         return {"error": "name required"}
+    base = _read_doc(CONFIG_PATH) or {}
+    if not base and os.path.exists(CONFIG_JSON_PATH):
+        base = _read_doc(CONFIG_JSON_PATH) or {}
+    is_shipped = name in (base.get("clients") or {})
     doc = load_local_doc()
-    removed = False
+    if not is_shipped and name not in doc["clients"]:
+        return {"ok": False, "name": name, **reload()}
+    try:
+        _remove_from_legacy_yaml(name)
+    except OSError as e:
+        # The JSON is NOT saved: a half-done removal that still answers
+        # would leave the client defined in one source and gone in the
+        # other, which is exactly the resurrection this fix removes.
+        return {"error": f"legacy local config not updated: {e}"}
     deleted = False
-    if name in doc["clients"]:
-        doc["clients"].pop(name, None)
-        removed = True
-        deleted = True
+    if is_shipped:
+        entry = dict(doc["clients"].get(name)
+                     or base["clients"].get(name) or {})
+        entry["enabled"] = False
+        doc["clients"][name] = entry
     else:
-        base = _read_doc(CONFIG_PATH) or {}
-        if name in (base.get("clients") or {}):
-            doc["clients"][name] = {"enabled": False}
-            removed = True
+        doc["clients"].pop(name, None)
+        deleted = True
     save_local_doc(doc)
     st = reload()
     if deleted:
@@ -1393,4 +1437,4 @@ def remove_client(name):
                 _market.forget(_id)
         except Exception:  # noqa: BLE001
             pass
-    return {"ok": removed, "name": name, **st}
+    return {"ok": True, "name": name, **st}
