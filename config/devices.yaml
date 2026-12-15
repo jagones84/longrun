@@ -1,0 +1,16 @@
+# Devices the harness may reach as a tool surface (gap P5).
+# Each device is reached over Tailscale SSH into Termux; `ssh_alias` is the
+# Host entry in ~/.ssh/config.d/android.conf on the DGX. `actions` is the
+# permission list: an action not listed here is refused before any network
+# call. `allow_notify` gates the one write action and defaults to off.
+# Operator overrides live in the gitignored devices.local.yaml (same shape).
+devices:
+  - name: phone
+    ssh_alias: phone
+    actions: [status, battery, location]
+    allow_notify: false
+  - name: tablet
+    ssh_alias: tab
+    actions: [status, battery]
+    allow_notify: false
+timeout_seconds: 20
