@@ -35,7 +35,10 @@ cycles=0
 # fix, which adds 0). It was hidden until now because check.sh's steps 4-7 are
 # GATED behind the mypy step, which only just turned green. Expose a public
 # accessor to lower it; the ratchet only goes down.
-private_imports=1
+# 2026-12-15: paid down to 0 — httpapi exposes the public `goal_verified`
+# accessor and agent/agent.py imports that instead of the private name;
+# measured 0 with scripts/count_private_imports.py on this tree.
+private_imports=0
 # 2026-12-10: healed to the MEASURED value — 3 on base 69f0ba96 (verified on a
 # pristine worktree of the base): the two tools/diag.py reaches plus
 # core/repogit.py -> tools.edits._dir (line 396) after the salvage-git-verb growth.

@@ -7159,9 +7159,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _cards_base = len(sess.get("tool_cards") or [])
     # JAG-129A: completion loop state (see keepgoing.decide).
     from longrun.plan import keepgoing as _kg
-    # 2026-12-12: the goal's INDEPENDENT verdict (owner: httpapi._goal_verified) — a
+    # 2026-12-12: the goal's INDEPENDENT verdict (owner: httpapi.goal_verified) — a
     # complete plan whose goal is not verified must stop as goal_unverified.
-    from longrun.core.httpapi import _goal_verified
+    from longrun.core.httpapi import goal_verified
     # JAG-431q: the stale-abort clear now happens at TURN START in the caller (httpapi/
     # api_v02), BEFORE the planner/compaction model calls. Clearing it here (after the
     # planner had already run) wiped a Stop pressed during that window, so the turn ran
@@ -8002,7 +8002,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                               goal_mode=goal_mode,
                               goal_complete=(taskgraph.goal_complete(_g)
                                              if goal_mode else None),
-                              goal_verified=(_goal_verified(sess["id"]) if goal_mode else None),
+                              goal_verified=(goal_verified(sess["id"]) if goal_mode else None),
                               # The bound lives in config (`runtime.goal_unverified_rounds`);
                               # `None` lets keepgoing read it, so no literal is duplicated here.
                               goal_unverified_rounds=None)
@@ -9649,7 +9649,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                           goal_mode=goal_mode,
                           goal_complete=(taskgraph.goal_complete(_g)
                                          if goal_mode else None),
-                          goal_verified=(_goal_verified(sess["id"]) if goal_mode else None))
+                          goal_verified=(goal_verified(sess["id"]) if goal_mode else None))
             # JAG-266: on a pivot, grant ONE sync round (remind the model it left
             # todos open) instead of stopping silently; after it, stop as user_pivot.
             # 2026-11-16: same guard as the budget branch — a stale plan the turn
