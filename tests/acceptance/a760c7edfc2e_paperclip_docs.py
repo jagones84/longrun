@@ -106,7 +106,12 @@ else:
     print("SKIP test_maintainer_runbook_exists_and_documents_setup :: .agent/ is local-only")
 
 # --- the changelog records the integration ---------------------------------
-_start = CHANGELOG.find("## [Unreleased]")
+# The paperclip entry lives in the TOP section: [Unreleased] while it is
+# open, the newest release section once a release renames the heading
+# (release 1.3.2 renamed it; a find on the literal heading broke here).
+_start = CHANGELOG.find("\n## [")
+if _start != -1:
+    _start += 1
 _next = CHANGELOG.find("\n## [", _start + 1)
 _UNREL = CHANGELOG[_start:_next if _next != -1 else len(CHANGELOG)]
 check("test_changelog_records_the_paperclip_adapter",
