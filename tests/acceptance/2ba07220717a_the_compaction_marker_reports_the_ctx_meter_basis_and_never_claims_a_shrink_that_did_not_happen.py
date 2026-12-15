@@ -73,11 +73,13 @@ check("C1 the marker renders prompt_tokens_before/after",
       and '_short_tokens(stats.get("prompt_tokens_after"))' in MARK)
 check("C2 it no longer renders the transcript-only input_tokens pair",
       '_short_tokens(stats.get("input_tokens"))' not in MARK)
+_HELPER = SRC[SRC.find("def _fold_cause"):SRC.find("def _fold_cause") + 1800]
 check("C3 the trigger sentence is conditional on _shrank",
-      re.search(r'has room to land under the %d%% trigger\.\"\)\s*\n?\s*% int\(round\(rllm\.AUTOCOMPACT_PCT\)\) if _shrank else',
-                MARK) is not None)
+      "_fold_cause(_shrank," in MARK
+      and re.search(r'if shrank:\s*\n\s*return \("The oldest turns were merged into the leading summary ',
+                    _HELPER) is not None)
 check("C4 a fold that did not shrink says so in words",
-      "did not shrink the prompt" in MARK)
+      "did not shrink the prompt" in _HELPER)
 
 # ---- D. no field of /api/context was renamed -------------------------------
 for field in ('"tokens_used"', '"pct"', '"system_tokens"', '"transcript_tokens"',
