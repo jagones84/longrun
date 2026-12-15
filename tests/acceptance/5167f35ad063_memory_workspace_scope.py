@@ -84,6 +84,11 @@ alltext = " ".join(r.get("content", "") for r in allhits)
 check("B3 governed_query() with no workspace is unchanged (both visible)",
       "ALPHA_LESSON" in alltext and "BETA_LESSON" in alltext)
 
+# NOTE 2026-12-15: C3 compares against memory_block (the full per-turn
+# carrier), not the internal _provider_memory renderer: memory_block now
+# also appends the operator-memory and capability-awareness blocks, which
+# are global (unscoped) appendices. The invariant C3 guards is unchanged -
+# workspace scoping must shrink the block the turn carries.
 # ---- C. the turn and the panel render the same block ----------------------
 turn = agent.user_turn_context(session_id=SESS_A["id"], sess=SESS_A, history=[])
 check("C1 the turn carries alpha's lesson and not beta's",
@@ -97,7 +102,7 @@ try:
 finally:
     httpapi.load_session = _saved
 same = context_engine.count_tokens(blk_a)
-global_blk = context_engine.count_tokens(prompt._provider_memory(SESS_A, None, None))
+global_blk = context_engine.count_tokens(prompt.memory_block(SESS_A, None, None))
 check("C2 the Context panel counts the SAME scoped block the turn sends",
       panel == same, "panel=%d scoped=%d" % (panel, same))
 check("C3 the panel's number is smaller than the unscoped one (the leak had a cost)",
