@@ -24,6 +24,10 @@ TMP = tempfile.mkdtemp(prefix="longrun-v718-")
 for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "DB"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k.lower())
 os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
+# The providers overlay is REPO-relative (config/providers.local.yaml), NOT under
+# LONGRUN_CONFIG_DIR — without this redirect the E4 seed below would write the
+# operator's local overlay (and break the glm-5 window pin that reads it).
+os.environ["LONGRUN_PROVIDERS_LOCAL"] = os.path.join(TMP, "providers.local.yaml")
 for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR"):
     os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
@@ -122,6 +126,18 @@ check("D2 the A53 fields are the documented ones",
 # describe the router URL — no surface carried the session's own model, and the
 # prompt asserted a local llama.cpp router even for a cloud session.
 REF = "openrouter:z-ai/glm-5.3-flash"
+# E4 needs a resolvable harness default in THIS isolated config: the battery
+# runs every pin with throwaway LONGRUN_* dirs + LONGRUN_OFFLINE=1, so the
+# operator's providers config (and its default) is invisible and default_ref()
+# returns None — a blank, not a default. Seed a local provider + default here
+# (local = no key needed, offline-safe) so E4 exercises the real resolution.
+from longrun.model import providers as _providers  # noqa: E402
+_providers.upsert_provider({
+    "id": "offline", "name": "Offline", "kind": "openai", "local": True,
+    "base_url": "http://127.0.0.1:9",
+    "models": [{"id": "offline-model"}],
+})
+_providers.set_default("offline:offline-model")
 server.save_session({"id": "sess-model-1", "title": "model", "created": 0.0,
                      "messages": [], "model": REF})
 r5 = T.self_tool({"action": "info"}, "sess-model-1")

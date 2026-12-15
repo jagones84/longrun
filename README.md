@@ -10,7 +10,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
-[![tests](https://img.shields.io/badge/battery-1657%2F1657%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1663%2F1663%20tests-blue.svg)](#tests)
 
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
@@ -597,7 +597,7 @@ The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1657/1657 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1663/1663 tests
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
@@ -627,6 +627,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/REPORTING.md](docs/REPORTING.md) | the report format for the operator |
 | [docs/RESEARCH-frontier-harnesses-2026.md](docs/RESEARCH-frontier-harnesses-2026.md) | the research base and where Longrun sits |
 | [docs/RESEARCH-frontier-harnesses-2026-12-11.md](docs/RESEARCH-frontier-harnesses-2026-12-11.md) | the Dec-2026 frontier survey behind the harness-update work |
+| [docs/RESEARCH-frontier-harnesses-2026-12-15.md](docs/RESEARCH-frontier-harnesses-2026-12-15.md) | the 2026-12-15 frontier survey (handoff, A2A, sandboxing, observability) |
 | [docs/ORCHESTRATION-PARITY-2026-12-05.md](docs/ORCHESTRATION-PARITY-2026-12-05.md) | plan-first, parallel fan-out and the honest close (spec + evidence) |
 | [GLOSSARY.md](GLOSSARY.md) | the domain vocabulary — the shared names |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | the judgement-call standards the reviewer enforces |
