@@ -11,7 +11,7 @@ whole set:
 
   A  `config/subagents.yaml` ships `max_steps: 10000`
   B  `subagent.DEFAULT_CFG['max_steps']` carries the SAME number (the parity test
-     c7ad83796ee2 checks equality; this one checks the ACTUAL value is 1000)
+     c7ad83796ee2 checks equality; this one checks the ACTUAL value is 10000)
   C  the loader returns 10000 with no operator overlay in the way
   D  `subagent._trace_slice()` no longer caps at a literal 64 — its default follows
      `default_steps()`, so a long child's trace survives persistence
