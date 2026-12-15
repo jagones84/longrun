@@ -1999,8 +1999,7 @@ _SUBTOOL_GUIDANCE = {
     "evolve.diff": "Show an experiment's change versus its base tag (`name`, optional `limit`).",
     "evolve.commit": (
         "Write the ONE legal commit inside the worktree: subject `evo(<name>): <summary>`, "
-        "then a `Changes:` list, a `Why:` line and an `Agent:` line. The prefix is not a "
-        "merge requirement."
+        "then a `Changes:` list, a `Why:` line and an `Agent:` line."
     ),
     "evolve.review": (
         "Model-free GitLens-level review of an experiment BEFORE merging: per-file diff, "
