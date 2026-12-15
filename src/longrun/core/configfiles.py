@@ -136,11 +136,18 @@ def _unwrap_root(name, data):
     ``mcp_clients.yaml`` wraps its map in ``clients:`` — a DIFFERENT key from the
     file's base name — so the key comes from OVERLAY_RULES, never a guess.
     A shape that does not carry that wrapper is reported exactly as written.
+
+    The wrapper is dropped whenever the LOADER would drop it: sibling root
+    keys (``providers.yaml`` also carries ``version``/``env_files``/``default``)
+    and a LIST wrapper (``providers:`` is a list of maps) do not disqualify
+    it. An earlier ``len(data) == 1`` + dict-only test left providers
+    reporting ``{}`` and mcp_clients inventing a ``clients`` identity
+    (measured live, 2026-12-15).
     """
     if not isinstance(data, dict):
         return data
     wrapper = (OVERLAY_RULES.get(str(name)) or (None, None))[1]
-    if wrapper and isinstance(data.get(wrapper), dict) and len(data) == 1:
+    if wrapper and isinstance(data.get(wrapper), (dict, list)):
         return data[wrapper]
     return data
 

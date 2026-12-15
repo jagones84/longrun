@@ -170,6 +170,27 @@ if D is not None:
           and cfg_issues[0].get("source") == "broken.yaml"
           and cfg_root not in repr(cfg_issues)
           and "NEVER-ECHO-THIS" not in repr(cfg_issues), cfg_issues)
+    # 7b1b - a MISSING YAML PARSER must not libel every file as invalid
+    # (live, 2026-12-15: the .venv interpreter has no PyYAML, so collect()
+    # reported 24 config.invalid for files that parse fine under the system
+    # interpreter; the three gitignored overlays were blamed by set difference).
+    _real_yaml_mod = sys.modules.get("yaml")
+    sys.modules["yaml"] = None  #  now raises ImportError
+    try:
+        noyaml_issues = D.validate_config_sources([
+            {"name": "good.yaml", "path": good_yaml, "format": "yaml"},
+            {"name": "broken.yaml", "path": bad_yaml, "format": "yaml"},
+        ])
+    finally:
+        if _real_yaml_mod is not None:
+            sys.modules["yaml"] = _real_yaml_mod
+        else:
+            sys.modules.pop("yaml", None)
+    check("7b1b a missing YAML parser yields ONE parser issue, never per-file libel",
+          len(noyaml_issues) == 1
+          and noyaml_issues[0].get("code") == "config.parser_missing"
+          and all(i.get("code") != "config.invalid" for i in noyaml_issues),
+          noyaml_issues)
     setting_issues = D.validate_setting_values([{
         "file": "index.yaml",
         "fields": [{"path": "max_file_kb", "label": "maximum file size",

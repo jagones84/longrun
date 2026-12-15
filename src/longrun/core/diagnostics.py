@@ -142,8 +142,22 @@ def _issue(code: str, severity: str, title: str, message: str,
 
 
 def validate_config_sources(sources: list[dict]) -> list[dict]:
-    """Report malformed config files independently without returning file contents."""
+    """Report malformed config files independently without returning file contents.
+
+    A missing YAML parser is NOT a malformed file: when PyYAML is absent in
+    the interpreter running diagnostics, every YAML file used to be libeled
+    ``config.invalid`` (measured live, 2026-12-15: 24 false errors under the
+    repo ``.venv``, whose interpreter has no PyYAML, for files that parse
+    fine under the system interpreter). That case now yields ONE
+    ``config.parser_missing`` issue naming the real cause, and no file is
+    judged at all.
+    """
     issues = []
+    try:
+        import yaml
+    except ImportError:
+        yaml = None
+    parser_issue_reported = False
     for source in sources or []:
         if not isinstance(source, dict):
             continue
@@ -164,8 +178,19 @@ def validate_config_sources(sources: list[dict]) -> list[dict]:
             fmt = str(source.get("format") or "").lower()
             if fmt == "json" or path.lower().endswith(".json"):
                 parsed = json.loads(text or "{}")
+            elif yaml is None:
+                if not parser_issue_reported:
+                    parser_issue_reported = True
+                    issues.append(_issue(
+                        "config.parser_missing", "error",
+                        "YAML parser is not available",
+                        "PyYAML is not installed in the interpreter running "
+                        "diagnostics, so YAML config files cannot be checked. "
+                        "Install PyYAML (requirements.txt) or run diagnostics "
+                        "with the system interpreter. No config file was "
+                        "judged invalid.", label, action="config"))
+                continue
             else:
-                import yaml
                 parsed = yaml.safe_load(text)
             if parsed is None:
                 parsed = {}
