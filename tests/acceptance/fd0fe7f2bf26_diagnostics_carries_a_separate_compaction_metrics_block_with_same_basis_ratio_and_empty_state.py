@@ -111,5 +111,30 @@ check("C1 collect() has a metrics.compaction block beside issues/summary",
       and isinstance(rep.get("issues"), list)
       and "events" in rep["metrics"]["compaction"], list(rep.keys()))
 
+
+# Type ratchet for this file (added with the mypy-red fix, 2026-12-15): the
+# metrics block must not ADD mypy errors to diagnostics.py. At HEAD 795a1390
+# the file carried 56 errors, 51 of them from compaction_metrics (the
+# unannotated heterogeneous `out` literal inferred str|int|None, plus the
+# sessions_dir join narrowing); the other 5 pre-date the block (137, 254,
+# 559, 663, 1507). This check is RED at that HEAD and GREEN after the fix.
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+_mypy = os.path.join(REPO, ".venv", "bin", "mypy")
+if not os.path.exists(_mypy):
+    _mypy = shutil.which("mypy") or ""
+if _mypy:
+    _r = subprocess.run(
+        [_mypy, "src/longrun/core/diagnostics.py",
+         "--ignore-missing-imports", "--follow-imports=silent",
+         "--no-error-summary", "--no-incremental"],
+        cwd=REPO, capture_output=True, text=True)
+    _n = _r.stdout.count("error:")
+    check("T1 diagnostics.py mypy errors stay at the pre-block count (<= 5)",
+          _n <= 5, _n)
+else:
+    print("SKIP T1 (mypy not installed)")
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
