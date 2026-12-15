@@ -255,6 +255,13 @@ def effective_file(name):
         # {} identities here). Mirror that merge — YAML underneath, JSON on
         # top. The JSON stays the MCP panel's file; this reader only reports.
         jpath = os.path.join(CONFIG_DIR, "mcp_clients.local.json")
+        if os.path.isfile(jpath) and not os.path.isfile(opath):
+            # No legacy YAML on disk: the JSON is the ONLY overlay there
+            # is, so it is the one overlay_name must name — naming the
+            # absent YAML left the panel describing a phantom file while
+            # the JSON carried every server (measured 2026-12-15).
+            out["overlay_name"] = "mcp_clients.local.json"
+            opath = jpath
         if os.path.isfile(jpath):
             out["overlay_present"] = True
             files = out.setdefault("overlay_files", [])

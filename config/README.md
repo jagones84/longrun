@@ -20,7 +20,7 @@ and you never have to create one by hand: the WebUI writes what it needs.
 | `compaction.yaml` | When an overgrown chat is shrunk automatically. |
 | `tools.yaml` | The tool registry — allowlist + approval policy. Your edits are saved as a sparse overlay, never by rewriting this file. |
 | `subagents.yaml` | The subagent definitions and their caps. |
-| `mcp_clients.yaml` | Example MCP servers. Your own are added in `mcp_clients.local.yaml`. |
+| `mcp_clients.yaml` | Example MCP servers. Your own go in `mcp_clients.local.json` (Settings ▸ MCP); a legacy `mcp_clients.local.yaml` is still read for migration, never written. |
 | `decisions.yaml` | The decision-model hook layer in front of the agent loop. |
 | `hooks.yaml` | Deterministic lifecycle scripts (the agent's events can run them). |
 | `index.yaml` | Codebase + documentation retrieval for the agent. |
@@ -43,7 +43,7 @@ data home (`config-backups/`), so a mistake is recoverable.
 |---|---|---|
 | `<repo>/.env` | Your secrets: `LONGRUN_TOKEN` and the provider API keys. | You save a key in **Settings ▸ Keys**. |
 | `config/providers.local.yaml` | Your endpoints, model ids and the ★ default. Overrides `providers.yaml` by provider `id`. | You add a provider in **Settings ▸ Models**. |
-| `config/mcp_clients.local.yaml` / `.json` | Your MCP servers (with their tokens). | You add one in **Settings ▸ MCP**. |
+| `config/mcp_clients.local.json` | Your MCP servers (with their tokens). A legacy `mcp_clients.local.yaml` is only read for migration. | You add one in **Settings ▸ MCP**. |
 | `config/compaction.local.yaml` | Your auto-compaction choices. | You change it in **Settings ▸ Knowledge**. |
 | `config/editor_context.local.yaml` | Your editor-context caps (TTL, selection, diagnostics). | You change them in **Settings ▸ Harness**. |
 | `config/market.local.yaml` | Your Marketplace cache, shelf and mirror bounds. | You change them in **Settings ▸ Tools & approvals**. |
