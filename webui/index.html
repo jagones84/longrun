@@ -1607,7 +1607,7 @@
             <label title="Maximum nesting depth of subagents (0 = none).">Max depth<input class="inp" id="subDepth" type="number" min="0" value="3"></label>
             <label title="Maximum subagents running at once across the harness (0 = no cap). A batch action may spawn several subagents; they run in waves of this size.">Max parallel agents<input class="inp" id="subParallel" type="number" min="0" value="8"></label>
             <label title="Maximum LIVE subagents ONE parent run keeps in flight (a slot frees as each child ends; 0 = no cap). The harness-wide simultaneity is `Max parallel agents` above. config/subagents.yaml ▸ max_per_run.">Max per run<input class="inp" id="subPerRun" type="number" min="0" value="200"></label>
-            <label title="Step cap for ONE child run (config/subagents.yaml ▸ max_steps). A child that reaches it is truncated and its delegated step is NOT done.">Max steps / child<input class="inp" id="subMaxSteps" type="number" min="1" value="1000"></label>
+            <label title="Step cap for ONE child run (config/subagents.yaml ▸ max_steps). A child that reaches it is truncated and its delegated step is NOT done.">Max steps / child<input class="inp" id="subMaxSteps" type="number" min="1" value="10000"></label>
             <label title="Subagents currently running.">Running<input class="inp" id="subRunning" type="number" readonly></label>
           </div>
         </div>

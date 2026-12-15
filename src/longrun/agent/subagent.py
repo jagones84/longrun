@@ -107,7 +107,7 @@ DEFAULT_CFG = {
     # 2026-12-14 (operator: "max turns 64 far too small, I want 1000"): raised to
     # 1000 in step with the file — the c7ad83796ee2 parity test pins the two, so
     # raise this dict and the shipped row in the SAME commit or the test is red.
-    "max_steps": 1000,
+    "max_steps": 10000,
     # Same SHAPE as the file: each role is a dict with `brief` + `trigger`, never
     # a bare string. A string entry lost the trigger, so `role_trigger()`
     # answered "" and the prompt's delegation router was blank for every role.
@@ -617,6 +617,18 @@ def _verdict(result):
     err = ""
     if status == "done" and term not in ("", "completed"):
         err = "subagent truncated: termination=%s" % term
+        # 8606f9f5ef99: a child truncated at the step cap usually SAID where
+        # it stopped — its last note. Surface a bounded excerpt so the
+        # delegating parent sees the state without opening the graph trace.
+        if term == "max_steps":
+            _last = ""
+            for _e in reversed(result.get("trace") or []):
+                if isinstance(_e, dict) and isinstance(_e.get("detail"), str) \
+                        and _e["detail"].strip():
+                    _last = _e["detail"].strip()
+                    break
+            if _last:
+                err += "; last note: %s" % _last[:200]
     # JAG-661: the running harness REQUIRES every agent to state its verdict in the
     # FIRST line ("Say DONE or NOT DONE explicitly in the first line"), and a child
     # honours it — so a summary that opens with NOT DONE is the child's own report
