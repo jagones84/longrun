@@ -275,6 +275,62 @@
       ]
     },
     {
+      "id": "connector/mail",
+      "kind": "connector",
+      "name": "mail",
+      "title": "Mail (IMAP)",
+      "description": "Search, read, organise and draft mail in any IMAP mailbox through the imap-mcp server (npm package imap-mcp, verified on the npm registry). Needs the mailbox host, port, user and an app password. Sending stays off: this entry configures no SMTP server.",
+      "category": "Productivity",
+      "featured": false,
+      "version": "",
+      "publisher": "langmail",
+      "scope": "read, search, organise and draft mail over IMAP; no sending — this entry sets no SMTP keys, so send/reply/forward stay unavailable until an SMTP server is configured separately",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "imap-mcp"
+        ],
+        "env": {
+          "IMAP_HOST": "${IMAP_HOST}",
+          "IMAP_PORT": "${IMAP_PORT}",
+          "IMAP_USERNAME": "${IMAP_USERNAME}",
+          "IMAP_PASSWORD": "${IMAP_PASSWORD}"
+        }
+      },
+      "keys": [
+        "IMAP_HOST",
+        "IMAP_PORT",
+        "IMAP_USERNAME",
+        "IMAP_PASSWORD"
+      ]
+    },
+    {
+      "id": "connector/calendar",
+      "kind": "connector",
+      "name": "calendar",
+      "title": "Google Calendar",
+      "description": "Read and manage events on a Google Calendar account through the @cocal/google-calendar-mcp server (npm package @cocal/google-calendar-mcp, verified on the npm registry). Needs a Google OAuth credentials file (Desktop app type): the key names the variable holding the file PATH, never the file contents.",
+      "category": "Productivity",
+      "featured": false,
+      "version": "",
+      "publisher": "cocal",
+      "scope": "read and write events (list, create, update, delete) on the calendars the authorised Google account can reach, via its OAuth credentials file; no access beyond that account",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cocal/google-calendar-mcp"
+        ],
+        "env": {
+          "GOOGLE_OAUTH_CREDENTIALS": "${GOOGLE_OAUTH_CREDENTIALS}"
+        }
+      },
+      "keys": [
+        "GOOGLE_OAUTH_CREDENTIALS"
+      ]
+    },
+    {
       "id": "plugin/starter-kit",
       "kind": "plugin",
       "name": "starter-kit",
