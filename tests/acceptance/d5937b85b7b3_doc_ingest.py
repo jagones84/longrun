@@ -3,7 +3,7 @@
 Stdlib-only, deterministic, no browser. Covers:
 
   1) the ingestion pipeline turns PDF/DOCX/… into text (docio + chunk.read_text),
-     and the active embedding model now DEFAULTS to cohere (a fresh clone is not
+     and the active embedding model DEFAULTS to a cheap powerful model (gemini, per e4e67d606287; a fresh clone is not
      left with an empty field);
   2) the composer toolbar is a flat strip (no per-button frames);
   3) the Notebooks list is a collapsible <details> menu;
@@ -94,9 +94,9 @@ check("1f docs get a larger size budget than code files",
       indexcfg.DEFAULT_CONFIG.get("doc_max_kb", 0) > indexcfg.DEFAULT_CONFIG.get("max_file_kb", 0))
 
 # The shipped default embedding model (fresh clone is not left empty).
-check("1g a default embedding model ships (cohere) so a clone is not empty",
-      indexcfg.DEFAULT_CONFIG.get("embed_model") == "cohere:embed-multilingual-v3.0"
-      and embedcfg.active_model() == "cohere:embed-multilingual-v3.0", embedcfg.active_model())
+check("1g a default embedding model ships (gemini) so a clone is not empty",
+      indexcfg.DEFAULT_CONFIG.get("embed_model") == "openrouter:google/gemini-embedding-001"
+      and embedcfg.active_model() == "openrouter:google/gemini-embedding-001", embedcfg.active_model())
 check("1h the embedding build degrades to bm25 if the embedder fails (records, never raises)",
       'except Exception as e:  # noqa: BLE001\n                    embed_err = "%s: %s"' in open(
           os.path.join(REPO, "src", "longrun", "memory", "codeindex.py"), encoding="utf-8").read())
