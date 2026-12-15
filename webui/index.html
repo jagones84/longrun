@@ -232,6 +232,29 @@
     </button>
   </div>
   <div id="artGrid" class="art-grid"></div>
+  <!-- P6 + G5 (25-artifacts.js): the REGISTERED artifacts (declared roots:
+       DATA_DIR/artifacts + repo docs, GET /api/artifacts?scope=registry) and
+       the read-only session registry (GET /api/sessions). No actions here:
+       a click opens the file in a new tab; the session table only reports. -->
+  <div class="art-head">
+    <h3 class="art-title">Artefatti registrati</h3>
+    <span class="art-n" id="regArtCount"></span>
+    <span class="u-f1"></span>
+    <button class="ghost" id="regReload" title="reload registered artifacts and sessions" aria-label="reload registered artifacts and sessions">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg>
+    </button>
+  </div>
+  <div id="regArtList" class="reg-list"></div>
+  <div class="art-head">
+    <h3 class="art-title">Sessioni</h3>
+    <span class="art-n" id="regSessCount"></span>
+  </div>
+  <table id="regSessTable" class="reg-table" aria-label="session registry">
+    <thead><tr><th>id</th><th>titolo</th><th>modello</th><th>messaggi</th><th>running</th></tr></thead>
+    <tbody id="regSessBody"></tbody>
+  </table>
 </section>
 <!-- Marketplace — the fourth top-level PAGE. The catalogue is DATA
      (GET /api/market/catalog): each installable entry carries a sha256, and the
@@ -1982,6 +2005,7 @@
      section's context menu after every panel has rendered; the module imports
      nothing, so it adds no ordering constraint to the graph above. -->
 <script src="/assets/app/24-graph3d.js" type="module"></script>
+<script src="/assets/app/25-artifacts.js" type="module"></script>
 <script type="module" src="/assets/editor.js"></script>
 <script type="module" src="/assets/viewer.js"></script>
 <script type="module" src="/assets/market.js"></script>

@@ -20,6 +20,8 @@ Routes owned here:
   POST /api/approvals/<id>        decide: {decision: approve|deny, by}
   GET  /api/sandbox               sandbox backend probe (evidence)
   GET  /api/feed/recent           feed backlog as JSON (MCP-friendly)
+  GET  /api/artifacts?scope=registry  P6: registered artifacts (core/artifacts)
+  GET  /api/artifacts/file?id=    P6: one registered artifact's bytes, by id
   GET  /api/agent/run             SSE agent run (tools enabled)  [GET]
   POST /api/agent/run             JSON agent run (goal, max_steps, script?)
   GET  /api/agent/runs            list agent runs + HITL status
@@ -3301,6 +3303,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, git_history(qs))
         if path == "/api/artifacts":  # MyArtifacts: the journal as one index
             return _r(handler, 200, artifacts_list(qs))
+        if path == "/api/artifacts/file":  # P6: registry file, by id only
+            return artifact_file_response(handler, qs)
         if path == "/api/costs":  # JAG-355: per-session cost ledger + totals
             from longrun.model import costs
             return _r(handler, 200, costs.summary(qs.get("session"),
@@ -6740,6 +6744,14 @@ def artifacts_list(qs=None) -> dict:
     from longrun.tools import edits as edits_mod
     q = qs or {}
     scope = str(q.get("scope") or "journal").lower()
+    if scope == "registry":
+        # P6 (additive): the DECLARED-roots registry (DATA_DIR/artifacts +
+        # repo docs) from core/artifacts — the journal/workspace scopes above
+        # keep their exact meaning, this scope is the Artefatti page's list.
+        from longrun.core import artifacts as _reg
+        rows = _reg.list_artifacts()
+        return {"ok": True, "scope": "registry", "artifacts": rows,
+                "count": len(rows)}
     if scope == "workspace":
         ws = q.get("workspace")
         if not ws:
@@ -6769,6 +6781,39 @@ def artifacts_list(qs=None) -> dict:
                                session=q.get("session") or None,
                                kind=q.get("kind") or None,
                                query=q.get("q") or None)
+
+
+def artifact_file_response(handler, qs=None) -> bool:
+    """GET /api/artifacts/file?id= — bytes of ONE registered artifact (P6).
+
+    The client names an ID, never a path: `core.artifacts.resolve_artifact`
+    only resolves ids a fresh scan of the declared roots produced, so a
+    traversal id is a plain 404. HTML is served under `Content-Security-
+    Policy: sandbox` — an artifact is agent-generated content and must not
+    run script with this origin's authority (same concern as JAG-232).
+    """
+    from longrun.core import artifacts as _reg
+    q = qs or {}
+    path = _reg.resolve_artifact(q.get("id") or "")
+    if not path:
+        return _r(handler, 404, {"ok": False, "error": "artifact not found"})
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        return _r(handler, 500, {"ok": False, "error": str(e)})
+    ctype = _reg.content_type(path)
+    try:
+        handler.send_response(200)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Content-Security-Policy", "sandbox")
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("Content-Length", str(len(data)))
+        handler.end_headers()
+        handler.wfile.write(data)
+    except AttributeError:
+        handler._send(200, data, ctype=ctype)  # test doubles without a socket
+    return True
 
 
 def _session_ws(session_id):
