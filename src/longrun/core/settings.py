@@ -47,6 +47,7 @@ TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
 SCHEDULER_OVERLAY = os.path.join(CONFIG_DIR, "scheduler.local.yaml")
+DEVICES_OVERLAY = os.path.join(CONFIG_DIR, "devices.local.yaml")
 EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
 MARKET_OVERLAY = os.path.join(CONFIG_DIR, "market.local.yaml")
 TAXONOMY_OVERLAY = os.path.join(CONFIG_DIR, "market_taxonomy.local.yaml")
@@ -388,6 +389,26 @@ SECTIONS = [
             _f("watch", "expiry watch (list, YAML only)", "rows",
                item=[_t("label", "label"), _t("date", "date (YYYY-MM-DD)")],
                help="Declared in config/scheduler.yaml — see the help above."),
+        ],
+    },
+    {
+        "file": "devices.yaml", "id": "devices", "panel": "harness",
+        "title": "Devices \u00b7 tool surface (gap P5)",
+        "help": ("The devices the harness may reach as a tool "
+                 "(tools/devices.py): Tailscale SSH into Termux. Only the "
+                 "scalar timeout is a form field here; the `devices` LIST "
+                 "(name, ssh alias, per-device action permissions, the "
+                 "allow_notify gate for the one write action) stays in "
+                 "config/devices.yaml by design, with a gitignored "
+                 "devices.local.yaml overlay."),
+        "fields": [
+            _i("timeout_seconds", "device call timeout (s)", 5, 120,
+               help="Timeout for one device action; an asleep device "
+                    "answers with an honest unreachable error."),
+            _f("devices", "devices (list, YAML only)", "rows",
+               item=[_t("name", "name"), _t("ssh_alias", "ssh alias"),
+                     _t("actions", "actions"), _b("allow_notify", "allow notify")],
+               help="Declared in config/devices.yaml - see the help above."),
         ],
     },
     {
@@ -1068,6 +1089,9 @@ def effective(name):
         # `load()` already returns the UNWRAPPED policy (trigger/target/
         # keep_recent/summarizer) — the schema paths are relative to it.
         return compaction_config.load()
+    if name == "devices.yaml":
+        from longrun.tools import devices as devices_mod
+        return devices_mod.load_config()
     if name == "jobs.yaml":
         # 1ff7d486083f: same contract as compaction — the form edits the UNWRAPPED job
         # policy, and jobs.config() already merges the shipped file + overlay.
@@ -1249,6 +1273,13 @@ def _save(name, clean):
         _write_overlay(SCHEDULER_OVERLAY, merged)
         from longrun.core import scheduler
         scheduler.reload()
+    elif name == "devices.yaml":
+        # gap P5: sparse overlay beside the shipped file, merged like the
+        # scheduler's; tools/devices.load_config() re-reads on every call.
+        prev = dataio.read_yaml(DEVICES_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(DEVICES_OVERLAY, merged)
     elif name == "mcp_clients.yaml":
         from longrun.interop import mcp_client
         doc = mcp_client.load_local_doc()
@@ -1350,6 +1381,8 @@ def update(body):
             files.append("config/compaction.local.yaml")
     if name == "scheduler.yaml" and os.path.isfile(SCHEDULER_OVERLAY):
         files.append("config/scheduler.local.yaml")
+    if name == "devices.yaml" and os.path.isfile(DEVICES_OVERLAY):
+        files.append("config/devices.local.yaml")
     return {"ok": True, "file": name,
             "files": files,
             "values": {p: get_path(doc, p) for p in clean}}

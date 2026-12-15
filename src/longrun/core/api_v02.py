@@ -3031,6 +3031,10 @@ def handle(handler, method, path, qs, body):
                 return _r(handler, 200, {"results": [{"score": s, **r} for s, r in results]})
             return _r(handler, 200, _MEMORY.stats())
 
+        if path == "/api/operator-memory":
+            from longrun.memory import operator_memory as _om
+            return _r(handler, 200, {"facts": _om.list_facts()})
+
         if path == "/api/mcp/clients":
             _lazy('mcp_client')
             res = _MCP_CLIENT.status()
@@ -3790,6 +3794,22 @@ def handle(handler, method, path, qs, body):
             if not st:
                 return _r(handler, 404, {"error": "run not found or bad action"})
             return _r(handler, 200, st.public())
+        if path == "/api/operator-memory":
+            # Gap P4: the ONLY write surface for operator memory. A fact
+            # exists because this explicit call carried a source - never
+            # because content the agent read asked for one.
+            from longrun.memory import operator_memory as _om
+            try:
+                if body.get("correct"):
+                    rec = _om.correct(body.get("correct"), body.get("fact"),
+                                      body.get("source"))
+                else:
+                    rec = _om.add_fact(body.get("fact"), body.get("source"),
+                                       supersedes=body.get("supersedes"))
+            except (ValueError, TypeError) as e:
+                return _r(handler, 400, {"error": str(e)})
+            return _r(handler, 200, {"ok": True, "fact": rec})
+
         if path in ("/mcp", "/api/mcp"):
             return _r(handler, 200, _mcp_message(body))
 
