@@ -41,7 +41,7 @@ def load_config() -> dict:
     """Shipped devices.yaml with the gitignored local overlay on top."""
     import yaml
 
-    cfg = {"devices": [], "timeout_seconds": _DEFAULT_TIMEOUT}
+    cfg: dict = {"devices": [], "timeout_seconds": _DEFAULT_TIMEOUT}
     for path in (_config_path(), _local_path()):
         if os.path.isfile(path):
             try:
@@ -49,7 +49,8 @@ def load_config() -> dict:
                     data = yaml.safe_load(f) or {}
                 if isinstance(data, dict):
                     if isinstance(data.get("devices"), list):
-                        by_name = {d.get("name"): d for d in cfg["devices"]}
+                        existing: list = cfg["devices"]
+                        by_name = {d.get("name"): d for d in existing}
                         for d in data["devices"]:
                             if isinstance(d, dict) and d.get("name"):
                                 by_name[d["name"]] = d
