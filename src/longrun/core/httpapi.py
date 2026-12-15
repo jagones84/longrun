@@ -1933,6 +1933,7 @@ def compaction_policy():
     return {"trigger_pct": float(cur["trigger_pct"]),
             "target_pct": float(cur["target_pct"]),
             "keep_recent": int(cur["keep_recent"]),
+            "keep_recent_min_tokens": int(cur["keep_recent_min_tokens"]),
             "overflow_note": bool(cur.get("overflow_note", True)),
             "summarizer": {"mode": str(summ.get("mode", "llm")),
                            "input_max_chars": int(summ.get("input_max_chars", 40000)),
@@ -1948,6 +1949,7 @@ def compaction_policy():
 # accepts, as a dotted path. The legacy Context-panel endpoint funnels through
 # the SAME writer so there is one validator and one overlay, never two.
 _COMPACTION_FIELDS = ("trigger_pct", "target_pct", "keep_recent",
+                      "keep_recent_min_tokens",
                       "overflow_note", "summarizer.mode",
                       "summarizer.input_max_chars",
                       "summarizer.output_max_chars", "summarizer.max_parts",
@@ -2027,6 +2029,7 @@ def context_usage(session_id=None, message=None, model=None,
             "auto_compact_pct": rllm.AUTOCOMPACT_PCT,
             "auto_compact_target_pct": rllm.AUTOCOMPACT_TARGET_PCT,
             "keep_recent": rllm.KEEP_RECENT,
+            "keep_recent_min_tokens": int(rllm.KEEP_RECENT_MIN_TOKENS),
             "policy_local": _ccfg.local_path(),
             "policy_local_exists": os.path.isfile(_ccfg.local_path()),
             "summarizer_input_chars": rllm.SUMMARIZER_INPUT_CHARS,
@@ -2776,8 +2779,61 @@ def autoname_async(session, model=None):
 _MIN_SUMMARY_TOKENS = 512
 
 
+def _hybrid_tail(messages, keep_recent, min_tokens, cap_tokens=None):
+    """Hybrid tail: (effective_keep_messages, tail_tokens) for a compaction.
+
+    `keep_recent` counts MESSAGES; a tail of N short messages can hold only a
+    few hundred tokens, so the count alone is not a floor. Expand the tail
+    backwards until it holds at least `min_tokens` TOKENS, bounded by
+    `cap_tokens` (the window cap the caller derived) and by the transcript
+    itself — at least one message must remain to fold. `min_tokens` 0 (or a
+    cap below the count's own size) leaves the pure message count untouched:
+    the initial `keep_recent` messages are a floor of their own and are never
+    cut by this helper (the engine shrinks an over-budget window itself).
+    """
+    from longrun.model import context_engine
+    msgs = list(messages or [])
+    keep = max(0, min(int(keep_recent or 0), len(msgs)))
+    tail = (sum(context_engine.count_tokens(m.get("content", ""))
+                for m in msgs[len(msgs) - keep:]) if keep else 0)
+    floor = int(min_tokens or 0)
+    if cap_tokens:
+        floor = min(floor, int(cap_tokens))
+    while floor > 0 and tail < floor and keep < max(0, len(msgs) - 1):
+        keep += 1
+        tail += context_engine.count_tokens(msgs[len(msgs) - keep].get("content", ""))
+    return keep, tail
+
+
+def _resolve_tail(sess, messages, keep_recent, window_tokens, tail_min_tokens,
+                  sysp_tokens):
+    """Resolve (window, effective_keep, tail_tokens, floor) for compact_session.
+
+    The AUTO caller passes its window explicitly; every other caller (manual
+    /api/context/compact, the context tool, Telegram) passed NONE, so the room
+    floor could defeat the fold on a small window. Derive the same window here
+    when a caller passes none — one cap, every path. Fail-open throughout: a
+    cap or a floor must never fail a compaction.
+    """
+    if window_tokens is None:
+        try:
+            window_tokens = rllm.context_budget(resolve_ctx_model(sess))
+        except Exception:  # noqa: BLE001
+            window_tokens = None
+    if tail_min_tokens is None:
+        try:
+            tail_min_tokens = int(rllm.KEEP_RECENT_MIN_TOKENS)
+        except Exception:  # noqa: BLE001 — fall back to count-only
+            tail_min_tokens = 0
+    cap = (max(0, int(window_tokens) - int(sysp_tokens) - _MIN_SUMMARY_TOKENS)
+           if window_tokens else None)
+    keep, tail = _hybrid_tail(messages, int(keep_recent),
+                              int(tail_min_tokens or 0), cap_tokens=cap)
+    return window_tokens, keep, tail, tail_min_tokens
+
+
 def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
-                    window_tokens=None):
+                    window_tokens=None, tail_min_tokens=None):
     """Compact a session transcript in place under the token budget (v0.5).
 
     Uses the v0.3 extractive compaction; the newest messages stay verbatim,
@@ -2834,6 +2890,9 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
     # did not pin one explicitly.
     if keep_recent is None:
         keep_recent = rllm.KEEP_RECENT
+    # Hybrid tail + window cap on BOTH paths (see _resolve_tail).
+    window_tokens, keep_recent, _tail_tokens, tail_min_tokens = _resolve_tail(
+        sess, messages, keep_recent, window_tokens, tail_min_tokens, _sysp_tokens)
     # 2026-12-13 (operator: "the remaining messages not respected"): `keep_recent`
     # is a FLOOR, not a hint. Never shrink the room so far that the newest
     # `keep_recent` messages cannot survive verbatim (plus a minimum summary).
@@ -2906,6 +2965,9 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
         if keep_recent is not None:
             kwargs["keep_recent"] = keep_recent
         msgs, stats = context_engine.compact(messages, room, **kwargs)
+        stats["keep_recent_messages"] = int(keep_recent)
+        stats["keep_recent_min_tokens"] = int(tail_min_tokens or 0)
+        stats["tail_tokens"] = int(_tail_tokens)
     finally:
         if tok is not None:
             _ev.turn_end(session, tok)
@@ -4872,7 +4934,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/context/compact":
             sid = body.get("session")
             with events.turn_lock(sid or ""):
-                res = compact_session(sid, body.get("budget_tokens"), origin="manual")
+                # The manual path gets the SAME window cap the auto path
+                # passes (see compact_session's derivation) — explicit here
+                # so the route's contract does not depend on the fallback.
+                _win = None
+                try:
+                    _win = context_usage(sid).get("budget_tokens")
+                except Exception:  # noqa: BLE001 — cap is best-effort here
+                    _win = None
+                res = compact_session(sid, body.get("budget_tokens"),
+                                      origin="manual", window_tokens=_win)
             # JAG-523: a semantic failure (unknown session, nothing to compact) is a
             # BAD REQUEST, not a missing route — 404 hid a logic error behind
             # "not found" and disagreed with /api/compaction/policy.
