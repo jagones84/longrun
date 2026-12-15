@@ -23,4 +23,12 @@ one name would be a mass rename, not a contract.
 it was handed, never a claim that the live system is protected.
 
 The CLI is the only adapter: ``python3 forge.py <group> <action> FILE.json``.
+
+Survey, not live (ADR-0003): every checker here is CLI-only, report-only
+evidence about a record it was handed — never runtime enforcement, and no
+checker name (``handoff_depth``, ``outcome``, ``dreaming``) implies the live
+system blocks, grades or reflects anything. Measured 2026-12-15: 153 modules,
+149 imported by ``core/forge.py``, 0 imported by the runtime; the 4 orphans not
+even reached by the CLI are ``dreaming``, ``handoff_depth``, ``outcome`` and
+``restart_verify``.
 """

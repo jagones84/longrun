@@ -149,6 +149,18 @@ check("no checker imports beyond the stdlib and longrun.harness",
 check("a write-like call appears only in the two documented modules",
       set(writers) == WRITERS, "writers=%s" % sorted(writers))
 
+# ---- 3. survey-vs-live note (ADR-0003) --------------------------------------
+with open(os.path.join(CHECKS, "__init__.py"), encoding="utf-8") as fh:
+    pkg_doc = fh.read()
+for phrase in ("Survey, not live (ADR-0003)", "CLI-only, report-only",
+               "never runtime enforcement", "153 modules",
+               "149 imported by ``core/forge.py``",
+               "0 imported by the runtime",
+               "``dreaming``, ``handoff_depth``, ``outcome`` and",
+               "``restart_verify``"):
+    check("package docstring states survey-vs-live: %r" % phrase,
+          phrase in pkg_doc)
+
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))
