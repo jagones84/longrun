@@ -80,6 +80,40 @@ def __getattr__(name):
     raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 
+def strip_analysis_scratchpad(text):
+    """Remove the summarizer's <analysis> scratchpad from a summary body.
+
+    The shipped instruction (config/compaction.yaml) has the model write its
+    reasoning in an <analysis> block FIRST, on the promise that "that block is
+    stripped before this summary is inserted" — measured live 2026-12-15
+    (session muse-live-ui) the block reached the persisted transcript
+    unstripped: 848 chars of scratchpad ahead of the sections. Only the HEAD
+    (before the first '## ' section heading) is touched: the scratchpad lives
+    there by contract, while an <analysis> quoted inside the sections is
+    content, not scratchpad. No block in the head -> the text comes back
+    byte-identical (the carried-block cooldown depends on that no-op).
+    """
+    if not isinstance(text, str) or "<analysis>" not in text:
+        return text
+    head, sep, tail = text.partition("\n## ")
+    if "<analysis>" not in head:
+        return text
+    out = head
+    while True:
+        i = out.find("<analysis>")
+        if i < 0:
+            break
+        j = out.find("</analysis>", i)
+        if j < 0:
+            out = out[:i]
+            break
+        out = out[:i] + out[j + len("</analysis>"):]
+    new_head = out.strip()
+    if sep:
+        return (new_head + "\n\n" if new_head else "") + "## " + tail
+    return new_head
+
+
 def _summary_body(content):
     """Return the body after a known summary prefix, or None."""
     if not isinstance(content, str):
@@ -385,11 +419,25 @@ def compact(messages, budget_tokens, keep_recent=DEFAULT_KEEP_RECENT, summarizer
         # (content cooldown, fully deterministic).
         prev_bodies = [_summary_body(m.get("content") or "")
                        for m in old if _is_summary_block(m)]
-        prev_bodies = [b for b in prev_bodies if b is not None]
+        # Heal legacy blocks: a summary persisted before the scratchpad strip
+        # existed still carries its <analysis> block; drop it on the way
+        # forward (a no-op, byte-identical, for clean blocks).
+        prev_bodies = [strip_analysis_scratchpad(b) for b in prev_bodies
+                       if b is not None]
         fresh = [m for m in old if not _is_summary_block(m)]
         if prev_bodies and not any(_is_effective_turn(m) for m in fresh):
-            summary = old[next(i for i, m in enumerate(old)
-                               if _is_summary_block(m))].get("content")
+            _carried = old[next(i for i, m in enumerate(old)
+                                if _is_summary_block(m))].get("content")
+            _cbody = _summary_body(_carried or "")
+            _chealed = strip_analysis_scratchpad(_cbody) \
+                if _cbody is not None else None
+            if _chealed is not None and _chealed != _cbody:
+                _cprefix = (EXTRACTIVE_PREFIX
+                            if (_carried or "").startswith(EXTRACTIVE_PREFIX)
+                            else SUMMARY_PREFIX)
+                summary = _cprefix + _chealed
+            else:
+                summary = _carried
             stats["summary"] = "carried"
             stats["summary_carried"] = True
         else:
@@ -405,6 +453,7 @@ def compact(messages, budget_tokens, keep_recent=DEFAULT_KEEP_RECENT, summarizer
                     raw = str(raw)
                     stripped = _summary_body(raw)
                     new_body = stripped if stripped is not None else raw
+                    new_body = strip_analysis_scratchpad(new_body)
                     new_from_llm = True
             if new_body is None:
                 # Extractive fallback on the FRESH turns only (legacy path: no

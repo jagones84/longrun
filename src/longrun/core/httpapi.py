@@ -2370,7 +2370,11 @@ def _summarize_with_llm(messages, model=None, session=None, meta=None, cancel=No
                 usage=_u2,
                 cancel=cancel)
             _record_llm_cost(session, used or model, _u2, "summarizer")
-        return (answer or "").strip(), used
+        # The instruction promises the <analysis> scratchpad is stripped
+        # before the summary is inserted; do it HERE, the one seam every
+        # part answer and the merge answer pass through.
+        from longrun.model import context_engine as _ce
+        return _ce.strip_analysis_scratchpad((answer or "").strip()), used
 
     try:
         if len(transcript) <= input_chars:
@@ -2805,7 +2809,8 @@ def _hybrid_tail(messages, keep_recent, min_tokens, cap_tokens=None):
     return keep, tail
 
 
-def _fold_cause(shrank, floor_expanded, floor_tokens, kept_n, folded_n):
+def _fold_cause(shrank, floor_expanded, floor_tokens, kept_n, folded_n,
+                kind=None):
     """The compaction card's closing sentence: name the TRUE cause.
 
     A fold stopped by the keep_recent tail floor must say so: the old text
@@ -2825,10 +2830,16 @@ def _fold_cause(shrank, floor_expanded, floor_tokens, kept_n, folded_n):
                 "compaction alone does not move the context bar "
                 "under the %d%% trigger."
                 % (_short_tokens(floor_tokens), kept_n, folded_n, trigger))
+    # Name the merge that ACTUALLY ran: this sentence used to say
+    # "extractive" unconditionally, which was false on every llm fold
+    # (measured live 2026-12-15: summary="llm", card said extractive).
+    label = {"llm": "llm merge", "extractive": "extractive merge",
+             "carried": "carried-forward summary"}.get(kind,
+                                                       "extractive merge")
     return ("The fold did not shrink the prompt: the summary block is "
-            "longer than the turns it replaced (extractive merge of a "
+            "longer than the turns it replaced (%s of a "
             "short session), so this compaction alone does not move "
-            "the context bar under the %d%% trigger." % trigger)
+            "the context bar under the %d%% trigger." % (label, trigger))
 
 
 def _resolve_tail(sess, messages, keep_recent, window_tokens, tail_min_tokens,
@@ -3237,7 +3248,8 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
                         "kept verbatim"
                         % (int(round(rllm.AUTOCOMPACT_TARGET_PCT)), _kept_n))
         _cause = _fold_cause(_shrank, _floor_expanded, tail_min_tokens,
-                             _kept_n, int(stats.get("compacted") or 0))
+                             _kept_n, int(stats.get("compacted") or 0),
+                             stats.get("summary"))
         lines = ["[harness] \U0001f5dc " + _verb
                  + "%s \u2192 %s tokens (%d \u2192 %d messages, %s). "
                  % (_short_tokens(stats.get("prompt_tokens_before")),
