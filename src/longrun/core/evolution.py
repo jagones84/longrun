@@ -1175,6 +1175,50 @@ def merge_loss_risk(merge_branch, branch):
             "deleted_by_branch": sorted(del_b)}
 
 
+def _badge_files_tracked():
+    """True when README.md + tests/badge_sync.py are BOTH in the index.
+
+    The index, not the disk: an UNTRACKED badge_sync.py must never be executed
+    by a merge, and an untracked README must never be staged into one. After
+    `merge --no-commit` the index IS the merged tree, so the branch's own new
+    acceptance tests are already tracked there and badge_sync's `git ls-files`
+    count includes them BEFORE the merge commit exists.
+    """
+    r = _git(["ls-files", "--", "README.md", "tests/badge_sync.py"])
+    return {"README.md", "tests/badge_sync.py"} <= set(
+        (r["out"] or "").splitlines())
+
+
+def _run_badge_sync():
+    """Run tests/badge_sync.py on the staged merge; stage README if it changed.
+
+    Returns `(ok, detail)`. The caller aborts the merge on `ok=False`, so a
+    broken badge script can never land a half-synced README or a merge commit
+    whose badge is stale by construction.
+    """
+    import subprocess
+    try:
+        p = subprocess.run(
+            [sys.executable, os.path.join("tests", "badge_sync.py")],
+            cwd=repo_root(), capture_output=True, text=True, timeout=60,
+            env=dict(os.environ, LONGRUN_OFFLINE="1"))
+    except Exception as e:  # noqa: BLE001 — a hung/missing script is a red badge, not a crash
+        return False, "badge_sync could not run: %s" % e
+    if p.returncode != 0:
+        detail = ((p.stderr or "") + (p.stdout or "")).strip()
+        return False, detail[-500:] or "badge_sync exited %d" % p.returncode
+    # Stage README only when the sync actually rewrote it (worktree vs index):
+    # a merge whose badge was already true must not gain a spurious README hunk.
+    d = _git(["diff", "--quiet", "--", "README.md"])
+    if d["code"] == 1:
+        a = _git(["add", "--", "README.md"])
+        if not a["ok"]:
+            return False, "staging the synced README failed: %s" % (a["err"] or a["out"])
+    elif not d["ok"]:
+        return False, "checking the synced README failed: %s" % (d["err"] or d["out"])
+    return True, (p.stdout or "").strip()
+
+
 @_targeted
 @_serialised
 def merge(name, push=False):
@@ -1183,7 +1227,9 @@ def merge(name, push=False):
     Deterministic guarantee: `prepare()` runs first, so the exact pre-merge state
     is a tagged commit before anything changes. Refuses when the switch is off, on
     a protected branch (`master`), or off the configured merge branch. A conflict
-    is aborted and reported — the tree is left untouched.
+    is aborted and reported — the tree is left untouched. SELF merges also sync
+    README's derived test badge INTO the merge commit (see the badge step below);
+    a badge failure aborts exactly like a conflict.
     """
     if not enabled():
         return _refused("merge")
@@ -1312,7 +1358,23 @@ def merge(name, push=False):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
     msg = ("merge(evo): integrate %s into %s\n\nExperiment: %s\nChange: %s\nRestore: %s"
            % (n, merge_branch, branch, tip, rp.get("tag")))
-    m = _git(["merge", "--no-ff", "-m", msg, branch])
+    # 2026-12-15 badge-into-merge: README's test count is DERIVED (tracked
+    # acceptance pins minus battery exclusions, tests/badge_sync.py), so every
+    # merge that adds a pin landed a stale badge and reddened the count pin
+    # until a follow-up worktree edited two numbers (measured again this day:
+    # trunk badge 1675, measured count 1676). The merge itself now syncs it:
+    # stage the merge with --no-commit, run badge_sync against the merged
+    # INDEX (the branch's new tests are already tracked there, so the count is
+    # the merged count), stage README if it changed, then commit with the SAME
+    # merge message — one merge commit, badge true by construction. SELF
+    # target only AND only when both files are tracked: badge_sync.py is this
+    # repo's own script, so a generic target must never execute a same-named
+    # file, and a repo without the pair keeps the exact old one-command merge.
+    _badge = self_target() and _badge_files_tracked()
+    if _badge:
+        m = _git(["merge", "--no-ff", "--no-commit", branch])
+    else:
+        m = _git(["merge", "--no-ff", "-m", msg, branch])
     if not m["ok"]:
         kind, files = classify_merge_failure(m["out"], m["err"])
         if kind == "overwrite":
@@ -1347,6 +1409,34 @@ def merge(name, push=False):
                 "evolve{action:'continue', name:'%s'}, then review and merge."
                 % (_wt, merge_branch, n, n))
         return out
+    _badge_out = ""
+    if _badge and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
+        # A real merge is staged. No MERGE_HEAD = "already up to date": nothing
+        # was merged, so no badge sync and NO commit may be minted here.
+        if _badge_files_tracked():
+            # Re-checked on the merged index: a branch that DELETES README or
+            # badge_sync.py merges without a sync instead of failing on a
+            # script that is no longer there.
+            _bok, _bdetail = _run_badge_sync()
+            if not _bok:
+                _git(["merge", "--abort"])
+                return {"ok": False, "name": n, "branch": merge_branch,
+                        "restore": rp.get("tag"),
+                        "error": ("badge sync failed integrating %r — merge "
+                                  "aborted, tree unchanged: %s" % (n, _bdetail))}
+            _badge_out = _bdetail
+        c = _git(["commit", "-m", msg])
+        if not c["ok"]:
+            # e.g. a pre-commit hook refused the merge commit (the old
+            # one-command merge never ran pre-commit): abort so the checkout
+            # is left exactly as before, MERGE_HEAD and all.
+            _git(["merge", "--abort"])
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "restore": rp.get("tag"),
+                    "error": ("merge commit failed integrating %r — merge "
+                              "aborted, tree unchanged: %s"
+                              % (n, (c["err"] or c["out"]
+                                     or "git commit failed").strip()[-500:]))}
     sha = _head_sha()
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
            "restore": rp.get("tag"), "preview_tree": _preview,
@@ -1354,6 +1444,8 @@ def merge(name, push=False):
                      % (n, merge_branch, sha[:12], rp.get("tag"))}
     if _acked:
         out["deletion_ack"] = sorted(_acked)
+    if _badge_out:
+        out["badge_sync"] = _badge_out
     # Gate 3 — post-merge claim check (file level): every path the branch
     # ADDED/MODIFIED must exist in the merged HEAD. A missing one means the
     # merge swallowed it (e.g. rename/delete) — the merge STANDS but the
