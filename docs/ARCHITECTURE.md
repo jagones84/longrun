@@ -1583,20 +1583,7 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   `finish()` freezes the header, DELETES the placeholder
   (`channel.client.delete_message`) and re-sends the answer when anything was relayed
   — the answer lands LAST, under its runs (a card-less turn still edits the one
-  message in place). The turn's ANSWER BLOCK follows the WebUI too: `chat.final`
-  supplies the CANONICAL reply (the WebUI `_applyFinalReply` rule — the stored text
-  wins over the streamed draft, which matters when the harness synthesised the ending)
-  and its summary, printed as the `turnfoot` line under the answer
-  (`✓ work complete · turn took 12.4s · 2 rounds · 3 steps · 1.2k tok`); the
-  independent GOAL VERDICT (`goal.verified`/`goal.unverified`) is a visible row
-  printed right AFTER the answer (the `details.verdictrow` twin, detail folded behind
-  it); and the three harness kinds the WebUI keeps visible (`verifier`,
-  `report.audit`, `model-fallback`) go out as their own visible sentences — never a
-  row inside a collapsed run. A WEB tool's row is the WebUI `_webBody` twin: the hit
-  ROWS (title, host, the `wN` id, the snippet — real `<a>` links, so they open) render
-  in place of the raw args/output blob, and the answer that used them carries the
-  `Sources · N` fold (`render.sources_html`, the cited ids first) right above the
-  verdict.
+  message in place).
   Dotted identifiers are never sent bare: Telegram auto-links `memory.store`,
   `self.tools`, `matrix.py`, `10-skilltemp.md` (real TLDs) into dead `http://…` links,
   so `render.demote_links` wraps every dotted token in `<code>` (Telegram does not
