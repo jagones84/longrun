@@ -148,7 +148,7 @@ def migrate_from_env(env_path: str) -> dict:
     Returns {"migrated": [names], "verified": bool}. The flat file is NOT
     modified here — stripping is the caller's separate, backed-up step.
     """
-    migrated = []
+    migrated: list[str] = []
     if not available() or not os.path.isfile(env_path):
         return {"migrated": migrated, "verified": False}
     try:
@@ -177,7 +177,7 @@ def strip_env_values(env_path: str) -> list[str]:
     lines survive. Returns the names stripped. The caller MUST have a backup
     outside the repo and a verified vault before calling this.
     """
-    stripped = []
+    stripped: list[str] = []
     if not os.path.isfile(env_path):
         return stripped
     held = {n for n in names()}
