@@ -3,7 +3,7 @@ version: '1'
 # audit hit `stopped at max_steps=8` (child A) and `loop capped: fs.read called 50
 # times` (child B) — the delegating agent had to re-measure both itself. Raised:
 #   max_parallel 4 -> 8   (independent workstreams in one batch)
-#   max_per_run  6 -> 24  (LIVE concurrent children per parent, freed on child end)
+#   max_per_run  6 -> 24 -> 200 (LIVE concurrent children per parent, freed on child end)
 #   max_steps    8 -> 32 -> 64  (2026-12-12: 32 still cut multi-file fixes)
 max_parallel: 8
 # M8: per-run spawn budget (DeerFlow max_total_per_run parity). LIVE concurrency
