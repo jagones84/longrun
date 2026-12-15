@@ -22,6 +22,22 @@ All notable changes to Longrun are documented here. The format follows
   `bafb852b3cdd` green, 47/47 with UI guard).
 
 ### Fixed
+- **A hook that cannot run no longer looks armed (2026-12-15).** Measured on
+  `dd7b6e97`: the shipped PreToolUse git guard (`config/hooks.yaml`,
+  `python3 scripts/hooks/guard_git.py`, timeout 10) had no `block_on_fail`, so a
+  crash (exit 1), a timeout (124) or a missing interpreter (127) all returned
+  `blocked=False` — the shared-checkout protection vanished in silence. And a
+  broken `hooks.yaml`, or ONE malformed row (`timeout_secs: '10s'` raised out of
+  the loop), produced an EMPTY hook list with no event at all.
+  `config/hooks.yaml` now sets `block_on_fail: true` on the guard
+  (arXiv:2612.16477 §7.4: a security gate fails CLOSED on every failure mode),
+  and `tools/hooks.py:_read_hooks` publishes `hook.error` for EVERY drop it
+  makes — parse error, top level not a mapping, `hooks` not a list, non-mapping
+  row, unknown event, missing command, uncompilable matcher (f55cc5cdb45d) —
+  while a bad `timeout_secs` keeps the row at `DEFAULT_TIMEOUT` instead of
+  zeroing the valid rows (a missing file stays the documented silent default).
+  Pinned by `tests/acceptance/4a4a8bfb1245_hook_drops_are_named_and_the_shipped_git_guard_blocks_on_failure.py`
+  (2/10 red before, 10/10 green after).
 - **An aborted turn no longer blames the operator for a stop he never made (2026-12-12).**
   Operator, after a turn died at 19:34 while he pressed nothing: *"why his stop? is soem
   constarint turns or else? i didnt stopeed"*. `steering.push_abort(sess_id)` stored only
