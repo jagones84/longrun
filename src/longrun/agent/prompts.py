@@ -185,7 +185,7 @@ SKILLS_POLICY = (
 
 CHAT_TOOL_PROMPT = (
     "\n\n## Tools (protocol)\n"
-    "Reply with ONLY this JSON when a request needs a tool, and nothing else: "
+    "When a tool is needed, reply with the tool JSON preceded by ONE short prose narration sentence — never bare JSON: "
     '{"action":"tool","tool":"<name>","args":{...}}. '
     "After the tool runs you receive its observation and MUST continue: another "
     "tool or a plain-text answer. Never show JSON to the user. When the message "
