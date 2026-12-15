@@ -39,6 +39,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 from longrun.core import server  # noqa: E402,F401 — import order (agent cycle)
 from longrun.core import httpapi  # noqa: E402
 from longrun.model import context_engine  # noqa: E402
+from longrun.model import rllm  # noqa: E402
 
 results = []
 
@@ -62,6 +63,7 @@ def _seed(sid, pairs):
     return server.load_session(sid)
 
 
+rllm.set_policy_override(keep_recent_min_tokens=0)
 try:
     # ---- A/B: a real fold, reported on the meter's basis -------------------
     SID = "cmpbasis01"
@@ -139,6 +141,7 @@ try:
     check("C2 the marker says the prompt did not shrink",
           "did not shrink" in _mk2, _mk2[:200])
 finally:
+    rllm.clear_policy_override()
     httpapi._summarize_with_llm = _orig
 
 print("---")

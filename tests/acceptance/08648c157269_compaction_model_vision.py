@@ -186,7 +186,7 @@ for _i in range(20):
     S.append_message(_s3, "assistant", "a%d" % _i)
 httpapi._summarize_with_llm = (lambda messages, model=None, session=None, meta=None,
                                cancel=None: "S")
-rllm.set_policy_override(keep_recent=6)
+rllm.set_policy_override(keep_recent=6, keep_recent_min_tokens=0)
 try:
     _res3 = S.compact_session(SID3)
 finally:
@@ -205,6 +205,32 @@ _cards3 = [r for r in (S.load_session(SID3).get("injects") or [])
 check("C4 the manual card reports the REAL verbatim window kept (honest)",
       bool(_cards3) and "6 message(s) kept verbatim" in _cards3[-1].get("text", ""),
       (_cards3[-1].get("text", "")[:150] if _cards3 else "no card"))
+
+# ---- C5) with the tail floor ACTIVE, a no-shrink card names the floor --------
+# The hybrid-tail floor (keep_recent_min_tokens, default 15000) can hold nearly
+# the whole transcript verbatim, so the fold folds almost nothing and the prompt
+# does not shrink. The card must name THAT cause: blaming an "extractive merge
+# of a short session" on a 40-message transcript is a false cause.
+SID5 = "v458floor"
+_s5 = S.get_or_create_session(SID5)
+for _i in range(20):
+    S.append_message(_s5, "user", "u%d %s" % (_i, "k" * 200))
+    S.append_message(_s5, "assistant", "a%d" % _i)
+httpapi._summarize_with_llm = (lambda messages, model=None, session=None, meta=None,
+                               cancel=None: "S")
+rllm.set_policy_override(keep_recent=6)
+try:
+    _res5 = S.compact_session(SID5)
+finally:
+    rllm.clear_policy_override()
+    httpapi._summarize_with_llm = _orig_sum
+_cards5 = [r for r in (S.load_session(SID5).get("injects") or [])
+           if r.get("kind") == "compact"]
+_txt5 = _cards5[-1].get("text", "") if _cards5 else ""
+check("C5 a floor-bound no-shrink card names the tail floor, not a short session",
+      bool(_cards5) and "did not shrink" in _txt5 and "tail floor" in _txt5
+      and "short session" not in _txt5,
+      _txt5[:200])
 
 # ---- D) the extractive fallback drops harness scaffolding --------------------
 _msgs = [{"role": "user", "content": "[harness] Observation for tool shell: LARGE output"},
