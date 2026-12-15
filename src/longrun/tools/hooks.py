@@ -15,7 +15,9 @@ Events (config/hooks.yaml, one entry per hook):
   Stop         when a chat turn / agent run ends.
 
 Each hook gets LONGRUN_HOOK_EVENT / _TOOL / _RUN / _ARGS / _OBSERVATION in its
-environment and runs from the repo root with a hard timeout.
+environment and runs from the repo root with a hard timeout. A row the loader
+drops (broken file, unknown event, missing command, bad matcher) is named with
+`hook.error`, never silent.
 """
 
 import os
@@ -40,38 +42,80 @@ _cache = {"ts": None, "hooks": []}
 
 
 def _read_hooks(path):
-    """The normalised hook list stored in one file ([] when absent/broken)."""
+    """The normalised hook list stored in one file ([] when absent/broken).
+
+    2026-12-15 (arXiv:2612.16477 §7.4): every DROP this function performs is
+    NAMED with `hook.error`, never silent. Measured on dd7b6e97: a broken YAML,
+    or ONE malformed row (`timeout_secs: '10s'`), produced an EMPTY list with no
+    event — the operator believed the gate was armed and it was not. A missing
+    file stays the documented silent default (no hooks configured).
+    """
     try:
         import yaml
         with open(path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
-        out = []
-        for h in (data.get("hooks") or []):
-            if not isinstance(h, dict) or h.get("event") not in EVENTS or not h.get("command"):
-                continue
-            matcher = str(h.get("matcher") or "")
-            if matcher:
-                try:
-                    re.compile(matcher)
-                except re.error as exc:
-                    # f55cc5cdb45d: a matcher that does not compile is a SILENT no-op —
-                    # `_match` returns False for every tool, so a `PreToolUse` BLOCK
-                    # rule never fires and the operator never learns. Name it (the
-                    # hook layer's `policy.error`) and skip the inert hook, which
-                    # could never match anyway.
-                    _fire("hook.error", event=str(h["event"]), matcher=matcher,
-                          error=str(exc))
-                    continue
-            out.append({
-                "event": str(h["event"]),
-                "matcher": matcher,
-                "command": str(h["command"]),
-                "timeout_secs": int(h.get("timeout_secs") or DEFAULT_TIMEOUT),
-                "block_on_fail": bool(h.get("block_on_fail", False)),
-            })
-        return out
-    except Exception:  # noqa: BLE001 — hooks must never break a run
+    except FileNotFoundError:
+        return []  # no hooks file = no hooks configured (the documented default)
+    except Exception as exc:  # noqa: BLE001 — hooks must never break a run
+        _fire("hook.error", event="", matcher="", error="%s: %s" % (path, exc))
         return []
+    if not isinstance(data, dict):
+        _fire("hook.error", event="", matcher="",
+              error="%s: top level is not a mapping" % path)
+        return []
+    rows = data.get("hooks")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        _fire("hook.error", event="", matcher="",
+              error="%s: `hooks` is not a list" % path)
+        return []
+    out = []
+    for h in rows:
+        if not isinstance(h, dict):
+            _fire("hook.error", event="", matcher="",
+                  error="%s: hook row is not a mapping: %r" % (path, h))
+            continue
+        event = str(h.get("event") or "")
+        if event not in EVENTS:
+            _fire("hook.error", event=event, matcher="",
+                  error="unknown event %r (expected one of %s)"
+                        % (event, ", ".join(EVENTS)))
+            continue
+        command = str(h.get("command") or "").strip()
+        if not command:
+            _fire("hook.error", event=event, matcher="",
+                  error="hook row has no command")
+            continue
+        matcher = str(h.get("matcher") or "")
+        if matcher:
+            try:
+                re.compile(matcher)
+            except re.error as exc:
+                # f55cc5cdb45d: a matcher that does not compile is a SILENT no-op —
+                # `_match` returns False for every tool, so a `PreToolUse` BLOCK
+                # rule never fires and the operator never learns. Name it (the
+                # hook layer's `policy.error`) and skip the inert hook, which
+                # could never match anyway.
+                _fire("hook.error", event=event, matcher=matcher, error=str(exc))
+                continue
+        try:
+            timeout = int(h.get("timeout_secs") or DEFAULT_TIMEOUT)
+        except (TypeError, ValueError):
+            # A bad timeout raised OUT OF THE LOOP and zeroed every valid row.
+            # Keep the row at the documented default and say the value was bad.
+            _fire("hook.error", event=event, matcher=matcher,
+                  error="bad timeout_secs %r — using %ss"
+                        % (h.get("timeout_secs"), DEFAULT_TIMEOUT))
+            timeout = DEFAULT_TIMEOUT
+        out.append({
+            "event": event,
+            "matcher": matcher,
+            "command": command,
+            "timeout_secs": timeout,
+            "block_on_fail": bool(h.get("block_on_fail", False)),
+        })
+    return out
 
 
 def load(reload=False):

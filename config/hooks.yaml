@@ -44,7 +44,14 @@ hooks:
   # SHARED checkout is READ-ONLY for agents — a git WRITE must go through a linked
   # worktree (`git -C <worktree> …`) or the `evolve` tool. Reads, linked-worktree
   # targets and `evolve.*` are allowed; the guard fail-opens on an unparsable payload.
+  # 2026-12-15 (arXiv:2612.16477 §7.4, S-2026-12-15-028): a SECURITY gate fails
+  # CLOSED on every failure mode. Measured on dd7b6e97: with no block_on_fail, a
+  # crash (exit 1), a timeout (124) or a missing interpreter (127) left
+  # `blocked=False` — the shared-checkout protection vanished in silence.
+  # block_on_fail turns any non-zero exit into a BLOCK; the opt-out is removing
+  # this line, not hoping the guard stays healthy.
   - event: PreToolUse
     matcher: '^(git|shell)(\..+)?$'
     command: "python3 scripts/hooks/guard_git.py"
     timeout_secs: 10
+    block_on_fail: true
