@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Handoff topology policy — directed edges + budgets + typed I/O. Pure.
+
+Source: Dec-2026 orchestration surveys (docs/RESEARCH-frontier-harnesses-2026-12-15.md §1):
+- Microsoft Agent Framework BUILD 2026 handoff orchestration: declare the agents
+  and the directed edges; the framework injects the handoff tools. Topology and
+  guardrails stay with the developer; routing stays with the agents.
+- Dec-2026 multi-agent shifts: hard execution budgets (cap maximum handoff hops),
+  typed input/output schemas validated before the orchestrator advances state,
+  scoped context passing (forward only verified fields, never the whole
+  transcript), parent-child OpenTelemetry spans across workers.
+
+Longrun mapping: `orchestrate/jobs.py` already persists handoff injects +
+delivery receipts (`record_handoff` / `handoff_state`), but accepts ANY
+sender -> recipient pair, counts NO hops, validates NO payload shape, and
+forwards caller-chosen free text. This module is the deterministic policy half:
+
+- `allowed(edge, topology)`: directed-edge check over a declared topology.
+- `budget_ok(trail, max_hops)`: hard hop budget over the handoff trail.
+- `validate_payload(payload, schema)`: typed I/O check (required fields +
+  primitive types) before the orchestrator advances.
+- `scoped_forward(payload, fields)`: scoped context passing — project only
+  the verified fields the next worker needs.
+
+Pure: dicts/lists in, verdict dicts out; never raises, never touches the store.
+`orchestrate/jobs.py` owns persistence; this module owns the decision.
+"""
+
+from __future__ import annotations
+
+FORMAT = "longrun-handoff-policy/1"
+
+
+def allowed(sender=None, recipient=None, topology=None):
+    """Check a directed handoff edge against a declared topology. Pure.
+
+    `topology`: {sender: [allowed recipients]} or {"*": [...]} for an open
+    lane. Empty/None topology means "undeclared — deny" (fail-closed, the
+    Microsoft direction: topology stays with the developer).
+    Returns {"ok": bool, "reason": str}.
+    """
+    try:
+        frm = str(sender or "").strip()
+        to = str(recipient or "").strip()
+        if not frm or not to:
+            return {"format": FORMAT, "ok": False, "reason": "sender+recipient required"}
+        topo = dict(topology or {})
+        if not topo:
+            return {"format": FORMAT, "ok": False, "reason": "no topology declared"}
+        if frm in topo:
+            lanes = topo.get(frm) or []
+        elif "*" in topo:
+            lanes = topo.get("*") or []
+        else:
+            return {"format": FORMAT, "ok": False,
+                    "reason": "sender %r not in topology" % frm}
+        try:
+            ok = to in list(lanes)
+        except Exception:
+            ok = False
+        if ok:
+            return {"format": FORMAT, "ok": True, "reason": "edge declared"}
+        return {"format": FORMAT, "ok": False,
+                "reason": "edge %s->%s not declared" % (frm, to)}
+    except Exception:
+        return {"format": FORMAT, "ok": False, "reason": "malformed input"}
+
+
+def budget_ok(trail=None, max_hops=8):
+    """Enforce a hard handoff-hop budget over the trail. Pure.
+
+    `trail`: ordered list of handoff receipts/edges so far. Denies when
+    len(trail) >= max_hops — the supervisor/verifier bounce guard (Dec-2026:
+    uncapped retries silently drain budgets and stall queues).
+    `max_hops <= 0` means "no cap" (Longrun 0-means-no-cap convention).
+    """
+    try:
+        cap = int(max_hops)
+    except (TypeError, ValueError):
+        cap = 8
+    try:
+        depth = len(list(trail or []))
+    except Exception:
+        depth = 0
+    if cap <= 0:
+        return {"format": FORMAT, "ok": True, "reason": "no cap", "depth": depth}
+    if depth < cap:
+        return {"format": FORMAT, "ok": True, "reason": "within budget", "depth": depth}
+    return {"format": FORMAT, "ok": False,
+            "reason": "hop budget exhausted (%d/%d)" % (depth, cap),
+            "depth": depth}
+
+
+_SIMPLE_TYPES = {
+    "string": str, "integer": int, "number": (int, float),
+    "boolean": bool, "array": list, "object": dict,
+}
+
+
+def validate_payload(payload=None, schema=None):
+    """Validate a typed handoff payload before advancing state. Pure.
+
+    `schema`: {"required": [...], "properties": {name: {"type": ...}}}.
+    Checks presence of required fields + primitive type names only — no
+    nested validators, no model calls. Returns {"ok", "missing", "mistyped"}.
+    """
+    try:
+        data = dict(payload or {})
+    except Exception:
+        return {"format": FORMAT, "ok": False, "missing": ["payload"],
+                "mistyped": [], "reason": "payload must be an object"}
+    try:
+        sch = dict(schema or {})
+    except Exception:
+        sch = {}
+    required = sch.get("required") or []
+    props = sch.get("properties") or {}
+    try:
+        required = list(required)
+    except Exception:
+        required = []
+    try:
+        props = dict(props)
+    except Exception:
+        props = {}
+    missing = [str(k) for k in required if k not in data]
+    mistyped = []
+    for name, spec in props.items():
+        if name not in data:
+            continue
+        try:
+            want = str((spec or {}).get("type") or "").strip().lower()
+        except Exception:
+            continue
+        if not want or want not in _SIMPLE_TYPES:
+            continue
+        expect = _SIMPLE_TYPES[want]
+        val = data.get(name)
+        # bool is a subclass of int: an integer field must not accept a bool.
+        if want == "integer" and isinstance(val, bool):
+            mistyped.append(str(name))
+        elif not isinstance(val, expect):
+            mistyped.append(str(name))
+    ok = not missing and not mistyped
+    out = {"format": FORMAT, "ok": ok, "missing": missing, "mistyped": mistyped}
+    out["reason"] = "valid" if ok else "invalid payload"
+    return out
+
+
+def scoped_forward(payload=None, fields=None):
+    """Project only the verified fields the next worker needs. Pure.
+
+    Scoped context passing (Dec-2026): never forward the whole transcript —
+    the orchestrator passes exactly the named fields, so downstream context
+    cannot be polluted by unreviewed keys. Unknown fields are dropped, never
+    an error.
+    """
+    try:
+        data = dict(payload or {})
+    except Exception:
+        data = {}
+    try:
+        keep = [str(f) for f in (fields or [])]
+    except Exception:
+        keep = []
+    out = {k: data[k] for k in keep if k in data}
+    return {"format": FORMAT, "fields": out, "dropped": len(data) - len(out)}
