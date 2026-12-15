@@ -115,7 +115,7 @@ def _repo_root():
         p = Path(REPO_ROOT)
         if (p / "tests" / "battery.sh").exists():
             return p
-    except Exception:
+    except Exception:  # noqa: BLE001 — canonical root is optional; the parent walk below is the fallback
         pass
     for up in Path(__file__).resolve().parents:
         if (up / "tests" / "battery.sh").exists():

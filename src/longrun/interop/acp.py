@@ -380,7 +380,7 @@ def handle_acp_message(msg):
         if isinstance(ext, list) and ext:
             try:
                 out["extensions_ack"] = [str(e) for e in ext][:16]
-            except Exception:
+            except Exception:  # noqa: BLE001 — extensions_ack is optional; the task reply is still returned
                 pass
         return _acp_ok(msg_id, out)
 

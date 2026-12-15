@@ -182,7 +182,7 @@ def _launch(args, run_id=None):
         _by = str(_me.get("id") or "").strip()
         if _by:
             j_args["assigned_by"] = _by
-    except Exception:
+    except Exception:  # noqa: BLE001 — assigned_by is metadata; job.create below is the outcome
         pass
     res = _arch.execute("job.create", j_args, run_id=run_id)
     if not res.get("ok"):

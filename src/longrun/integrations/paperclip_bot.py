@@ -105,7 +105,7 @@ def install_cancellation_handlers(client: LongrunApiClient, writer: FrameWriter)
         try:
             sys.stdout.flush()
             sys.stderr.flush()
-        except BaseException:
+        except BaseException:  # noqa: BLE001 — bounded cleanup: a flush must never block the exit
             pass
         os._exit(EXIT_CANCELLED)
 

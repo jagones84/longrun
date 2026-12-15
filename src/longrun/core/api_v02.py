@@ -1004,7 +1004,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
             _bd = (meta or {}).get("data")
             if isinstance(_bd, dict) and isinstance(_bd.get("edit"), dict):
                 _r["data"] = _bd
-        except Exception:
+        except Exception:  # noqa: BLE001 — the edit-diff ref is best-effort; the observation is returned either way
             pass
         return _r
 

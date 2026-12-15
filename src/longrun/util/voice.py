@@ -47,7 +47,7 @@ def cuda_available():
     try:
         import torch  # type: ignore
         return bool(torch.cuda.is_available())
-    except Exception:
+    except Exception:  # noqa: BLE001 — no torch/GPU here; the whisper-venv probe below decides
         pass
     py = _whisper_python()
     if not py:
@@ -143,7 +143,7 @@ def _whisper_style(bin_path):
         out = sp.run([bin_path, "--help"], capture_output=True, text=True, timeout=15)
         blob = (out.stdout or "") + (out.stderr or "")
         style = "openai" if "output_format" in blob else "cpp"
-    except Exception:
+    except Exception:  # noqa: BLE001 — probe failure keeps the cpp default already set
         pass
     _whisper_style_cache[bin_path] = style
     return style

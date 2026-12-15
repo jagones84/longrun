@@ -281,7 +281,7 @@ class RunTrace:
                 child = otel_tracing.get_tracer().start_span(
                     name, context=self._otel_ctx, attributes=otel_attrs)
                 child.end()
-            except Exception:
+            except Exception:  # noqa: BLE001 — the otel span is additive; the local span is already recorded
                 pass
         return s
 
@@ -339,7 +339,7 @@ class RunTrace:
             try:
                 self._otel_root.set_attribute("longrun.status", status)
                 self._otel_root.end()
-            except Exception:
+            except Exception:  # noqa: BLE001 — otel close is additive; the run row is written below
                 pass
             otel_spans = otel_tracing.take_spans(self.id)
             if otel_spans:

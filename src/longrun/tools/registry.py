@@ -5044,7 +5044,7 @@ def match_patterns(patterns, text, on_broken="restrict", field=None):
                 # field (`deny`/`always_ask`/`auto_approve`) and where it broke.
                 _publish("policy.error", field=field, when="match",
                          pattern=p, error=str(_exc))
-            except Exception:
+            except Exception:  # noqa: BLE001 — policy.error publish is best-effort; the fail-closed return below is the outcome
                 pass
             if on_broken == "ignore":
                 continue

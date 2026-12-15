@@ -3324,7 +3324,7 @@ def _apply_chat_dispatch(sess, act, on_event, node=None, after=None, state=None)
     try:
         on_event("tool.result", session=sess["id"], tool="dispatch", ok=False,
                  backend="harness", exit_code=1, summary="dispatch: retired")
-    except Exception:
+    except Exception:  # noqa: BLE001 — the retired stub's return is the outcome; the event is best-effort
         pass
     return ("dispatch is retired: use the `agentcall` tool "
             "(`agentcall.launch {\"agents\":[\"<A-id>\"],\"aim\":\"<subtask>\"}`)")
@@ -11011,7 +11011,7 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
         summary = "agent crashed: %s" % _exc
         try:
             publish("graph.error", run=trace.id, what="agent.crash", error=str(_exc))
-        except Exception:
+        except Exception:  # noqa: BLE001 — status/summary are finalised below; graph.error is best-effort
             pass
         on_event("agent.finish", summary=summary)
         actions.append({"action": "finish", "summary": summary})

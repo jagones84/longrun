@@ -5,7 +5,7 @@
 #   bash scripts/check.sh --fast           # syntax + lint + design (skips the slow mypy)
 #   bash scripts/check.sh --require-tools  # a missing ruff/mypy is a failure (CI)
 #
-# It also keeps README's published test count TRUE ([8/8]): the number is DERIVED
+# It also keeps README's published test count TRUE ([9/9]): the number is DERIVED
 # from the tracked suite, so a hand-typed literal drifts on every merge that adds a
 # test (measured 2026-12-09: 1372 -> 1395 -> 1396 in one day). tests/badge_sync.py
 # writes it; this step fails the guardrail while it is stale.
@@ -17,11 +17,12 @@
 # import/attribute reach is therefore caught in seconds, while the existing
 # findings are paid down over time.
 #
-# The four design steps map onto the design principles directly:
-#   [4/7] coupling      - eager import cycles (count_import_cycles.py)
-#   [5/7] encapsulation - private cross-module imports (count_private_imports.py)
-#   [6/7] encapsulation - private cross-module attribute reaches (count_private_attrs.py)
-#   [7/7] cohesion      - oversized modules and functions (count_god_units.py)
+# The design steps map onto the design principles directly:
+#   [4/9] coupling      - eager import cycles (count_import_cycles.py)
+#   [5/9] encapsulation - private cross-module imports (count_private_imports.py)
+#   [6/9] encapsulation - private cross-module attribute reaches (count_private_attrs.py)
+#   [7/9] cohesion      - oversized modules and functions (count_god_units.py)
+#   [8/9] fail-open     - silent broad excepts (count_silent_excepts.py)
 #
 # This is the ONE definition of the repo's static analysis — tests/mega_test.sh calls
 # it, so the two cannot drift.
@@ -55,9 +56,9 @@ echo "-- Longrun guardrail ------------------------------------------"
 #    (the repo's rule: a stale .pyc has made a test assert on an old function body).
 PYC="$(mktemp -d "${TMPDIR:-/tmp}/lr-guardrail-XXXXXX")"
 if PYTHONPYCACHEPREFIX="$PYC" python3 -m compileall -q "$TARGET" >/dev/null 2>&1; then
-  echo "[1/7] syntax : OK"
+  echo "[1/9] syntax : OK"
 else
-  echo "[1/7] syntax : FAIL"
+  echo "[1/9] syntax : FAIL"
   PYTHONPYCACHEPREFIX="$PYC" python3 -m compileall -q "$TARGET" 2>&1 | head -5
   FAIL=1
 fi
@@ -67,7 +68,7 @@ rm -rf "$PYC"
 if [ "$FAIL" = 0 ]; then
   RUFF="$(tool ruff)"
   if [ -z "$RUFF" ]; then
-    echo "[2/7] lint   : SKIP (ruff not installed - pip install -r requirements-dev.txt)"
+    echo "[2/9] lint   : SKIP (ruff not installed - pip install -r requirements-dev.txt)"
     [ "$REQUIRE_TOOLS" = 1 ] && FAIL=1
   else
     n="$("$RUFF" check "$TARGET" --output-format=json 2>/dev/null \
@@ -75,16 +76,16 @@ if [ "$FAIL" = 0 ]; then
     b="$(base ruff)"
     case "$n" in
       ""|*[!0-9]*)
-        echo "[2/7] lint   : FAIL (ruff output not parseable)"
+        echo "[2/9] lint   : FAIL (ruff output not parseable)"
         "$RUFF" check "$TARGET" 2>&1 | tail -5
         FAIL=1 ;;
       *)
         if [ -n "$b" ] && [ "$n" -gt "$b" ]; then
-          echo "[2/7] lint   : FAIL ($n findings > baseline $b)"
+          echo "[2/9] lint   : FAIL ($n findings > baseline $b)"
           "$RUFF" check "$TARGET" 2>&1 | head -15
           FAIL=1
         else
-          echo "[2/7] lint   : OK ($n findings, baseline ${b:-none})"
+          echo "[2/9] lint   : OK ($n findings, baseline ${b:-none})"
         fi ;;
     esac
   fi
@@ -94,30 +95,31 @@ fi
 if [ "$FAIL" = 0 ] && [ "$FAST" = 0 ]; then
   MYPY="$(tool mypy)"
   if [ -z "$MYPY" ]; then
-    echo "[3/7] types  : SKIP (mypy not installed)"
+    echo "[3/9] types  : SKIP (mypy not installed)"
     [ "$REQUIRE_TOOLS" = 1 ] && FAIL=1
   else
     n="$("$MYPY" "$TARGET" --ignore-missing-imports --follow-imports=silent --no-error-summary 2>&1 \
          | grep -c 'error:')"
     b="$(base mypy)"
     if [ -n "$b" ] && [ "$n" -gt "$b" ]; then
-      echo "[3/7] types  : FAIL ($n errors > baseline $b)"
+      echo "[3/9] types  : FAIL ($n errors > baseline $b)"
       "$MYPY" "$TARGET" --ignore-missing-imports --follow-imports=silent --no-error-summary 2>&1 \
         | grep 'error:' | head -15
       FAIL=1
     else
-      echo "[3/7] types  : OK ($n errors, baseline ${b:-none})"
+      echo "[3/9] types  : OK ($n errors, baseline ${b:-none})"
     fi
   fi
 elif [ "$FAST" = 1 ] && [ "$FAIL" = 0 ]; then
-  echo "[3/7] types  : skipped (--fast)"
+  echo "[3/9] types  : skipped (--fast)"
 fi
 
-# 4-7) design — the four mechanical design metrics, each ratcheted the same way:
+# 4-8) design + fail-open — the mechanical metrics, each ratcheted the same way:
 #    coupling        eager import cycles            (count_import_cycles.py)
 #    design          private cross-module imports   (count_private_imports.py)
 #    encaps          private cross-module attrs     (count_private_attrs.py)
 #    cohesion        oversized modules + functions  (count_god_units.py)
+#    fail-open       silent broad except-pass        (count_silent_excepts.py)
 # A new cycle, a new `from mod import _x`, a new `mod._x`, or a module/function that
 # has grown a second concern is caught in seconds while the existing findings are
 # paid down over time.
@@ -140,18 +142,19 @@ ratchet() {
 }
 
 if [ "$FAIL" = 0 ]; then
-  ratchet "[4/7] coupling" scripts/count_import_cycles.py cycles "eager import cycles"
-  ratchet "[5/7] design  " scripts/count_private_imports.py private_imports "private cross-module imports"
-  ratchet "[6/7] encaps  " scripts/count_private_attrs.py private_attrs "private cross-module attribute reaches"
-  ratchet "[7/7] cohesion" scripts/count_god_units.py god_units "oversized modules+functions"
+  ratchet "[4/9] coupling" scripts/count_import_cycles.py cycles "eager import cycles"
+  ratchet "[5/9] design  " scripts/count_private_imports.py private_imports "private cross-module imports"
+  ratchet "[6/9] encaps  " scripts/count_private_attrs.py private_attrs "private cross-module attribute reaches"
+  ratchet "[7/9] cohesion" scripts/count_god_units.py god_units "oversized modules+functions"
+  ratchet "[8/9] fail-open" scripts/count_silent_excepts.py silent_excepts "silent broad excepts"
 fi
 
-# 8) the README test count — a DERIVED number, so it is written, not typed
+# 9) the README test count — a DERIVED number, so it is written, not typed
 if [ "$FAIL" = 0 ]; then
   if python3 tests/badge_sync.py --check >/dev/null 2>&1; then
-    echo "[8/8] badge    : OK ($(python3 tests/badge_sync.py --check 2>/dev/null | head -1))"
+    echo "[9/9] badge    : OK ($(python3 tests/badge_sync.py --check 2>/dev/null | head -1))"
   else
-    echo "[8/8] badge    : FAIL (README count is stale — run: python3 tests/badge_sync.py)"
+    echo "[9/9] badge    : FAIL (README count is stale — run: python3 tests/badge_sync.py)"
     FAIL=1
   fi
 fi

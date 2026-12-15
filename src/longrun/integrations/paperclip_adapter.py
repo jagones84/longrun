@@ -470,5 +470,5 @@ def _close(response: Any) -> None:
     """Best-effort close; a broken socket must not mask the real outcome."""
     try:
         response.close()
-    except BaseException:
+    except BaseException:  # noqa: BLE001 — best-effort close must not mask the real outcome
         pass
