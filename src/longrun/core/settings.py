@@ -388,8 +388,14 @@ SECTIONS = [
             _f("context.chat_tool_steps", "real tool calls per round", "int", min=1, max=512,
                help="Tool calls a round may spend on REAL work. Too low and a multi-phase "
                     "turn is cut mid-way; `chat_tool_iters` must stay above this x keepgoing."),
+            # 2026-12-15 (evo/subagent-cap-headroom raised `context.chat_tool_iters`
+            # 360 -> 4200 in `config/tools.yaml`, above steps x keepgoing_max = 4096, but
+            # left THIS bound at 4096): the shipped value then tripped Diagnostics with
+            # "Invalid saved setting". The bound must admit the value the field's own rule
+            # describes: steps max (512) x keepgoing_max (16) = 8192, so 16384 keeps
+            # "above the product" true with bookkeeping headroom.
             _f("context.chat_tool_iters", "iterations per round (bookkeeping included)", "int",
-               min=1, max=4096,
+               min=1, max=16384,
                help="Hard backstop on total loop iterations of one round — real steps PLUS "
                     "bookkeeping (todo writes, retries, verifier bounces). Must stay above "
                     "tool calls x keepgoing_max or it preempts the continuation loop."),
@@ -403,7 +409,11 @@ SECTIONS = [
             _f("context.chat_close_actions", "closing rounds", "int", min=0, max=64,
                help="Extra rounds granted when the model keeps emitting valid actions instead "
                     "of the prose answer the harness asked for."),
-            _f("context.subagent_wait_secs", "subagent wait (s)", "int", min=30, max=86400,
+            # 2026-12-15 (same change raised `context.subagent_wait_secs` 14400 -> 144000
+            # for a 10000-step child): 86400 (1 day) fell below the shipped value, so
+            # Diagnostics flagged it. 604800 (7 days) matches this file's existing
+            # ceiling convention and leaves the wall clock the real governor.
+            _f("context.subagent_wait_secs", "subagent wait (s)", "int", min=30, max=604800,
                help="How long a delegated subagent is awaited before it counts as lost."),
             _f("context.fanout_max_steps", "steps named in a fan-out directive", "int",
                min=1, max=32,
