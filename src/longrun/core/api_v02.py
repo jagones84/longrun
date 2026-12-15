@@ -1835,12 +1835,22 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             pass
 
     try:
-        for i in range(max_steps):
+        # 8606f9f5ef99: the step cap buys ONE finish-only grace round — N
+        # working steps plus a single extra round that may only close the run.
+        for i in range(max_steps + 1):
             checkpoint(st)
             if script is not None:
-                act = script[i] if i < len(script) else {"action": "finish",
-                                                         "summary": "script complete",
-                                                         "thought": "script exhausted"}
+                # 8606f9f5ef99: a script that FILLED the budget must still
+                # truncate (80efa0825f34 goal B), so the synthetic finish is
+                # only injected INSIDE the budget; a budget-length script
+                # falls through to the for-else truncation.
+                if i < len(script):
+                    act = script[i]
+                elif i < max_steps:
+                    act = {"action": "finish", "summary": "script complete",
+                           "thought": "script exhausted"}
+                else:
+                    continue
                 thought = str(act.get("thought", ""))[:400]
                 action = act.get("action")
                 on_event("agent.thought", run=st.id, i=i + 1, thought=thought,
@@ -2017,6 +2027,20 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 _record_metrics()
                 return _result(st, goal, model)
 
+            # 8606f9f5ef99: the grace round may only CLOSE the run. A tool
+            # answer there is refused without executing: the refusal is
+            # recorded (WHY), the working history is fed the note, and the
+            # loop falls to the for-else truncation — the cap still binds.
+            if i >= max_steps and action != "finish":
+                _refused = ("step budget exhausted (%d working steps): the grace "
+                            "round may only `finish`, not `%s` — run truncated"
+                            % (max_steps, action))
+                st.trace.append({"i": i + 1, "thought": thought, "action": action,
+                                 "grace_refused": True, "observation": _refused})
+                hist.append({"role": "user", "content": "Observation (grace round, "
+                             "step %d/%d):\n%s" % (i + 1, max_steps, _refused)})
+                continue
+
             # JAG-58: no-progress guard. A small model can re-emit the identical
             # action forever and never call `finish`, so the run dies at
             # max_steps having "worked" but never concluded. If the same action
@@ -2151,6 +2175,13 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 obs = srv.apply_agent_action(act, run_id=st.id)
                 entry = {"i": i + 1, "thought": thought, "action": action,
                          "observation": obs}
+                if action == "note":
+                    # 8606f9f5ef99: the note's text is the child's own
+                    # progress record — keep it in the trace (not only in
+                    # the event stream) so a truncation verdict can surface
+                    # where the child actually stopped.
+                    entry["detail"] = str(act.get("detail")
+                                          or act.get("title") or "")[:400]
 
             st.trace.append(entry)
             on_event("agent.observation", run=st.id, i=i + 1, observation=obs)

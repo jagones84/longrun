@@ -1,23 +1,25 @@
 #!/usr/bin/env python3
-"""e0eb6af1553e — the subagent STEP cap is 1000 in the shipped config AND the code,
+"""e0eb6af1553e — the subagent STEP cap is 10000 in the shipped config AND the code,
 and every companion that must follow it really follows it.
 
-Operator (2026-12-14): "max turns 64 far too small, I want 1000". Raising the knob is
-not enough — the persisted-trace slice and the wait ceiling were pinned to the old 64
-budget, so a longer child would have had its later steps silently dropped from the
-WebUI replay and been guillotined by a 40-minute wait. This pins the whole set:
+Operator (2026-12-15): "max turns 1000 far too small, I want 10000" (the 2026-12-14
+raise to 1000 — "max turns 64 far too small, I want 1000" — still cut a long child).
+Raising the knob is not enough — the persisted-trace slice and the wait ceiling were
+pinned to the old 64 budget, so a longer child would have had its later steps silently
+dropped from the WebUI replay and been guillotined by a 40-minute wait. This pins the
+whole set:
 
-  A  `config/subagents.yaml` ships `max_steps: 1000`
+  A  `config/subagents.yaml` ships `max_steps: 10000`
   B  `subagent.DEFAULT_CFG['max_steps']` carries the SAME number (the parity test
      c7ad83796ee2 checks equality; this one checks the ACTUAL value is 1000)
-  C  the loader returns 1000 with no operator overlay in the way
+  C  the loader returns 10000 with no operator overlay in the way
   D  `subagent._trace_slice()` no longer caps at a literal 64 — its default follows
      `default_steps()`, so a long child's trace survives persistence
   E  the wait ceiling was raised with it: `config/tools.yaml` context.subagent_wait_secs
-     and `model.context_limits.DEFAULTS` agree and are large enough for a 1000-step child
+     and `model.context_limits.DEFAULTS` agree and are large enough for a 10000-step child
 
 Deterministic and offline: reads the shipped files, imports the module, no service.
-Run: python3 tests/acceptance/e0eb6af1553e_subagent_default_max_steps_is_1000_in_shipped_config_and_code.py
+Run: python3 tests/acceptance/e0eb6af1553e_subagent_default_max_steps_is_10000_in_shipped_config_and_code.py
 """
 import os
 import re
@@ -46,7 +48,7 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)[:200]) if detail and not ok else ""))
 
 
-WANT = 1000
+WANT = 10000
 
 # ---- A. the shipped config --------------------------------------------------
 CFG = os.path.join(REPO, "config", "subagents.yaml")
@@ -54,18 +56,18 @@ text = open(CFG, encoding="utf-8").read()
 m = re.search(r"^max_steps:\s*(\d+)\s*$", text, re.MULTILINE)
 check("A1 the shipped config declares max_steps", m is not None)
 file_val = int(m.group(1)) if m else -1
-check("A2 the shipped max_steps is 1000", file_val == WANT, file_val)
+check("A2 the shipped max_steps is 10000", file_val == WANT, file_val)
 
 # ---- B. the code fallback ---------------------------------------------------
 from longrun.agent import subagent as SA  # noqa: E402
 
 fallback = int(SA.DEFAULT_CFG.get("max_steps", -1))
-check("B1 DEFAULT_CFG carries 1000 too", fallback == WANT, fallback)
+check("B1 DEFAULT_CFG carries 10000 too", fallback == WANT, fallback)
 
 # ---- C. the loader returns it ----------------------------------------------
 loaded = int(SA.load_cfg().get("max_steps", -1))
-check("C1 load_cfg() returns 1000", loaded == WANT, loaded)
-check("C2 default_steps() is the ONE reader and returns 1000",
+check("C1 load_cfg() returns 10000", loaded == WANT, loaded)
+check("C2 default_steps() is the ONE reader and returns 10000",
       int(SA.default_steps()) == WANT, SA.default_steps())
 
 # ---- D. the trace slice follows the budget (not a literal 64) ---------------
