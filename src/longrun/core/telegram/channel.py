@@ -50,6 +50,8 @@ from longrun.core.telegram.render import (  # noqa: F401 — every name is used 
     tool_row as _tool_row, harness_row as _harness_row, thought_row as _thought_row,
     run_label as _run_label, run_html as _run_html, turn_header as _turn_header,
     tally_text as _tally_text, dur_label as _dur_label, tool_class as _tool_class,
+    note_row as _note_row, turn_foot as _turn_foot,
+    goal_verdict_html as _goal_verdict_html,
 )
 
 log = logging.getLogger(__name__)
@@ -1956,6 +1958,17 @@ def _relay_dispatch(event):
             elif channel == "think":
                 live.append_think(event.get("text") or "")
             return
+        if kind == "chat.final":
+            # The CANONICAL reply + the turn's summary (duration/rounds/steps/tokens/
+            # stop reason) the WebUI's answer block prints. It precedes `chat.done`, so
+            # `finish()` already holds both when it renders the answer + its footer.
+            live = _live.get("obj") or _ensure_live()
+            if live is not None:
+                live.take_final(event)
+            return
+        if kind in ("goal.verified", "goal.unverified"):
+            _forward_goal_verdict(event)
+            return
         if kind == "chat.done":
             live = _live.get("obj")
             if live is not None:
@@ -2073,6 +2086,30 @@ def _forward_approval(event):
             pass
 
 
+def _forward_goal_verdict(event):
+    """Relay the independent GOAL VERDICT — the WebUI `_goalVerdictRow` twin.
+
+    2026-12-15 (operator: Telegram must show the WebUI's chat thread): the WebUI paints
+    this row right after the answer (a visible state line + the detail behind it) and it
+    was NOT relayed at all here, so the phone never heard whether the goal's own check
+    passed. When the turn is still open the row is STASHED on the live reply and printed
+    at `finish()` — the WebUI's position; otherwise (a verdict that arrives with no turn
+    in flight) it goes out at once, visibly.
+    """
+    ok = str(event.get("kind") or "") == "goal.verified"
+    live = _live.get("obj")
+    if live is not None and not live.done:
+        live.goal_verdict_row(ok, event)
+        return
+    chat_id = binding.active_chat(binding.load())
+    if chat_id is None:
+        return
+    try:
+        _notify(chat_id, _goal_verdict_html(ok, event), parse_mode="HTML")
+    except Exception:  # noqa: BLE001 — a verdict must never break the feed
+        log.warning("telegram: goal verdict send failed", exc_info=True)
+
+
 #: The turn ordinal — the WebUI `Turn.N` twin. The WebUI numbers the turn GROUPS IT
 #: RENDERS (a reload restarts at Turn.1); the channel numbers the turns it relays, in
 #: the same shape, so the two agree on the reading without sharing state: a number is
@@ -2128,6 +2165,13 @@ class _Live:
         self._run_by_mid: dict = {}     # run message id -> its run record
         self.run = None                 # the OPEN run: {"mid": int|None, "rows": [...]}
         self._think_open = False        # a Thought row is accumulating
+        # The turn's CLOSING elements (the WebUI's answer block): the canonical reply
+        # `chat.final` carries (the WebUI `_applyFinalReply` replaces the streamed draft
+        # with it), its summary numbers (the `turnfoot` line under the answer) and the
+        # independent goal verdict (`_goalVerdictRow`, printed right after the answer).
+        self.final_text = ""
+        self.summary: dict = {}
+        self.goal_verdict = None        # (ok, detail) once the goal's check answered
         # The turn's OWN header first (the WebUI `details.tgroup` summary), then the
         # placeholder the answer streams into. The header is NOT a relayed card: it
         # must not flip `_relayed` (see `_send_note`), or a plain Q&A turn would pay a
@@ -2200,6 +2244,31 @@ class _Live:
         text = self.think_buf.strip()
         if text:
             self._run_add(_thought_row(text))
+
+    # -- the turn's closing elements ----------------------------------------
+    def take_final(self, event):
+        """Take the CANONICAL reply + the turn's summary (`chat.final`).
+
+        The WebUI `_applyFinalReply` twin: the streamed `chat.delta`s carry the MODEL's
+        words, while this frame carries the reply the server STORED — they differ
+        whenever the harness synthesised the ending (a goal that stopped, a JSON action
+        replaced by a summary, an empty turn). Telegram used to keep the draft, so the
+        phone and the session disagreed until nothing repaired it (a Telegram chat is
+        never reloaded). The same frame carries the summary the `turnfoot` line prints.
+        """
+        text = str(event.get("text") or "")
+        if text.strip():
+            self.final_text = text
+            if not self.buf.strip():
+                self.buf = text     # no streamed draft: the stored reply IS the answer
+        for key in ("duration_s", "iterations", "steps", "tokens", "stop_reason"):
+            value = event.get(key)
+            if value is not None:
+                self.summary[key] = value
+
+    def goal_verdict_row(self, ok, detail):
+        """Remember the independent goal verdict — printed right AFTER the answer."""
+        self.goal_verdict = (bool(ok), dict(detail or {}))
 
     # -- live deltas ---------------------------------------------------------
     def append(self, text):
@@ -2361,8 +2430,9 @@ class _Live:
         `system` is re-injected every turn (not a chat message) and `observation` is
         the tool batch the model reads — the tool rows already carry the same calls,
         stdout and exit code, so relaying it too was the "solo observations"
-        duplication the operator reported. Every other note (nudge, closure-check,
-        verifier, …) rides the run as its own row.
+        duplication the operator reported. Every other note (nudge, closure-check, …)
+        rides the run as its own row — EXCEPT the three the WebUI keeps visible
+        (`render.note_row`), which get their own message.
         """
         if not self.verbose:
             return
@@ -2372,6 +2442,16 @@ class _Live:
         body = str(event.get("text") or "").strip()
         if body.startswith("[harness] "):
             body = body[len("[harness] "):]
+        # The three kinds the WebUI draws as a VISIBLE `div.hnote` sentence (the
+        # independent verifier's verdict, the work-report audit, a model fallback) get
+        # their OWN message: a Telegram run is a collapsed fold, and the operator's
+        # standing order is that these must be findable WITHOUT opening anything.
+        note = _note_row(kind, event.get("text") or "")
+        if note is not None:
+            self._flush_think()
+            self._run_close()
+            self._send_card(note)
+            return
         self._flush_think()
         self._run_add(_harness_row(kind, body, role=event.get("role"),
                                    cap=_verbose_preview()))
@@ -2395,6 +2475,12 @@ class _Live:
             except Exception:  # noqa: BLE001 — the header is a nicety, never a gate
                 log.warning("telegram: header finalise failed", exc_info=True)
         body = override if override is not None else self.buf
+        # The STORED reply wins over the streamed draft — the WebUI `_applyFinalReply`
+        # rule (they differ whenever the harness synthesised the ending). Telegram keeps
+        # it even for a HITL stop: the WebUI lets its HITL CARD own that text, and
+        # Telegram has no such card, so skipping it here would show nothing at all.
+        if override is None and self.final_text.strip():
+            body = self.final_text
         body = str(body).strip()
         if not body:
             body = "⚠️ the turn ended with no reply."
@@ -2434,6 +2520,12 @@ class _Live:
             log.warning("telegram: reasoning toggle ON but NO block "
                         "(reasoning=%d thinking=%d)", len(reasoning), len(thinking))
         foot = _footer_html()
+        # The answer's OWN footer line — the WebUI `turnfoot` twin (`✓ work complete ·
+        # turn took 12.4s · 2 rounds · 3 steps · 1.2k tok`), carried by `chat.final`.
+        # It rides the same last message as the bot footer; an old/parked frame with no
+        # summary adds nothing (never an invented number).
+        tfoot = _turn_foot(self.summary)
+        tail = "\n\n".join(x for x in ((("<i>%s</i>" % _safe(tfoot)) if tfoot else ""), foot) if x)
         # Order guarantee (2026-11-29, operator: "the messages tool call … appear not
         # in chronological order, the final response is retained mid-through"). This
         # reply's placeholder is sent BEFORE the first tool card, and Telegram orders
@@ -2458,11 +2550,15 @@ class _Live:
                 pieces.append(block)
             pieces.append(_md_html(part))
             text = "\n\n".join(p for p in pieces if p)
-            if i == last and len(text) + len(foot) + 2 <= _max_chars():
-                text = text + "\n\n" + foot
+            if i == last and len(text) + len(tail) + 2 <= _max_chars():
+                text = text + "\n\n" + tail
             elif i == last:
-                self._send_html(foot)
+                self._send_html(tail)
             self._send_or_edit_html(i, text, part)
+        # The independent goal verdict lands right AFTER the answer — the WebUI
+        # `_goalVerdictRow` position — visibly (the detail folded behind it).
+        if self.goal_verdict is not None:
+            self._send_html(_goal_verdict_html(*self.goal_verdict))
         _live["obj"] = None if _live.get("obj") is self else _live.get("obj")
         self._open_cards = {}
         _pump()

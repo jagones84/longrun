@@ -486,3 +486,117 @@ def turn_header(no, dur=None, tally=""):
     if tally:
         line += " · " + safe(tally.upper())
     return line
+
+
+#: The answer's turn-footer vocabulary — the WebUI `STOP_LABEL` twin
+#: (webui/assets/app/14-models-approvals.js). The two GOAL branches there read the
+#: live goal bar (`goalVisible()`/`goalVerdictOk()`); on Telegram the same fact
+#: arrives as the `goal.verified`/`goal.unverified` VERDICT ROW beside the answer, so
+#: `goal_reached` maps to the plain "✓ work complete" the WebUI uses with no goal set.
+STOP_LABEL = {"goal_reached": "✓ work complete", "no_progress": "⚠ no progress",
+              "budget": "⏱ budget exhausted", "blocked": "✕ blocked",
+              "user_stop": "⏹ stopped by you", "step_budget": "⏱ step budget",
+              "open_todos": "⏸ stopped with open steps",
+              "incomplete": "⚠ incomplete (verifier)",
+              "goal_unverified": "⚠ goal not verified",
+              "goal_budget": "⏱ goal round budget"}
+
+
+def stop_label(reason):
+    """The WebUI `stopLabel` twin (an unknown reason prints itself, never nothing)."""
+    return STOP_LABEL.get(str(reason or ""), str(reason or ""))
+
+
+def tok_label(n):
+    """The WebUI `_turnTokLabel` twin: `3.4M`, `1.2k`, `512`."""
+    try:
+        v = float(n)
+    except (TypeError, ValueError):
+        return ""
+    if not v > 0:
+        return ""
+    if v >= 1000000:
+        return "%.2fM" % (v / 1000000)
+    if v >= 1000:
+        return ("%.0fk" if v >= 10000 else "%.1fk") % (v / 1000)
+    return str(int(round(v)))
+
+
+def turn_foot(summary):
+    """The line UNDER the answer — the WebUI `_turnFoot` twin.
+
+    `chat.final` carries the same summary the persisted assistant message's `meta`
+    does, so this is the live and the reloaded shape at once: the stop line, the
+    duration, the rounds, the steps and the tokens. Empty string when the turn
+    reported none (an old frame, a parked turn) — never an invented number.
+    """
+    s = summary or {}
+    bits = []
+    if s.get("stop_reason"):
+        bits.append(stop_label(s["stop_reason"]))
+    if s.get("duration_s") is not None:
+        bits.append("turn took " + (dur_label(s["duration_s"]) or "0.0s"))
+    it = s.get("iterations")
+    if it is not None:
+        bits.append("%s %s" % (it, "round" if _int(it) == 1 else "rounds"))
+    st = s.get("steps")
+    if st is not None:
+        bits.append("%s %s" % (st, "step" if _int(st) == 1 else "steps"))
+    tk = tok_label(s.get("tokens"))
+    if tk:
+        bits.append(tk + " tok")
+    return " · ".join(bits)
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return -1
+
+
+def note_row(kind, text):
+    """A VISIBLE note line for the three kinds the WebUI draws as `div.hnote`.
+
+    `None` for every other kind (the caller folds it into the run). The WebUI keeps
+    these three OUT of a folded chip on purpose (2026-12-13: *"il verifier message non
+    lo vedo nell'harness ci vuole un tag verifier"*); a Telegram run IS a collapsed
+    fold, so the twin is its own visible message — same sentence, same order, readable
+    without a tap (the operator's own "visible" requirement).
+    """
+    k = str(kind or "")
+    body = str(text or "").strip()
+    if k == "verifier":
+        body = re.sub(r"^\[harness\]\s*", "", body, flags=re.I)
+        return "<b>harness Verifier</b> " + safe(body)
+    if k == "report.audit":
+        body = re.sub(r"^harness:\s*", "", body, flags=re.I)
+        return "⚠ <b>report audit</b>: " + safe(body)
+    if k == "model-fallback":
+        body = re.sub(r"^\[harness\]\s*", "", body, flags=re.I)
+        return "⚠ " + safe(body)
+    return None
+
+
+def goal_verdict_html(ok, detail):
+    """The WebUI `_goalVerdictRow` twin — the independent verdict of the goal.
+
+    A VISIBLE state line plus the detail folded behind it: the objective, how the
+    check was made, and what it could not confirm (the items the agent must still
+    close). `detail` is the `goal.verified`/`goal.unverified` payload.
+    """
+    d = detail or {}
+    state = ("goal verified — the independent check passed" if ok
+             else "goal NOT verified — the independent check did not pass")
+    lines = []
+    if d.get("objective"):
+        lines.append("objective: " + str(d["objective"]))
+    if d.get("how"):
+        lines.append(str(d["how"]))
+    miss = [str(m).strip() for m in (d.get("missing") or []) if str(m).strip()]
+    if miss:
+        lines.append("missing:\n" + "\n".join("  • " + m for m in miss))
+    text = "%s <b>harness Verifier</b> · %s" % ("✅" if ok else "⚠️", safe(state))
+    if lines:
+        text += "\n<blockquote expandable><pre>%s</pre></blockquote>" % esc("\n".join(lines))
+    return text
