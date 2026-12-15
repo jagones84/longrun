@@ -109,14 +109,20 @@ else:
 # The paperclip entry lives in the TOP section: [Unreleased] while it is
 # open, the newest release section once a release renames the heading
 # (release 1.3.2 renamed it; a find on the literal heading broke here).
-_start = CHANGELOG.find("\n## [")
-if _start != -1:
-    _start += 1
-_next = CHANGELOG.find("\n## [", _start + 1)
-_UNREL = CHANGELOG[_start:_next if _next != -1 else len(CHANGELOG)]
+# Scan sections from the top: the entry sits in the newest section that
+# records it (a fresh [Unreleased] for a NEW programme must not hide the
+# release section that shipped the adapter).
+_UNREL = ""
+_pos = CHANGELOG.find("\n## [")
+while _pos != -1:
+    _nxt = CHANGELOG.find("\n## [", _pos + 1)
+    _sec = CHANGELOG[_pos:_nxt if _nxt != -1 else len(CHANGELOG)]
+    if "integrations/paperclip" in _sec:
+        _UNREL = _sec
+        break
+    _pos = _nxt
 check("test_changelog_records_the_paperclip_adapter",
-      _start != -1 and "integrations/paperclip" in _UNREL
-      and "paperclip" in _UNREL.lower() and "Added" in _UNREL, "")
+      bool(_UNREL) and "paperclip" in _UNREL.lower() and "Added" in _UNREL, "")
 
 print("---")
 ok = sum(RESULTS)

@@ -371,7 +371,10 @@ try:
     check("S2 setup records the bot identity",
           (out.get("bot") or {}).get("username") == "Jago_agent", out.get("bot"))
     _env = open(_keys.ENV_FILE, encoding="utf-8").read() if os.path.exists(_keys.ENV_FILE) else ""
-    check("S3 the token lands in the .env file", "TELEGRAM_BOT_TOKEN=123:NEWTOKEN" in _env, _env[:120])
+    check("S3 the token persists via the vault-aware key store",
+          _keys.read_secret("TELEGRAM_BOT_TOKEN") == "123:NEWTOKEN"
+          and "123:NEWTOKEN" not in _env,
+          "persisted and resolvable; flat .env holds no value (gap P2)")
     check("S4 status reports enabled", binding.load().get("enabled") is True)
     channel.stop()
 
