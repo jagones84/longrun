@@ -457,13 +457,13 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 152 report-only per-paper checkers. Pure data in,
+* `harness/checks/` — the 153 report-only per-paper checkers. Pure data in,
   verdict out; only `core/forge.py` imports them.
 * `harness/execution/` — the 9 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`). Only
   `cycle` (with `dry_run=False`) reaches them, and only after
   `whole.readiness()` passes; tests inject a fake runner.
-* `harness/` root — the 36 modules the running app imports (live turn seams,
+* `harness/` root — the 37 modules the running app imports (live turn seams,
   read-only HTTP surfaces and their support, including `hazard_notice`,
   `work_report`, `effect_state`, `compaction_brief`, `model_cascade`,
   `completion_signal`, `prefix_score` (the E-1 prefix score, `e3ba9d63482f`),
