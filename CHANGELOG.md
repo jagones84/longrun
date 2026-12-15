@@ -4,7 +4,17 @@ All notable changes to Longrun are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.2] — 2026-12-15
+
+The sixth tagged release. Four days of maintenance driven by an external
+review loop (Muse as external maintainer, the harness as internal critic,
+disagreements settled by measurement) and a frontier-research cycle on the
+agent-harness papers of 8–15 December: compaction grew metrics, a hybrid
+tail and a recovery pointer and learned to name its real cause; a shipped
+security gate that failed open in silence now fails closed; the config
+surfaces stopped misreporting valid files; and the acceptance battery
+stands at 1694/1694 on the operator's real checkout.
+
 
 ### Changed
 
@@ -168,6 +178,111 @@ All notable changes to Longrun are documented here. The format follows
 - **Editor-context limits were module constants.** The TTL and the selection/diagnostic/path
   caps were Python literals; they are `config/editor_context.yaml` values now, clamped and
   hot, with the WebUI writing the overlay.
+
+### Added
+
+- **Compaction metrics in diagnostics (2026-12-15).** `diagnostics` gains a
+  separate `metrics.compaction` block (compaction events, anchor retention)
+  alongside the issue list, instead of folding numbers into issues
+  (`b75fcab0`).
+- **Hybrid compaction tail (2026-12-15).** `keep_recent` counts MESSAGES and
+  expands to a token floor (`keep_recent_min_tokens`, default 15000) so the
+  recent tail survives by size, not only by count; the window cap applies on
+  both compaction paths (`2aa881f2`).
+- **Compaction recovery pointer (2026-12-15).** A compaction summary now
+  carries a log line/timestamp recovery pointer, so a compacted turn can be
+  re-expanded from the stores instead of being gone for good (`30d3bba7`).
+- **`human.ask` can flag for the operator (2026-12-15).** Alongside the
+  decision framing, `human.ask` gains a flag framing — an illicit or
+  conflicting instruction, a risk, an operator block — so a turn raises a
+  hand instead of finishing in silence (`44e4e15b`; arXiv:2612.18640).
+- **Public `goal_verified` accessor (2026-12-15).** `httpapi` exposes the
+  dual-goal verification through a public accessor; the last private import
+  is gone (`private_imports` 1 → 0) (`f1b992b3`).
+
+### Changed
+
+- **Badge sync is folded into the merge commit (2026-12-15).** `evolve.merge`
+  syncs the README test badge inside the merge itself; the standalone
+  badge-churn commits are over (`e4fd23fd`).
+- **Checks declare survey vs live (2026-12-15).** `checks/__init__` states the
+  ADR-0003 CLI-only rule and names which checkers are survey-only, so a
+  report-only check is no longer mistaken for enforcement (`6e0ed136`).
+
+### Fixed
+
+- **`outcome.grade` never raises (2026-12-15).** A non-dict judgment crashed
+  `grade()` despite its never-raises contract; both crash sites tolerate the
+  shape they are given (`86b08bfe`).
+- **Silent excepts audited 33 → 0, with a ratchet (2026-12-15).** Every
+  silent broad `except` site is now classified: 29 deliberate fail-open with
+  a reason comment, 1 tightened, 3 logged; `count_silent_excepts` holds the
+  count at 0 in `check.sh` (`62fc7304`).
+- **The mypy red was closed at the root (2026-12-15).** The compaction-metrics
+  merge had pushed mypy to 147 against the accepted baseline of 96; the
+  heterogeneous dict in `compaction_metrics()` is typed (`dict[str, Any]`)
+  and the count is back at 96 — the baseline was NOT raised and no
+  `type: ignore` was added (`2f8e49d2`).
+- **Config surfaces stop libeling valid files (2026-12-15).** When the
+  diagnostics interpreter lacked PyYAML, every YAML config was reported
+  `config.invalid`; the collector now emits ONE honest
+  `config.parser_missing` issue instead, and the Config panel reports the provider
+  and MCP identities the runtime actually resolves (`58eb79f9`, `cb418695`).
+- **MCP removal removes from every local source (2026-12-15).**
+  `remove_client` now also purges the legacy YAML source, so a server defined
+  only there no longer resurrects on the next load after an `ok:true`
+  removal; and `config/README.md` says where user servers actually live
+  (`mcp_clients.local.json`, written by the panel and the marketplace)
+  (`b18fd43d`).
+- **`embed`/`rerank` honour the `LONGRUN_OFFLINE` killswitch (2026-12-15).**
+  `embed_texts` ignored the killswitch and opened sockets (OpenRouter) in
+  offline runs; the gate now sits at the chokepoint and on the real-network
+  rerank path. The `pdf_kb` pin is green on the real checkout and the FULL
+  battery stands at 1694/1694 (`c8ed142a`).
+- **The compaction card names the real fold cause (2026-12-15).** A fold bound
+  by the tail floor no longer reports "extractive merge of a short session";
+  `_fold_cause` receives the real kind (llm/extractive/carried), the stale
+  pins pin the floor off in their scenarios, and the summarizer's
+  `<analysis>` scratchpad is stripped before the summary is inserted —
+  legacy blocks heal on their next compaction (`503ed5f7`, `715b091a`,
+  `c0de80e2`).
+
+### Added
+
+- **Telegram thread parity, closing and web cards (2026-12-15).** Telegram
+  threads reach parity with the WebUI (thread closing, web cards rendered in
+  chat) (`07a7e375`, `c2d2e0a6`, `e92b9709`).
+- **Subagent swarm and cap headroom (2026-12-15).** Coordinated subagent
+  swarms land, and the subagent cap gains headroom (64 → 10000) as a
+  config value, not a call-site literal (`867509aa`, `99c3060a`).
+- **Boot loads MCP clients in parallel (2026-12-15).** Startup no longer
+  serialises MCP client boot (`b07c063c`).
+- **No backup files under `src/` (2026-12-15).** A pin keeps editor/backup
+  litter out of the source tree (a 44,805-byte `.bak` was the evidence)
+  (`2332107d`).
+- **The embedding surface has its acceptance pin (2026-12-15)**
+  (`f7969afd`).
+
+### Changed
+
+- **Narration is enforced by the prompt (2026-12-15).** The mandatory
+  narration sentence is a prompt contract, not a hope (`fa0337d6`).
+- **The README wears the WebUI (2026-12-15).** A WebUI screenshot is the
+  README hero image (`dd7b6e97`).
+- **`evolve` merges foreign branches (2026-12-15).** A branch not created by
+  `evolve` merges through the same gates as an experiment (`24dafe6c`).
+- **Context-cap bounds agree with the WebUI form (2026-12-15).** The shipped
+  context caps and the form's bounds are one value, not two (`09073df3`).
+
+### Fixed
+
+- **Subagent restart safety and a restart deadline (2026-12-15).** A restart
+  can no longer strand subagents, and the restart itself carries a deadline
+  (`a6409d68`, `deba047a`).
+- **Diagnostics is gated (2026-12-15).** The diagnostics surface answers
+  through its gate like every other surface (`bca202be`).
+- **The shipped README carried conflict markers (2026-12-15).** They are
+  stripped, and a guard pin keeps markers out of shipped docs (`871faced`).
 
 ## [1.3.1] — 2026-12-11
 
