@@ -818,7 +818,8 @@ def depth_allowed(depth, max_depth=None):
 
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
-          parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None):
+          parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None,
+          worktree=None):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -836,6 +837,13 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     M8b1: `acceptance_criteria` (a list of predicate strings, see
     `agent/acceptance.py`) is normalized here and evaluated in `collect`
     against the child's trace. The verdict is attached, never fatal.
+
+    Worktree duty (dispatch.md): a code-editing child (role `coder` /
+    `editor`) must work in its OWN linked worktree on its own branch so the
+    parent can merge from a commit it names. `worktree` is the hint naming
+    that worktree; absent, the spawn refuses loudly (fail-closed, same
+    refusal shape) instead of letting the child edit the shared tree
+    silently. Read-only roles (`researcher` / `reviewer`) need no hint.
 
     Returns a dict with subagent_id (caller should store it).
     """
@@ -955,6 +963,17 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         return {"subagent_id": None, "run_id": None, "goal": goal,
                 "error": "role scope unavailable: %s" % str(exc)[:200]}
     effective, authority = bind_authority(parent_allow, role_allow)
+    # Code-editing children need their own worktree (see the docstring):
+    # refusing here keeps the child from silently editing the shared tree.
+    # Policy/authority refusals above keep priority (role ACL unchanged).
+    worktree = str(worktree or "").strip()
+    if str(role or "").strip() in ("coder", "editor") and not worktree:
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": ("role '%s' requires a worktree hint — the child "
+                          "needs its own linked worktree on its own branch "
+                          "so the parent can merge from a named commit; "
+                          "pass worktree=... (refusing to edit the shared "
+                          "tree silently)" % str(role or "").strip())}
     _path = list(chain or [])
     if parent_run_id and parent_run_id not in _path:
         _path.append(parent_run_id)
@@ -1005,6 +1024,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "max_steps": max_steps,
         "model": model,
         "role": role,
+        "worktree": worktree,
         "parent_run_id": parent_run_id,
         "output_schema": schema,
         "acceptance_criteria": criteria,
@@ -1026,7 +1046,8 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # process. Rewritten on completion with the terminal status + summary.
     _persist({
         "id": sid, "run_id": st.id, "goal": goal, "max_steps": max_steps,
-        "model": model, "role": role, "parent": parent_run_id, "session": session,
+        "model": model, "role": role, "worktree": worktree,
+        "parent": parent_run_id, "session": session,
         "output_schema": schema,
         "acceptance_criteria": criteria,
         "status": "running", "created": round(entry["created"], 3),
@@ -1102,7 +1123,8 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
             # otherwise read the spawn-time record (no ok/termination) instead.
             _persist({
                 "id": sid, "run_id": st.id, "goal": goal, "max_steps": max_steps,
-                "model": model, "role": role, "parent": parent_run_id, "session": session,
+                "model": model, "role": role, "worktree": worktree,
+                "parent": parent_run_id, "session": session,
                 "output_schema": schema,
                 "acceptance_criteria": criteria,
                 "status": status_txt or "error", "created": round(entry["created"], 3),
@@ -1122,7 +1144,8 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     threading.Thread(target=_run, daemon=True, name="subagent-%s" % sid).start()
     _publish_event(parent_run_id, "subagent.spawned",
                    subagent_id=sid, goal=goal, max_steps=max_steps, model=model)
-    return {"subagent_id": sid, "run_id": st.id, "goal": goal}
+    return {"subagent_id": sid, "run_id": st.id, "goal": goal,
+            "worktree": worktree}
 
 
 def _repair_once(entry, errors, timeout):
@@ -1143,7 +1166,8 @@ def _repair_once(entry, errors, timeout):
                     max_steps=entry.get("max_steps") or default_steps(),
                     model=entry.get("model"),
                     depth=_DEPTH.get(st.id, 0) if st is not None else 0,
-                    role=entry.get("role"))
+                    role=entry.get("role"),
+                    worktree=entry.get("worktree"))
         if not rep.get("subagent_id"):
             return None
         got = collect(rep.get("subagent_id"), timeout=timeout)
