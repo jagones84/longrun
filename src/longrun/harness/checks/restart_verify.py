@@ -28,6 +28,8 @@ import sys
 import time
 import urllib.request
 
+FORMAT = "longrun-restart-verify/1"
+
 UNIT = os.environ.get("LONGRUN_RV_UNIT", "longrun")
 TIMER = os.environ.get("LONGRUN_RV_TIMER", "longrun-watchdog.timer")
 URL = os.environ.get("LONGRUN_RV_URL", "http://127.0.0.1:8790/")
