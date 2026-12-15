@@ -2805,6 +2805,32 @@ def _hybrid_tail(messages, keep_recent, min_tokens, cap_tokens=None):
     return keep, tail
 
 
+def _fold_cause(shrank, floor_expanded, floor_tokens, kept_n, folded_n):
+    """The compaction card's closing sentence: name the TRUE cause.
+
+    A fold stopped by the keep_recent tail floor must say so: the old text
+    blamed every no-shrink on an "extractive merge of a short session", which
+    is false on a long transcript the floor held almost entirely verbatim.
+    """
+    trigger = int(round(rllm.AUTOCOMPACT_PCT))
+    if shrank:
+        return ("The oldest turns were merged into the leading summary "
+                "block so the next reply has room to land under the "
+                "%d%% trigger." % trigger)
+    if floor_expanded:
+        return ("The fold did not shrink the prompt: the keep_recent "
+                "tail floor (%s tokens) held %d message(s) verbatim, "
+                "so only %d message(s) folded and the summary block "
+                "is longer than the turns it replaced, so this "
+                "compaction alone does not move the context bar "
+                "under the %d%% trigger."
+                % (_short_tokens(floor_tokens), kept_n, folded_n, trigger))
+    return ("The fold did not shrink the prompt: the summary block is "
+            "longer than the turns it replaced (extractive merge of a "
+            "short session), so this compaction alone does not move "
+            "the context bar under the %d%% trigger." % trigger)
+
+
 def _resolve_tail(sess, messages, keep_recent, window_tokens, tail_min_tokens,
                   sysp_tokens):
     """Resolve (window, effective_keep, tail_tokens, floor) for compact_session.
@@ -2968,8 +2994,14 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
     if keep_recent is None:
         keep_recent = rllm.KEEP_RECENT
     # Hybrid tail + window cap on BOTH paths (see _resolve_tail).
+    _requested_keep = int(keep_recent)
     window_tokens, keep_recent, _tail_tokens, tail_min_tokens = _resolve_tail(
         sess, messages, keep_recent, window_tokens, tail_min_tokens, _sysp_tokens)
+    # The floor EXPANDED the verbatim window past the requested count: when
+    # that is what kept the fold from shrinking the prompt, the card's
+    # no-shrink note must name this cause, not blame a short session.
+    _floor_expanded = bool(int(tail_min_tokens or 0) > 0
+                           and int(keep_recent) > _requested_keep)
     # 2026-12-13 (operator: "the remaining messages not respected"): `keep_recent`
     # is a FLOOR, not a hint. Never shrink the room so far that the newest
     # `keep_recent` messages cannot survive verbatim (plus a minimum summary).
@@ -3140,6 +3172,8 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
     # instead of printing a reduction that never happened.
     _shrank = stats["prompt_tokens_after"] < stats["prompt_tokens_before"]
     stats["shrank"] = _shrank
+    stats["tail_floor_expanded"] = _floor_expanded
+    stats["tail_floor_tokens"] = int(tail_min_tokens or 0)
     origin = origin or ("manual" if not budget_tokens else "auto")
     stats["origin"] = origin
     # 2026-11-29 (operator: the "compacted history" card shall show the ENTITY of the
@@ -3202,19 +3236,14 @@ def compact_session(session, budget_tokens=None, keep_recent=None, origin=None,
         _policy_note = ("target %d%% of the prompt before compaction, %d message(s) "
                         "kept verbatim"
                         % (int(round(rllm.AUTOCOMPACT_TARGET_PCT)), _kept_n))
+        _cause = _fold_cause(_shrank, _floor_expanded, tail_min_tokens,
+                             _kept_n, int(stats.get("compacted") or 0))
         lines = ["[harness] \U0001f5dc " + _verb
                  + "%s \u2192 %s tokens (%d \u2192 %d messages, %s). "
                  % (_short_tokens(stats.get("prompt_tokens_before")),
                     _short_tokens(stats.get("prompt_tokens_after")),
                     before_n, after_n, _policy_note)
-                 + (("The oldest turns were merged into the leading summary block so "
-                     "the next reply has room to land under the %d%% trigger.")
-                    % int(round(rllm.AUTOCOMPACT_PCT)) if _shrank else
-                    ("The fold did not shrink the prompt: the summary block is "
-                     "longer than the turns it replaced (extractive merge of a "
-                     "short session), so this compaction alone does not move the "
-                     "context bar under the %d%% trigger.")
-                    % int(round(rllm.AUTOCOMPACT_PCT)))]
+                 + _cause]
         if turn_groups:
             titled = [(g.get("id"), g.get("title") or "(untitled)") for g in turn_groups]
             lines.append("Turns preserved in the ledger (%d): %s"

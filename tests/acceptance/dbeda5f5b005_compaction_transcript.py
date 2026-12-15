@@ -111,7 +111,7 @@ httpapi._summarize_with_llm = lambda messages, model=None, meta=None: None
 # deliberate shrink no longer collapses a long chat). This fixture wants an
 # unambiguous horizon — cards at 1/3 summarized, the rest kept — so it PINS the
 # window to 2. 08648c157269 C3 owns the "policy keep_recent is honoured" contract.
-rllm.set_policy_override(keep_recent=2)
+rllm.set_policy_override(keep_recent=2, keep_recent_min_tokens=0)
 try:
     stats = httpapi.compact_session(sid)
 finally:
