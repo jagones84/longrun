@@ -15,15 +15,19 @@ case: the tool ran inside a turn), boot lets `inflight.recover` deliver the
 standard `[Harness restart]` continuation. The ticket path only spawns its own
 turn when there is no inflight record to recover.
 
-The exit is IDLE-SAFE (2026-12-04) and UNBOUNDED (2026-12-14, operator: "a
-restart killing the running agent shall not occur … robust and 100% reliable
-for any type of restart from anywhere"). A restart kills every running turn in
-every session, so a caller must never guillotine ANY session's work: the
-operator's rule is `Never kill an agent turn` (AGENTS.md). Every live turn
-parks at its next step boundary and the exit waits until the in-flight set is
-EMPTY — `runtime.restart_idle_wait_secs` is only the poll slice, never a kill
-deadline. There is no `forced` exit: a turn still live when a slice elapses
-is waited for, not taken with the process. The ONLY door to the exit is
+The exit is IDLE-SAFE (2026-12-04) and DEADLINE-BOUNDED (2026-12-15:
+operator's reliability order — "a restart killing the running agent shall not
+occur … robust and 100% reliable for any type of restart from anywhere").
+A restart kills every running turn in every session, so a caller must never
+guillotine ANY session's work: the operator's rule is `Never kill an agent
+turn` (AGENTS.md). Every live turn parks at its next step boundary and the
+exit waits until the in-flight set is EMPTY — `runtime.restart_idle_wait_secs`
+is the OVERALL deadline as well as the poll slice: a drain that is still not
+idle when the deadline elapses exits anyway (ledger `forced=True`, naming the
+still-live turns) and boot's durable checkpoint resume (`inflight.recover`)
+continues them by session id. Without the deadline a turn that never parks
+blocks the exit forever (unbounded drain = everything blocks) and only the
+service manager's SIGKILL escapes. The ONLY door to the exit is
 `_drain_and_exit` below (this module's one owner); every restart surface —
 the `harness.restart` tool, `/restart`, the brand menu, `POST
 /api/home/restart`, the SIGTERM/SIGINT handler — goes through it, and the
@@ -31,7 +35,8 @@ durable ticket is written FIRST so boot resumes from the checkpoint.
 Measured defects this fixes: a parallel `telegram` merge-restart killed the
 architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27),
 and the bounded (1800 s) + raw `os._exit` doors killed a QA turn that then
-never resumed (2026-12-14).
+never resumed (2026-12-14), and the unbounded re-poll blocked every exit
+when a turn never parked (2026-12-15).
 
 The request is REFUSED when it could not load anything (2026-12-08). Measured
 defect: the `architect` session scheduled a restart to load its merges, was
@@ -81,7 +86,7 @@ def _read(path):
         return None
 
 
-def _ledger(kind, **fields):
+def ledger(kind, **fields):
     try:
         from longrun.util import improve
         improve.ledger_add(kind, origin="harness", **fields)
@@ -89,7 +94,7 @@ def _ledger(kind, **fields):
         pass
 
 
-def _idle_wait_secs():
+def idle_wait_secs():
     """Seconds a restart may wait for OTHER sessions before it forces."""
     env = os.environ.get("LONGRUN_RESTART_IDLE_WAIT")
     if env not in (None, ""):
@@ -161,6 +166,19 @@ def _arm_exit(delay=0.6):
     threading.Thread(target=_go, daemon=True).start()
 
 
+def live_turn_ids():
+    """Session ids with a turn in flight NOW (the deadline log names them).
+
+    Boot resume (`inflight.recover`) re-enters every live turn by session id,
+    so a deadline exit must name exactly this set — no more, no less.
+    """
+    try:
+        from longrun.core import inflight as _inflight
+        return sorted(((_inflight.snapshot() or {}).keys()))
+    except Exception:  # noqa: BLE001 — no reader is "nothing to wait for"
+        return []
+
+
 def _drain_and_exit(path, sid, wait_secs):
     """Drain every live turn to its next step boundary, then exit (2026-12-13).
 
@@ -170,17 +188,22 @@ def _drain_and_exit(path, sid, wait_secs):
 
     2026-12-14 (operator: *"a restart killing the running agent shall not
     occur … robust and 100% reliable for any type of restart from
-    anywhere"*): the wait is UNBOUNDED. The old code waited `wait_secs`
-    and then exited ANYWAY (`forced=True`): a turn still live at the bound
+    anywhere"*): the wait is IDLE-FIRST. `wait_secs` is the poll slice,
+    re-polled until the in-flight set is EMPTY; a turn still live when a
+    slice elapses is waited for, not taken with the process. The old code
+    exited ANYWAY at the bound (`forced=True`) and a turn live at the bound
     died mid-step, and the checkpoint resume could not always continue it
     (the turnstate row stayed `parked` with iters 0 — the measured
-    "interrupted by a service restart" turn that never resumed). NOW the
-    process exits ONLY when the in-flight set is EMPTY: `wait_secs` is the
-    poll slice, re-polled until idle. A restart that must wait an hour
-    waits an hour; it never takes a live turn with it. The durable ticket
-    is already written, so a truly wedged process still comes back on
-    SIGKILL from the service manager with the checkpoint intact — the one
-    kill no code can prevent, and the resume path already owns it.
+    "interrupted by a service restart" turn that never resumed). Resume now
+    owns those turns, so the exit does NOT need to be unbounded any more.
+
+    2026-12-15 (reliability — the unbounded re-poll blocked every exit
+    when a turn never parked): the drain has a true OVERALL deadline, the
+    same `idle_wait_secs()` value (the bound config/tools.yaml already
+    documents). Past the deadline the process exits anyway (`forced=True`,
+    ledger-naming the still-live turns) and `inflight.recover` continues
+    them from their durable checkpoints at boot. This module owns the
+    deadline; the deadline is a monotonic value, not a second timer.
     """
     try:
         from longrun.core import shutdown as _shutdown
@@ -190,7 +213,10 @@ def _drain_and_exit(path, sid, wait_secs):
     chunk = float(wait_secs or 0)
     if chunk <= 0:
         chunk = 1.0
+    deadline = time.monotonic() + idle_wait_secs()
     waited = 0.0
+    idle = True
+    live = []
     while True:
         try:
             from longrun.core import shutdown as _shutdown
@@ -199,8 +225,17 @@ def _drain_and_exit(path, sid, wait_secs):
         except Exception:  # noqa: BLE001 — a failed read is not a live turn
             break
         waited += chunk
-        _ledger("harness.restart_waiting", session=sid, waited_secs=round(waited, 1))
-    _ledger("harness.restart_executed", session=sid, forced=False)
+        ledger("harness.restart_waiting", session=sid, waited_secs=round(waited, 1))
+        if time.monotonic() >= deadline:
+            idle = False
+            live = live_turn_ids()
+            ledger("harness.restart_deadline_exceeded", session=sid,
+                    waited_secs=round(waited, 1), live=live)
+            break
+    if idle:
+        ledger("harness.restart_executed", session=sid, forced=False)
+    else:
+        ledger("harness.restart_executed", session=sid, forced=True, live=live)
     _arm_exit()
 
 
@@ -230,7 +265,7 @@ def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False,
                    "checkout has not changed since this process started. Pass "
                    "force:true only for a restart that is not about loading code."
                    % served)
-            _ledger("harness.restart_refused", session=sid,
+            ledger("harness.restart_refused", session=sid,
                     reason=str(reason or "Harness restart").strip()[:300],
                     served=served)
             return {"ok": False, "refused": "same_build", "served": served,
@@ -248,16 +283,16 @@ def schedule_restart(session_id=None, reason="", data_dir=None, dry_run=False,
     path = _ticket_path(data_dir)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     fswrite.write_json(path, ticket)
-    _ledger("harness.restart_scheduled", session=sid, reason=ticket["reason"])
+    ledger("harness.restart_scheduled", session=sid, reason=ticket["reason"])
     if dry_run:
         return {"ok": True, "ticket": ticket, "dry_run": True}
-    wait = _idle_wait_secs()
+    wait = idle_wait_secs()
     # 2026-12-13 (operator: "IL RESTART DELL HARNESS NO DEVE UCCIDERE
     # NIENTE"): the exit DRAINS — every live turn (the requester's included)
     # parks at its next step boundary and continues on boot with its state
     # intact. There is no victim any more; the bound only shortens the wait.
     others = _others_running(sid) if wait > 0 else set()
-    _ledger("harness.restart_draining", session=sid, reason=ticket["reason"],
+    ledger("harness.restart_draining", session=sid, reason=ticket["reason"],
             running=sorted(others), wait_secs=wait)
     threading.Thread(target=_drain_and_exit, args=(path, sid, wait),
                      daemon=True).start()

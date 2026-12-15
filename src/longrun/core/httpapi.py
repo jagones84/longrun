@@ -5510,20 +5510,32 @@ def main():
     # set to empty before the process is allowed to die. A parked turn
     # continues on boot with its state intact.
     # 2026-12-14 (operator: "a restart killing the running agent shall not
-    # occur … for any type of restart from anywhere"): the wait is UNBOUNDED
-    # — the old 60 s bound still exited with turns live, which is exactly the
-    # kill the rule forbids. Parked turns leave the in-flight set at their next
-    # step boundary, so an unbounded wait is a short wait in practice; a turn
-    # that truly never parks is taken by the service manager's own SIGKILL
-    # (which no code can prevent) and its durable checkpoint resumes on boot.
+    # occur … for any type of restart from anywhere"): the wait is IDLE-FIRST
+    # (the old 60 s bound exited mid-step with the resume unable to continue
+    # it) — parked turns leave the in-flight set at their next step boundary.
+    # 2026-12-15 (reliability): the wait has a true overall deadline — the
+    # same value restart owns (`restart.idle_wait_secs`) — past which the
+    # process exits anyway, ledger-naming the still-live turns, and boot
+    # resume continues them. A wedged turn must never block the exit forever.
     def _on_stop(signum, _frame):
         try:
             from longrun.core import inflight as _inflight
+            from longrun.core import restart as _restart
             from longrun.core import shutdown as _shutdown
             _inflight.note_stop("signal:%d" % signum)
             _shutdown.request()
+            # 2026-12-15 (reliability): the overall deadline is the one
+            # restart owns (never a literal here); past it the process exits
+            # anyway — resume continues the (here named) live turns.
+            _t0 = time.monotonic()
+            _budget = _restart.idle_wait_secs()
             while not _shutdown.wait_idle(timeout=5.0):
-                pass
+                if time.monotonic() - _t0 >= _budget:
+                    _restart.ledger(
+                        "harness.restart_deadline_exceeded", signal="SIGTERM",
+                        live=_restart.live_turn_ids(),
+                        waited_secs=round(time.monotonic() - _t0, 1))
+                    break
         finally:
             raise SystemExit(0)
 
