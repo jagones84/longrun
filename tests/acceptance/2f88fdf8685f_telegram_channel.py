@@ -492,14 +492,14 @@ _live2 = channel._Live(9)
 _live2.verbose = False
 _live2.relay_tool({"kind": "tool.call", "tool": "fs.read", "args": {"path": "x"}})
 check("K11 verbose OFF relays nothing",
-      not any("fs.read" in str(p.get("text")) for m, p in channel._client.calls
+      not any("Read x" in str(p.get("text")) for m, p in channel._client.calls
               if m == "sendMessage"), channel._client.calls[-2:])
 channel._client = FakeClient()
 _live3 = channel._Live(9)
 _live3.verbose = True
 _live3.relay_tool({"kind": "tool.call", "tool": "fs.read", "args": {"path": "x"}})
 check("K12 verbose ON relays the tool call",
-      any("fs.read" in str(p.get("text")) for m, p in channel._client.calls
+      any("Read x" in str(p.get("text")) for m, p in channel._client.calls
           if m == "sendMessage"), channel._client.calls[-2:])
 
 # the typing heartbeat and the think/verbose wiring are present in the channel
@@ -1024,7 +1024,7 @@ channel._on_event({"kind": "tool.call", "session": "telegram", "tool": "shell.ex
 channel._relay_flush(timeout=30)
 _t9 = [str(p.get("text")) for m, p in channel._client.calls if m == "sendMessage"]
 check("T9 a tool.call carrying session+turn_id (no `run`) is relayed",
-      any("shell.exec" in t for t in _t9), _t9[-2:])
+      any("Command executed" in t for t in _t9), _t9[-2:])
 
 channel._client = FakeClient()
 _lv.verbose = False
@@ -1032,7 +1032,7 @@ channel._on_event({"kind": "tool.call", "session": "telegram", "tool": "fs.read"
                    "turn_id": "tX", "args": {"path": "x"}})
 channel._relay_flush(timeout=30)
 check("T10 verbose OFF relays no tool card",
-      not any("fs.read" in str(p.get("text")) for m, p in channel._client.calls
+      not any("Read x" in str(p.get("text")) for m, p in channel._client.calls
               if m == "sendMessage"), channel._client.calls[-2:])
 
 channel._client = FakeClient()
@@ -1051,21 +1051,21 @@ channel._relay_flush(timeout=30)
 check("T12 a tool event with a DIFFERENT turn_id is still relayed "
       "(chat.run and tool.call carry different ids in production)",
       any("other.tool" in str(p.get("text")) for m, p in channel._client.calls
-          if m == "sendMessage"), channel._client.calls[-2:])
+          if m in ("sendMessage", "editMessageText")), channel._client.calls[-2:])
 
-# the tool batch observation is DUPLICATE of the ⚙/✅ cards: not relayed twice
+# the tool batch observation is DUPLICATE of the run's rows: not relayed twice
 channel._client = FakeClient()
 channel._live["obj"] = _lv
 _lv.relay_harness({"inject_kind": "observation",
                    "text": "[harness] Batch of 2 call(s) ran (tools: 2)"})
-check("T13 an `observation` inject is NOT relayed (the tool cards carry it)",
+check("T13 an `observation` inject is NOT relayed (the tool rows carry it)",
       not any("Batch of 2" in str(p.get("text")) for m, p in channel._client.calls
-              if m == "sendMessage"), channel._client.calls[-2:])
+              if m in ("sendMessage", "editMessageText")), channel._client.calls[-2:])
 channel._client = FakeClient()
 _lv.relay_harness({"inject_kind": "closure-check", "text": "[harness] still open: n1"})
 check("T14 a non-observation harness note is still relayed",
       any("still open" in str(p.get("text")) for m, p in channel._client.calls
-          if m == "sendMessage"), channel._client.calls[-2:])
+          if m in ("sendMessage", "editMessageText")), channel._client.calls[-2:])
 channel._live["obj"] = None
 channel._client = None
 
@@ -1131,10 +1131,13 @@ _base = len(channel._client.calls)
 _lc.relay_tool({"kind": "tool.call", "tool": "shell.exec",
                 "args": {"command": "echo   ok"}})
 _v1 = channel._client.calls[_base:]
-check("V1 a tool.call sends ONE card: header row + collapsed <pre> detail",
+check("V1 a tool.call sends ONE message: the RUN — label + folded row (<pre>)",
       len(_v1) == 1 and _v1[0][0] == "sendMessage"
+      and "▾" in str(_v1[0][1].get("text"))
+      and "Command executed" in str(_v1[0][1].get("text"))
+      and "<blockquote expandable>" in str(_v1[0][1].get("text"))
       and "⚙" in str(_v1[0][1].get("text"))
-      and "<blockquote expandable><pre>" in str(_v1[0][1].get("text"))
+      and "<pre>" in str(_v1[0][1].get("text"))
       and "echo ok" in str(_v1[0][1].get("text"))
       and "running…" in str(_v1[0][1].get("text")), _v1)
 _mid = (_lc._open_cards.get("shell.exec") or [(None,)])[0][0]
@@ -1154,7 +1157,8 @@ check("V3 the result EDITS the same card (no second message), banner cleaned",
       and "[shell.exec]" not in str(_v2[0][1].get("text"))
       and "stdout:" not in str(_v2[0][1].get("text")), _v2)
 check("V4 a failed result shows ❌",
-      "❌" in channel._tool_card("x", "path", "fail", "exit 1", "boom"))
+      "❌" in channel._tool_row("x", {}, "fail", "exit 1", "boom",
+                               cap=channel._verbose_preview())["html"])
 check("V5 _clean_output drops the backend banner and the stdout: prefix",
       channel._clean_output("shell.exec",
                             "[shell.exec] exit=0 ok=True\nstdout: ok\nmore") == "ok\nmore",
@@ -1162,12 +1166,13 @@ check("V5 _clean_output drops the backend banner and the stdout: prefix",
 _base = len(channel._client.calls)
 _lc.relay_tool({"kind": "tool.result", "tool": "orphan", "ok": True, "output": "x"})
 _v6 = channel._client.calls[_base:]
-check("V6 a result with no open call still lands as a new card",
-      len(_v6) == 1 and _v6[0][0] == "sendMessage", _v6)
+check("V6 a result with no open call still lands as a ROW of the open run",
+      len(_v6) == 1 and _v6[0][0] == "editMessageText"
+      and "orphan" in str(_v6[0][1].get("text")), _v6)
 _base = len(channel._client.calls)
 _lc.relay_tool({"kind": "tool.call", "tool": "big.tool", "args": {"command": "y" * 3000}})
-_v7 = str(channel._client.calls[_base][1].get("text"))
-_pre7 = _v7.split("<pre>", 1)[-1].split("</pre>", 1)[0]
+_v7 = str(channel._client.calls[-1][1].get("text"))
+_pre7 = _v7.rsplit("<pre>", 1)[-1].split("</pre>", 1)[0]
 check("V7 a huge argument detail is capped and SAYS how much was cut",
       len(_pre7) < channel._verbose_preview() + 40 and "chars)" in _pre7, len(_pre7))
 _lc.finish()
@@ -1228,7 +1233,7 @@ check("X1 with cards relayed, the placeholder is DELETED (never edited in place)
       and not any(m == "editMessageText" and p.get("message_id") == _placeholder
                   for m, p in _xcalls), _xcalls[-3:])
 _idx_card = [i for i, (m, p) in enumerate(_xcalls)
-             if m == "sendMessage" and "shell.exec" in str(p.get("text"))][-1]
+             if m == "sendMessage" and "Command executed" in str(p.get("text"))][-1]
 _idx_ans = [i for i, (m, p) in enumerate(_xcalls)
             if m == "sendMessage" and "the final answer" in str(p.get("text"))][-1]
 check("X2 the answer is a NEW message sent AFTER the last card",
@@ -1258,15 +1263,19 @@ check("W1 _safe wraps a bare tool name in <code> (Telegram will not link it)",
       channel._safe("memory.store") == "<code>memory.store</code>"
       and channel._safe("self.tools") == "<code>self.tools</code>",
       channel._safe("memory.store"))
-_hdr = channel._tool_card("memory.store", "exit 0", "ok", "", "")
+_hdr = channel._tool_row("memory.store", {}, "ok", "exit 0",
+                         cap=channel._verbose_preview())["html"]
 _bare = re.sub(r"<code>.*?</code>", "", _hdr)
-check("W2 a card header wraps the dotted tool name, leaving no bare domain",
+check("W2 a row label wraps a dotted tool name, leaving no bare domain",
       "<code>memory.store</code>" in _hdr and "memory.store" not in _bare, _hdr)
-_pcard = channel._tool_card("fs.write", os.path.join(REPO, ".longrun/matrix/rules/10-skilltemp.md"),
-                            "ok", "exit 0", "")
-_bare3 = re.sub(r"<code>.*?</code>", "", _pcard)
-check("W3 a dotted path hint wraps ONLY the file token (10-skilltemp.md)",
-      "<code>10-skilltemp.md</code>" in _pcard and "10-skilltemp.md" not in _bare3, _pcard)
+_pcard = channel._tool_row(
+    "fs.write",
+    {"path": os.path.join(REPO, ".longrun/matrix/rules/10-skilltemp.md")},
+    "ok", "exit 0", cap=channel._verbose_preview())["html"]
+_head3 = _pcard.split("\n<pre>")[0]      # the label line only (the body is a <pre>)
+_bare3 = re.sub(r"<code>.*?</code>", "", _head3)
+check("W3 a dotted path label wraps ONLY the file token (10-skilltemp.md)",
+      "<code>10-skilltemp.md</code>" in _head3 and "10-skilltemp.md" not in _bare3, _head3)
 check("W4 _md_html demotes a bare token in prose (matrix.py)",
       channel._md_html("You emitted: matrix.py ...") == "You emitted: <code>matrix.py</code> ...",
       channel._md_html("You emitted: matrix.py ..."))

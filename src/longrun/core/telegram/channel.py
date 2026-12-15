@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import collections
 import html
-import json
 import logging
 import mimetypes
 import os
@@ -40,6 +39,18 @@ import time
 import urllib.request
 
 from longrun.core.telegram import binding, client, slash
+# The pure render layer lives in `render.py`; imported under the names this file has
+# always used, so the surface's call sites read unchanged and the shared rules keep
+# ONE home (a cap is passed in — the shell owns the config, the core stays pure).
+from longrun.core.telegram.render import (  # noqa: F401 — every name is used below
+    esc as _esc, safe as _safe, demote_links as _demote_links, md_html as _md_html,
+    cap_body as _cap_body, clean_output as _clean_output, tool_hint as _tool_hint,
+    tool_body as _tool_body, strip_tags as _strip_tags, chunks as _chunks,
+    html_chunks as _html_chunks, split_body as _split_body,
+    tool_row as _tool_row, harness_row as _harness_row, thought_row as _thought_row,
+    run_label as _run_label, run_html as _run_html, turn_header as _turn_header,
+    tally_text as _tally_text, dur_label as _dur_label, tool_class as _tool_class,
+)
 
 log = logging.getLogger(__name__)
 
@@ -2062,15 +2073,32 @@ def _forward_approval(event):
             pass
 
 
-class _Live:
-    """One in-flight Telegram reply: the placeholder we throttle-edit.
+#: The turn ordinal — the WebUI `Turn.N` twin. The WebUI numbers the turn GROUPS IT
+#: RENDERS (a reload restarts at Turn.1); the channel numbers the turns it relays, in
+#: the same shape, so the two agree on the reading without sharing state: a number is
+#: a reading position, not durable state (nothing is persisted).
+_TURN_SEQ = 0
+_TURN_LOCK = threading.Lock()
 
-    It carries the Telegram-ONLY display choices (`think`/`reason`/`verbose`) as
-    snapshots taken at turn start, so a `/think` sent mid-turn applies to the next
-    one and the reply cannot change shape halfway. The reply is HTML-formatted:
-    a bot-name header, an optional live thinking block, the answer, an optional
-    chain-of-thought block and a footer with the model — one message, edited in
-    place, then finalised on `chat.done`.
+
+def _next_turn_no():
+    global _TURN_SEQ
+    with _TURN_LOCK:
+        _TURN_SEQ += 1
+        return _TURN_SEQ
+
+
+class _Live:
+    """One in-flight Telegram reply — the bound session's TURN, as the WebUI thread.
+
+    Mirrors the WebUI transcript: a per-turn HEADER ("TURN.N · WORKED FOR … ·
+    <tally>"), the model's narration as its own prose message, the WORK (tool calls,
+    harness notes, the chain-of-thought) grouped into collapsible RUNS whose label is
+    the run's own counts ("1 command, 2 harness messages"), and the answer LAST — the
+    same nesting and collapsibility the WebUI paints, rendered as text because the Bot
+    API has no DOM (see the row/run twins above). It carries the Telegram-ONLY display
+    choices (`think`/`reason`/`verbose`) as snapshots taken at turn start, so a
+    `/think` sent mid-turn applies to the next one.
     """
 
     def __init__(self, chat_id):
@@ -2092,24 +2120,105 @@ class _Live:
         self.think_on = bool(p.get("think"))
         self.reason_on = bool(p.get("reason"))
         self.verbose = bool(p.get("verbose"))
+        # --- the turn thread (WebUI parity) ---
+        self.t0 = time.time()
+        self.turn_no = _next_turn_no()
+        self.counts: dict = {}          # tally bucket -> count (the header's tally)
+        self._runs: list = []           # every run this turn opened (late repaints)
+        self._run_by_mid: dict = {}     # run message id -> its run record
+        self.run = None                 # the OPEN run: {"mid": int|None, "rows": [...]}
+        self._think_open = False        # a Thought row is accumulating
+        # The turn's OWN header first (the WebUI `details.tgroup` summary), then the
+        # placeholder the answer streams into. The header is NOT a relayed card: it
+        # must not flip `_relayed` (see `_send_note`), or a plain Q&A turn would pay a
+        # delete + re-send for nothing.
+        self.header_mid = self._send_note(_turn_header(self.turn_no))
         try:
             sent = _client.send_message(chat_id, "…")
             self.message_id = (sent or {}).get("message_id")
         except Exception:  # noqa: BLE001 — no placeholder ⇒ the final send still works
             self.message_id = None
 
+    # -- the turn's thread (the WebUI group/row twins) -----------------------
+    def _send_note(self, text):
+        """Send a standalone line (the turn header) WITHOUT flipping `_relayed`.
+
+        `_relayed` means "a card came AFTER the live placeholder" and drives the
+        placeholder delete + answer re-send in `finish`; the header is sent BEFORE
+        the placeholder, so it must never set that flag (a plain Q&A turn would
+        otherwise delete and re-send its answer for nothing).
+        """
+        try:
+            res = _client.send_message(self.chat_id, text[: _max_chars()], parse_mode="HTML")
+            return (res or {}).get("message_id")
+        except Exception as exc:  # noqa: BLE001 — a header must never cost the turn
+            log.warning("telegram: header send failed (%s)", exc)
+            return None
+
+    def _bump(self, tool):
+        """Count one work item for the header tally (the WebUI `_turnBump` twin)."""
+        t = str(tool or "")
+        if t.startswith("todo.") or t == "model.attempt":
+            return          # plan bookkeeping / a record, not work
+        k = _tool_class(t)
+        self.counts[k] = self.counts.get(k, 0) + 1
+
+    def _run_add(self, row):
+        """Append one work row to the OPEN run, opening a fresh one when needed."""
+        if self.run is None:
+            self.run = {"mid": None, "rows": []}
+            self._runs.append(self.run)
+        self.run["rows"].append(row)
+        self._run_paint(self.run)
+
+    def _run_paint(self, run):
+        """Send (first paint) or EDIT (every later paint) a run's own message."""
+        text = _run_html(run["rows"], _max_chars())
+        mid = run.get("mid")
+        if mid is None:
+            mid = self._send_card(text)
+            run["mid"] = mid
+            if mid is not None:
+                self._run_by_mid[mid] = run
+        else:
+            self._edit_card(mid, text)
+
+    def _run_close(self):
+        """End the open run — the next work row opens a NEW one (prose breaks a run)."""
+        self.run = None
+
+    def _flush_think(self):
+        """Turn the accumulated chain-of-thought into a Thought ROW of the run.
+
+        The WebUI shows the CoT as `details.think` INSIDE the turn's work (a work row
+        of the batch), so it is flushed the moment the reasoning ends — before the
+        next work row, before a narration and before the answer.
+        """
+        if not self._think_open:
+            return
+        self._think_open = False
+        text = self.think_buf.strip()
+        if text:
+            self._run_add(_thought_row(text))
+
     # -- live deltas ---------------------------------------------------------
     def append(self, text):
         if self.done or not text:
             return
+        # The answer is PROSE: it closes the run (the WebUI `_logAppend` rule), so a
+        # tool card after the answer can never join the answer's own run.
+        self._flush_think()
+        self._run_close()
         self.buf += text
         self._maybe_render()
 
     def append_think(self, text):
-        # 2026-11-28: `/reason` needs the chain-of-thought too — accumulate when
-        # EITHER toggle is on, but stream it into the live reply only with `/think`.
-        if self.done or not text or not (self.think_on or self.reason_on):
+        if self.done or not text:
             return
+        # The reasoning accumulates for the Thought ROW (always — the WebUI shows
+        # every CoT) and for `/reason`; only `/think` streams it live into the reply.
+        if not self.think_buf:
+            self._think_open = True
         self.think_buf += text
         if self.think_on:
             self._maybe_render()
@@ -2165,39 +2274,39 @@ class _Live:
         except Exception:  # noqa: BLE001 — a throttled edit is retried on the final
             pass
 
-    # -- verbose relays (ONE card per tool call, edited when its result lands) --
+    # -- verbose relays (work rows of the turn's run) ------------------------
     def relay_tool(self, event):
-        """One COMPACT card per tool call, edited in place on its result.
+        """The tool rows of the run: a call opens a row, its result EDITS that row.
 
-        2026-11-28 (operator: "no riesco a vedere bene le calls ordinate … input
-        output è un macello … un po' come nella sessione Longrun espandibili"):
-        before this, a call and its result were TWO messages, each a `<pre>` wall.
-        Now the call opens a one-line card whose detail sits in a collapsed
-        `<blockquote expandable>`, and the result EDITS that same card — so the chat
-        reads as an ordered list of rows, each expandable.
+        2026-12-15 (operator: "Telegram … shall display most similar possible chat
+        thread and nesting (narrations, visible, identical chat threads and
+        collapsability) as the longrun webui chat thread also for tools subwindow"):
+        a run of consecutive work rows is ONE message — a visible label ("2 commands,
+        1 harness message") folding the rows, exactly the WebUI's `details.seqgroup`.
+        A result edits the run message its call belongs to (never a second message),
+        and the narration `say` still goes out as its own prose message BEFORE the run.
         """
         if not self.verbose:
             return
         kind = event.get("kind")
         tool = str(event.get("tool") or "tool")
         args = event.get("args") if isinstance(event.get("args"), dict) else {}
-        cap = _verbose_preview()
         if kind == "tool.call":
-            hint = _tool_hint(args)
-            body = _cap_body(_tool_body(args), cap)
-            # 2026-12-14 (operator: "no vedo gli stream narrative"; 2026-12-15
-            # "no voglio ciò che vedo da telegram sia diverso"): the model's
-            # narration sentence rides on the call event as `say`, and on
-            # Telegram it goes out as its own message BEFORE the card — the
-            # same nesting as the WebUI thread (narration row, then card),
-            # not a line folded into the card.
+            self._bump(tool)
+            self._flush_think()
             say = str(event.get("say") or "").strip()
             if say:
+                # Narration is PROSE: it breaks the run (the WebUI `_logAppend` rule —
+                # `_isSeqWork` is false for a narration row), then the card opens a NEW
+                # run. Same order as the WebUI: the sentence, then the card.
+                self._run_close()
                 self._send_card("<i>%s</i>" % _esc(say[:280]))
-            text = _tool_card(tool, hint, "call", "running…", body)
-            mid = self._send_card(text)
+            row = _tool_row(tool, args, "call", "running…", cap=_verbose_preview())
+            self._run_add(row)
+            mid = (self.run or {}).get("mid")
             if mid is not None:
-                self._open_cards.setdefault(tool, []).append((mid, hint, args))
+                self._open_cards.setdefault(tool, []).append(
+                    (mid, row, _tool_hint(args), args))
             return
         ok = event.get("ok") is not False
         extra = []
@@ -2208,16 +2317,24 @@ class _Live:
         output = str(event.get("stdout") or event.get("output")
                      or event.get("error") or "")
         pending = self._open_cards.get(tool) or []
-        mid = hint = call_args = None
         if pending:
-            mid, hint, call_args = pending.pop(0)
-        hint = hint or _tool_hint(args)
-        merged = call_args if isinstance(call_args, dict) and call_args else args
-        body = _cap_body(_tool_body(merged, _clean_output(tool, output)), cap)
-        text = _tool_card(tool, hint, "ok" if ok else "fail", " · ".join(extra), body)
-        if mid is not None and self._edit_card(mid, text):
-            return
-        self._send_card(text)
+            mid, row, hint, call_args = pending.pop(0)
+            merged = call_args if isinstance(call_args, dict) and call_args else args
+            run = self._run_by_mid.get(mid)
+            if run is not None:
+                new = _tool_row(tool, merged, "ok" if ok else "fail",
+                                " · ".join(extra), output, hint=hint,
+                                cap=_verbose_preview())
+                for i, r in enumerate(run["rows"]):
+                    if r is row:
+                        run["rows"][i] = new
+                        break
+                self._run_paint(run)
+                return
+        # orphan result (no open call — a gated or child frame): it lands as its own row
+        self._flush_think()
+        self._run_add(_tool_row(tool, args, "ok" if ok else "fail",
+                                " · ".join(extra), output, cap=_verbose_preview()))
 
     def _send_card(self, text):
         try:
@@ -2239,33 +2356,25 @@ class _Live:
             return False
 
     def relay_harness(self, event):
+        """A harness note is a WORK row of the run — the WebUI `details.hinj` twin.
+
+        `system` is re-injected every turn (not a chat message) and `observation` is
+        the tool batch the model reads — the tool rows already carry the same calls,
+        stdout and exit code, so relaying it too was the "solo observations"
+        duplication the operator reported. Every other note (nudge, closure-check,
+        verifier, …) rides the run as its own row.
+        """
         if not self.verbose:
             return
         kind = str(event.get("inject_kind") or "harness")
         if kind in ("system", "observation"):
-            # `system` is re-injected every turn (not a chat message); `observation`
-            # is the tool batch the model reads — the ⚙/✅ cards already carry the
-            # same calls, stdout and exit code, so relaying it too was the "solo
-            # observations" duplication the operator reported.
             return
         body = str(event.get("text") or "").strip()
         if body.startswith("[harness] "):
             body = body[len("[harness] "):]
-        # A short note stays an italic line; a long harness dump collapses behind
-        # Telegram's "show more" instead of filling the chat.
-        if len(body) > 160:
-            text = ("⟡ <b>%s</b>\n<blockquote expandable>%s</blockquote>"
-                    % (_safe(kind), _safe(body[:_verbose_preview()])))
-        else:
-            text = "⟡ <b>%s</b>\n<i>%s</i>" % (_safe(kind), _safe(body))
-        self._send_extra(text)
-
-    def _send_extra(self, text):
-        try:
-            _client.send_message(self.chat_id, text[: _max_chars()], parse_mode="HTML")
-            self._relayed = True
-        except Exception as exc:  # noqa: BLE001 — a relayed card is best-effort
-            log.warning("telegram: relay card send failed (%s)", exc)
+        self._flush_think()
+        self._run_add(_harness_row(kind, body, role=event.get("role"),
+                                   cap=_verbose_preview()))
 
     # -- final ---------------------------------------------------------------
     def finish(self, override=None):
@@ -2273,6 +2382,18 @@ class _Live:
             return
         self.done = True
         is_error = override is not None
+        # Close the turn thread first: the pending Thought becomes a row, the open run
+        # is finished, and the header is frozen with what the turn really did — the
+        # WebUI `_turnEnd` twin ("WORKED FOR … · <tally>").
+        self._flush_think()
+        self._run_close()
+        if self.header_mid is not None:
+            try:
+                self._edit_card(self.header_mid,
+                                _turn_header(self.turn_no, time.time() - self.t0,
+                                             _tally_text(self.counts)))
+            except Exception:  # noqa: BLE001 — the header is a nicety, never a gate
+                log.warning("telegram: header finalise failed", exc_info=True)
         body = override if override is not None else self.buf
         body = str(body).strip()
         if not body:
@@ -2408,101 +2529,6 @@ class _Live:
 
 
 # ------------------------------------------------------------- send helpers ---
-def _esc(text):
-    """Escape model text for Telegram HTML (never break the parser)."""
-    return html.escape(str(text or ""), quote=False)
-
-
-#: Telegram auto-detects bare "domain-like" tokens and turns them into clickable
-#: `http://…` links. In a coding chat those tokens are NOT URLs — a tool name
-#: (`memory.store`, `self.tools`), a file (`10-skilltemp.md`, `matrix.py`) — because
-#: `.store`, `.tools`, `.md` and `.py` are real TLDs. The operator (2026-11-28):
-#: *"non sono link manco si aprono … se c'è un iperlink deve aprirsi altrimenti non
-#: è un iperlink."* Measured with `sendMessage`: a token inside `<code>`/`<pre>`
-#: gets NO `url` entity (Telegram does not linkify code), while a bare token does.
-#: So: a token with an EXPLICIT scheme becomes a REAL `<a>` (it opens); every other
-#: dotted token is wrapped in `<code>` and Telegram leaves it alone.
-_LINKY = re.compile(
-    r"https?://[^\s<>()\"]+"
-    r"|(?<![\w.-])[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
-
-
-def _demote_links(src):
-    """Turn accidental auto-links into code; keep real (schemed) URLs clickable.
-
-    Single pass so an URL we just emitted as `<a href="…">` is never re-scanned
-    (which would corrupt the attribute). Input is expected already HTML-escaped.
-    """
-    def sub(m):
-        tok = m.group(0)
-        if tok.startswith("http://") or tok.startswith("https://"):
-            return '<a href="%s">%s</a>' % (tok.replace('"', "%22"), tok)
-        return "<code>%s</code>" % tok
-    return _LINKY.sub(sub, src)
-
-
-def _safe(text):
-    """Escaped message text with accidental auto-links demoted (see `_demote_links`)."""
-    return _demote_links(_esc(text))
-
-
-#: The model writes Markdown; Telegram HTML has no Markdown parser. These turn the
-#: common inline/block forms into real tags so the operator reads prose, not `**`
-#: and `##` junk in the middle of a sentence (reported 2026-11-28).
-_MD_FENCE = re.compile(r"```[ \t]*[^\n]*\n(.*?)```", re.S)
-_MD_INLINE = re.compile(r"`([^`\n]+)`")
-_MD_IMAGE = re.compile(r"!\[([^\]\n]*)\]\((https?://[^)\s]+)\)")
-_MD_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)")
-_MD_HEAD = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
-_MD_RULE = re.compile(r"^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", re.M)
-_MD_QUOTE = re.compile(r"^[ \t]{0,3}(?:&gt;|>)[ \t]?", re.M)
-_MD_BOLD = re.compile(r"\*\*([^*\n]+)\*\*")
-_MD_BOLD2 = re.compile(r"(?<![\w_])__([^_\n]+)__(?![\w_])")
-_MD_STRIKE = re.compile(r"~~([^~\n]+)~~")
-_MD_ITALIC = re.compile(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])")
-_MD_ITALIC2 = re.compile(r"(?<![\w_])_([^_\n]+)_(?![\w_])")
-
-
-def _md_html(text):
-    """Render the model's Markdown as Telegram HTML.
-
-    The text is ESCAPED FIRST, so anything the model wrote as `<b>` stays visible
-    instead of becoming markup; every tag emitted below is ours. Code spans/fences
-    are parked in placeholders before the emphasis rules run, so a `**` inside code
-    is never bolded. A blockquote `>` line becomes a plain `▎` bar: Telegram cannot
-    nest blockquotes and the reasoning already lives inside one.
-    """
-    src = _esc(text)
-    saved = []
-
-    def keep(frag):
-        saved.append(frag)
-        return "\x00%d\x00" % (len(saved) - 1)
-
-    src = _MD_FENCE.sub(lambda m: keep("<pre>%s</pre>" % m.group(1).rstrip("\n")), src)
-    src = _MD_INLINE.sub(lambda m: keep("<code>%s</code>" % m.group(1)), src)
-    src = _MD_IMAGE.sub(
-        lambda m: keep('<a href="%s">%s</a>'
-                       % (m.group(2).replace('"', "%22"), m.group(1) or m.group(2))), src)
-    src = _MD_LINK.sub(
-        lambda m: keep('<a href="%s">%s</a>'
-                       % (m.group(2).replace('"', "%22"), m.group(1))), src)
-    src = _MD_HEAD.sub(lambda m: "<b>%s</b>" % m.group(1).strip(), src)
-    src = _MD_RULE.sub("────────", src)
-    src = _MD_QUOTE.sub("▎ ", src)
-    src = _MD_BOLD.sub(r"<b>\1</b>", src)
-    src = _MD_BOLD2.sub(r"<b>\1</b>", src)
-    src = _MD_STRIKE.sub(r"<s>\1</s>", src)
-    src = _MD_ITALIC.sub(r"<i>\1</i>", src)
-    src = _MD_ITALIC2.sub(r"<i>\1</i>", src)
-    # Neutralize accidental auto-links on the plain text (parked code/links are absent
-    # here, so their contents are never touched); a real schemed URL becomes a <a>.
-    src = _demote_links(src)
-    for i, frag in enumerate(saved):
-        src = src.replace("\x00%d\x00" % i, frag)
-    return src
-
-
 def _bot_name():
     with _LOCK:
         bot = dict(_state.get("bot") or {})
@@ -2554,115 +2580,6 @@ def _last_reasoning():
     return ""
 
 
-#: The argument keys worth showing on a tool card's header line, in order.
-#: `aim` is last: a subagent delegation carries its brief as `aim` (the chat loop
-#: emits `{"aim": …, "max_steps": …, "role": …}`), so without it the row read only
-#: "subagent" with no hint.
-_TOOL_HINT_KEYS = ("command", "cmd", "path", "file", "query", "q", "pattern",
-                   "url", "goal", "title", "name", "id", "aim")
-
-
-def _tool_hint(args):
-    """A one-line human hint for a tool card: the command, path, query…"""
-    a = args if isinstance(args, dict) else {}
-    for key in _TOOL_HINT_KEYS:
-        value = a.get(key)
-        if isinstance(value, str) and value.strip():
-            return " ".join(value.split())[:70]
-    steps = a.get("steps")
-    if isinstance(steps, list) and steps:
-        bits = ["%s %s" % (s.get("id"), s.get("status")) for s in steps[:3]
-                if isinstance(s, dict) and s.get("id")]
-        if bits:
-            return ", ".join(bits)[:70]
-    return ""
-
-
-def _tool_body(args, output=""):
-    """The COLLAPSED detail of a tool card: the command/args, then the output."""
-    a = args if isinstance(args, dict) else {}
-    lines = []
-    cmd = a.get("command") or a.get("cmd")
-    if isinstance(cmd, str) and cmd.strip():
-        lines.append("$ " + cmd.strip())
-    elif a:
-        try:
-            # indented: the expanded card reads as a list, not one long line
-            blob = json.dumps(a, ensure_ascii=False, indent=1)
-        except Exception:  # noqa: BLE001 — an unserialisable arg is shown raw
-            blob = str(a)
-        if blob and blob != "{}":
-            lines.append(blob)
-    if output:
-        if lines:
-            lines.append("")
-        lines.append(str(output).rstrip())
-    return "\n".join(lines)
-
-
-def _cap_body(text, cap):
-    """Cap a card's collapsed detail and SAY how much was cut (never a silent loss)."""
-    text = str(text or "")
-    if len(text) <= cap:
-        return text
-    return text[:cap].rstrip() + "\n… (%d chars)" % len(text)
-
-
-def _clean_output(tool, text):
-    """Drop the tool backend's own banner: the card header already states it."""
-    lines = str(text or "").splitlines()
-    if lines and lines[0].startswith("[%s]" % tool):
-        lines = lines[1:]
-    if lines and lines[0].startswith("stdout: "):
-        lines[0] = lines[0][len("stdout: "):]
-    return "\n".join(lines).strip()
-
-
-def _tool_card(tool, hint, state, detail, body):
-    """A tool card: ONE header row plus a collapsed, monospace detail block.
-
-    2026-11-28 (operator: "le calls ordinate … input output è un macello … un po'
-    come nella sessione Longrun, espandibili"): the row is the whole card when it is
-    collapsed (Telegram shows the first lines of a `<blockquote expandable>` and a
-    "show more" control); the detail never spills into the chat.
-    """
-    head = {"call": "⚙", "ok": "✅", "fail": "❌"}.get(state, "⚙")
-    meta = " · ".join(x for x in (hint, detail) if x)
-    text = "%s <b>%s</b>" % (head, _safe(tool))
-    if meta:
-        text += " · <i>%s</i>" % _safe(meta)
-    if body:
-        text += "\n<blockquote expandable><pre>%s</pre></blockquote>" % _esc(body)
-    return text
-
-
-def _split_body(text, first_size, rest_size):
-    """Split the answer on PARAGRAPH boundaries when one is close enough.
-
-    The first piece leaves room for header/block, the rest use the full width. A long
-    reply now breaks between blocks instead of mid-sentence; a hard cut stays the
-    fallback for a single huge paragraph. Never returns an empty list.
-    """
-    text = str(text or "")
-    if not text:
-        return [""]
-    out, rest, size = [], text, first_size
-    while len(rest) > size:
-        cut = rest.rfind("\n\n", 0, size)
-        if cut < size // 2:
-            cut = rest.rfind("\n", 0, size)
-        if cut < size // 2:
-            cut = size
-        out.append(rest[:cut])
-        rest = rest[cut:].lstrip("\n")
-        size = rest_size
-        if not rest:
-            break
-    if rest:
-        out.append(rest)
-    return out
-
-
 def _footer_html():
     try:
         from longrun.memory import stores
@@ -2671,15 +2588,6 @@ def _footer_html():
         model = ""
     tail = "Longrun" + (" · " + model if model else "")
     return "<i>%s</i>" % _esc(tail)
-
-
-def _chunks(text):
-    """Split one answer into Telegram-sized pieces (never empty)."""
-    text = str(text or "")
-    size = _max_chars()
-    if not text:
-        return ["(empty)"]
-    return [text[i:i + size] for i in range(0, len(text), size)]
 
 
 def _notify(chat_id, text, parse_mode=None, preview=False):
@@ -2696,28 +2604,6 @@ def _notify(chat_id, text, parse_mode=None, preview=False):
 #: message is sent with `parse_mode="HTML"`; model/user text never takes this path
 #: (it goes through `_Live`, which escapes it).
 _HTML_HINT = ("<b>", "<i>", "<code>", "<pre>", "<blockquote")
-
-
-def _strip_tags(text):
-    return re.sub(r"<[^>]+>", "", str(text or ""))
-
-
-def _html_chunks(text, limit):
-    """Split an HTML body on BLOCK boundaries (never inside a tag)."""
-    text = str(text or "")
-    if len(text) <= limit:
-        return [text]
-    out, cur = [], ""
-    for part in text.split("\n\n"):
-        piece = part if not cur else "\n\n" + part
-        if cur and len(cur) + len(piece) > limit:
-            out.append(cur)
-            cur = part
-        else:
-            cur += piece
-    if cur.strip():
-        out.append(cur)
-    return out or [text]
 
 
 def _reply(chat_id, text, parse_mode=None, preview=False):
@@ -2745,11 +2631,11 @@ def _reply(chat_id, text, parse_mode=None, preview=False):
             for chunk in _html_chunks(text, _max_chars()):
                 _notify(chat_id, chunk, parse_mode=mode, preview=preview)
         else:
-            for chunk in _chunks(text):
+            for chunk in _chunks(text, _max_chars()):
                 _notify(chat_id, chunk, preview=preview)
     except Exception:  # noqa: BLE001 — a bad entity must never drop the message
         try:
-            for chunk in _chunks(_strip_tags(text) if mode else text):
+            for chunk in _chunks(_strip_tags(text) if mode else text, _max_chars()):
                 _notify(chat_id, chunk)
         except Exception:  # noqa: BLE001
             pass

@@ -1562,25 +1562,31 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   `/reason`, `/verbose`, `/stop`) live on the binding (`prefs`, never on the
   session), a typing heartbeat pulses `sendChatAction` while a reply is live, and
   the reply is HTML-formatted with a bot header and a model footer; the model's own
-  Markdown is CONVERTED to those tags (`channel._md_html`: bold/italic/strike, inline
+  Markdown is CONVERTED to those tags (`render.md_html`: bold/italic/strike, inline
   code, fences, headings, rules, links, `>` lines as a `▎` bar) after an escape pass,
   so no `**`/`##` junk reaches the chat and model-authored tags stay literal. `/reason`
   (and `/think`) print the chain-of-thought in a `<blockquote expandable>` — the
   live preview and the final answer carry the SAME collapsible block
   (`channel._quote_html`), and switching `/reason` ON shows the last stored
   reasoning at once, read from the same `reasoning` field the WebUI shows
-  (`channel._last_reasoning`). With `/verbose` each `tool.call` opens ONE compact card
-  — a header row (`✅ shell.exec · echo uno · exit 0 · 12ms`, the hint built from the
-  command/path/query) plus a `<blockquote expandable><pre>` detail — and its
-  `tool.result` EDITS that same message (`_Live._open_cards`, FIFO per tool), so the
-  chat reads as an ordered list of expandable rows instead of two `<pre>` walls per
-  tool. Order is kept: the live placeholder is sent at turn start, BEFORE the first
-  card, so on `chat.done` `finish()` DELETES it (`channel.client.delete_message`) and
-  re-sends the answer when any card was relayed — so the answer lands LAST, under its
-  cards, instead of above them (a card-less turn still edits the one message in place).
+  (`channel._last_reasoning`). The chat thread MIRRORS the WebUI one, built by the
+  pure renderer `core/telegram/render.py`: every turn opens with its own HEADER
+  ("TURN.N · WORKED FOR 2.3s · 3 FILES READ · 2 COMMANDS", the `details.tgroup`
+  twin), and with `/verbose` each RUN of consecutive work rows (tool calls, harness
+  notes, the chain-of-thought) is ONE message — a visible label ("2 commands,
+  1 harness message", the `details.seqgroup` twin) whose `<blockquote expandable>`
+  folds the rows, each a friendly label ("Command executed", "Read README.md") plus
+  its `<pre>` detail; a `tool.result` EDITS the run message its row belongs to
+  (`_Live._open_cards`, FIFO per tool). Narration stays its OWN prose message and
+  BREAKS the run, so prose and work interleave exactly as in the WebUI. Order is kept:
+  the live placeholder is sent at turn start, BEFORE the first run, so on `chat.done`
+  `finish()` freezes the header, DELETES the placeholder
+  (`channel.client.delete_message`) and re-sends the answer when anything was relayed
+  — the answer lands LAST, under its runs (a card-less turn still edits the one
+  message in place).
   Dotted identifiers are never sent bare: Telegram auto-links `memory.store`,
   `self.tools`, `matrix.py`, `10-skilltemp.md` (real TLDs) into dead `http://…` links,
-  so `channel._demote_links` wraps every dotted token in `<code>` (Telegram does not
+  so `render.demote_links` wraps every dotted token in `<code>` (Telegram does not
   linkify code) while a real schemed URL stays a clickable `<a>` — the operator's rule
   "if it's a hyperlink it must open, otherwise it isn't a hyperlink". The events carry `session`, not `run`, so the relay matches the bound session;
   the tool-batch `observation` inject is NOT relayed — it repeats the same calls and
