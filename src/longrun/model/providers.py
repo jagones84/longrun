@@ -178,6 +178,8 @@ def refresh_env(force=False):
     try:
         from longrun.model import vault as _vault
         for _name in _vault.names():
+            if _name in values:
+                continue  # an explicit env file wins (114f405e1a8c precedence)
             _val = _vault.get(_name)
             if _val:
                 values[_name] = _val

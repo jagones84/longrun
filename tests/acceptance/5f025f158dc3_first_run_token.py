@@ -78,7 +78,7 @@ try:
     saved = httpapi.configure_first_run_token("chosen-token", "127.0.0.1")
     check("A3 local setup persists and activates the token",
           saved.get("ok") is True and httpapi.AUTH_TOKEN == "chosen-token"
-          and "LONGRUN_TOKEN=chosen-token" in open(keys.ENV_FILE).read())
+          and keys.read_secret("LONGRUN_TOKEN") == "chosen-token", saved)
     check("A4 second setup is rejected",
           httpapi.configure_first_run_token("other-token", "127.0.0.1").get("error")
           == "token is already configured")
@@ -130,7 +130,9 @@ try:
     custom_text = open(keys.ENV_FILE, encoding="utf-8").read()
     custom_row = next(row for row in saved_custom["keys"] if row["env"] == custom_name)
     check("C6 custom keys persist through the existing key API",
-          saved_custom.get("ok") is True and custom_name + "=fixture-secret" in custom_text
+          saved_custom.get("ok") is True
+          and keys.read_secret(custom_name) == "fixture-secret"
+          and (custom_name + "=fixture-secret") not in custom_text
           and custom_row.get("description") == "Custom environment variable"
           and "value" not in custom_row)
 finally:
