@@ -54,5 +54,15 @@ check("outcome never raises on garbage",
       outcome.define_outcome("", None)["criteria"] == []
       and outcome.grade(None, None)["verdict"] == "fail")
 
+g6 = outcome.grade(oc, {"C1": "yes", "C2": 42}, attempt=1)
+check("non-dict judgment is UNMET with default gap, never raises",
+      g6["verdict"] == "revise" and all(not r["met"] and r["gap"] == "no passing evidence" for r in g6["rows"]), repr(g6))
+check("non-dict outcome never raises and fails",
+      outcome.grade("str", {} )["verdict"] == "fail"
+      and outcome.grade(42, {"C1": {"met": True}})["verdict"] == "fail")
+check("grade clamps max_iters to 1..10",
+      outcome.grade({"criteria": [{"id": "C1", "text": "x"}], "max_iters": 999}, {})["max_iters"] == 10
+      and outcome.grade({"criteria": [{"id": "C1", "text": "x"}], "max_iters": 0}, {})["max_iters"] == 1)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
