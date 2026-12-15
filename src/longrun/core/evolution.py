@@ -920,25 +920,37 @@ def commit(name, summary, changes=None, why="", agent=""):
 
 
 @_targeted
-def review(name, limit=200):
+def review(name, limit=200, branch_override=None):
     """A GitLens-level review of ONE experiment branch. Deterministic, no model.
 
     Over `evo/base-<name>..evo/<name>`: the commit history, the per-file add/del,
     the net size, and the RISK SIGNALS a reviewer must see BEFORE a merge — a
     source change with NO test change, a net deletion, a large diff, a binary
-    touch, and a branch tip that is not a recognisable `evo(...)` commit.
-    `verdict` is `attention` when any signal fires, else `ok`. This does not
+    touch. `verdict` is `attention` when any signal fires, else `ok`. This does not
     replace reading the diff — it is the checklist the operator asks for before a
     merge, the same discipline `merge` now enforces on the tip.
+
+    `branch_override` (2026-12-15, operator order — a foreign branch merges
+    like an experiment): review the given existing branch over its merge-base
+    with the integration branch, without requiring `evo/<name>` + `evo/base-<name>`.
     """
     n = _valid_name(name)
-    if not n:
-        return {"ok": False, "error": "invalid experiment name %r" % name}
-    branch = EVO_PREFIX + n
-    base_tag = "%sbase-%s" % (TAG_PREFIX, n)
-    if not (_branch_exists(branch) and _tag_exists(base_tag)):
-        return {"ok": False, "error": "unknown experiment %r" % n}
-    rng = "%s..%s" % (base_tag, branch)
+    if branch_override and _branch_exists(branch_override):
+        branch = branch_override
+        mb = _git(["merge-base", str(_cfg().get("merge_branch") or ""), branch])["out"].strip()
+        if not mb:
+            return {"ok": False, "error": "unknown experiment %r" % name}
+        rng = "%s..%s" % (mb, branch)
+        base_ref = mb
+    else:
+        if not n:
+            return {"ok": False, "error": "invalid experiment name %r" % name}
+        branch = EVO_PREFIX + n
+        base_tag = "%sbase-%s" % (TAG_PREFIX, n)
+        if not (_branch_exists(branch) and _tag_exists(base_tag)):
+            return {"ok": False, "error": "unknown experiment %r" % n}
+        rng = "%s..%s" % (base_tag, branch)
+        base_ref = base_tag
     ns = _git(["diff", "--numstat", "--no-renames", rng])
     files, add_t, del_t, binary = [], 0, 0, []
     for line in (ns["out"] or "").splitlines():
@@ -980,13 +992,11 @@ def review(name, limit=200):
         signals.append("binary file(s) touched: " + ", ".join(binary[:3]))
     if touched_prompt:
         signals.append("touches a prompt-bearing file — a persistent instruction change")
-    if not str(tip).startswith("evo(%s):" % n):
-        signals.append("branch tip is not an evolve commit — use evolve{action:'commit'}")
     # History context (GitLens blame): the last commit that touched each changed
     # file BEFORE the experiment, so a reviewer sees what the change is built on.
     blame = []
     for f in files[:8]:
-        lg1 = _git(["log", "-1", "--format=%h\x1f%an\x1f%aI\x1f%s", base_tag, "--", f["path"]])
+        lg1 = _git(["log", "-1", "--format=%h\x1f%an\x1f%aI\x1f%s", base_ref, "--", f["path"]])
         bits = (lg1["out"] or "").strip().split("\x1f")
         if len(bits) >= 4:
             blame.append({"path": f["path"], "sha": bits[0], "author": bits[1],
@@ -1009,7 +1019,7 @@ def review(name, limit=200):
                   "`bash tests/battery.sh` or the touched family); merge REFUSES a source "
                   "change that carries NO test change.")
     shown = max(1, int(limit or 200))
-    return {"ok": True, "name": n, "branch": branch, "base": base_tag,
+    return {"ok": True, "name": n, "branch": branch, "base": base_ref,
             "commits": commits[:20], "files": files[:shown], "files_total": len(files),
             "add": add_t, "del": del_t, "signals": signals, "blame": blame,
             "impact": impact, "regression": regression,
@@ -1177,12 +1187,26 @@ def merge(name, push=False):
     """
     if not enabled():
         return _refused("merge")
-    n = _valid_name(name)
-    if not n:
+    # 2026-12-15 (operator order): a branch need not be `evo/<name>` to merge.
+    # The `evo(<name>):` tip format is the evolve-commit contract, not git's
+    # law — a FOREIGN branch (fix/*, auto/*, any existing ref) merges under the
+    # SAME gates (dirty trunk, dry-run, loss-risk, restore tag, test oracle);
+    # only the prefix requirement is dropped. `name` resolves as the literal
+    # branch when it exists, else as `evo/<name>`.
+    raw = str(name or "").strip()
+    if (not raw or ".." in raw or raw.startswith("-") or " " in raw
+            or raw.endswith("/") or raw.startswith("/")):
         return {"ok": False, "error": "invalid experiment name %r" % name}
-    branch = EVO_PREFIX + n
-    if not _branch_exists(branch):
-        return {"ok": False, "error": "unknown experiment %r" % n}
+    if _branch_exists(raw):
+        n = raw.replace("/", "-")
+        branch = raw
+    else:
+        n = _valid_name(raw)
+        if not n:
+            return {"ok": False, "error": "invalid experiment name %r" % name}
+        branch = EVO_PREFIX + n
+        if not _branch_exists(branch):
+            return {"ok": False, "error": "unknown experiment %r" % n}
     cur = _current_branch()
     merge_branch = str(_cfg().get("merge_branch"))
     # `master`/`main` are OPERATOR-ONLY only for the SELF target (the harness backup
@@ -1195,23 +1219,18 @@ def merge(name, push=False):
         return {"ok": False, "error": ("merge lands on %r; the checkout is on %r — switch "
                                        "first" % (merge_branch, cur or "(detached)")),
                 "branch": cur}
-    # Recognisability is ENFORCED, not asked: the change that reaches the tree must be
-    # an `evolve{action:'commit'}` commit (`evo(<name>): …`), so the history itself says
-    # it is an evolution and what it does. A branch whose tip is anything else is
-    # refused, with the one call that fixes it.
+    # Recognisability is ENFORCED, not asked: the merge commit itself records
+    # the integration (Experiment/Create/Change lines), so a foreign tip is
+    # identified by the merge, not by its prefix (operator order 2026-12-15:
+    # only the `evo(<name>):` prefix requirement is dropped, every other gate
+    # stays — dry-run, loss-risk, restore tag, test oracle).
     tip = _git(["log", "-1", "--format=%s", branch])["out"].strip()
-    if not tip.startswith("evo(%s):" % n):
-        return {"ok": False, "name": n, "branch": branch, "tip": tip[:120],
-                "error": ("the experiment's newest commit is %r — an evolution commit "
-                          "must be written with evolve{action:'commit'} (subject "
-                          "`evo(%s): <summary>`) so it is identifiable and structured"
-                          % (tip[:80], n))}
     # Automated-verification proxy (deterministic + cheap), SELF target only: a harness
     # SOURCE change must carry a TEST change, or the merge is refused — the operator's
     # "pass automated verification" rule made concrete without spawning a heavy run. An
     # EMPTY change (a pure revert that restores the integration branch's own tree) has
     # nothing new to verify and needs no test.
-    _sig = (review(n).get("signals") or [])
+    _sig = (review(n, branch_override=branch).get("signals") or [])
     if (self_target() and not same_tree(merge_branch, branch)
             and any("NO test change" in s for s in _sig)):
         return {"ok": False, "name": n, "branch": branch, "signals": _sig,

@@ -143,7 +143,10 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # (MEASURED total=50,128 / assembled=50,853 with the LIVE-GATE sentence; already
 # red at the base a3f777c2). INTENDED always-on content (see the 1518 ledger
 # comment), not a duplicate. Kept EQUAL (checks F1/F2 there).
-BUDGET = 51200  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-15 (fix/merge-foreign): 51200 -> 51500, same rise as 1518b5dbfb7f
+# (MEASURED assembled=51,373 — the operator-ordered "any branch merges" rule).
+# Kept EQUAL (checks F1/F2 there).
+BUDGET = 51500  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

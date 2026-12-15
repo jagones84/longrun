@@ -1999,8 +1999,8 @@ _SUBTOOL_GUIDANCE = {
     "evolve.diff": "Show an experiment's change versus its base tag (`name`, optional `limit`).",
     "evolve.commit": (
         "Write the ONE legal commit inside the worktree: subject `evo(<name>): <summary>`, "
-        "then a `Changes:` list, a `Why:` line and an `Agent:` line. A merge REFUSES a "
-        "branch whose tip is not such a commit."
+        "then a `Changes:` list, a `Why:` line and an `Agent:` line. The prefix is not a "
+        "merge requirement."
     ),
     "evolve.review": (
         "Model-free GitLens-level review of an experiment BEFORE merging: per-file diff, "
@@ -2032,9 +2032,10 @@ _SUBTOOL_GUIDANCE = {
         "Give up the rebase/merge LEFT OPEN in the worktree, back to its pre-operation state."
     ),
     "evolve.merge": (
-        "Merge a proven experiment into the target branch, tearing a restore tag FIRST. "
-        "Refuses a tip not written by `evolve.commit`; for the SELF target it also refuses a "
-        "`src/longrun/` change with no test change. `master`/`main` are operator-only."
+        "Merge a proven branch into the target branch, tearing a restore tag FIRST. "
+        "Any existing branch merges by name (evo/* or foreign) under the same gates. "
+        "For the SELF target it also refuses a `src/longrun/` change with no test "
+        "change. `master`/`main` are operator-only."
     ),
     "evolve.rollback": (
         "Undo the newest landed merge of an experiment by REVERTING it (`git revert -m 1`) "

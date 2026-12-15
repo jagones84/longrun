@@ -794,8 +794,12 @@ edits the harness only INSIDE that tree, runs the battery there, `commit`s it
 trailer), `review`s it (a GitLens-level read: history, per-file diff, risk
 signals — run BEFORE the merge), then `merge` lands it on the integration branch
 (`Experimental-Refactor`, `--no-ff`, optional push) or `abandon` removes it.
-`merge` REFUSES a branch whose tip is not such a `evolve{action:'commit'}`
-commit, so recognisability is enforced in code, not asked. Every session, team
+`merge` lands any branch — an `evo/<name>` experiment or a FOREIGN branch
+(`fix/*`, `auto/*`, any existing ref, passed by full name) — under the same
+gates (dry-run, loss-risk, restore tag, test oracle). The `evo(<name>):` tip
+format is the evolve-commit contract, NOT a merge requirement (operator order
+2026-12-15): a foreign tip is identified by the merge, never re-copied.
+Every session, team
 member and subagent may call `evolve`; a UNIQUE `name` gives each caller its
 OWN worktree, so experiments are parallel by construction. `master` is operator-only — a merge onto it is
 refused. Every `merge` tears a restore tag `evo/restore-*` FIRST (a `git stash
