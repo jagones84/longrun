@@ -814,8 +814,61 @@ class MCPClientManager:
                     json.dump(default, f, indent=2, ensure_ascii=False)
                 log("created default config: %s", CONFIG_JSON_PATH)
 
+    def _start_one(self, name, cfg, offline):
+        """Connect ONE MCP client and return ``(session, error, note)``.
+
+        2026-12-15 (boot speed): the connects run in parallel threads, so
+        startup is ~max(latency) instead of ~sum(latency) — sequential
+        handshakes cost ~4 s (github TLS ~2 s, chrome-devtools spawn ~1 s).
+        No state is shared: results are applied to `sessions`/`_errors` by the
+        caller in CONFIG order, so registration order is unchanged.
+        """
+        if not cfg.get("enabled", True):
+            return None, None, "disabled"
+        if offline and cfg.get("url"):
+            err = "offline (LONGRUN_OFFLINE=1): network client not started"
+            return None, err, "offline"
+        session = MCPSession(name, cfg)
+        try:
+            ok = False
+            if cfg.get("command") and cfg.get("args") is not None:
+                # Resolve with this client's environment, not an SSH shell.
+                if not _command_available(str(cfg.get("command")), cfg.get("env")):
+                    return None, ("command not found on PATH: %s"
+                                  % cfg.get("command")), "missing"
+                ok = session._connect_stdio(
+                    cfg["command"], list(cfg.get("args", [])),
+                    cfg.get("env", {}))
+            elif cfg.get("url"):
+                ok = session._connect_http(cfg["url"], cfg.get("headers"))
+            if not ok:
+                return None, (getattr(session, "connection_error", None)
+                              or "transport connect failed"), "failed"
+            if not session.initialize():
+                session.close()
+                return None, (getattr(session, "connection_error", None)
+                              or "initialize failed"), "init-failed"
+            tools = session.fetch_tools()
+            err = None
+            if not tools:
+                detail = (getattr(session, "tool_error", None)
+                          or "tools/list returned zero tools")
+                connection_error = getattr(session, "connection_error", None)
+                err = ("%s (%s)" % (detail, connection_error)
+                       if connection_error else detail)
+            if not session.connected:
+                err = err or "disconnected during startup"
+                return session, err, "disconnected"
+            return session, err, "connected"
+        except Exception as e:
+            try:
+                session.close()
+            except Exception:
+                pass
+            return None, str(e)[:200], "exception"
+
     def start_all(self):
-        """Start all enabled MCP client sessions."""
+        """Start all enabled MCP client sessions (connects in parallel)."""
         # 2026-11-18 (A54 round 105): `LONGRUN_OFFLINE=1` is the promise the battery
         # makes ("no live model, network, or server"), and it was only honoured by
         # `model/rllm.local_models`. Measured: with the battery's own env, 2 of 10
@@ -832,64 +885,32 @@ class MCPClientManager:
             self._ensure_config()
             configs = _load_config()
             self._errors.clear()
-            for name, cfg in configs.items():
-                if not cfg.get("enabled", True):
+            results = {}
+
+            def _run(nm, cfg):
+                results[nm] = self._start_one(nm, cfg, offline)
+
+            workers = [threading.Thread(target=_run, args=(n, c))
+                       for n, c in configs.items()]
+            for w in workers:
+                w.start()
+            for w in workers:
+                w.join()
+            for name in configs:
+                sess, err, note = results[name]
+                if sess is not None:
+                    self.sessions[name] = sess
+                if note == "disabled":
                     log("%s: disabled, skipping", name)
-                    continue
-                if offline and cfg.get("url"):
-                    self._errors[name] = "offline (LONGRUN_OFFLINE=1): network client not started"
-                    log("%s: %s", name, self._errors[name])
-                    continue
-                session = MCPSession(name, cfg)
-                try:
-                    ok = False
-                    if cfg.get("command") and cfg.get("args") is not None:
-                        # Resolve with this client's environment, not an SSH shell.
-                        if not _command_available(str(cfg.get("command")), cfg.get("env")):
-                            self._errors[name] = ("command not found on PATH: %s"
-                                                  % cfg.get("command"))
-                            log("%s: %s", name, self._errors[name])
-                            continue
-                        ok = session._connect_stdio(
-                            cfg["command"], list(cfg.get("args", [])),
-                            cfg.get("env", {}))
-                    elif cfg.get("url"):
-                        ok = session._connect_http(cfg["url"], cfg.get("headers"))
-                    if ok:
-                        init_ok = session.initialize()
-                        if init_ok:
-                            tools = session.fetch_tools()
-                            self.sessions[name] = session
-                            if tools:
-                                self._errors.pop(name, None)
-                            else:
-                                detail = (getattr(session, "tool_error", None)
-                                          or "tools/list returned zero tools")
-                                connection_error = getattr(session, "connection_error", None)
-                                self._errors[name] = (
-                                    "%s (%s)" % (detail, connection_error)
-                                    if connection_error else detail)
-                            if session.connected:
-                                log("%s: connected with %d tools", name, len(tools))
-                            else:
-                                log("%s: disconnected during startup (%s)", name,
-                                    self._errors[name])
-                        else:
-                            self._errors[name] = (getattr(session, "connection_error", None)
-                                                  or "initialize failed")
-                            log("%s: initialize failed, closing", name)
-                            session.close()
-                    else:
-                        self._errors[name] = (getattr(session, "connection_error", None)
-                                              or "transport connect failed")
-                        log("%s: %s", name, self._errors[name])
-                except Exception as e:
-                    self._errors[name] = str(e)[:200]
-                    log("%s: connection error: %s", name, e)
-                    try:
-                        session.close()
-                    except Exception:
-                        pass
+                elif note == "disconnected":
+                    self._errors[name] = err
+                    log("%s: disconnected during startup (%s)", name,
+                        self._errors.get(name))
+                elif err is not None:
+                    self._errors[name] = err
+                    log("%s: %s", name, err)
+                elif note == "connected":
+                    log("%s: connected with %d tools", name, len(sess.tools))
             self._started = True
             self._register_as_tools()
 
