@@ -46,6 +46,7 @@ DECISIONS_OVERLAY = os.path.join(paths.DATA_DIR, "decisions.overlay.yaml")
 TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
+SCHEDULER_OVERLAY = os.path.join(CONFIG_DIR, "scheduler.local.yaml")
 EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
 MARKET_OVERLAY = os.path.join(CONFIG_DIR, "market.local.yaml")
 TAXONOMY_OVERLAY = os.path.join(CONFIG_DIR, "market_taxonomy.local.yaml")
@@ -354,6 +355,39 @@ SECTIONS = [
                help="How many workers of ONE job run AT ONCE. 0 = unlimited (every "
                     "worker whose deps are done starts immediately). Lower it (e.g. 4) "
                     "when a wide job thrashes the router on a single-GPU host."),
+        ],
+    },
+    {
+        "file": "scheduler.yaml", "id": "scheduler", "panel": "harness",
+        "title": "Scheduler \u00b7 proactive jobs",
+        "help": ("The proactive clock (core/scheduler.py): time-based jobs that "
+                 "fire on their own — a daily health check, an expiry watch. "
+                 "Only the SCALAR knobs are form fields here; the `jobs` and "
+                 "`watch` LISTS stay in config/scheduler.yaml by design (a list "
+                 "of jobs is a document, not a form — edit it in Settings \u25b8 "
+                 "Config or on disk, it is hot-reloaded). Saves land in the "
+                 "gitignored scheduler.local.yaml overlay."),
+        "fields": [
+            _b("enabled", "scheduler enabled",
+               help="Off = the tick loop runs nothing, due jobs are skipped."),
+            _i("tick_seconds", "tick interval (s)", 5, 3600,
+               help="How often the scheduler wakes to look for due jobs."),
+            _i("interrupt_budget_per_day", "interrupt budget / day", 0, 100,
+               help="How many `immediate` deliveries may interrupt per day. "
+                    "Past the budget an immediate degrades to telegram_summary. "
+                    "telegram_summary and silent never spend this budget."),
+            _i("expiry_warn_days", "expiry warning window (days)", 0, 365,
+               help="expiry_watch flags a watch entry this many days before "
+                    "its date (overdue entries are flagged too)."),
+            _f("jobs", "jobs (list, YAML only)", "rows",
+               item=[_t("id", "id"), _t("kind", "kind"),
+                     _t("cron_minute_of_day", "cron minute of day"),
+                     _t("interval_minutes", "interval minutes"),
+                     _t("delivery", "delivery"), _b("enabled", "enabled")],
+               help="Declared in config/scheduler.yaml — see the help above."),
+            _f("watch", "expiry watch (list, YAML only)", "rows",
+               item=[_t("label", "label"), _t("date", "date (YYYY-MM-DD)")],
+               help="Declared in config/scheduler.yaml — see the help above."),
         ],
     },
     {
@@ -1039,6 +1073,11 @@ def effective(name):
         # policy, and jobs.config() already merges the shipped file + overlay.
         from longrun.orchestrate import jobs as jobs_mod
         return jobs_mod.config()
+    if name == "scheduler.yaml":
+        # gap P3: the scheduler owns its merge (shipped <- scheduler.local.yaml),
+        # so the form shows the values the tick loop will actually use.
+        from longrun.core import scheduler
+        return scheduler.load_config()
     if name == "routing.yaml":
         from longrun.model import routing
         return routing.load_config()
@@ -1200,6 +1239,16 @@ def _save(name, clean):
         # 1ff7d486083f: team-job policy lives in a gitignored overlay; jobs.config()
         # merges the shipped file with it on every read (hot, no restart).
         _write_overlay(JOBS_OVERLAY, {"jobs": clean})
+    elif name == "scheduler.yaml":
+        # gap P3: sparse overlay beside the shipped file (its comments stay),
+        # merged so one save never drops another key, then the scheduler
+        # re-reads — mtime-cached, no restart.
+        prev = dataio.read_yaml(SCHEDULER_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(SCHEDULER_OVERLAY, merged)
+        from longrun.core import scheduler
+        scheduler.reload()
     elif name == "mcp_clients.yaml":
         from longrun.interop import mcp_client
         doc = mcp_client.load_local_doc()
@@ -1299,6 +1348,8 @@ def update(body):
         from longrun.model import compaction_config
         if os.path.isfile(compaction_config.local_path()):
             files.append("config/compaction.local.yaml")
+    if name == "scheduler.yaml" and os.path.isfile(SCHEDULER_OVERLAY):
+        files.append("config/scheduler.local.yaml")
     return {"ok": True, "file": name,
             "files": files,
             "values": {p: get_path(doc, p) for p in clean}}

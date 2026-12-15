@@ -228,3 +228,4 @@ desktop.ini
 *.swp
 *.swo
 *~
+config/scheduler.local.yaml

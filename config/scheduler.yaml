@@ -1,0 +1,47 @@
+# Proactive scheduler — read by `src/longrun/core/scheduler.py` (gap P3).
+#
+# The CLOCK the harness was missing: team jobs (config/jobs.yaml) dispatch
+# work to people, background jobs run one command — neither fires because the
+# TIME has come. This file is the shipped default; the operator's edits live
+# in the gitignored sibling `scheduler.local.yaml` (merged key-by-key on top,
+# hot-reloaded) or in Settings > Harness (the scalar knobs below are form
+# fields there; the `jobs`/`watch` LISTS stay in this YAML by design — a list
+# of jobs is a document, not a form).
+#
+# Job shape: {id, kind, cron_minute_of_day | interval_minutes, delivery,
+# enabled}. Exactly one schedule per job:
+#   cron_minute_of_day — minutes after local midnight (480 = 08:00), once a day
+#   interval_minutes   — every N minutes since the last run
+# delivery: silent (record only) | telegram_summary (one summary message) |
+# immediate (may interrupt; spends the daily interrupt budget, then degrades
+# to telegram_summary). Kinds are read-only: health_check, expiry_watch.
+
+enabled: true
+
+# How often the tick loop wakes to look for due jobs (seconds).
+tick_seconds: 60
+
+# How many `immediate` deliveries may interrupt the operator per day.
+# telegram_summary and silent never spend this budget.
+interrupt_budget_per_day: 3
+
+# expiry_watch flags a watch entry this many days before its date
+# (overdue entries are flagged too).
+expiry_warn_days: 7
+
+jobs:
+  - id: health-daily
+    kind: health_check
+    cron_minute_of_day: 480
+    delivery: silent
+    enabled: true
+  - id: expiry-daily
+    kind: expiry_watch
+    cron_minute_of_day: 540
+    delivery: telegram_summary
+    enabled: true
+
+# What expiry_watch watches: [{label, date}] with date as YYYY-MM-DD.
+# Empty by default — the operator adds their own deadlines here (or in
+# scheduler.local.yaml).
+watch: []
