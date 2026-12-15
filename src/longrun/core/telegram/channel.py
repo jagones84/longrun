@@ -15,6 +15,8 @@ owns the Bot API, `binding.py` owns the persisted state and `slash.py` owns the
   * the relay — a `core.events` listener forwards this session's `chat.delta`
     ("answer" channel) into a Telegram message it throttles-edits, finalises on
     `chat.done`, and turns each `approval.request` into an inline ✅/❌ keyboard.
+    The listener is enqueue-only: one relay worker drains the bounded queue, so
+    Telegram latency never blocks the publish thread.
   * the pairing gate (OpenClaw-style) — an unknown chat gets a short code, which
     the operator approves; only approved chats drive the agent.
 
@@ -52,6 +54,22 @@ _state = {"running": False, "last_error": "", "bot": {}, "last_update": 0.0,
 _live: dict = {"obj": None}
 _pending: "collections.deque" = collections.deque()
 _pump_lock = threading.Lock()
+
+#: The relay queue: `_on_event` (called on the publish thread) ONLY enqueues
+#: here; ONE relay worker drains it and owns every Bot API call. The queue is
+#: BOUNDED (`_RELAY_MAX`): a wedged worker must back-pressure the relay, never
+#: grow memory without limit behind a slow network. `chat.delta` events
+#: coalesce into the tail entry (same session + channel), so a delta burst
+#: while a send is in flight is one render, not hundreds of queued edits —
+#: the accumulated text and the 800ms throttle are unchanged, only the
+#: redundant renders are skipped.
+_RELAY_MAX = 512
+_relay_items: "collections.deque" = collections.deque()
+_relay_cond = threading.Condition()
+_relay_thread: "threading.Thread | None" = None
+_relay_stop = threading.Event()
+_relay_inflight = 0
+_relay_dropped = 0
 
 _MAX_DESC = 240
 
@@ -228,19 +246,35 @@ def _typing_loop():
 
 
 def stop():
-    """Stop the long-poll thread and detach the relay (idempotent, never raises)."""
+    """Stop the long-poll thread and detach the relay (idempotent, never raises).
+
+    The joins share ONE 5s budget — `shutdown.run_all`'s. The poll thread may
+    be parked in a `getUpdates` long-poll (up to `poll_timeout_secs`) and the
+    relay worker in a slow send; neither may hold shutdown hostage for tens of
+    seconds (the old poll_timeout+5 join did exactly that).
+    """
     _stop.set()
+    _relay_stop.set()
+    deadline = time.monotonic() + 5.0
     with _LOCK:
         t = _thread
+        rt = _relay_thread
     if t is not None and t.is_alive():
         try:
-            t.join(timeout=float(_poll_timeout()) + 5.0)
+            t.join(timeout=max(0.0, deadline - time.monotonic()))
+        except Exception:  # noqa: BLE001
+            pass
+    if rt is not None and rt.is_alive():
+        try:
+            rt.join(timeout=max(0.0, deadline - time.monotonic()))
         except Exception:  # noqa: BLE001
             pass
     _detach_listener()
     with _LOCK:
         _state["running"] = False
     _pending.clear()
+    with _relay_cond:
+        _relay_items.clear()
     _live["obj"] = None
     return {"ok": True, "running": False}
 
@@ -1738,6 +1772,7 @@ def _start_turn(chat_id, message, mode, msg_id):
 
 # ------------------------------------------------------------- event relay ----
 def _attach_listener():
+    _ensure_relay_worker()
     try:
         from longrun.core import events as _events
         _events.add_listener(_on_event)
@@ -1751,6 +1786,106 @@ def _detach_listener():
         _events.remove_listener(_on_event)
     except Exception:  # noqa: BLE001
         pass
+
+
+def _ensure_relay_worker():
+    """Start the single relay worker (idempotent).
+
+    Owner of every Bot API call the relay makes: `_on_event` only enqueues, so
+    the publish thread never waits on the network. The worker is a daemon and
+    is stopped by `stop()` (bounded join); a restart clears `_relay_stop` so
+    a re-armed channel drains again.
+    """
+    global _relay_thread
+    with _LOCK:
+        if _relay_thread is not None and _relay_thread.is_alive():
+            return
+        _relay_stop.clear()
+        _relay_thread = threading.Thread(target=_relay_worker,
+                                         name="tg-relay", daemon=True)
+        _relay_thread.start()
+
+
+def _relay_worker():
+    """Drain `_relay_items` FIFO, one event at a time, in order.
+
+    Single drainer = the card/text order Telegram users see is the order the
+    events were published, exactly as the old inline listener produced. A slow
+    send only delays the relay; it cannot block a turn.
+    """
+    global _relay_inflight
+    while not _relay_stop.is_set():
+        with _relay_cond:
+            if not _relay_items:
+                _relay_cond.wait(timeout=0.2)
+                continue
+            event = _relay_items.popleft()
+            _relay_inflight += 1
+        try:
+            _relay_handle(event)
+        except Exception:  # noqa: BLE001 — one bad event must not kill the relay
+            log.exception("telegram: relay failed for kind %s",
+                          event.get("kind") if isinstance(event, dict) else "?")
+        finally:
+            with _relay_cond:
+                _relay_inflight -= 1
+                _relay_cond.notify_all()
+
+
+def _relay_flush(timeout=5.0):
+    """Block until every queued relay event is handled (test seam)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        with _relay_cond:
+            if not _relay_items and _relay_inflight == 0:
+                return True
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.005)
+        with _relay_cond:
+            _relay_cond.wait(timeout=0.05)
+
+
+def _on_event(event):
+    """Enqueue-only listener: never does Bot API I/O on the publish thread.
+
+    `core.events` calls listeners inline on the publisher; the old listener
+    sent/edited Telegram messages synchronously, so every publish paid the
+    Telegram latency (a fresh TLS handshake per call). Now this only puts the
+    event on the bounded relay queue (coalescing `chat.delta` into the tail),
+    and the relay worker delivers it. Same messages, same order, same throttle
+    — published turns no longer wait on Telegram.
+    """
+    if not isinstance(event, dict):
+        return
+    global _relay_dropped
+    with _relay_cond:
+        # Coalesce: a delta burst while a send is in flight merges into ONE
+        # queued delta (texts concatenated in order); the worker renders it
+        # once, inside the unchanged 800ms throttle. No text is lost.
+        if event.get("kind") == "chat.delta" and _relay_items:
+            tail = _relay_items[-1]
+            if (isinstance(tail, dict)
+                    and tail.get("kind") == "chat.delta"
+                    and tail.get("session") == event.get("session")
+                    and tail.get("channel") == event.get("channel")):
+                tail["text"] = (tail.get("text") or "") + (event.get("text") or "")
+                return
+        if len(_relay_items) >= _RELAY_MAX:
+            _relay_dropped += 1
+            if _relay_dropped % 64 == 1:
+                log.warning("telegram: relay queue full, dropped %d events",
+                            _relay_dropped)
+            return
+        _relay_items.append(event)
+        _relay_cond.notify_all()
+
+
+def _relay_handle(event):
+    """One queued relay event, on the worker thread (the old `_on_event`)."""
+    if not isinstance(event, dict):
+        return
+    _relay_dispatch(event)
 
 
 def _ensure_live():
@@ -1775,8 +1910,8 @@ def _ensure_live():
     return live
 
 
-def _on_event(event):
-    """Forward the bound session's turn events to Telegram (runs off every lock)."""
+def _relay_dispatch(event):
+    """Forward the bound session's turn events to Telegram (worker thread)."""
     if not isinstance(event, dict):
         return
     kind = event.get("kind")
