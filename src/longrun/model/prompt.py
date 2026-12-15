@@ -877,7 +877,13 @@ def memory_block(sess=None, ws=None, ctx=None):
     The renderer is UNCHANGED (`_provider_memory`): buckets, cap, order and the
     "Core memory first" rule are the same bytes, only the carrier moved.
     """
-    return _provider_memory(sess, ws, ctx)
+    base = _provider_memory(sess, ws, ctx)
+    try:  # P4: cross-project OPERATOR memory, separate store, appended last
+        from longrun.memory import operator_memory
+        op = operator_memory.context_block()
+    except Exception:  # noqa: BLE001 - operator memory must never break a turn
+        op = ''
+    return (base + "\n\n" + op) if (base and op) else (base or op)
 
 
 _PROVIDERS = {
