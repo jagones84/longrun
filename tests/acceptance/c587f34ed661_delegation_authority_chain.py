@@ -115,7 +115,8 @@ if sid:
 
 # ---- 4. a child of a child stays bounded ------------------------------------
 if sid:
-    out2 = SUB.spawn("grandchild", parent_run_id=out["run_id"], role="coder")
+    out2 = SUB.spawn("grandchild", parent_run_id=out["run_id"], role="coder",
+                       worktree="wt-test")
     gid = out2.get("subagent_id")
     if gid:
         SUB.collect(gid, timeout=10)

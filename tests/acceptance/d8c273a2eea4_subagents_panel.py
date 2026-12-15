@@ -125,7 +125,8 @@ try:
     SA.load_cfg(reload=True)
     SA._running.clear()
     SA._running["sub_x"] = {"id": "sub_x"}        # one already running
-    refused = SA.spawn("do X", max_steps=2, role="coder", depth=0, on_event=lambda *a, **k: None)
+    refused = SA.spawn("do X", max_steps=2, role="coder", depth=0,
+                         worktree="wt-test", on_event=lambda *a, **k: None)
     check("B1 the parallel cap refuses a spawn at the limit",
           refused.get("subagent_id") is None and "max parallel" in (refused.get("error") or ""),
           refused.get("error"))
@@ -134,7 +135,8 @@ try:
     SA.save_cfg(cfg)
     SA.load_cfg(reload=True)
     SA._running.clear()
-    sp = SA.spawn("do X", max_steps=2, role="coder", depth=0, on_event=lambda *a, **k: None)
+    sp = SA.spawn("do X", max_steps=2, role="coder", depth=0,
+                    worktree="wt-test", on_event=lambda *a, **k: None)
     time.sleep(0.3)
     check("B2 a spawn under the cap starts", bool(sp.get("subagent_id")), sp)
     check("B3 the role brief is prepended to the goal the child receives",
