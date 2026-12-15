@@ -290,8 +290,11 @@ context:
   # working and re-spawned it. Must stay comfortably above one child at the
   # `max_steps` budget in config/subagents.yaml. 2026-12-14 (operator raised the
   # child step budget 64 -> 1000): 2400 s (40 min) could guillotine a long child,
-  # so 14400 s (4 h) gives a 1000-step child room to finish and report.
-  subagent_wait_secs: 14400
+  # so 14400 s (4 h) gave a 1000-step child room. 2026-12-15 (operator raised
+  # the child step budget 1000 -> 10000): 14400 s could guillotine a 10000-step
+  # child, so 144000 s (40 h) gives it room; the real governors stay the
+  # no-progress/frequency guards and the wall clock.
+  subagent_wait_secs: 144000
 
 # ---- limits (2026-11-05) ----------------------------------------------------
 # Every value that used to be `int(os.environ.get("LONGRUN_…", <literal>))` in
