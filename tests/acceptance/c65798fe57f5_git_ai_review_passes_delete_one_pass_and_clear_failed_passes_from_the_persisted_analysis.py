@@ -103,6 +103,10 @@ check("delete-missing is flagged missing (route maps it to 404)",
       r.get("missing") is True, r)
 
 # 4) The storage functions answer the same way when called directly.
+# Tombstones (cef6eac277ec): a plain re-save of the SAME `when` ids is now
+# filtered as a stale resurrection, so this direct-storage section re-seeds
+# from a fully cleared store (live_clear drops the tombstones with the file).
+GA.live_clear(TARGET)
 GA.live_save(TARGET, dict(blob, reviewRuns=[dict(OK_RUN), dict(BAD_RUN)]))
 r = GA.live_clear_failed_runs(TARGET)
 check("storage clear-failed removes 1", r.get("ok") is True and r.get("removed") == 1, r)
