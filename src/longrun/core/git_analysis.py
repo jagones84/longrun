@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 
 # A review finding's severities, ordered (rank) — ONE truth for the readers.
 SEVERITIES = ("critical", "warning", "suggestion")
@@ -99,6 +100,78 @@ def live_clear(repo):
     except OSError as e:
         return {"ok": False, "error": "cannot clear the analysis: %s" % e}
     return {"ok": True, "repo": real, "removed": removed}
+
+def _live_mutate_runs(repo, fn):
+    """Apply `fn` to the persisted blob's stacked AI review passes, atomically.
+
+    The run-level spine behind the panel's per-pass delete and Clear-failed:
+    load the blob, let `fn(runs)` answer `(kept_runs, info)` — or `(None, info)`
+    when nothing may change (an honest miss) — then store the blob back through
+    `live_save` with `saved_at` bumped, so another device hydrates the EDITED
+    copy (it picks the newer of local/server). Every other blob field (review,
+    compare, plan, marks) rides through untouched.
+    """
+    loaded = live_load(repo)
+    if not loaded.get("ok"):
+        return loaded
+    blob = loaded.get("blob")
+    if not isinstance(blob, dict):
+        return {"ok": False, "missing": True,
+                "error": "no persisted analysis for this repository"}
+    runs = blob.get("reviewRuns")
+    if not isinstance(runs, list):
+        runs = []
+    kept, info = fn(list(runs))
+    if kept is None:
+        return info
+    blob = dict(blob)
+    blob["reviewRuns"] = kept
+    blob["saved_at"] = int(time.time() * 1000)
+    saved = live_save(repo, blob)
+    if not saved.get("ok"):
+        return saved
+    out = {"ok": True, "repo": saved["repo"], "blob": blob}
+    out.update(info)
+    return out
+
+
+def live_delete_run(repo, when):
+    """Remove ONE stacked AI review pass, the one stacked with `when` (ms epoch).
+
+    `when` is the pass's stable id: `gitReviewAI` stamps every run with
+    `Date.now()` when it stacks it, and the panel renders that same value on
+    the delete control. A `when` no stored pass carries is an honest miss
+    (`ok` False, `missing` True — the route maps it to 404), never a silent
+    success: the operator asked to delete something that is not there.
+    """
+    want = _as_int(when, -1)
+
+    def fn(runs):
+        kept = [r for r in runs
+                if not (isinstance(r, dict) and _as_int(r.get("when"), -2) == want)]
+        if len(kept) == len(runs):
+            return None, {"ok": False, "missing": True,
+                          "error": "no such review pass"}
+        return kept, {"removed": 1, "runs": len(kept)}
+
+    return _live_mutate_runs(repo, fn)
+
+
+def live_clear_failed_runs(repo):
+    """Remove EVERY stacked AI review pass that carries an `ai_error`.
+
+    The 401-era passes the operator could never get rid of (2026-12-16: seven
+    frozen `HTTP Error 401` rows under one good review). Succeeded passes —
+    and any non-dict row, which is not ours to judge — stay, in order. The
+    answer reports how many went and how many remain.
+    """
+    def fn(runs):
+        kept = [r for r in runs
+                if not (isinstance(r, dict) and str(r.get("ai_error") or "").strip())]
+        return kept, {"removed": len(runs) - len(kept), "runs": len(kept)}
+
+    return _live_mutate_runs(repo, fn)
+
 
 def as_messages(instructions):
     """Normalise review instructions to a list of non-empty MESSAGES.

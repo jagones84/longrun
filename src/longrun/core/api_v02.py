@@ -3498,7 +3498,9 @@ def handle(handler, method, path, qs, body):
         if path == "/api/git/compare":  # Source Control: reviewer analysis over a comparison
             return _r(handler, 200, git_compare_ai(body))
         if path == "/api/git/live":  # Source Control: persist / drop the analysis on the server
-            return _r(handler, 200, git_live_save(body))
+            res = git_live_save(body)
+            # A run-level delete of a pass that is not stored is a real 404.
+            return _r(handler, 404 if res.get("missing") else 200, res)
         if path == "/api/costs/refresh":  # JAG-355/JAG-527: cloud cache + official provider table
             from longrun.model import costs
             return _r(handler, 200, costs.refresh_prices())
@@ -6275,6 +6277,15 @@ def git_live_save(body) -> dict:
         return {"ok": False, "error": target.get("error") or "not a git repository"}
     if b.get("clear"):
         return git_analysis.live_clear(target["root"])
+    # 2026-12-16 (operator: the failed AI passes stayed in the panel FOREVER —
+    # *"ogni volta che c'e' un problema mi devo tenere gli errori per sempre"*):
+    # run-level edits of the stacked AI review passes. `run_delete` removes the
+    # one pass stamped with that `when`; `runs_clear_failed` removes every pass
+    # carrying an `ai_error` and keeps the succeeded ones.
+    if b.get("runs_clear_failed"):
+        return git_analysis.live_clear_failed_runs(target["root"])
+    if b.get("run_delete") is not None:
+        return git_analysis.live_delete_run(target["root"], b.get("run_delete"))
     return git_analysis.live_save(target["root"], b.get("blob"))
 
 
