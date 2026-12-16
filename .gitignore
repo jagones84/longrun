@@ -90,6 +90,7 @@ skills/*
 
 # JAG-112: user-added/overridden providers land here (never the tracked base).
 config/providers.local.yaml
+config/routing.local.yaml
 
 # JAG-487/495: the auto-compact policy overlay written by the WebUI auto-save is
 # per-machine local state (never the tracked base config/compaction.yaml).

@@ -7,13 +7,17 @@ summarizer) by matching configured alias patterns against the live roster,
 preferring loaded models. There are NO implicit fallbacks: a role resolves to a
 single model via its `pattern` unless the user configures explicit `fallbacks`.
 
-Config: `config/routing.yaml` (edited via POST /api/routing):
+Config: ONE live file, `config/routing.local.yaml` (gitignored, edited via
+POST /api/routing) — the operator's whole routing, exactly as it runs:
 
     roles:
-      chat:     {pattern: "nex-n25-mini", fallbacks: []}
-      planner:  {pattern: "qwen", fallbacks: []}
+      chat:     {model: "provider:model", fallbacks: []}
       ...
     default_fallbacks: []          # empty by default — never decided for you
+
+`config/routing.yaml` is the shipped EXAMPLE/bootstrap: read only while no
+local file exists (a fresh install); the first save writes the full
+effective config to the local file, which is from then on the only source.
 
 Matching is a case-insensitive substring match on the roster alias, in the
 order the patterns appear. `pick()` returns None only if the roster itself is
@@ -27,7 +31,6 @@ import threading
 import time
 
 from longrun.tools import registry
-from longrun.util import paths as _paths
 from longrun.util.dataio import dump_yaml as _yaml_dump, load_yaml
 from longrun.util.fswrite import write_text
 
@@ -43,19 +46,29 @@ def _base_path():
     return CONFIG_PATH
 
 
-def _overlay_path():
-    """The operator's routing delta (gitignored) — the ONLY file a save writes.
+def _local_path():
+    """The ONE live routing file: `config/routing.local.yaml` (gitignored).
 
-    Same split as decisions/hooks/cascade/rerank/index/tools: the shipped file
-    keeps its documentation and the overlay wins key-by-key, so a WebUI edit
-    survives restarts, pulls and worktree merges instead of dirtying the
-    tracked file (2026-12-11: a WebUI routing save rewrote
-    ``config/routing.yaml`` itself, so the next git op could wipe it).
+    2026-12-16 (operator): ONE list, ONE file. The operator's routing lives
+    here, whole — not as a delta over the shipped file. `config/routing.yaml`
+    is the shipped EXAMPLE/bootstrap: read only while no local file exists,
+    never written. Same pattern as `providers.local.yaml`. The old DATA-dir
+    overlay (`routing.overlay.yaml`) is retired: nothing reads or writes it.
     """
-    env = os.environ.get("LONGRUN_ROUTING_OVERLAY")
+    env = os.environ.get("LONGRUN_ROUTING_LOCAL") or os.environ.get("LONGRUN_ROUTING_OVERLAY")
     if env and env.strip():
         return os.path.abspath(os.path.expanduser(env.strip()))
-    return os.path.join(_paths.DATA_DIR, "routing.overlay.yaml")
+    return os.path.join(REPO, "config", "routing.local.yaml")
+
+
+def _overlay_path():
+    """Back-compat alias for probes: the file a save writes (the local file).
+
+    The DATA-dir overlay it used to name no longer exists; returning the
+    live path keeps `status()["overlay_path"]` truthful instead of pointing
+    at a file nothing reads.
+    """
+    return _local_path()
 
 DEFAULT_CONFIG = {
     # JAG-403: NO hardcoded fallback chains. Each role picks its model by
@@ -67,7 +80,8 @@ DEFAULT_CONFIG = {
     # JAG-461: NO hardcoded model aliases/patterns EITHER. A shipped pattern like
     # `glm` made a role silently match a LOCAL GGUF alias and the router autoloaded
     # it. Roles carry NO default here; config/routing.yaml is the single source of
-    # truth, and an unconfigured role falls through to `default_model()` (cloud).
+    # truth (its shipped example is `config/routing.yaml`), and an
+    # unconfigured role falls through to `default_model()` (cloud).
     "roles": {"chat": {}, "agent": {}, "subagent": {}, "summarizer": {}, "architect": {}},
     "default_fallbacks": [],
 }
@@ -196,29 +210,6 @@ def _deep_merge(base, override):
     return out
 
 
-def _diff_overlay(cfg, base_data):
-    """Only the keys of `cfg` that differ from the base file (same merge).
-
-    A key the caller cleared to "" stays "" in the overlay (it shadows the
-    base with a falsy value, which every `model` reader treats as unpinned),
-    so clearing a pin never needs to rewrite the shipped file. But an empty
-    value where the base has NOTHING (None/"") is not a difference at all —
-    storing it would freeze an empty shadow over a default the ship may add
-    later (measured 2026-12-11: a form round-trip wrote `pattern: ''` for
-    every role), so it is skipped.
-    """
-    out = {}
-    for k, v in (cfg or {}).items():
-        b = (base_data or {}).get(k)
-        if isinstance(v, dict) and isinstance(b, dict):
-            d = _diff_overlay(v, b)
-            if d:
-                out[k] = d
-        elif b != v and not (b in (None, "") and v in (None, "")):
-            out[k] = copy.deepcopy(v)
-    return out
-
-
 def _srv():
     from longrun.core import server
     return server
@@ -232,10 +223,12 @@ def _yaml_load(text):
 def load_config(reload=False):
     """Return the routing config as a deep COPY (DR-N).
 
-    Layering (2026-12-11): DEFAULT_CONFIG <- shipped ``config/routing.yaml``
-    <- the gitignored overlay. The shipped file is NEVER written — a save
-    lands only in the overlay, so the operator's routes survive restarts,
-    pulls and worktree merges.
+    Layering (2026-12-16): DEFAULT_CONFIG <- the ONE live file
+    ``config/routing.local.yaml`` when it exists; only while it does not
+    (fresh install) <- the shipped example ``config/routing.yaml``. The
+    shipped file is NEVER written, and the local file is layered over the
+    code defaults ONLY — never over the example, so a role the operator
+    cleared stays cleared instead of resurrecting the example's value.
 
     This used to hand out `_cache` itself: any caller that mutated what it
     received silently changed the live routing for every later turn — a second
@@ -244,57 +237,42 @@ def load_config(reload=False):
     """
     global _cache, _cache_mtime
     with _lock:
-        mt = (_mtime(_base_path()), _mtime(_overlay_path()))
+        mt = (_mtime(_base_path()), _mtime(_local_path()))
         if _cache is not None and not reload and _cache_mtime == mt:
             return copy.deepcopy(_cache)
         base_path = _base_path()
-        if os.path.isfile(base_path):
+        local_path = _local_path()
+        if os.path.isfile(local_path):
+            _cache = _deep_merge(dict(DEFAULT_CONFIG), _read_doc(local_path))
+        elif os.path.isfile(base_path):
             with open(base_path, encoding="utf-8") as _f:
                 base = _yaml_load(_f.read())
             if not isinstance(base, dict):
                 base = dict(DEFAULT_CONFIG)
+            _cache = _deep_merge(dict(DEFAULT_CONFIG), base)
         else:
-            base = dict(DEFAULT_CONFIG)
-            try:
-                os.makedirs(os.path.dirname(base_path), exist_ok=True)
-                write_text(base_path, _yaml_dump(base))
-            except OSError:
-                pass
-            base = _read_doc(base_path) or dict(DEFAULT_CONFIG)
-        overlay = _read_doc(_overlay_path())
-        _cache = _deep_merge(_deep_merge(dict(DEFAULT_CONFIG), base), overlay)
-        _cache_mtime = (_mtime(base_path), _mtime(_overlay_path()))
+            _cache = dict(DEFAULT_CONFIG)
+        _cache_mtime = (_mtime(base_path), _mtime(local_path))
         return copy.deepcopy(_cache)
 
 
 def save_config(cfg):
-    """Persist ONLY the delta vs the shipped file into the gitignored overlay.
+    """Persist the WHOLE effective config to the ONE live file.
 
-    The shipped ``config/routing.yaml`` (and its comments) is never rewritten:
-    the overlay the loader merges on top holds just what the operator changed,
-    so a later change to the shipped defaults still reaches the operator and a
-    WebUI save can never dirty the tracked file. Delete the overlay to revert.
-    The cache holds the merged view, so the next turn already uses the save.
+    2026-12-16: saves land in `config/routing.local.yaml` (gitignored), full
+    document — the shipped `config/routing.yaml` example is never rewritten
+    and no delta/overlay is computed, so what the operator sees in the file
+    is exactly what runs. The cache holds the saved view, so the next turn
+    already uses the save.
     """
     global _cache, _cache_mtime
     with _lock:
-        base = _read_doc(_base_path())
-        overlay = _diff_overlay(cfg or {}, base)
-        opath = _overlay_path()
-        if overlay:
-            os.makedirs(os.path.dirname(opath), exist_ok=True)
-            write_text(opath, _yaml_dump(overlay))
-        else:
-            # Nothing differs from the ship: no overlay file at all, so the
-            # data home stays clean and "delete the overlay to revert" is the
-            # steady state, not a chore (self-heals clutter written before).
-            try:
-                if os.path.isfile(opath):
-                    os.unlink(opath)
-            except OSError:
-                pass
-        _cache = _deep_merge(_deep_merge(dict(DEFAULT_CONFIG), base), overlay)
-        _cache_mtime = (_mtime(_base_path()), _mtime(opath))
+        doc = copy.deepcopy(cfg or {})
+        lpath = _local_path()
+        os.makedirs(os.path.dirname(lpath), exist_ok=True)
+        write_text(lpath, _yaml_dump(doc))
+        _cache = _deep_merge(dict(DEFAULT_CONFIG), doc)
+        _cache_mtime = (_mtime(_base_path()), _mtime(lpath))
 
 
 def _roster():
@@ -610,7 +588,10 @@ def status():
             "chain": fallback_chain(role),
         }
     return {"config": cfg, "roster": roster, "roles": roles,
-            "config_path": CONFIG_PATH, "overlay_path": _overlay_path(),
+            "config_path": (_local_path() if os.path.isfile(_local_path())
+                           else _base_path()),
+            "live_path": _local_path(),
+            "overlay_path": _local_path(),
             "base_path": _base_path()}
 
 
@@ -633,5 +614,9 @@ def update(body):
             cur["fallbacks"] = [str(f) for f in entry["fallbacks"]]
     if "default_fallbacks" in body:
         cfg["default_fallbacks"] = [str(f) for f in body["default_fallbacks"]]
+    if "allowed_models" in body:
+        cfg["allowed_models"] = [str(f) for f in (body["allowed_models"] or [])]
+    if "quota_cooldown" in body:
+        cfg["quota_cooldown"] = bool(body["quota_cooldown"])
     save_config(cfg)
     return status()

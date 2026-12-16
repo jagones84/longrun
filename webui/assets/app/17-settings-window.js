@@ -1043,7 +1043,8 @@ function resizify(handle, box, key) {
    backend adds appears here on its own. Every picker offers the SAME roster
    as the chat model selector (JAG-160: every provider + model, from
    _modelsCache / GET /api/models) and writes through the ONE writer,
-   saveRoleModel -> POST /api/routing (the routing overlay). The two legacy
+   saveRoleModel -> POST /api/routing (the one live file,
+   config/routing.local.yaml). The two legacy
    ids survive as the generated selects of their roles — summarizer keeps
    id "compactionModel" (+ result "compactionResult", and _setCompactRef),
    architect keeps "architectModel" — so existing probes/tests that address
@@ -1072,6 +1073,12 @@ async function saveRoleModel(role) {
                      : ("saved: " + role + " = " + m));
 }
 async function saveCompactionModel() { return saveRoleModel("summarizer"); }
+async function saveRoleFallbacks(role, input, out) {
+  const list = String(input.value || "").split(",").map(x => x.trim()).filter(Boolean);
+  const r = await api("POST", "/api/routing", { roles: { [role]: { fallbacks: list } } });
+  if (out) out.textContent = r.error ? ("error: " + r.error)
+    : ("saved: " + role + " fallbacks = " + (list.join(" › ") || "none"));
+}
 async function saveArchitectModel() { return saveRoleModel("architect"); }
 /* D4: the Providers card collapses as a whole. Default OPEN — nothing is
    hidden from an operator who never asked — and the choice is remembered in
@@ -1136,9 +1143,9 @@ async function loadRouting() {
       row.className = "mx-row";
       const k = document.createElement("div");
       k.className = "mx-k";
-      k.title = "default model for the " + role + " role — applies the moment you pick a model; " +
-        "there is no save button; the value is written via POST /api/routing to the routing " +
-        "overlay (routing.overlay.yaml), overwriting the shipped config/routing.yaml default";
+      k.title = "model for the " + role + " role — applies the moment you pick a model; " +
+        "there is no save button; the value is written via POST /api/routing to the one " +
+        "live file, config/routing.local.yaml";
       k.textContent = ROLE_PICKER_ALIAS[role] || role;
       const v = document.createElement("div");
       v.className = "mx-v";
@@ -1162,6 +1169,15 @@ async function loadRouting() {
       out.className = "remaining u-mt6";
       out.id = ids[1];
       v.appendChild(sel); v.appendChild(out);
+      const fbIn = document.createElement("input");
+      fbIn.className = "inp u-w100 u-p610 u-fs12 u-mt6";
+      fbIn.setAttribute("aria-label", role + " fallbacks");
+      fbIn.placeholder = "fallbacks, comma-separated — tried in order when the model fails";
+      fbIn.value = (cur.fallbacks || []).join(", ");
+      fbIn.title = "fallback chain for " + role + ": literal provider:model refs, tried in " +
+        "order when the model above fails; written to config/routing.local.yaml";
+      fbIn.addEventListener("change", () => saveRoleFallbacks(role, fbIn, out));
+      v.appendChild(fbIn);
       row.appendChild(k); row.appendChild(v);
       grid.appendChild(row);
     });
@@ -1178,6 +1194,61 @@ async function loadRouting() {
     if (box) box.innerHTML = fb.length
       ? ('<div class="remaining">fallback chain: <b>' + fb.slice(0, 6).join(" › ") + '</b></div>')
       : '<div class="remaining">no fallback chain — the selected model is used as-is</div>';
+    // 2026-12-16 (operator): ONE list. The stages that are not routing roles
+    // (turn verifier, deep-search, embedding, re-ranker) move INTO this grid
+    // as ordinary rows — the separate "Other model stages" group is gone.
+    const og = $("otherModelStages");
+    if (og) {
+      [...og.querySelectorAll(":scope > .mx-row")].forEach(r => grid.appendChild(r));
+      og.remove();
+    }
+    const oh = $("otherStagesSec"); if (oh) oh.remove();
+    // Global routing rows — same list, same writer (POST /api/routing),
+    // plain names: what each one does is on its row.
+    const cfg = d.config || {};
+    const grow = (label, title) => {
+      const row = document.createElement("div"); row.className = "mx-row";
+      const k = document.createElement("div"); k.className = "mx-k";
+      k.textContent = label; k.title = title;
+      const v = document.createElement("div"); v.className = "mx-v";
+      row.appendChild(k); row.appendChild(v); grid.appendChild(row);
+      return v;
+    };
+    const gfb = grow("global fallbacks",
+      "Refs tried, in order, for ANY role whose own fallbacks run out. Empty = no global chain.");
+    const gfbIn = document.createElement("input");
+    gfbIn.className = "inp u-w100 u-p610 u-fs12";
+    gfbIn.setAttribute("aria-label", "global fallbacks");
+    gfbIn.placeholder = "comma-separated provider:model refs — empty = none";
+    gfbIn.value = (cfg.default_fallbacks || []).join(", ");
+    gfbIn.addEventListener("change", async () => {
+      const list = gfbIn.value.split(",").map(x => x.trim()).filter(Boolean);
+      await api("POST", "/api/routing", { default_fallbacks: list });
+    });
+    gfb.appendChild(gfbIn);
+    const qc = grow("quota cooldown",
+      "When a provider answers 429 (quota), remember it and put that model LAST in the chain until its retry window expires. Off = every turn retries the exhausted model first.");
+    const qcIn = document.createElement("input");
+    qcIn.type = "checkbox"; qcIn.checked = cfg.quota_cooldown !== false;
+    qcIn.setAttribute("aria-label", "quota cooldown");
+    qcIn.addEventListener("change", async () => {
+      await api("POST", "/api/routing", { quota_cooldown: qcIn.checked });
+    });
+    const qcLab = document.createElement("span");
+    qcLab.className = "remaining"; qcLab.textContent = " a 429'd model goes last in the chain until its window expires";
+    qc.appendChild(qcIn); qc.appendChild(qcLab);
+    const cl = grow("cost lock · allowed models",
+      "Only these provider:model refs may spend money; anything else paid is refused and the turn runs on the default instead. Empty = no restriction. Local models never count.");
+    const clIn = document.createElement("input");
+    clIn.className = "inp u-w100 u-p610 u-fs12";
+    clIn.setAttribute("aria-label", "cost lock allowed models");
+    clIn.placeholder = "comma-separated provider:model refs — empty = no restriction";
+    clIn.value = (cfg.allowed_models || []).join(", ");
+    clIn.addEventListener("change", async () => {
+      const list = clIn.value.split(",").map(x => x.trim()).filter(Boolean);
+      await api("POST", "/api/routing", { allowed_models: list });
+    });
+    cl.appendChild(clIn);
   } catch (e) { const g = $("roleModelGrid"); if (g) g.textContent = "error: " + e; }
 }
 /* K-4/K-5 (2026-11-02): ONE ✨ control for every editable text surface, driven by the

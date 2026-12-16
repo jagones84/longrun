@@ -326,6 +326,9 @@ _panels = {"harness", "hooks", "tools", "models", "subagents", "mcp", "knowledge
            # knobs in Channels — both are real `data-cat` panels in index.html.
            "sandbox", "channels"}
 _panels.add("compaction")
+# 2026-12-16: "config" is a real home too — the Config panel (data-cat="config")
+# carries the backup surfaces, among them the generic routing table.
+_panels.add("config")
 check("E1 every structured section declares a real home panel",
       all(s.get("panel") in _panels for s in settings.sections()),
       sorted({s.get("panel") for s in settings.sections()}))

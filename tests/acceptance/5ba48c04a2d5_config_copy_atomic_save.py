@@ -152,8 +152,8 @@ _src = open(os.path.join(REPO, "src", "longrun", "model", "routing.py"),
 check("F1 routing.py no longer opens the config for writing directly",
       'open(CONFIG_PATH, "w"' not in _src, "")
 check("F2 it writes through fswrite.write_text",
-      "write_text(opath" in _src, "")
-check("F3 and the save target is the overlay, never the shipped base",
+      "write_text(lpath" in _src, "")
+check("F3 and the save target is the live local file, never the shipped base",
       "def _overlay_path" in _src
       and "write_text(CONFIG_PATH" not in _src, "")
 
