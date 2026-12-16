@@ -1704,6 +1704,10 @@ _RULES = (
 _SECRET_PATHS = re.compile(r"(?i)(^|/)(\.env(\..*)?|id_rsa|id_dsa|id_ecdsa|id_ed25519)$"
                            r"|\.(pem|key|p12|pfx)$")
 # A test file — a source change with no test touched gets a scope-level finding.
+# A documentation file is NOT source for that rule: a docs-only change
+# (markdown/rST, a docs/ tree, a README/CHANGELOG-style file) must not draw it.
+_DOC_HINT = re.compile(r"(?i)(^|/)docs?/|(^|/)(readme|changelog|contributing|"
+                       r"license|notice)(\.[^/]*)?$|\.(md|markdown|rst|adoc)$")
 _TEST_HINT = re.compile(r"(?i)(^|/)(tests?|spec|__tests__)/"
                         r"|(^|/)test_[^/]+\.py$|_test\.(py|go)$|\.(test|spec)\.[jt]sx?$")
 # 2026-12-04 (operator: *"perché c'è review? a che serve? solo AI review fa davvero
@@ -1772,6 +1776,74 @@ def _added_lines(repo, base, tip):
             if len(out) >= MAX_REVIEW_LINES:
                 break
     return out
+
+
+def _removed_lines(repo, base, tip):
+    """`[(path, line, text)]` — the lines a range REMOVES (unified diff, zero context).
+
+    The deterministic rules run on ADDED lines only; removed lines exist so the
+    AI reviewer can SEE deletions (a dropped validation, guard or test), via
+    the summary `_review_prompt` builds from this list.
+    """
+    if base:
+        r = _run(repo, ["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
+                        "--no-renames", base, tip])
+    else:
+        r = _run(repo, ["-c", "core.quotepath=false", "show", "--no-color", "-U0",
+                        "--format=", "--no-renames", tip])
+    if not r["ok"]:
+        return []
+    out, path, oldno = [], "", 0
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("--- "):
+            p = line[4:].strip()
+            path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+            continue
+        if line.startswith("+++ "):
+            continue
+        if line.startswith("@@"):
+            m = re.search(r"\-(\d+)", line)
+            oldno = _int(m.group(1), 0) if m else 0
+            continue
+        if path and line.startswith("-") and not line.startswith("---"):
+            out.append((path, oldno, line[1:]))
+            oldno += 1
+            if len(out) >= MAX_REVIEW_LINES:
+                break
+    return out
+
+
+def _working_removed(repo):
+    """`[(path, line, text)]` the UNCOMMITTED working tree REMOVES vs HEAD."""
+    out = []
+    r = _run(repo, ["-c", "core.quotepath=false", "diff", "HEAD", "--no-color", "-U0",
+                    "--no-renames"])
+    path, oldno = "", 0
+    if r["ok"]:
+        for line in (r["out"] or "").splitlines():
+            if line.startswith("--- "):
+                p = line[4:].strip()
+                path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+                continue
+            if line.startswith("+++ "):
+                continue
+            if line.startswith("@@"):
+                m = re.search(r"\-(\d+)", line)
+                oldno = _int(m.group(1), 0) if m else 0
+                continue
+            if path and line.startswith("-") and not line.startswith("---"):
+                out.append((path, oldno, line[1:]))
+                oldno += 1
+                if len(out) >= MAX_REVIEW_LINES:
+                    break
+    return out
+
+
+def _norm_finding(message):
+    """Normalised finding message for rule/AI dedupe: lowercase, punctuation
+    and whitespace collapsed — `An unresolved TODO marker was added!` and
+    `an unresolved todo marker was added` are the same finding."""
+    return re.sub(r"[^a-z0-9]+", " ", str(message or "").lower()).strip()
 
 
 def _range_files(repo, base, tip):
@@ -1869,7 +1941,8 @@ def _rule_engine(added, files):
                              "severity": "critical", "path": f["path"], "line": 0,
                              "message": "a file that usually holds secrets was added "
                                         "or changed", "snippet": f["path"]})
-    src = [f for f in files if not f.get("is_test") and not f["path"].startswith(".")]
+    src = [f for f in files if not f.get("is_test") and not f["path"].startswith(".")
+           and not _DOC_HINT.search(f["path"])]
     if src and not any(f.get("is_test") for f in files):
         findings.append({"id": "no-test-touch", "rule": "no-test-touch",
                          "severity": "suggestion", "path": "", "line": 0,
@@ -2155,8 +2228,13 @@ def review(repo, shas):
 AI_REVIEW_MAX_LINES = 1600      # added lines handed to the model (bounded prompt)
 
 _REVIEW_SYSTEM = (
-    "You are a senior code reviewer. You read a git DIFF — only the ADDED lines "
-    "are shown, each numbered — and report what is wrong with it.\n"
+    "You are a senior code reviewer. You read a git DIFF — the ADDED lines "
+    "are shown, each numbered, plus a summary of the REMOVED lines — and "
+    "report what is wrong with it.\n"
+    "Review the FULL spectrum, not security alone: correctness and logic, "
+    "security, architecture and harmony with the existing codebase, test "
+    "quality and coverage, documentation accuracy and truthfulness, "
+    "performance, maintainability, and dead code.\n"
     "Answer ONLY with a JSON object, no prose and no markdown code fences:\n"
     '{"overview": "<2-4 sentences: what the change does and its main risks>",'
     ' "focus_areas": [{"name": "<short area, e.g. Auth / Migration / Tests>",'
@@ -2165,7 +2243,9 @@ _REVIEW_SYSTEM = (
     ' "message": "<one line: what is wrong and why>",'
     ' "suggestion": "<one line: the fix>",'
     ' "snippet": "<the offending line, short>"}]}]}\n'
-    "Rules: judge ONLY the added lines. Prefer CORRECTNESS, SECURITY and BUGS "
+    "Rules: judge the added lines; use the removed-lines summary as context — "
+    "a removal can itself be a finding (a deleted validation, guard or test). "
+    "Prefer CORRECTNESS, SECURITY and BUGS "
     "over style. severity: critical = corrupts/breaks/leaks; warning = a real bug "
     "or risk; suggestion = an improvement. Use the real path and the added-line "
     "number shown. Never invent a file. If the diff is clean, answer "
@@ -2187,9 +2267,12 @@ def _review_diff_union(real, commits):
 
 
 
-def _review_prompt(base, added, instructions):
-    """The user message: scope, commits, files, the numbered added lines, and any
-    operator instructions. Text only — the model never gets a path it can run."""
+def _review_prompt(base, added, instructions, removed=None):
+    """The user message: scope, commits, files, the numbered added lines, a
+    summary of the REMOVED lines, and any operator instructions. Text only —
+    the model never gets a path it can run. The deterministic rules run on
+    ADDED lines only; removed lines are shown so the AI reviewer can judge
+    deletions (a dropped validation, guard or test) itself."""
     s = base.get("scope") or {}
     lines = ["Review this change.", "", "Range: " + (s.get("range") or ""), "", "Commits:"]
     for c in (base.get("commits") or [])[:60]:
@@ -2201,6 +2284,16 @@ def _review_prompt(base, added, instructions):
     lines += ["", "Added lines (path:line<TAB>text):"]
     for path, line, text in (added or [])[:AI_REVIEW_MAX_LINES]:
         lines.append("%s:%d\t%s" % (path, line, text))
+    if removed:
+        counts = {}
+        for path, _ln, _tx in removed:
+            counts[path] = counts.get(path, 0) + 1
+        lines += ["", "Removed lines (per-file counts):"]
+        for path in sorted(counts):
+            lines.append("- %s: %d removed" % (path, counts[path]))
+        lines += ["", "Removed lines sample (path:line<TAB>text):"]
+        for path, line, text in removed[:200]:
+            lines.append("%s:%d\t%s" % (path, line, text))
     lines += messages_block(
         instructions,
         "Extra instructions from the operator — apply EVERY one of these:")
@@ -2238,23 +2331,35 @@ def review_ai(repo, shas, instructions=None, model=None, timeout=180, working=Fa
     base_sha = (scope.get("base") or None) or None
     if working:
         added = _working_added(real)
+        removed = _working_removed(real)
     elif linear:
         added = _added_lines(real, base_sha, scope.get("tip"))
+        removed = _removed_lines(real, base_sha, scope.get("tip"))
     else:
         added = _review_diff_union(real, base.get("commits"))
+        removed = []
+        for _m in base.get("commits") or []:
+            _ps = _parents(real, _m["sha"])
+            removed.extend(_removed_lines(real, _ps[0] if _ps else None, _m["sha"]))
     # ONE reviewer call (the headroom + retry rules live in `ask_reviewer`). The
     # `reviewer` tier is a reasoning model: a low output cap made 3/4 calls
     # reasoning-only and the AI half of the review silently vanished (measured
     # 2026-12-04 on the real 1376-line selection), so the full ceiling is used.
     _obj, used, ai_error = ask_reviewer(
-        _REVIEW_SYSTEM, _review_prompt(base, added, instructions),
+        _REVIEW_SYSTEM, _review_prompt(base, added, instructions, removed),
         model=model, timeout=timeout)
     overview, areas = findings_from_json(_obj)
     if areas is None:
         overview, areas = "", []
     findings = [dict(f, source="rule") for f in (base.get("findings") or [])]
+    # Dedupe: an AI finding that duplicates a RULE finding (same path, same
+    # message after normalisation) is dropped — the rule finding stays.
+    _rule_keys = {(f.get("path") or "", _norm_finding(f.get("message")))
+                  for f in findings}
     for ai, a in enumerate(areas):
         for k, f in enumerate(a["findings"]):
+            if (f.get("path") or "", _norm_finding(f.get("message"))) in _rule_keys:
+                continue
             findings.append(dict(f, id="ai:%d:%d" % (ai, k), rule="ai", source="ai"))
     rank = {s: i for i, s in enumerate(SEVERITIES)}
     findings.sort(key=lambda x: (rank.get(x["severity"], 9), x.get("path") or "",
