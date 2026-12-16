@@ -697,6 +697,7 @@ function _gitLiveSave() {
     reviewView: !!GIT_STATE.reviewView,
     viewed: GIT_STATE.viewed || {}, excluded: GIT_STATE.excluded || {},
     instr: GIT_STATE.revInstr || "", cmpInstr: GIT_STATE.cmpInstr || "",
+    revModel: GIT_STATE.revModel || "",
   };
   let body = "";
   try { body = JSON.stringify(obj); } catch (e) { return; }
@@ -719,6 +720,7 @@ function _gitLiveApply(o) {
   if (o.excluded && typeof o.excluded === "object") GIT_STATE.excluded = o.excluded;
   if (typeof o.instr === "string") GIT_STATE.revInstr = o.instr;
   if (typeof o.cmpInstr === "string") GIT_STATE.cmpInstr = o.cmpInstr;
+  GIT_STATE.revModel = o.revModel || "";   // "" = routing default (also for legacy blobs)
   GIT_STATE.reviewView = !!o.reviewView && !!(o.review && o.review.ok);
 }
 /* Same device, instant: the localStorage copy. */
@@ -1269,9 +1271,11 @@ async function gitReviewOrient(repo) {
   _gitRender();
   let d = null;
   try {
-    d = await api("POST", "/api/git/review", _gitBody(
-      { shas: shas, mode: "orient", instructions: GIT_STATE.revInstr || "" },
-      rv.repo || repo));
+    const body = { shas: shas, mode: "orient", instructions: GIT_STATE.revInstr || "" };
+    // The operator's review-model choice governs Orient too (same conditional
+    // shape as gitReviewAI): absent/empty leaves the routing reviewer in charge.
+    if (GIT_STATE.revModel) body.model = GIT_STATE.revModel;
+    d = await api("POST", "/api/git/review", _gitBody(body, rv.repo || repo));
   } catch (e) { d = { ok: false, error: "the Orient request failed" }; }
   GIT_STATE.orientBusy = false;
   if (!d || d.ok === false) {
