@@ -49,6 +49,18 @@ Gap-closure programme from the 2026-12-15 Muse-vs-longrun gap analysis
   MCP passes for reading/navigating, but payment and checkout actions are
   refused by design at the `mcp_client.call_tool` choke point: no wallet,
   no payment approval circuit, no exception flag.
+- **ROLE.md generation now suggests the skill groups it can use.** The
+  `agent.role` ✨ prompt already promised a closing line
+  `'Preferred tools/skills: …'` *"picked from the available list in the
+  context"* and the `_agent` gatherer sent no list at all, so the line could
+  only be invented. `memory/skills.py:skill_groups()` now groups the installed
+  library by category (count + examples, biggest first) and that list travels
+  with BOTH ROLE.md writers: the per-agent ✨ (`agent.role` context) and the
+  automate-with-Architect Teamorg snapshot (advisory — dropped first under
+  snapshot budget pressure, before the scope, the roster or the ROLE.md heads).
+  The Teamorg prompt gains rule 6 and `agent.role` asks for a SUBSET of the
+  groups that fit the role — advisory guidance for the agent, never a
+  restriction.
 
 ## [1.3.2] — 2026-12-15
 

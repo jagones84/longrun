@@ -141,6 +141,13 @@ _AUTOMATE_PROMPTS = {
         "then one `agent.create` per agent with the five fields), then at most ONE "
         "`team.get` to verify members and managers. Do not re-inspect what the "
         "substrate snapshot already tells you.\n"
+        "6. SUGGESTED SKILLS. `skill_groups` in the snapshot lists the installed "
+        "skill library by GROUP (category + count + examples). A ROLE.md you write "
+        "should end with one advisory line 'Suggested skills: <group>, <group>' — a "
+        "SUBSET of the groups that genuinely fit that agent's job (a handful, not "
+        "the whole catalogue, and not only the strictly indispensable ones): it is "
+        "guidance for the agent, never a restriction. Never invent a group name that "
+        "is not in `skill_groups`.\n"
         "Report at the end which agents you wrote, and nothing else."
     ),
     "models": (
@@ -390,7 +397,9 @@ _GENERATE_PROMPTS = {
         "intent. Write a concise, non-overlapping brief (120-200 words) that fits that "
         "position; never assign a model. When the role clearly needs only a few tools "
         "or skills, name them in one closing line 'Preferred tools/skills: …' picked "
-        "from the available list in the context — advisory guidance for the agent, "
+        "from the `skill_groups` list in the context — say which GROUPS fit this role "
+        "(a SUBSET: not every group, and not only the strictly necessary ones — the "
+        "groups that would genuinely help it) — advisory guidance for the agent, "
         "never a restriction." + _BARE
     ),
     "subagent.brief": (

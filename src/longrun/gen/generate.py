@@ -222,6 +222,18 @@ def _agent(extra):
             out["current_prompt"] = _clip(cur, 2500)
     except Exception:  # noqa: BLE001
         pass
+    # 2026-12-16: the prompt below promises a closing line 'Preferred tools/skills: …'
+    # "picked from the available list in the context" — and the gatherer sent NO
+    # list, so the line was invented. Ship the installed skills as GROUPS
+    # (category + count + examples): a ROLE.md names the groups it needs, not the
+    # ~450 individual names, and the category IS the group on disk.
+    try:
+        from longrun.memory import skills as skills_mod
+        groups = skills_mod.skill_groups()
+        if groups:
+            out["skill_groups"] = groups
+    except Exception:  # noqa: BLE001 — a context list must never break a draft
+        pass
     out.update(_session_ctx(sid))
     return out
 

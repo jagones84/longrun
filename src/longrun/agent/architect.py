@@ -3817,6 +3817,16 @@ def _teamorg_snapshot(scope=None, budget=None):
                       # I-8: "write only the EMPTY ROLE.md" stays DECIDABLE.
                       "prompt_chars": len(text)}, sid, text))
 
+    # 2026-12-16: the writer of a ROLE.md picks the skill GROUPS it needs from
+    # the installed library (`skills/<category>/<name>/`). Without this list the
+    # "suggested skills" line could only be guessed. One row per category.
+    skill_groups = []
+    try:
+        from longrun.memory import skills as skills_mod
+        skill_groups = skills_mod.skill_groups()
+    except Exception:  # noqa: BLE001 — a context list must never kill the run
+        skill_groups = []
+
     def _pack(agent_rows, heads):
         p = {"section": "teamorg",
              "scope": {"team_scope": scope.get("team_scope") or "ALL",
@@ -3826,6 +3836,8 @@ def _teamorg_snapshot(scope=None, budget=None):
              "agents": agent_rows}
         if heads:
             p["prompts"] = heads
+        if skill_groups:
+            p["skill_groups"] = skill_groups
         return p
 
     def _size(p):
@@ -3853,6 +3865,10 @@ def _teamorg_snapshot(scope=None, budget=None):
                                   % (len(rows), budget))
 
     # Fallback chain — the structure the model reads is never cut in the middle.
+    if _size(packed) > budget:
+        # The suggestions are ADVISORY: drop them before anything the run needs to
+        # decide (the scope, the agents, the ROLE.md heads).
+        packed.pop("skill_groups", None)
     if _size(packed) > budget:
         for t in (packed.get("teams") or []):
             t.pop("role_md", None)

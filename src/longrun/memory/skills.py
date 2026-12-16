@@ -417,6 +417,25 @@ def shadowed_skills():
     return list(_cache.get("shadowed") or [])
 
 
+def skill_groups(limit=40, examples=2):
+    """The installed skills GROUPED by category — the subset a ROLE.md picks from.
+
+    A ROLE.md names the skill GROUPS it needs, not all ~450 skill names: the
+    category IS the group (`skills/<category>/<name>/`), so this is the smallest
+    list a writer can choose a subset from while still pointing at real skills.
+    Each row carries its count and a few example names, biggest group first.
+    """
+    groups = {}
+    for s in (list_skills() or []):
+        cat = str((s or {}).get("category") or "").strip()
+        if cat:
+            groups.setdefault(cat, []).append(str((s or {}).get("name") or ""))
+    rows = [{"name": cat, "count": len(names), "examples": sorted(names)[:examples]}
+            for cat, names in groups.items()]
+    rows.sort(key=lambda r: (-r["count"], r["name"]))
+    return rows[:limit]
+
+
 # Skill content screen (2026-12-01): a community skill is TEXT the model reads
 # as instructions, so a hostile one is a prompt-injection carrier, not just a
 # buggy script. Frontier evidence (video `Xxuxg8PcBvc`, on the NLAH/OpenJiuwen
