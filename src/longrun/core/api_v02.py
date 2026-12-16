@@ -2086,22 +2086,36 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             # of a run, even with completely different calls, counted as a repeat
             # and killed the run at step 2 (live: SJ1.3, 2026-10-23). `thought`
             # fluctuates every turn and volatile timeouts must not defeat the guard.
+            # 83968dc58131 (measured 2026-12-16, session `architect`, child
+            # sub_9d0c5a0f36): a MALFORMED action is not a spin signal. The harness
+            # REFUSED to execute it, so hashing it into the signature killed a child
+            # that had only sent two `batch` calls with an empty `calls` list — its
+            # verdict then read `termination=no_progress` instead of naming the bad
+            # call. The refusal is already the observation fed back to the model;
+            # the signature and the repeat counter are left untouched, so a REAL
+            # repeat around it still counts as one repeat.
             try:
-                norm_args = action_args(act.get("args"))
-                for k in ("command", "path", "url", "content"):
-                    if k in act and k not in norm_args:
-                        norm_args[k] = act[k]
-                rest = {k: v for k, v in act.items()
-                        if k not in ("args", "thought", "timeout_secs", "timeout",
-                                     "command", "path", "url", "content")}
-                sig = json.dumps({"args": norm_args, "rest": rest},
-                                 sort_keys=True, default=str)
-            except (TypeError, ValueError):
-                sig = str(action)
-            if sig == last_sig:
-                repeated += 1
-            else:
-                repeated, last_sig = 1, sig
+                from longrun.agent.agent import batch_items as _batch_items
+                _malformed = (action == "batch" and not _batch_items(act))
+            except Exception:  # noqa: BLE001 — a probe must never break the run
+                _malformed = False
+            if not _malformed:
+                try:
+                    norm_args = action_args(act.get("args"))
+                    for k in ("command", "path", "url", "content"):
+                        if k in act and k not in norm_args:
+                            norm_args[k] = act[k]
+                    rest = {k: v for k, v in act.items()
+                            if k not in ("args", "thought", "timeout_secs", "timeout",
+                                         "command", "path", "url", "content")}
+                    sig = json.dumps({"args": norm_args, "rest": rest},
+                                     sort_keys=True, default=str)
+                except (TypeError, ValueError):
+                    sig = str(action)
+                if sig == last_sig:
+                    repeated += 1
+                else:
+                    repeated, last_sig = 1, sig
             if repeated >= 2:
                 # BUG-005 (2026-12-13): the guard used to report only the
                 # repeated ACTION name, never the cause, so the operator had
