@@ -5,7 +5,7 @@
 import { $, _inspVisible, curAns, curJob, curThink, sessionId, R, setSessionId, setCurJob, setCurAns, setCurThink, iconHTML, uiIcon} from './01-core.js';
 import { scroll } from './03-pwa.js';
 import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftState, _pruneTodoOpenState, _saveChatScrollState } from './04-toolcards.js';
-import { _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
+import { _attachSwap, _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api, loadSlashCatalog } from './08-slash-send.js';
 import { loadHistory, newSession, newSessionIn, openRewindDlg } from './10-session-actions.js';
@@ -81,6 +81,7 @@ function selectSession(s) {
   $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   renderQueue();   // JAG-174: show THIS session's queued messages, not the last one's
   _draftSwap(_fromSid, s.id);   // 2026-11-10: each session keeps its own unsent text
+  _attachSwap(_fromSid, s.id);  // 2026-12-16: attachments belong to their session, like drafts
   // JAG-167: never carry another session's run graph into this one.
   setCurRunId(null); localStorage.removeItem("sf_run"); setGraph(null);
   if (window.SparkEditor && SparkEditor.onSessionChange) SparkEditor.onSessionChange();

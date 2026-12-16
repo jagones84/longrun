@@ -1230,8 +1230,9 @@ function taskTree(nodes) {
     // two-line stack (meta above, label below, ⚠ on a third line) cost ~68px per todo.
     const meta = `<span class="st ${n.status}" title="${_attr(ST_WHY[n.status] || "")}">${n.status}</span>${ids}${ev}` +
       `<button class="task-rw" data-rw="${_attr(n.id)}" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button>`;
+    const _hover = `${n.status} — ${ST_WHY[n.status] || ""}` + (n.id ? ` · id ${n.id}` : "") + (_evN ? ` · ${_evN} evidence` : "") + (n.reason ? ` · reason: ${n.reason}` : "");
     const body = `<span class="tlabel"><span class="tmark" aria-hidden="true">${mark[n.status] || "○"}</span> ${esc(n.label)}</span>${deps}`;
-    return `<div class="task" data-id="${_attr(n.id)}" data-st="${_attr(n.status || "todo")}" style="margin-left:${depth * 14}px">` +
+    return `<div class="task" data-id="${_attr(n.id)}" data-st="${_attr(n.status || "todo")}" title="${_attr(_hover)}" style="margin-left:${depth * 14}px">` +
       `<span class="tmain">${body}</span><span class="tmeta">${meta}</span></div>`;
   };
   const seen = new Set();

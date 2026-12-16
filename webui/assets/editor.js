@@ -286,6 +286,9 @@ function buildDock() {
     <div class="ed-foot">
       <button class="ghost ed-save">save</button>
       <button class="ghost ed-revert">revert</button>
+      <button class="ghost ed-copypath" title="copy the active file path">⧉ path</button>
+      <button class="ghost ed-download" title="download the active file">⇩</button>
+      <button class="ghost ed-reveal" title="reveal the active file in the tree">⌖ tree</button>
       <!-- 2026-12-07 (operator): the wrap switch belongs with save/revert, not with the
            tree buttons — it acts on the OPEN FILE, and it spells its name like they do. -->
       <button class="ed-wrap ghost" aria-pressed="false" aria-label="wrap long lines" title="wrap long lines">wrap</button>
@@ -350,6 +353,11 @@ function buildDock() {
   dock.querySelector(".ed-refresh").onclick = () => refreshAll();
   // 2026-12-07 (operator): one button — click wraps the long lines, click again unwraps.
   dock.querySelector(".ed-wrap").onclick = () => toggleWrap();
+  // Top-bar file actions for the active tab (context menus already offer these;
+  // the top bar makes them one click without duplicating any function).
+  dock.querySelector(".ed-copypath").onclick = () => { const t = activeTab(); if (t && t.path) copyPath(t.path); };
+  dock.querySelector(".ed-download").onclick = () => { const t = activeTab(); if (t && t.path) downloadPath(t.path); };
+  dock.querySelector(".ed-reveal").onclick = () => { const t = activeTab(); if (t && t.path) revealInTree(t.path); };
   paintWrap();
   dock.querySelector(".ed-fold").onclick = () => toggleAll();
   // 2decf525fbe8: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
@@ -1020,6 +1028,26 @@ function renderActive() {
     const htm = window.marked ? window.marked.parse(raw) : esc(raw);
     const clean = window.DOMPurify ? window.DOMPurify.sanitize(htm) : esc(raw);
     state.preview.innerHTML = '<div class="md">' + clean + "</div>";
+    // Copy button on every code block (VS Code preview parity [w1]):
+    // existing codebase has copyPath/downloadPath for files, but no code-block
+    // copy — this is the missing affordance, not a duplicate.
+    state.preview.querySelectorAll("pre > code").forEach(codeEl => {
+      if (codeEl.dataset.copied) return;
+      codeEl.dataset.copied = "1";
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "ghost code-copy"; btn.textContent = "copy";
+      btn.setAttribute("aria-label", "copy code block");
+      btn.title = "copy this code block";
+      btn.onclick = () => {
+        const txt = codeEl.textContent || "";
+        const done = () => { btn.textContent = "copied ✓"; setTimeout(() => { btn.textContent = "copy"; }, 1200); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(done).catch(() => { fallbackCopy(txt); done(); });
+        } else { fallbackCopy(txt); done(); }
+      };
+      const pre = codeEl.parentElement;
+      if (pre) pre.appendChild(btn);
+    });
   } else if (t.viewer === "html") {
     state.preview.innerHTML = "";
     const ifr = document.createElement("iframe");
