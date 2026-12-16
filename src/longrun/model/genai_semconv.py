@@ -21,6 +21,10 @@ traceparent — but spans carry Longrun-local names/attributes, not the GenAI
 semconv. This module is the pure mapping half: Longrun span -> semconv name +
 attributes + metric records. The exporter owns emission; this module owns the
 decision. Pure: dicts in, dicts out; never raises.
+
+Status (2026-12-16): pending-integration — no live caller yet; model/otel_tracing.py (the exporter)
+owns the live path. Wiring is a separate evolve; this module is the
+tested pure half, landed deliberately ahead of it.
 """
 
 from __future__ import annotations
@@ -113,8 +117,10 @@ def metric_records(model=None, input_tokens=0, output_tokens=0,
     ]
     if duration_ms is not None:
         try:
+            # The semconv metric is defined in SECONDS; the input is ms.
             recs.append({"name": "gen_ai.client.operation.duration",
-                         "model": m, "value": float(duration_ms)})
+                         "model": m, "value": float(duration_ms) / 1000.0,
+                         "unit": "s"})
         except Exception:  # noqa: BLE001 — duration is optional; token counters stand alone
             pass
     return {"format": FORMAT, "records": recs}
@@ -127,7 +133,8 @@ def join_key(trace_id=None, run_id=None):
         tid = str(trace_id or "").strip().lower()
     except Exception:
         tid = ""
-    if len(tid) == 32 and tid != "0" * 32:
+    if len(tid) == 32 and tid != "0" * 32 and all(
+            ch in "0123456789abcdef" for ch in tid):
         return {"format": FORMAT, "key": tid, "source": "trace_id"}
     try:
         rid = str(run_id or "").strip()

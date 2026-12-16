@@ -21,6 +21,10 @@ This module is the pure clearing half: given tool cards, decide which outputs
 to drop while keeping the auditable `tool_use` record. The compactor owns
 persistence; this module owns the decision. Pure: lists/dicts in, verdicts
 out; never raises.
+
+Status (2026-12-16): pending-integration — no live caller yet; model/context_engine.py (the compactor)
+owns the live path. Wiring is a separate evolve; this module is the
+tested pure half, landed deliberately ahead of it.
 """
 
 from __future__ import annotations
@@ -68,12 +72,23 @@ def plan_clear(cards=None, trigger_tokens=100000, keep=3, clear_at_least=0,
         minimum = 0
     triggered = total >= trig or (minimum > 0 and len(items) > keep_n + minimum)
     if not triggered or not items:
-        ids = [str((c or {}).get("id") or "") for c in items if isinstance(c, dict)]
+        ids = [str(c.get("id") or "card-%d" % i)
+               for i, c in enumerate(items) if isinstance(c, dict)]
         return {"format": FORMAT, "clear": [], "kept": ids,
                 "saved_tokens": 0, "triggered": False, "total_tokens": total}
     # Newest `keep_n` are never cleared; excluded tools never cleared.
     boundary = max(0, len(items) - keep_n)
+
+    def _card_tokens(c):
+        n = _tokens(c.get("output"))
+        if clear_inputs:
+            n += _tokens(c.get("input"))
+        if clear_thinking:
+            n += _tokens(c.get("thinking"))
+        return n
+
     clear, kept, saved = [], [], 0
+    kept_meta = []  # (cid, index, tool, tokens) parallel to `kept`
     for i, c in enumerate(items):
         if not isinstance(c, dict):
             continue
@@ -81,21 +96,25 @@ def plan_clear(cards=None, trigger_tokens=100000, keep=3, clear_at_least=0,
         tool = str(c.get("tool") or "").strip().lower()
         if i >= boundary or tool in excluded:
             kept.append(cid)
+            kept_meta.append((cid, i, tool, _card_tokens(c)))
             continue
         clear.append(cid)
-        saved += _tokens(c.get("output"))
-        if clear_inputs:
-            saved += _tokens(c.get("input"))
-        if clear_thinking:
-            saved += _tokens(c.get("thinking"))
+        saved += _card_tokens(c)
     # `clear_at_least`: if fewer than minimum clearable, extend into kept
-    # (oldest kept first), still never touching excluded tools.
+    # (oldest kept first) — but protections are absolute: a kept card may
+    # move only if it is neither an excluded tool nor inside the newest
+    # `keep_n` boundary. If nothing is eligible the minimum yields; the
+    # plan reports fewer clears instead of destroying protected outputs.
     if minimum > 0 and len(clear) < minimum:
-        for cid in list(kept):
+        for cid, i, tool, n in list(kept_meta):
             if len(clear) >= minimum:
                 break
+            if i >= boundary or tool in excluded:
+                continue
             kept.remove(cid)
+            kept_meta.remove((cid, i, tool, n))
             clear.append(cid)
+            saved += n
     return {"format": FORMAT, "clear": clear, "kept": kept,
             "saved_tokens": saved, "triggered": True, "total_tokens": total}
 
@@ -108,17 +127,21 @@ def apply_clear(cards=None, clear_ids=None, marker="[cleared: output dropped to 
     except Exception:
         ids = set()
     out = []
-    for c in (cards or []):
+    cleared = 0
+    for i, c in enumerate(cards or []):
         if not isinstance(c, dict):
             continue
-        cid = str(c.get("id") or "")
+        # Same id fallback as plan_clear, or id-less cards never match.
+        cid = str(c.get("id") or "card-%d" % i)
         if cid in ids:
             row = dict(c)
             row["output"] = marker
             row.pop("input", None)
             row.pop("thinking", None)
             row["cleared"] = True
+            cleared += 1
             out.append(row)
         else:
             out.append(dict(c))
-    return {"format": FORMAT, "cards": out, "cleared": len(ids)}
+    # `cleared` counts rows actually marked, not ids requested.
+    return {"format": FORMAT, "cards": out, "cleared": cleared}

@@ -25,10 +25,15 @@ envelope for interrupt/resume across restarts. This module is the pure half:
 build the package, validate the decision, pack/unpack the checkpoint. The
 queue and the loop own persistence/enforcement. Pure: dicts in, verdicts out;
 never raises.
+
+Status (2026-12-16): pending-integration — no live caller yet; tools/approvals.py (the durable queue)
+owns the live path. Wiring is a separate evolve; this module is the
+tested pure half, landed deliberately ahead of it.
 """
 
 from __future__ import annotations
 
+import json
 import time
 
 FORMAT = "longrun-approval-review/1"
@@ -58,8 +63,8 @@ def build_package(action=None, reason=None, evidence=None, effect=None,
         "format": FORMAT,
         "action": act[:512],
         "reason": str(reason or "")[:2000],
-        "evidence": evidence if isinstance(evidence, (dict, list, str)) else str(evidence or "")[:4000],
-        "effect": effect if isinstance(effect, (dict, list, str)) else str(effect or "")[:2000],
+        "evidence": _bounded(evidence, 4000),
+        "effect": _bounded(effect, 2000),
         "reversibility": str(reversibility or "unknown")[:256],
         "policy_version": str(policy_version or "unknown")[:128],
         "external_state_version": str(external_state_version or "unknown")[:128],
@@ -70,7 +75,24 @@ def build_package(action=None, reason=None, evidence=None, effect=None,
     return {"format": FORMAT, "ok": True, "package": pkg}
 
 
-def validate_decision(decision=None, package=None, by=None):
+def _bounded(value, cap):
+    """Cap a package field: strings truncate; dict/list pass through only
+    while their JSON form fits the cap, else a truncated JSON string —
+    an unbounded evidence bundle must not ride into serialization."""
+    if isinstance(value, str):
+        return value[:cap]
+    if isinstance(value, (dict, list)):
+        try:
+            dump = json.dumps(value, default=str)
+        except Exception:
+            dump = str(value)
+        if len(dump) <= cap:
+            return value
+        return dump[:cap] + "…[truncated]"
+    return str(value or "")[:cap]
+
+
+def validate_decision(decision=None, package=None, by=None, role=None):
     """Validate a reviewer decision against the package. Pure, fail-closed."""
     try:
         d = str(decision or "").strip().lower().replace("deny", "reject")
@@ -83,8 +105,14 @@ def validate_decision(decision=None, package=None, by=None):
     if not pkg.get("action"):
         return {"format": FORMAT, "ok": False,
                 "reason": "no review package (fail-closed)"}
+    want_role = str(pkg.get("required_role") or "").strip().lower()
+    if role is not None and want_role and str(role).strip().lower() != want_role:
+        return {"format": FORMAT, "ok": False,
+                "reason": "decision by role %r, package requires %r (fail-closed)"
+                          % (str(role)[:128], want_role)}
     out = {"format": FORMAT, "ok": True, "decision": d,
-           "by": str(by or "human")[:128], "ts": time.time()}
+           "by": str(by or "human")[:128], "ts": time.time(),
+           "policy_version": str(pkg.get("policy_version") or "unknown")[:128]}
     if d == "modify":
         out["note"] = "resume with modified action; revalidate before dispatch"
     elif d == "escalate":
@@ -121,7 +149,8 @@ def restore(envelope=None, expected_state_version=None):
     if expected_state_version is not None:
         want = str(expected_state_version)
         got = str(pkg.get("external_state_version") or "")
-        if got and got != want:
+        if not got or got == "unknown" or got != want:
+            # Missing/unknown version is drift, not a pass: fail closed.
             return {"format": FORMAT, "ok": False,
                     "reason": "external state moved %r -> %r; revalidate" % (got, want)}
     return {"format": FORMAT, "ok": True, "run_id": rid,
@@ -133,5 +162,5 @@ def needs_gate(consequence=None):
     try:
         c = str(consequence or "").strip().lower().replace(" ", "-").replace("_", "-")
     except Exception:
-        return False
+        return True  # unclassifiable consequence: gate it (fail-closed)
     return c in ALWAYS_GATE

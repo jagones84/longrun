@@ -24,6 +24,10 @@ transports) nor progressive disclosure (metadata first, full schema on
 demand) nor `defer_loading`. This module is the pure validation/planning
 half; the market installer owns the filesystem. Pure: dicts in, verdicts out;
 never raises.
+
+Status (2026-12-16): pending-integration — no live caller yet; core/market_plugins.py (the installer)
+owns the live path. Wiring is a separate evolve; this module is the
+tested pure half, landed deliberately ahead of it.
 """
 
 from __future__ import annotations
@@ -53,10 +57,55 @@ def validate_plugin(manifest=None):
             errors.append("plugin.json: `%s` must be a list/object" % key)
     if "mcp.json" in m and not isinstance(m.get("mcp.json"), dict):
         errors.append("plugin.json: `mcp.json` must be an object")
-    if not m.get("skills") and not (m.get("mcp") or m.get("mcp_servers") or m.get("mcp.json")):
+    for entry in _mcp_entries(m):
+        verdict = validate_mcp_entry(entry)
+        for err in verdict["errors"]:
+            errors.append("plugin.json: %s" % err)
+    # Presence, not truthiness: an explicit `skills: []` still declares
+    # the skills surface and is not an empty wrapper.
+    if not any(k in m for k in ("skills", "mcp", "mcp_servers", "mcp.json")):
         warnings.append("plugin carries neither skills/ nor mcp.json (empty wrapper)")
     return {"format": FORMAT, "ok": not errors, "errors": errors,
             "warnings": warnings, "name": name}
+
+
+def _mcp_entries(m):
+    """Collect MCP server entries from a manifest's mcp surfaces.
+
+    Shapes: `mcp`/`mcp_servers` as a list of entries or a name->entry
+    object; `mcp.json` as an object holding `mcpServers` (name->entry),
+    a name->entry map, or a single entry. A dict entry without `name`
+    inherits its key. Pure.
+    """
+    out = []
+
+    def _take(entry, key=None):
+        if isinstance(entry, dict):
+            e = dict(entry)
+            if key and not str(e.get("name") or "").strip():
+                e["name"] = key
+            out.append(e)
+
+    for key in ("mcp", "mcp_servers"):
+        v = m.get(key)
+        if isinstance(v, list):
+            for e in v:
+                _take(e)
+        elif isinstance(v, dict):
+            for name, e in v.items():
+                _take(e, name)
+    v = m.get("mcp.json")
+    if isinstance(v, dict):
+        servers = v.get("mcpServers")
+        if isinstance(servers, dict):
+            for name, e in servers.items():
+                _take(e, name)
+        elif "type" in v or "name" in v:
+            _take(v)
+        else:
+            for name, e in v.items():
+                _take(e, name)
+    return out
 
 
 def validate_mcp_entry(entry=None):

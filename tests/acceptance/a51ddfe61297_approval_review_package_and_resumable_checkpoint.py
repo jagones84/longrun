@@ -30,3 +30,33 @@ def test_checkpoint_restore_and_gate():
     assert drift["ok"] is False
     assert a.needs_gate("delete-data") is True
     assert a.needs_gate("read-only") is False
+
+
+def test_restore_missing_package_version_fails_closed():
+    env = {"run_id": "run_x", "package": {"action": "deploy"}, "state": {}}
+    out = a.restore(env, expected_state_version="s1")
+    assert out["ok"] is False  # missing version must not pass as "no drift"
+
+
+def test_needs_gate_exception_fails_closed():
+    class Boom:
+        def __str__(self):
+            raise RuntimeError("nope")
+    assert a.needs_gate(Boom()) is True
+
+
+def test_package_caps_unbounded_evidence():
+    import json
+    pkg = a.build_package(action="deploy", evidence={"blob": "x" * 100000},
+                          effect=["y" * 50000])
+    assert pkg["ok"] is True
+    assert len(json.dumps(pkg["package"])) < 20000
+
+
+def test_validate_decision_role_and_policy_version():
+    pkg = a.build_package(action="deploy", policy_version="v9",
+                          required_role="operator")["package"]
+    ok = a.validate_decision("approve", pkg, by="alice", role="operator")
+    assert ok["ok"] is True and ok["policy_version"] == "v9"
+    wrong = a.validate_decision("approve", pkg, by="bob", role="intern")
+    assert wrong["ok"] is False

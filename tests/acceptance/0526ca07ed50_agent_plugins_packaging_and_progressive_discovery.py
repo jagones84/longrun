@@ -23,3 +23,20 @@ def test_discovery_plan_defers():
     assert plan["metadata"][0]["deferred"] is False
     assert plan["metadata"][1]["deferred"] is True
     assert plan["cache"] == {"ttlMs": 60000, "cacheScope": "tools/list"}
+
+
+def test_validate_plugin_validates_mcp_entries():
+    bad = p.validate_plugin({"name": "x", "mcp": [{"name": "s", "type": "grpc"}]})
+    assert bad["ok"] is False and bad["errors"]
+    bad2 = p.validate_plugin({"name": "x",
+                              "mcp_servers": {"s1": {"type": "stdio"}}})
+    assert bad2["ok"] is False  # stdio entry without command must not pass
+    good = p.validate_plugin({"name": "x",
+                              "mcp": [{"name": "s", "type": "stdio", "command": "npx"}]})
+    assert good["ok"] is True
+
+
+def test_empty_skills_list_is_not_empty_wrapper():
+    out = p.validate_plugin({"name": "x", "skills": []})
+    assert out["ok"] is True
+    assert not any("empty wrapper" in w for w in out["warnings"])

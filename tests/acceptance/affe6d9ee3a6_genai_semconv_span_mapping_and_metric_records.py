@@ -28,3 +28,14 @@ def test_metrics_and_join():
     assert j["key"] == "a" * 32 and j["source"] == "trace_id"
     j2 = g.join_key(trace_id="", run_id="run_9")
     assert j2["key"] == "run_9" and j2["source"] == "run_id"
+
+
+def test_duration_metric_is_seconds():
+    m = g.metric_records(model="m", duration_ms=2500)
+    dur = [r for r in m["records"] if r["name"] == "gen_ai.client.operation.duration"]
+    assert dur and dur[0]["value"] == 2.5  # OTel semconv defines the metric in seconds
+
+
+def test_join_key_rejects_non_hex_trace_id():
+    j = g.join_key(trace_id="z" * 32, run_id="run_9")
+    assert j["source"] == "run_id" and j["key"] == "run_9"
