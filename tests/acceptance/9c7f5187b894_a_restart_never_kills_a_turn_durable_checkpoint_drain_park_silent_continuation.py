@@ -179,10 +179,11 @@ check("E3 error paths drop the checkpoint", "_turnstate" in _http_src
 # turn handed to the goal supervisor as `failed=`, whose `failed` arm parks the
 # goal. The rule this pin exists for is the opposite: a parked turn asks the
 # supervisor for NOTHING, so the checkpoint continues it on boot.
-check("E3 parked goal continuation blocked", "_parked" in _http_src
+check("E3 parked goal continuation blocked",
+      "parked_by_shutdown" in _http_src
       and "failed=_worker_failed or _parked" not in _http_src
-      and "if goal_mode and not _parked:" in _http_src
-      and "if not _parked:" in _http_src)
+      and 'if meta.get("parked_by_shutdown"):' in _http_src
+      and '{"continue": False, "reason": "parked"}' in _http_src)
 
 fails = [p for p in PASS if not p[1]]
 print("\n%d/%d checks passed" % (len(PASS) - len(fails), len(PASS)))

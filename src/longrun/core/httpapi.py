@@ -628,6 +628,14 @@ def _continue_goal_after_turn(sess, goal_mode, result=None, failed=False):
         return {"continue": False, "reason": "no_session"}
     meta = (result or {}).get("meta") if isinstance(result, dict) else {}
     meta = meta if isinstance(meta, dict) else {}
+    # 2026-12-16 (operator screenshot: a goal went `paused` at the instant a
+    # restart was requested): a PARKED turn is a restart drain, NOT a failure.
+    # Feeding it to `goal.continue_after_verification(failed=True)` parked the
+    # goal — and a paused goal is never resurrected on boot, so the turn's own
+    # checkpoint (`inflight.recover`) could no longer continue it. ONE home for
+    # the rule: a parked turn asks the supervisor for nothing.
+    if meta.get("parked_by_shutdown"):
+        return {"continue": False, "reason": "parked"}
     reason = str(meta.get("reason") or meta.get("stop_reason") or "")
     stopped = bool(is_aborted(sid) or reason == "user_stop")
     blocked = bool(meta.get("hitl") or reason in ("blocked", "approval"))
@@ -1200,17 +1208,13 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                         # 2026-12-13: a PARKED turn (restart drain) is not a
                         # failure and must not spawn a goal continuation — the
                         # goal continues on boot with its state intact.
-                        _parked = (isinstance(goal_reply, dict)
-                                   and isinstance(goal_reply.get("meta"), dict)
-                                   and goal_reply["meta"].get("parked_by_shutdown"))
-                        # 2026-12-16 (operator screenshot: a goal went `paused` at
-                        # the instant a restart was requested): handing `_parked`
-                        # to the supervisor made its `failed` arm park the goal —
-                        # the OPPOSITE of the rule the comment above states, and
-                        # fatal because a paused goal is never resurrected on boot.
-                        # A parked turn asks the supervisor for NOTHING: the turn
-                        # checkpoint (`inflight.recover`) continues it instead.
-                        if goal_mode and not _parked:
+                        if goal_mode:
+                            # 2026-12-16 (operator screenshot: a goal went `paused`
+                            # at the instant a restart was requested): a PARKED turn
+                            # is not a failure — `_continue_goal_after_turn` owns
+                            # that rule in ONE place and returns "parked" without
+                            # touching the goal; `inflight.recover` continues the
+                            # turn from its checkpoint on boot.
                             _continue_goal_after_turn(
                                 sess, True, result=goal_reply,
                                 failed=_worker_failed)
@@ -4776,15 +4780,12 @@ class Handler(BaseHTTPRequestHandler):
                     _goal_end(sess, _goal_mode)       # G-1: complete only on real evidence
                     # 2026-12-13: a PARKED turn is not a failure and must not
                     # spawn a goal continuation (the goal continues on boot).
-                    _parked = (isinstance(_goal_reply, dict)
-                               and isinstance((_goal_reply or {}).get("meta"), dict)
-                               and (_goal_reply or {}).get("meta", {}).get("parked_by_shutdown"))
-                    # 2026-12-16: a restart-parked turn is NOT a goal failure
-                    # and must not reach the supervisor's `failed` arm.
-                    if not _parked:
-                        _continue_goal_after_turn(
-                            sess, _goal_mode, result=_goal_reply,
-                            failed=(_goal_mode and _goal_reply is None))
+                    # 2026-12-16: a restart-parked turn never reaches the goal
+                    # supervisor's `failed` arm — that rule lives in ONE place
+                    # (`_continue_goal_after_turn`, reason "parked").
+                    _continue_goal_after_turn(
+                        sess, _goal_mode, result=_goal_reply,
+                        failed=(_goal_mode and _goal_reply is None))
                     # 2026-12-09: a steer/notice stranded by this turn must run.
                     try:
                         _redeliver_stranded_steers(sess)
