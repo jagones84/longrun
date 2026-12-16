@@ -451,9 +451,9 @@ class AgentsView {
     const head = [...document.querySelectorAll("#agBody tr.grp-head")].find(tr => tr.getAttribute("data-grp") === grp);
     const h = head && head.querySelector(".grp-toggle");
     if (h && row.hidden) h.click();
-    // OPEN, never toggle: a second "edit prompt" (the natural reaction when the first
-    // click looked dead) used to CLOSE the editor with no feedback.
-    if (this.open !== a.session) this.togglePrompt(a.session);
+    // Toggle: clicking the agent name / role again collapses the editor (operator
+    // 2026-12-16). togglePrompt already closes when open === sid.
+    this.togglePrompt(a.session);
     const again = document.querySelector('#agBody tr[data-sid="' + a.session + '"]');
     if (again){ try { again.scrollIntoView({block: "center"}); } catch (_) {} }
   }
@@ -491,7 +491,7 @@ class AgentsView {
     const m = openPopover(ev, box, {w: 232, h: 250});
     // a2214b96efd4 (operator: "the edit button shall be placed in the three dot menu inside
     // edit prompt"): the ROLE.md editor is this item — the row has no pencil cell.
-    m.querySelector('[data-amenu="prompt"]').onclick = () => { closePopover(); this.openPrompt(a); };
+    m.querySelector('[data-amenu="prompt"]').onclick = () => { closePopover(); this.togglePrompt(a.session); };
     const go = m.querySelector('[data-amenu="go"]');
     if (go) go.onclick = () => { closePopover(); if (this.onOpenAgent) this.onOpenAgent(aid); };
     // the two "show in" verbs are wired by the app (it owns the panel switch), so the

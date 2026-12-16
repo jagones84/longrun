@@ -538,12 +538,13 @@ function _inspList() {
 function _inspSections() {
   return Array.prototype.slice.call(document.querySelectorAll("#inspector section[data-insp]"));
 }
+const INSP_DEFAULT_ORDER = ["git", "approvals", "cost", "context", "plan", "rules", "files", "codebase", "terminal", "feed"];
 function _applyInspOrder() {
   const box = _inspList();
   if (!box) return;
   let ids = [];
   try { ids = JSON.parse(localStorage.getItem(INSP_ORDER_KEY) || "[]"); } catch (e) { ids = []; }
-  if (!Array.isArray(ids) || ids.length < 2) return;
+  if (!Array.isArray(ids) || ids.length < 2) ids = INSP_DEFAULT_ORDER.slice();
   const by = new Map(_inspSections().map(s => [s.dataset.insp, s]));
   ids.forEach(id => { const s = by.get(id); if (s) box.appendChild(s); });
 }

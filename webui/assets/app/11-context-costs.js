@@ -83,7 +83,7 @@ async function loadRulesPanel() {
   _isum("sRoles", who ? (who.role || who.name || who.id || "") : "ad-hoc", who ? "ok" : "");
   const rows = [];
   if (sessionId) rows.push(_rulesRow("role", "session role", (role && role.path) || "(no session)",
-                                     (role && role.text) || "", "ROLE.md", !!(role && role.text), false));
+                                     (role && role.text) || "", "ROLE.md", !!(role && role.text), true));
   else rows.push('<div class="remaining">open a session to see its ROLE.md</div>');
   // JAG-2.8: show global and project Global_rules.md / Project_rules.md as read-only reference —
   // they apply to this session but are edited in Settings > Rules.
@@ -93,8 +93,14 @@ async function loadRulesPanel() {
   if (d.project && d.project.path) {
     rows.push(_rulesRefRow("project", "project rules", d.project, d.workspace));
   }
-  // Preserve scroll across rebuilds (roles.update / architect.done events):
-  // innerHTML recreates every textarea, resetting scrollTop to 0.
+  // Preserve open <details> + scroll across rebuilds (roles.update /
+  // architect.done / save): innerHTML recreates every row, so a save used to
+  // collapse the very section the operator was editing (2026-12-16).
+  const _prevOpen = {};
+  box.querySelectorAll("details.rulesrc").forEach(d => {
+    const ta = d.querySelector("textarea[id]");
+    if (ta) _prevOpen[ta.id] = d.open;
+  });
   const _prevScrolls = {};
   box.querySelectorAll("textarea[id]").forEach(ta => { _prevScrolls[ta.id] = {top: ta.scrollTop, s: ta.selectionStart, e: ta.selectionEnd}; });
   const _boxScroll = box.scrollTop;
@@ -104,6 +110,12 @@ async function loadRulesPanel() {
     const ta = document.getElementById(id);
     if (ta) { ta.scrollTop = _prevScrolls[id].top;
       try { if (_prevScrolls[id].s != null) ta.setSelectionRange(_prevScrolls[id].s, _prevScrolls[id].e); } catch (_) {} }
+  });
+  // Re-open the sections that were open before the rebuild (save keeps its
+  // editor visible instead of collapsing it).
+  box.querySelectorAll("details.rulesrc").forEach(d => {
+    const ta = d.querySelector("textarea[id]");
+    if (ta && _prevOpen[ta.id]) d.open = true;
   });
   // ROUND 177: one link per loaded project rule file — the click opens the REAL file in
   // the editor dock (`openInEditor`), so the panel never shows a stale copy of it.
