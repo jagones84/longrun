@@ -11,8 +11,11 @@ promoted delegation tool gets `check_delegation` like `job.*`.
 
 Locked here (isolated stores — deterministic, no model):
   * static: the fallback reads the registry origin; unknown tools still 127;
-  * executed: mid coordinator passes a delegate read; a leaf is refused 126;
-    the architect session passes; an unknown tool is still unknown (127).
+  * executed: mid coordinator passes a delegate read; the architect session
+    passes; an unknown tool is still unknown (127).
+  * SUPERSEDED IN PART (operator, 2026-12-16, evo/agentcall-all): agentcall
+    is now open to EVERY session — B2/B7 below now pin the leaf PASSING the
+    gate and launching. job.* keeps the org-position gate (pin 7597c6d8188c).
 Run: python3 tests/acceptance/1f284b7e3279_....py
 """
 import os
@@ -74,8 +77,8 @@ leaf = AG.REGISTRY.designate("sess-leaf", name="Leaf",
 ok, _ = ARCH.check_delegation("agentcall.read", run_id="sess-mid")
 check("B1 mid coordinator passes the delegation gate", ok is True)
 ok, why = ARCH.check_delegation("agentcall.launch", run_id="sess-leaf")
-check("B2 leaf without reports is refused",
-      ok is False and "126" not in str(why), str(why)[:80])
+check("B2 leaf without reports PASSES agentcall (peer opening, 2026-12-16)",
+      ok is True and "peer call" in str(why), str(why)[:80])
 ok, _ = ARCH.check_delegation("job.create", run_id="sess-mid")
 check("B3 same gate as job.create for the mid level", ok is True)
 
@@ -93,8 +96,8 @@ check("B6 dispatcher routes a mid-level delegate read end to end",
       r.get("ok") is True, str(r.get("error") or "")[:80])
 r = T.execute("agentcall.launch", {"agent": leaf["id"], "aim": "x",
                                    "stage_only": True}, run_id="sess-leaf")
-check("B7 dispatcher refuses a leaf launch with 126",
-      r.get("ok") is False and r.get("exit_code") == 126, str(r.get("error") or "")[:60])
+check("B7 dispatcher lets a leaf launch (peer opening, 2026-12-16)",
+      r.get("ok") is True, str(r.get("error") or "")[:60])
 
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
