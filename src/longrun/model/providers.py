@@ -166,7 +166,11 @@ def refresh_env(force=False):
                     # listed before the config files and the repo `.env`; letting
                     # a later file overwrite it made the CLI ignore the file it
                     # was told to use (and read the developer's repo token).
-                    if k and k not in values:
+                    # An EMPTY value is a name-index entry, not a value:
+                    # recording it would make it win over the vault overlay
+                    # below and be applied as "" (2026-12-16 boot crash-loop:
+                    # LONGRUN_TOKEN applied empty, the bind was refused).
+                    if k and v and k not in values:
                         values[k] = v
         except OSError:
             continue
