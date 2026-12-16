@@ -2235,6 +2235,16 @@ _REVIEW_SYSTEM = (
     "security, architecture and harmony with the existing codebase, test "
     "quality and coverage, documentation accuracy and truthfulness, "
     "performance, maintainability, and dead code.\n"
+    "Also judge persistence semantics: when a change writes a merged or "
+    "effective config back to disk, check whether the first save snapshots "
+    "shipped/example/default values into the live file (freezing them against "
+    "future shipped updates), whether a partial save can truncate keys the "
+    "caller did not render, and whether the write merges with the live file "
+    "or overwrites it verbatim.\n"
+    "Also judge string-derivation fragility in UI code: when display text is "
+    "derived by splitting, truncating or re-punctuating strings, check for "
+    "breakage on abbreviations, missing delimiters, or text that already ends "
+    "with the delimiter; prefer a dedicated short field or a safer split.\n"
     "Answer ONLY with a JSON object, no prose and no markdown code fences:\n"
     '{"overview": "<2-4 sentences: what the change does and its main risks>",'
     ' "focus_areas": [{"name": "<short area, e.g. Auth / Migration / Tests>",'
