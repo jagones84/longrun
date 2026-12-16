@@ -6,6 +6,13 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **evolve.review never silently discards work.** `limit` caps ONLY the returned
+  `files` list (never the signals or the AI pass), a non-numeric/negative value
+  is validated and clamped instead of crashing `int()`, and every cap around the
+  AI pass is DECLARED: `limit_used`, `files_truncated`, `ai_truncated` (the
+  prompt's commit/file cap and the diff cap) and `dropped_findings` (what
+  `AI_REVIEW_MAX_FINDINGS` discarded, via `findings_from_json(..., with_dropped=True)`).
+
 - **evolve.review is now an AI review pass.** `evolution.review` runs ONE
   `reviewer`-role call (the WebUI-selected model, `roles.reviewer` in
   `config/routing.local.yaml`) through the existing `git_analysis.ask_reviewer`

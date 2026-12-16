@@ -1428,7 +1428,9 @@ LEGACY_SCHEMAS = {
             "label": {"type": "string",
                       "description": "prepare: a human label for the restore point"},
             "limit": {"type": "integer", "default": 400,
-                      "description": "diff/review: maximum lines returned"},
+                      "description": ("diff/review: maximum lines returned; for review it caps "
+                                      "ONLY the returned `files` list — never the signals or "
+                                      "the AI pass — and the cut is declared")},
             "ai": {"type": "boolean", "default": True,
                    "description": ("review: run the AI reviewer pass (the WebUI-selected "
                                    "`reviewer` role model); `false` skips the model call")},
@@ -2029,7 +2031,9 @@ _SUBTOOL_GUIDANCE = {
         "PLUS one `reviewer`-role call (the WebUI-selected model) returning an "
         "overview and FINDINGS grouped into focus areas. A model failure is "
         "declared as `ai_error` — the deterministic half still answers. "
-        "`ai:false` skips the model call."
+        "`ai:false` skips the model call. `limit` caps ONLY the returned `files` "
+        "list (never the signals or the AI pass) and every cut is declared: "
+        "`limit_used`, `files_truncated`, `ai_truncated`, `dropped_findings`."
     ),
     "evolve.overlaps": (
         "Model-free read of which OPEN experiments touch the SAME files (and how far each "

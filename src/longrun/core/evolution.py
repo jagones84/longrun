@@ -1021,9 +1021,13 @@ def _evo_review_prompt(rng, commits, files, added, removed, signals, truncated=F
     lines = ["Review this change.", "", "Range: " + rng, "", "Commits:"]
     for c in (commits or [])[:60]:
         lines.append("- %s %s" % (str(c.get("sha", ""))[:8], c.get("subject", "")))
+    if len(commits or []) > 60:
+        lines.append("- … (%d more commits not shown)" % (len(commits) - 60))
     lines += ["", "Files:"]
     for f in (files or [])[:200]:
         lines.append("- %s (+%d/-%d)" % (f.get("path", ""), f.get("add", 0), f.get("del", 0)))
+    if len(files or []) > 200:
+        lines.append("- … (%d more files not shown)" % (len(files) - 200))
     lines += ["", "Added lines (path:line<TAB>text):"]
     for path, line, text in (added or [])[:_AI_REVIEW_MAX_LINES]:
         lines.append("%s:%d\t%s" % (path, line, text))
@@ -1155,9 +1159,18 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
     regression = ("run the battery INSIDE the worktree before merging (e.g. "
                   "`bash tests/battery.sh` or the touched family); merge REFUSES a source "
                   "change that carries NO test change.")
-    shown = max(1, int(limit or 200))
+    # `limit` caps ONLY the returned `files` list — never the signals, the blame,
+    # the impact, or the AI pass. A bad value must never crash the review or
+    # silently throw work away: it is validated, clamped, and the value used
+    # plus every cut is DECLARED (2026-12-16, operator order).
+    try:
+        shown = int(limit) if limit is not None else 200
+    except (TypeError, ValueError):
+        shown = 200
+    shown = max(1, shown)
     out = {"ok": True, "name": n, "branch": branch, "base": base_ref,
            "commits": commits[:20], "files": files[:shown], "files_total": len(files),
+           "limit_used": shown, "files_truncated": len(files) > shown,
            "add": add_t, "del": del_t, "signals": signals, "blame": blame,
            "impact": impact, "regression": regression,
            "verdict": "attention" if signals else "ok",
@@ -1177,14 +1190,18 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
             # A no-op is NOT a failure: `ai_skipped` says why no model ran, and
             # `ai_error` stays empty so callers can tell the two apart.
             return dict(out, mode="ai", model="", overview="", focus_areas=[],
-                        findings=[], ai_error="",
+                        findings=[], dropped_findings=0, ai_truncated=False,
+                        ai_error="",
                         ai_skipped="the change has no text lines to review")
+        # The prompt's own caps (commits, files) are declared to the model AND
+        # back to the caller via `ai_truncated`, never a silently clipped change.
+        _prompt_cut = bool(len(commits or []) > 60 or len(files or []) > 200)
         _obj, used, ai_error = _ga.ask_reviewer(
             _EVO_REVIEW_SYSTEM,
             _evo_review_prompt(rng, commits, files, added, removed, signals,
                                truncated=truncated),
             model=model, timeout=timeout)
-        overview, areas = _ga.findings_from_json(_obj)
+        overview, areas, dropped = _ga.findings_from_json(_obj, with_dropped=True)
         if areas is None:
             overview, areas = "", []
         findings = []
@@ -1209,9 +1226,14 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
                                      x.get("line") or 0))
     except Exception as exc:  # noqa: BLE001 — a model miss must not hide the signals
         return dict(out, mode="ai", model="", overview="", focus_areas=[],
-                    findings=[], ai_error="%s: %s" % (type(exc).__name__, str(exc)[:200]))
+                    findings=[], dropped_findings=0, ai_truncated=False,
+                    ai_error="%s: %s" % (type(exc).__name__, str(exc)[:200]))
     out.update({"mode": "ai", "model": used, "overview": overview,
-                "focus_areas": areas, "findings": findings, "ai_error": ai_error})
+                "focus_areas": areas, "findings": findings, "ai_error": ai_error,
+                # The LLM's work is never silently discarded: every cap around
+                # the AI pass is declared here.
+                "dropped_findings": dropped,
+                "ai_truncated": bool(truncated or _prompt_cut)})
     return out
 
 
