@@ -6,6 +6,11 @@ skills / rules / web / files / other items that are still in context. Because it
 reads what is STILL there, compaction drops aged-out items automatically (the panel
 resets by itself) and it can never mix two sessions.
 
+EXACTNESS (2026-12-16, pin f7c0a1b2e3d4): an item is listed only when content
+is actually CARRIED for it — a tool call alone no longer lists its file/tool
+(the fixtures below therefore carry the observations, as real transcripts
+do); an attached file is carried by its harness preamble record line.
+
 Deterministic, no live server, no network. Run: python3 tests/4b4227a0b4e2_context_items.py
 """
 import os
@@ -84,11 +89,13 @@ S.save_session({"id": sid, "title": sid, "messages": [
                 % (ATTACH_PDF, ATTACH_IMAGE, ATTACH_OTHER)},
     {"role": "assistant",
      "content": '{"action":"tool","tool":"fs.read","args":{"path":"%s"}}' % REAL},
+    {"role": "user", "content": "Observation for tool fs.read:\na real note\n"},
     {"role": "user",
      "content": "Observation for tool web:\n[web] exit=0\nstdout: "
                 "1. Foo Bar\nhttps://example.com/a\n2. Baz Qux\nhttps://example.org/b\n"},
     {"role": "assistant",
      "content": '{"action":"tool","tool":"shell","args":{"command":"ls"}}'},
+    {"role": "user", "content": "Observation for tool shell:\nnotes.md\n"},
     {"role": "user",
      "content": "Observation for tool skills:\n10 skill(s) matching 'x':\n"
                 "  systematic-debugging :: Debug stuff\n  tdd :: Test-driven dev\n"},
