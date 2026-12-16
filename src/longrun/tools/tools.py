@@ -5645,10 +5645,13 @@ def _evolve(args, run_id):
                                 agent=a.get("agent") or run_id or "",
                                 self_flag=sf, repo=repo, sess=sess)
     if action == "review":
-        _to = a.get("timeout")
+        try:
+            _to = int(a.get("timeout") or 180)
+        except (TypeError, ValueError):
+            _to = 180
         return evolution.review(a.get("name") or "", limit=a.get("limit") or 400,
                                 ai=a.get("ai", True), model=a.get("model") or None,
-                                timeout=180 if _to is None else _to,
+                                timeout=_to if _to > 0 else 180,
                                 self_flag=sf, repo=repo, sess=sess)
     if action == "merge":
         return evolution.merge(a.get("name") or "", push=bool(a.get("push", False)),

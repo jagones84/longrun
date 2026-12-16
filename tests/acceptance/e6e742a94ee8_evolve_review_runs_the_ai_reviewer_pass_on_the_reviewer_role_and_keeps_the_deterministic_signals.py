@@ -182,7 +182,26 @@ with tempfile.TemporaryDirectory() as d:
           det.get("ok") is True and isinstance(det.get("signals"), list)
           and det.get("mode") != "ai", str(det)[:200])
 
-    # --- 5. anything raising inside the AI pass is DECLARED, never a crash --
+    # --- 5. a git diff FAILURE is declared, never read as an empty diff -----
+    _git_orig = ev._git
+
+    def _git_fail(argv, cwd=None, timeout=60):
+        a = list(argv)
+        if a[:1] == ["diff"] or (len(a) > 1 and "diff" in a[:6]):
+            return {"ok": False, "code": 1, "out": "", "err": "bad revision range"}
+        return _git_orig(argv, cwd=cwd, timeout=timeout)
+
+    ev._git = _git_fail
+    try:
+        failed_diff = ev.review("ai")
+    finally:
+        ev._git = _git_orig
+    check("review: a failed git diff is DECLARED as ai_error, not treated as empty",
+          failed_diff.get("ok") is True
+          and "git diff failed" in str(failed_diff.get("ai_error") or ""),
+          str(failed_diff.get("ai_error"))[:160])
+
+    # --- 5b. anything raising inside the AI pass is DECLARED, never a crash --
     out_ga = sys.modules.get("longrun.core.git_analysis")
     import longrun.core.git_analysis as _ga_mod  # noqa: E402
 
@@ -210,6 +229,22 @@ with tempfile.TemporaryDirectory() as d:
     check("review: an unparseable model answer sets ai_error and keeps ok True",
           bad.get("ok") is True and bad.get("ai_error")
           and not bad.get("findings"), str(bad.get("ai_error"))[:160])
+
+    # --- 6b. a malformed finding row must not sink the whole pass -----------
+    imp.single_shot = lambda *a, **k: (json.dumps({
+        "overview": "o",
+        "focus_areas": [{"name": "A", "findings": [
+            {"severity": "warning", "path": "src/longrun/helper.py", "line": "7",
+             "message": "a numeric string line is coerced"},
+            "not a dict at all",
+            {"severity": "nonsense", "message": "dropped"},
+        ]}, {"name": "no findings key"}]}), MODEL)
+    mixed = ev.review("ai")
+    imp.single_shot = _orig
+    check("review: a malformed finding row is SKIPPED, the good ones survive",
+          mixed.get("ok") is True and len(mixed.get("findings") or []) == 1
+          and (mixed.get("findings") or [{}])[0].get("line") == 7,
+          str(mixed.get("findings"))[:200])
 
     # --- 7. the diff parser: `++` content, multi-hunk line numbers ----------
     _write(r["path"], "src/longrun/helper.py",
@@ -247,11 +282,32 @@ with tempfile.TemporaryDirectory() as d:
     import longrun.core.evolution as _evo_mod  # noqa: E402
     _tag_before = _evo_mod._branch_exists("evo/empty2")
     spent["n"] = 0
-    res2 = _evo_mod.review("empty2") if _tag_before else {"ok": False}
+    assert _tag_before, "evo/empty2 branch missing"
+    res2 = _evo_mod.review("empty2")
     imp.single_shot = _orig
     check("review: a diff with no TEXT lines makes NO model call",
-          spent["n"] == 0 and (res2.get("ai_error") or ""),
-          "calls=%d ai_error=%r" % (spent["n"], res2.get("ai_error")))
+          res2.get("ok") is True and spent["n"] == 0,
+          "ok=%r calls=%d" % (res2.get("ok"), spent["n"]))
+    check("review: a no-op is NOT reported as an error (ai_skipped, empty ai_error)",
+          res2.get("ai_error") == "" and res2.get("ai_skipped"),
+          "ai_error=%r ai_skipped=%r" % (res2.get("ai_error"), res2.get("ai_skipped")))
+
+    # --- 9. a DELETED file still carries its removed lines ------------------
+    _write(r["path"], "src/longrun/doomed.py", "x = 1\ny = 2\n")
+    cd = ev.commit("ai", "add doomed", changes=["add doomed"])
+    assert cd.get("ok"), "commit doomed failed: %s" % cd.get("error")
+    os.remove(os.path.join(r["path"], "src/longrun/doomed.py"))
+    _git(r["path"], "add", "-A")
+    _git(r["path"], "commit", "-qm", "evo(ai): delete doomed")
+    _git(r["path"], "tag", "evo/base-del", "HEAD~1")
+    _git(r["path"], "branch", "evo/del", "HEAD")
+    _a_del, _r_del, _t_del = ev._evo_diff_lines("evo/base-del..evo/del")
+    check("diff parse: a DELETED file keeps its removed lines under its real path",
+          bool(_r_del) and all(p == "src/longrun/doomed.py" for p, _l, _t in _r_del),
+          str(_r_del)[:200])
+    check("diff parse: the deleted file's removed text is intact",
+          [t for _p, _l, t in _r_del] == ["x = 1", "y = 2"],
+          str(_r_del)[:200])
 
     imp.single_shot = _orig
     for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_BASE",

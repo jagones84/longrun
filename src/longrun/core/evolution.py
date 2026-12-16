@@ -961,19 +961,27 @@ def _evo_diff_lines(rng):
     r = _git(["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
               "--no-renames", rng])
     if not r["ok"]:
-        return [], [], False
+        # A failed diff is NOT an empty diff: the caller declares it as ai_error.
+        raise RuntimeError("git diff failed: %s" % (r.get("err") or "unknown")[:160])
     added, removed, truncated = [], [], False
-    path, newno, oldno, in_hunk = "", 0, 0, False
+    path, old_path, newno, oldno, in_hunk = "", "", 0, 0, False
     for line in (r["out"] or "").splitlines():
         if not in_hunk:
             if line.startswith("diff --git "):
-                path = ""
+                path, old_path = "", ""
                 continue
             if line.startswith("--- "):
+                p = line[4:].strip()
+                old_path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
                 continue
             if line.startswith("+++ "):
                 p = line[4:].strip()
-                path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+                # A DELETED file says `+++ /dev/null`: keep the path the `---`
+                # header named, or a deletion-only change looks empty.
+                if p == "/dev/null":
+                    path = old_path
+                else:
+                    path = p[2:] if p[:2] in ("a/", "b/") else p
                 continue
             if line.startswith("@@"):
                 in_hunk = True
@@ -989,6 +997,8 @@ def _evo_diff_lines(rng):
             m = re.search(r"-(\d+)", line)
             oldno = int(m.group(1)) if m else 0
             continue
+        if line.startswith("\\"):
+            continue
         if not line.startswith("diff --git "):
             if path and line.startswith("+"):
                 added.append((path, newno, line[1:]))
@@ -1001,7 +1011,7 @@ def _evo_diff_lines(rng):
                 break
             continue
         in_hunk = False
-        path = ""
+        path, old_path = "", ""
     return added, removed, truncated
 
 
@@ -1164,8 +1174,11 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
         from longrun.core import git_analysis as _ga  # lazy: the gate never imports the model
         added, removed, truncated = _evo_diff_lines(rng)
         if not added and not removed:
+            # A no-op is NOT a failure: `ai_skipped` says why no model ran, and
+            # `ai_error` stays empty so callers can tell the two apart.
             return dict(out, mode="ai", model="", overview="", focus_areas=[],
-                        findings=[], ai_error="the change has no text lines to review")
+                        findings=[], ai_error="",
+                        ai_skipped="the change has no text lines to review")
         _obj, used, ai_error = _ga.ask_reviewer(
             _EVO_REVIEW_SYSTEM,
             _evo_review_prompt(rng, commits, files, added, removed, signals,
@@ -1175,9 +1188,22 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
         if areas is None:
             overview, areas = "", []
         findings = []
-        for a_i, area in enumerate(areas):
-            for k, f in enumerate(area["findings"]):
-                findings.append(dict(f, id="ai:%d:%d" % (a_i, k), rule="ai", source="ai"))
+        for a_i, area in enumerate(areas or []):
+            for k, f in enumerate((area or {}).get("findings") or []):
+                if not isinstance(f, dict):
+                    continue
+                row = dict(f, id="ai:%d:%d" % (a_i, k), rule="ai", source="ai")
+                # A malformed row must not sink the whole pass: coerce the two
+                # fields the sort reads and drop one with no usable severity.
+                sev = str(row.get("severity") or "").strip().lower()
+                if sev not in _ga.SEVERITIES:
+                    continue
+                row["severity"] = sev
+                try:
+                    row["line"] = int(row.get("line") or 0)
+                except (TypeError, ValueError):
+                    row["line"] = 0
+                findings.append(row)
         _rank = {s: i for i, s in enumerate(_ga.SEVERITIES)}
         findings.sort(key=lambda x: (_rank.get(x["severity"], 9), x.get("path") or "",
                                      x.get("line") or 0))
