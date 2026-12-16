@@ -149,7 +149,10 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 2026-12-16 (evo/ui-arch-first): 51500 -> 51800, same rise as 1518b5dbfb7f
 # (MEASURED assembled=51,622 — the operator-ordered ARCHITECTURE.md-first rule).
 # Kept EQUAL (checks F1/F2 there).
-BUDGET = 51800  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-16 (evo/autodebug): 51800 -> 55500, same rise as 1518b5dbfb7f
+# (MEASURED sections=54,486 / assembled=55,199 — the mandatory `autodebug`
+# core skill injected in full). Kept EQUAL (checks F1/F2 there).
+BUDGET = 55500  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 
