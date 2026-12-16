@@ -1811,6 +1811,10 @@ def access_class(name, origin=None):
         return None
     if nm in READ_ONLY_EXCLUSIVE:
         return "everyone"
+    if nm.startswith("agentcall."):
+        # Operator, 2026-12-16: peer calls are open to every session (the
+        # gate itself is check_delegation's agentcall exception).
+        return "everyone"
     if origin == "exclusive":
         return "architect"
     if origin == "delegation":
@@ -1877,7 +1881,7 @@ def check_dual_permission(tool, run_id=None):
     return True, "authorized (dual-permission: tool enabled + session privileged)"
 
 
-def check_delegation(tool, run_id=None):
+def check_delegation(tool, run_id=None, peer=False):
     """Gate for a DELEGATION tool (`job.*`): the caller must BE a coordinator.
 
     7597c6d8188c: a team job is ordinary work for anyone who already has teammates, so the
@@ -1885,6 +1889,20 @@ def check_delegation(tool, run_id=None):
     direct report may run dependent jobs over its own subtree, at every level.
     The Architect / a granted session keeps the unrestricted path (it may organise
     jobs across the whole org). Returns `(ok, reason)` like the dual gate.
+
+    TWO peer exceptions (operator, 2026-12-16 — "open agent_call to every
+    session, cut the knot"):
+      * `agentcall.*` itself: a PEER call (ask a teammate's session, read its
+        reply) is ordinary conversation, not team management — ANY session
+        may use it, coordinator or not, agent or not. The anti-abuse limits
+        live in the engine (per-agent daily budget, bounded waits,
+        idempotency, the peer depth cap in `agentcall`), not in this gate.
+      * `peer=True`: the internal engine calls `agentcall` makes on the
+        caller's behalf (`job.create/dispatch/wait/get`, `delegate.status`,
+        marked `_peer_call` in the args by the agentcall module ONLY) pass
+        the same way; their handlers then treat the caller's scope as the
+        whole org for THAT job (which stays `assigned_by` the caller).
+    A direct `job.*` call without the marker keeps the coordinator rule.
     """
     from longrun.tools import registry
     spec = registry.tool_spec(tool)
@@ -1892,6 +1910,12 @@ def check_delegation(tool, run_id=None):
         return False, "unknown tool %r" % tool
     if not spec.get("enabled"):
         return False, "tool %r is disabled in the global Tool panel" % tool
+    if str(tool or "").startswith("agentcall."):
+        return True, ("authorized (peer call: agentcall is open to every "
+                      "session — operator, 2026-12-16)")
+    if peer:
+        return True, ("authorized (peer engine call on behalf of an "
+                      "agentcall caller — operator, 2026-12-16)")
     # A subagent answers to its parent SESSION (same rule as the dual gate).
     run_id = authority_root(run_id)
     if session_has_access(run_id):
@@ -2888,7 +2912,10 @@ def _job_create(args, caller=None):
     # 7597c6d8188c: a coordinator's job may only name agents BELOW it; the Architect (no
     # scope) keeps the whole org. The coordinator defaults to the caller, so a lead
     # cannot accidentally assign its job to an unrelated manager.
-    scope = coordinator_scope(caller)
+    # Peer exception (2026-12-16): a job created THROUGH agentcall
+    # (`_peer_call`, set only by that module) may name ANY agent — a peer
+    # call is conversation, and the job stays assigned_by the caller.
+    scope = None if args.get("_peer_call") else coordinator_scope(caller)
     me = None
     if scope is not None:
         if not scope:
@@ -3074,7 +3101,7 @@ def _job_dispatch(args, caller=None):
     jid = str(args.get("job") or "").strip()
     if not jid:
         return {"ok": False, "error": "job required"}
-    scope = coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else coordinator_scope(caller)
     if scope is not None and not _job_in_scope(jobs_mod.JOBS.get(jid), scope,
                                                mutate=True, caller=caller):
         return _scope_denied("job.dispatch",
@@ -3093,7 +3120,7 @@ def _job_get(args, caller=None):
     job = jobs_mod.JOBS.detail(jid) if jid else None
     if not job:
         return _not_found("job", jid)
-    scope = coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else coordinator_scope(caller)
     if scope is not None and not _job_in_scope(job, scope, caller=caller):
         return _scope_denied("job.get",
                              "job %s has none of your team in it" % jid)
@@ -3131,7 +3158,7 @@ def _job_wait(args, caller=None):
     job = jobs_mod.JOBS.get(jid)
     if not job:
         return _not_found("job", jid)
-    scope = coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else coordinator_scope(caller)
     if scope is not None and not _job_in_scope(job, scope, caller=caller):
         return _scope_denied("job.wait",
                              "job %s has none of your team in it" % jid)
@@ -3175,7 +3202,7 @@ def _delegate_status(args, caller=None):
     aid = str(member.get("id") or "")
     if not aid:
         return {"ok": False, "error": "no such agent: %s" % target}
-    scope = coordinator_scope(caller)
+    scope = None if (args or {}).get("_peer_call") else coordinator_scope(caller)
     if scope is not None and aid not in scope:
         return _scope_denied("delegate.status",
                              "agent %s is outside your org subtree" % aid)
@@ -4339,7 +4366,8 @@ def execute(tool, args, run_id=None):
         except Exception:  # noqa: BLE001 — an unreadable catalog denies, never widens
             _origin = None
     if _origin == "delegation":
-        ok, reason = check_delegation(tool, run_id=run_id)
+        ok, reason = check_delegation(tool, run_id=run_id,
+                                      peer=bool(args.get("_peer_call")))
     else:
         ok, reason = check_dual_permission(tool, run_id=run_id)
     if not ok:

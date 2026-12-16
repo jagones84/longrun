@@ -32,6 +32,49 @@ def _reject(reason):
     return {"ok": False, "error": reason}
 
 
+#: Peer-call DEPTH cap (operator, 2026-12-16). agentcall is open to every
+#: session, so the one NEW guardrail is recursion: a caller already sitting
+#: this deep in a peer-call chain may not launch another link. Aligned with
+#: the handoff-depth check (<=3 agent-to-agent handoffs). The other limits
+#: predate the opening and are unchanged: per-agent daily budget (a spent
+#: agent runs no turn), bounded waits (<=3600s), idempotency keys.
+MAX_PEER_DEPTH = 3
+
+
+def _peer_depth(run_id):
+    """How deep `run_id`'s agent already sits in a peer-call chain (0 = free).
+
+    Follows RUNNING jobs: caller is a worker -> that job's `assigned_by`
+    agent -> that agent is a worker of another running job -> ... The walk
+    is capped and cycle-safe; any unreadable store reads as 0 (the budget
+    and wait bounds still apply — depth is an addition, not the only wall).
+    """
+    try:
+        from longrun.agent import agents as _agents_mod
+        from longrun.orchestrate import jobs as _jobs_mod
+        me = _agents_mod.REGISTRY.resolve(str(run_id or "")) or {}
+        aid = str(me.get("id") or "")
+        jobs = _jobs_mod.JOBS.list().get("jobs") or []
+        depth = 0
+        seen = set()
+        while aid and aid not in seen and depth <= 8:
+            seen.add(aid)
+            nxt = ""
+            for j in jobs:
+                if str(j.get("status") or "") not in ("running", "retrying"):
+                    continue
+                if aid in [str(a) for a in (j.get("agents") or [])]:
+                    nxt = str(j.get("assigned_by") or "")
+                    break
+            if not nxt or nxt == aid:
+                break
+            depth += 1
+            aid = nxt
+        return depth
+    except Exception:  # noqa: BLE001 — an unreadable chain must not crash a call
+        return 0
+
+
 _AGENTCALL_KEYS: dict = {}
 _AGENTCALL_LOCK = threading.Lock()
 
@@ -130,6 +173,11 @@ def _launch(args, run_id=None):
     aim = str(args.get("aim") or "").strip()
     if not aim:
         return _reject("agentcall needs an aim (the brief every worker serves)")
+    if _peer_depth(run_id) >= MAX_PEER_DEPTH:
+        return _reject("agentcall depth cap: this session already sits %d "
+                       "peer-call link(s) deep (max %d) — finish this link "
+                       "instead of launching another chain"
+                       % (_peer_depth(run_id), MAX_PEER_DEPTH))
     import re as _re
     if _re.match(r"^(?:\.{2,}|…|<\s*[^>\n]{0,80}\s*>)$", aim):
         return _reject("aim is a placeholder (%r), not a subtask — send the real "
@@ -171,7 +219,8 @@ def _launch(args, run_id=None):
     except (TypeError, ValueError):
         timeout = 600.0
     timeout = max(5.0, min(timeout, 3600.0))
-    j_args = {"aim": aim, "agents": workers, "mode": "run", "coordinator": ""}
+    j_args = {"aim": aim, "agents": workers, "mode": "run", "coordinator": "",
+              "_peer_call": True}
     if deps:
         j_args["deps"] = {str(k): [str(x) for x in (v or [])] for k, v in deps.items()}
     if blocked:
@@ -200,7 +249,8 @@ def _launch(args, run_id=None):
         _agentcall_keys_store(key, jid)
     ran = False
     if not stage_only:
-        d = _arch.execute("job.dispatch", {"job": jid}, run_id=run_id)
+        d = _arch.execute("job.dispatch", {"job": jid, "_peer_call": True},
+                          run_id=run_id)
         if not d.get("ok"):
             return _reject("job %s was created but could not be dispatched: %s"
                            % (jid, d.get("error") or d.get("stdout") or "dispatch failed"))
@@ -216,7 +266,8 @@ def _launch(args, run_id=None):
                _inbox_mod.report("detached", job=jid), workers[0]))
     tail = ("call job.get {\"job\":\"%s\"}. Open the job thread: %s." % (jid, jid))
     if wait and ran:
-        w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout},
+        w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout,
+                                       "_peer_call": True},
                           run_id=run_id)
         state = str((w or {}).get("status") or "")
         if (w or {}).get("state") == "waiting":
@@ -253,7 +304,10 @@ def _resolve_delegate(agent, run_id=None):
     if not aid:
         return None, "no such agent: %s" % target
     scope = _arch.coordinator_scope(run_id)
-    if scope is not None and aid not in scope:
+    # Peer opening (2026-12-16): a caller with NO delegation scope of its own
+    # (a leaf, a plain session) may address ANY agent — that is the point of
+    # opening agentcall. A coordinator keeps its subtree rule unchanged.
+    if scope and aid not in scope:
         return None, "agent %s is outside your org subtree" % aid
     if not sid:
         return None, "agent %s has no session" % aid
@@ -292,7 +346,8 @@ def _read(args, run_id=None):
     agent = str(args.get("agent") or args.get("to") or "").strip()
     if not agent:
         return _reject("agentcall.read needs agent")
-    res = _arch.execute("delegate.status", {"agent": agent}, run_id=run_id)
+    res = _arch.execute("delegate.status", {"agent": agent, "_peer_call": True},
+                        run_id=run_id)
     if not isinstance(res, dict):
         return _reject("delegate.status gave no result")
     out = dict(res)
@@ -317,8 +372,9 @@ def _wait(args, run_id=None):
     timeout = max(5.0, min(timeout, 3600.0))
     if job:
         from longrun.agent import architect as _arch
-        res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout},
-                           run_id=run_id)
+        res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout,
+                                         "_peer_call": True},
+                            run_id=run_id)
         if not isinstance(res, dict):
             return _reject("job.wait gave no result")
         out = dict(res)
