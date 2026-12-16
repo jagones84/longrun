@@ -2097,6 +2097,18 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             try:
                 from longrun.agent.agent import batch_items as _batch_items
                 _malformed = (action == "batch" and not _batch_items(act))
+                if not _malformed and action == "tool":
+                    # 24b1d9a54d04 (measured 2026-12-16, session ASKME
+                    # 76c7c41238a9, ROOT-CAUSE-DIG img2): a tool action naming
+                    # a tool that does not exist is REFUSED by tool_action
+                    # ("unknown tool") before anything executes — the model
+                    # flattened the batch envelope's `calls` key into a tool
+                    # name twice and the guard killed the child run as
+                    # no_progress, burying 50 steps of work. A refusal is
+                    # feedback, not spin: same contract as the empty batch.
+                    _tool_name = str(act.get("tool") or "").strip()
+                    _malformed = (not _tool_name
+                                  or registry.tool_spec(_tool_name) is None)
             except Exception:  # noqa: BLE001 — a probe must never break the run
                 _malformed = False
             if not _malformed:
