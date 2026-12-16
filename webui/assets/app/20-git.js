@@ -2719,16 +2719,38 @@ function _gitRender() {
   const graphBody = _gitGraphBody(graphGroups, multi);
   html += _gitSecHtml("graph", "Graph", multi ? "" : (graphGroups.length ? nCommits : ""), graphBody);
   // A commit click re-renders the whole panel: without this the scroll jumped
-  // to the top and the operator lost their place (the view must not move).
-  const _gitScrollTop = p.scrollTop;
-  const _gitScrollSha = GIT_STATE.sha || "";
+  // and the operator lost their place ("non si deve spostare la View").
+  // The SCROLLER is not the panel — it is the rail (measured live: #rail is the
+  // aside that actually scrolls, scrollTop 1400 -> 292 on a commit click). So the
+  // anchor is the row that was visible BEFORE the repaint, at its own viewport
+  // offset: the same row must end up at the same screen position.
+  const _gitScroller = (() => {
+    let e = p;
+    while (e && e !== document.body) {
+      const oy = getComputedStyle(e).overflowY;
+      if (e.scrollHeight > e.clientHeight + 1 && /(auto|scroll)/.test(oy)) return e;
+      e = e.parentElement;
+    }
+    return null;
+  })();
+  let _gitAnchorSha = GIT_STATE.sha || "", _gitAnchorTop = null;
+  if (_gitScroller && !_gitAnchorSha) {
+    const _vr = _gitScroller.getBoundingClientRect();
+    const _row = Array.from(p.querySelectorAll(".gitgrow[data-sha]")).find(r => {
+      const b = r.getBoundingClientRect();
+      return b.bottom > _vr.top && b.top < _vr.bottom;
+    });
+    if (_row) { _gitAnchorSha = _row.dataset.sha; _gitAnchorTop = _row.getBoundingClientRect().top; }
+  }
   p.innerHTML = html;
-  if (_gitScrollSha) {
-    const _anchor = p.querySelector('.gitgrow[data-sha="' + _gitScrollSha + '"]');
-    if (_anchor && _anchor.scrollIntoView) _anchor.scrollIntoView({ block: "nearest" });
-    else p.scrollTop = _gitScrollTop;
-  } else {
-    p.scrollTop = _gitScrollTop;
+  if (_gitScroller) {
+    const _hit = _gitAnchorSha
+      ? p.querySelector('.gitgrow[data-sha="' + _gitAnchorSha + '"]') : null;
+    if (_hit && _gitAnchorTop != null) {
+      _gitScroller.scrollTop += _hit.getBoundingClientRect().top - _gitAnchorTop;
+    } else if (_hit && _hit.scrollIntoView) {
+      _hit.scrollIntoView({ block: "nearest" });
+    }
   }
   // The AI review's instructions box lives across re-renders: restore its text and keep
   // `GIT_STATE.revInstr` in sync, so a background render never drops what was typed.
