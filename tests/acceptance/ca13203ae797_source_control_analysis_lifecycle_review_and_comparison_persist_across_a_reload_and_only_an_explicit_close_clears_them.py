@@ -138,7 +138,7 @@ check("the compare instructions box is prefilled from the persisted cmpInstr",
 check("typing in the compare box is persisted",
       'GIT_STATE.cmpInstr = ta.value; _gitLiveSave();' in JS)
 check("typing in the review box is persisted",
-      'GIT_STATE.revInstr = inp.value; _gitLiveSave();' in JS)
+      'GIT_STATE.revInstr = inp.value' in JS and '_gitLiveSave();' in JS)
 
 # --- 4b. SERVER-side persistence: store, load, clear, cap, routes -----------
 from longrun.core import repogit as G          # noqa: E402

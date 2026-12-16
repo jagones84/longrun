@@ -218,6 +218,24 @@
   #modelMenu .mi.active { background: var(--sel); }
   #modelMenu .mi.hl { background: var(--hl); outline: 1px solid var(--accent); }
   #modelMenu .mi .bg { margin-left: auto; font-size: 10px; color: var(--dim); }
+  /* Shared model-picker surface: chat (#modelMenu), AI Review host and Orbit
+     reuse the SAME component. Generic .model-menu rules keep graphics identical
+     without duplicating the component. */
+  .model-menu .mh { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; padding: 8px 8px 2px; }
+  .model-menu .mi { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px;
+    cursor: pointer; font-size: 12px; color: var(--txt); }
+  .model-menu .mi:hover { background: var(--hover); }
+  .model-menu .mi.active { background: var(--sel); }
+  .model-menu .mi.hl { background: var(--hl); outline: 1px solid var(--accent); }
+  .model-menu .mi .bg { margin-left: auto; font-size: 10px; color: var(--dim); }
+  .model-menu .mm-bar { display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 2px 2px 4px;
+    border: 1px solid var(--menuline, var(--line)); border-radius: 9px; cursor: pointer; font-size: 11.5px;
+    color: var(--txt); background: var(--chipbg, var(--panel2)); }
+  .model-menu .mm-bar:hover { border-color: var(--accent); }
+  .model-menu .mm-bar .lbl { color: var(--dim); text-transform: uppercase; letter-spacing: .05em; font-size: 10px; }
+  .model-menu .mm-bar .val { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .model-menu .mm-bar .bg { color: var(--dim); font-size: 10px; }
+  .model-menu .mm-status { padding: 6px 8px; font-size: 11px; color: var(--dim); }
   /* JAG-278: the "+" attach menu (TRAE-style: attach / insert). */
   #plusMenu { position: absolute; bottom: 46px; left: 8px; width: 264px; z-index: 31; padding: 6px;
     background: var(--menubg); border: 1px solid var(--line); border-radius: 12px;

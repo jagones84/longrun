@@ -1412,11 +1412,13 @@ function _gitPickReviewModel(repo) {
   const host = $("gitRevModelHost");
   if (!host) return;
   host.hidden = false;
+  host.classList.add("model-menu");
   host.style.cssText = "position:absolute;z-index:40;min-width:240px;max-height:340px;"
     + "overflow:auto;padding:4px;border:1px solid var(--line);border-radius:6px;"
     + "background:var(--panel,#12161d);box-shadow:0 8px 24px rgba(0,0,0,.45)";
   openModelMenu({
     host: host,
+    current: GIT_STATE.revModel || "",
     onPick: (ref) => {
       GIT_STATE.revModel = ref || "";
       host.hidden = true;
@@ -2756,8 +2758,11 @@ function _gitRender() {
   // `GIT_STATE.revInstr` in sync, so a background render never drops what was typed.
   // Enter re-runs the AI pass over the SAME repository the review belongs to.
   Array.from(p.querySelectorAll("[data-gitrev-instr]")).forEach(inp => {
+    const _st = inp._scrollTop || 0, _ss = inp._selStart, _se = inp._selEnd;
     inp.value = GIT_STATE.revInstr || "";
-    inp.oninput = () => { GIT_STATE.revInstr = inp.value; _gitLiveSave(); };
+    if (_st) inp.scrollTop = _st;
+    try { if (_ss != null) inp.setSelectionRange(_ss, _se); } catch (_) {}
+    inp.oninput = () => { GIT_STATE.revInstr = inp.value; inp._scrollTop = inp.scrollTop; inp._selStart = inp.selectionStart; inp._selEnd = inp.selectionEnd; _gitLiveSave(); };
     inp.onkeydown = ev => {
       if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(((GIT_STATE.review || {}).repo) || undefined); }
     };

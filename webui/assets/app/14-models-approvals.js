@@ -193,8 +193,9 @@ function renderModelMenu(q) {
   // 2026-12-11: a caller-supplied host (the AI Review picker) owns the menu while it is
   // open; the chat menu is the default target. Same builder either way.
   const box = (_mmHost && _mmHost.host) || $("modelMenu"); if (!box) return;
+  box.classList.add("model-menu");  // ONE shared surface: chat, review, Orbit
   const compact = _mmMode === "compact";
-  const cur = compact ? (_compactRef || "") : currentModel();
+  const cur = compact ? (_compactRef || "") : ((_mmHost && _mmHost.host) ? (_mmHost.current || "") : currentModel());
   const query = (q || "").toLowerCase();
   box.innerHTML = "";
   if (!compact && !(_mmHost && _mmHost.host)) {
@@ -218,6 +219,7 @@ function renderModelMenu(q) {
   }
   const bar = document.createElement("div");
   bar.className = "mm-bar";
+  if (_mmHost && _mmHost.host) bar.style.display = "none";  // non-chat hosts: pure model list
   bar.title = compact ? "back to chat models"
     : "choose the model that summarizes the transcript on compact";
   bar.innerHTML = '<span class="lbl">⛭ compaction</span><span class="val">' +
@@ -276,7 +278,7 @@ function renderModelMenu(q) {
   inp.focus();
 }
 function paintModelHi() {
-  const box = $("modelMenu"); if (!box) return;
+  const box = (_mmHost && _mmHost.host) || $("modelMenu"); if (!box) return;
   const els = box.querySelectorAll(".mi");
   els.forEach((el, i) => el.classList.toggle("hl", i === _modelHi));
   const el = els[_modelHi];
@@ -286,7 +288,7 @@ function modelKey(e) {
   if (e.key === "ArrowDown") { e.preventDefault(); _modelHi = Math.min(_modelHi + 1, _modelItems.length - 1); paintModelHi(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); _modelHi = Math.max(_modelHi - 1, 0); paintModelHi(); }
   else if (e.key === "Enter") { if (_modelItems[_modelHi]) { e.preventDefault(); const pick = (_mmMode === "compact") ? chooseCompactionModel : chooseModel; pick(_modelItems[_modelHi].ref); } }
-  else if (e.key === "Escape") { e.preventDefault(); $("modelMenu").hidden = true; }
+  else if (e.key === "Escape") { e.preventDefault(); const _b = (_mmHost && _mmHost.host) || $("modelMenu"); if (_b) _b.hidden = true; if (_mmHost) _mmHost = null; }
 }
 function chooseModel(ref) {
   // 2026-12-11: a caller-supplied host (the AI Review picker) is NOT choosing the CHAT
@@ -327,7 +329,7 @@ function openModelMenu(opt) {
   if (!m) return;
   // A caller-supplied host is created and removed by the caller; only the chat menu
   // lives in the layout, so only it is the persistent global.
-  _mmHost = (opt && opt.host) ? { host: m, onPick: opt.onPick || null } : null;
+  _mmHost = (opt && opt.host) ? { host: m, onPick: opt.onPick || null, current: opt.current || "" } : null;
   m.hidden = false; _mmMode = "chat"; renderModelMenu();
 }
 $("model-btn").onclick = (e) => { e.stopPropagation(); const m = $("modelMenu"); const open = m.hidden; m.hidden = !open; if (open) { _mmMode = "chat"; renderModelMenu(); } };
