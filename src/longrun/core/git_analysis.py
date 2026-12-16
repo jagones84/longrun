@@ -40,6 +40,32 @@ def _live_file(repo):
     key = hashlib.sha1(os.path.realpath(str(repo or "")).encode("utf-8")).hexdigest()
     return os.path.join(d, key + ".json")
 
+# Tombstones for deleted review passes: bounded, newest last.
+DELETED_RUNS_MAX = 128
+
+
+def _run_when(run):
+    return _as_int(run.get("when"), -2) if isinstance(run, dict) else -2
+
+
+def _tombstone_list(blob):
+    """The `when` ids recorded as deleted in `blob` (ints, in order)."""
+    raw = blob.get("deletedRuns") if isinstance(blob, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return [_as_int(w, -2) for w in raw]
+
+
+def _merge_tombstones(*lists):
+    """Union of tombstone lists, order-preserving, bounded to the newest."""
+    out = []
+    for lst in lists:
+        for w in lst:
+            if w not in out:
+                out.append(w)
+    return out[-DELETED_RUNS_MAX:]
+
+
 def live_save(repo, blob):
     """Persist the panel's analysis (review + comparison) for `repo`.
 
@@ -47,12 +73,47 @@ def live_save(repo, blob):
     analysis is found from any browser or device that opens this repository. A blob
     that is not a JSON object, or that exceeds `LIVE_MAX_BYTES`, is refused WHOLE
     (never truncated, never a half-written file): the write is atomic (`os.replace`).
+
+    Tombstone guard (2026-12-16): a whole-blob save from a STALE tab (old
+    in-memory/localStorage stack) must not resurrect review passes already
+    deleted server-side. The stored and incoming `deletedRuns` tombstones are
+    unioned, incoming `reviewRuns` are filtered against them, and an explicit
+    clear (incoming `review` null AND `reviewRuns` empty while the stored blob
+    still has runs — the `_gitLiveClear` signature) tombstones every stored
+    `when`. Every other field rides through unchanged.
     """
     real = os.path.realpath(str(repo or ""))
     if not real or not os.path.isdir(real):
         return {"ok": False, "error": "unknown repository"}
     if not isinstance(blob, dict):
         return {"ok": False, "error": "the analysis must be a JSON object"}
+    stored = live_load(real).get("blob")
+    if isinstance(stored, dict):
+        tombstones = _merge_tombstones(_tombstone_list(stored),
+                                        _tombstone_list(blob))
+        stored_runs = stored.get("reviewRuns")
+        incoming_runs = blob.get("reviewRuns")
+        if (blob.get("review") is None and isinstance(incoming_runs, list)
+                and not incoming_runs and isinstance(stored_runs, list)
+                and stored_runs):
+            tombstones = _merge_tombstones(
+                tombstones, [_run_when(r) for r in stored_runs])
+        if tombstones:
+            blob = dict(blob)
+            if isinstance(incoming_runs, list):
+                dead = set(tombstones)
+                blob["reviewRuns"] = [r for r in incoming_runs
+                                      if _run_when(r) not in dead]
+            blob["deletedRuns"] = tombstones
+    elif _tombstone_list(blob):
+        blob = dict(blob)
+        tombstones = _merge_tombstones(_tombstone_list(blob))
+        incoming_runs = blob.get("reviewRuns")
+        if isinstance(incoming_runs, list):
+            dead = set(tombstones)
+            blob["reviewRuns"] = [r for r in incoming_runs
+                                  if _run_when(r) not in dead]
+        blob["deletedRuns"] = tombstones
     try:
         body = json.dumps({"repo": real, "blob": blob}, ensure_ascii=False)
     except (TypeError, ValueError):
@@ -124,8 +185,18 @@ def _live_mutate_runs(repo, fn):
     kept, info = fn(list(runs))
     if kept is None:
         return info
+    kept_whens = [_run_when(r) for r in kept]
+    removed = []
+    for r in runs:
+        w = _run_when(r)
+        if w in kept_whens:
+            kept_whens.remove(w)
+        else:
+            removed.append(w)
     blob = dict(blob)
     blob["reviewRuns"] = kept
+    if removed:
+        blob["deletedRuns"] = _merge_tombstones(_tombstone_list(blob), removed)
     blob["saved_at"] = int(time.time() * 1000)
     saved = live_save(repo, blob)
     if not saved.get("ok"):
