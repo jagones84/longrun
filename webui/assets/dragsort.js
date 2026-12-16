@@ -70,9 +70,20 @@
         var pinned = (isPinned(a) ? 0 : 1) - (isPinned(b) ? 0 : 1);
         if (pinned) return pinned;
       }
-      var ar = rank.has(getId(a)) ? rank.get(getId(a)) : Number.POSITIVE_INFINITY;
-      var br = rank.has(getId(b)) ? rank.get(getId(b)) : Number.POSITIVE_INFINITY;
-      if (ar !== br) return ar - br;
+      var aKnown = rank.has(getId(a)), bKnown = rank.has(getId(b));
+      // A brand-new row (new session / new team) is not in the stored drag
+      // order yet. Ranking it +Infinity sank it to the BOTTOM of its group
+      // ("new session lands at the bottom of No team"). An unranked row is
+      // ordered by the fallback sort instead, so the newest session lands on
+      // top under "latest update desc"; ranked rows keep their drag order.
+      if (aKnown && bKnown) {
+        var ar = rank.get(getId(a)), br = rank.get(getId(b));
+        if (ar !== br) return ar - br;
+      } else if (aKnown !== bKnown) {
+        var fb = fallback ? fallback(a, b) : 0;
+        if (fb) return fb;
+        return aKnown ? -1 : 1;
+      }
       return (fallback ? fallback(a, b) : 0) ||
         (original.get(getId(a)) - original.get(getId(b)));
     });

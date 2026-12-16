@@ -8,7 +8,7 @@ import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _history
 import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
-import { _agentNum, loadSessions } from './09-sessions.js';
+import { _agentNum, _setForceExpandActive, loadSessions } from './09-sessions.js';
 import { _renderPendingCtxItems, loadCosts, loadCtx, loadRole, splitThinkTail } from './11-context-costs.js';
 import { _commandTarget, _docBarForget, _focusPlanNode, graph, loadDocBar, loadGraph, loadPlan, planNodes, setGraph} from './13-plan-goal.js';
 import { _sessList, _sessModel, _sessTitle, modelLabel } from './14-models-approvals.js';
@@ -211,6 +211,10 @@ async function createSession(title, ws) {
   if (!s || s.error || !s.id) return { error: (s && s.error) || "could not create the session" };
   const _prevSid = sessionId;   // 2026-11-10: a new chat starts with an EMPTY box, never the old draft
   setSessionId(s.id); localStorage.setItem("sf_session", sessionId);
+  // Reveal the new session's group (No team for a plain session) on the next
+  // render — without this it landed collapsed at the bottom of No team and
+  // looked lost. _forceExpandActive is the rail's one reveal flag.
+  try { if (typeof _setForceExpandActive === "function") _setForceExpandActive(true); } catch (e) {}
   _draftSwap(_prevSid, s.id);
   _syncAttachmentBusyUI();
   _sessModel[s.id] = "";

@@ -119,8 +119,8 @@ check("A3 the No-team bucket is gated too",
       'if ((!scoped || teamScope === "__none__") && adhoc.length) groups.push(' in _RAIL)
 check("A4 every other team is skipped under a scope",
       "if (scoped && t.id !== teamScope) return;" in _RAIL)
-check("A5 the scoped group is still emitted even when empty (so the header is not silence)",
-      "if (ss.length || t.id === teamScope) groups.push(" in _RAIL)
+check("A5 every team group is emitted even when empty (so a brand-new team is not silence)",
+      "groups.push({ key: t.id" in _RAIL)
 
 # --- B: membership is maintained ---------------------------------------------
 check("B1 a session keeps ALL its teams (the multi-membership the operator asked to keep)",

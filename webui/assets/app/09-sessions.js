@@ -1462,6 +1462,14 @@ async function _loadSessionsOnce() {
       _lastTeamScope = teamScope;
       if (scoped && open.indexOf(teamScope) < 0) { open = open.concat([teamScope]); _setOpenGroups(open); }
     }
+    // A team the rail has never drawn (just created via the deck / Architect)
+    // opens once so the hotload is visible without hunting for a collapsed
+    // header. Tracked against the previous render's keys.
+    try {
+      const _prevKeys = _lastGroupKeys || [];
+      const _fresh = teams.filter(t => _prevKeys.indexOf(t.id) < 0 && _prevKeys.length);
+      if (_fresh.length) { open = open.concat(_fresh.map(t => t.id)); _setOpenGroups(open); }
+    } catch (e) {}
     if (_forceExpandActive && sessionId) {
       const actTeams = teamsOf({ id: sessionId });   // team IDS this session belongs to
       const actGroups = actTeams.length ? actTeams : ["__none__"];
@@ -1504,7 +1512,12 @@ async function _loadSessionsOnce() {
       ss.forEach(s => _drawn.add(s.id));
       // f853eef9ef04: a scoped team stays visible even when the filters emptied it, so the
       // operator can see "this team has nothing that matches" instead of silence.
-      if (ss.length || t.id === teamScope) groups.push({ key: t.id, symbol: t.symbol || "•", name: t.name || t.id, id: t.id, col: t.color || "var(--acc)", sessions: ss });
+      // A brand-new team has 0 members and must still render its header —
+      // otherwise "add team" creates it in the backend (recreating says
+      // "already exists") while the rail shows nothing. Hotload comes from
+      // the teams.updated feed handler (loadSessions + loadAgents); this
+      // makes the fresh team actually visible on that reload.
+      groups.push({ key: t.id, symbol: t.symbol || "•", name: t.name || t.id, id: t.id, col: t.color || "var(--acc)", sessions: ss });
     });
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
