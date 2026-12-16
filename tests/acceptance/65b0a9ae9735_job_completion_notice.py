@@ -213,20 +213,38 @@ text5 = deliveries[0][1] if deliveries else ""
 check("C11 an ERROR job says so (plainly, with the reason)",
       "ENDED" in text5 and "provider 500" in text5, text5[:200])
 
-# ---- D) a restart closes the job's children ---------------------------------
+# ---- D) a restart RE-ARMS the job (operator, 2026-12-16: runs shall survive
+# restarts). It is never turned into `error`, and its running children go back
+# to a resumable state instead of a spinner on dead work. The re-dispatch's
+# thread start is stubbed so no live worker races this fixture.
 jid6 = _make_job(goal="interrupted", assigned_by=owner_id)
 J.JOBS._update(jid6, lambda j: j.update({
     "status": "running",
     "runs": {worker_id: {"state": "running"}},
     "subjobs": {jid6 + ".1": {"status": "retrying"}}}))
-J.JOBS.reconcile()
+_orig_dispatch_d = J.JOBS.dispatch
+
+
+def _fake_dispatch(jid):
+    # the real dispatch flips the job to `running`; do the same without a worker
+    J.JOBS._update(jid, lambda j: j.update({"status": "running"}))
+    return {"ok": True, "job": jid, "status": "running"}
+
+
+J.JOBS.dispatch = _fake_dispatch
+try:
+    J.JOBS.reconcile()
+finally:
+    J.JOBS.dispatch = _orig_dispatch_d
 j6 = J.JOBS.get(jid6) or {}
-check("D1 reconcile ends the job", j6.get("status") == "error", j6.get("status"))
-check("D2 its running worker record ends too (no spinner on dead work)",
-      ((j6.get("runs") or {}).get(worker_id) or {}).get("state") == "failed",
+check("D1 reconcile re-arms AND re-dispatches the job (never error)",
+      j6.get("status") == "running" and not j6.get("error")
+      and bool(j6.get("resumed_after_restart")), j6.get("status"))
+check("D2 its running worker record is resumable again (no failed mark, no spinner)",
+      ((j6.get("runs") or {}).get(worker_id) or {}).get("state") == "pending",
       (j6.get("runs") or {}).get(worker_id))
-check("D3 its retrying subjob ends too",
-      ((j6.get("subjobs") or {}).get(jid6 + ".1") or {}).get("status") == "failed",
+check("D3 its retrying subjob is resumable again",
+      ((j6.get("subjobs") or {}).get(jid6 + ".1") or {}).get("status") == "pending",
       (j6.get("subjobs") or {}).get(jid6 + ".1"))
 
 # ---- E) the wiring is the ONE rule in both consumers ------------------------

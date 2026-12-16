@@ -6,6 +6,21 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **Runs survive restarts (operator, 2026-12-16: "in all cases the runs shall
+  survive restarts").** `JobRegistry.reconcile()` no longer turns every
+  still-`running` job into `error: "interrupted by restart"`: it RE-ARMS the job
+  (`status` back to dispatchable, its `running` runs/subjobs back to `pending`,
+  a `resumed_after_restart` marker on the job and on each revived child) and
+  re-dispatches it through the normal `dispatch` path. A job that ended for a
+  real reason is never re-armed, a job this process already re-armed is skipped
+  (`_REARMED`), and a blocker that is only re-armed keeps its dependents
+  `blocked`. Boot now reconciles JOBS **before** `inflight.recover()`: the
+  re-armed job owns its workers' next turn, so their stale
+  `data/turnstate/<sid>.json` checkpoint is dropped and the same work is never
+  delivered twice. A re-dispatched worker turn reuses its own unanswered `user`
+  row instead of duplicating the aim in the transcript. Pinned by
+  `tests/acceptance/cc40c404a6c7_restart_survival_re_arms_a_running_job_and_resumes_a_checkpointed_turn.py`.
+
 - **evolve.review never silently discards work.** `limit` caps ONLY the returned
   `files` list (never the signals or the AI pass), a non-numeric/negative value
   is validated and clamped instead of crashing `int()`, and every cap around the

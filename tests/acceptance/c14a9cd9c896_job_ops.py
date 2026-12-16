@@ -62,10 +62,21 @@ jid = made["job"]["id"]
 check("a job is created", made["ok"] and jid == "J1")
 
 # --- reconcile a job left running by a hard restart -------------------------
+# 2026-12-16 (operator: "in all cases the runs shall survive restarts"): the
+# interrupted job is RE-ARMED and re-dispatched, never failed. Stub the
+# thread-starting boundary so no live worker races this fixture.
 reg._update(jid, lambda j: j.update({"status": "running"}))
-n = reg.reconcile()
-check("reconcile closes the running job", n == 1 and reg.get(jid)["status"] == "error")
-check("reconcile records an interrupted reason", "interrupt" in (reg.get(jid).get("error") or ""))
+_orig_dispatch_r = reg.dispatch
+reg.dispatch = lambda _jid: {"ok": True, "job": _jid, "status": "created"}
+try:
+    n = reg.reconcile()
+finally:
+    reg.dispatch = _orig_dispatch_r
+check("reconcile re-arms the running job (never error)",
+      n == 1 and reg.get(jid)["status"] != "error" and not reg.get(jid).get("error"),
+      reg.get(jid)["status"])
+check("reconcile records the 'resumed after restart' marker",
+      bool(reg.get(jid).get("resumed_after_restart")))
 check("reconcile leaves finished jobs alone", reg.reconcile() == 0)
 
 # --- re-run semantics -------------------------------------------------------

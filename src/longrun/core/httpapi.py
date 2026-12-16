@@ -1009,10 +1009,28 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                 _rewind.mark(sess["id"], since, label="turn %s" % since)
             except Exception:  # noqa: BLE001 — an anchor must never break the turn
                 pass
-            append_message(sess, "user", message,
-                           meta=({"sender": sender, "subjob": subjob,
-                                  "sender_session": sender_session}
-                                 if (sender or subjob) else None))
+            # 2026-12-16 (operator: "in all cases the runs shall survive
+            # restarts"): a re-dispatched job re-sends the SAME delegation into a
+            # session whose tail is still that turn's unanswered `user` row (the
+            # restart killed the turn before any reply). Appending a second copy
+            # would duplicate the aim in the transcript, so the existing row owns
+            # the turn and `since` is anchored on it.
+            _msgs = sess.get("messages") or []
+            _tail = _msgs[-1] if _msgs else None
+            _dup_user = (
+                isinstance(_tail, dict) and _tail.get("role") == "user"
+                and str(_tail.get("content") or "") == str(message or "")
+                and str(_tail.get("subjob") or "") == str(subjob or "")
+                and str(_tail.get("sender") or "") == str(sender or "")
+                and str(_tail.get("sender_session") or "")
+                == str(sender_session or ""))
+            if _dup_user:
+                since = len(_msgs) - 1
+            else:
+                append_message(sess, "user", message,
+                               meta=({"sender": sender, "subjob": subjob,
+                                      "sender_session": sender_session}
+                                     if (sender or subjob) else None))
             # JAG-465: `sender_session` is the ORIGINATING chat (the dispatcher's
             # session), so both chats can hyperlink to the exact point of the other
             # one — the teammate back to the dispatch card, the dispatcher forward
@@ -5644,6 +5662,17 @@ def main():
         _restart_boot.resume_after_restart()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        # 2026-12-16 (operator: "in all cases the runs shall survive restarts"):
+        # the JOBS sweep runs BEFORE the session-level resume below. A job
+        # interrupted by the restart is RE-ARMED and re-dispatched, and it owns
+        # its workers' next turn — running this first lets it drop their stale
+        # session checkpoint, so `inflight.recover()` cannot ALSO continue the
+        # same work: one delivery per interruption, never two.
+        from longrun.orchestrate import jobs as _jobs
+        _jobs.JOBS.reconcile()
+    except Exception:  # noqa: BLE001 — job reconcile is best-effort
+        pass
     # 2026-11-10: a turn that was RUNNING when the process went away is resumed —
     # only when the stop looks like a restart (no marker = crash/kill, or a fresh
     # SIGTERM marker = systemctl restart). A deliberate stop is never resumed.
@@ -5673,11 +5702,6 @@ def main():
     except Exception:  # noqa: BLE001 — a bookkeeping step must never block startup
         pass
     publish("service.start", host=args.host, port=args.port, router=ROUTER_BASE)
-    try:
-        from longrun.orchestrate import jobs as _jobs
-        _jobs.JOBS.reconcile()  # JAG-288: close jobs killed by a hard restart
-    except Exception:  # noqa: BLE001 — job reconcile is best-effort
-        pass
     try:
         events.start_event_pruning()  # JAG-300: keep the durable replay log bounded
     except Exception:  # noqa: BLE001 — pruning is best-effort

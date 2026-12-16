@@ -34,6 +34,9 @@ from longrun.util.fswrite import read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
 
 _LOCK = threading.RLock()
+#: Jobs this PROCESS already re-armed after a restart. Boot reconcile idempotence:
+#: a second sweep must never start a second runner for the same job.
+_REARMED: set = set()
 JOBS_FILE = os.environ.get("LONGRUN_JOBS_FILE") or os.path.join(
     paths.DATA_DIR, "jobs.json")
 
@@ -1304,43 +1307,116 @@ class JobRegistry:
         return j
 
     def reconcile(self):
-        """Close jobs left 'running' by a previous process (a restart kills the
+        """Re-arm jobs left `running` by a previous process (a restart kills the
         in-process worker thread). Mirrors `reconcile_orphan_turns` for sessions.
 
         2026-11-08: the job's CHILDREN are closed with it. Before, the job ended
         `error` while `runs[<agent>].state` and `subjobs[<id>].status` stayed
         `running`/`retrying` forever — the panel showed a spinner on work nobody
         was doing and `subjob_todos` reported it as live.
+
+        2026-12-16 (operator: *"in all cases the runs shall survive restarts"*):
+        a job interrupted by a restart is NOT failed work. It is RE-ARMED — the
+        same treatment a record that already carries this module's own
+        `interrupted by restart` marker gets — and re-dispatched through the
+        normal `dispatch` path. A job that ended for a REAL reason (terminal
+        status, error is not that marker) is never touched, and a job this
+        process already re-armed is skipped, so the sweep stays idempotent and
+        can never start a second runner.
         """
-        n = 0
+        n, rearmed = 0, []
         with _LOCK:
             d = _load()
+            # Drop ids that no longer exist in THIS store: another jobs file (a
+            # data-dir reset, a rotated store, a test fixture) reuses J<n> ids,
+            # and a stale entry would silently skip its re-arm.
+            _REARMED.intersection_update(
+                {str(j.get("id") or "") for j in d["jobs"].values()})
             for job in d["jobs"].values():
-                if job.get("status") != "running":
+                jid = str(job.get("id") or "")
+                status = str(job.get("status") or "")
+                marked = str(job.get("error") or "") == INTERRUPTED_BY_RESTART
+                if status != "running" and not (status == "error" and marked):
                     continue
-                job["status"] = "error"
-                job["error"] = INTERRUPTED_BY_RESTART
-                job["ended"] = round(time.time(), 3)
-                for run in (job.get("runs") or {}).values():
-                    if str((run or {}).get("state")) == "running":
-                        run.update({"state": "failed",
-                                    "error": INTERRUPTED_BY_RESTART,
-                                    "ended": job["ended"]})
+                if jid and jid in _REARMED:
+                    continue
+                now = round(time.time(), 3)
+                _done, _bad = self._blockers_state(job, d)
+                # A job whose blockers still have to finish goes back to
+                # `blocked`: it is NOT dispatchable, and `wake()` releases it the
+                # moment its last blocker really ends.
+                job["status"] = ("created" if (_done or not job.get("blocked_by"))
+                                 else "blocked")
+                job["error"] = ""
+                job["ended"] = None
+                job["resumed_after_restart"] = {"at": now,
+                                                "reason": INTERRUPTED_BY_RESTART}
+                revived = set()
+                for aid, run in (job.get("runs") or {}).items():
+                    if not isinstance(run, dict):
+                        continue
+                    state = str(run.get("state") or "")
+                    if state == "running" or (
+                            state == "failed"
+                            and str(run.get("error") or "") == INTERRUPTED_BY_RESTART):
+                        run.update({"state": "pending", "error": "", "ended": None,
+                                    "started": now,
+                                    "resumed_after_restart": now})
+                        revived.add(str(aid))
                 for sub in (job.get("subjobs") or {}).values():
-                    if str((sub or {}).get("status")) in ("running", "retrying"):
-                        sub.update({"status": "failed",
-                                    "error": INTERRUPTED_BY_RESTART,
-                                    "ended": job["ended"]})
+                    if not isinstance(sub, dict):
+                        continue
+                    st = str(sub.get("status") or "")
+                    if st in ("running", "retrying") or (
+                            st == "failed"
+                            and str(sub.get("error") or "") == INTERRUPTED_BY_RESTART):
+                        sub.update({"status": "pending", "error": "", "ended": None,
+                                    "resumed_after_restart": now})
+                        if sub.get("agent"):
+                            revived.add(str(sub.get("agent")))
+                # The re-dispatched job OWNS its workers' next turn: a stale
+                # session checkpoint (or inflight cursor) for one of those
+                # sessions would make boot's `inflight.recover()` resume the SAME
+                # work a second time. One delivery per interruption, never two.
+                try:
+                    from longrun.core import inflight as _inflight
+                    from longrun.core import turnstate as _turnstate
+                    _sessions = self._live_sessions(job) or {}
+                    for _aid in revived:
+                        _sid = _sessions.get(_aid)
+                        if _sid:
+                            _inflight.end(_sid)
+                            _turnstate.drop(_sid)
+                except Exception:  # noqa: BLE001 — the drop is best-effort
+                    pass
+                if jid:
+                    _REARMED.add(jid)
+                if job.get("status") == "created":
+                    rearmed.append(jid)
                 n += 1
             if n:
                 _save(d)
         if n:
-            # JAG-348: the sweep must re-evaluate the blocked dependents. Since
-            # 0529d55d15c4 a blocker interrupted by the restart is NOT a failure:
-            # _blockers_state keeps such dependents `blocked` (the job may be
-            # re-armed and finish), while genuinely failed blockers still fail
-            # their dependents loudly.
+            # JAG-348: the sweep must re-evaluate the blocked dependents. A
+            # re-armed blocker is `created` — neither done nor failed — so
+            # `_blockers_state` keeps its dependents `blocked` (never a false
+            # "dependency failed", never released onto work nobody did).
             self.wake()
+            for jid in rearmed:
+                if not jid:
+                    continue
+                try:
+                    res = self.dispatch(jid) or {}
+                except Exception as _e:  # noqa: BLE001 — one job must not stop the sweep
+                    res = {"ok": False, "error": str(_e)}
+                if not res.get("ok"):
+                    # A refused re-dispatch is NOT hidden: the job keeps its state
+                    # and carries the reason, so the panel says why it is idle.
+                    self._update(jid, lambda j, _err=res.get("error") or "dispatch refused":
+                                 j.update({"resume_error": _err,
+                                           "resumed_after_restart": dict(
+                                               j.get("resumed_after_restart") or {},
+                                               dispatch_error=_err)}))
         return n
 
     def wake(self, only=None):
