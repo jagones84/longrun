@@ -304,12 +304,13 @@ class AgentsView {
       '<td class="acell">' +
         '<button type="button" class="linklike" data-aedit="name" data-sid="' + esc(a.session) + '" title="edit name and role" aria-label="edit name and role"><span class="aname">' + esc(a.name || "\u2014") + '</span></button>' +
         '<span class="asub">' + aiBadge + voidMark + ctxChip +
-          (a.role
-            // 2026-12-08 (operator: "edit prompt role in the menu of agents doesnt work"):
-            // the role was INERT text while name/reports-to/model are all buttons. It now
-            // opens the same ROLE.md editor — one vocabulary, every cell opens its editor.
-            ? '<button type="button" class="linklike arole" data-aprompt="' + esc(a.session) + '" title="edit the agent\u2019s prompt (ROLE.md)" aria-label="edit prompt for ' + esc(a.name || a.session) + '">' + esc(a.role) + '</button>'
-            : '<span class="arole"></span>') +
+          // 2026-12-16 (operator: "why agents have ROLE void if not true you have a
+          // role and why for some i cannot expand"): the cell used to be an INERT
+          // span when agents.json carried no short `role` label (every
+          // kind="session" agent), while ROLE.md still existed — so the row could
+          // not open its prompt panel at all. It is ALWAYS the same button now;
+          // an empty label shows "—" but still opens the ROLE.md editor.
+            '<button type="button" class="linklike arole" data-aprompt="' + esc(a.session) + '" title="edit the agent\u2019s prompt (ROLE.md)" aria-label="edit prompt for ' + esc(a.name || a.session) + '">' + esc(a.role || "\u2014") + '</button>' +
           (a.trigger ? '<span class="atrig muted small" title="call when: ' + esc(a.trigger) + '">\u21B3 ' + esc(a.trigger.length > 60 ? a.trigger.slice(0, 60) + "\u2026" : a.trigger) + '</span>' : "") +
           '<button type="button" class="linklike rep" data-aedit="reports_to" data-sid="' + esc(a.session) + '" title="reports to ' + esc(a.reports_to || "nobody") + '" aria-label="edit reports to">' + esc(repLabel) + '</button></span>' +
       '</td>' +
@@ -491,7 +492,11 @@ class AgentsView {
     const m = openPopover(ev, box, {w: 232, h: 250});
     // a2214b96efd4 (operator: "the edit button shall be placed in the three dot menu inside
     // edit prompt"): the ROLE.md editor is this item — the row has no pencil cell.
-    m.querySelector('[data-amenu="prompt"]').onclick = () => { closePopover(); this.togglePrompt(a.session); };
+    // 2026-12-16 (operator: "for some i cannot expand the underneath panel"):
+    // `togglePrompt` alone never expanded a COLLAPSED team group, so the editor
+    // landed inside `tr[hidden]` and looked dead for every agent in a closed
+    // group (the same reason openPrompt expands the group first). Same door.
+    m.querySelector('[data-amenu="prompt"]').onclick = () => { closePopover(); this.openPrompt(a); };
     const go = m.querySelector('[data-amenu="go"]');
     if (go) go.onclick = () => { closePopover(); if (this.onOpenAgent) this.onOpenAgent(aid); };
     // the two "show in" verbs are wired by the app (it owns the panel switch), so the

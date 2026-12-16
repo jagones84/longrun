@@ -69,7 +69,10 @@ check("B1 four columns: id | agent | model | menu (a2214b96efd4 moved ROLE.md in
       and "<th>Reports to</th>" not in ORBIT and "<th>Role.md</th>" not in ORBIT)
 check("B2 the cell carries name over role + manager",
       '<td class="acell">' in ORBIT and 'class="aname"' in ORBIT
-      and 'class="asub"' in ORBIT and 'class="arole"' in ORBIT
+      and 'class="asub"' in ORBIT
+      # 2026-12-16: the role cell is ALWAYS the same button (class="linklike arole"),
+      # so an agent with no short `role` label still opens its ROLE.md editor.
+      and 'class="linklike arole"' in ORBIT
       and 'class="linklike rep" data-aedit="reports_to"' in ORBIT)
 check("B3 the editors are still one click away (name/role popover, model, manager)",
       'data-aedit="name"' in ORBIT and 'data-aedit="model"' in ORBIT
