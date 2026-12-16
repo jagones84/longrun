@@ -767,6 +767,29 @@ function _gitLiveClear(what) {
     _gitLivePush(repo, JSON.stringify(o));
   }
 }
+/* Delete ONE stacked AI review pass (its `when` stamp is its stable id) — the
+   local stack and the SERVER copy move together: the verb edits the stored
+   blob, then the normal save re-pushes this device's (identical) state. */
+async function _gitRunDelete(when) {
+  const w = Number(when) || 0;
+  if (!w) return;
+  const repo = (GIT_STATE.review && GIT_STATE.review.repo) || _gitRepo();
+  GIT_STATE.reviewRuns = (GIT_STATE.reviewRuns || []).filter(r => (r.when || 0) !== w);
+  try { await api("POST", "/api/git/live", _gitBody({ run_delete: w }, repo)); } catch (e) {}
+  _gitLivePrev = ""; _gitLiveSave(); _gitRender();
+  toast("AI review pass deleted");
+}
+/* Delete EVERY failed AI review pass (the ones carrying an `ai_error`) and
+   keep the succeeded ones — the bulk twin of the per-pass ✕ above. */
+async function _gitRunsClearFailed() {
+  const repo = (GIT_STATE.review && GIT_STATE.review.repo) || _gitRepo();
+  const before = (GIT_STATE.reviewRuns || []).length;
+  GIT_STATE.reviewRuns = (GIT_STATE.reviewRuns || []).filter(r => !(r && r.ai_error));
+  const gone = before - GIT_STATE.reviewRuns.length;
+  try { await api("POST", "/api/git/live", _gitBody({ runs_clear_failed: true }, repo)); } catch (e) {}
+  _gitLivePrev = ""; _gitLiveSave(); _gitRender();
+  if (gone) toast("deleted " + gone + " failed AI review pass" + (gone === 1 ? "" : "es"));
+}
 function _gitMsgKey(repo) {
   const g = _gitGroup(repo);
   const root = (g && g.st && g.st.root) || repo || "default";
@@ -1705,6 +1728,18 @@ function _gitReviewViewHtml(rv) {
     html += '<details class="gitrv-airuns" open>'
       + '<summary class="gitrv-airuns-h"><span class="gitrv-airuns-t">AI reviews</span>'
       + '<span class="gitrv-airuns-n">' + runs.length + "</span></summary>";
+    // 2026-12-16 (operator: failed passes — the 401 rows — stayed in the panel
+    // FOREVER, with no way to delete them): a failed pass can now be cleared,
+    // one by one (the ✕ on its row) or all at once (Clear failed, shown only
+    // while at least one failed pass exists). Succeeded passes are untouched.
+    const nFailed = runs.filter(r => r && r.ai_error).length;
+    if (nFailed) {
+      html += '<div class="gitrv-airuns-bar"><span class="u-f1"></span>'
+        + '<button class="ghost gita" data-git-runs-clear-failed="1"'
+        + ' aria-label="delete every failed AI review pass"'
+        + ' title="delete every failed AI review pass (e.g. the 401 rows)">'
+        + "Clear failed (" + nFailed + ")</button></div>";
+    }
     runs.forEach((run, i) => {
       const msgs = (run.msgs || []);
       html += '<div class="gitrv-airun"><div class="gitrv-airun-h">'
@@ -1712,7 +1747,10 @@ function _gitReviewViewHtml(rv) {
         + (run.model ? '<span class="gitrev-model" title="the model that ran this review">'
           + esc(run.model) + "</span>" : "")
         + '<span class="u-f1"></span>'
-        + '<span class="gitrv-airun-f">' + (run.focus || []).length + " focus</span></div>"
+        + '<span class="gitrv-airun-f">' + (run.focus || []).length + " focus</span>"
+        + '<button class="ghost gita" data-git-run-del="' + (run.when || "") + '"'
+        + ' aria-label="delete this AI review pass" title="delete this AI review pass">'
+        + "✕</button></div>"
         + (msgs.length ? '<div class="gitrv-airun-msgs">'
           + msgs.map(m => '<span class="gitrv-msg" title="' + _attr(m) + '">' + esc(m)
           + "</span>").join("") + "</div>" : "")
@@ -3901,6 +3939,8 @@ function _gitWire(p) {
     GIT_STATE.plan = null; GIT_STATE.readPath = "";
     _gitLiveClear("review"); _gitRender();
   });
+  on("[data-git-run-del]", b => { _gitRunDelete(b.dataset.gitRunDel); });
+  on("[data-git-runs-clear-failed]", () => { _gitRunsClearFailed(); });
   // Re-run the AI review with the instructions box's text (GitLens' instructions box).
   on("[data-gitrev-run]", () => gitReviewAI(((GIT_STATE.review || {}).repo) || undefined));
   on("[data-git-review-reopen]", () => { GIT_STATE.rfHidden = {}; _gitRender(); });
