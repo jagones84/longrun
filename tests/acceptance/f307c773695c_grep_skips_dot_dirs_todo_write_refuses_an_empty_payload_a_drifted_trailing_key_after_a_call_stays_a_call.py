@@ -55,8 +55,11 @@ for _i in range(30):
         f.write("needle in the scratch %d\n" % _i)
 with open(os.path.join(_dot, "src", "real.py"), "w") as f:
     f.write("# needle in the product source\n")
-os.chdir(_dot)
-_r = G.execute({"pattern": "needle", "limit": 60}, run_id=None)
+os.makedirs(os.path.join(_dot, ".github", "workflows"), exist_ok=True)
+with open(os.path.join(_dot, ".github", "workflows", "ci.yml"), "w") as f:
+    f.write("# needle in a CI workflow\n")
+_r = G.execute({"pattern": "needle", "limit": 60, "path": _dot,
+                "workspace": _dot}, run_id=None)
 _files = [m["file"] for m in _r["matches"]]
 check("A1 a dot-dir (.agent/.longrun) is never scanned",
       not any(f.startswith((".agent", ".longrun")) for f in _files), _files[:8])
@@ -69,6 +72,8 @@ _src = open(os.path.join(REPO, "src", "longrun", "tools", "promoted", "grep.py")
             encoding="utf-8").read()
 check("A4 the walk skips EVERY dot-dir, not only .git",
       'not d.startswith(".")' in _src)
+check("A5 a repo's own CI dir (.github) is still searched",
+      any(f.replace(os.sep, "/").startswith(".github/") for f in _files), _files[:8])
 
 # ------------------------------------------------ B. todo.write refuses a void payload
 _events = []
@@ -128,6 +133,9 @@ check("C5 a call followed by more PROSE is not the message's conclusion",
 check("C5b the drifted key alone (no stray closer) is also a tail",
       A.looks_like_json_action('{"action":"tool","tool":"fs.read","args":{}}, '
                                '"_native": true') is True)
+check("C5c a GENERIC trailing key/value is still prose (no ghost execution)",
+      A.looks_like_json_action('I quoted {"action":"tool","tool":"fs.read",'
+                               '"args":{}}, "note": "x" in my report.') is False)
 check("C6 plain prose is not an action",
       A.looks_like_json_action("Done. The test passes.") is False)
 

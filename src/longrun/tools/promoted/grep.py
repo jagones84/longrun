@@ -57,6 +57,10 @@ _SKIP_DIRS = frozenset({
     ".pytest_cache", ".tox", "dist", "build", ".next", ".nuxt",
 })
 
+#: Dot-dirs that ARE the product's source: a repo's CI workflows live here, so the
+#: dot-dir rule (2026-12-16) must not hide them. `.git` itself stays in _SKIP_DIRS.
+_KEEP_DOT_DIRS = frozenset({".github", ".gitlab", ".circleci", ".buildkite"})
+
 
 def execute(args, run_id=None, subtool=None):
     args = args or {}
@@ -149,8 +153,11 @@ def execute(args, run_id=None, subtool=None):
             # descended into `.agent/` and `.longrun/scratch` (56 630 files) BEFORE
             # `src/`, and the `limit` cap filled with handoff-doc hits — a search for
             # `verifier` returned 100 matches, 90 of them `.agent/`, zero from `src/`.
-            # Every dot-dir is harness/OS state, never the product's source.
-            dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS and not d.startswith("."))
+            # Every dot-dir is harness/OS state EXCEPT the repo's own VCS dirs, whose
+            # workflows and CI config ARE source (`.github/`, `.gitlab/`, `.circleci/`).
+            dirnames[:] = sorted(d for d in dirnames
+                                 if d not in _SKIP_DIRS
+                                 and (d in _KEEP_DOT_DIRS or not d.startswith(".")))
             for fn in sorted(filenames):
                 _scan_file(os.path.join(dirpath, fn))
                 if truncated:

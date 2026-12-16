@@ -375,7 +375,13 @@ _TAIL_JUNK = re.compile(r"[.,;:!?}\]]")
 #: but not the key, so the classifier called the message PROSE: the call never ran
 #: and the post-turn verifier judged a tool-call message as the turn's FINAL answer
 #: (measuring 497 of 541 assistant messages carrying the `_native` marker).
-_TAIL_KV = re.compile(r',\s*"[^"\n]{1,40}"\s*:\s*'
+#:
+#: ONLY the harness's OWN envelope markers are accepted as a drifted key. A generic
+#: `, "key": value` tail would make a report that quotes a call (`… {"action":…},
+#: "note": "x"`) executable — the ghost-execution failure this grammar exists to
+#: prevent (2026-11-22, session 4dc73d4ef973).
+_TAIL_KEYS = r'(?:_native|_harness|thought|note)'
+_TAIL_KV = re.compile(r',\s*"' + _TAIL_KEYS + r'"\s*:\s*'
                       r'(?:true|false|null|-?\d+(?:\.\d+)?|"[^"\n]*")')
 #: A real drift is 1-3 items (a doubled `</json>`, one brace too many, a fence).
 #: Beyond this the "tail" is no longer an envelope: it is prose, and it must not be
