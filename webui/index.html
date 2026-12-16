@@ -1458,10 +1458,8 @@
     <nav class="sw-nav" id="swNav"></nav>
     <div class="sw-main" id="swMain">
       <div class="sw-cat" data-cat="models" hidden>
-        <div class="mx-sec" title="Each row writes the moment you change it — there is no save button.">model per stage</div>
-        <div class="remaining u-mt4" title="One picker per role, generated from the effective roles of GET /api/routing. Picking a model writes POST /api/routing into the operator routing overlay (~/.longrun/data/routing.overlay.yaml), which OVERWRITES the shipped defaults in config/routing.yaml — the overlay is the declared write target, the shipped file is only the default.">These are the default models per role. A pick writes to the routing overlay (routing.overlay.yaml), overwriting the shipped config/routing.yaml defaults.</div>
-        <div id="roleModelGrid"></div>
-        <div class="mx-row"><div class="mx-k" title="applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Thinking effort</div><div class="mx-v">
+        <div class="mx-sec" title="How hard the model thinks — a request setting, not a model. It has its own section, above the model list.">thinking effort</div>
+        <div class="mx-row"><div class="mx-k" title="applies the moment you pick a model — there is no save button; the value is written the moment it changes, by that stage's own writer">Thinking effort</div><div class="mx-v">
           <div class="u-df u-g12 u-aic u-fww">
             <label class="u-df u-g6 u-aic u-ptr" title="Send the reasoning_effort field at all.">enabled <input id="reOn" type="checkbox" data-change="saveReasoning"></label>
             <label class="u-df u-g6 u-aic" title="Depth of reasoning requested from the model. The level is ABSOLUTE: if the model's own default is already `high`, choosing high adds nothing and only `max` raises it (measured 2026-11-03: deepseek-v4.1 median reasoning tokens 640 with no field, 910 at high, 1055 at max; gemini-2.5-flash 0 at default, ~4400 at high).">effort
@@ -1493,14 +1491,17 @@
           <div class="remaining u-mt6" title="A level is a FLOOR, never a cap: `high` asks for 24000 thinking tokens (xhigh 32000). Off leaves the provider's own default alone, because a model that thinks by default keeps thinking; pick `none` to switch thinking off where the provider allows it (not every model does).">a level is a floor · off = provider default · `none` = switch thinking off</div>
           <div class="remaining u-mt6" id="reResult"></div>
         </div></div>
+        <div class="mx-sec" title="Each row writes the moment you change it — there is no save button.">models · one list</div>
+        <div class="remaining u-mt4" title="Every role and stage is in this ONE list, generated from GET /api/routing. It reads and writes the one live file, config/routing.local.yaml (your file, gitignored). config/routing.yaml is only the shipped example, used on a fresh install before the first save.">One list for every role and stage. It reads and writes the one live file: config/routing.local.yaml. An empty role is unset — there is no hidden default.</div>
+        <div id="roleModelGrid"></div>
         <!-- D4: the Compaction (summarizer) and Architect pickers that used to be
              hardcoded here are ABSORBED into the generated grid above
              (#roleModelGrid, built by loadRouting from GET /api/routing):
              summarizer and architect ARE routing roles, so they get exactly one
              picker each, in the grid — no duplicate of a role in two places. -->
-        <div class="mx-sec" title="Stages that are NOT routing roles: each of these has its own writer and its own config, named on its row. They are grouped here so they are never confused with the per-role defaults above.">Other model stages</div>
+        <div class="mx-sec" id="otherStagesSec" title="Stages that are NOT routing roles: each of these has its own writer and its own config, named on its row. They are grouped here so they are never confused with the per-role defaults above.">Other model stages</div>
         <div id="otherModelStages">
-        <div class="mx-row"><div class="mx-k" title="After a turn that produced a final answer, an INDEPENDENT model reads ONLY your request, the agent's own last message and its still-open plan steps, and can ask the agent to finish the missing work — bounded by `max rounds`, so no infinite loop. It never sees the tool transcript. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Turn verifier · independent</div><div class="mx-v">
+        <div class="mx-row"><div class="mx-k" title="After a turn that produced a final answer, an INDEPENDENT model reads ONLY your request, the agent's own last message and its still-open plan steps, and can ask the agent to finish the missing work — bounded by `max rounds`, so no infinite loop. It never sees the tool transcript. · applies the moment you pick a model — there is no save button; the value is written the moment it changes, by that stage's own writer">Turn verifier · independent</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="turn verifier model" id="tvModel" class="inp u-w100 u-p610 u-fs12"></select>
             <label class="u-df u-g6 u-aic" title="off = no verifier call at the end of a turn"><input type="checkbox" id="tvOn" data-change="saveTurnVerify"> enabled</label>
@@ -1510,11 +1511,11 @@
         </div></div>
         <!-- JAG-505: the subagent model + failover live in Settings ▸ Subagents —
              this card was a duplicate of it. -->
-        <div class="mx-row"><div class="mx-k" title="Model that writes the cited summary for deep search (Knowledge → Deep search · web → notebook; also the agent tool web.deep_search). Same setting as the Knowledge-panel picker — one writer (POST /api/research/model → research_model in the index overlay), two views, no duplication. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Deep-search model · web → notebook</div><div class="mx-v">
+        <div class="mx-row"><div class="mx-k" title="Model that writes the cited summary for deep search (Knowledge → Deep search · web → notebook; also the agent tool web.deep_search). Same setting as the Knowledge-panel picker — one writer (POST /api/research/model → research_model in the index overlay), two views, no duplication. · applies the moment you pick a model — there is no save button; the value is written the moment it changes, by that stage's own writer">Deep-search model · web → notebook</div><div class="mx-v">
           <select aria-label="deep-search model" id="researchModelSettings" data-change="researchSetActive" class="inp u-w100 u-p610 u-fs12"></select>
           <div class="remaining u-mt6" id="researchModelSettingsOut"></div>
         </div></div>
-        <div class="mx-row"><div class="mx-k" title="Semantic vectors for the codebase + knowledge retrieval. Empty = keyword-only (bm25). The catalogue lives in your PERSONAL config (config/embedding.yaml) — the shipped entries are editable, and you can add your own below. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Embedding · knowledge index</div><div class="mx-v">
+        <div class="mx-row"><div class="mx-k" title="Semantic vectors for the codebase + knowledge retrieval. Empty = keyword-only (bm25). The catalogue lives in your PERSONAL config (config/embedding.yaml) — the shipped entries are editable, and you can add your own below. · applies the moment you pick a model — there is no save button; the value is written the moment it changes, by that stage's own writer">Embedding · knowledge index</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="embedding model" id="emModel" data-change="emSetActive" class="inp" style="flex:1;min-width:260px;padding:6px 10px;font-size:12px"></select>
             <button class="ghost" data-call="emTest" title="probe the model (one test embedding)">test</button>
@@ -1554,7 +1555,7 @@
              embedding model feeds, so it is a normal live MODEL picker here, next
              to it. It used to be a bare text input inside the generic config form,
              rendered at the very END of the panel. -->
-        <div class="mx-row"><div class="mx-k" title="A cross-encoder scores every retrieved passage TOGETHER with the query, so the passages that ANSWER it rise to the top of what enters the prompt. It reorders candidates BM25+vector search already found — it never invents one — and it costs one small model call per retrieval. Only `rerank: true` entries are offered (config/providers.yaml): a chat model cannot answer /rerank. Empty = rank fusion only. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Re-ranker model</div><div class="mx-v">
+        <div class="mx-row"><div class="mx-k" title="A cross-encoder scores every retrieved passage TOGETHER with the query, so the passages that ANSWER it rise to the top of what enters the prompt. It reorders candidates BM25+vector search already found — it never invents one — and it costs one small model call per retrieval. Only `rerank: true` entries are offered (config/providers.yaml): a chat model cannot answer /rerank. Empty = rank fusion only. · applies the moment you pick a model — there is no save button; the value is written the moment it changes, by that stage's own writer">Re-ranker model</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="rerank model" id="rerankModel" data-change="saveRerankModel" class="inp u-w100 u-p610 u-fs12"></select>
             <button class="ghost" data-call="rerankTest" title="one REAL rerank call (2 documents) on this model — OK with the latency, or the reason it failed">test</button>

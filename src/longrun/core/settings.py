@@ -238,15 +238,14 @@ SECTIONS = [
     },
     {
         "file": "routing.yaml", "id": "routing", "panel": "models",
-        "title": "Routing · every role",
-        "help": ("THE DEFAULTS for every session — which model each ROLE uses, and the "
-                 "fallback chain tried when it fails. Not a duplicate of anything else: "
-                 "the composer's model picker overrides the CHAT role for one session "
-                 "only, and the subagent model lives in Settings ▸ Subagents. "
-                 "`model` is a verbatim <provider>:<model> ref; `pattern` is a substring "
-                 "of the local llama.cpp router roster and applies to chat/agent only; "
-                 "fallbacks are literal refs tried in order. Clear a field to fall back "
-                 "to the shipped default."),
+        "title": "Routing · backup table",
+        "help": ("Backup table for the ONE routing list. The live file is "
+                 "config/routing.local.yaml and Settings ▸ Models edits it in its "
+                 "single list; this form edits the same values (model, pattern and "
+                 "fallbacks per role, global fallbacks, quota cooldown, cost lock) "
+                 "and saves through routing.save_config into that same live file. "
+                 "There is no second list and no hidden default: an empty role "
+                 "is unset."),
         "fields": [],          # filled per role in sections()
     },
     {
@@ -254,7 +253,7 @@ SECTIONS = [
         # so its knobs belong to the Models panel next to Routing — one form, one
         # writer (`harness/model_cascade.py` owns the merge with its gitignored overlay).
         "file": "cascade.yaml", "id": "cascade", "panel": "models",
-        "title": "Model cascade · cheap first",
+        "title": "Model cascade · cheap first, escalate on trouble",
         "help": ("Run the turn on the cheap model and escalate ONCE, mid-turn, only "
                  "when the loop's own evidence fires (a failure streak, a repeated "
                  "state-action pair, invalid output, or a wall-clock budget). Off by "
@@ -869,6 +868,7 @@ DEDICATED = {
     "providers.yaml": {"*": "Settings ▸ Models"},
     # gitignored user overlays written by those same panels
     "providers.local.yaml": {"*": "Settings ▸ Models"},
+    "routing.local.yaml": {"*": "Settings ▸ Models"},
     "compaction.local.yaml": {"*": "Settings ▸ Compaction"},
     "embedding.yaml": {"*": "Settings ▸ Models"},
     # JAG-516: hand-maintained rate table for models the OpenRouter cache cannot
@@ -1069,6 +1069,10 @@ def _routingsections():
                           "Enforced where a model is chosen and where a call is sent."))
     sec = dict(_FILE_SECTIONS["routing.yaml"])
     sec["fields"] = fields
+    # 2026-12-16 (operator): the Models panel carries ONE list (the generated
+    # pickers); this generic table is the backup surface and renders in the
+    # Config panel instead, so the Models page never shows two model lists.
+    sec["panel"] = "config"
     return [sec]
 
 

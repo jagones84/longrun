@@ -1,3 +1,8 @@
+# EXAMPLE / BOOTSTRAP — the live routing file is `config/routing.local.yaml`
+# (gitignored, yours). This shipped file is read ONLY while no local file
+# exists (fresh install); the first Settings ▸ Models save writes the full
+# effective config to routing.local.yaml, which is from then on the one
+# source. Edit the local file (or Settings ▸ Models), not this example.
 # ─────────────────────────────────────────────────────────────────────────────
 # COST LOCK (cf924a25168d) — SHIPPED OFF (2026-11-27)
 #

@@ -335,30 +335,14 @@ function _settingsSectionHost(panel, id) {
     // Only the ONE note that is not obvious — where a value is a default vs an
     // override — survives, and it is a single line above the cards.
     const NOTE = {
-      models: "Defaults for every session (config/routing.yaml ▸ roles). " +
-        "The composer's model dropdown overrides the chat role for ONE session; " +
-        "the subagent model lives in Settings ▸ Subagents.",
+      models: "One list in this panel writes the one live file " +
+        "(config/routing.local.yaml ▸ roles). The composer's model dropdown " +
+        "overrides the chat role for ONE session; the subagent model also " +
+        "lives in Settings ▸ Subagents.",
       subagents: "Model + fallback for subagents are set above; the cards below are the " +
         "rest of config/subagents.yaml.",
       compaction: "Automatic and manual compaction share this one global policy and overlay.",
     };
-    if (panel === "models" && id === "routing") {
-      // 2026-12-04: the operator could not tell WHY the panel had two halves. The
-      // first half is one model per STAGE (each writes the moment you pick); this
-      // half is one row per ROLE in config/routing.yaml. Same config, two views -
-      // so each half now names which one it is.
-      const t = document.createElement("div");
-      t.className = "mx-sec";
-      t.title = "Default models: every role in config/routing.yaml \u2014 pattern and the "
-        + "fallback chain it falls back to; the model column is read-only here and is "
-        + "set in Model per stage above (same source: shipped routing.yaml + the "
-        + "operator routing overlay); ONE save for the whole table";
-      t.textContent = "Default models \u00b7 route + fallbacks";
-      // Append t BEFORE host is attached: `host` is a fresh node (created above),
-      // so `insertBefore(t, host)` throws NotFoundError — `host` is not a child of
-      // `cat` yet (2026-12-04: opening Settings ▸ Models rejected with that error).
-      cat.appendChild(t);
-    }
     cat.appendChild(host);
     if (NOTE[panel]) {
       const n = document.createElement("div");
@@ -478,17 +462,11 @@ function _setSectionEl(sec, merged) {
   if (!merged) card.style.marginBottom = "10px";
   card.dataset.file = sec.file; card.dataset.sid = sec.id;
   const files = (sec.files && sec.files.length) ? sec.files : ["config/" + sec.file];
-  // D4: the routing card's heading is "Default models" — it is the SAME source
-  // as the Model per stage grid above it (shipped routing.yaml + the operator
-  // routing overlay), not a second list of models.
-  const isRouting = sec.id === "routing";
-  const secTitle = isRouting ? "Default models" : sec.title;
-  const secHelp = isRouting
-    ? "Default models — the default model, pattern and fallback chain for every role. " +
-      "Same source as the Model per stage pickers above (shipped config/routing.yaml + " +
-      "the operator routing overlay). The model column is read-only here: it is set in " +
-      "Model per stage above — one writer."
-    : sec.help;
+  // 2026-12-16: no special second-list heading any more — the routing
+  // table is the Config-panel backup of the one list and carries its own
+  // title/help from the schema.
+  const secTitle = sec.title;
+  const secHelp = sec.help;
   // D4: ONLY the providers section (id/file providers.yaml) gets a collapse
   // toggle on its header — generic renderer, active for that one section, so
   // the blast radius is that card alone. Default OPEN; the choice persists in
@@ -513,7 +491,14 @@ function _setSectionEl(sec, merged) {
       '<button class="ghost config-save" data-save disabled>save ' + esc(sec.id) + "</button>" +
       '<span data-msg class="remaining" role="status" aria-live="polite"></span>' +
       "</div></div>" +
-      '<div class="hrow" data-fields></div>';
+      '<div class="hrow" data-fields></div>' +
+      // 2026-12-16 (operator): on the Models panel every card carries its
+      // one-line plain-language description VISIBLY — a tooltip is not an
+      // explanation. First sentence of the section help, nothing more.
+      ((sec.panel === "models" && secHelp)
+        ? '<div class="remaining" data-sec-desc style="margin:2px 0 6px">' +
+          esc(String(secHelp).split(". ")[0] + ".") + "</div>"
+        : "");
   } else {
     // MERGED (2026-11-05): the card above is the header — it already names the stage,
     // links no file and carries no second save chip — so this adds the fields and ONE
@@ -582,9 +567,9 @@ function _setSectionEl(sec, merged) {
    D4: that ownership now covers EVERY role — the Model per stage grid at the
    top of this panel is generated from GET /api/routing and is the ONE writer
    of every role's model — so EVERY model cell below is the same read-only
-   pointer, and this table (headed "Default models", same shipped+overlay
-   source) stays the ONE place for pattern + fallbacks. */
-const RT_PICKER_OWNED = "set in Model per stage above — live, one writer";
+   pointer, and this table (the Config-panel backup of the one list,
+   same live file) stays the ONE place for pattern + fallbacks. */
+const RT_PICKER_OWNED = "set in Settings ▸ Models — the one list, live";
 function _setRoutingFields(box, sec) {
   const vals = sec.values || {};
   const roles = [], seen = {};

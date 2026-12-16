@@ -10,14 +10,16 @@ Contract locked here:
   * config/routing.yaml reviewer.model == openrouter:meta/muse-ember, and it
     differs from every producing role (chat/agent/subagent/architect) and
     from the providers default (specular to 74cf68917061);
-  * the Model-per-stage grid is GENERATED from the effective roles of
+  * the Models list is GENERATED from the effective roles of
     GET /api/routing (no hardcoded role list / no static role pickers in
     index.html), writes via POST /api/routing, and its subtitle declares
-    the routing overlay as the write target;
+    the ONE live file (config/routing.local.yaml) as the write target;
   * non-routing stages (Turn verifier, Deep-search, Embedding, Re-ranker)
-    live in a separate labelled "Other model stages" subgroup;
-  * the routing table uses the read-only model pointer for EVERY row and
-    its heading reads "Default models";
+    are rows IN that same grid — loadRouting moves them in and removes
+    the old "Other model stages" group header (2026-12-16: ONE list);
+  * the generic routing table is the Config-panel backup surface
+    (settings.py routes it to panel "config"); no "Default models"
+    second list exists on the Models panel;
   * a collapse toggle scoped to the providers section (providers.yaml)
     exists, persists in localStorage, default open.
 
@@ -102,15 +104,18 @@ check("B3 no hardcoded 10-role list in index.html or the settings JS",
 check("B4 generated picker writes via POST /api/routing (generic role writer)",
       "saveRoleModel" in js17
       and re.search(r'api\("POST",\s*"/api/routing"', js17) is not None)
-check("B5 section subtitle declares defaults-per-role + routing overlay write",
-      "routing.overlay.yaml" in index and "default" in index.lower())
-check("B6 non-routing stages are in a separate labelled subgroup",
-      "Other model stages" in index)
+check("B5 section subtitle declares the ONE live file as the write target",
+      "config/routing.local.yaml" in index and "one list" in index.lower()
+      and "routing.overlay.yaml" not in index)
+check("B6 non-routing stages are rows IN the one grid (group header removed)",
+      "otherModelStages" in js17 and "grid.appendChild" in js17
+      and "otherStagesSec" in js17 and 'id="tvModel"' in index)
 
-check("C1 routing table heading renamed to Default models",
-      "Default models" in js12)
+check("C1 routing table is the Config-panel backup, not a Models list",
+      'sec["panel"] = "config"' in _read("src/longrun/core/settings.py")
+      and '"Default models"' not in js12)
 check("C2 routing table: model pointer for EVERY row (no per-role condition)",
-      "set in Model per stage above" in js12
+      "set in Settings \u25b8 Models" in js12
       and "RT_PICKER_OWNED[r.name]" not in js12)
 
 check("D1 providers collapse toggle exists and is scoped to providers",
