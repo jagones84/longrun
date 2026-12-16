@@ -815,7 +815,8 @@ created, edited, tested, merged (`482a5ec0`, restore tag `evo/restore-*`), and
 
 **Parallel branches without a mess.** A UNIQUE `name` isolates each experiment, but
 nothing told a caller which OPEN branches COLLIDE before merging. `evolve{action:
-'overlaps'}` (model-free, like `review`) reports the file set each open experiment
+'overlaps'}` (model-free, unlike `review` since 2026-12-16 — review runs the AI
+reviewer pass unless `ai:false`) reports the file set each open experiment
 would MERGE — its own change since it left HEAD (`merge-base(branch,HEAD)..branch`, so
 a `rebase` never counts a peer's already-merged work) — the intersecting PAIRS with
 the shared files, and `behind_head`. `plan` turns that into a deterministic integration

@@ -1429,6 +1429,14 @@ LEGACY_SCHEMAS = {
                       "description": "prepare: a human label for the restore point"},
             "limit": {"type": "integer", "default": 400,
                       "description": "diff/review: maximum lines returned"},
+            "ai": {"type": "boolean", "default": True,
+                   "description": ("review: run the AI reviewer pass (the WebUI-selected "
+                                   "`reviewer` role model); `false` skips the model call")},
+            "model": {"type": "string",
+                      "description": ("review: override the reviewer model (default: the "
+                                      "WebUI-selected `reviewer` role pin)")},
+            "timeout": {"type": "integer", "default": 180,
+                        "description": "review: seconds for the AI reviewer call"},
         },
         "required": [],
         "subject": "action",
@@ -1671,7 +1679,7 @@ _SUBTOOL_FIELDS = {
         "list": ["self", "repo"],
         "diff": ["name", "limit", "self", "repo"],
         "commit": ["name", "summary", "changes", "why", "agent", "self", "repo"],
-        "review": ["name", "limit", "self", "repo"],
+        "review": ["name", "limit", "ai", "model", "timeout", "self", "repo"],
         "overlaps": ["self", "repo"],
         "plan": ["self", "repo"],
         "rebase": ["name", "resolve", "self", "repo"],
@@ -2016,8 +2024,12 @@ _SUBTOOL_GUIDANCE = {
         "then a `Changes:` list, a `Why:` line and an `Agent:` line."
     ),
     "evolve.review": (
-        "Model-free GitLens-level review of an experiment BEFORE merging: per-file diff, "
-        "risk signals, history blame, a bounded impact grep and a regression note."
+        "AI GitLens-level review of an experiment BEFORE merging: per-file diff, "
+        "risk signals, history blame, a bounded impact grep and a regression note, "
+        "PLUS one `reviewer`-role call (the WebUI-selected model) returning an "
+        "overview and FINDINGS grouped into focus areas. A model failure is "
+        "declared as `ai_error` — the deterministic half still answers. "
+        "`ai:false` skips the model call."
     ),
     "evolve.overlaps": (
         "Model-free read of which OPEN experiments touch the SAME files (and how far each "
