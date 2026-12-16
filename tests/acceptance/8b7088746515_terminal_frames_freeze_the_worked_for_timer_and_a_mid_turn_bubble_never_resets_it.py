@@ -235,6 +235,37 @@ out.turns = gs.length;
 out.t1AfterT2 = gs[0] ? gs[0].querySelector(".twork").textContent : null;
 out.t2Text = gs[1] ? gs[1].querySelector(".twork").textContent : null;
 out.t2Frozen = gs[1] ? gs[1]._has("frozen") : false;
+
+// --- ai:2:4 (review): the two riskiest NEW edges, executed.
+// (a) a terminal frame carrying a SERVER duration wins over the wall clock
+const bubC = mkMsg("msg user"); _turnGroupClose(); _turnGroupAppend(bubC);
+_turnStart(bubC); _turnHeadPing();
+NOW += 2000;                       // 2s of wall clock...
+_turnEnd(42);                      // ...but the server says the turn took 42s
+const g3 = log._children.filter(c => c._has("tgroup"))[2];
+out.serverDurText = g3 ? g3.querySelector(".twork").textContent : null;
+
+// (b) the REPLAY branch freezes its OWN replayed turn (it used to tick for ever)
+_historyReplaySession = sessionId;
+const bubD = mkMsg("msg user"); _turnGroupClose(); _turnGroupAppend(bubD);
+_turnStart(bubD); _turnHeadPing();
+NOW += 5000;
+_turnEnd(7, false);                // the replay path passes fromClock === false
+const g4 = log._children.filter(c => c._has("tgroup"))[3];
+out.replayText = g4 ? g4.querySelector(".twork").textContent : null;
+out.replayFrozen = g4 ? g4._has("frozen") : false;
+out.replayTimerCleared = (_turnTimer === null);
+_historyReplaySession = null;
+
+// (c) ...and the 2026-12-15 guard STILL protects a live turn from a replay fill
+const bubE = mkMsg("msg user"); _turnGroupClose(); _turnGroupAppend(bubE);
+_turnStart(bubE); _turnHeadPing();
+NOW += 9000;
+_turnEnd(3, false);                // a replay fill while a live turn is open
+out.liveGuardKept = (_turnT0 !== 0) && (_turnTimer !== null);
+_turnEnd();                        // the REAL terminal frame still freezes
+const g5 = log._children.filter(c => c._has("tgroup"))[4];
+out.liveTotalText = g5 ? g5.querySelector(".twork").textContent : null;
 console.log(JSON.stringify(out));
 """
 
@@ -242,6 +273,7 @@ if shutil.which("node"):
     with tempfile.NamedTemporaryFile("w", suffix=".cjs", delete=False) as f:
         f.write(JS)
         jsfile = f.name
+    p = None
     try:
         p = subprocess.run(["node", jsfile,
                             os.path.join(REPO, "webui", "assets", "app", "04-toolcards.js"),
@@ -249,9 +281,16 @@ if shutil.which("node"):
                             os.path.join(REPO, "webui", "assets", "app", "02-chat-todos.js")],
                            capture_output=True, text=True, timeout=60)
         J = json.loads((p.stdout or "").strip() or "{}")
-    except ValueError:
+    except (ValueError, subprocess.SubprocessError):
         J = {}
-    check("B0 the timer harness ran", "turns" in J, (p.stderr or p.stdout or "")[:300])
+    finally:
+        # ai:2:2 (review): never leak the temp harness file.
+        try:
+            os.unlink(jsfile)
+        except OSError:
+            pass
+    check("B0 the timer harness ran", "turns" in J,
+          (getattr(p, "stderr", "") or getattr(p, "stdout", "") or "")[:300])
     check("B1 a mid-turn bubble does NOT zero _turnT0/_turnElapsed/_turnCounts",
           J.get("midTurnT0Kept") is True and J.get("midTurnElapsedKept") is True
           and J.get("midTurnCountsKept") is True,
@@ -262,6 +301,16 @@ if shutil.which("node"):
           str(J.get("frozenText")) + " frozen=" + str(J.get("frozenClass")))
     check("B7 the mid-turn bubble is still painted (only the header ping is gated)",
           J.get("midBubbleInDom") is True, str(J.get("midBubbleInDom")))
+    check("B8 a server duration_s wins over the wall clock at freeze",
+          J.get("serverDurText") == "Worked for 42.0s", str(J.get("serverDurText")))
+    check("B9 the REPLAY branch freezes its own replayed turn (never ticks)",
+          J.get("replayText") == "Worked for 7.0s" and J.get("replayFrozen") is True
+          and J.get("replayTimerCleared") is True,
+          "%s frozen=%s cleared=%s" % (J.get("replayText"), J.get("replayFrozen"),
+                                       J.get("replayTimerCleared")))
+    check("B10 a replay fill still cannot kill a LIVE turn, which then freezes at its total",
+          J.get("liveGuardKept") is True and J.get("liveTotalText") == "Worked for 9.0s",
+          "kept=%s text=%s" % (J.get("liveGuardKept"), J.get("liveTotalText")))
     check("B3 the interval is cleared and the finished turn is detached",
           J.get("timerCleared") is True and J.get("t0Zeroed") is True
           and J.get("headDetached") is True and J.get("liveIntervals") == 0,
