@@ -68,5 +68,21 @@ check("B3 openPrompt still expands the group through the bound control",
       and "if (h && row.hidden) h.click();" in AGENTS_JS)
 
 
+# ---- C) the dialog's `role` box is a LABEL, the prompt has its own door ----
+check("C1 the box is named 'role label', not 'role'",
+      '>role label</span>' in AGENTS_JS
+      and '<span class="lbl" style="padding:0">role</span>' not in AGENTS_JS)
+check("C2 the empty box explains where the prompt lives",
+      'placeholder="a short label for the org table (the full prompt lives in ROLE.md)"'
+      in AGENTS_JS)
+check("C3 a door opens the real ROLE.md through the ONE opener",
+      "data-aedit-openrole" in AGENTS_JS
+      and "const openRole = m.querySelector('[data-aedit-openrole]');" in AGENTS_JS
+      and "if (openRole) openRole.onclick = () => { closePopover(); this.openPrompt(a); };" in AGENTS_JS)
+check("C4 the door flags an EMPTY ROLE.md instead of hiding it",
+      r"\u270E open ROLE.md" in AGENTS_JS
+      and r"(a.prompt_chars === 0) ? ' \u2731 empty'" in AGENTS_JS)
+
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
