@@ -147,12 +147,13 @@ check("F2 the zip installer is one row ending in the install button",
       and ZIP.count("data-call=\"installSkillZip\"") == 1, "")
 
 # --- G: routing.yaml is explained, not duplicated ----------------------------
-check("G1 the routing section says it is the per-role DEFAULT",
-      "THE DEFAULTS for every session" in SETTINGS
-      and "composer's model picker" in SETTINGS, "")
-check("G2 the Models panel points at the composer + Subagents",
-      "The composer's model dropdown overrides the chat role for ONE session" in IDX
-      and "Settings ▸ Subagents" in IDX, "")
+check("G1 the routing section says it is the backup table of the ONE list",
+      "Backup table for the ONE routing list" in SETTINGS
+      and "config/routing.local.yaml" in SETTINGS, "")
+check("G2 the Models panel points at the one live file + composer override",
+      "One list in this panel writes the one live file" in IDX
+      and "overrides the chat role for ONE session" in IDX
+      and "Settings \u25b8 Subagents" in IDX, "")
 
 # --- H: the Hooks panel states what is ACTUALLY loaded (JAG-512) -------------
 check("H1 the hooks panel carries a live block wired to GET /api/hooks",
