@@ -4980,6 +4980,33 @@ def publish_system_prompt(sess, msgs, on_event):
         return False
 
 
+def system_fingerprint(sess, tool_ctx=None, model=None):
+    """SHA-1 fingerprint of the CURRENT system prompt (rules included).
+
+    `assemble_turn` runs once at turn start, so a manual edit to a rules
+    file mid-turn is invisible until the next turn. This helper re-reads
+    `chat_system_prompt` (which re-reads rules from disk) and fingerprints
+    it, so the keepgoing boundary can detect the change.
+    """
+    try:
+        text = _server().chat_system_prompt(sess, tool_ctx, model=model) or ""
+    except Exception:  # noqa: BLE001 — a fingerprint must never break a turn
+        text = ""
+    return hashlib.sha1(str(text).encode("utf-8")).hexdigest(), str(text)
+
+
+def rules_fingerprint_changed(sess, prev_fp, tool_ctx=None, model=None):
+    """Return (changed, new_fp, new_text) for the current system prompt."""
+    fp, text = system_fingerprint(sess, tool_ctx=tool_ctx, model=model)
+    if not prev_fp:
+        return False, fp, text
+    return (fp != prev_fp), fp, text
+
+
+_system_fingerprint = system_fingerprint
+_rules_fingerprint_changed = rules_fingerprint_changed
+
+
 def _abort_label(reason):
     """The final chat line for an aborted turn, naming the REAL cause.
 
@@ -6999,6 +7026,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     except Exception:  # noqa: BLE001 — a cascade must never block a turn
         _mc, _cascade, _cascade_started = None, {}, time.time()
     msgs, ctx_stats = assemble_turn(sess, message, tool_ctx, model, _wrap_goal)
+    # Rules fingerprint pre-turn: a manual edit to a rules file mid-turn is
+    # otherwise invisible until the next turn (assemble_turn runs once).
+    try:
+        _sys_fp, _sys_text = system_fingerprint(sess, tool_ctx=tool_ctx, model=model)
+    except Exception:  # noqa: BLE001 — a fingerprint must never break a turn
+        _sys_fp, _sys_text = None, ""
     # JAG-172: everything appended to `msgs` from this index on is THIS turn's
     # agentic history (tool calls, observations, nudges). It is persisted at the
     # end of the turn so the model retains its own work across turns and the ctx
@@ -8064,6 +8097,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # could climb past the trigger with nothing to stop it. Trim this turn's
             # oldest context between rounds and SAY SO, so the operator sees why.
             _guard_window()
+            # Rules fingerprint at the keepgoing boundary: a manual edit to
+            # a rules file mid-turn is otherwise invisible until next turn.
+            try:
+                _changed, _new_fp, _new_text = rules_fingerprint_changed(
+                    sess, _sys_fp, tool_ctx=tool_ctx, model=model)
+                if _changed:
+                    _sys_fp = _new_fp
+                    _inject("[harness] system rules changed mid-turn; reinjected:\n" + _new_text[:8000], "rules")
+                    try:
+                        publish_system_prompt(sess, [{"role": "system", "content": _new_text}], on_event)
+                    except Exception:  # noqa: BLE001
+                        pass
+            except Exception:  # noqa: BLE001 — a fingerprint must never break a turn
+                pass
             on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                      open=len(_open), total=len(_nodes), difficulty=_diff_level)
             if _dec.get("reason") == "pivot_sync":
@@ -9717,6 +9764,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     on_event("chat.steer", session=sess["id"], text=_s, applied=True)
                 on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                          open=len(_open), total=len(_nodes), difficulty=_diff_level)
+                # Rules fingerprint at the close-path keepgoing boundary.
+                try:
+                    _changed, _new_fp, _new_text = rules_fingerprint_changed(
+                        sess, _sys_fp, tool_ctx=tool_ctx, model=model)
+                    if _changed:
+                        _sys_fp = _new_fp
+                        _inject("[harness] system rules changed mid-turn; reinjected:\n" + _new_text[:8000], "rules")
+                        try:
+                            publish_system_prompt(sess, [{"role": "system", "content": _new_text}], on_event)
+                        except Exception:  # noqa: BLE001
+                            pass
+                except Exception:  # noqa: BLE001
+                    pass
                 msgs.append({"role": "assistant", "content": answer})
                 if _dec.get("reason") == "pivot_sync":
                     _inject(_pivot_sync_text(len(_open), _open_todo_brief(sess)[1]), "pivot")
