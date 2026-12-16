@@ -1416,6 +1416,11 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   and loads `webui/assets/app.css` plus 23 ordered domain modules under `webui/assets/app/*`
   (`<script type="module">`, relative imports, no import map). No build step, no bundler.
   It renders chat + CoT, task graph, feed.
+  On a PHONE the **bottom bar** (`#tabbar`) is the ONE navigation surface (chat · sessions ·
+  editor · tasks · context · git · feed, 2026-12-16): the editor tab drives the existing
+  dock toggle, and the rail drops the Inspector jumps it used to duplicate — the rail keeps
+  the session objects, the chat controls and its foot. In phone LANDSCAPE the same tab bar
+  becomes a 44px right rail.
   The composer's top row is the **session status strip** (`#cmpSuper`): five icon toggles
   (tasks · files · queued messages · background shell commands · goal), a live status label
   and one dropup panel that BORROWS the real node (the inspector body, `#queueBar` or
@@ -1450,7 +1455,11 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   ONE **diff window** (`#diffView`) serves both readings: a transcript card opens the change
   ITS OWN tool call made (`GET /api/edits/diff?...&ts=`, the journal ts the write's result
   carries in `data.edit`) with approve/reject; the Source Control panel opens the file's
-  whole git change (`/api/git/diff`) with those buttons hidden. Both are rendered by
+  whole git change (`/api/git/diff`) with those buttons hidden. It is a **NON-MODAL panel**
+  (2026-12-16, operator): there is no backdrop, so a click outside closes it AND lands on
+  the control behind it (capture-phase `pointerdown`, no `preventDefault`) — a review diff
+  used to eat that click just to change focus. Escape closes it too, unless a dialog sits
+  above. Both are rendered by
   `_openDiffView`/`_diffRowsHtml` — one row renderer, and long unchanged runs fold to one
   `⋯ N unchanged lines` row through the ONE collapser (`repogit.collapse_rows`). The right
   edge of the window is its **only scrollbar**: a rail with a merged band per changed region

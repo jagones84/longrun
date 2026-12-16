@@ -80,11 +80,14 @@ TOOLSBAR = ui[ui.index('<aside id="toolsBar"'):]
 TOOLSBAR = TOOLSBAR[:TOOLSBAR.index("</aside>")]
 
 # ---- A. the bottom tab bar ----------------------------------------------------
-check("A1 six tabs, each an icon plus a label",
+check("A1 seven tabs, each an icon plus a label",
       # 2026-12-10 INTENT CHANGE (operator: phone bar carries Source Control too):
       # chat · sessions · tasks · context · git · feed. Updated, not weakened.
-      TABBAR.count("<button data-tab=") == 6 and TABBAR.count("<svg") == 6
-      and TABBAR.count("<span>") == 6)
+      # 2026-12-16 INTENT CHANGE (operator: "how to open the editor? it's not
+      # intuitive"): + editor — the phone bar is the ONE navigation surface, so it
+      # names every pane the rail can open. Updated, not weakened.
+      TABBAR.count("<button data-tab=") == 7 and TABBAR.count("<svg") == 7
+      and TABBAR.count("<span>") == 7)
 check("A2 no colour emoji left in the tab bar",
       not re.search("[💬🗂✅📊📡]", TABBAR), "")
 # RH-21 (ccf0b0e, 2026-11-03) gave the tab button a SECOND declaration: the landscape

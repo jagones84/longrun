@@ -21,7 +21,8 @@ async function undoDiff() {
   const p = _diffPath; if (!p) return;
   $("diffBackdrop").hidden = true; $("diffView").hidden = true;
   if (!(await confirmDelete("Reject changes to " + _short(p) + "? (restore its pre-image)"))) {
-    $("diffBackdrop").hidden = false; $("diffView").hidden = false; return;
+    // 2026-12-16: the diff is NON-MODAL — no backdrop to restore (see closeDiff).
+    $("diffBackdrop").hidden = true; $("diffView").hidden = false; return;
   }
   const r = await api("POST", "/api/edits/undo", { session: sessionId || "", path: p });
   if (r && r.error) return;

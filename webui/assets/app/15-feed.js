@@ -1575,6 +1575,10 @@ const _MOBILE_TABS = {
   // passes through focusInsp unchanged, no inspector change needed.
   git:      { side: "right", insp: "git" },
   feed:     { side: "right", insp: "feed" },
+  // 2026-12-16 (operator: "how to open the editor? it's not intuitive"): the editor
+  // is a DOCK, not a drawer — it has no inspector section, so the tab drives the ONE
+  // existing toggle (SparkEditorToggle) instead of opening a side panel.
+  editor:   { dock: true },
 };
 function _setTabbarActive(name) {
   document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
@@ -1590,6 +1594,13 @@ function openTab(name) {
   if (name === "chat" || wasActive) { _setTabbarActive("chat"); _settleHandles(); return; }
   _setTabbarActive(name);
   const t = _MOBILE_TABS[name];
+  if (t && t.dock) {
+    // the editor tab: the ONE existing hand-off (SparkEditorToggle), drawers stay closed
+    if (typeof window.SparkEditorToggle === "function") window.SparkEditorToggle();
+    _setTabbarActive("chat");
+    _settleHandles();
+    return;
+  }
   if (t) {
     document.body.classList.add(t.side === "left" ? "show-left" : "show-right");
     const bd = $("backdrop"); if (bd) bd.classList.add("show");
