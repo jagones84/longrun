@@ -561,12 +561,14 @@ def _stamp_goal_verdict(sess, verdict):
                 "objective") or "")[:120]
         except Exception:  # noqa: BLE001 — the detail is best-effort
             pass
+        _missing = (verdict or {}).get("missing") or []
+        if isinstance(_missing, str):
+            _missing = [_missing]
         meta["goal_verdict_detail"] = {
             "objective": _objective,
             "how": ("independent check passed" if _verified
                     else "the independent check did not pass"),
-            "missing": [str(m)[:200] for m in
-                        ((verdict or {}).get("missing") or [])[:6]],
+            "missing": [str(m)[:200] for m in _missing[:6]],
         }
         save_session(sess)
     except Exception:  # noqa: BLE001 — a footer stamp must never break a turn

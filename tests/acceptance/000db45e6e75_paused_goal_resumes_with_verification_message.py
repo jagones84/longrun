@@ -55,6 +55,9 @@ try:
     G._check_judge = lambda *a, **k: {"ok": False,
                                      "missing": ["the artifact is absent"]}
     G.verify(SID)
+    # The supervisor sees the goal ACTIVE at turn end (a pause is what this
+    # arm itself decides); the review's paused-pre-step contradicts the top
+    # guard, so the real scenario is: active goal, failed turn.
     _dec = G.continue_after_verification(SID, max_rounds=10, failed=True)
     check("a failed goal turn reserves the next auto-round instead of parking",
           _dec.get("continue") is True

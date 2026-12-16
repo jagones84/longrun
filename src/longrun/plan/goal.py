@@ -711,8 +711,12 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
             return {"continue": False, "reason": "error", "goal": save(rec),
                     "missing": _fail_missing}
         _rounds += 1
+        rec["status"] = "active"
         rec["auto_rounds"] = _rounds
-        rec["note"] = ("goal execution error; continuing: " + _fail_detail)[:400]
+        _fail_note = _fail_detail
+        if reason and str(reason) not in _fail_detail:
+            _fail_note = str(reason) + "; " + _fail_detail
+        rec["note"] = ("goal execution error; continuing: " + _fail_note)[:400]
         save(rec)
         return {"continue": True, "reason": "execution_error",
                 "round": _rounds, "max_rounds": _cap, "missing": _fail_missing}

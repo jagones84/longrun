@@ -26,6 +26,7 @@ os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.core import httpapi as H  # noqa: E402
+from longrun.plan import goal as G  # noqa: E402
 
 RESULTS = []
 
@@ -36,6 +37,7 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)) if detail and not ok else ""))
 
 
+G.start("verdict-detail-test", "make the requested artifact")
 _sess = {"id": "verdict-detail-test",
          "messages": [{"role": "assistant", "content": "answer"}]}
 _verdict = {"verified": False,
@@ -51,6 +53,8 @@ check("the persisted verdict carries the missing evidence",
       any("steps still open" in str(m) for m in _gd.get("missing") or []), _gd)
 check("the persisted verdict carries the how line",
       "did not pass" in str(_gd.get("how") or ""), _gd)
+check("the persisted verdict carries the objective",
+      "make the requested artifact" in str(_gd.get("objective") or ""), _gd)
 
 # The reload renderer must pass the stored detail into the row.
 _js = os.path.join(REPO, "webui", "assets", "app", "10-session-actions.js")
