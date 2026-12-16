@@ -74,10 +74,12 @@ check("V3 the goal verdict is an expandable details.verdictrow after the answer"
 check("V4 the live goal events paint the row with the event detail",
       '_goalVerdictRow([...document.querySelectorAll("#log .msg.ai")].pop(), true, d);' in html
       and '_goalVerdictRow([...document.querySelectorAll("#log .msg.ai")].pop(), false, d);' in html)
-# V5 — the reload rebuilds the row from the persisted meta (boolean only).
+# V5 — the reload rebuilds the row from the persisted meta, detail included
+# (2026-12-16: the boolean alone left the row's body void after a reload).
 check("V5 the reload rebuilds the row from the persisted verdict",
       'const _gv = m.goal_verdict || (m.meta && m.meta.goal_verdict);' in html
-      and 'if (_gv) _goalVerdictRow(d, _gv === "verified");' in html)
+      and 'const _gvDetail = (m.meta && m.meta.goal_verdict_detail) || null;' in html
+      and 'if (_gv) _goalVerdictRow(d, _gv === "verified", _gvDetail);' in html)
 # V6 — one row per answer, never two (live event AND reload both reach it).
 check("V6 one verdict row per answer (dedup)",
       'if (_next && _next.classList && _next.classList.contains("verdictrow")) return null;' in html)

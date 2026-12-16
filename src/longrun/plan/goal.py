@@ -687,10 +687,35 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
                        + "; ".join(verdict.get("missing") or [])[:300])[:400]
         return {"continue": False, "reason": "user_stop", "goal": save(rec)}
     if failed:
-        rec["status"] = "paused"
-        rec["note"] = ("paused after a goal execution error; resume after the "
-                       "provider or tool error is resolved")[:400]
-        return {"continue": False, "reason": "error", "goal": save(rec)}
+        # 2026-12-16 (operator screenshot: goal `paused` + `not verified` with
+        # nothing running): a transient provider/tool error parked the goal
+        # until a manual resume. It now falls through to the SAME bounded
+        # auto-round reservation as any unverified goal — the next turn
+        # carries the verifier's gaps (`_resume_message`) — and only the cap
+        # parks it, with the error named in the note.
+        _fail_missing = [str(x) for x in (verdict.get("missing") or [])
+                         if str(x).strip()]
+        _fail_detail = "; ".join(_fail_missing[:3]) or str(reason or "goal execution error")
+        try:
+            _cap = max(1, min(100, int(max_rounds)))
+        except (TypeError, ValueError):
+            _cap = 10
+        try:
+            _rounds = max(0, int(rec.get("auto_rounds") or 0))
+        except (TypeError, ValueError):
+            _rounds = 0
+        if _rounds >= _cap:
+            rec["status"] = "paused"
+            rec["note"] = ("goal loop capped after %d automatic retries "
+                           "(execution error): %s" % (_cap, _fail_detail))[:400]
+            return {"continue": False, "reason": "error", "goal": save(rec),
+                    "missing": _fail_missing}
+        _rounds += 1
+        rec["auto_rounds"] = _rounds
+        rec["note"] = ("goal execution error; continuing: " + _fail_detail)[:400]
+        save(rec)
+        return {"continue": True, "reason": "execution_error",
+                "round": _rounds, "max_rounds": _cap, "missing": _fail_missing}
     missing = [str(x) for x in verdict.get("missing") or [] if str(x).strip()]
     detail = "; ".join(missing[:3]) or str(reason or "goal verification is incomplete")
     checks = {str(x.get("layer") or "") for x in verdict.get("checks") or []
@@ -715,8 +740,11 @@ def continue_after_verification(session_id, max_rounds=10, reason="",
         rec["status"] = "paused"
         rec["note"] = ("no goal-level verifier is configured; enable the goal judge "
                        "or configure an acceptance command")[:400]
+        # 2026-12-16: httpapi checks `decision.get("ask")` to raise the HITL
+        # card, but this arm never returned it — the ask was dead code and the
+        # pause was silent. The ASK is the documented intent (9f653de7).
         return {"continue": False, "reason": "no_verifier", "goal": save(rec),
-                "missing": missing}
+                "missing": missing, "ask": True}
     # 2026-12-13 (operator: "after a goal if not achieved the LLM shall continue
     # if achieved shall stop"): a plan whose OWN list is complete is the agent's
     # CLAIM; the goal is done ONLY when the INDEPENDENT check PASSED. So a

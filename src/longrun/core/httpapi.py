@@ -548,8 +548,26 @@ def _stamp_goal_verdict(sess, verdict):
         if not isinstance(meta, dict):
             meta = {}
             last["meta"] = meta
-        meta["goal_verdict"] = ("verified" if bool((verdict or {}).get("verified"))
-                                else "unverified")
+        _verified = bool((verdict or {}).get("verified"))
+        meta["goal_verdict"] = "verified" if _verified else "unverified"
+        # 2026-12-16 (operator screenshot: the expandable `harness Verifier`
+        # row showed a void body after a reload): the boolean alone left the
+        # reload renderer nothing to paint. The detail rides a sidecar key so
+        # the boolean contract above is unchanged.
+        _objective = ""
+        try:
+            from longrun.plan import goal as _goal_mod
+            _objective = str((_goal_mod.load(sess.get("id")) or {}).get(
+                "objective") or "")[:120]
+        except Exception:  # noqa: BLE001 — the detail is best-effort
+            pass
+        meta["goal_verdict_detail"] = {
+            "objective": _objective,
+            "how": ("independent check passed" if _verified
+                    else "the independent check did not pass"),
+            "missing": [str(m)[:200] for m in
+                        ((verdict or {}).get("missing") or [])[:6]],
+        }
         save_session(sess)
     except Exception:  # noqa: BLE001 — a footer stamp must never break a turn
         pass
