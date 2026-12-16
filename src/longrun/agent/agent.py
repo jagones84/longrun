@@ -2780,6 +2780,10 @@ def apply_chat_todos(sess, act, on_event, node=None, after=None, say=None):
     call): when the model emits `{"action":"todo.write","todos":[...]}` we map
     it onto the session graph, publish a normal tool.call/tool.result pair so
     the app renders an inline card, and let the model continue.
+
+    Returns ``(added, error)``; ``error`` is non-empty for a REFUSED call (an empty
+    payload), mirroring ``_apply_chat_todo_updates`` which already answers
+    ``(changed, errors)``.
     """
     try:
         graph = taskgraph.ensure(sess["id"], session_id=sess["id"])
@@ -2789,6 +2793,23 @@ def apply_chat_todos(sess, act, on_event, node=None, after=None, say=None):
         todo_args = {"todos": todos if isinstance(todos, list) else []}
         on_event("tool.call", session=sess["id"], tool="todo.write", args=todo_args,
                  inline=True, say=(say or None))
+        # 2026-12-16 (session c3481bce7b5c): the mirror of the `todo.update`
+        # empty-steps refusal. Measured 76 calls of `todo.write {"todos": []}` in
+        # two sessions, EVERY one answered ok=True "+0 node(s)" plus a nudge reading
+        # "Task list saved (0 new step(s))" — the model got POSITIVE feedback for a
+        # void call and kept re-issuing it while the plan never changed. A no-op is
+        # a REFUSAL here too, and the refusal names the payload to send.
+        if not isinstance(todos, list) or not todos:
+            _err = ("todo.write received an EMPTY `todos` list — nothing was saved. "
+                    "Send {\"action\":\"todo.write\",\"todos\":[{\"label\":"
+                    "\"<step>\",\"deps\":[]}]} with 2-8 steps of work STILL TO DO.")
+            on_event("tool.result", session=sess["id"], tool="todo.write", ok=False,
+                     exit_code=1, backend="harness", args=todo_args, output="",
+                     stderr=_err, summary="error")
+            persist_tool_card(sess, "todo.write", False, args=todo_args, error=_err,
+                              backend="harness", node=node, after=after,
+                              say=(say or None))
+            return 0, _err
         # JAG-177: a new plan REPLACES the previous OPEN plan — cancel the open
         # steps the model did NOT keep, so re-planning never accumulates a wall of
         # obsolete, overlapping steps (session `test`: 27 nodes from 3 re-plans).
@@ -2837,7 +2858,7 @@ def apply_chat_todos(sess, act, on_event, node=None, after=None, say=None):
                           result=out[:2000] or ("+%d node(s)" % len(added)),
                           exit_code=0, backend="harness", node=node, after=after,
                           say=(say or None))
-        return len(added)
+        return len(added), ""
     except Exception as e:  # noqa: BLE001 — the task list must never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="todo.write",
@@ -2847,7 +2868,7 @@ def apply_chat_todos(sess, act, on_event, node=None, after=None, say=None):
                               say=(say or None))
         except Exception:  # noqa: BLE001
             pass
-        return 0
+        return 0, str(e)[:200]
 
 
 def _resolve_graph_node(graph, step):
@@ -3156,7 +3177,7 @@ def _apply_chat_replan(sess, act, on_event, node=None, after=None, say=None):
                           exit_code=0, backend="harness", node=node, after=after,
                           say=(say or None))
         return len(added)
-    except Exception as e:  # noqa: BLE001 — never break chat
+    except Exception as e:  # noqa: BLE001 — the task list must never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="todo.replan",
                      ok=False, backend="harness", stderr=str(e)[:200])
@@ -8568,10 +8589,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _round_say = ""
         if isinstance(act, dict) and act.get("action") == "todo.write":
             _user_pivot = False   # JAG-189: the model re-engaged the plan
-            n = apply_chat_todos(sess, act, on_event, after=_after(),
-                                 say=(_round_say or None))
+            n, _tw_err = apply_chat_todos(sess, act, on_event, after=_after(),
+                                         say=(_round_say or None))
             _invalid_streak = 0
             msgs.append({"role": "assistant", "content": answer})
+            if _tw_err:
+                # the empty-payload refusal already answered ok=False; a cheerful
+                # "Task list saved (0 new step(s))" nudge here was the positive
+                # feedback that kept the model re-issuing the void call.
+                _inject("[harness] " + _tw_err, "nudge")
+                continue
             _on = _open_todo_brief(sess)[0]
             _saved = ("Task list saved (%d new step(s)) — it is YOURS to keep current. "
                       "%d step(s) open — the full list is in your Harness state. %s"
