@@ -93,9 +93,16 @@ check("A2 the 9px eyebrow keeps the title out of the path's width",
       and "#editorDock .ed-title{font-size:9px" in EDITOR, "")
 check("A3 the tree buttons lost their word labels and kept their titles",
       'class="ed-files ghost" title="show/hide the file tree">🗂</button>' in EDITOR, "")
-check("A4 tabs and footer are tighter than before",
+# 2026-12-16 (evo/ui-arch-first, operator): the text-button FOOTER was removed — the
+# file actions (save · revert · path · download · tree · wrap · render) are ICON buttons
+# in the header, the same drawn recipe as the tree buttons, and the row WRAPS so a narrow
+# dock stacks them instead of squeezing. The pin follows the intent: tabs stay tight and
+# the actions live in ONE wrapping header row, with no second footer bar below the code.
+check("A4 tabs stay tight and the file actions live in ONE wrapping header row (no footer)",
       "overflow-x:auto;padding:4px 6px;border-bottom" in EDITOR
-      and "gap:6px;padding:5px 8px;border-top" in EDITOR, "")
+      and "class=\"ed-hrow ed-acts\"" in EDITOR
+      and "#editorDock .ed-hrow.ed-acts{flex-wrap:wrap" in EDITOR
+      and 'class="ed-foot"' not in EDITOR, "")
 
 # --- B: provenance in Skills -------------------------------------------------
 SK = _fn(IDX, "function renderSkills()", "async function loadSkills")

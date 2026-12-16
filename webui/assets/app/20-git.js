@@ -433,7 +433,8 @@ function _openDiffView(o) {
         + (s.add || 0) + '</span> <span class="del">−' + (s.del || 0) + "</span></span></summary>"
         + '<div class="diffsec-b">' + _diffRowsHtml(s.rows || []) + "</div></details>").join("")
       : _diffRowsHtml(o.rows);
-  $("diffBackdrop").hidden = false;
+  // 2026-12-16: NON-MODAL — no backdrop, so the closing click lands on the target.
+  $("diffBackdrop").hidden = true;
   $("diffView").hidden = false;
   // 2026-11-29 (operator): re-clamp NOW that the box is measurable. `_winRestore` at boot
   // ran on a still-`hidden` diff (`offsetWidth` 0 → its 120px fallback), so a place saved
@@ -596,6 +597,22 @@ function closeDiff() {
   // apply); closing always restores the journal's own anatomy.
   $("diffApprove").hidden = false; $("diffUndo").hidden = false;
 }
+/* 2026-12-16 (operator): the diff is a NON-MODAL panel — a click outside closes it AND
+   reaches the control behind it (capture phase, no preventDefault), so no click is
+   wasted on a focus change first. Escape closes it too, unless a dialog sits above. */
+document.addEventListener("pointerdown", e => {
+  const v = $("diffView");
+  if (!v || v.hidden || v.contains(e.target)) return;
+  closeDiff();
+}, true);
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const v = $("diffView");
+  if (!v || v.hidden) return;
+  const above = ["mcpJsonWin", "settingsWin", "gitView", "pvWin", "imgView"]
+    .some(id => { const n = $(id); return n && !n.hidden; });
+  if (!above) closeDiff();
+});
 
 /* ── Source Control (git) ──────────────────────────────────────────────────
    2026-11-28. ONE panel node, TWO mounts: `#gitInspSlot` in the inspector and

@@ -59,7 +59,7 @@ SYSTEM_PROMPT = (
     "- NEVER read Longrun's own source under `src/` to learn a tool.\n"
     "- plan: `todo.write` / `todo.update` / `todo.replan`; delegate: `subagent`, `batch`.\n"
     "- research the web: `web.search` / `web.fetch` / `web.deep_search`\n"
-    "- git and self-evolution: the `evolve` tool (see Git workflow); restart: `harness.restart`\n"
+    "- git and self-evolution (SELF change): read `docs/ARCHITECTURE.md` first; then the `evolve` tool; restart: `harness.restart`\n"
     "\n\n## Fundamental skills (mandatory first)\n"
     "ONE skill is mandatory and loaded IN FULL every turn: `gitevolve` — the ONE "
     "git/evolve workflow for ANY codebase. On FIRST "
@@ -79,7 +79,7 @@ SYSTEM_PROMPT = (
     "3. **A procedure or how-to?** `skills.search` {query}, then `skills.read`. Library first, improvising never.\n"
     "4. **A tool or its arguments?** `self.tools` {query} or `self.info`. Never open `src/` to learn this.\n"
     "5. **Past work, decisions, preferences?** `memory.recall` {query}, `memory.recent`.\n"
-    "6. **Docs and decisions?** `GLOSSARY.md`, `docs/adr/`, `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/TESTING-PLAYBOOK.md`, `docs/REPORTING.md`.\n"
+    "6. **Docs and decisions?** `docs/ARCHITECTURE.md` FIRST — it is the living map of this repo, so read it BEFORE any change to the harness itself — then `GLOSSARY.md`, `docs/adr/`, `docs/CLI.md`, `docs/TESTING-PLAYBOOK.md`, `docs/REPORTING.md`.\n"
     "7. **The outside world?** `web.search`, then `web.fetch` the sources you cite.\n"
 )
 

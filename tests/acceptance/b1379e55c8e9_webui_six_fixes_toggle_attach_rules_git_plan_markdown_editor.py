@@ -71,7 +71,9 @@ check("inspector default order puts git first",
 check("plan rows carry hover title with status+reason",
       'title="${_attr(_hover)}"' in models and "_hover" in models)
 check("plan meta is hover-only in CSS",
-      ".task .tmeta { opacity: 0;" in css and ".task:hover .tmeta" in css)
+      # the hover rule now lives INSIDE the ONE .task .tmeta block (2026-12-16)
+      "opacity: 0; transition: opacity .12s; }" in css.split(".task .tmeta {")[1].split("}")[0] + "}"
+      and ".task:hover .tmeta" in css and ".task:focus-within .tmeta" in css)
 
 # 6) Markdown GFM + code copy
 check("markdown CSS covers tables/task-lists/code/blockquote",

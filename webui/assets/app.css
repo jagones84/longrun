@@ -236,12 +236,6 @@
   .model-menu .mm-bar .val { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .model-menu .mm-bar .bg { color: var(--dim); font-size: 10px; }
   .model-menu .mm-status { padding: 6px 8px; font-size: 11px; color: var(--dim); }
-  /* Plan panel compact (2026-12-16): status word, ids, evidence and rewind
-     are hover-only — the glyph is the icon, the rest is a tooltip. */
-  .task .tmeta { opacity: 0; transition: opacity .12s; }
-  .task:hover .tmeta, .task:focus-within .tmeta { opacity: 1; }
-  .task .tmeta .task-rw { visibility: hidden; }
-  .task:hover .tmeta .task-rw, .task:focus-within .tmeta .task-rw { visibility: visible; }
   /* Markdown render state-of-art (GFM, VS Code preview parity [w1][w3]):
      tables, task lists, code blocks with copy, headings, blockquotes. */
   .md { line-height: 1.65; font-size: 13.5px; word-wrap: break-word; }
@@ -489,8 +483,15 @@
      Before: a two-line stack per row plus the ⚠ count on a THIRD line. */
   .task { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px;
     padding: 2px 6px; margin-bottom: 1px; }
+  /* 2026-12-16: the meta strip (status word, ids, evidence, rewind) is HOVER-ONLY —
+     the glyph is the icon and the rest is a tooltip (`title` on the row), so the plan
+     panel stays compact. The block stays the ONE .task .tmeta declaration. */
   .task .tmeta { display: flex; flex-wrap: wrap; align-items: center;
-    justify-content: flex-end; gap: 5px; flex: 0 0 auto; margin-left: auto; }
+    justify-content: flex-end; gap: 5px; flex: 0 0 auto; margin-left: auto;
+    opacity: 0; transition: opacity .12s; }
+  .task:hover .tmeta, .task:focus-within .tmeta { opacity: 1; }
+  .task .tmeta .task-rw { visibility: hidden; }
+  .task:hover .tmeta .task-rw, .task:focus-within .tmeta .task-rw { visibility: visible; }
   .task .tids { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; }
   .task .tmain { display: flex; flex-wrap: wrap; min-width: 0; flex: 1 1 auto;
     gap: 0 6px; align-items: baseline; }
@@ -2818,6 +2819,13 @@
       max-width: calc(100vw / var(--zoom, 1)); border: 0; }
     body.show-right #toolsBar { display: none !important; }
     body.show-right #resize-right { display: none !important; }
+    /* 2026-12-16 (operator: "the bottom bar appears also with identical functions …
+       don't want duplicate UI"): on a PHONE the bottom bar is the navigation surface
+       (chat · sessions · editor · tasks · context · git · feed), so the rail's own
+       inspector JUMPS are the same controls a second time. They leave the rail here;
+       the inspector drawer still lists every section, and the rail keeps what the bar
+       does NOT carry — the session objects, the chat controls and its foot. */
+    #toolsBar #inspJump, #toolsBar #inspJumpRuntime, #toolsBar #dockBtn { display: none; }
   }
   /* 2026-12-02: on a portrait phone the 44px in-flow #toolsBar squeezes the chat
      column, so #tabbar (a child of that column) measured 346px instead of 390px —

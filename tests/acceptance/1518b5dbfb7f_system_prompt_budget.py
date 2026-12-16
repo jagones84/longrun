@@ -166,7 +166,12 @@ def check(name, ok, detail=""):
 # always-on mirrors (prompts Git-workflow sentence, gitevolve skill line,
 # evolve.commit/merge tool texts). Zero repeated long lines; kept EQUAL to
 # 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
-BUDGET = 51500
+# 2026-12-16 (evo/ui-arch-first): 51500 -> 51800 — MEASURED assembled=51,622.
+# The growth is the operator-ordered rule that docs/ARCHITECTURE.md is read
+# FIRST before a SELF change (identity section: the docs line and the
+# evolve/tool line). Zero repeated long lines; kept EQUAL to 1ea5495ec579
+# (checks F1/F2); still fails a ~1.5x runaway dump.
+BUDGET = 51800
 
 
 def render(sec, sess, ws):

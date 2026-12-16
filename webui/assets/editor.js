@@ -200,7 +200,15 @@ const STYLE = `
 #editorDock .ed-preview .md code{background:var(--chipbg,rgba(255,255,255,.06));padding:1px 4px;border-radius:4px}
 #editorDock .ed-preview .md pre{background:var(--bg-3,#14181f);padding:8px;border-radius:6px;overflow:auto}
 #editorDock .ed-preview .md a{color:var(--acc,#cf8a4a)}
-#editorDock .ed-foot{display:flex;gap:6px;padding:5px 8px;border-top:1px solid var(--line,#23272f)}
+/* 2026-12-16 (operator): the footer is gone — the file actions are header icons now.
+   The row WRAPS so a narrow dock stacks the icons on a second line instead of
+   squeezing or scrolling them; each button is a 22px icon box, the rail's recipe. */
+#editorDock .ed-hrow.ed-acts{flex-wrap:wrap;gap:2px}
+#editorDock .ed-acts .ghost{width:22px;height:20px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;border:0;background:transparent;color:var(--dim,#9aa1ae);cursor:pointer}
+#editorDock .ed-acts .ghost:hover{background:rgba(255,255,255,.06);color:var(--txt,#e7e9ee)}
+#editorDock .ed-acts .ghost[disabled]{opacity:.35;cursor:default}
+#editorDock .ed-acts .ghost svg{display:block;width:15px;height:15px}
+#editorDock .ed-acts .ed-wrap[aria-pressed="true"],#editorDock .ed-acts .ed-toggle[aria-pressed="true"]{color:var(--acc,#cf8a4a)}
 #editorDock.ed-overlay{position:fixed;top:52px;right:0;bottom:0;height:auto;width:min(520px,92vw);z-index:40;box-shadow:-16px 0 40px rgba(0,0,0,.42)}
 /* 2026-11-01: layering was inverted — the floating window (z 40) sat ABOVE a full-screen
    drawer (z 15) and above the panel arrows (z 30), so on a phone the drawer covered the
@@ -268,6 +276,20 @@ function buildDock() {
         <button class="ed-fold ghost" title="expand every folder" aria-label="expand or collapse all folders">⊞</button>
         <button class="ed-refresh ghost" title="reload the tree">↻</button>
       </div>
+      <!-- 2026-12-16 (operator): the file actions were a text-buton footer BELOW the
+           code (save · revert · path · download · tree) while the tree controls were
+           icons on top — two vocabularies for one surface. They are icons in the
+           header now, the same drawn 1.8-stroke recipe as the rail; the row WRAPS, so
+           a narrow dock (mobile) gets a second line instead of a squeezed bar. -->
+      <div class="ed-hrow ed-acts">
+        <button class="ghost ed-save" title="save this file (Ctrl+S)" aria-label="save this file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5Z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg></button>
+        <button class="ghost ed-revert" title="revert the unsaved changes" aria-label="revert the unsaved changes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10a5 5 0 0 1 0 10h-4"/><path d="m8 5-4 4 4 4"/></svg></button>
+        <button class="ghost ed-copypath" title="copy the active file path" aria-label="copy the active file path"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
+        <button class="ghost ed-download" title="download the active file" aria-label="download the active file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 19h14"/></svg></button>
+        <button class="ghost ed-reveal" title="reveal the active file in the tree" aria-label="reveal the active file in the tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
+        <button class="ed-wrap ghost" aria-pressed="false" aria-label="wrap long lines" title="wrap long lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h12a3 3 0 1 1 0 6h-4"/><path d="m14 15-2.5 3 2.5 3"/><path d="M4 18h3"/></svg></button>
+        <button class="ghost ed-toggle" hidden aria-pressed="false" aria-label="render the markdown preview" title="render the markdown preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 12C4.6 7.6 8.1 5.4 12 5.4s7.4 2.2 9.4 6.6c-2 4.4-5.5 6.6-9.4 6.6S4.6 16.4 2.6 12Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+      </div>
       <div class="ed-hrow"><span class="ed-status" title="click to copy the path"></span></div>
     </div>
     <div class="ed-body">
@@ -283,17 +305,7 @@ function buildDock() {
         </div>
       </div>
     </div>
-    <div class="ed-foot">
-      <button class="ghost ed-save">save</button>
-      <button class="ghost ed-revert">revert</button>
-      <button class="ghost ed-copypath" title="copy the active file path">⧉ path</button>
-      <button class="ghost ed-download" title="download the active file">⇩</button>
-      <button class="ghost ed-reveal" title="reveal the active file in the tree">⌖ tree</button>
-      <!-- 2026-12-07 (operator): the wrap switch belongs with save/revert, not with the
-           tree buttons — it acts on the OPEN FILE, and it spells its name like they do. -->
-      <button class="ed-wrap ghost" aria-pressed="false" aria-label="wrap long lines" title="wrap long lines">wrap</button>
-      <button class="ghost ed-toggle" hidden>render</button>
-    </div>`;
+`;
   const anchor = $id("resize-right") || $id("rail");
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(dock, anchor);
   else document.body.appendChild(dock);
@@ -353,12 +365,12 @@ function buildDock() {
   dock.querySelector(".ed-refresh").onclick = () => refreshAll();
   // 2026-12-07 (operator): one button — click wraps the long lines, click again unwraps.
   dock.querySelector(".ed-wrap").onclick = () => toggleWrap();
-  // Top-bar file actions for the active tab (context menus already offer these;
-  // the top bar makes them one click without duplicating any function).
+  paintWrap();
+  // File actions for the active tab (the context menus already offer these;
+  // the header makes them one click without duplicating any function).
   dock.querySelector(".ed-copypath").onclick = () => { const t = activeTab(); if (t && t.path) copyPath(t.path); };
   dock.querySelector(".ed-download").onclick = () => { const t = activeTab(); if (t && t.path) downloadPath(t.path); };
   dock.querySelector(".ed-reveal").onclick = () => { const t = activeTab(); if (t && t.path) revealInTree(t.path); };
-  paintWrap();
   dock.querySelector(".ed-fold").onclick = () => toggleAll();
   // 2decf525fbe8: the tree's ONE create affordance (＋), Enter/Esc in its naming row.
   state.treeNew = dock.querySelector(".ed-newname");
@@ -1073,7 +1085,11 @@ function renderActive() {
   d.querySelector(".ed-save").disabled = !!t.readonly;
   d.querySelector(".ed-revert").disabled = !!t.readonly;
   state.toggleBtn.hidden = t.viewer !== "markdown";
-  state.toggleBtn.textContent = t.mode === "code" ? "render" : "code";
+  // the toggle is an ICON: its state and its name carry the truth, not a textContent
+  state.toggleBtn.setAttribute("aria-pressed", t.mode === "render" ? "true" : "false");
+  { const on = t.mode === "render";
+    state.toggleBtn.title = on ? "show the markdown source" : "render the markdown preview";
+    state.toggleBtn.setAttribute("aria-label", state.toggleBtn.title); }
   updateStatus();
 }
 
