@@ -349,9 +349,11 @@ function _settingsSectionHost(panel, id) {
       // so each half now names which one it is.
       const t = document.createElement("div");
       t.className = "mx-sec";
-      t.title = "every role in config/routing.yaml \u2014 model, pattern and the "
-        + "fallback chain it falls back to; ONE save for the whole table";
-      t.textContent = "every role \u00b7 route + fallbacks";
+      t.title = "Default models: every role in config/routing.yaml \u2014 pattern and the "
+        + "fallback chain it falls back to; the model column is read-only here and is "
+        + "set in Model per stage above (same source: shipped routing.yaml + the "
+        + "operator routing overlay); ONE save for the whole table";
+      t.textContent = "Default models \u00b7 route + fallbacks";
       // Append t BEFORE host is attached: `host` is a fresh node (created above),
       // so `insertBefore(t, host)` throws NotFoundError — `host` is not a child of
       // `cat` yet (2026-12-04: opening Settings ▸ Models rejected with that error).
@@ -476,13 +478,38 @@ function _setSectionEl(sec, merged) {
   if (!merged) card.style.marginBottom = "10px";
   card.dataset.file = sec.file; card.dataset.sid = sec.id;
   const files = (sec.files && sec.files.length) ? sec.files : ["config/" + sec.file];
+  // D4: the routing card's heading is "Default models" — it is the SAME source
+  // as the Model per stage grid above it (shipped routing.yaml + the operator
+  // routing overlay), not a second list of models.
+  const isRouting = sec.id === "routing";
+  const secTitle = isRouting ? "Default models" : sec.title;
+  const secHelp = isRouting
+    ? "Default models — the default model, pattern and fallback chain for every role. " +
+      "Same source as the Model per stage pickers above (shipped config/routing.yaml + " +
+      "the operator routing overlay). The model column is read-only here: it is set in " +
+      "Model per stage above — one writer."
+    : sec.help;
+  // D4: ONLY the providers section (id/file providers.yaml) gets a collapse
+  // toggle on its header — generic renderer, active for that one section, so
+  // the blast radius is that card alone. Default OPEN; the choice persists in
+  // localStorage under the same key the static Providers card uses
+  // (17-settings-window.js toggleProvidersCard).
+  const isProviders = sec.id === "providers" || sec.file === "providers.yaml";
+  const provCollapsed = isProviders && (() => {
+    try { return localStorage.getItem("sf_set_collapsed_providers") === "1"; } catch (e) { return false; }
+  })();
   // 3327d69a9405: the actions sit in the header row (right-aligned), not on a second row.
   if (!merged) {
     card.innerHTML = '<div class="set-hd">' +
-      '<div class="set-t"' + (sec.help ? ' title="' + _attr(sec.help) + '"' : "") + '>' +
-      esc(sec.title) +
+      '<div class="set-t"' + (secHelp ? ' title="' + _attr(secHelp) + '"' : "") + '>' +
+      esc(secTitle) +
       ' <span class="remaining" data-config-files>· ' + _settingsFileLinks(files) + '</span></div>' +
       '<div class="set-acts">' +
+      (isProviders
+        ? '<button class="ghost" data-providers-toggle aria-expanded="' + (provCollapsed ? "false" : "true") +
+          '" title="collapse or reopen the whole Providers section — the choice is remembered (localStorage)">' +
+          (provCollapsed ? "▸" : "▾") + "</button>"
+        : "") +
       '<button class="ghost config-save" data-save disabled>save ' + esc(sec.id) + "</button>" +
       '<span data-msg class="remaining" role="status" aria-live="polite"></span>' +
       "</div></div>" +
@@ -500,6 +527,16 @@ function _setSectionEl(sec, merged) {
   const box = card.querySelector("[data-fields]");
   if (sec.id === "routing") _setRoutingFields(box, sec);
   else (sec.fields || []).forEach(f => box.appendChild(_setFieldEl(f, (sec.values || {})[f.path])));
+  if (isProviders && !merged) {
+    box.hidden = provCollapsed;
+    const toggle = card.querySelector("[data-providers-toggle]");
+    if (toggle) toggle.addEventListener("click", () => {
+      box.hidden = !box.hidden;
+      try { localStorage.setItem("sf_set_collapsed_providers", box.hidden ? "1" : "0"); } catch (e) {}
+      toggle.textContent = box.hidden ? "▸" : "▾";
+      toggle.setAttribute("aria-expanded", box.hidden ? "false" : "true");
+    });
+  }
   card._savedValues = JSON.stringify(_setSectionValues(card, sec));
   card._saving = false;
   card.addEventListener("click", e => {
@@ -541,11 +578,13 @@ function _setSectionEl(sec, merged) {
    v655: the model of `summarizer` / `architect` is ALSO owned elsewhere —
    by the live pickers at the top of this panel (one writer each) — so that cell
    is a read-only pointer, and the table stays the ONE place for pattern +
-   fallbacks. */
-const RT_PICKER_OWNED = {
-  summarizer: "set with the Compaction model picker above — live, one writer",
-  architect: "set with the Architect picker above — live, one writer",
-};
+   fallbacks.
+   D4: that ownership now covers EVERY role — the Model per stage grid at the
+   top of this panel is generated from GET /api/routing and is the ONE writer
+   of every role's model — so EVERY model cell below is the same read-only
+   pointer, and this table (headed "Default models", same shipped+overlay
+   source) stays the ONE place for pattern + fallbacks. */
+const RT_PICKER_OWNED = "set in Model per stage above — live, one writer";
 function _setRoutingFields(box, sec) {
   const vals = sec.values || {};
   const roles = [], seen = {};
@@ -574,13 +613,15 @@ function _setRoutingFields(box, sec) {
       if (!f) {
         const na = document.createElement("span");
         na.className = "remaining";
-        na.textContent = key === "pattern" ? "—" : "Settings ▸ Subagents";
+        na.textContent = key === "pattern" ? "—"
+          : (key === "model" ? RT_PICKER_OWNED : "Settings ▸ Subagents");
         na.title = key === "pattern" ? "this role has no pattern"
-          : "this value is owned by Settings ▸ Subagents — one value, one place";
+          : (key === "model" ? "read-only: " + RT_PICKER_OWNED
+             : "this value is owned by Settings ▸ Subagents — one value, one place");
         grid.appendChild(na);
         return;
       }
-      if (key === "model" && RT_PICKER_OWNED[r.name]) {
+      if (key === "model") {
         const inp = document.createElement("input");
         inp.className = "inp u-p610 u-fs12";
         inp.id = "rt-" + f.path.replace(/\./g, "-");
@@ -592,7 +633,7 @@ function _setRoutingFields(box, sec) {
         // disabled but still carrying data-path: the save round-trips the value
         // UNCHANGED (a missing element would wipe it to empty), while the only
         // writer stays the live picker above.
-        inp.title = "read-only: " + RT_PICKER_OWNED[r.name] +
+        inp.title = "read-only: " + RT_PICKER_OWNED +
           " — edit it there; this row keeps pattern + fallbacks";
         grid.appendChild(inp);
         return;

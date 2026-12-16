@@ -1459,6 +1459,8 @@
     <div class="sw-main" id="swMain">
       <div class="sw-cat" data-cat="models" hidden>
         <div class="mx-sec" title="Each row writes the moment you change it — there is no save button.">model per stage</div>
+        <div class="remaining u-mt4" title="One picker per role, generated from the effective roles of GET /api/routing. Picking a model writes POST /api/routing into the operator routing overlay (~/.longrun/data/routing.overlay.yaml), which OVERWRITES the shipped defaults in config/routing.yaml — the overlay is the declared write target, the shipped file is only the default.">These are the default models per role. A pick writes to the routing overlay (routing.overlay.yaml), overwriting the shipped config/routing.yaml defaults.</div>
+        <div id="roleModelGrid"></div>
         <div class="mx-row"><div class="mx-k" title="applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Thinking effort</div><div class="mx-v">
           <div class="u-df u-g12 u-aic u-fww">
             <label class="u-df u-g6 u-aic u-ptr" title="Send the reasoning_effort field at all.">enabled <input id="reOn" type="checkbox" data-change="saveReasoning"></label>
@@ -1491,14 +1493,13 @@
           <div class="remaining u-mt6" title="A level is a FLOOR, never a cap: `high` asks for 24000 thinking tokens (xhigh 32000). Off leaves the provider's own default alone, because a model that thinks by default keeps thinking; pick `none` to switch thinking off where the provider allows it (not every model does).">a level is a floor · off = provider default · `none` = switch thinking off</div>
           <div class="remaining u-mt6" id="reResult"></div>
         </div></div>
-        <div class="mx-row"><div class="mx-k" title="applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Compaction model</div><div class="mx-v">
-          <select aria-label="compaction model" id="compactionModel" data-change="saveCompactionModel" class="inp u-w100 u-p610 u-fs12"></select>
-          <div class="remaining u-mt6" id="compactionResult"></div>
-        </div></div>
-        <div class="mx-row"><div class="mx-k" title="Stateless system automation agent (Architect) for Teamorg and WebUI section automation. Prefers lightweight, cost-effective cloud models (or follows the active session's model). · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Architect · automation model</div><div class="mx-v">
-          <select aria-label="Architect model" id="architectModel" data-change="saveArchitectModel" class="inp u-w100 u-p610 u-fs12"></select>
-          <div class="remaining u-mt6" id="architectResult"></div>
-        </div></div>
+        <!-- D4: the Compaction (summarizer) and Architect pickers that used to be
+             hardcoded here are ABSORBED into the generated grid above
+             (#roleModelGrid, built by loadRouting from GET /api/routing):
+             summarizer and architect ARE routing roles, so they get exactly one
+             picker each, in the grid — no duplicate of a role in two places. -->
+        <div class="mx-sec" title="Stages that are NOT routing roles: each of these has its own writer and its own config, named on its row. They are grouped here so they are never confused with the per-role defaults above.">Other model stages</div>
+        <div id="otherModelStages">
         <div class="mx-row"><div class="mx-k" title="After a turn that produced a final answer, an INDEPENDENT model reads ONLY your request, the agent's own last message and its still-open plan steps, and can ask the agent to finish the missing work — bounded by `max rounds`, so no infinite loop. It never sees the tool transcript. · applies the moment you pick a model — there is no save button; the value is written to config/routing.yaml as soon as the list changes">Turn verifier · independent</div><div class="mx-v">
           <div class="u-df u-g6 u-aic u-fww">
             <select aria-label="turn verifier model" id="tvModel" class="inp u-w100 u-p610 u-fs12"></select>
@@ -1565,8 +1566,10 @@
                second title, no second file link and no second save chip: ONE sheet. -->
           <div class="setFormsHost" data-for="rerank" data-merged="1"></div>
         </div></div>
-        <h2 title="Where the models come from. A provider is one base_url + one key (or none, when it is local); the models under it are the ones config/providers.yaml declares.">Providers</h2>
+        </div><!-- /otherModelStages -->
+        <h2 title="Where the models come from. A provider is one base_url + one key (or none, when it is local); the models under it are the ones config/providers.yaml declares.">Providers <button class="ghost" data-call="toggleProvidersCard" id="provCollapseBtn" aria-expanded="true" title="collapse or reopen the whole Providers card — the choice is remembered (localStorage)">▾</button></h2>
         <div class="card">
+          <div id="provCardBody">
           <div class="prov-head">
             <div class="remaining prov-sum" id="provSummary">loading…</div>
             <button class="ghost" data-call="reloadProviders" title="re-read the provider list and the model catalog from config and the live router">↻ reload providers</button>
@@ -1607,6 +1610,7 @@
                result hidden inside a closed <details> read as "the buttons give
                no results". One visible status line for every provider action. -->
           <div id="provResult" class="remaining u-mt6" role="status" aria-live="polite"></div>
+          </div><!-- /provCardBody -->
         </div>
       </div>
       <div class="sw-cat" data-cat="subagents" hidden>
