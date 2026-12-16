@@ -4900,7 +4900,10 @@ def _context(args, run_id):
     R162, arXiv:2610.10590 §3.1-§3.2) reversible curation of this session's own tool
     results.
 
-    action=status  -> tokens used, budget, pct, over_threshold, over_budget.
+    action=status  -> tokens used, budget, pct, over_threshold, over_budget,
+                      plus the full breakdown (per-category + per-item tokens,
+                      sorted by impact) from `httpapi.context_items` — the same
+                      data the WebUI Context panel renders.
     action=compact -> run a manual compaction now (config summarizer model,
                       keep_recent from config/compaction.yaml). Returns the
                       compaction stats so the agent can tell what changed.
@@ -4938,7 +4941,21 @@ def _context(args, run_id):
         out = ("context[%s]: %s / %s tokens (%.1f%%) | msgs=%d | "
                "trigger=%s%% | over_threshold=%s | over_budget=%s"
                % (sid, used, budget, pct, msgs, thr, over_thr, over_bud))
+        # The FULL breakdown rides the same call — the SAME
+        # `httpapi.context_items` data the WebUI Context panel renders
+        # (per-category totals + per-item tokens/pct/count, sorted by
+        # impact, from `core/context_breakdown.py`), so the harness can
+        # answer "what is filling my context, by type and by item"
+        # without a second, divergent computation.
+        breakdown = None
+        try:
+            from longrun.core import context_breakdown as _ctxbd
+            breakdown = httpapi.context_items(session_id=sid)
+            out += "\n" + _ctxbd.format_summary(breakdown)
+        except Exception as exc:  # noqa: BLE001 — the meter must never break
+            out += "\ncontext breakdown: unavailable (%s)" % exc
         return {"ok": True, "exit_code": 0, "session": sid, "info": info,
+                "breakdown": breakdown,
                 "stdout": out, "backend": "host", "sandboxed": False}
     if action == "compact":
         # 2026-11-10: targeting ANOTHER session is a team operation, not a free

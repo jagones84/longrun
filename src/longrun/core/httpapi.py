@@ -1690,6 +1690,13 @@ def context_items(session_id=None):
     observations in the transcript; harness/conversation for the rest) plus the real
     `budget_tokens` / `used_tokens` / `pct`, so the panel ties to the ctx meter.
     File, rule and skill items carry a real `path` the UI can open in the editor.
+
+    Every item also carries {kind, count, tokens, pct} — tokens counted with
+    the SAME `context_engine.count_tokens` over the content that item
+    actually carries (see `core/context_breakdown.py`) — and the breakdown
+    AND every category list are sorted strictly by tokens descending, so
+    the panel, the agent`s `context` tool and the CLI all show one order:
+    impact first.
     """
     from longrun.model import context_engine
     sess = load_session(session_id) if session_id else None
@@ -1718,6 +1725,7 @@ def context_items(session_id=None):
     # rules live in the SYSTEM prompt (not the transcript): real paths + their tokens
     rules_items = []
     rules_tokens = 0
+    rule_tokens = {}
     try:
         from longrun.memory import rules as _rules
         col = _rules.collect(_rules.resolve_workspace(sess))
@@ -1726,6 +1734,14 @@ def context_items(session_id=None):
                 if p:
                     rules_items.append({"label": os.path.basename(p), "path": p})
         rules_tokens = context_engine.count_tokens(_rules.rules_prompt_block())
+        # per-item attribution: a rule file's own text is what the prompt
+        # carries, so the SAME counter over that text is its item total.
+        for _it in rules_items:
+            try:
+                with open(_it["path"], encoding="utf-8", errors="replace") as _f:
+                    rule_tokens[_it["path"]] = context_engine.count_tokens(_f.read())
+            except OSError:
+                rule_tokens[_it["path"]] = 0
     except Exception:  # noqa: BLE001 — the panel must never break
         pass
 
@@ -1892,11 +1908,26 @@ def context_items(session_id=None):
               ("files", "Files (reads)"), ("other", "Other tool output"),
               ("harness", "Harness messages"), ("conversation", "Conversation"),
               ("overhead", "Measured overhead")]
-    breakdown = [{"key": k, "label": lab, "tokens": tok.get(k, 0)}
-                 for k, lab in _order if tok.get(k, 0)]
+    # ONE sorted breakdown for every surface (panel bars/donut, the agent's
+    # `context` tool, the CLI): strictly by tokens descending, pct stamped,
+    # from `core/context_breakdown.py` — the single source of truth.
+    from longrun.core import context_breakdown as _ctxbd
+    _total_tok = sum(tok.values())
+    breakdown = _ctxbd.sort_breakdown(
+        [{"key": k, "label": lab, "tokens": tok.get(k, 0)}
+         for k, lab in _order if tok.get(k, 0)], _total_tok)
 
-    cats = {"skills": _dedupe(skills)[:40], "rules": _dedupe(rules_items)[:40],
-            "web": _dedupe(web)[:40], "files": _dedupe(files)[:60], "other": other[:40]}
+    cats = {"skills": _dedupe(skills), "rules": _dedupe(rules_items),
+            "web": _dedupe(web), "files": _dedupe(files), "other": other}
+    try:
+        cats = _ctxbd.enrich_categories(
+            cats, _ctxbd.attribute_items(msgs), _total_tok,
+            rule_tokens=rule_tokens)
+    except Exception:  # noqa: BLE001 — the panel must never break
+        pass
+    cats = {"skills": cats["skills"][:40], "rules": cats["rules"][:40],
+            "web": cats["web"][:40], "files": cats["files"][:60],
+            "other": cats["other"][:40]}
     # B-6 (8aa7b92ea3b5): the last turn's memory injected/used counts, read from the durable
     # event log, so the Context panel can say "injected but not used" — recall is not
     # use, and a hit count cannot tell the two apart.
