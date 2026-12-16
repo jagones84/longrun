@@ -12,7 +12,12 @@ All notable changes to Longrun are documented here. The format follows
   seam on top of the deterministic signals/blame/impact, returning `overview`,
   `focus_areas` and `findings` (`source="ai"`). A model failure is declared as
   `ai_error` while the deterministic review still answers; `ai:false` skips the
-  model call (the internal merge gate uses it).
+  model call (the internal merge gate uses it). Any exception inside the AI pass
+  is declared as `ai_error` too (`ai_skipped` names a no-op, which spends no model
+  call and is not an error), a failed `git diff` is declared rather than read as
+  an empty diff, and one hunk-aware parse feeds the prompt (a line whose content
+  starts with `++`/`--` is content, not a header; a deleted file keeps its path)
+  and says when it truncated.
 
 Gap-closure programme from the 2026-12-15 Muse-vs-longrun gap analysis
 (P1-P6 plus the safe subsets of G3/G5). Perimeter shipped, per proposal:
