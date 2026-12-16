@@ -357,12 +357,18 @@ class AgentsView {
       form = '<form onsubmit="return false" style="display:flex;flex-direction:column;gap:5px;padding:4px 2px;min-width:340px;white-space:normal">' +
         '<span class="lbl" style="padding:0">name</span>' +
         '<input class="inp" data-aedit-f="name" value="' + esc(a.name || "") + '" aria-label="agent name">' +
-        '<span class="lbl" style="padding:0">role</span>' +
+        // 2026-12-16 (operator: "why agents have ROLE void if not true you have a role"):
+        // this box is the SHORT label of the org table, NOT the agent's prompt — a
+        // session agent has no label at all while its ROLE.md is full of text, so an
+        // empty box read as "this agent has no role". Say what it is and give the door.
+        '<span class="lbl" style="padding:0" title="one-line label shown in the org table">role label</span>' +
         // 2026-12-10 (operator: the prompt boxes are tiny single-line inputs — a
         // long prompt needs a text editor): role and when-to-call are resizable
         // multi-line editors, not fixed one-line inputs. `commit` and the ✨
         // draft both use `.value`, so they work unchanged on textareas.
-        '<textarea class="inp" data-aedit-f="role" rows="3" aria-label="agent role" style="font:inherit;line-height:1.4;resize:vertical;min-height:52px">' + esc(a.role || "") + '</textarea>' +
+        '<textarea class="inp" data-aedit-f="role" rows="3" placeholder="a short label for the org table (the full prompt lives in ROLE.md)" aria-label="agent role label" style="font:inherit;line-height:1.4;resize:vertical;min-height:52px">' + esc(a.role || "") + '</textarea>' +
+        '<button class="btn ghost mini" type="button" data-aedit-openrole title="open the agent\u2019s ROLE.md — the real prompt merged into the system prompt">\u270E open ROLE.md' +
+          ((a.prompt_chars === 0) ? ' \u2731 empty' : '') + '</button>' +
         // 2026-12-06: the WHEN-TO-CALL line (the delegation router the manager
         // reads in its org chart) — with its own ✨ (surface `agent.trigger`).
         '<span class="lbl" style="padding:0" title="one sentence — the scenarios a manager should delegate to this agent">when to call</span>' +
@@ -422,6 +428,11 @@ class AgentsView {
     if (sel) sel.onchange = commit;
     const saveBtn = m.querySelector('[data-aedit-save]');
     if (saveBtn) saveBtn.onclick = commit;
+    // 2026-12-16: the empty `role` box is a LABEL, not the prompt — this door opens the
+    // agent's real ROLE.md through the ONE opener, so "role void" can never read as
+    // "this agent has no role" again.
+    const openRole = m.querySelector('[data-aedit-openrole]');
+    if (openRole) openRole.onclick = () => { closePopover(); this.openPrompt(a); };
   }
   /* a2214b96efd4 (operator: "the edit button shall be placed in the three dot menu inside
      edit prompt"): the ROLE.md editor lives here, and the org chart's own menu calls
