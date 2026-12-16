@@ -6,6 +6,14 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **evolve.review is now an AI review pass.** `evolution.review` runs ONE
+  `reviewer`-role call (the WebUI-selected model, `roles.reviewer` in
+  `config/routing.local.yaml`) through the existing `git_analysis.ask_reviewer`
+  seam on top of the deterministic signals/blame/impact, returning `overview`,
+  `focus_areas` and `findings` (`source="ai"`). A model failure is declared as
+  `ai_error` while the deterministic review still answers; `ai:false` skips the
+  model call (the internal merge gate uses it).
+
 Gap-closure programme from the 2026-12-15 Muse-vs-longrun gap analysis
 (P1-P6 plus the safe subsets of G3/G5). Perimeter shipped, per proposal:
 

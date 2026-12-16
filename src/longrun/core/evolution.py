@@ -31,9 +31,10 @@ Quality-Diversity* — search organised into separate branches, gated admission)
   restore tag         evo/restore-<ts>        (pre-merge / manual save point)
   backup branch       master                  (OPERATOR ONLY, never the agent)
 
-Git is the only dependency and every call returns a dict; no model call, no
-network unless the caller asks to push, so the controller runs headless
-(batch) and inside a chat turn alike.
+Git is the only dependency and every call returns a dict; no network unless the
+caller asks to push. `review` runs ONE `reviewer`-role AI pass (skippable with
+`ai=False`, which the merge gate uses) — every other call is model-free, so the
+controller runs headless (batch) and inside a chat turn alike.
 """
 import contextlib
 import functools
@@ -919,9 +920,120 @@ def commit(name, summary, changes=None, why="", agent=""):
             "message": msg, "stdout": "committed %s (%s)" % (head, "evo(%s)" % n)}
 
 
+#: Added lines handed to the AI reviewer (bounded prompt, same cap as the
+#: Source panel's AI review — `repogit.AI_REVIEW_MAX_LINES`).
+_AI_REVIEW_MAX_LINES = 1600
+
+_EVO_REVIEW_SYSTEM = (
+    "You are a senior code reviewer. You read a git DIFF — the ADDED lines "
+    "are shown, each numbered, plus a summary of the REMOVED lines — and "
+    "report what is wrong with it.\n"
+    "Review the FULL spectrum, not security alone: correctness and logic, "
+    "security, architecture and harmony with the existing codebase, test "
+    "quality and coverage, documentation accuracy and truthfulness, "
+    "performance, maintainability, and dead code.\n"
+    "Answer ONLY with a JSON object, no prose and no markdown code fences:\n"
+    '{"overview": "<2-4 sentences: what the change does and its main risks>",'
+    ' "focus_areas": [{"name": "<short area, e.g. Auth / Migration / Tests>",'
+    ' "findings": [{"severity": "critical|warning|suggestion",'
+    ' "path": "<file path exactly as shown>", "line": <added-line number>,'
+    ' "message": "<one line: what is wrong and why>",'
+    ' "suggestion": "<one line: the fix>",'
+    ' "snippet": "<the offending line, short>"}]}]}\n'
+    "Rules: judge the added lines; use the removed-lines summary as context — "
+    "a removal can itself be a finding (a deleted validation, guard or test). "
+    "Prefer CORRECTNESS, SECURITY and BUGS over style. severity: critical = "
+    "corrupts/breaks/leaks; warning = a real bug or risk; suggestion = an "
+    "improvement. Use the real path and the added-line number shown. Never "
+    "invent a file. If the diff is clean, answer "
+    '{"overview": "<what it does>", "focus_areas": []}.'
+)
+
+
+def _evo_added_lines(rng):
+    """`[(path, line, text)]` — the lines the range ADDS (unified diff, -U0)."""
+    r = _git(["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
+              "--no-renames", rng])
+    if not r["ok"]:
+        return []
+    out, path, newno = [], "", 0
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("+++ "):
+            p = line[4:].strip()
+            path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+            continue
+        if line.startswith("--- "):
+            continue
+        if line.startswith("@@"):
+            m = re.search(r"\+(\d+)", line)
+            newno = int(m.group(1)) if m else 0
+            continue
+        if path and line.startswith("+") and not line.startswith("+++"):
+            out.append((path, newno, line[1:]))
+            newno += 1
+            if len(out) >= _AI_REVIEW_MAX_LINES:
+                break
+    return out
+
+
+def _evo_removed_lines(rng):
+    """`[(path, line, text)]` — the lines the range REMOVES (unified diff, -U0)."""
+    r = _git(["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
+              "--no-renames", rng])
+    if not r["ok"]:
+        return []
+    out, path, oldno = [], "", 0
+    for line in (r["out"] or "").splitlines():
+        if line.startswith("--- "):
+            p = line[4:].strip()
+            path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+            continue
+        if line.startswith("+++ "):
+            continue
+        if line.startswith("@@"):
+            m = re.search(r"\-(\d+)", line)
+            oldno = int(m.group(1)) if m else 0
+            continue
+        if path and line.startswith("-") and not line.startswith("---"):
+            out.append((path, oldno, line[1:]))
+            oldno += 1
+            if len(out) >= _AI_REVIEW_MAX_LINES:
+                break
+    return out
+
+
+def _evo_review_prompt(rng, commits, files, added, removed, signals):
+    """The user message: range, commits, files, numbered added lines, a summary
+    of the removed lines, and the deterministic signals as context."""
+    lines = ["Review this change.", "", "Range: " + rng, "", "Commits:"]
+    for c in (commits or [])[:60]:
+        lines.append("- %s %s" % (str(c.get("sha", ""))[:8], c.get("subject", "")))
+    lines += ["", "Files:"]
+    for f in (files or [])[:200]:
+        lines.append("- %s (+%d/-%d)" % (f.get("path", ""), f.get("add", 0), f.get("del", 0)))
+    lines += ["", "Added lines (path:line<TAB>text):"]
+    for path, line, text in (added or [])[:_AI_REVIEW_MAX_LINES]:
+        lines.append("%s:%d\t%s" % (path, line, text))
+    if removed:
+        counts = {}
+        for path, _ln, _tx in removed:
+            counts[path] = counts.get(path, 0) + 1
+        lines += ["", "Removed lines (per-file counts):"]
+        for path in sorted(counts):
+            lines.append("- %s: %d removed" % (path, counts[path]))
+        lines += ["", "Removed lines sample (path:line<TAB>text):"]
+        for path, line, text in removed[:200]:
+            lines.append("%s:%d\t%s" % (path, line, text))
+    if signals:
+        lines += ["", "Deterministic risk signals (context — do not repeat them as findings):"]
+        for s in signals:
+            lines.append("- " + str(s))
+    return "\n".join(lines)
+
+
 @_targeted
-def review(name, limit=200, branch_override=None):
-    """A GitLens-level review of ONE experiment branch. Deterministic, no model.
+def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=180):
+    """A GitLens-level review of ONE experiment branch, with an AI pass.
 
     Over `evo/base-<name>..evo/<name>`: the commit history, the per-file add/del,
     the net size, and the RISK SIGNALS a reviewer must see BEFORE a merge — a
@@ -929,6 +1041,15 @@ def review(name, limit=200, branch_override=None):
     touch. `verdict` is `attention` when any signal fires, else `ok`. This does not
     replace reading the diff — it is the checklist the operator asks for before a
     merge, the same discipline `merge` now enforces on the tip.
+
+    With `ai=True` (the default) the review ALSO runs ONE `reviewer`-role call
+    through the existing `git_analysis.ask_reviewer` seam — the model the
+    operator selected in the WebUI (Settings > Models, `roles.reviewer` in
+    `config/routing.local.yaml`) — and returns `overview`, `focus_areas` and
+    `findings` (each `source="ai"`, carrying its `focus` area) plus the `model`
+    that ran. A model failure is DATA: `ok` stays True, `ai_error` is set, and
+    the deterministic signals still answer. `ai=False` makes NO model call —
+    the internal merge gate uses it so the gate stays deterministic and cheap.
 
     `branch_override` (2026-12-15, operator order — a foreign branch merges
     like an experiment): review the given existing branch over its merge-base
@@ -963,12 +1084,12 @@ def review(name, limit=200, branch_override=None):
             files.append({"path": path, "add": 0, "del": 0, "binary": True})
             continue
         try:
-            ai, di = int(a), int(d)
+            add_i, del_i = int(a), int(d)
         except ValueError:
             continue
-        add_t += ai
-        del_t += di
-        files.append({"path": path, "add": ai, "del": di})
+        add_t += add_i
+        del_t += del_i
+        files.append({"path": path, "add": add_i, "del": del_i})
     lg = _git(["log", "--format=%h\x1f%an\x1f%aI\x1f%s", rng])
     commits = []
     for line in (lg["out"] or "").splitlines():
@@ -1019,12 +1140,37 @@ def review(name, limit=200, branch_override=None):
                   "`bash tests/battery.sh` or the touched family); merge REFUSES a source "
                   "change that carries NO test change.")
     shown = max(1, int(limit or 200))
-    return {"ok": True, "name": n, "branch": branch, "base": base_ref,
-            "commits": commits[:20], "files": files[:shown], "files_total": len(files),
-            "add": add_t, "del": del_t, "signals": signals, "blame": blame,
-            "impact": impact, "regression": regression,
-            "verdict": "attention" if signals else "ok",
-            "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
+    out = {"ok": True, "name": n, "branch": branch, "base": base_ref,
+           "commits": commits[:20], "files": files[:shown], "files_total": len(files),
+           "add": add_t, "del": del_t, "signals": signals, "blame": blame,
+           "impact": impact, "regression": regression,
+           "verdict": "attention" if signals else "ok",
+           "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
+    if not ai:
+        return out
+    # The AI pass: ONE `reviewer`-role call (the WebUI-selected model) over the
+    # same range. A model miss is DATA (`ai_error`), never a failed review —
+    # the deterministic half above already answered.
+    from longrun.core import git_analysis as _ga  # lazy: the gate never imports the model
+    added = _evo_added_lines(rng)
+    removed = _evo_removed_lines(rng)
+    _obj, used, ai_error = _ga.ask_reviewer(
+        _EVO_REVIEW_SYSTEM,
+        _evo_review_prompt(rng, commits, files, added, removed, signals),
+        model=model, timeout=timeout)
+    overview, areas = _ga.findings_from_json(_obj)
+    if areas is None:
+        overview, areas = "", []
+    findings = []
+    for a_i, area in enumerate(areas):
+        for k, f in enumerate(area["findings"]):
+            findings.append(dict(f, id="ai:%d:%d" % (a_i, k), rule="ai", source="ai"))
+    _rank = {s: i for i, s in enumerate(_ga.SEVERITIES)}
+    findings.sort(key=lambda x: (_rank.get(x["severity"], 9), x.get("path") or "",
+                                 x.get("line") or 0))
+    out.update({"mode": "ai", "model": used, "overview": overview,
+                "focus_areas": areas, "findings": findings, "ai_error": ai_error})
+    return out
 
 
 @_targeted
@@ -1276,7 +1422,7 @@ def merge(name, push=False):
     # "pass automated verification" rule made concrete without spawning a heavy run. An
     # EMPTY change (a pure revert that restores the integration branch's own tree) has
     # nothing new to verify and needs no test.
-    _sig = (review(n, branch_override=branch).get("signals") or [])
+    _sig = (review(n, branch_override=branch, ai=False).get("signals") or [])
     if (self_target() and not same_tree(merge_branch, branch)
             and any("NO test change" in s for s in _sig)):
         return {"ok": False, "name": n, "branch": branch, "signals": _sig,
