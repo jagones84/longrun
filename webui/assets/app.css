@@ -236,6 +236,36 @@
   .model-menu .mm-bar .val { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .model-menu .mm-bar .bg { color: var(--dim); font-size: 10px; }
   .model-menu .mm-status { padding: 6px 8px; font-size: 11px; color: var(--dim); }
+  /* Plan panel compact (2026-12-16): status word, ids, evidence and rewind
+     are hover-only — the glyph is the icon, the rest is a tooltip. */
+  .task .tmeta { opacity: 0; transition: opacity .12s; }
+  .task:hover .tmeta, .task:focus-within .tmeta { opacity: 1; }
+  .task .tmeta .task-rw { visibility: hidden; }
+  .task:hover .tmeta .task-rw, .task:focus-within .tmeta .task-rw { visibility: visible; }
+  /* Markdown render state-of-art (GFM, VS Code preview parity [w1][w3]):
+     tables, task lists, code blocks with copy, headings, blockquotes. */
+  .md { line-height: 1.65; font-size: 13.5px; word-wrap: break-word; }
+  .md h1, .md h2, .md h3, .md h4 { margin: 1.1em 0 .5em; line-height: 1.3; }
+  .md h1 { font-size: 1.6em; border-bottom: 1px solid var(--line); padding-bottom: .3em; }
+  .md h2 { font-size: 1.35em; border-bottom: 1px solid var(--line); padding-bottom: .25em; }
+  .md h3 { font-size: 1.15em; }
+  .md p { margin: .6em 0; }
+  .md ul, .md ol { margin: .5em 0 .5em 1.4em; }
+  .md li { margin: .25em 0; }
+  .md blockquote { margin: .7em 0; padding: .4em 1em; border-left: 3px solid var(--acc); color: var(--dim); background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+  .md table { border-collapse: collapse; margin: .8em 0; width: 100%; font-size: 12.5px; display: block; overflow-x: auto; }
+  .md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+  .md th { background: var(--panel2); font-weight: 700; }
+  .md tr:nth-child(even) td { background: color-mix(in srgb, var(--panel2) 45%, transparent); }
+  .md input[type="checkbox"] { margin-right: 6px; accent-color: var(--acc); }
+  .md pre { position: relative; margin: .8em 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); overflow-x: auto; }
+  .md pre code { background: none; padding: 0; font-size: 12px; line-height: 1.5; }
+  .md code { background: var(--chipbg, rgba(255,255,255,.06)); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .md .code-copy { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 2px 8px; }
+  .md hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
+  .md a { color: var(--acc); text-decoration: none; }
+  .md a:hover { text-decoration: underline; }
+  .md img { max-width: 100%; border-radius: 6px; }
   /* JAG-278: the "+" attach menu (TRAE-style: attach / insert). */
   #plusMenu { position: absolute; bottom: 46px; left: 8px; width: 264px; z-index: 31; padding: 6px;
     background: var(--menubg); border: 1px solid var(--line); border-radius: 12px;
