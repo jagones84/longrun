@@ -72,9 +72,18 @@ jobs._save({"seq": 6, "jobs": {
     "J5": job("J5", 5, "running"),                 # killed by a hard restart
     "J6": job("J6", 6, "blocked", blocked_by=["J5"]),
 }})
-n = J.reconcile()
-check("C1 reconcile marks the interrupted job error",
-      n == 1 and (J.get("J5") or {}).get("status") == "error",
+# 2026-12-16 (operator: "in all cases the runs shall survive restarts"): the
+# interrupted job is RE-ARMED and re-dispatched, never failed. Stub the
+# thread-starting boundary so no live worker races this fixture.
+_orig_dispatch_c = J.dispatch
+J.dispatch = lambda jid: {"ok": True, "job": jid, "status": "created"}
+try:
+    n = J.reconcile()
+finally:
+    J.dispatch = _orig_dispatch_c
+check("C1 reconcile re-arms the interrupted job (never `error`)",
+      n == 1 and (J.get("J5") or {}).get("status") != "error"
+      and not (J.get("J5") or {}).get("error"),
       "n=%s J5=%s" % (n, (J.get("J5") or {}).get("status")))
 check("C2 ...its dependent stays `blocked`, never a false 'dependency failed'",
       (J.get("J6") or {}).get("status") == "blocked"

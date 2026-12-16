@@ -68,12 +68,23 @@ def _blocked_job(jid, blockers):
             "blocked_by": blockers, "agents": ["A2"], "runs": {}, "subjobs": {}}
 
 
-# A: the boot sweep must NOT turn waiting dependents into "dependency failed"
+# A: the boot sweep must NOT turn waiting dependents into "dependency failed".
+# 2026-12-16 (operator: "in all cases the runs shall survive restarts"): the
+# in-flight job is RE-ARMED (never `error`), so the sweep below is stubbed —
+# a real worker thread would race this fixture's own store writes.
 _write_store({"J24": _running_job("J24"), "J25": _blocked_job("J25", ["J24"])})
-n = JOBS_MOD.JOBS.reconcile()
-check("A1 the boot sweep still closes the in-flight job as interrupted",
-      n == 1 and _job("J24").get("status") == "error"
-      and _job("J24").get("error") == "interrupted by restart", str(_job("J24")))
+_orig_dispatch_a = JOBS_MOD.JOBS.dispatch
+_re_disp = []
+JOBS_MOD.JOBS.dispatch = lambda jid: (_re_disp.append(jid)
+                                     or {"ok": True, "job": jid, "status": "created"})
+try:
+    n = JOBS_MOD.JOBS.reconcile()
+finally:
+    JOBS_MOD.JOBS.dispatch = _orig_dispatch_a
+check("A1 the boot sweep re-arms the in-flight job instead of failing it",
+      n == 1 and _job("J24").get("status") != "error"
+      and not _job("J24").get("error") and _re_disp == ["J24"],
+      (_job("J24"), _re_disp))
 _j25 = _job("J25")
 check("A2 the dependent of an interrupted job stays `blocked` (not 'dependency failed')",
       _j25.get("status") == "blocked"

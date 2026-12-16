@@ -162,8 +162,15 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    turn in its own worker thread, which owns the per-session turn lock — callers pump
    the stream, and a worker identifies its own reply by the user message it wrote
    (`meta.subjob` / `meta.sender`), never by a message count taken before the lock.
-   A restart (`reconcile`) closes a running job **and its** still-`running` runs and
-   subjobs, so nothing spins on work that died with the process.
+   A restart (`reconcile`) **re-arms** a running job: `status` goes back to a
+   dispatchable state, its still-`running` runs and subjobs go back to `pending`,
+   a `resumed_after_restart` marker records it honestly, and the job is dispatched
+   again through the normal path (a blocker that is only re-armed keeps its
+   dependents `blocked`). A job that ended for a real reason is never re-armed, and
+   a job this process already re-armed is skipped — the sweep is idempotent. The
+   job owns its workers' next turn, so their stale `data/turnstate/<sid>.json`
+   checkpoint is dropped before boot's `inflight.recover()` runs: one delivery per
+   interruption, never two.
 6. **Delegation full control — any delegator, any depth.** Every dispatched agent is
    addressable by NAME / A-id / session id through the ONE `sessions` control surface,
    so a coordinator can steer, re-aim and stop its delegates without a second owner:
