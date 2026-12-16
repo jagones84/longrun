@@ -145,7 +145,12 @@ def execute(args, run_id=None, subtool=None):
         _scan_file(target)
     else:
         for dirpath, dirnames, filenames in os.walk(target):
-            dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS and not d.startswith(".git"))
+            # 2026-12-16 (session c3481bce7b5c): only `.git` was skipped, so the walk
+            # descended into `.agent/` and `.longrun/scratch` (56 630 files) BEFORE
+            # `src/`, and the `limit` cap filled with handoff-doc hits — a search for
+            # `verifier` returned 100 matches, 90 of them `.agent/`, zero from `src/`.
+            # Every dot-dir is harness/OS state, never the product's source.
+            dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS and not d.startswith("."))
             for fn in sorted(filenames):
                 _scan_file(os.path.join(dirpath, fn))
                 if truncated:

@@ -105,8 +105,11 @@ SECTIONS = [
                  "skip content. The embedding MODEL itself lives in Models."),
         "fields": [
             _f("enabled", "indexing enabled", "bool"),
-            _f("automatic", "rebuild automatically", "bool",
-               help="Rebuild the workspace index without asking."),
+            # 2026-12-16: the "rebuild automatically" checkbox edited `automatic`, a key
+            # NOTHING reads — the code reads `auto_index` (indexcfg.auto_index), owned by
+            # the right-rail Codebase toggle (DEDICATED ▸ "right rail ▸ Codebase"). The
+            # knob was a decoy: toggling it changed no behaviour while the index sat
+            # 2h stale. It is removed rather than aliased: ONE writer per value.
             _f("max_file_kb", "code · file cap (KB)", "int", min=1, max=1048576,
                help="The largest file the CODE index reads."),
             _f("doc_max_kb", "documents · text cap (KB)", "int",

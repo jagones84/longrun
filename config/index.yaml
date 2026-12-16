@@ -6,7 +6,9 @@
 # Retrieval is SQLite **FTS5 with bm25()** (built into CPython, zero dependencies).
 # Set `embed_model` to a provider ref to enable hybrid (vector + keyword) retrieval.
 enabled: true
-automatic: false          # true = incremental rebuild on demand; the UI has a manual button
+# NOTE: auto-index is NOT a key here — it lives in the gitignored `data/index.overlay.yaml`
+# (`auto_index`, one writer: indexcfg.auto_index) and is toggled from the right-rail
+# Codebase panel. The old `automatic: false` leaf was read by NOTHING.
 max_file_kb: 512          # skip files larger than this (avoids huge generated blobs)
 doc_max_kb: 25600         # PDF/DOCX/… extracted text cap (documents are bigger than code)
 chunk_lines: 60           # fallback line-window size for non-Python source

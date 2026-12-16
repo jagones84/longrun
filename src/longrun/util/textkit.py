@@ -368,6 +368,15 @@ _TAIL_FENCE = re.compile(r"```[^\n`]{0,32}")
 #: The lone characters a model leaves behind after its value: closing punctuation
 #: and the stray closers of a balance drift. Whitespace between them is allowed.
 _TAIL_JUNK = re.compile(r"[.,;:!?}\]]")
+#: 2026-12-16 (session c3481bce7b5c, msg 35): the model writes the call object
+#: and then a DRIFTED key INSIDE what it thinks is the envelope —
+#: `{"action":"tool","tool":"python.run","args":{…}}, "_native": true}` — i.e.
+#: `, "key": <scalar>` followed by the stray closer. `_TAIL_JUNK` accepts the brace
+#: but not the key, so the classifier called the message PROSE: the call never ran
+#: and the post-turn verifier judged a tool-call message as the turn's FINAL answer
+#: (measuring 497 of 541 assistant messages carrying the `_native` marker).
+_TAIL_KV = re.compile(r',\s*"[^"\n]{1,40}"\s*:\s*'
+                      r'(?:true|false|null|-?\d+(?:\.\d+)?|"[^"\n]*")')
 #: A real drift is 1-3 items (a doubled `</json>`, one brace too many, a fence).
 #: Beyond this the "tail" is no longer an envelope: it is prose, and it must not be
 #: silently discarded to make a quoted object executable.
@@ -393,6 +402,11 @@ def _is_machine_tail(tail):
         items += 1
         if items > _TAIL_MAX_ITEMS:
             return False
+        if c == ",":
+            m = _TAIL_KV.match(tail, i)
+            if m:
+                i = m.end()
+                continue
         if c == "<":
             m = _TAIL_TAG.match(tail, i)
             if not m:
