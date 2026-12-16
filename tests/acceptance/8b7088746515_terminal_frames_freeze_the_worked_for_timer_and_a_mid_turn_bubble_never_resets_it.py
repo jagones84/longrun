@@ -59,23 +59,27 @@ check("A1 _turnStart refuses to re-zero a turn that is already open",
 
 _i = CARDS.index("function endStream() {")
 _endstream = CARDS[_i:CARDS.index("\n}", _i)]
+# ai:3:0 (review): pin the EXACT call, not a bare `_turnEnd(` that a commented-out
+# or dead call would satisfy.
 check("A2 endStream() freezes the turn (covers the SSE error/done + lost-stream paths)",
-      "_turnEnd(" in _endstream,
+      "_turnEnd();" in _endstream,
       "endStream tears the stream down without freezing the header")
 
 _i = FEED.index("const _feedTerminal = e => {")
 _feedterm = FEED[_i:FEED.index('es.addEventListener("chat.error", _feedTerminal)', _i)]
 check("A3 the feed's _feedTerminal (chat.error / chat.stream.end) freezes the turn",
-      "_turnEnd(" in _feedterm,
+      "_turnEnd(d.duration_s);" in _feedterm,
       "a failed turn leaves the interval running for ever")
 
 _i = FEED.index('es.addEventListener("turn.stalled"')
 _stalled = FEED[_i:FEED.index('es.addEventListener("job.finished"', _i)]
 check("A4 turn.stalled freezes the turn it declares over",
-      "_turnEnd(" in _stalled,
+      "_turnEnd();" in _stalled,
       "a stalled turn keeps counting")
 
-check("A5 the 2026-12-15 replay guard is preserved verbatim",
+# ai:3:2 (review): the name must describe what is ACTUALLY pinned — the guard was
+# kept for a LIVE turn and deliberately relaxed so a replay freezes its own turn.
+check("A5 the 2026-12-15 replay guard still protects a LIVE turn",
       "if (fromClock === false && _turnT0 && _historyReplaySession !== sessionId) return;" in CARDS,
       "a history/replay fill could kill a live timer again")
 # ai:0:0 (review): the mid-turn bubble must never be dropped — the append is
