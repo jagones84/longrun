@@ -36,13 +36,19 @@ check("1a review commit not auto-open", 'class="gitrv-commit" open' not in GIT)
 check("1b findings not auto-open", 'class="gitrv-findings"' in GIT and 'gitrv-findings" open' not in GIT and 'gitrv-findings" + (vis.length' not in GIT)
 check("1c render preserves scroll/view", "_gitScrollTop" in GIT and "_gitScrollSha" in GIT and "scrollIntoView" in GIT)
 check("1d right-click opens menu first (stopPropagation, deferred render)",
-      "ev.stopPropagation()" in GIT and "setTimeout(openMenu, 0)" in GIT)
+      "ev.stopPropagation()" in GIT and "setTimeout(() => { _gitRender(); openMenu(); }, 0)" in GIT)
 check("1e menu reuses existing backend actions",
       all(s in GIT for s in ["gitReviewSelection", "gitCopySelection", "gitCreateTag",
                              "gitCreateBranchAt", "gitForkBranch", "gitCherryPick",
                              "gitRevert", "gitResetMenu", "_gitMselClear"]))
 check("1f menu offers View findings without auto-expand on click",
       "View findings" in GIT)
+check("1g right-click repaints the selection once, deferred past the menu",
+      "const _wasSel = _gitMselHas(sha);" in GIT
+      and "if (!_wasSel) { setTimeout(() => { _gitRender(); openMenu(); }, 0); }" in GIT
+      and "else openMenu();" in GIT)
+check("1h an already-selected commit does not re-render under the open menu",
+      "if (!_wasSel)" in GIT and "if (!_gitMselHas(sha)) { _gitRender(); setTimeout(openMenu, 0); }" not in GIT)
 
 # --- 2: new session placement ---
 check("2a unranked rows ordered by fallback, not +Infinity",

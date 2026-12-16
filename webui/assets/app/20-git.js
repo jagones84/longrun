@@ -4119,7 +4119,8 @@ function _gitWire(p) {
       ev.preventDefault();
       ev.stopPropagation();
       const x = ev.clientX, y = ev.clientY;
-      if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; }
+      const _wasSel = _gitMselHas(sha);
+      if (!_wasSel) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; }
       const n = _gitMsel().length;
       const short = String(sha).slice(0, 7);
       const g = _gitGroup(repo);
@@ -4150,7 +4151,11 @@ function _gitWire(p) {
         { ic: "↺", label: "Reset " + br + " to " + short + "…", act: () => gitResetMenu(repo, sha, x, y) },
         { ic: "✕", label: "Clear selection", act: () => _gitMselClear() },
       ]);
-      if (!_gitMselHas(sha)) { _gitRender(); setTimeout(openMenu, 0); }
+      // The menu opens FIRST; the selection repaint is deferred past it. When the
+      // row was already in the selection there is nothing to repaint, so no
+      // re-render happens at all (a re-render on every right-click rebuilt the
+      // whole panel under the open menu).
+      if (!_wasSel) { setTimeout(() => { _gitRender(); openMenu(); }, 0); }
       else openMenu();
     });
   });
