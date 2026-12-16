@@ -235,28 +235,43 @@ else:
     print("SKIP F2-F6: node is not installed")
 
 # --- G. the scroll-restore snippet in _gitRender is the no-view-move guard -----
-_gs = _js2.index("  const _gitScrollTop = p.scrollTop;")
+_gs = _js2.index("  const _gitScroller = (() => {")
 _ge = _js2.index("  // The AI review's instructions box lives across re-renders", _gs)
 _guard = _js2[_gs:_ge]
-check("G1 _gitRender saves the scroll position before p.innerHTML",
-      "const _gitScrollTop = p.scrollTop;" in _guard and "p.innerHTML = html;" in _guard)
-check("G2 _gitRender restores the scroll / anchors on the selected commit",
-      "_gitScrollTop" in _guard.split("p.innerHTML = html;")[-1]
-      and "scrollIntoView" in _guard)
+check("G1 _gitRender finds the REAL scroller (the rail, not the panel)",
+      "getComputedStyle(e).overflowY" in _guard and "_gitScroller" in _guard)
+check("G2 _gitRender anchors the row that was visible before the repaint",
+      "_gitAnchorSha" in _guard and "_gitAnchorTop" in _guard
+      and "p.innerHTML = html;" in _guard)
+check("G2b the anchor is restored by ADJUSTING the scroller (no jump to top)",
+      "_gitScroller.scrollTop += _hit.getBoundingClientRect().top - _gitAnchorTop" in _guard)
 
 if shutil.which("node") and _guard:
     JS_GUARD = [
-        "const calls = { scrolled: 0, restored: 0 };",
-        "let _scrollTopVal = 500;",
-        "const p = { ",
+        "const calls = { scrolled: 0 };",
+        "let _scrollTopVal = 1400;",
+        "const scroller = {",
         "  get scrollTop(){ return _scrollTopVal; },",
         "  set scrollTop(v){ _scrollTopVal = v; },",
-        "  querySelector(sel){ return { scrollIntoView(){ calls.scrolled++; } }; },",
+        "  get clientHeight(){ return 1000; }, get scrollHeight(){ return 4553; },",
+        "  getBoundingClientRect(){ return { top: 0, bottom: 1000 }; },",
         "};",
-        "const GIT_STATE = { sha: 'abc1234' };",
+        "globalThis.getComputedStyle = () => ({ overflowY: 'auto' });",
+        "const document = { body: {} };",
+        "const p = {",
+        "  parentElement: scroller,",
+        "  get clientHeight(){ return 4553; }, get scrollHeight(){ return 4553; },",
+        "  getBoundingClientRect(){ return { top: 0, bottom: 4553 }; },",
+        "  querySelectorAll(sel){ return [{ dataset: { sha: 'abc1234' },",
+        "    getBoundingClientRect(){ return { top: 300, bottom: 340 }; } }]; },",
+        "  querySelector(sel){ return { getBoundingClientRect(){ return { top: 260, bottom: 300 }; },",
+        "    scrollIntoView(){ calls.scrolled++; } }; },",
+        "  set innerHTML(v){ this._html = v; },",
+        "};",
+        "const GIT_STATE = { sha: null };",
         "const html = '<div>graph</div>';",
         "__GUARD__",
-        "console.log(JSON.stringify({ scrolled: calls.scrolled, scrollTop: p.scrollTop }));",
+        "console.log(JSON.stringify({ scrolled: calls.scrolled, scrollTop: _scrollTopVal }));",
     ]
     node_src = "\n".join(JS_GUARD).replace("__GUARD__", _guard)
     tmp = tempfile.mkdtemp(prefix="guard-e2e-")
@@ -269,8 +284,10 @@ if shutil.which("node") and _guard:
         out = json.loads((pr.stdout or "{}").strip().splitlines()[-1])
     except Exception:
         out = {"raw": (pr.stdout or "")[-200:], "err": (pr.stderr or "")[-200:]}
-    check("G3 the selected commit is scrolled into view instead of jumping to top",
-          out.get("scrolled") == 1, out)
+    check("G3 the scroller is adjusted by the anchor delta (not reset to 0)",
+          out.get("scrollTop") == 1360, out)
+    check("G4 it does NOT jump to the top of the panel",
+          isinstance(out.get("scrollTop"), int) and out.get("scrollTop") > 1000, out)
 else:
     print("SKIP G3: node is not installed")
 
