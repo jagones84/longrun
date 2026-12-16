@@ -109,6 +109,21 @@ function modelLabel() {
   n.textContent = _modelShort(ref) || "model";
   // the button shows the last segment; the FULL ref stays in the tooltip
   b.title = ref ? ("choose the LLM for this chat \u2014 now: " + ref) : "choose the LLM for this chat";
+  // 2026-12-16: provenance refinement — the label must say WHY this model is
+  // in use; a bare name after a restart was indistinguishable between the
+  // routing default, a per-session override and an auto-picked fallback.
+  const override = (sessionId && _sessModel[sessionId]) || "";
+  if (override) {
+    n.textContent = _modelShort(override) + " \u00b7 override";
+    b.title = "session override \u2014 this chat uses " + override
+      + " instead of the default; open the model menu and choose 'use default' to clear the override";
+    return;
+  }
+  const eff = ref || _defaultModelRef || "";
+  if (eff) {
+    n.textContent = "default \u00b7 " + _modelShort(eff);
+    b.title = "default model \u2014 now: " + eff + "; choose the LLM for this chat";
+  }
 }
 async function loadModels() {
   try {
@@ -126,9 +141,14 @@ async function loadModels() {
     _defaultModelRef = d.default && _modelKnown(d.default) ? d.default : "";
     let cur = currentModel();
     if (cur && !_modelKnown(cur)) cur = "";
-    cur = cur || (flat.find(x => x.loaded) || {}).ref
-      || d.default || (flat[0] || {}).ref || "";
-    if (cur && !_modelKnown(cur)) cur = _fallbackModel() || cur;
+    // 2026-12-16: NEVER persist an auto-picked fallback (a loaded model, the
+    // first of the list, a cloud pick): after a restart it masqueraded as a
+    // deliberate choice and the button showed a bare name with no provenance.
+    // Only a pre-existing choice, or the API-declared default
+    // (_defaultModelRef, from d.default), may be written to sf_model; with
+    // neither, sf_model stays empty and modelLabel() presents the declared
+    // default as "default \u00b7 <name>".
+    if (!cur) cur = _defaultModelRef || "";
     // JAG-157: don't overwrite the global default while a session has its own model.
     if (cur && !(sessionId && _sessModel[sessionId])) localStorage.setItem("sf_model", cur);
     modelLabel(); renderModelMenu();
@@ -156,6 +176,19 @@ async function chooseCompactionModel(ref) {
   if (typeof loadRouting === "function") loadRouting();
   renderModelMenu();
 }
+/* 2026-12-16: back to the declared default — clears the per-session override
+   (the /model endpoint's clear path is an EMPTY model, same endpoint
+   chooseModel posts to) and makes the API default the global choice again. */
+function useDefaultModel() {
+  if (sessionId) {
+    _sessModel[sessionId] = "";
+    api("POST", "/api/sessions/" + encodeURIComponent(sessionId) + "/model", { model: "" }).catch(() => {});
+  }
+  if (_defaultModelRef) localStorage.setItem("sf_model", _defaultModelRef);
+  else localStorage.removeItem("sf_model");
+  modelLabel();
+  renderModelMenu();
+}
 function renderModelMenu(q) {
   // 2026-12-11: a caller-supplied host (the AI Review picker) owns the menu while it is
   // open; the chat menu is the default target. Same builder either way.
@@ -164,6 +197,25 @@ function renderModelMenu(q) {
   const cur = compact ? (_compactRef || "") : currentModel();
   const query = (q || "").toLowerCase();
   box.innerHTML = "";
+  if (!compact && !(_mmHost && _mmHost.host)) {
+    // 2026-12-16: a status row first — which model is in use, and WHY.
+    const ovr = (sessionId && _sessModel[sessionId]) || "";
+    const eff = ovr || currentModel() || _defaultModelRef || "";
+    const st = document.createElement("div");
+    st.className = "mm-status";
+    st.textContent = ovr ? ("session override: " + _modelShort(ovr))
+      : ("default: " + _modelShort(eff));
+    st.title = eff;
+    box.appendChild(st);
+    if (ovr) {
+      const back = document.createElement("div");
+      back.className = "mi mm-usedefault";
+      back.textContent = "\u21a9 use default" + (_defaultModelRef ? (": " + _modelShort(_defaultModelRef)) : "");
+      back.title = "clear the session override and use the default model";
+      back.onclick = () => useDefaultModel();
+      box.appendChild(back);
+    }
+  }
   const bar = document.createElement("div");
   bar.className = "mm-bar";
   bar.title = compact ? "back to chat models"
@@ -2193,7 +2245,7 @@ async function loadImprovement() {
 /* ---- agent loop (tool-enabled, SSE) ---- */
 
 // M3: module exports
-export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
+export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, useDefaultModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
