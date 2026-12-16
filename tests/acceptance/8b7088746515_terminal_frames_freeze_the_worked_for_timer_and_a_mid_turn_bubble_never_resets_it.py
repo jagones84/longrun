@@ -76,8 +76,15 @@ check("A4 turn.stalled freezes the turn it declares over",
       "a stalled turn keeps counting")
 
 check("A5 the 2026-12-15 replay guard is preserved verbatim",
-      "fromClock === false && _turnT0" in CARDS,
+      "if (fromClock === false && _turnT0 && _historyReplaySession !== sessionId) return;" in CARDS,
       "a history/replay fill could kill a live timer again")
+# ai:0:0 (review): the mid-turn bubble must never be dropped — the append is
+# UNCONDITIONAL and only the header PING is gated on `_turnStart` having started a
+# turn. Pinned so a future edit cannot fold the bubble into the gate.
+check("A7 the mid-turn bubble is appended unconditionally (only the ping is gated)",
+      "_turnGroupClose(); _turnGroupAppend(d, chapter);" in _read("webui", "assets", "app", "03-pwa.js")
+      and "if (rawText != null && _turnStart(d)) _turnGroupAppendWithTurn();" in _read("webui", "assets", "app", "03-pwa.js"),
+      "the mid-turn bubble could be dropped with the gated ping")
 check("A6 _turnEnd still FREEZES and DETACHES the finished turn",
       "_turnHeadEl.classList.add(\"frozen\");" in CARDS
       and "_turnHeadEl = null; _turnAnchor = null;" in CARDS
@@ -185,7 +192,12 @@ _turnStart(bubA); _turnHeadPing(); _turnBump("fs.read");
 out.t1HasTimer = _turnTimer !== null;
 NOW += 7000;
 const t0Before = _turnT0, elBefore = _turnElapsed, countsBefore = _turnCounts.read;
-_turnStart(mkMsg("msg user"));   // the mid-turn steer/echo bubble
+// the mid-turn steer/echo bubble, exactly as `who()` paints it: the append is
+// UNCONDITIONAL, only the header ping is gated on `_turnStart` having started one.
+const midBub = mkMsg("msg user");
+_turnGroupAppend(midBub);
+if (_turnStart(midBub)) _turnHeadPing();
+out.midBubbleInDom = (midBub.parentNode !== null);
 out.midTurnT0Kept = (_turnT0 === t0Before);
 out.midTurnElapsedKept = (_turnElapsed === elBefore);
 out.midTurnCountsKept = (_turnCounts.read === countsBefore);
@@ -246,8 +258,10 @@ if shutil.which("node"):
           "t0=%s elapsed=%s counts=%s" % (J.get("midTurnT0Kept"), J.get("midTurnElapsedKept"),
                                           J.get("midTurnCountsKept")))
     check("B2 a terminal frame freezes the header at the TOTAL time the turn ran",
-          "10" in str(J.get("frozenText", "")) and J.get("frozenClass") is True,
+          J.get("frozenText") == "Worked for 10.0s" and J.get("frozenClass") is True,
           str(J.get("frozenText")) + " frozen=" + str(J.get("frozenClass")))
+    check("B7 the mid-turn bubble is still painted (only the header ping is gated)",
+          J.get("midBubbleInDom") is True, str(J.get("midBubbleInDom")))
     check("B3 the interval is cleared and the finished turn is detached",
           J.get("timerCleared") is True and J.get("t0Zeroed") is True
           and J.get("headDetached") is True and J.get("liveIntervals") == 0,
@@ -258,11 +272,12 @@ if shutil.which("node"):
     check("B5 the frozen header never ticks again",
           J.get("paintAfterFreezeSame") is True, str(J.get("paintAfterFreeze")))
     check("B6 a NEW turn after the freeze gets its OWN header with its OWN total",
-          J.get("turns") == 2 and "4" in str(J.get("t2Text", "")) and J.get("t2Frozen") is True
-          and "10" in str(J.get("t1AfterT2", "")),
+          J.get("turns") == 2 and J.get("t2Text") == "Worked for 4.0s" and J.get("t2Frozen") is True
+          and J.get("t1AfterT2") == "Worked for 10.0s",
           "turns=%s t2=%s t1=%s" % (J.get("turns"), J.get("t2Text"), J.get("t1AfterT2")))
 else:
-    print("SKIP B: node not available")
+    # ai:3:1 (review): a skipped executed half must never look like a pass.
+    check("B0 the timer harness ran", False, "node is not available — the executed half did not run")
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
