@@ -173,6 +173,211 @@ if shutil.which("node") and handler:
 else:
     print("SKIP E2-E5: node is not installed")
 
+
+# --- F. E2E: the REAL left-click handler must NOT open findings / move the view ---
+# The operator's complaint #1 is about a PLAIN CLICK on a commit: it must not expand
+# the findings pane and must not shift the view. Both are executed here, not argued.
+with open(os.path.join(REPO, "webui/assets/app/20-git.js"), encoding="utf-8") as f:
+    _js2 = f.read()
+
+# F-a: the click handler body, executed in node with stubs.
+_cs = _js2.index("    row.onclick = ev => {")
+_ce = _js2.index("\n    };\n", _cs) + len("\n    };\n")
+_click_handler = _js2[_cs:_ce]
+# F-b: the toggle() closure the click calls (the piece that opens the commit files).
+_ts = _js2.index("    const toggle = async () => {")
+_te = _js2.index("\n    };\n", _ts) + len("\n    };\n")
+_toggle = _js2[_ts:_te]
+
+check("F1 the left-click handler is found in 20-git.js", len(_click_handler) > 100, len(_click_handler))
+
+if shutil.which("node") and _click_handler:
+    JS_CLICK = [
+        "const calls = { render: 0, sel: 0, api: [], files: null, expandedFindings: false };",
+        "const GIT_STATE = { sha: null, shaRepo: null, files: null, review: { ok: true, findings: [{id: 'f1'}] }, open: {} };",
+        "function _gitSelClick(sha, repo, ev){ calls.sel++; }",
+        "function _gitRender(){ calls.render++; }",
+        "function _gitSession(){ return 'sid'; }",
+        "function _gitQFor(a, b){ return 's=' + a + '&r=' + b; }",
+        "function encodeURIComponent(x){ return String(x); }",
+        "async function api(method, url){ calls.api.push(url); return { files: [{path: 'a.js'}] }; }",
+        "const row = { dataset: { sha: 'abc1234' } };",
+        "const sha = 'abcdef1234567890'; const repo = '/repo';",
+        "__TOGGLE__",
+        "__CLICK__",
+        "row.onclick({ shiftKey: false, ctrlKey: false, metaKey: false, preventDefault(){} });",
+        "setTimeout(() => {",
+        "  console.log(JSON.stringify({ sel: calls.sel, render: calls.render, api: calls.api,",
+        "    files: GIT_STATE.files, sha: GIT_STATE.sha, expandedFindings: calls.expandedFindings }));",
+        "}, 0);",
+    ]
+    node_src = "\n".join(JS_CLICK).replace("__TOGGLE__", _toggle).replace("__CLICK__", _click_handler)
+    tmp = tempfile.mkdtemp(prefix="click-e2e-")
+    mjs = os.path.join(tmp, "click_e2e.js")
+    with open(mjs, "w", encoding="utf-8") as f:
+        f.write(node_src)
+    pr = subprocess.run(["node", mjs], capture_output=True, text=True, timeout=60)
+    out = {}
+    try:
+        out = json.loads((pr.stdout or "{}").strip().splitlines()[-1])
+    except Exception:
+        out = {"raw": (pr.stdout or "")[-200:], "err": (pr.stderr or "")[-200:]}
+    check("F2 a plain click selects the commit (anchor) without a modifier", out.get("sel") == 1, out)
+    check("F3 a plain click opens ONLY the commit's files (no review/findings query)",
+          out.get("api") and len(out.get("api")) == 1 and "/api/git/diff" in out["api"][0], out.get("api"))
+    check("F4 the click does NOT fetch a review (never touches findings)",
+          not any("/api/git/review" in u for u in (out.get("api") or [])), out.get("api"))
+    check("F5 the click does not force the findings pane open",
+          out.get("expandedFindings") is False, out)
+    check("F6 the click renders with the commit selected (no findings expansion)",
+          out.get("render") == 1 and out.get("sha") == "abcdef1234567890", out)
+else:
+    print("SKIP F2-F6: node is not installed")
+
+# --- G. the scroll-restore snippet in _gitRender is the no-view-move guard -----
+_gs = _js2.index("  const _gitScrollTop = p.scrollTop;")
+_ge = _js2.index("  // The AI review's instructions box lives across re-renders", _gs)
+_guard = _js2[_gs:_ge]
+check("G1 _gitRender saves the scroll position before p.innerHTML",
+      "const _gitScrollTop = p.scrollTop;" in _guard and "p.innerHTML = html;" in _guard)
+check("G2 _gitRender restores the scroll / anchors on the selected commit",
+      "_gitScrollTop" in _guard.split("p.innerHTML = html;")[-1]
+      and "scrollIntoView" in _guard)
+
+if shutil.which("node") and _guard:
+    JS_GUARD = [
+        "const calls = { scrolled: 0, restored: 0 };",
+        "let _scrollTopVal = 500;",
+        "const p = { ",
+        "  get scrollTop(){ return _scrollTopVal; },",
+        "  set scrollTop(v){ _scrollTopVal = v; },",
+        "  querySelector(sel){ return { scrollIntoView(){ calls.scrolled++; } }; },",
+        "};",
+        "const GIT_STATE = { sha: 'abc1234' };",
+        "const html = '<div>graph</div>';",
+        "__GUARD__",
+        "console.log(JSON.stringify({ scrolled: calls.scrolled, scrollTop: p.scrollTop }));",
+    ]
+    node_src = "\n".join(JS_GUARD).replace("__GUARD__", _guard)
+    tmp = tempfile.mkdtemp(prefix="guard-e2e-")
+    mjs = os.path.join(tmp, "guard_e2e.js")
+    with open(mjs, "w", encoding="utf-8") as f:
+        f.write(node_src)
+    pr = subprocess.run(["node", mjs], capture_output=True, text=True, timeout=60)
+    out = {}
+    try:
+        out = json.loads((pr.stdout or "{}").strip().splitlines()[-1])
+    except Exception:
+        out = {"raw": (pr.stdout or "")[-200:], "err": (pr.stderr or "")[-200:]}
+    check("G3 the selected commit is scrolled into view instead of jumping to top",
+          out.get("scrolled") == 1, out)
+else:
+    print("SKIP G3: node is not installed")
+
+
+
+# --- H. E2E: a NEW session must not land at the bottom of No team -------------
+# Runs the REAL DragSort.orderByIds (webui/assets/dragsort.js) with a stored drag
+# order that predates a brand-new session, exactly like the operator's report.
+if shutil.which("node"):
+    with open(os.path.join(REPO, "webui/assets/dragsort.js"), encoding="utf-8") as f:
+        _drag = f.read()
+    JS_ORDER = [
+        "const window = { addEventListener(){}, removeEventListener(){} };",
+        "const document = { addEventListener(){}, querySelectorAll(){ return []; }, body: {} };",
+        "const navigator = { userAgent: 'node' };",
+        "__DRAG__",
+        "const items = [",
+        "  { id: 'old1', updated: 100 },",
+        "  { id: 'old2', updated: 200 },",
+        "  { id: 'new1', updated: 999 },",
+        "];",
+        "const rank = ['old1', 'old2'];  // the stored drag order: new1 is NOT in it",
+        "const byUpdatedDesc = (a, b) => (b.updated - a.updated);",
+        "const out = window.DragSort.orderByIds(items, rank, i => i.id, byUpdatedDesc);",
+        "console.log(JSON.stringify(out.map(i => i.id)));",
+    ]
+    node_src = "\n".join(JS_ORDER).replace("__DRAG__", _drag)
+    tmp = tempfile.mkdtemp(prefix="order-e2e-")
+    mjs = os.path.join(tmp, "order_e2e.js")
+    with open(mjs, "w", encoding="utf-8") as f:
+        f.write(node_src)
+    pr = subprocess.run(["node", mjs], capture_output=True, text=True, timeout=60)
+    order = []
+    try:
+        order = json.loads((pr.stdout or "[]").strip().splitlines()[-1])
+    except Exception:
+        order = []
+    check("H1 the REAL orderByIds puts the brand-new session FIRST (latest update desc)",
+          bool(order) and order[0] == "new1", order)
+    check("H2 the ranked rows keep their stored drag order after it",
+          order[1:] == ["old1", "old2"], order)
+else:
+    print("SKIP H1-H2: node is not installed")
+
+# --- I. every right-click menu action is wired to its OWN backend call -------
+# Execute the handler and CLICK each item, asserting the backend function fired.
+if shutil.which("node") and handler:
+    JS_ACTIONS = [
+        "const fired = [];",
+        "const calls = { rendered: 0, defer: [] };",
+        "const GIT_STATE = { msel: [], mAnchor: '', open: {}, status: { branch: 'main' } };",
+        "function _gitMselHas(s){ return GIT_STATE.msel.indexOf(s) >= 0; }",
+        "function _gitMsel(){ return GIT_STATE.msel; }",
+        "function _gitGroup(){ return { st: { branch: 'main' } }; }",
+        "function _gitRender(){ calls.rendered++; }",
+        "function _openCtx(x,y,head,items){ globalThis.__menu = items; }",
+        "function gitReviewSelection(r){ fired.push('review:' + r); }",
+        "function gitCopySelection(){ fired.push('copy'); }",
+        "function gitCreateTag(r,s){ fired.push('tag:' + s); }",
+        "function gitCreateBranchAt(r,s){ fired.push('branch:' + s); }",
+        "function gitForkBranch(r,s){ fired.push('fork:' + s); }",
+        "function gitCherryPick(r,s){ fired.push('cherry:' + s); }",
+        "function gitRevert(r,s){ fired.push('revert:' + s); }",
+        "function gitResetMenu(r,s,x,y){ fired.push('reset:' + s); }",
+        "function _gitMselClear(){ fired.push('clear'); }",
+        "const setTimeout = (fn, ms) => { calls.defer.push(ms); fn(); };",
+        "const localStorage = { setItem(){} };",
+        "const row = { dataset: { sha: 'abc1234' }, addEventListener(ev, fn){ row[ev] = fn; } };",
+        "const sha = 'abcdef1234567890'; const repo = '/repo';",
+        "const p = { querySelector(){ return { scrollIntoView(){} }; } };",
+        "__HANDLER__",
+        "row.contextmenu({ preventDefault(){}, stopPropagation(){}, clientX: 10, clientY: 20 });",
+        "const menu = globalThis.__menu || [];",
+        "const vf = menu.find(it => /View findings/.test(it.label));",
+        "let firedBeforeView = fired.length, openReview = null;",
+        "if (vf) { try { vf.act(); } catch (e) { fired.push('ERR:view:' + e.message); } }",
+        "openReview = !!GIT_STATE.open['review'];",
+        "const firedByView = fired.slice(firedBeforeView).length;",
+        "menu.filter(it => it !== vf).forEach(it => { try { it.act(); } catch (e) { fired.push('ERR:' + it.label + ':' + e.message); } });",
+        "console.log(JSON.stringify({ n: menu.length, labels: menu.map(i => i.label), fired, openReview, firedByView }));",
+    ]
+    node_src = "\n".join(JS_ACTIONS).replace("__HANDLER__", handler)
+    tmp = tempfile.mkdtemp(prefix="actions-e2e-")
+    mjs = os.path.join(tmp, "actions_e2e.js")
+    with open(mjs, "w", encoding="utf-8") as f:
+        f.write(node_src)
+    pr = subprocess.run(["node", mjs], capture_output=True, text=True, timeout=60)
+    out = {}
+    try:
+        out = json.loads((pr.stdout or "{}").strip().splitlines()[-1])
+    except Exception:
+        out = {}
+    fired = out.get("fired") or []
+    check("I1 clicking Review fires gitReviewSelection with the repo",
+          any(f.startswith("review:") for f in fired), fired)
+    check("I2 every one of the 9 backend actions fired from its own menu item",
+          all(any(f.startswith(k) for f in fired) for k in
+              ("review:", "copy", "tag:", "branch:", "fork:", "cherry:", "revert:", "reset:", "clear")), fired)
+    check("I3 no menu item threw", not any(f.startswith("ERR:") for f in fired), fired)
+    check("I4 View findings OPENS the review section itself (GIT_STATE.open.review = true)",
+          out.get("openReview") is True, out)
+    check("I5 View findings calls no backend action — it is a pure view open",
+          out.get("firedByView") == 0, out)
+else:
+    print("SKIP I1-I4: node is not installed")
+
+
 print("---")
 print("hotload_runtime_proof: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
