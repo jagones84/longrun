@@ -3217,6 +3217,12 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                      backend="harness", exit_code=1,
                      args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
                            "role": role},
+                     # The refused-spawn frame carries the reason on `error`, the
+                     # SAME field the persisted card and the running path use: the
+                     # chip read `data.error` and the body rendered `data.output` —
+                     # neither existed here, so a refusal showed as a bare
+                     # 'subagent: ...' summary and a blank body.
+                     error=str(err)[:300],
                      summary="subagent: " + str(err))
             persist_tool_card(sess, "subagent", False, error=str(err),
                               args={"aim": goal, "max_steps": max_steps,

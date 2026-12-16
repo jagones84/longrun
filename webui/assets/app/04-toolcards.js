@@ -681,6 +681,14 @@ function _subBind(card, sid, expand) {
   const st = SUB_STATE[sid] || { sid: sid, seq: 0, done: false };
   st.card = card; st.kids = kids; st.chip = chip;
   SUB_STATE[sid] = st;
+  // 2026-12-16: this card is NEW and so is its chip (`working`); a rebuilt
+  // transcript must show the verdict the child already got, so replay it through
+  // the ONE label writer instead of leaving the chip frozen on `working`.
+  if (st.done && st.verdict) {
+    const v = st.verdict;
+    st.done = false;
+    _subDone(st, v.ok, v.steps, v.why);
+  }
   return st;
 }
 function _subEnsure(sid) {
@@ -748,6 +756,15 @@ function _subDone(st, ok, steps, reason) {
   // hover names the cause.
   // 'failed' survives ONLY as the fallback for a frame that carries no reason.
   const why = String(reason || "").replace(/\s+/g, " ").trim();
+  // 2026-12-16 (operator screenshot, session `architect`: two subagent cards sat
+  // on WORKING for a child the backend had already REFUSED): the chip label was
+  // written ONLY here, while `_subBind` REUSES the sticky `SUB_STATE[sid]` (so a
+  // late frame cannot re-open a finished child) on a FRESH card with a FRESH chip
+  // reading `working` — and this function then early-returns on `st.done`. Every
+  // transcript rebuild (`loadHistory` -> `_paintHistoryStart` empties `#log`) left
+  // every finished child frozen on `working`. The verdict is kept on the state so
+  // `_subBind` can replay it through THIS one label writer.
+  st.verdict = { ok: !!ok, steps: steps || 0, why: why };
   if (ok) {
     _subStatus(st, "done", "done" + (steps ? " · " + steps + " steps" : ""));
     if (st.chip) st.chip.title = "subagent finished";
@@ -1379,7 +1396,11 @@ function updateToolCard(data, root) {
     if (_refTool(tool)) { try { _linkJobsIn(argsEl, true); } catch (e) {} }
   }
   const outEl = card.querySelector(".tc-out");
-  const body = data.output || data.stdout || data.result || "";
+  // 2026-12-16 (operator screenshot, session `architect`: a REFUSED spawn showed no
+  // text at all): `agent.py` emits `error=` with an EMPTY output when the spawn is
+  // refused, so the fold stayed blank — the one line the operator needed was on a
+  // field this renderer never read. Same fallback the chip already uses.
+  const body = data.output || data.stdout || data.result || data.error || "";
   const _hasWeb = !!card.querySelector(".webhits .webhit");
   if (outEl) {
     // A web card already shows the hits as rows; the raw text stays available
