@@ -216,6 +216,12 @@ function _toolClass(t) {
   return "other";
 }
 function _turnStart(anchor) {
+  // 2026-12-16 (operator: "it seems it resets also"): a turn that is ALREADY open
+  // owns its clock. A mid-turn bubble (a steer/echo, a duplicate `chat.run`) used to
+  // zero `_turnT0`/`_turnElapsed`/`_turnCounts` under a header that kept painting —
+  // the observed mid-turn RESET. Only a replay rebuilds its own per-turn clocks:
+  // `_historyReplaySession === sessionId` marks the replay's own turn boundary.
+  if (_turnT0 && _historyReplaySession !== sessionId) return false;
   _turnT0 = Date.now(); _turnElapsed = 0; _turnCounts = {}; _turnCards = [];
   // Citations are resolved per TURN: a turn's cards are rendered before its
   // answer, and reusing one session-wide index would let an old answer resolve
@@ -229,6 +235,7 @@ function _turnStart(anchor) {
   // that already started a turn.
   if (_turnAnchor && _turnAnchor.dataset) _turnAnchor.dataset.turnAnchored = "1";
   if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
+  return true;
 }
 /* 2026-12-14 (operator: "reset means another session turn has started … a NEW
    'worked for' object shall be created in chat session!!! not remain the same and
@@ -315,7 +322,10 @@ function _turnEnd(seconds, fromClock) {
   // a turn is open (_turnT0 set); skipping the global wipe keeps the live clock
   // total for the whole turn. The footers were already painted element-local
   // by _turnFoot before this call, so nothing is lost.
-  if (fromClock === false && _turnT0) return;
+  // 2026-12-16: the guard protects a turn this tab is RUNNING. A replay
+  // (`_historyReplaySession === sessionId`) freezes its OWN replayed turn like any
+  // other terminal frame — otherwise the last replayed header ticked for ever.
+  if (fromClock === false && _turnT0 && _historyReplaySession !== sessionId) return;
   if (_turnTimer) { clearInterval(_turnTimer); _turnTimer = null; }
   const n = Number(seconds);
   if (isFinite(n) && n > 0) _turnElapsed = n;
@@ -1526,6 +1536,13 @@ function endStream() {
   _tidyThink();
   setCurAns(setCurThink(null));
   _setActiveScope(null);
+  // 2026-12-16 (operator: "worked for … continues timing after end of turn"): this
+  // is the ONE teardown every terminal path shares (the SSE `done`/`error` frame, a
+  // lost stream, a failed start) and it never froze the header, so the 1s interval
+  // kept counting for ever. Freeze at the TOTAL the turn ran — no server duration
+  // here, so `_turnEnd` takes the wall-clock total. Idempotent: a turn already
+  // frozen by `chat.final`/`chat.done` has no header left to re-time.
+  _turnEnd();
 }
 /* JAG-166: the todo graph rendered IN the chat as a collapsible tree. Each node
  * is a <details>; while it is 'doing' it becomes the active scope, so thoughts,

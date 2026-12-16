@@ -552,7 +552,10 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
     // 2026-12-14: the Turn.N group IS the turn — one header per turn, carrying the
     // Worked-for timer in its own summary (see `_turnHeadPing` +
     // `_turnGroupAppendWithTurn`): every user message is its OWN turn with its own group.
-    if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }
+    // 2026-12-16: `_turnStart` refuses to re-zero a turn that is already open (a
+    // mid-turn bubble must not reset the clock), so only a REAL new turn pings —
+    // otherwise the live header would rebind to the mid-turn bubble's own group.
+    if (rawText != null && _turnStart(d)) _turnGroupAppendWithTurn();
     buildDotRail();
   } else { _logAppend(d, chapter); }
   _chatSearchScheduleRefresh();
