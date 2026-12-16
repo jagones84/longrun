@@ -73,12 +73,14 @@ roles:
     - deepseek:deepseek-flash
   # 2026-12-13: `agent` is `glm-5.3-flash` since the flashx removal (0a398cdc), and
   # `reviewer` MUST NOT be it — the reviewer grades work the agent produced, so it
-  # runs the non-flash `glm-5.3` (rostered in providers.yaml): a second opinion from
-  # the same family, never the producer agreeing with itself. 74cf68917061 fails
-  # if the reviewer matches any producing role (chat/agent/subagent/architect) or
-  # the providers default (`deepseek:deepseek-flash`).
+  # must never be the model that produced it. 2026-12-16: the reviewer now runs
+  # `meta/muse-ember` on OpenRouter (rostered in providers.local.yaml): a second
+  # opinion from a DIFFERENT family than every producing role and than the
+  # providers default (`deepseek:deepseek-flash`). 74cf68917061 fails if the
+  # reviewer matches any producing role (chat/agent/subagent/architect) or
+  # the providers default.
   reviewer:
-    model: openrouter:z-ai/glm-5.3
+    model: openrouter:meta/muse-ember
     fallbacks:
     - openrouter:z-ai/glm-5.3-flash
   # Round 77 (2026-11-18): the post-session local optimizer (evolve/optimizer.py)

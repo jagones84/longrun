@@ -1038,11 +1038,68 @@ function resizify(handle, box, key) {
     handle.addEventListener("pointercancel", up); e.preventDefault();
   });
 }
+/* D4: the Model-per-stage grid is GENERATED from the effective roles of
+   GET /api/routing — the browser keeps NO role list of its own, so a role the
+   backend adds appears here on its own. Every picker offers the SAME roster
+   as the chat model selector (JAG-160: every provider + model, from
+   _modelsCache / GET /api/models) and writes through the ONE writer,
+   saveRoleModel -> POST /api/routing (the routing overlay). The two legacy
+   ids survive as the generated selects of their roles — summarizer keeps
+   id "compactionModel" (+ result "compactionResult", and _setCompactRef),
+   architect keeps "architectModel" — so existing probes/tests that address
+   them keep working; there is no second, hardcoded picker for either role. */
+const ROLE_PICKER_IDS = { summarizer: ["compactionModel", "compactionResult"],
+                          architect: ["architectModel", "architectResult"] };
+const ROLE_PICKER_ALIAS = { summarizer: "summarizer · compaction",
+                            architect: "architect · automation" };
+function _roleModelSel(role) {
+  const ids = ROLE_PICKER_IDS[role];
+  return $(ids ? ids[0] : ("roleModel-" + role));
+}
+function _roleModelOut(role) {
+  const ids = ROLE_PICKER_IDS[role];
+  return $(ids ? ids[1] : ("roleModelResult-" + role));
+}
+async function saveRoleModel(role) {
+  const sel = _roleModelSel(role);
+  const m = sel ? sel.value : "";
+  const el = _roleModelOut(role);
+  if (!m) { if (el) el.textContent = "no model selected"; return; }
+  const r = await api("POST", "/api/routing", { roles: { [role]: { model: m } } });
+  if (role === "summarizer") _setCompactRef(m);
+  if (el) el.textContent = r.error ? ("error: " + r.error)
+    : (m === "@chat" ? ("saved: " + role + " follows the chat model")
+                     : ("saved: " + role + " = " + m));
+}
+async function saveCompactionModel() { return saveRoleModel("summarizer"); }
+async function saveArchitectModel() { return saveRoleModel("architect"); }
+/* D4: the Providers card collapses as a whole. Default OPEN — nothing is
+   hidden from an operator who never asked — and the choice is remembered in
+   localStorage under the same key the generic settings renderer uses for a
+   providers.yaml section (12-settings.js), so both surfaces agree. */
+const PROVIDERS_COLLAPSED_KEY = "sf_set_collapsed_providers";
+function _providersCollapsed() {
+  try { return localStorage.getItem(PROVIDERS_COLLAPSED_KEY) === "1"; } catch (e) { return false; }
+}
+function _applyProvidersCollapsed() {
+  const body = $("provCardBody"), btn = $("provCollapseBtn");
+  const collapsed = _providersCollapsed();
+  if (body) body.hidden = collapsed;
+  if (btn) {
+    btn.textContent = collapsed ? "▸" : "▾";
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  }
+}
+function toggleProvidersCard() {
+  try { localStorage.setItem(PROVIDERS_COLLAPSED_KEY, _providersCollapsed() ? "0" : "1"); } catch (e) {}
+  _applyProvidersCollapsed();
+}
 async function loadRouting() {
+  _applyProvidersCollapsed();
   try {
     const d = await api("GET", "/api/routing");
-    const sel = $("compactionModel"); if (!sel) return;
-    // JAG-160: the compaction picker offers the SAME roster as the chat model
+    const grid = $("roleModelGrid"); if (!grid) return;
+    // JAG-160: every picker offers the SAME roster as the chat model
     // selector (every provider + model), not just the local llama.cpp aliases.
     let models = _modelsCache;
     if (!models || !models.length) {
@@ -1053,51 +1110,65 @@ async function loadRouting() {
         pname: p.name || p.id, local: !!p.local, available: p.available !== false,
       })));
     }
-    const cur = ((d.config || {}).roles || {}).summarizer || {};
-    const curRef = cur.model || "";
-    _setCompactRef(curRef);
-    const groups = {};
-    models.forEach(m => { (groups[m.provider] = groups[m.provider] || { name: m.pname, items: [] }).items.push(m); });
-    const rosterOptions = Object.keys(groups).map(pid => {
-      const g = groups[pid];
-      return '<optgroup label="' + _attr(g.name) + '">' + g.items.map(m =>
-        '<option value="' + _attr(m.ref) + '"' + (m.ref === curRef ? " selected" : "") + '>' +
-        esc(m.ref) + (m.available ? "" : " · no key") + '</option>').join("") + '</optgroup>';
-    }).join("");
-    // JAG-509: the first voice follows the chat model DYNAMICALLY — compaction then
-    // runs on whatever model the chat turn is using right now, instead of a ref
-    // that has to be kept in sync by hand.
-    sel.innerHTML = '<option value="@chat">same as chat model (dynamic)</option>' + rosterOptions;
-    if (curRef === "@chat") sel.value = "@chat";
-    if (!curRef && cur.pattern) {
-      // legacy config: preselect the first ref whose alias matches the pattern
-      const pat = String(cur.pattern).toLowerCase();
-      const match = models.find(m => m.ref.toLowerCase().includes(pat) || m.id.toLowerCase().includes(pat));
-      if (match) sel.value = match.ref;
-    }
-    const lraSel = $("architectModel");
-    if (lraSel) {
-      const lraCur = (((d.config || {}).roles || {}).architect || {}).model || "";
-      const cheapModels = models.filter(m => !m.local);
-      if (lraCur && lraCur !== "@chat" && !cheapModels.some(m => m.ref === lraCur)) {
-        cheapModels.unshift({ ref: lraCur, id: lraCur, provider: "configured", pname: "Configured", local: false, available: true });
-      }
-      const cheapGroups = {};
-      cheapModels.forEach(m => { (cheapGroups[m.provider] = cheapGroups[m.provider] || { name: m.pname, items: [] }).items.push(m); });
-      const lraOpts = Object.keys(cheapGroups).map(pid => {
-        const g = cheapGroups[pid];
-        return '<optgroup label="' + _attr(g.name) + ' (remote)">' + g.items.map(m =>
-          '<option value="' + _attr(m.ref) + '"' + (m.ref === lraCur ? " selected" : "") + '>' +
+    const roles = (d.config || {}).roles || {};
+    const rosterFor = curRef => {
+      // A configured ref missing from the roster stays selectable (the
+      // architect picker's old "Configured" group, generalised to all roles).
+      const list = (curRef && curRef !== "@chat" && !models.some(m => m.ref === curRef))
+        ? [{ ref: curRef, id: curRef, provider: "configured", pname: "Configured", local: false, available: true }].concat(models)
+        : models;
+      const groups = {};
+      list.forEach(m => { (groups[m.provider] = groups[m.provider] || { name: m.pname, items: [] }).items.push(m); });
+      return Object.keys(groups).map(pid => {
+        const g = groups[pid];
+        return '<optgroup label="' + _attr(g.name) + '">' + g.items.map(m =>
+          '<option value="' + _attr(m.ref) + '"' + (m.ref === curRef ? " selected" : "") + '>' +
           esc(m.ref) + (m.available ? "" : " · no key") + '</option>').join("") + '</optgroup>';
       }).join("");
-      lraSel.innerHTML = '<option value="@chat">same as active session model (dynamic)</option>' + (lraOpts || rosterOptions);
-      lraSel.value = (lraCur && [...lraSel.options].some(o => o.value === lraCur)) ? lraCur : "@chat";
-    }
+    };
+    if (roles.summarizer) _setCompactRef(roles.summarizer.model || "");
+    grid.innerHTML = "";
+    Object.keys(roles).forEach(role => {
+      const cur = roles[role] || {};
+      const curRef = cur.model || "";
+      const ids = ROLE_PICKER_IDS[role] || [("roleModel-" + role), ("roleModelResult-" + role)];
+      const row = document.createElement("div");
+      row.className = "mx-row";
+      const k = document.createElement("div");
+      k.className = "mx-k";
+      k.title = "default model for the " + role + " role — applies the moment you pick a model; " +
+        "there is no save button; the value is written via POST /api/routing to the routing " +
+        "overlay (routing.overlay.yaml), overwriting the shipped config/routing.yaml default";
+      k.textContent = ROLE_PICKER_ALIAS[role] || role;
+      const v = document.createElement("div");
+      v.className = "mx-v";
+      const sel = document.createElement("select");
+      sel.id = ids[0];
+      sel.className = "inp u-w100 u-p610 u-fs12";
+      sel.setAttribute("aria-label", role + " model");
+      // JAG-509: summarizer/architect keep their dynamic first voice — the
+      // role then runs on whatever model the chat turn is using right now.
+      sel.innerHTML = (ROLE_PICKER_IDS[role] || curRef === "@chat"
+        ? '<option value="@chat">same as chat model (dynamic)</option>' : "") + rosterFor(curRef);
+      if (curRef && [...sel.options].some(o => o.value === curRef)) sel.value = curRef;
+      if (!curRef && cur.pattern) {
+        // legacy config: preselect the first ref whose alias matches the pattern
+        const pat = String(cur.pattern).toLowerCase();
+        const match = models.find(m => m.ref.toLowerCase().includes(pat) || m.id.toLowerCase().includes(pat));
+        if (match) sel.value = match.ref;
+      }
+      sel.addEventListener("change", () => saveRoleModel(role));
+      const out = document.createElement("div");
+      out.className = "remaining u-mt6";
+      out.id = ids[1];
+      v.appendChild(sel); v.appendChild(out);
+      row.appendChild(k); row.appendChild(v);
+      grid.appendChild(row);
+    });
     // 2026-11-20: the turn-verifier picker offers the SAME full roster (every
     // provider + model). `loadTurnVerify` then selects the configured ref.
     const tvSel = $("tvModel");
-    if (tvSel) tvSel.innerHTML = rosterOptions;
-    // JAG-505: the duplicate subagent picker is gone — Settings ▸ Subagents owns it.
+    if (tvSel) tvSel.innerHTML = rosterFor("");
     const fb = ((d.config || {}).default_fallbacks || []);
     // 2026-11-05: this element used to be its own "Available models" section whose
     // only content was this sentence. The model COUNT it repeated already lives in
@@ -1107,27 +1178,7 @@ async function loadRouting() {
     if (box) box.innerHTML = fb.length
       ? ('<div class="remaining">fallback chain: <b>' + fb.slice(0, 6).join(" › ") + '</b></div>')
       : '<div class="remaining">no fallback chain — the selected model is used as-is</div>';
-  } catch (e) { if ($("compactionResult")) $("compactionResult").textContent = "error: " + e; }
-}
-async function saveCompactionModel() {
-  const m = $("compactionModel").value;
-  if (!m) { const el0 = $("compactionResult"); if (el0) el0.textContent = "no model selected"; return; }
-  const r = await api("POST", "/api/routing", { roles: { summarizer: { model: m } } });
-  _setCompactRef(m);
-  const el = $("compactionResult");
-  if (el) el.textContent = r.error ? ("error: " + r.error)
-    : (m === "@chat" ? "saved: compaction follows the chat model"
-                     : ("saved: summarizer = " + m));
-}
-async function saveArchitectModel() {
-  const sel = $("architectModel");
-  const m = sel ? sel.value : "";
-  if (!m) return;
-  const r = await api("POST", "/api/routing", { roles: { architect: { model: m } } });
-  const el = $("architectResult");
-  if (el) el.textContent = r.error ? ("error: " + r.error)
-    : (m === "@chat" ? "saved: Architect follows the active session model"
-                     : ("saved: architect = " + m));
+  } catch (e) { const g = $("roleModelGrid"); if (g) g.textContent = "error: " + e; }
 }
 /* K-4/K-5 (2026-11-02): ONE ✨ control for every editable text surface, driven by the
    BACKEND registry (`GET /api/generate/surfaces`). The browser keeps NO list of its
@@ -1939,9 +1990,9 @@ function moveSettingsCats() {
 moveSettingsCats();
 
 // M3: module exports
-export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subReadOnly, _subFallbacks, subDraftAgent, subRoleBrief, subRoleTrigger, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };
+export { SETTINGS_CATS, THEMES, renderThemeGrid, applyTheme, applyBold, _diagLoadSeq, _diagRefreshTimer, scheduleDiagnosticsRefresh, renderDiagnostics, loadDiagnostics, HEALTH_TONE, _healthDot, runHealthChecks, loadHealth, renderHealth, _whCache, _whArgs, loadWebhooks, webhookEdit, saveWebhook, _showWebhookSecret, copyWebhookSecret, webhookToggle, webhookRotate, webhookDelete, webhookDeliveries, settingsWin, _paintKbSessionBtn, panelLabel, gotoSubagents, gotoOrchestrate, settingsCategory, buildSettingsWin, _applySettingsGeom, loadCommandsPanel, saveCommand, deleteCommand, loadChannelsPanel, tgSetup, tgPair, tgPost, loadConnectorsPanel, installConnector, testConnector, openSettings, closeSettings, toggleSettings, _clampBox, dragify, _winRestore, resizify, loadRouting, saveCompactionModel, saveArchitectModel, saveRoleModel, toggleProvidersCard, _applyProvidersCollapsed, _genSurfaces, loadGenSurfaces, genSurface, _automateAllowed, _generateAllowed, _genState, _genApply, runGenerate, SPARK_SVG, genBar, mountSparkle, makeAutomateWidget, SETTINGS_GEN, mountStaticSparkles, loadBlackboard, bbPost, bbDeleteEntry, bbClearAll, runSwarm, loadSubagents, _subRoles, _subReadOnly, _subFallbacks, subDraftAgent, subRoleBrief, subRoleTrigger, subRenderRoles, subAddRole, _subSaveTimer, subSaveSoon, _setSyncTimer, settingsSyncFromBackend, subagentsSyncFromBackend, saveSubagents, moveSettingsCats };
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { applyBold, applyTheme, bbClearAll, bbDeleteEntry, bbPost, closeSettings, copyWebhookSecret, gotoOrchestrate, gotoSubagents, loadBlackboard, loadWebhooks, openSettings, runHealthChecks, runSwarm, saveArchitectModel, saveCommand, saveCompactionModel, saveWebhook, settingsCategory, subAddRole, toggleSettings, webhookDelete, webhookDeliveries, webhookEdit, webhookRotate, webhookToggle });
+Object.assign(window, { applyBold, applyTheme, bbClearAll, bbDeleteEntry, bbPost, closeSettings, copyWebhookSecret, gotoOrchestrate, gotoSubagents, loadBlackboard, loadWebhooks, openSettings, runHealthChecks, runSwarm, saveArchitectModel, saveCommand, saveCompactionModel, saveRoleModel, saveWebhook, settingsCategory, subAddRole, toggleProvidersCard, toggleSettings, webhookDelete, webhookDeliveries, webhookEdit, webhookRotate, webhookToggle });
