@@ -223,14 +223,23 @@ J.JOBS._update(jid6, lambda j: j.update({
     "runs": {worker_id: {"state": "running"}},
     "subjobs": {jid6 + ".1": {"status": "retrying"}}}))
 _orig_dispatch_d = J.JOBS.dispatch
-J.JOBS.dispatch = lambda _jid: {"ok": True, "job": _jid, "status": "created"}
+
+
+def _fake_dispatch(jid):
+    # the real dispatch flips the job to `running`; do the same without a worker
+    J.JOBS._update(jid, lambda j: j.update({"status": "running"}))
+    return {"ok": True, "job": jid, "status": "running"}
+
+
+J.JOBS.dispatch = _fake_dispatch
 try:
     J.JOBS.reconcile()
 finally:
     J.JOBS.dispatch = _orig_dispatch_d
 j6 = J.JOBS.get(jid6) or {}
-check("D1 reconcile re-arms the job (never error)",
-      j6.get("status") != "error" and not j6.get("error"), j6.get("status"))
+check("D1 reconcile re-arms AND re-dispatches the job (never error)",
+      j6.get("status") == "running" and not j6.get("error")
+      and bool(j6.get("resumed_after_restart")), j6.get("status"))
 check("D2 its running worker record is resumable again (no failed mark, no spinner)",
       ((j6.get("runs") or {}).get(worker_id) or {}).get("state") == "pending",
       (j6.get("runs") or {}).get(worker_id))

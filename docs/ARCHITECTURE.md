@@ -167,9 +167,12 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    a `resumed_after_restart` marker records it honestly, and the job is dispatched
    again through the normal path (a blocker that is only re-armed keeps its
    dependents `blocked`). A job that ended for a real reason is never re-armed, and
-   a job this process already re-armed is skipped — the sweep is idempotent. The
-   job owns its workers' next turn, so their stale `data/turnstate/<sid>.json`
-   checkpoint is dropped before boot's `inflight.recover()` runs: one delivery per
+   a job this process already re-armed is skipped — the sweep is idempotent within
+   a process (there is no cross-restart attempt cap: a job that kills the process
+   is re-armed on every boot). A job whose blockers have genuinely failed is not
+   dispatched: `wake()` fails it with `dependency failed`. The job owns its
+   workers' next turn, so their stale `data/turnstate/<sid>.json` checkpoint is
+   dropped (best-effort) before boot's `inflight.recover()` runs: one delivery per
    interruption, never two.
 6. **Delegation full control — any delegator, any depth.** Every dispatched agent is
    addressable by NAME / A-id / session id through the ONE `sessions` control surface,

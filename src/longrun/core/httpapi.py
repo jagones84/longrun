@@ -1021,7 +1021,9 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                 isinstance(_tail, dict) and _tail.get("role") == "user"
                 and str(_tail.get("content") or "") == str(message or "")
                 and str(_tail.get("subjob") or "") == str(subjob or "")
-                and str(_tail.get("sender") or "") == str(sender or ""))
+                and str(_tail.get("sender") or "") == str(sender or "")
+                and str(_tail.get("sender_session") or "")
+                == str(sender_session or ""))
             if _dup_user:
                 since = len(_msgs) - 1
             else:

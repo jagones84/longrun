@@ -69,6 +69,7 @@ def check(name, ok, detail=""):
 
 JOBS = J.JOBS
 JOBS._run = lambda jid: None      # the re-dispatch must not spawn a real worker
+J._REARMED.clear()                # module-global: another run in this process
 
 SESS_JOB = "sessjob1"
 SESS_CHAT = "sesschat1"
@@ -90,16 +91,31 @@ J._save({"seq": 2, "jobs": {
            "subjobs": {}},
 }})
 TS.begin(SESS_JOB, iters=2, work_steps=1)     # killed mid-turn (crash)
+IF.begin(SESS_JOB)                            # ...and its inflight cursor too
 TS.begin(SESS_CHAT, iters=4, work_steps=3)
 TS.park(SESS_CHAT)                            # parked by a clean drain
 
 # ---- A: the running job is RE-ARMED, never failed --------------------------
-n = JOBS.reconcile()
+_dispatched = []
+_orig_dispatch = JOBS.dispatch
+
+
+def _record_dispatch(jid):
+    _dispatched.append(jid)
+    return _orig_dispatch(jid)      # the REAL dispatch: it sets the status
+
+
+JOBS.dispatch = _record_dispatch
+try:
+    n = JOBS.reconcile()
+finally:
+    JOBS.dispatch = _orig_dispatch
 j1 = (J._load().get("jobs") or {}).get("J1") or {}
 check("A1 a running job is re-armed, not turned into an error",
       n == 1 and j1.get("status") != "error" and not j1.get("error"), j1)
-check("A2 the re-armed job was re-dispatched (dispatch set it running)",
-      j1.get("status") == "running", j1.get("status"))
+check("A2 the re-armed job was re-dispatched exactly once",
+      _dispatched == ["J1"] and j1.get("status") == "running",
+      (_dispatched, j1.get("status")))
 check("A3 a 'resumed after restart' marker records it honestly",
       (j1.get("resumed_after_restart") or {}).get("at")
       and "restart" in str((j1.get("resumed_after_restart") or {}).get("reason")),
@@ -116,12 +132,15 @@ check("A5 its running subjob is resumable again",
 j2 = (J._load().get("jobs") or {}).get("J2") or {}
 check("B1 a job that failed for a real reason is left alone",
       j2.get("status") == "error" and j2.get("error") == "provider 500", j2)
+_dispatched.clear()
 check("B2 a second reconcile() re-arms nothing (idempotent)",
-      JOBS.reconcile() == 0)
+      JOBS.reconcile() == 0 and not _dispatched, _dispatched)
 
 # ---- C: the re-armed job OWNS its worker turn (no double delivery) --------
 check("C1 the worker session's stale checkpoint is dropped by the re-arm",
       TS.load(SESS_JOB) is None, TS.load(SESS_JOB))
+check("C1b its inflight cursor is dropped too (no second resume)",
+      SESS_JOB not in IF.snapshot(), IF.snapshot())
 
 # ---- D/E/F: boot recovery of the checkpointed sessions ---------------------
 seen = []

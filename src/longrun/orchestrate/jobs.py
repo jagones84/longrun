@@ -1327,6 +1327,11 @@ class JobRegistry:
         n, rearmed = 0, []
         with _LOCK:
             d = _load()
+            # Drop ids that no longer exist in THIS store: another jobs file (a
+            # data-dir reset, a rotated store, a test fixture) reuses J<n> ids,
+            # and a stale entry would silently skip its re-arm.
+            _REARMED.intersection_update(
+                {str(j.get("id") or "") for j in d["jobs"].values()})
             for job in d["jobs"].values():
                 jid = str(job.get("id") or "")
                 status = str(job.get("status") or "")
@@ -1355,6 +1360,7 @@ class JobRegistry:
                             state == "failed"
                             and str(run.get("error") or "") == INTERRUPTED_BY_RESTART):
                         run.update({"state": "pending", "error": "", "ended": None,
+                                    "started": now,
                                     "resumed_after_restart": now})
                         revived.add(str(aid))
                 for sub in (job.get("subjobs") or {}).values():
@@ -1385,7 +1391,8 @@ class JobRegistry:
                     pass
                 if jid:
                     _REARMED.add(jid)
-                rearmed.append(jid)
+                if job.get("status") == "created":
+                    rearmed.append(jid)
                 n += 1
             if n:
                 _save(d)
@@ -1399,9 +1406,17 @@ class JobRegistry:
                 if not jid:
                     continue
                 try:
-                    self.dispatch(jid)
-                except Exception:  # noqa: BLE001 — one job must not stop the sweep
-                    pass
+                    res = self.dispatch(jid) or {}
+                except Exception as _e:  # noqa: BLE001 — one job must not stop the sweep
+                    res = {"ok": False, "error": str(_e)}
+                if not res.get("ok"):
+                    # A refused re-dispatch is NOT hidden: the job keeps its state
+                    # and carries the reason, so the panel says why it is idle.
+                    self._update(jid, lambda j, _err=res.get("error") or "dispatch refused":
+                                 j.update({"resume_error": _err,
+                                           "resumed_after_restart": dict(
+                                               j.get("resumed_after_restart") or {},
+                                               dispatch_error=_err)}))
         return n
 
     def wake(self, only=None):
