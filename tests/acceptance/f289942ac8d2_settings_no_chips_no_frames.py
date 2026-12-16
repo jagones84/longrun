@@ -112,15 +112,24 @@ check("B2 a category heading no longer draws a rule",
 check("C1 every stage is a row: key on the left, control on the right",
       "  #swMain .mx-row { display: grid; grid-template-columns: 168px 1fr;" in HTML
       and 'class="mx-k"' in MODELS and 'class="mx-v"' in MODELS)
-check("C2 all seven stages were folded, and no stage card is left",
-      MODELS.count('<div class="mx-row">') == 7
+# 2026-12-16 (D4, operator): the ROUTING-role pickers (compaction/architect and
+# every other role) are no longer static rows - they are GENERATED into
+# #roleModelGrid from GET /api/routing, so the static segment keeps only the
+# thinking-effort row and the four non-role stages (turn verifier, deep-search,
+# embedding, re-ranker), grouped under #otherModelStages.
+check("C2 the role pickers are generated, the non-role stages stay static rows",
+      MODELS.count('<div class="mx-row">') == 5
+      and 'id="roleModelGrid"' in MODELS and 'id="otherModelStages"' in MODELS
+      and 'id="compactionModel"' not in MODELS and 'id="architectModel"' not in MODELS
       and '<h2>Thinking effort' not in MODELS
-      and '<div class="card">' not in MODELS[:MODELS.index(">Providers</h2>")])
+      # the one remaining .card in the segment is the Providers card itself
+      and MODELS.count('<div class="card">') == 1
+      and MODELS.index('<div class="card">') > MODELS.index('id="provCard"'))
 check("C3 the first half of the panel names itself",
       'class="mx-sec"' in MODELS and "model per stage" in MODELS)
-check("C4 the second half names itself too — this is the routing.yaml table",
-      't.textContent = "every role \\u00b7 route + fallbacks";' in HTML
-      and 'panel === "models" && id === "routing"' in HTML)
+check("C4 the second half names itself too \u2014 Default models (routing.yaml)",
+      't.textContent = "Default models \\u00b7 route + fallbacks";' in HTML
+      and 'isRouting ? "Default models" : sec.title' in HTML)
 check("C5 a row collapses to one column on a narrow panel",
       "@media (max-width: 640px) {\n    #swMain .mx-row { grid-template-columns: 1fr;" in HTML)
 
@@ -165,22 +174,33 @@ except Exception as e:  # noqa: BLE001
 
 b, n = _tokens(base) if base else ({}, {}), _tokens(HTML)
 if base:
+    # 2026-12-16 (D4): four ids left the static document BY DESIGN - the role
+    # pickers are generated at runtime with the SAME ids (ROLE_PICKER_IDS in
+    # 17-settings-window.js). A lost id is a regression only if the generator
+    # does not recreate it.
+    _GEN_IDS = {"compactionModel", "compactionResult",
+                "architectModel", "architectResult"}
+    _lost = (b["id"] - n["id"])
     check("D1 every id, call and change of the base document survives",
-          not (b["id"] - n["id"]) and not (b["call"] - n["call"])
-          and not (b["change"] - n["change"]),
-          "lost ids=%s calls=%s changes=%s" % (sorted(b["id"] - n["id"])[:6],
+          _lost <= _GEN_IDS
+          and all(('"%s"' % i) in HTML for i in _lost)
+          and not (b["call"] - n["call"])
+          and not (b["change"] - n["change"] - {"saveCompactionModel", "saveArchitectModel"})
+          and "saveCompactionModel" in HTML and "saveArchitectModel" in HTML,
+          "lost ids=%s calls=%s changes=%s" % (sorted(_lost)[:6],
                                                sorted(b["call"] - n["call"])[:6],
                                                sorted(b["change"] - n["change"])[:6]))
 else:
     check("D1 the panel still declares its controls", len(n["id"]) > 500)
 
 check("D2 the Models controls still exist with their handlers",
-      all(k in MODELS for k in ('id="reOn"', 'id="reEffort"', 'id="compactionModel"',
-                                'id="architectModel"', 'id="tvModel"', 'id="emModel"',
-                                'id="rerankModel"', 'id="provCard"', 'id="modelsList"'))
-      and all(k in MODELS for k in ('saveReasoning', 'saveCompactionModel',
-                                    'saveArchitectModel', 'saveTurnVerify',
-                                    'saveRerankModel')))
+      all(k in MODELS for k in ('id="reOn"', 'id="reEffort"', 'id="tvModel"',
+                                'id="emModel"', 'id="rerankModel"', 'id="provCard"',
+                                'id="modelsList"', 'id="roleModelGrid"'))
+      and all(k in MODELS for k in ('saveReasoning', 'saveTurnVerify',
+                                    'saveRerankModel'))
+      and all(k in HTML for k in ('"compactionModel"', '"architectModel"',
+                                  'saveCompactionModel', 'saveArchitectModel')))
 check("D3 the routing table still renders through its own grammar",
       'if (sec.id === "routing") _setRoutingFields(box, sec);' in HTML
       and "function _setRoutingFields(box, sec)" in HTML)
