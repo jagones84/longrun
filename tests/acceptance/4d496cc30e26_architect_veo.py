@@ -391,7 +391,10 @@ check("D3 Tools panel separates gated built-ins from team-job tools (5146ea684a8
       '"exclusive", "Built-in · gated"' in HTML
       and '"delegation", "Team jobs · coordinators"' in HTML)
 check("D4 Models panel exposes architectModel selector + @chat dynamic option",
-      'id="architectModel"' in HTML and "saveArchitectModel" in HTML)
+      # 2026-12-16 (D4): the selector is GENERATED (ROLE_PICKER_IDS in
+      # 17-settings-window.js) with the same id, not a static element.
+      '"architectModel"' in HTML and "ROLE_PICKER_IDS" in HTML
+      and "saveArchitectModel" in HTML and '"@chat"' in HTML)
 check("D5 Shared makeAutomateWidget and Orbit Teamorg automate bar are wired to /api/architect/automate",
       "function makeAutomateWidget(" in HTML
       and '"/api/architect/automate"' in HTML
