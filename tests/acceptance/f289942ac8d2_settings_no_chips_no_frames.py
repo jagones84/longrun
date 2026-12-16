@@ -124,7 +124,7 @@ check("C2 the role pickers are generated, the non-role stages stay static rows",
       and '<h2>Thinking effort' not in MODELS
       # the one remaining .card in the segment is the Providers card itself
       and MODELS.count('<div class="card">') == 1
-      and MODELS.index('<div class="card">') > MODELS.index('id="provCard"'))
+      and 'id="provCardBody"' in MODELS[MODELS.index('<div class="card">'):][:200])
 check("C3 the first half of the panel names itself",
       'class="mx-sec"' in MODELS and "model per stage" in MODELS)
 check("C4 the second half names itself too \u2014 Default models (routing.yaml)",
