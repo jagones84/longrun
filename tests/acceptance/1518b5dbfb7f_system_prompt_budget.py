@@ -177,7 +177,11 @@ def check(name, ok, detail=""):
 # FULL like `gitevolve`, ~3.3k body) plus the two prompt lines naming it.
 # Zero repeated long lines; kept EQUAL to 1ea5495ec579 (checks F1/F2); it
 # still fails a ~1.5x runaway dump.
-BUDGET = 55500
+# 2026-12-16 (evo/autodebug-janitor-pin): 55500 -> 57500 — MEASURED
+# sections=56,494 / assembled=57,207. The growth is INTENDED: the autodebug
+# skill grew its error->pin guard and the janitor/triage section (the loop
+# closure the operator ordered). Kept EQUAL to 1ea5495ec579 (checks F1/F2).
+BUDGET = 57500
 
 
 def render(sec, sess, ws):

@@ -83,6 +83,43 @@ superseded → `status: obsolete` + the reason, rename with
 `--OBSOLETE-<YYYYMMDD>`. NEVER delete fixed/obsolete files (they are the
 history); NEVER leave `status: open` on a problem already resolved.
 
+### A fix is NOT complete without a permanent guard (error → pin)
+
+The rename to `--FIXED-` requires the file to ALSO carry ONE of:
+
+- `pin: <pin id or test/check path>` — a regression pin/test (or an updated
+  check/ratchet) that goes RED without the fix and GREEN with it; or
+- `pin_exempt: <concrete reason>` — only when a pin genuinely cannot exist
+  (e.g. a pure prompt-wording fix no test can observe, a one-off environment
+  fault). "No time" is NOT a concrete reason.
+
+A fix with no guard is a repair, not a correction: the same problem returns
+and the register fills with repeats. When in doubt, write the pin.
+
+## Triage — the janitor session closes the loop
+
+Registering is not improving: an unread register is a dead register. A
+DEDICATED recurring session — the **janitor** (agent `Autodebug Janitor`,
+routine `autodebug-janitor`, daily 04:00 local) — exists for ONE job:
+
+1. Read the OPEN files in the register (never touch `--FIXED` / `--OBSOLETE`
+   files: they are history, not work).
+2. Group duplicates/correlated entries (same root cause = one fix; close the
+   others as obsolete-by-dedup pointing at the survivor).
+3. Prioritise by severity × occurrences (high × many first).
+4. Fix ONE entry at a time via `gitevolve` (isolated worktree, test inside,
+   merge, restart when SELF changes). Verifier ≠ author where possible: the
+   fix is verified by a fresh session or by its pin, not by the fixer alone.
+5. Close each fixed entry with the fix protocol above (pin or pin_exempt
+   REQUIRED) and each non-problem with the obsolete protocol.
+6. End with ONE concise report to the operator: what was fixed (with pins),
+   what is still open and WHY. No report when there were no open entries —
+   silence is the healthy state.
+
+CAP per round: at most 3 entries or ~30 minutes, whichever comes first; the
+rest stays open for the next round. The janitor fixes ONLY register entries
+— never ordinary task work that happens to be lying around.
+
 ## Reading
 
 Starting work on the harness itself? Glance at the OPEN filenames only; if one

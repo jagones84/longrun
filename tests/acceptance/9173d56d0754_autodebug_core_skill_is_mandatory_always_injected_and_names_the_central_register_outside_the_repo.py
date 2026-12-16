@@ -48,6 +48,10 @@ check("A7 fix protocol renames with --FIXED-<date> and never deletes",
       "--FIXED-<YYYYMMDD>" in text and "NEVER delete" in text)
 check("A8 obsolete protocol renames with --OBSOLETE-<date>",
       "--OBSOLETE-<YYYYMMDD>" in text)
+check("A9 error->pin guard: a --FIXED rename requires pin: or pin_exempt:",
+      "pin: <pin id or test/check path>" in text and "pin_exempt:" in text)
+check("A10 janitor triage section names the dedicated recurring session",
+      "janitor" in text and "autodebug-janitor" in text)
 
 bodies = ""
 try:
