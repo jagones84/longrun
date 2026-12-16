@@ -31,12 +31,25 @@ This module is the single source of truth both surfaces share:
 
 Attribution honesty: a category total is the sum over whole messages and
 sections (the existing accounting in `context_items`); an item total is
-the sum over the observations paired to that item. Items whose carried
-content cannot be paired to a single observation (a file only mentioned
-in prose, a rule file) keep the tokens their own source measures — rules
-are counted over the rule file's own text, which is what the prompt
-carries — or 0 when nothing they occupy was found. Item sums therefore
-sit at or below their category total; they never inflate it.
+the sum over the observations paired to that item. Rules are counted
+over the rule file's own text, which is what the prompt carries.
+
+EXACTNESS (operator's rule, 2026-12-16): an item is listed ONLY when it
+carries tokens > 0 in the CURRENT context. Item discovery in
+`context_items` is mention-based (a path scan, a URL scan, a tool-call
+scan over the transcript), while attribution is observation-based — the
+gap produces phantoms: an offloaded tool output (`agent.offload_observation`
+writes `NNN_grep.search.txt` and the transcript carries only a compact
+reference to it) was listed as a File with 0 tokens, and a badge-image
+URL mentioned in prose was listed as a Web item with 0 tokens. Neither
+occupies context, so `enrich_categories` DROPS every zero-token item
+before the lists are capped and counted: the panel (and the tab badges,
+which are the list lengths) show exactly what is in context, nothing
+else. Item sums therefore sit at or below their category total; they
+never inflate it. And because `context_items` recomputes from the
+retained transcript on every call, an item whose content a compaction
+drops disappears from the lists on the next call — a surviving mention
+in the summary text cannot resurrect it, because a mention attributes 0.
 """
 import re
 
@@ -47,10 +60,23 @@ TEXT_ITEMS_PER_CATEGORY = 10
 _OBS = re.compile(r"^(?:\[harness\]\s+)?Observation for tool\s+([A-Za-z0-9_.\-]+)\s*:")
 _CALL = re.compile(r'"tool"\s*:\s*"([A-Za-z0-9_.\-]+)"')
 _ARG = re.compile(r'"(?:path|name|url|file)"\s*:\s*"([^"]{1,300})"')
+# NOTE: the entry header anchor is (?:^|\s), not line-start only — the
+# standard web wrapper prefixes the first result mid-line
+# ("[web] exit=0\nstdout: 1. Foo\nhttp…"), and a line-start anchor
+# silently lost that first result's tokens (found by pin 4b4227).
 _WEB_ENTRY = re.compile(
-    r"(?:^|\n)\s*\d+\.\s+([^\n]+)\n\s*(https?://\S+)(.*?)(?=(?:\n\s*\d+\.\s+[^\n]+\n\s*https?://)|\Z)",
+    r"(?:^|\s)\s*\d+\.\s+([^\n]+)\n\s*(https?://\S+)(.*?)(?=(?:\n\s*\d+\.\s+[^\n]+\n\s*https?://)|\Z)",
     re.S)
 _URL = re.compile(r"https?://\S+")
+# The harness's own attachment record (same block httpapi discovery reads):
+# an attached file IS carried — the preamble line is its record in the
+# transcript (and image pixels ride the wire via that record), so the
+# line's tokens belong to the file item, exactly as a rule file's own
+# text belongs to the rule item. Content read later via fs.read adds to
+# the same item. A prose MENTION of a path gets nothing.
+_ATTACH_BLOCK = re.compile(
+    r"(?m)^The user attached the following[^\n]*\n((?:-[^\n]*(?:\n|$))+)")
+_ATTACH_LINE = re.compile(r"^-\s+file:\s*(.+?)\s*$")
 _SKILL_LINE = re.compile(r"^\s{2,}([A-Za-z0-9][A-Za-z0-9_.\-]{2,})\s+::\s+", re.M)
 
 _FS_TOOLS = ("fs.read", "fs.write", "fs.edit")
@@ -99,6 +125,12 @@ def attribute_items(msgs):
         c = c if isinstance(c, str) else ("" if c is None else str(c))
         if not c:
             continue
+        for block in _ATTACH_BLOCK.finditer(c):
+            for line in block.group(1).splitlines():
+                am = _ATTACH_LINE.match(line)
+                if am:
+                    _add(files, am.group(1),
+                         context_engine.count_tokens(line))
         mo = _OBS.match(c)
         if mo:
             tool = mo.group(1)
@@ -139,7 +171,9 @@ def attribute_items(msgs):
 
 
 def enrich_categories(cats, attribution, total, rule_tokens=None):
-    """Stamp every item with tokens/pct/count and sort each list by impact.
+    """Stamp every item with tokens/pct/count, DROP zero-token items
+    (mentions that carry no context — see the module docstring), and
+    sort each list by impact.
 
     `cats` is the {skills, rules, web, files, other} mapping
     `context_items` built; `attribution` comes from `attribute_items`;
@@ -167,7 +201,12 @@ def enrich_categories(cats, attribution, total, rule_tokens=None):
             it["tokens"] = int(tok or 0)
             it["pct"] = round(it["tokens"] / total * 100, 1) if total else 0.0
             it.setdefault("count", 1)
-        cats[kind] = sort_items(items)
+        # EXACTNESS: keep only items that actually carry context NOW.
+        # A discovered-but-unattributed item (tokens == 0) is a mention,
+        # not content — an offload reference, a prose URL, a tool whose
+        # observation a compaction already dropped. Listing it would
+        # claim context the session does not hold.
+        cats[kind] = sort_items([it for it in items if it["tokens"] > 0])
     return cats
 
 

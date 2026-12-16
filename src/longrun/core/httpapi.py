@@ -1697,6 +1697,16 @@ def context_items(session_id=None):
     AND every category list are sorted strictly by tokens descending, so
     the panel, the agent`s `context` tool and the CLI all show one order:
     impact first.
+
+    EXACTNESS (2026-12-16): discovery below is mention-based (path/URL/
+    tool-call scans over the transcript), attribution is observation-
+    based; `enrich_categories` drops every item that attributes 0 tokens,
+    so the lists — and the tab badges, which are their lengths — contain
+    ONLY items carrying context right now. An offloaded output file the
+    transcript merely references (`NNN_grep.search.txt`), a URL only
+    mentioned in prose, a tool whose observation was compacted away: none
+    of them is listed. Recomputed from the retained transcript on every
+    call, so a compaction removes dropped content from the lists too.
     """
     from longrun.model import context_engine
     sess = load_session(session_id) if session_id else None
