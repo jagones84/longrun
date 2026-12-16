@@ -300,28 +300,35 @@ def extract_json(text):
         return None
     return obj if isinstance(obj, dict) else None
 
-def findings_from_json(obj):
+def findings_from_json(obj, with_dropped=False):
     """`(overview, focus_areas)` from a parsed object, or `(None, None)`.
 
     A finding with an unknown severity or an empty message is DROPPED, never
     trusted — a model that over-reports is bounded by `AI_REVIEW_MAX_FINDINGS`.
+    With `with_dropped=True` returns `(overview, focus_areas, dropped)` where
+    `dropped` counts the VALID findings the cap discarded, so a caller can
+    DECLARE the drop instead of silently throwing the LLM's extra work away
+    (2026-12-16, operator: limit must never silently discard what the LLM did).
     """
     if not isinstance(obj, dict):
-        return None, None
+        return (None, None, 0) if with_dropped else (None, None)
     overview = obj.get("overview")
     overview = overview.strip() if isinstance(overview, str) else ""
-    areas, count = [], 0
+    areas, count, dropped = [], 0, 0
     for a in (obj.get("focus_areas") or []):
         if not isinstance(a, dict):
             continue
         name = (str(a.get("name") or "").strip() or "Findings")[:80]
         finds = []
         for f in (a.get("findings") or []):
-            if not isinstance(f, dict) or count >= AI_REVIEW_MAX_FINDINGS:
+            if not isinstance(f, dict):
                 continue
             sev = str(f.get("severity") or "").strip().lower()
             msg = str(f.get("message") or "").strip()
             if sev not in SEVERITIES or not msg:
+                continue
+            if count >= AI_REVIEW_MAX_FINDINGS:
+                dropped += 1
                 continue
             finds.append({"severity": sev, "path": str(f.get("path") or "").strip()[:400],
                           "line": _as_int(f.get("line"), 0), "message": msg[:400],
@@ -331,6 +338,8 @@ def findings_from_json(obj):
             count += 1
         if finds:
             areas.append({"name": name, "findings": finds})
+    if with_dropped:
+        return overview, areas, dropped
     return overview, areas
 
 def parse_ai_review(text):
