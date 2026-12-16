@@ -171,7 +171,13 @@ def check(name, ok, detail=""):
 # FIRST before a SELF change (identity section: the docs line and the
 # evolve/tool line). Zero repeated long lines; kept EQUAL to 1ea5495ec579
 # (checks F1/F2); still fails a ~1.5x runaway dump.
-BUDGET = 51800
+# 2026-12-16 (evo/autodebug): 51800 -> 55500 — MEASURED sections=54,486 /
+# assembled=55,199. The growth is INTENDED: the operator-ordered second
+# mandatory core skill `autodebug` (frontmatter `always: true`, injected IN
+# FULL like `gitevolve`, ~3.3k body) plus the two prompt lines naming it.
+# Zero repeated long lines; kept EQUAL to 1ea5495ec579 (checks F1/F2); it
+# still fails a ~1.5x runaway dump.
+BUDGET = 55500
 
 
 def render(sec, sess, ws):
