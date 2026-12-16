@@ -16,9 +16,9 @@ Pinned here:
 
   * the commit-group builder draws NO caret span of its own (`gitrv-chev`
     appears nowhere in the JS or the CSS);
-  * the group stays ONE `<details class="gitrv-commit" open>` with a
-    `<summary class="gitrv-ch">` — a single toggle, open by default, so the
-    painted ::before is the only caret and the expansion default is unchanged;
+  * the group stays ONE `<details class="gitrv-commit">` with a
+    `<summary class="gitrv-ch">` — a single toggle, CLOSED by default (a commit
+    click must not auto-expand findings), so the painted ::before is the only caret;
   * the group's file list still renders inside it (`gitrv-files` built from
     `_gitReviewFileRow`), so every file stays reachable under that one caret;
   * the ONE caret source is intact: both ::before rules still exist in the CSS;
@@ -60,8 +60,8 @@ check("caret: the commit group draws no caret span of its own",
       "gitrv-chev still referenced in 20-git.js")
 check("caret: no .gitrv-chev rule is left in the CSS", "gitrv-chev" not in CSS,
       "gitrv-chev still referenced in app.css")
-check("toggle: the group is one <details class=\"gitrv-commit\" open>",
-      '<details class="gitrv-commit" open>' in BUILDER)
+check("toggle: the group is one <details class=\"gitrv-commit\"> (closed by default)",
+      '<details class="gitrv-commit">' in BUILDER and '<details class="gitrv-commit" open>' not in BUILDER)
 check("toggle: its header is the single <summary class=\"gitrv-ch\">",
       '<summary class="gitrv-ch">' in BUILDER)
 check("files: the file list still renders inside the group",

@@ -1646,7 +1646,7 @@ function _gitReviewCommitHtml(rv, c) {
   // NO caret span here - the panel paints ONE chevron for every summary
   // (#inspector / .gitsc.wide details > summary::before, see _gitSecHtml);
   // the span this header used to add was the second arrow on this one row.
-  return '<details class="gitrv-commit" open>'
+  return '<details class="gitrv-commit">'
     + '<summary class="gitrv-ch">'
     + '<span class="gitrv-subj" title="' + _attr(c.subject || "") + '">'
     + esc(c.subject || c.short || "") + "</span>"
@@ -1813,7 +1813,7 @@ function _gitReviewViewHtml(rv) {
   }
   html += "</div>";
   const vis = _gitVisibleFindings(rv);
-  html += '<details class="gitrv-findings"' + (vis.length || counts.dismissed ? " open" : "") + ">"
+  html += '<details class="gitrv-findings">'
     + '<summary class="gitrv-fh"><span class="gitrv-fh-t">Findings</span>'
     + '<span class="gitrv-fh-n">' + counts.open + " open"
     + (counts.dismissed ? " · " + counts.dismissed + " dismissed" : "") + "</span>"
@@ -2718,7 +2718,18 @@ function _gitRender() {
   // multi-repo view). A single checkout keeps the plain list — no needless level.
   const graphBody = _gitGraphBody(graphGroups, multi);
   html += _gitSecHtml("graph", "Graph", multi ? "" : (graphGroups.length ? nCommits : ""), graphBody);
+  // A commit click re-renders the whole panel: without this the scroll jumped
+  // to the top and the operator lost their place (the view must not move).
+  const _gitScrollTop = p.scrollTop;
+  const _gitScrollSha = GIT_STATE.sha || "";
   p.innerHTML = html;
+  if (_gitScrollSha) {
+    const _anchor = p.querySelector('.gitgrow[data-sha="' + _gitScrollSha + '"]');
+    if (_anchor && _anchor.scrollIntoView) _anchor.scrollIntoView({ block: "nearest" });
+    else p.scrollTop = _gitScrollTop;
+  } else {
+    p.scrollTop = _gitScrollTop;
+  }
   // The AI review's instructions box lives across re-renders: restore its text and keep
   // `GIT_STATE.revInstr` in sync, so a background render never drops what was typed.
   // Enter re-runs the AI pass over the SAME repository the review belongs to.
@@ -4106,7 +4117,9 @@ function _gitWire(p) {
     // something the operator can see.
     row.addEventListener("contextmenu", ev => {
       ev.preventDefault();
-      if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; _gitRender(); }
+      ev.stopPropagation();
+      const x = ev.clientX, y = ev.clientY;
+      if (!_gitMselHas(sha)) { GIT_STATE.msel = [sha]; GIT_STATE.mAnchor = sha; }
       const n = _gitMsel().length;
       const short = String(sha).slice(0, 7);
       const g = _gitGroup(repo);
@@ -4116,17 +4129,29 @@ function _gitWire(p) {
       // branch at it, fork it, and the HISTORY actions (cherry-pick / revert / reset).
       // Every one reuses an existing backend (`/api/git/tag`, `/api/git/branch`, `/api/git/fork`,
       // `/api/git/cherry-pick`, `/api/git/revert`, `/api/git/reset`), never a second path.
-      _openCtx(ev.clientX, ev.clientY, "commit " + short, [
+      // The menu opens FIRST and the selection render is deferred past it: rendering
+      // before opening destroyed the row and the menu never appeared ("right-click
+      // does nothing on commits").
+      const openMenu = () => _openCtx(x, y, "commit " + short, [
         { ic: "☑", label: "Review " + n + " commit" + (n > 1 ? "s" : ""), act: () => gitReviewSelection(repo) },
+        { ic: "▤", label: "View findings", act: () => {
+            GIT_STATE.open["review"] = true;
+            try { localStorage.setItem("sf_git_sec", JSON.stringify(GIT_STATE.open)); } catch (e) {}
+            _gitRender();
+            const det = p.querySelector('details[data-git-sec="review"]');
+            if (det && det.scrollIntoView) det.scrollIntoView({ block: "nearest" });
+          } },
         { ic: "⧉", label: "Copy commit id" + (n > 1 ? "s" : ""), act: () => gitCopySelection() },
         { ic: "⊗", label: "Create a tag at " + short + "…", act: () => gitCreateTag(repo, sha) },
         { ic: "＋", label: "Create a branch at " + short + "…", act: () => gitCreateBranchAt(repo, sha) },
         { ic: "⑂", label: "Fork from " + short + "…", act: () => gitForkBranch(repo, sha) },
         { ic: "⇉", label: "Cherry-pick " + short + " onto " + br + "…", act: () => gitCherryPick(repo, sha) },
         { ic: "↩", label: "Revert " + short + "…", act: () => gitRevert(repo, sha) },
-        { ic: "↺", label: "Reset " + br + " to " + short + "…", act: () => gitResetMenu(repo, sha, ev.clientX, ev.clientY) },
+        { ic: "↺", label: "Reset " + br + " to " + short + "…", act: () => gitResetMenu(repo, sha, x, y) },
         { ic: "✕", label: "Clear selection", act: () => _gitMselClear() },
       ]);
+      if (!_gitMselHas(sha)) { _gitRender(); setTimeout(openMenu, 0); }
+      else openMenu();
     });
   });
   Array.from(p.querySelectorAll("[data-git-cfile]")).forEach(el => {
