@@ -68,6 +68,17 @@
   .inp{background:var(--panel2);border:1px solid var(--line2);border-radius:var(--r-sm);padding:7px 10px;width:100%;outline:none}
   .inp:focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 16%,transparent)}
   .inp.mini{padding:2px 6px;border-radius:6px;font-size:11px}
+  /* Shared model-picker surface: identical graphics to the chat picker
+     (#modelMenu in app.css). Same .model-menu/.mh/.mi/.bg anatomy so every
+     model list looks and behaves the same — no second visual language. */
+  .model-menu .mh{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;padding:8px 8px 2px}
+  .model-menu .mi{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:12px;color:var(--txt)}
+  .model-menu .mi:hover{background:color-mix(in srgb,var(--panel2) 80%,#ffffff)}
+  .model-menu .mi.active{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+  .model-menu .mi.hl{background:color-mix(in srgb,var(--acc) 30%,transparent);outline:1px solid var(--acc)}
+  .model-menu .mi .bg{margin-left:auto;font-size:10px;color:var(--dim)}
+  .model-menu .mm-bar{display:flex;align-items:center;gap:8px;padding:7px 8px;margin:2px 2px 4px;border:1px solid var(--line2);border-radius:9px;font-size:11.5px;color:var(--txt);background:var(--panel2)}
+  .model-menu .mm-status{padding:6px 8px;font-size:11px;color:var(--dim)}
   /* JAG-342: one panel per row, top-to-bottom (mobile-style) — the two-column grid
      clipped wide panels (ORG CHART) and forced a page-level horizontal scrollbar. */
   /* 5fe07bb7a727 (operator: "the panels in control shall be bottom anchored to the bottom of

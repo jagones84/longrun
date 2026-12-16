@@ -93,7 +93,18 @@ async function loadRulesPanel() {
   if (d.project && d.project.path) {
     rows.push(_rulesRefRow("project", "project rules", d.project, d.workspace));
   }
+  // Preserve scroll across rebuilds (roles.update / architect.done events):
+  // innerHTML recreates every textarea, resetting scrollTop to 0.
+  const _prevScrolls = {};
+  box.querySelectorAll("textarea[id]").forEach(ta => { _prevScrolls[ta.id] = {top: ta.scrollTop, s: ta.selectionStart, e: ta.selectionEnd}; });
+  const _boxScroll = box.scrollTop;
   box.innerHTML = rows.join("");
+  if (_boxScroll) box.scrollTop = _boxScroll;
+  Object.keys(_prevScrolls).forEach(id => {
+    const ta = document.getElementById(id);
+    if (ta) { ta.scrollTop = _prevScrolls[id].top;
+      try { if (_prevScrolls[id].s != null) ta.setSelectionRange(_prevScrolls[id].s, _prevScrolls[id].e); } catch (_) {} }
+  });
   // ROUND 177: one link per loaded project rule file — the click opens the REAL file in
   // the editor dock (`openInEditor`), so the panel never shows a stale copy of it.
   box.querySelectorAll("[data-rulepath]").forEach(b => {

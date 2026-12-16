@@ -141,6 +141,12 @@ class AgentsView {
     // 2026-12-11: a ROLE.md ✨ draft in flight is the SAME hazard — the rebuild
     // replaces the textarea the reply is about to fill, so the draft vanished.
     if (editing || roleDirty || this._genBusy || body.querySelector(".dragging")) return;
+    // Preserve scroll: a poll rebuild recreates the ROLE.md textarea, resetting
+    // its internal scrollTop (and the panel scroll) to 0 — the reported reset.
+    const _prevTA = body.querySelector("textarea[data-p='role']");
+    const _prevScroll = _prevTA ? {top: _prevTA.scrollTop, selStart: _prevTA.selectionStart, selEnd: _prevTA.selectionEnd} : null;
+    const _wrap = $("agTableWrap");
+    const _wrapScroll = _wrap ? _wrap.scrollTop : 0;
     body.innerHTML = groups.length
       ? groups.map(g => this.groupHtml(g)).join("")
       : '<tr><td colspan="4" class="empty">no agents — create one with ＋ above.</td></tr>';
@@ -152,6 +158,12 @@ class AgentsView {
     if ($("rtAgent")) fillSelect($("rtAgent"), withId, "agent…");
     this._applyFocus();
     this._fitModelCol();
+    if (_wrap && _wrapScroll) _wrap.scrollTop = _wrapScroll;
+    if (_prevScroll) {
+      const _ta = body.querySelector("textarea[data-p='role']");
+      if (_ta) { _ta.scrollTop = _prevScroll.top;
+        try { if (_prevScroll.selStart != null) _ta.setSelectionRange(_prevScroll.selStart, _prevScroll.selEnd); } catch (_) {} }
+    }
   }
   /* JAG-451: highlight the agent picked elsewhere (e.g. the org chart).
      5bbfde468f54: selection NEVER moves a camera by default — scroll=true is ONLY for
@@ -312,13 +324,25 @@ class AgentsView {
     const sid = a.session;
     let form = "";
     if (kind === "model"){
-      const mopts = '<option value=""' + (a.model ? "" : " selected") + '>router default</option>' +
-        this.models.map(m => '<option value="' + esc(m.ref) + '"' + (a.model === m.ref ? " selected" : "") + '>' + esc(m.label) + '</option>').join("");
-      /* 2026-11-28 (operator): a one-choice picker auto-commits — the save button was
-         unreachable (picking an option closed the popover). */
-      form = '<form onsubmit="return false" style="display:flex;flex-direction:column;gap:6px;padding:4px 2px;min-width:250px;white-space:normal">' +
+      /* Shared model picker: SAME .model-menu surface as the chat picker
+         (app.css #modelMenu) — search, grouped list, active highlight — so
+         the agent model door looks identical to the chat box. The list is
+         built from this.models (already loaded); picking commits at once. */
+      const curRef = a.model || "";
+      const itemHtml = (m, active) => '<div class="mi' + (active ? " active" : "") + '" data-mref="' + esc(m.ref) + '" title="' + esc(m.ref) + '">' +
+        '<span>' + (active ? "\u25cf" : "\u25cb") + '</span>' +
+        '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m.label || m.ref) + '</span></div>';
+      const defaultItem = '<div class="mi' + (!curRef ? " active" : "") + '" data-mref="" title="router default"><span>' + (!curRef ? "\u25cf" : "\u25cb") + '</span><span style="flex:1">router default</span></div>';
+      const listHtml = (q) => {
+        const query = String(q || "").toLowerCase();
+        const hits = (this.models || []).filter(m => !query || String(m.ref).toLowerCase().includes(query) || String(m.label || "").toLowerCase().includes(query));
+        return defaultItem + (hits.length ? hits.map(m => itemHtml(m, m.ref === curRef)).join("") : '<div class="mi">no model</div>');
+      };
+      form = '<form onsubmit="return false" style="display:flex;flex-direction:column;gap:6px;padding:4px 2px;min-width:280px;white-space:normal">' +
         '<span class="lbl" style="padding:0">model</span>' +
-        '<select class="inp" data-aedit-f="model">' + mopts + '</select></form>';
+        '<div class="model-menu" data-aedit-f="model" data-mcur="' + esc(curRef) + '" style="max-height:300px;overflow:auto;border:1px solid var(--line2);border-radius:8px;background:var(--panel2);padding:4px">' +
+        '<input class="inp" data-msearch placeholder="search models\u2026" style="width:calc(100% - 16px);margin:2px 8px 6px;padding:6px 8px;font-size:12px" aria-label="search models">' +
+        '<div data-mlist>' + listHtml("") + '</div></div></form>';
     } else if (kind === "reports_to"){
       const roster = (this.roster && this.roster.length) ? this.roster : this.agents;
       const ropts = '<option value="">\u2014 none \u2014</option>' +
@@ -362,10 +386,36 @@ class AgentsView {
     };
     const commit = () => {
       const patch = {};
-      m.querySelectorAll('[data-aedit-f]').forEach(el => { patch[el.dataset.aeditF] = (el.value || "").trim(); });
+      m.querySelectorAll('[data-aedit-f]').forEach(el => {
+        if (el.dataset.aeditF === "model" && el.classList && el.classList.contains("model-menu")) {
+          patch.model = el.getAttribute("data-mcur") || "";
+        } else {
+          patch[el.dataset.aeditF] = (el.value || "").trim();
+        }
+      });
       closePopover();
       this.save(sid, patch);
     };
+    // Shared model list: filter on search, pick commits immediately (same
+    // auto-commit as the old native select, same graphics as the chat menu).
+    const _mm = m.querySelector(".model-menu[data-aedit-f='model']");
+    if (_mm) {
+      const _search = _mm.querySelector("[data-msearch]");
+      const _list = _mm.querySelector("[data-mlist]");
+      const _cur = _mm.getAttribute("data-mcur") || "";
+      const _items = () => [..._list.querySelectorAll(".mi[data-mref]")];
+      const _paint = (q) => {
+        const query = String(q || "").toLowerCase();
+        const hits = (this.models || []).filter(x => !query || String(x.ref).toLowerCase().includes(query) || String(x.label || "").toLowerCase().includes(query));
+        const def = '<div class="mi' + (!_cur ? " active" : "") + '" data-mref="" title="router default"><span>' + (!_cur ? "\u25cf" : "\u25cb") + '</span><span style="flex:1">router default</span></div>';
+        const rows = hits.length ? hits.map(x => '<div class="mi' + (x.ref === _cur ? " active" : "") + '" data-mref="' + esc(x.ref) + '" title="' + esc(x.ref) + '"><span>' + (x.ref === _cur ? "\u25cf" : "\u25cb") + '</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.label || x.ref) + '</span></div>').join("") : '<div class="mi">no model</div>';
+        _list.innerHTML = def + rows;
+        _items().forEach(it => { it.onclick = () => { _mm.setAttribute("data-mcur", it.getAttribute("data-mref") || ""); commit(); }; });
+      };
+      if (_search) _search.oninput = () => _paint(_search.value);
+      _items().forEach(it => { it.onclick = () => { _mm.setAttribute("data-mcur", it.getAttribute("data-mref") || ""); commit(); }; });
+      if (_search) _search.focus();
+    }
     // Single-choice pickers commit on selection; the text editor keeps an explicit save.
     const sel = m.querySelector('select[data-aedit-f]');
     if (sel) sel.onchange = commit;
