@@ -1813,6 +1813,11 @@ def _empty_required(tool):
     try:
         from longrun.tools import registry as _reg
         sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        if not sch:
+            # Promoted tools (agentcall.launch, …) live outside TOOL_SCHEMAS;
+            # their contract is on the registry row (tool_spec) — same root
+            # cause as the 2026-12-13 harness-action fix, one namespace over.
+            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
         required = [str(a) for a in (sch.get("required") or [])]
         props = sch.get("properties") or {}
         return tuple((n, (props.get(n) or {}).get("type") or "value")

@@ -558,7 +558,8 @@ async function loadHistory() {
         // The live event carried the detail (objective, missing); the reload keeps the
         // boolean and paints the one-liner row — same row, same place.
         const _gv = m.goal_verdict || (m.meta && m.meta.goal_verdict);
-        if (_gv) _goalVerdictRow(d, _gv === "verified");
+        const _gvDetail = (m.meta && m.meta.goal_verdict_detail) || null;
+        if (_gv) _goalVerdictRow(d, _gv === "verified", _gvDetail);
       }
       const cot = m.reasoning || tail;
       if (cot) {
