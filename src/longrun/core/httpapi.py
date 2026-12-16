@@ -1203,10 +1203,17 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                         _parked = (isinstance(goal_reply, dict)
                                    and isinstance(goal_reply.get("meta"), dict)
                                    and goal_reply["meta"].get("parked_by_shutdown"))
-                        if goal_mode:
+                        # 2026-12-16 (operator screenshot: a goal went `paused` at
+                        # the instant a restart was requested): handing `_parked`
+                        # to the supervisor made its `failed` arm park the goal —
+                        # the OPPOSITE of the rule the comment above states, and
+                        # fatal because a paused goal is never resurrected on boot.
+                        # A parked turn asks the supervisor for NOTHING: the turn
+                        # checkpoint (`inflight.recover`) continues it instead.
+                        if goal_mode and not _parked:
                             _continue_goal_after_turn(
                                 sess, True, result=goal_reply,
-                                failed=_worker_failed or _parked)
+                                failed=_worker_failed)
                         # 2026-12-09: a steer/notice stranded by this turn must run.
                         try:
                             _redeliver_stranded_steers(sess)
@@ -4772,9 +4779,12 @@ class Handler(BaseHTTPRequestHandler):
                     _parked = (isinstance(_goal_reply, dict)
                                and isinstance((_goal_reply or {}).get("meta"), dict)
                                and (_goal_reply or {}).get("meta", {}).get("parked_by_shutdown"))
-                    _continue_goal_after_turn(
-                        sess, _goal_mode, result=_goal_reply,
-                        failed=(_goal_mode and (_goal_reply is None or _parked)))
+                    # 2026-12-16: a restart-parked turn is NOT a goal failure
+                    # and must not reach the supervisor's `failed` arm.
+                    if not _parked:
+                        _continue_goal_after_turn(
+                            sess, _goal_mode, result=_goal_reply,
+                            failed=(_goal_mode and _goal_reply is None))
                     # 2026-12-09: a steer/notice stranded by this turn must run.
                     try:
                         _redeliver_stranded_steers(sess)
