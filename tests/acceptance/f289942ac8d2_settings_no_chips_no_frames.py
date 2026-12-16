@@ -125,11 +125,10 @@ check("C2 the role pickers are generated, the non-role stages stay static rows",
       # the one remaining .card in the segment is the Providers card itself
       and MODELS.count('<div class="card">') == 1
       and 'id="provCardBody"' in MODELS[MODELS.index('<div class="card">'):][:200])
-check("C3 the first half of the panel names itself",
-      'class="mx-sec"' in MODELS and "model per stage" in MODELS)
-check("C4 the second half names itself too \u2014 Default models (routing.yaml)",
-      't.textContent = "Default models \\u00b7 route + fallbacks";' in HTML
-      and 'isRouting ? "Default models" : sec.title' in HTML)
+check("C3 the panel's one list names itself",
+      'class="mx-sec"' in MODELS and "models \u00b7 one list" in MODELS)
+check("C4 there is no second half: no Default-models list anywhere in the SPA",
+      "Default models" not in HTML)
 check("C5 a row collapses to one column on a narrow panel",
       "@media (max-width: 640px) {\n    #swMain .mx-row { grid-template-columns: 1fr;" in HTML)
 
@@ -215,8 +214,9 @@ check("D4 Subagents and the rest of the panel body are untouched by the fold",
 # child of this node`. A static pin cannot run the DOM, but it CAN forbid the
 # detached-node reference: the header must be APPENDED before the host is attached.
 HOSTFN = _fn("function _settingsSectionHost(panel, id)", "async function loadSettingsForms")
-check("E1 the 'every role' header is APPENDED, never insertBefore() a detached host",
-      "cat.appendChild(t)" in HOSTFN and "cat.insertBefore(t, host)" not in HOSTFN)
+check("E1 no detached second-list header is injected into the Models host",
+      "cat.insertBefore(t, host)" not in HOSTFN and "Default models" not in HOSTFN
+      and 'id === "routing"' not in HOSTFN)
 
 # --- E2: a generated field is the `.set-f` CLASS (label over its control) --------
 # 2026-12-05: the picker/input wrapper was an inline `flex:1 1 240px` div whose
