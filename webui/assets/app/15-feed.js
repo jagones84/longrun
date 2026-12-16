@@ -1354,6 +1354,11 @@ function connectFeed() {
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (!d.session) return;
     setRunning(d.session, false);   // JAG-323: any session's turn ended -> clear its busy marker
+    // 2026-12-16 (operator: "worked for … continues timing after end of turn"): this
+    // frame IS the turn's terminal event, but only the running marker was cleared —
+    // the 1s header interval kept counting for ever. Freeze at the TOTAL the turn
+    // ran (server duration_s when the frame carries it, else the wall clock).
+    if (d.session === sessionId) _turnEnd(d.duration_s);
     // a turn that ended while the user was on ANOTHER session gets the bell, like chat.done.
     if (d.session !== sessionId) { markDone(d.session); return; }
     // the persisted reply/error is what a reload shows: pull it when this tab did
@@ -1369,6 +1374,9 @@ function connectFeed() {
     try { d = JSON.parse(e.data) || {}; } catch (_) { d = {}; }
     if (!d.session) return;
     setRunning(d.session, false);
+    // 2026-12-16: the server SWEPT this turn — it is OVER, so its header must stop
+    // counting like any other terminal frame (see `_feedTerminal` above).
+    if (d.session === sessionId) _turnEnd();
     const _m = Math.max(1, Math.round((d.age_s || 0) / 60));
     push("\u26a0 session " + String(d.session).slice(0, 10) + " stalled — no activity for ~"
       + _m + "m; marked idle (the turn never ended)"); });

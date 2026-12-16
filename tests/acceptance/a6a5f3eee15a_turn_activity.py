@@ -55,7 +55,11 @@ def check(name, ok):
 # 2026-12-14 SUPERSEDE (operator: one header per turn): the separate turnhead fold is
 # gone — the Turn.N group summary carries the timer slots itself. The property pinned
 # here is unchanged: the clock starts at a real request only.
-check("A1 clock starts at a real request", "if (rawText != null) { _turnStart(d); _turnGroupAppendWithTurn(); }" in html)
+# 2026-12-16: `_turnStart` now refuses to re-zero an ALREADY OPEN turn (a mid-turn
+# steer/echo bubble must not reset the clock), so the ping is gated on it having
+# really started one. The property is unchanged: the clock starts at a real request.
+check("A1 clock starts at a real request",
+      "if (rawText != null && _turnStart(d)) _turnGroupAppendWithTurn();" in html)
 check("A2 timer binds at the first work item",
       "function _turnHeadPing() {" in html
       and "_turnHeadEl = _turnGroup" in html)
