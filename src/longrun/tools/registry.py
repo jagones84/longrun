@@ -1428,9 +1428,9 @@ LEGACY_SCHEMAS = {
             "label": {"type": "string",
                       "description": "prepare: a human label for the restore point"},
             "limit": {"type": "integer", "default": 400,
-                      "description": ("diff/review: maximum lines returned; for review it caps "
-                                      "ONLY the returned `files` list — never the signals or "
-                                      "the AI pass — and the cut is declared")},
+                      "description": ("diff: maximum diff lines returned. review: maximum "
+                                      "`files` rows returned — never the signals or the "
+                                      "AI pass — and the cut is declared")},
             "ai": {"type": "boolean", "default": True,
                    "description": ("review: run the AI reviewer pass (the WebUI-selected "
                                    "`reviewer` role model); `false` skips the model call")},

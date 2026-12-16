@@ -1165,7 +1165,7 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
     # plus every cut is DECLARED (2026-12-16, operator order).
     try:
         shown = int(limit) if limit is not None else 200
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         shown = 200
     shown = max(1, shown)
     out = {"ok": True, "name": n, "branch": branch, "base": base_ref,
@@ -1183,9 +1183,13 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
     # ANY failure of the AI pass is DATA (`ai_error`), never a failed review: the
     # operator requires the tool to DECLARE an error, and the deterministic half
     # above already answered.
+    # Declared cut flags, initialised BEFORE the try so the exception path can
+    # still report a cap already hit (the prompt's commit/file caps included).
+    truncated = bool(len(commits or []) > 60 or len(files or []) > 200)
     try:
         from longrun.core import git_analysis as _ga  # lazy: the gate never imports the model
-        added, removed, truncated = _evo_diff_lines(rng)
+        added, removed, _diff_cut = _evo_diff_lines(rng)
+        truncated = bool(truncated or _diff_cut)
         if not added and not removed:
             # A no-op is NOT a failure: `ai_skipped` says why no model ran, and
             # `ai_error` stays empty so callers can tell the two apart.
@@ -1193,9 +1197,6 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
                         findings=[], dropped_findings=0, ai_truncated=False,
                         ai_error="",
                         ai_skipped="the change has no text lines to review")
-        # The prompt's own caps (commits, files) are declared to the model AND
-        # back to the caller via `ai_truncated`, never a silently clipped change.
-        _prompt_cut = bool(len(commits or []) > 60 or len(files or []) > 200)
         _obj, used, ai_error = _ga.ask_reviewer(
             _EVO_REVIEW_SYSTEM,
             _evo_review_prompt(rng, commits, files, added, removed, signals,
@@ -1226,14 +1227,15 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
                                      x.get("line") or 0))
     except Exception as exc:  # noqa: BLE001 — a model miss must not hide the signals
         return dict(out, mode="ai", model="", overview="", focus_areas=[],
-                    findings=[], dropped_findings=0, ai_truncated=False,
+                    findings=[], dropped_findings=0,
+                    ai_truncated=bool(truncated),
                     ai_error="%s: %s" % (type(exc).__name__, str(exc)[:200]))
     out.update({"mode": "ai", "model": used, "overview": overview,
                 "focus_areas": areas, "findings": findings, "ai_error": ai_error,
                 # The LLM's work is never silently discarded: every cap around
                 # the AI pass is declared here.
                 "dropped_findings": dropped,
-                "ai_truncated": bool(truncated or _prompt_cut)})
+                "ai_truncated": bool(truncated)})
     return out
 
 

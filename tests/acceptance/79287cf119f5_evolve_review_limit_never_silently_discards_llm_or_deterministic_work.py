@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as d:
                                        len(full.get("files") or [])))
 
     # --- 3. a bad limit never crashes the review ----------------------------
-    for bad in ("abc", -3, 0, None, 2.9):
+    for bad in ("abc", -3, 0, None, 2.9, float("inf"), float("nan")):
         try:
             res = ev.review("lim", limit=bad)
             ok = res.get("ok") is True and isinstance(res.get("files"), list)
@@ -134,6 +134,9 @@ with tempfile.TemporaryDirectory() as d:
     check("limit: a negative limit is clamped to 1 and declares it",
           ev.review("lim", limit=-3).get("limit_used") == 1,
           str(ev.review("lim", limit=-3).get("limit_used")))
+    check("limit: an infinite limit never crashes (OverflowError caught)",
+          ev.review("lim", limit=float("inf")).get("limit_used") == 200,
+          str(ev.review("lim", limit=float("inf")).get("limit_used")))
 
     # --- 4. `limit` never caps the AI pass ----------------------------------
     seen["messages"] = None
@@ -148,6 +151,20 @@ with tempfile.TemporaryDirectory() as d:
     check("limit: the AI pass declares ai_truncated False on a small diff",
           ev.review("lim", limit=1).get("ai_truncated") is False,
           str(ev.review("lim", limit=1).get("ai_truncated")))
+
+    # --- 4b. the diff-line cap declares ai_truncated True -------------------
+    _cap_orig = ev._AI_REVIEW_MAX_LINES
+    ev._AI_REVIEW_MAX_LINES = 3
+    try:
+        capped_diff = ev.review("lim")
+    finally:
+        ev._AI_REVIEW_MAX_LINES = _cap_orig
+    check("limit: a capped diff declares ai_truncated True",
+          capped_diff.get("ai_truncated") is True,
+          "ai_truncated=%r" % (capped_diff.get("ai_truncated"),))
+    check("limit: the truncated diff still answered ok with the AI pass",
+          capped_diff.get("ok") is True and capped_diff.get("mode") == "ai",
+          str(capped_diff)[:160])
 
     # --- 5. the reader's finding cap DECLARES the drop ----------------------
     big = {"overview": "o", "focus_areas": [{"name": "A", "findings": [
