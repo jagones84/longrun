@@ -1638,9 +1638,12 @@ function _gitReviewCommitHtml(rv, c) {
   const all = files.every(f => seen[f.path]);
   const when = c.ct ? _gitAbs(new Date(c.ct * 1000).toISOString()) : "";
   const body = String(c.body || "").trim();
+  // 2026-12-16 (operator: *"perché c'è una doppia freccetta … ne basta una"*):
+  // NO caret span here - the panel paints ONE chevron for every summary
+  // (#inspector / .gitsc.wide details > summary::before, see _gitSecHtml);
+  // the span this header used to add was the second arrow on this one row.
   return '<details class="gitrv-commit" open>'
     + '<summary class="gitrv-ch">'
-    + '<span class="gitrv-chev" aria-hidden="true">▾</span>'
     + '<span class="gitrv-subj" title="' + _attr(c.subject || "") + '">'
     + esc(c.subject || c.short || "") + "</span>"
     + '<span class="u-f1"></span>'
