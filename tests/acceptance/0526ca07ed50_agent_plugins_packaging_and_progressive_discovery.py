@@ -1,4 +1,12 @@
 """Agent Plugins packaging and progressive discovery (2026-12-16 WT)."""
+import os as _os
+import sys as _sys
+
+# Battery runs this file as a plain script (no pytest/conftest): put src
+# on sys.path ourselves, like the script-style pins do.
+_sys.path.insert(0, _os.path.join(
+    _os.path.dirname(_os.path.dirname(_os.path.dirname(
+        _os.path.abspath(__file__)))), "src"))
 from longrun.interop import agent_plugins as p
 
 
@@ -40,3 +48,16 @@ def test_empty_skills_list_is_not_empty_wrapper():
     out = p.validate_plugin({"name": "x", "skills": []})
     assert out["ok"] is True
     assert not any("empty wrapper" in w for w in out["warnings"])
+
+
+if __name__ == "__main__":
+    _failed = 0
+    for _name, _fn in sorted(list(globals().items())):
+        if _name.startswith("test_") and callable(_fn):
+            try:
+                _fn()
+                print("PASS", _name)
+            except Exception as _e:  # noqa: BLE001 — report and continue
+                _failed += 1
+                print("FAIL", _name, "::", _e)
+    _sys.exit(1 if _failed else 0)

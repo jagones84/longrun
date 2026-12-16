@@ -1,4 +1,12 @@
 """Approval review package and resumable checkpoint (2026-12-16 WT)."""
+import os as _os
+import sys as _sys
+
+# Battery runs this file as a plain script (no pytest/conftest): put src
+# on sys.path ourselves, like the script-style pins do.
+_sys.path.insert(0, _os.path.join(
+    _os.path.dirname(_os.path.dirname(_os.path.dirname(
+        _os.path.abspath(__file__)))), "src"))
 from longrun.tools import approval_review as a
 
 
@@ -60,3 +68,16 @@ def test_validate_decision_role_and_policy_version():
     assert ok["ok"] is True and ok["policy_version"] == "v9"
     wrong = a.validate_decision("approve", pkg, by="bob", role="intern")
     assert wrong["ok"] is False
+
+
+if __name__ == "__main__":
+    _failed = 0
+    for _name, _fn in sorted(list(globals().items())):
+        if _name.startswith("test_") and callable(_fn):
+            try:
+                _fn()
+                print("PASS", _name)
+            except Exception as _e:  # noqa: BLE001 — report and continue
+                _failed += 1
+                print("FAIL", _name, "::", _e)
+    _sys.exit(1 if _failed else 0)
