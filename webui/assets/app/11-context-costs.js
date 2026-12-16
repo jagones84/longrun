@@ -327,6 +327,12 @@ async function loadCtxItems() {
   if (_ctxHost && document.body.contains(_ctxHost)) renderCtxItems(_ctxHost);
 }
 function _fmtTok(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n); }
+/* Per-item token number, right side of every context row (the backend stamps
+   tokens + pct on EVERY item — rules, files, skills, web, tool output). */
+function _tokSpan(it) {
+  if (!it || it.tokens === undefined) return "";
+  return ` <span class="cn ctok" title="tokens this item occupies in context">${_fmtTok(it.tokens)} tok${it.pct !== undefined ? " · " + it.pct + "%" : ""}</span>`;
+}
 /* JAG-355: donut for the context composition. r is chosen so the circumference is
    exactly 100, so each stroke-dasharray value IS the segment percentage. */
 const CTX_COLS = ["#c47a3a", "#6f8fa8", "#5a9a78", "#b8862f", "#b06a7c", "#4f9a6a",
@@ -423,10 +429,10 @@ function renderCtxItems(box) {
     if (it.pending && it.path) return `<button type="button" class="ctxitem" data-open="${esc(it.path)}" title="pending attachment — send a message to add it to context"><span class="ctxkind">att</span> <span>${label}</span><span class="cn">pending</span></button>`;
     if (it.pending) return `<div class="ctxitem" title="pending text — send a message to add it to context"><span class="ctxkind">text</span> <span>${label}</span><span class="cn">pending</span></div>`;
     if (it.url) return `<div class="ctxitemwrap"><a class="ctxitem" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="${esc(it.url)}"><span class="ctxkind">web</span> <span>${label}</span></a>` +
-      `<button type="button" class="ctxcopy mini" data-url="${_attr(it.url)}" title="copy this URL">⧉</button></div>`;
-    if (it.path) return `<button type="button" class="ctxitem" data-open="${esc(it.path)}" title="open in the editor: ${esc(it.path)}"><span class="ctxkind">file</span> <span>${label}</span></button>`;
-    if (it.count !== undefined) return `<div class="ctxitem" title="tool output carried in context (not a file, a web page or a skill)"><span class="ctxkind">out</span> <span>${label}</span> <span class="cn">×${it.count}</span></div>`;
-    return `<div class="ctxitem" title="skill used in this session"><span class="ctxkind">skill</span> <span>${label}</span></div>`;
+      `${_tokSpan(it)}<button type="button" class="ctxcopy mini" data-url="${_attr(it.url)}" title="copy this URL">⧉</button></div>`;
+    if (it.path) return `<button type="button" class="ctxitem" data-open="${esc(it.path)}" title="open in the editor: ${esc(it.path)}"><span class="ctxkind">file</span> <span>${label}</span>${_tokSpan(it)}</button>`;
+    if (_ctxCat === "other" && it.count !== undefined) return `<div class="ctxitem" title="tool output carried in context (not a file, a web page or a skill)"><span class="ctxkind">out</span> <span>${label}</span> <span class="cn">×${it.count}</span>${_tokSpan(it)}</div>`;
+    return `<div class="ctxitem" title="skill used in this session"><span class="ctxkind">skill</span> <span>${label}</span>${_tokSpan(it)}</div>`;
   }).join("") : '<div class="remaining">nothing here</div>';
   if (!nonEmpty.length) {
     box.innerHTML = head + '<div class="remaining" style="margin-top:8px">Nothing is carried in context yet. Files, web pages, skills and tool output appear here as the agent works — empty categories are hidden.</div>';

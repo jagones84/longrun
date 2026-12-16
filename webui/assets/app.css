@@ -830,6 +830,9 @@
   .ctxitem[data-open] { cursor: pointer; }
   .ctxitem[data-open]:hover { color: var(--acc2); }
   .ctxitem .cn { color: var(--acc2); }
+  /* per-item token count sits on the RIGHT of the row (float is ignored in
+     the flex .ctxitemwrap, where the span already lands right of the link) */
+  .ctxitem .ctok, .ctxitemwrap .ctok { float: right; margin-left: 8px; }
 
   /* JAG-355: live cost panel — session total + one row per API call */
   /* b34eb2491b9b: the total is a ROW value, not a hero number; the per-run rows are ONE
