@@ -1,4 +1,12 @@
 """Surgical tool-output clearing keeps tool_use record (2026-12-16 WT)."""
+import os as _os
+import sys as _sys
+
+# Battery runs this file as a plain script (no pytest/conftest): put src
+# on sys.path ourselves, like the script-style pins do.
+_sys.path.insert(0, _os.path.join(
+    _os.path.dirname(_os.path.dirname(_os.path.dirname(
+        _os.path.abspath(__file__)))), "src"))
 from longrun.model import tool_clearing as t
 
 
@@ -68,3 +76,16 @@ def test_cleared_count_is_actual_not_requested():
     cards = _cards(3)
     applied = t.apply_clear(cards, ["c0", "no-such-id"])
     assert applied["cleared"] == 1
+
+
+if __name__ == "__main__":
+    _failed = 0
+    for _name, _fn in sorted(list(globals().items())):
+        if _name.startswith("test_") and callable(_fn):
+            try:
+                _fn()
+                print("PASS", _name)
+            except Exception as _e:  # noqa: BLE001 — report and continue
+                _failed += 1
+                print("FAIL", _name, "::", _e)
+    _sys.exit(1 if _failed else 0)
