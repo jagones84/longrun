@@ -950,59 +950,62 @@ _EVO_REVIEW_SYSTEM = (
 )
 
 
-def _evo_added_lines(rng):
-    """`[(path, line, text)]` — the lines the range ADDS (unified diff, -U0)."""
+def _evo_diff_lines(rng):
+    """`(added, removed, truncated)` over `rng`, ONE git diff (-U0, no renames).
+
+    Each row is `(path, line, text)`. A header is recognised ONLY outside a hunk:
+    an added line whose content starts with `++` renders as `+++…` and would
+    otherwise be dropped as a file header. The parse stops at the cap and says so
+    (never a silently clipped diff).
+    """
     r = _git(["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
               "--no-renames", rng])
     if not r["ok"]:
-        return []
-    out, path, newno = [], "", 0
+        return [], [], False
+    added, removed, truncated = [], [], False
+    path, newno, oldno, in_hunk = "", 0, 0, False
     for line in (r["out"] or "").splitlines():
-        if line.startswith("+++ "):
-            p = line[4:].strip()
-            path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
-            continue
-        if line.startswith("--- "):
+        if not in_hunk:
+            if line.startswith("diff --git "):
+                path = ""
+                continue
+            if line.startswith("--- "):
+                continue
+            if line.startswith("+++ "):
+                p = line[4:].strip()
+                path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
+                continue
+            if line.startswith("@@"):
+                in_hunk = True
+                m = re.search(r"\+(\d+)", line)
+                newno = int(m.group(1)) if m else 0
+                m = re.search(r"-(\d+)", line)
+                oldno = int(m.group(1)) if m else 0
+                continue
             continue
         if line.startswith("@@"):
             m = re.search(r"\+(\d+)", line)
             newno = int(m.group(1)) if m else 0
-            continue
-        if path and line.startswith("+") and not line.startswith("+++"):
-            out.append((path, newno, line[1:]))
-            newno += 1
-            if len(out) >= _AI_REVIEW_MAX_LINES:
-                break
-    return out
-
-
-def _evo_removed_lines(rng):
-    """`[(path, line, text)]` — the lines the range REMOVES (unified diff, -U0)."""
-    r = _git(["-c", "core.quotepath=false", "diff", "--no-color", "-U0",
-              "--no-renames", rng])
-    if not r["ok"]:
-        return []
-    out, path, oldno = [], "", 0
-    for line in (r["out"] or "").splitlines():
-        if line.startswith("--- "):
-            p = line[4:].strip()
-            path = "" if p == "/dev/null" else (p[2:] if p[:2] in ("a/", "b/") else p)
-            continue
-        if line.startswith("+++ "):
-            continue
-        if line.startswith("@@"):
-            m = re.search(r"\-(\d+)", line)
+            m = re.search(r"-(\d+)", line)
             oldno = int(m.group(1)) if m else 0
             continue
-        if path and line.startswith("-") and not line.startswith("---"):
-            out.append((path, oldno, line[1:]))
-            oldno += 1
-            if len(out) >= _AI_REVIEW_MAX_LINES:
+        if not line.startswith("diff --git "):
+            if path and line.startswith("+"):
+                added.append((path, newno, line[1:]))
+                newno += 1
+            elif path and line.startswith("-"):
+                removed.append((path, oldno, line[1:]))
+                oldno += 1
+            if len(added) + len(removed) >= _AI_REVIEW_MAX_LINES:
+                truncated = True
                 break
-    return out
+            continue
+        in_hunk = False
+        path = ""
+    return added, removed, truncated
 
 
-def _evo_review_prompt(rng, commits, files, added, removed, signals):
+def _evo_review_prompt(rng, commits, files, added, removed, signals, truncated=False):
     """The user message: range, commits, files, numbered added lines, a summary
     of the removed lines, and the deterministic signals as context."""
     lines = ["Review this change.", "", "Range: " + rng, "", "Commits:"]
@@ -1024,6 +1027,9 @@ def _evo_review_prompt(rng, commits, files, added, removed, signals):
         lines += ["", "Removed lines sample (path:line<TAB>text):"]
         for path, line, text in removed[:200]:
             lines.append("%s:%d\t%s" % (path, line, text))
+    if truncated:
+        lines += ["", "NOTE: the diff was TRUNCATED at %d added/removed lines — "
+                  "review what is shown and say so in the overview." % _AI_REVIEW_MAX_LINES]
     if signals:
         lines += ["", "Deterministic risk signals (context — do not repeat them as findings):"]
         for s in signals:
@@ -1151,23 +1157,33 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
     # The AI pass: ONE `reviewer`-role call (the WebUI-selected model) over the
     # same range. A model miss is DATA (`ai_error`), never a failed review —
     # the deterministic half above already answered.
-    from longrun.core import git_analysis as _ga  # lazy: the gate never imports the model
-    added = _evo_added_lines(rng)
-    removed = _evo_removed_lines(rng)
-    _obj, used, ai_error = _ga.ask_reviewer(
-        _EVO_REVIEW_SYSTEM,
-        _evo_review_prompt(rng, commits, files, added, removed, signals),
-        model=model, timeout=timeout)
-    overview, areas = _ga.findings_from_json(_obj)
-    if areas is None:
-        overview, areas = "", []
-    findings = []
-    for a_i, area in enumerate(areas):
-        for k, f in enumerate(area["findings"]):
-            findings.append(dict(f, id="ai:%d:%d" % (a_i, k), rule="ai", source="ai"))
-    _rank = {s: i for i, s in enumerate(_ga.SEVERITIES)}
-    findings.sort(key=lambda x: (_rank.get(x["severity"], 9), x.get("path") or "",
-                                 x.get("line") or 0))
+    # ANY failure of the AI pass is DATA (`ai_error`), never a failed review: the
+    # operator requires the tool to DECLARE an error, and the deterministic half
+    # above already answered.
+    try:
+        from longrun.core import git_analysis as _ga  # lazy: the gate never imports the model
+        added, removed, truncated = _evo_diff_lines(rng)
+        if not added and not removed:
+            return dict(out, mode="ai", model="", overview="", focus_areas=[],
+                        findings=[], ai_error="the change has no text lines to review")
+        _obj, used, ai_error = _ga.ask_reviewer(
+            _EVO_REVIEW_SYSTEM,
+            _evo_review_prompt(rng, commits, files, added, removed, signals,
+                               truncated=truncated),
+            model=model, timeout=timeout)
+        overview, areas = _ga.findings_from_json(_obj)
+        if areas is None:
+            overview, areas = "", []
+        findings = []
+        for a_i, area in enumerate(areas):
+            for k, f in enumerate(area["findings"]):
+                findings.append(dict(f, id="ai:%d:%d" % (a_i, k), rule="ai", source="ai"))
+        _rank = {s: i for i, s in enumerate(_ga.SEVERITIES)}
+        findings.sort(key=lambda x: (_rank.get(x["severity"], 9), x.get("path") or "",
+                                     x.get("line") or 0))
+    except Exception as exc:  # noqa: BLE001 — a model miss must not hide the signals
+        return dict(out, mode="ai", model="", overview="", focus_areas=[],
+                    findings=[], ai_error="%s: %s" % (type(exc).__name__, str(exc)[:200]))
     out.update({"mode": "ai", "model": used, "overview": overview,
                 "focus_areas": areas, "findings": findings, "ai_error": ai_error})
     return out

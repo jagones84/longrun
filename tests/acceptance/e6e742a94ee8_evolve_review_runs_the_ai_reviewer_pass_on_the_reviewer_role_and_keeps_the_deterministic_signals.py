@@ -181,8 +181,79 @@ with tempfile.TemporaryDirectory() as d:
     check("review(ai=False): the deterministic review still answers",
           det.get("ok") is True and isinstance(det.get("signals"), list)
           and det.get("mode") != "ai", str(det)[:200])
-    imp.single_shot = _orig
 
+    # --- 5. anything raising inside the AI pass is DECLARED, never a crash --
+    out_ga = sys.modules.get("longrun.core.git_analysis")
+    import longrun.core.git_analysis as _ga_mod  # noqa: E402
+
+    def _ga_boom(*a, **k):
+        raise ValueError("boom in the reader")
+
+    _ask_orig = _ga_mod.ask_reviewer
+    _ga_mod.ask_reviewer = _ga_boom
+    try:
+        crash = ev.review("ai")
+    finally:
+        _ga_mod.ask_reviewer = _ask_orig
+        imp.single_shot = _orig
+    check("review: an exception in the AI pass is DECLARED as ai_error, ok stays True",
+          crash.get("ok") is True and "ValueError" in str(crash.get("ai_error") or ""),
+          str(crash.get("ai_error"))[:160])
+    check("review: on that exception the AI findings are empty and signals intact",
+          not crash.get("findings") and isinstance(crash.get("signals"), list),
+          str(crash.get("findings"))[:120])
+
+    # --- 6. malformed model output is DATA (ai_error), never a crash --------
+    imp.single_shot = lambda *a, **k: ("prose, no json at all", MODEL)
+    bad = ev.review("ai")
+    imp.single_shot = _orig
+    check("review: an unparseable model answer sets ai_error and keeps ok True",
+          bad.get("ok") is True and bad.get("ai_error")
+          and not bad.get("findings"), str(bad.get("ai_error"))[:160])
+
+    # --- 7. the diff parser: `++` content, multi-hunk line numbers ----------
+    _write(r["path"], "src/longrun/helper.py",
+           "v=1\ndef helper():\n    return None\n")
+    _write(r["path"], "src/longrun/plus.py",
+           "a = 1\nb = 2\n++counter\n# unchanged\nc = 3\nd = 4\n++other\n")
+    cc = ev.commit("ai", "add plus file", changes=["add plus file"])
+    assert cc.get("ok"), "commit failed: %s" % cc.get("error")
+    added, removed, truncated = ev._evo_diff_lines("evo/base-ai..evo/ai")
+    texts = [t for _p, _l, t in added]
+    check("diff parse: a line starting with `++` is KEPT as content",
+          "++counter" in texts and "++other" in texts, str(texts)[:200])
+    check("diff parse: the line numbers track the real file order",
+          [ln for p, ln, t in added if t == "++counter"] == [3]
+          and [ln for p, ln, t in added if t == "++other"] == [7],
+          str([(ln, t) for _p, ln, t in added])[:200])
+    check("diff parse: nothing was truncated on a small change", truncated is False)
+
+    # --- 8. an empty diff does NOT spend a model call -----------------------
+    res_empty = ev.create("empty")
+    assert res_empty.get("ok"), "create empty failed"
+    _write(res_empty["path"], "notes.md", "one line\n")
+    ce = ev.commit("empty", "add prose only", changes=["add prose only"])
+    assert ce.get("ok"), "commit empty failed: %s" % ce.get("error")
+    spent = {"n": 0}
+    imp.single_shot = lambda *a, **k: (spent.__setitem__("n", spent["n"] + 1)
+                                       or json.dumps(FAKE), MODEL)
+    # notes.md HAS an added line, so the AI pass runs; force the empty case by
+    # pointing at a branch whose diff adds no TEXT line (binary only).
+    _write(res_empty["path"], "blob.bin", "\x00\x01\x02")
+    _git(res_empty["path"], "add", "-A")
+    _git(res_empty["path"], "commit", "-qm", "evo(empty): binary only")
+    _git(res_empty["path"], "tag", "evo/base-empty2", "HEAD~1")
+    _git(res_empty["path"], "branch", "evo/empty2", "HEAD")
+    import longrun.core.evolution as _evo_mod  # noqa: E402
+    _tag_before = _evo_mod._branch_exists("evo/empty2")
+    spent["n"] = 0
+    res2 = _evo_mod.review("empty2") if _tag_before else {"ok": False}
+    imp.single_shot = _orig
+    check("review: a diff with no TEXT lines makes NO model call",
+          spent["n"] == 0 and (res2.get("ai_error") or ""),
+          "calls=%d ai_error=%r" % (spent["n"], res2.get("ai_error")))
+
+    imp.single_shot = _orig
     for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_BASE",
               "LONGRUN_EVO_MERGE", "LONGRUN_EVO_ENABLED"):
         os.environ.pop(k, None)
