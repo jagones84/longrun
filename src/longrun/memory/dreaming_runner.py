@@ -15,6 +15,11 @@ This runner is the deterministic half of the live wiring:
   corrections (exact-duplicate active facts). It writes ONE report JSON
   under `<data>/dreaming/` and returns it.
 
+ADR-0003: a `harness/checks/` module is reachable ONLY through the CLI,
+whose single adapter is `core/forge.py` — so this runner never imports
+the checker; it calls `forge.py dreaming extract|reflect|consolidate` as
+a subprocess on temp JSON docs, exactly like any other CLI consumer.
+
 PROPOSAL-ONLY, by design: `memory/operator_memory.py` carries a deliberate
 anti-injection guard — no automatic write path into the operator store,
 and a supersede cannot be undone (there is no un-supersede). So this
@@ -27,9 +32,11 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
+import tempfile
 from datetime import datetime, timezone
 
-from longrun.harness.checks import dreaming
 from longrun.util import paths
 
 FORMAT = "longrun-dreaming-run/1"
@@ -38,9 +45,29 @@ FORMAT = "longrun-dreaming-run/1"
 _SKIP_SUFFIXES = (".head.json", ".compactions.jsonl.head.json",
                   ".reports.jsonl.head.json")
 
+_FORGE = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "forge.py")
+
 
 def _norm(text):
     return " ".join(str(text or "").lower().split())
+
+
+def _cli(action, doc):
+    """One forge `dreaming` call (the ADR-0003 adapter). {} on any failure."""
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".json",
+                                         delete=False) as f:
+            json.dump(doc, f)
+            path = f.name
+        try:
+            r = subprocess.run([sys.executable, _FORGE, "dreaming", action, path],
+                               capture_output=True, text=True, timeout=300)
+            return json.loads(r.stdout) if r.stdout.strip() else {}
+        finally:
+            os.unlink(path)
+    except Exception:  # noqa: BLE001 — a pass must never take the caller down
+        return {}
 
 
 def collect_session_logs(data_dir=None, max_sessions=200):
@@ -68,7 +95,7 @@ def collect_session_logs(data_dir=None, max_sessions=200):
         if not isinstance(messages, list) or not messages:
             continue
         sid = str(doc.get("id") or name[:-5])
-        obs = dreaming.extract_observations(messages).get("observations") or []
+        obs = _cli("extract", {"transcript": messages}).get("observations") or []
         if obs:
             logs.append({"session": sid, "observations": obs})
     return logs
@@ -116,8 +143,8 @@ def run_pass(data_dir=None, out_dir=None, facts=None, now=None):
     except Exception:  # noqa: BLE001 — a pass must never take the caller down
         logs = []
     pooled = [o for log in logs for o in log.get("observations") or []]
-    reflected = dreaming.reflect(pooled)
-    learnings = (dreaming.consolidate(logs) or {}).get("learnings") or []
+    reflected = _cli("reflect", {"observations": pooled})
+    learnings = _cli("consolidate", {"session_logs": logs}).get("learnings") or []
     if facts is None:
         try:
             from longrun.memory import operator_memory
