@@ -498,6 +498,13 @@ TOOL_SCHEMAS = {
             "timeout_secs": {"type": "number",
                              "description": "Bound (default 180, max 3600)."},
         },
+        # 2026-12-17 (operator screenshot: `agentcall.wait input {"{}"}` answered the
+        # RAW gate rejection "needs exactly one of message_id or job"): the either-or
+        # contract was enforced in `_wait` but DECLARED nowhere, so `required` was
+        # empty — the provider could not see it, `_empty_required` returned () and an
+        # empty call reached the validator instead of being taught. Same shape the
+        # other either-or tools already publish (`skills.install`, `session.delete`).
+        "anyOf": [{"required": ["message_id"]}, {"required": ["job"]}],
         "approval": "auto",
         "_origin": "delegation",
     },

@@ -1826,9 +1826,54 @@ def _empty_required(tool):
         return ()
 
 
+def _empty_alternatives(tool):
+    """`[[(name, type), …], …]` for an EITHER-OR tool contract; [] when none.
+
+    A tool whose schema declares `anyOf` has NO plain `required` (the two are
+    exclusive in the validator), so `_empty_required` answers () and an empty
+    call was never taught: it reached the gate and came back as a raw
+    "needs exactly one of …" (measured: `agentcall.wait` with `input "{}"`, two
+    cards in session `architect`). Same ONE-resolver rule as `_empty_required`,
+    one contract over. Never raises.
+    """
+    if str(tool or "") in HARNESS_ACTION_NAMES:
+        return []
+    try:
+        from longrun.tools import registry as _reg
+        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        if not sch:
+            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
+        props = sch.get("properties") or {}
+        out = []
+        for branch in (sch.get("anyOf") or []):
+            names = [str(n) for n in (branch or {}).get("required") or []]
+            if names:
+                out.append([(n, (props.get(n) or {}).get("type") or "value")
+                            for n in names])
+        return out
+    except Exception:  # noqa: BLE001 — a note must never break a turn
+        return []
+
+
 def _empty_template(tool):
-    """The exact minimal JSON envelope naming every REQUIRED arg of `tool`."""
+    """The exact minimal JSON envelope naming every REQUIRED arg of `tool`.
+
+    An either-or tool has no plain `required`: the template names the FIRST
+    alternative and says the rest are equally valid, so a repeat retry still
+    carries one exact, copyable shape.
+    """
     req = _empty_required(tool)
+    if not req:
+        alts = _empty_alternatives(tool)
+        if not alts:
+            return '{"action":"tool","tool":"%s","args":{}}' % (tool,)
+        req = alts[0]
+        _tpl = '{"action":"tool","tool":"%s","args":{%s}}' % (
+            tool, ", ".join('"%s": <%s>' % (n, t) for n, t in req))
+        if len(alts) > 1:
+            _tpl += " (or: %s)" % " | ".join(
+                "%s" % " + ".join(n for n, _t in a) for a in alts[1:])
+        return _tpl
     return '{"action":"tool","tool":"%s","args":{%s}}' % (
         tool, ", ".join('"%s": <%s>' % (n, t) for n, t in req))
 
@@ -1898,7 +1943,8 @@ def _empty_call_note(tool, args, act=None, native_offered=False):
     if not isinstance(args, dict) or args:
         return ""
     required = _empty_required(tool)
-    if not required:
+    alternatives = [] if required else _empty_alternatives(tool)
+    if not required and not alternatives:
         return ""
     _err = act.get("args_error") if isinstance(act, dict) else ""
     _native = bool(isinstance(act, dict) and act.get("_native"))
@@ -1919,6 +1965,13 @@ def _empty_call_note(tool, args, act=None, native_offered=False):
     if _native or native_offered:
         _tail += (" If the native call still arrives empty, write that same JSON as "
                   "TEXT in your answer instead.")
+    if alternatives:
+        _want = "EXACTLY ONE of: %s" % " or ".join(
+            " + ".join("`%s` (%s)" % (n, t) for n, t in alt) for alt in alternatives)
+        return (
+            "You called `%s` but %s, so NOTHING was executed — the harness never "
+            "invents or reuses a payload. It REQUIRES %s. %s"
+            % (tool, why, _want, _tail))
     return (
         "You called `%s` but %s, so NOTHING was executed — the harness never "
         "invents or reuses a payload. It REQUIRES %s. %s"
@@ -1935,7 +1988,13 @@ def _empty_missing_names(tool):
     raises.
     """
     req = _empty_required(tool)
-    return ", ".join("`%s`" % n for n, _t in req) if req else "its required payload"
+    if req:
+        return ", ".join("`%s`" % n for n, _t in req)
+    alts = _empty_alternatives(tool)
+    if alts:
+        return "one of %s" % ", ".join(
+            " + ".join("`%s`" % n for n, _t in a) for a in alts)
+    return "its required payload"
 
 
 # JAG-384: the announcement is often NOT the first sentence. Observed live: the

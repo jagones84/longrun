@@ -139,6 +139,18 @@ function _goalVerdictRow(el, ok, detail) {
   const miss = (detail && detail.missing) || [];
   if (miss.length) lines.push("missing:\n" + miss.map(m => "  • " + m).join("\n"));
   if (lines.length) { body.textContent = lines.join("\n"); body.hidden = false; det.open = false; }
+  else {
+    // 2026-12-17 (operator screenshot: the `harness Verifier` row opened onto a VOID
+    // body): a verdict with NO detail has nothing to unfold, so the chevron and the
+    // fold are a lie — render the SAME row as a plain line. A `<details>` whose body
+    // can never fill is a menu that opens onto nothing.
+    const flat = document.createElement("div");
+    flat.className = det.className + " vflat";
+    flat.innerHTML = '<span class="vtag">harness Verifier</span><span class="vstate"></span>';
+    flat.querySelector(".vstate").textContent = det.querySelector(".vstate").textContent;
+    el.parentNode.insertBefore(flat, el.nextSibling);
+    return flat;
+  }
   el.parentNode.insertBefore(det, el.nextSibling);
   return det;
 }

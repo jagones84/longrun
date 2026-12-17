@@ -6,6 +6,25 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **An EITHER-OR tool contract is now DECLARED, so an empty call is taught (operator
+  screenshot, 2026-12-16).** `agentcall.wait` with `input "{}"` answered the RAW gate
+  rejection "needs exactly one of message_id or job" (2 cards in session `architect`).
+  Its either-or rule lived only in the handler: the schema declared `required: []` and
+  no `anyOf`, so the provider could not see the constraint, `_empty_required` returned
+  () and the empty call reached the validator instead of being taught. The schema now
+  publishes `anyOf: [{required:[message_id]}, {required:[job]}]` (the same shape
+  `skills.install` / `session.delete` already use), and `_empty_alternatives` +
+  `_empty_template`/`_empty_call_note`/`_empty_missing_names` teach "EXACTLY ONE of"
+  for every anyOf tool, not only the two that were already covered.
+- **A `harness Verifier` verdict with NO detail is a line, not a fold that opens onto a
+  void (operator screenshot, 2026-12-16).** `_goalVerdictRow` always built a
+  `<details>` and filled the body only when detail was present; a verdict persisted as
+  the boolean alone before the detail sidecar existed (measured: session
+  `ed002625fb17` msg 1, meta `{"goal_verdict":"unverified"}`) therefore rendered a
+  chevron over an empty `<pre>`. A detail-less verdict now renders the same row as a
+  plain `.vflat` line (no chevron, nothing to open); a verdict WITH detail keeps its
+  fold.
+
 - **An EMPTY harness action now goes through the empty-call gate (operator screenshot,
   2026-12-17).** `todo.update`/`todo.write` are applied by the LOOP, so
   `_native_tool_schemas()` never offers a schema for them and a flash model emits the
