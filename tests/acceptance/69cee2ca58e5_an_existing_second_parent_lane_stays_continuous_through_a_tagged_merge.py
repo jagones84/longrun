@@ -43,6 +43,9 @@ function grab(name) {
   throw new Error("unterminated " + name);
 }
 const _GIT_COLORS = 6, _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_DOT_R = 4;
+// 2026-12-18: the row caps the inline ref chips at `_GIT_REF_MAX` — read the
+// constant from the source so this probe follows it instead of freezing today's value.
+const _GIT_REF_MAX = +(src.match(/const _GIT_REF_MAX = (\d+)/) || [0, 3])[1];
 const join = src.match(/const _GIT_DOT_JOIN = [^;]+;/)[0];
 const _gitMselHas = () => false, GIT_STATE = {sha: ""};
 const _gitRepo = () => "/repo", _gitMergeGlyph = () => "<span></span>";
@@ -57,6 +60,7 @@ const _gitNoteMark = () => "";
 // LANES, so stub it — without it every check dies on a ReferenceError.
 const _gitActorChip = () => "";
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
+eval(grab("_gitRefLabel")); eval(grab("_gitRefRemote")); eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 const render = eval(join + "\n" + grab("_gitGraphRow") + "\n;_gitGraphRow");
 const S = x => x.repeat(40);

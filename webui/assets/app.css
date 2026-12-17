@@ -3678,6 +3678,29 @@
      chip and leave the subject readable; the container's tooltip names every ref. */
   .gitsc .gitgrefs { display: inline-flex; align-items: center; gap: 4px;
     flex: 0 0 auto; min-width: 0; }
+  /* 2026-12-18 (operator, beside GitLens': *"i don't see origins"*): a remote-tracking
+     chip keeps its `origin/` prefix and reads DASHED and a touch dimmer, so a fetched
+     branch is told apart from a checked-out one; `+N` is the overflow chip whose tooltip
+     names the refs past the inline cap. Hiding a ref is on the hover CARD below. */
+  .gitsc .gitref.gitref-remote, .gittip .gitref.gitref-remote { border-style: dashed; opacity: .82; }
+  .gitsc .gitref.gitref-more { color: var(--dim); border-color: var(--line-2); }
+  /* The ref's "Hide" sits on the hover CARD (`#gitTip`), never on the row: a graph row
+     is a `role="button"` and must hold no interactive child (the a11y gate, F1). */
+  .gittip .gitref { display: inline-flex; align-items: center; }
+  .gittip .gittip-refhide { margin-left: 4px; padding: 0 4px; border-radius: 5px;
+    border: 1px solid var(--line-2); background: transparent; color: var(--dim);
+    font: inherit; font-size: 10px; line-height: 16px; cursor: pointer; }
+  .gittip .gittip-refhide:hover, .gittip .gittip-refhide:focus-visible {
+    color: var(--err); border-color: var(--err); }
+  /* A REMOTE-ONLY lane: same hue, dashed — "fetched, not checked out here". */
+  .gitsc .gitg .gl-remote { stroke-dasharray: 4 3; opacity: .85; }
+  /* The Graph's toolbar: the row filter + the hidden-refs reset + hide-remotes. */
+  .gitsc .gitgbar { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
+  .gitsc .gitgfilter { flex: 1 1 auto; min-width: 0; padding: 3px 7px; border-radius: 7px;
+    border: 1px solid var(--line-2); background: var(--chipbg); color: var(--txt);
+    font: inherit; font-size: 11px; }
+  .gitsc .gitgfilter:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+  .gitsc .gitgbar .gita { font-size: 11px; white-space: nowrap; }
   /* 2026-12-05: on a PHONE the row has no room for the sha·date column AND two whole
      ref chips. The branch name is what the operator reads; the short sha is also the
      row's own `data-sha` (the tooltip and the commit view keep it). Dropping the meta

@@ -654,6 +654,14 @@ const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_SEL_MAX = 4, _GIT_COLORS = 12,
      `_gitLanes(commits, 6)` — so routes overlapped instead of fanning out): the
      gutter now grows with the history (up to 16 lanes, one hue each), GitLens'
      reading — every branch keeps its own column. */ _GIT_MAX_LANES = 16;
+/* 2026-12-18 (operator: *"i don't see origins"*, and GitLens' own row showed a `+1`):
+   how many ref chips a commit row draws inline before the tail collapses into ONE
+   `+N` chip — a commit can carry a local branch, its remote twin and tags at once,
+   and the old hard `slice(0, 2)` dropped the rest with no sign they existed. */
+const _GIT_REF_MAX = 3;
+/* 2026-12-18: the Graph filter's debounce — ONE timer at module scope, so a fast typist
+   (or a paste) never queues a render per keystroke. */
+let _gitFilterTimer = 0;
 /* 2026-12-07 (operator, his panel beside GitLens': the graphs *"non tornano per
    nulla"*): geometry measured on both. GitLens' lane pitch is 22px against ~33px
    commit rows (ratio 1.5); Longrun's was 18px against 44px rows (ratio 2.44), so its
@@ -944,6 +952,80 @@ function _gitSetSel(list) {
 }
 /* A repository row (not its checkbox) selects that checkout alone. */
 function _gitSetRepo(path) { if (path) _gitSetSel([path]); }
+/* 2026-12-18 (operator: *"i don't see origins"* → *"improvements?"*): the refs HIDDEN
+   from a graph and the row FILTER are the panel's own view state, stored beside
+   `sf_git_sel` / `sf_git_repo` — per session, per repository, so switching back
+   restores exactly the graph you left. ONE hide mechanism: the `×` on a ref chip and
+   the "hide remotes" shortcut write the SAME set (`_gitHidden`), never a second list. */
+function _gitGraphKey() { return "sf_git_hidden:" + (sessionId || "default"); }
+function _gitHiddenAll() {
+  try { return JSON.parse(localStorage.getItem(_gitGraphKey()) || "{}") || {}; }
+  catch (e) { return {}; }
+}
+function _gitHidden(repo) {
+  const m = _gitHiddenAll()[repo || ""];
+  return Array.isArray(m) ? m.slice() : [];
+}
+function _gitSetHidden(repo, list) {
+  const m = _gitHiddenAll();
+  const names = (list || []).filter(Boolean).slice(0, 200);
+  if (names.length) m[repo || ""] = names; else delete m[repo || ""];
+  try { localStorage.setItem(_gitGraphKey(), JSON.stringify(m)); } catch (e) {}
+}
+function _gitHideRef(repo, name) {
+  if (!name) return;
+  const cur = _gitHidden(repo);
+  if (cur.indexOf(name) < 0) cur.push(name);
+  _gitSetHidden(repo, cur);
+  _gitRender();
+}
+function _gitUnhide(repo) { _gitSetHidden(repo, []); _gitRender(); }
+/* Hide EVERY remote-tracking ref the window carries (the shortcut for "I don't want
+   the fetched tips on screen") — one pass, then the same show-all button brings them
+   back. */
+function _gitHideRemotes(repo) {
+  const g = _gitGroup(repo) || {};
+  const commits = ((g.log || (repo === _gitRepo() ? GIT_STATE.log : null)) || {}).commits || [];
+  const cur = _gitHidden(repo);
+  commits.forEach(c => (c.refs || []).forEach(r => {
+    const n = _gitRefLabel(r);
+    if (_gitRefRemote(r) && n && cur.indexOf(n) < 0) cur.push(n);
+  }));
+  _gitSetHidden(repo, cur);
+  _gitRender();
+}
+/* The commits a Graph DRAWS: a ref the operator hid is stripped from every row (its
+   chip and its lane go; the commits stay when another ref still reaches them — GitLens'
+   rule), then the filter text narrows the rows. Applied BEFORE `_gitLanes`, so the
+   lanes are recomputed on the visible set and no line is left dangling. */
+function _gitGraphCommits(commits, repo) {
+  const hidden = _gitHidden(repo);
+  const q = String(GIT_STATE.gfilter || "").trim().toLowerCase();
+  return (commits || []).map(c => {
+    if (!hidden.length) return c;
+    const refs = (c.refs || []).filter(r => hidden.indexOf(_gitRefLabel(r)) < 0);
+    return refs.length === (c.refs || []).length ? c : Object.assign({}, c, { refs: refs });
+  }).filter(c => !q
+    || (String(c.subject || "") + " " + String(c.author || "") + " "
+        + String(c.short || c.sha || "")).toLowerCase().indexOf(q) >= 0);
+}
+/* The Graph's own toolbar: the row FILTER, the count of hidden refs with the ONE reset
+   that brings them back (GitLens' "N hidden"), and the hide-remotes shortcut. */
+function _gitGraphBar(repo, hiddenN) {
+  return '<div class="gitgbar">'
+    + '<input class="gitgfilter" data-git-filter="1" data-repo="' + _attr(repo) + '"'
+    + ' type="search" value="' + _attr(GIT_STATE.gfilter || "") + '"'
+    + ' placeholder="filter commits…" aria-label="filter the graph rows by subject, author or commit id">'
+    + (hiddenN
+      ? '<button class="ghost gita gitgunhide" data-git-unhide="1" data-repo="' + _attr(repo)
+        + '" aria-label="show the refs hidden from this graph" title="show the refs hidden from this graph">'
+        + hiddenN + " hidden · show</button>"
+      : "")
+    + '<button class="ghost gita gitghiderem" data-git-hide-remotes="1" data-repo="' + _attr(repo)
+    + '" aria-label="hide every remote-tracking ref from this graph"'
+    + ' title="hide every remote-tracking ref (fetched tips) from this graph">hide remotes</button>'
+    + "</div>";
+}
 function _gitToggleRepo(path, on) {
   const cur = _gitSel().slice(), at = cur.indexOf(path);
   if (on && at < 0) cur.push(path);
@@ -2793,6 +2875,26 @@ function _gitRender() {
       if (ev.key === "Enter") { ev.preventDefault(); gitReviewAI(((GIT_STATE.review || {}).repo) || undefined); }
     };
   });
+  // 2026-12-18: the Graph FILTER. The window is local, so filtering is a re-render; the
+  // render the TYPING caused takes the caret back into the box (one-shot flag, consumed
+  // here — a later re-render, e.g. a commit click, never steals focus). Esc clears it.
+  const _gfWant = !!GIT_STATE.gfocus;
+  GIT_STATE.gfocus = 0;
+  Array.from(p.querySelectorAll("[data-git-filter]")).forEach((inp, i) => {
+    inp.oninput = () => {
+      GIT_STATE.gfilter = inp.value; GIT_STATE.gfocus = 1;
+      try { clearTimeout(_gitFilterTimer); } catch (e) {}
+      _gitFilterTimer = setTimeout(() => _gitRender(), 180);
+    };
+    inp.onkeydown = ev => {
+      if (ev.key === "Escape") { ev.preventDefault(); GIT_STATE.gfilter = ""; _gitRender(); }
+    };
+    if (_gfWant && i === 0) {
+      try { inp.focus(); } catch (e) {}
+      const _n = String(GIT_STATE.gfilter || "").length;
+      try { inp.setSelectionRange(_n, _n); } catch (e) {}
+    }
+  });
   // The comparison's message box: keep what is typed in `GIT_STATE.cmpInstr` (and
   // persisted) so a reload does not drop it either.
   Array.from(p.querySelectorAll(".gitcmp-instr")).forEach(ta => {
@@ -2849,6 +2951,24 @@ function _gitHue(name) {
 function _gitRefName(r) {
   return String(r || "").replace(/^HEAD -> /, "").replace(/^(?:origin|upstream)\//, "");
 }
+/* 2026-12-18 (operator: *"i don't see origins"*): the LABEL a ref SHOWS — only the
+   `HEAD -> ` decoration is dropped, so a remote keeps its `origin/` prefix and a chip
+   names the ref exactly as git does. The colour/identity rule stays `_gitRefName`
+   (a remote twin paints like its local branch); ONLY the display keeps the prefix. */
+function _gitRefLabel(r) {
+  return String(r || "").replace(/^HEAD -> /, "");
+}
+/* A remote-TRACKING ref (`origin/x`, `upstream/x`) — never a tag, never HEAD. */
+function _gitRefRemote(r) {
+  const n = _gitRefLabel(r);
+  return !/^tag: /.test(n) && /^(?:origin|upstream)\//.test(n);
+}
+/* Is this branch a REMOTE-ONLY one (a fetched tip no local branch carries)? `local`
+   is the set of names a LOCAL branch carries (see `_gitLanes`). */
+function _gitRefRemoteOnly(branch, local) {
+  const nm = _gitRefName(branch);
+  return !!(nm && !(local || {})[nm]);
+}
 /* The branch a `%D` ref list names — a tag (`tag: v1.0`) is not a branch. */
 function _gitRefBranch(refs) {
   const names = (refs || []).map(_gitRefName).filter(n => n && !/^tag: /.test(n));
@@ -2873,7 +2993,16 @@ function _gitLanes(commits, maxLanes) {
     const b = _gitRefBranch(c.refs);
     if (b) refOf[sk(c.sha) || sk(c.short)] = b;
   });
-  const lanes = [], names = [], hues = [], rows = [];
+  const lanes = [], names = [], hues = [], rems = [], rows = [];
+  // 2026-12-18 (operator: *"i don't see origins"* — asking whether a fetched branch
+  // deserves its OWN line): a remote TWIN is the same commit line, so it gets NO extra
+  // lane; but a branch that exists ONLY as a remote tip must LOOK fetched. `localOf` is
+  // every name a LOCAL branch carries in this window, so a lane born without one is a
+  // remote-only lane and is drawn DASHED (`gl-remote`, see `_gitGraphRow`).
+  const localOf = {};
+  commits.forEach(c => (c.refs || []).forEach(r => {
+    if (!_gitRefRemote(r) && !/^tag: /.test(String(r))) localOf[_gitRefName(r)] = 1;
+  }));
   // 2026-12-07 (operator, live graph: *"rami spezzati e multicolore"*): a LANE keeps
   // ONE colour for its WHOLE life. `names[lane]` is retitled whenever a commit on the
   // column carries a ref — and a MERGED branch tip sitting ON the main line repainted
@@ -2916,6 +3045,9 @@ function _gitLanes(commits, maxLanes) {
     const h = hueFor(b);
     return h == null ? freeHue() : h;
   };
+  // A lane is a REMOTE-ONLY one when no local branch carries its name (`localOf`) —
+  // the flag rides beside the hue, set at the same moments, and never changes.
+  const remFlag = b => (_gitRefRemoteOnly(b, localOf) ? 1 : 0);
   let seen = 0;
   commits.forEach(c => {
     const k = sk(c.sha) || sk(c.short);
@@ -2944,7 +3076,7 @@ function _gitLanes(commits, maxLanes) {
     // A NEW column (a tip opening or reusing a freed slot) takes its colour NOW and
     // keeps it for its whole life; an interior commit NEVER repaints a live lane —
     // that repaint was exactly the flicker (col 0: 2 → 5 → 2).
-    if (!above) hues[lane] = birthHue(refOf[k]);
+    if (!above) { hues[lane] = birthHue(refOf[k]); rems[lane] = remFlag(refOf[k]); }
     // A branch that MERGED BACK here: its column still holds this sha. The line ends
     // at THIS dot (an incoming curve), and the column is freed below — otherwise the
     // line would continue under a commit it already reached (the old renderer did).
@@ -2981,22 +3113,22 @@ function _gitLanes(commits, maxLanes) {
         continuingCurves.push(j);
       } else {
         j = lanes.indexOf(null);
-        if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); hues.push(birthHue(refOf[par])); }
-        else { lanes[j] = par; names[j] = refOf[par] || null; hues[j] = birthHue(refOf[par]); }
+        if (j < 0) { j = lanes.length; lanes.push(par); names.push(refOf[par] || null); hues.push(birthHue(refOf[par])); rems.push(remFlag(refOf[par])); }
+        else { lanes[j] = par; names[j] = refOf[par] || null; hues[j] = birthHue(refOf[par]); rems[j] = remFlag(refOf[par]); }
       }
       curves.push(j);
     });
     // Snapshot BEFORE the trailing empty columns are trimmed: this row's own lane may
     // be one of them, and its colour still has to be drawn.
-    const snap = names.slice(), hsnap = hues.slice();
-    while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); hues.pop(); }
+    const snap = names.slice(), hsnap = hues.slice(), rsnap = rems.slice();
+    while (lanes.length && lanes[lanes.length - 1] === null) { lanes.pop(); names.pop(); hues.pop(); rems.pop(); }
     const down = [];
     lanes.forEach((v, j) => {
       if (v && (curves.indexOf(j) < 0 || continuingCurves.indexOf(j) >= 0)) down.push(j);
     });
     seen = Math.max(seen, lane, ...up, ...down, ...curves, ...incoming);
     rows.push({ c: c, lane: lane, up: up, down: down,
-                curves: curves, incoming: incoming, names: snap, hues: hsnap,
+                curves: curves, incoming: incoming, names: snap, hues: hsnap, rems: rsnap,
                 inHues: Object.assign({}, inHues) });
   });
   // 2026-12-11 (operator: extra lanes overlapped the last column): the width is
@@ -3216,12 +3348,16 @@ function _gitNoteMark(c) {
 function _gitGraphRow(row, width, repo) {
   const h = _GIT_ROW_H, mid = h / 2, cx = j => 8 + j * _GIT_LANE_W;
   const col = j => _gitLaneHue(row, j);
+  // 2026-12-18: a REMOTE-ONLY lane is drawn DASHED — the branch exists only as a
+  // fetched tip, so the dash says "not checked out here" without giving its twin a
+  // second line (see `_gitLanes`' `rems`).
+  const rem = j => !!((row.rems || [])[j]);
   // 2026-12-07 (operator, live graph: "sono colori troppo simili! se non uguali
   // proprio", then *"differenze concettuali (gravissimo)"*): a lane keeps ONE hue
   // for its whole length and takes it from the BRANCH it carries (`_gitLaneHue`),
   // never from the column index. With `col(j) = j` the same branch changed colour
   // when git reused a column, and two branches could share a hue.
-  const laneCls = j => "gl-" + col(j);
+  const laneCls = j => "gl-" + col(j) + (rem(j) ? " gl-remote" : "");
   // TRAE anatomy (2026-12-02, operator: "the branch colours are not uniform, on the
   // branch they do not start from a dot of the same colour"): the DOT always takes
   // the colour of the line it sits on. A dot coloured by its own ref while the lane
@@ -3255,7 +3391,7 @@ function _gitGraphRow(row, width, repo) {
   row.incoming.forEach(j => {
     const x1 = cx(j), x2 = cx(row.lane), endY = mid - _GIT_DOT_JOIN, c1 = endY / 2;
     const h = (row.inHues && row.inHues[j] != null) ? row.inHues[j] : col(j);
-    svg += '<path class="gl gl-' + h + '" d="M' + x1 + " 0 C" + x1 + " " + c1
+    svg += '<path class="gl gl-' + h + (rem(j) ? " gl-remote" : "") + '" d="M' + x1 + " 0 C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + endY + '"/>';
   });
   svg += "</svg>";
@@ -3278,8 +3414,14 @@ function _gitGraphRow(row, width, repo) {
   // 2026-12-07: the plain ref NAMES, computed once. The container tooltip must show
   // NAMES — before it joined the chip HTML, so hovering printed `<span class=…>` as
   // text (the operator's *"non si vede che cosa"*).
-  const refNames = (c.refs || []).slice(0, 2).map(r => String(r).replace(/^HEAD -> /, ""));
-  const refList = refNames.map(name => {
+  // 2026-12-18 (operator, beside a GitLens row that showed `+1`: *"i don't see
+  // origins"*): EVERY ref is named — the first `_GIT_REF_MAX` inline, the tail in ONE
+  // `+N` chip (its tooltip lists them). A remote-tracking chip keeps its `origin/`
+  // prefix and is drawn DASHED, so a fetched branch is told apart from a checked-out
+  // one. The row stays SPANS ONLY (`role="button"` must hold no interactive child), so
+  // the Hide lives in the hover CARD, which lists every ref and is already interactive.
+  const refNames = (c.refs || []).map(_gitRefLabel);
+  const refList = refNames.slice(0, _GIT_REF_MAX).map(name => {
     const tag = /^tag: /.test(name);
     // A branch label sits on ITS commit, so it takes the colour of that row's lane —
     // the same rule as the dot. A label in another hue next to its own line was the
@@ -3287,8 +3429,16 @@ function _gitGraphRow(row, width, repo) {
     // 2026-12-05: a chip may now shrink on a phone, so the FULL ref must stay
     // reachable — the long-press tooltip is where the rest of the name lives.
     return '<span class="gitref' + (tag ? "" : " brc br-" + col(row.lane))
+      + (_gitRefRemote(name) ? " gitref-remote" : "")
       + '" title="' + _attr(name) + '">' + esc(name) + "</span>";
   });
+  // The refs past the inline cap collapse into ONE `+N` chip; its tooltip names them,
+  // so a commit carrying a branch + its remote twin + tags hides nothing silently.
+  const restRefs = refNames.slice(_GIT_REF_MAX);
+  if (restRefs.length) {
+    refList.push('<span class="gitref gitref-more" title="' + _attr(restRefs.join(" · "))
+      + '">+' + restRefs.length + "</span>");
+  }
   // 2026-12-05 (operator, phone screenshot): two chips + a subject do not fit on
   // 390 px. The refs get ONE container so the phone can keep a single chip (the
   // subject stays readable) while the whole list stays in the container's tooltip.
@@ -3535,9 +3685,19 @@ function _gitGraphWcRow(wc, tip, width) {
 }
 function _gitGraphHtml(g) {
   g = g || {};
-  const commits = ((g.log || GIT_STATE.log || {}).commits) || [];
   const repo = g.path || _gitRepo();
-  if (!commits.length) return '<div class="remaining">no commits yet</div>';
+  const allCommits = ((g.log || GIT_STATE.log || {}).commits) || [];
+  // 2026-12-18: the graph draws the VISIBLE set — the refs the operator hid are
+  // stripped and the filter narrows the rows BEFORE `_gitLanes`, so the lanes are
+  // recomputed on exactly what is on screen and no line is left dangling.
+  const commits = _gitGraphCommits(allCommits, repo);
+  const hiddenN = _gitHidden(repo).length;
+  if (!commits.length) {
+    return _gitGraphBar(repo, hiddenN) + '<div class="remaining">'
+      + ((hiddenN || String(GIT_STATE.gfilter || "").trim())
+        ? "every commit in this window is filtered out — clear the filter to see it again"
+        : "no commits yet") + "</div>";
+  }
   // The checkout this graph belongs to: its branch is the ORDERED palette's slot 0
   // (always blue) — `g.st.branch` is the current branch the worktree row reports.
   const primary = String((g.st && g.st.branch) || "").replace(/^HEAD -> /, "");
@@ -3679,7 +3839,7 @@ function _gitGraphHtml(g) {
       + ' <span class="git-unmerged-names">' + esc((wipW[0] || {}).summary || "")
       + "</span></div>"
     : "";
-  let html = bar + unLine + wipLine + '<div class="git-graph">';
+  let html = _gitGraphBar(repo, hiddenN) + bar + unLine + wipLine + '<div class="git-graph">';
   // WIP cards whose tip is outside this window: render them at the TOP on the first
   // row's column, so every dirty worktree is represented (never an invisible WIP).
   if (wcLeft.length && lanes.rows.length) {
@@ -3787,6 +3947,15 @@ function _gitTipEl() {
     // listened for. The ✕ in the head is the explicit exit; a tap anywhere outside
     // is the gesture exit; Escape is the keyboard exit.
     t.addEventListener("click", ev => {
+      // 2026-12-18: a ref's "Hide" on the card is a control of ITS OWN — it must not be
+      // read as the close, so it is handled first and the card goes with the ref.
+      const hide = ev.target && ev.target.closest && ev.target.closest("[data-git-hide-ref]");
+      if (hide) {
+        ev.preventDefault(); ev.stopPropagation();
+        _gitHideRef(hide.dataset.repo, hide.dataset.gitHideRef);
+        _gitTipHide();
+        return;
+      }
       if (ev.target && ev.target.closest && ev.target.closest("[data-gittip-close]")) {
         ev.preventDefault(); ev.stopPropagation(); _gitTipHide();
       }
@@ -3857,9 +4026,13 @@ function _gitTipShow(ev, row) {
   const iso = (c && c.date) || "";
   const short = (c && c.short) || (sha ? sha.slice(0, 7) : "");
   const rel = _gitRel(iso), abs = _gitAbs(iso);
+  // 2026-12-18: the CARD is where a ref is HIDDEN (GitLens' "Hide"): the graph ROW is a
+  // `role="button"` and must hold no interactive child (the a11y gate, `F1`), while this
+  // card is already interactive, lists EVERY ref, and names the repo that owns the row.
+  const cardRepo = (row.dataset && row.dataset.repo) || _gitRepo();
   const refs = ((c && c.refs) || [])
     .map(r => {
-      const name = String(r).replace(/^HEAD -> /, "");
+      const name = _gitRefLabel(r);
       // The card floats over ONE graph row: its branch label uses that row's lane hue
       // (the dot's `gd-N`), so card, label, dot and line stay one colour. Rows outside
       // the graph (incoming/outgoing) have no dot and fall back to the branch hue.
@@ -3867,7 +4040,12 @@ function _gitTipShow(ev, row) {
       const m = dot && /gd-(\d+)/.exec(dot.getAttribute("class") || "");
       const hue = m ? m[1] : _gitHue(_gitRefName(name));
       return '<span class="gitref' + (/^tag: /.test(name) ? ""
-        : " brc br-" + hue) + '">' + esc(name) + "</span>";
+        : " brc br-" + hue) + (_gitRefRemote(name) ? " gitref-remote" : "")
+        + '">' + esc(name)
+        + '<button type="button" class="gittip-refhide" data-git-hide-ref="' + _attr(name)
+        + '" data-repo="' + _attr(cardRepo) + '" aria-label="'
+        + _attr("hide " + name + " from the graph") + '"'
+        + ' title="hide this ref from the graph">Hide</button></span>';
     }).join("");
   const when = rel
     ? rel + (abs ? ' <span class="gittip-abs">(' + esc(abs) + ")</span>" : "")
@@ -3970,6 +4148,11 @@ function _gitWire(p) {
   wire("[data-git-conflict-abort]", (repo, b) => _gitHistoryConflict(repo,
     ((_gitGroup(repo) || {}).hist || {}).summary));
   wire("[data-git-more]", repo => gitLoadMore(repo));
+  // 2026-12-18: the Graph's view state — hide ONE ref (the `×` on a chip), hide every
+  // remote-tracking ref, or bring them all back. ONE mechanism (`_gitHidden`), three doors.
+  wire("[data-git-hide-ref]", (repo, b) => _gitHideRef(repo, b.dataset.gitHideRef));
+  wire("[data-git-hide-remotes]", repo => _gitHideRemotes(repo));
+  wire("[data-git-unhide]", repo => _gitUnhide(repo));
   wire("[data-git-sync]", repo => gitSyncChanges(repo));
   wire("[data-git-commit]", repo => gitCommit(repo));
   wire("[data-git-commitmenu]", (repo, b) => gitCommitMenu(b, repo));
