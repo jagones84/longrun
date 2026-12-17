@@ -55,6 +55,10 @@ class AgentsView {
     // toggled without moving the focusAgent selection. render() re-adds .msel from
     // this set on every poll so the highlight survives a rebuild.
     this.checked = new Set();
+    // 2026-12-17 (operator): touch has no Ctrl and no right-click — the Select toggle
+    // puts the table in tap-to-toggle mode over the SAME this.checked set. Off by
+    // default, so desktop Ctrl+click and right-click are unchanged.
+    this.selMode = false;
     // f853eef9ef04: set by OrbitApp — a row drop switches the shared sort to "manual".
     this.onManualOrder = null;
     // projmenu-groupsort: set by OrbitApp — a header drop switches the shared group sort.
@@ -558,6 +562,28 @@ class AgentsView {
     }
     const body = $("agBody");
     this._bindRowDrag(body);
+    // 2026-12-17 (operator): touch long-press on a row toggles the same multi-select
+    // membership. The handler lives on each rebuilt row (bind() runs after render()).
+    body.querySelectorAll("tr[data-sid]").forEach(tr => this._bindLongPress(tr));
+    // 2026-12-17 (operator): SELECT MODE — one capture-phase listener on #agBody itself
+    // (never replaced by the 5s poll, so it is bound ONCE). A row is mostly buttons
+    // (name, role, model, ⋮), so a plain click guard would never reach the row: in
+    // select mode the WHOLE row is the tap target and the button's own action is
+    // suppressed for that tap.
+    if (!body._selModeBound){
+      body._selModeBound = true;
+      body.addEventListener("click", (ev) => {
+        if (!this.selMode) return;
+        const tr = ev.target.closest && ev.target.closest("tr[data-sid]");
+        if (!tr) return;
+        if (ev.target.closest && ev.target.closest("input, textarea, select, [contenteditable]")) return;
+        // the \u22ee stays a menu door in select mode \u2014 it is the only way to reach
+        // "Assign N selected to team\u2026" on a touch screen.
+        if (ev.target.closest && ev.target.closest("[data-amore]")) return;
+        ev.preventDefault(); ev.stopPropagation();
+        this._toggleChecked(tr.dataset.sid, tr);
+      }, true);
+    }
     // JAG-484 (agents table): the row's own session button — same shared opener
     // the jobs list uses. Stop the row click so it selects nothing else.
     body.querySelectorAll("[data-amore]").forEach(b => { b.onclick = (ev) => {
@@ -589,8 +615,7 @@ class AgentsView {
         // moves the focusAgent selection. The class flips in place; render() re-adds
         // it from this.checked on every poll so the highlight survives a rebuild.
         if (ev.ctrlKey || ev.metaKey){
-          if (this.checked.has(sid)) this.checked.delete(sid); else this.checked.add(sid);
-          tr.classList.toggle("msel", this.checked.has(sid));
+          this._toggleChecked(sid, tr);
           return;
         }
         this.focusAgent(sid, true);
@@ -1044,6 +1069,44 @@ class AgentsView {
     m.querySelectorAll('input[type="checkbox"]').forEach(cb => {
       cb.onchange = () => this.setTeamMembership(a.session, cb.dataset.tid, cb.checked);
     });
+  }
+  /* 2026-12-17 (operator): ONE home for toggling multi-select membership. Ctrl/Cmd+click
+     (desktop), the long press and the Select-mode tap (touch) all land here, so the set
+     and the .msel class can never disagree. */
+  _toggleChecked(sid, tr){
+    if (this.checked.has(sid)) this.checked.delete(sid); else this.checked.add(sid);
+    if (tr) tr.classList.toggle("msel", this.checked.has(sid));
+  }
+  /* 2026-12-17 (operator): touch has no Ctrl and no right-click — a LONG PRESS on a row
+     toggles the SAME membership as Ctrl+click. 500ms, cancelled by any move or lift, and
+     the trailing synthesized click is swallowed so the press does not ALSO select the row. */
+  _bindLongPress(tr){
+    let timer = null, fired = false;
+    const clear = () => { if (timer){ clearTimeout(timer); timer = null; } };
+    tr.addEventListener("touchstart", (ev) => {
+      if (ev.target.closest && ev.target.closest("input, textarea, select, [contenteditable], a, button")) return;
+      if (ev.touches && ev.touches.length > 1) return;
+      fired = false; clear();
+      timer = setTimeout(() => { timer = null; fired = true; this._toggleChecked(tr.dataset.sid, tr); }, 500);
+    }, {passive: true});
+    tr.addEventListener("touchmove", clear, {passive: true});
+    tr.addEventListener("touchend", (ev) => {
+      clear();
+      if (fired){ ev.preventDefault(); fired = false; }
+    }, {passive: false});
+    tr.addEventListener("touchcancel", () => { clear(); fired = false; }, {passive: true});
+  }
+  /* 2026-12-17 (operator): the visible Select toggle in the Agents panel header — the
+     no-hidden-gesture door to the same multi-select on touch. */
+  toggleSelectMode(on){
+    this.selMode = (on == null) ? !this.selMode : !!on;
+    const b = document.getElementById("agSelect");
+    if (b){
+      b.setAttribute("aria-pressed", this.selMode ? "true" : "false");
+      b.classList.toggle("on", this.selMode);
+    }
+    const wrap = $("agTableWrap"); if (wrap) wrap.classList.toggle("selmode", this.selMode);
+    return this.selMode;
   }
   /* 2026-12-17 (operator): Ctrl/Cmd+click multi-select — pick ONE team and assign
      EVERY selected session to it. It reuses the SAME setTeamMembership per session

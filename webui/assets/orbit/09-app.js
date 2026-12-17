@@ -88,6 +88,9 @@ class OrbitApp {
     $("tmNew").onclick = () => this.createTeam();
     // 11eb9c7b0bfe: ONE fold control, glyph = state (two arrows were the same job twice).
     if ($("agToggleAll")) $("agToggleAll").onclick = () => this.agents.toggleAll();
+    // 2026-12-17 (operator): the visible Select toggle — touch's door to the same
+    // multi-select the desktop reaches with Ctrl+click.
+    if ($("agSelect")) $("agSelect").onclick = () => this.agents.toggleSelectMode();
     // f853eef9ef04: the ONE filter+sort control of this page — the same module, spec and
     // persisted state shape the Sessions rail mounts (webui/assets/filtersort.js).
     // The panel owns the state; the board only reads it back, so no second truth.
