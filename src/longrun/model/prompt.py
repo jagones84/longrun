@@ -352,6 +352,11 @@ def _provider_role(sess, ws, ctx):
                         "decomposition, cross-cutting decisions, synthesis and final "
                         "verification. Doing the leaves' work yourself is the failure "
                         "mode this block exists to stop.\n"
+                        "RESET BEFORE DELEGATE: before `agentcall.launch` to a teammate, "
+                        "`sessions.reset` it when it is the FIRST call to that session or "
+                        "the topic is unrelated; when the session is large, `sessions.peek` "
+                        "it first (todos + justifications only, never the full transcript) "
+                        "and choose reset / compact / nothing; same topic \u2192 launch as-is.\n"
                         + ((
                             "`agentcall.launch` reaches ANY agent in this org \u2014 the "
                             "Architect and the Telegram twin are the operator's own "
