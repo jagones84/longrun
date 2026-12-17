@@ -106,24 +106,22 @@ function modelLabel() {
   const b = $("model-btn"); if (!b) return;
   const n = b.querySelector(".mname") || b;
   const ref = currentModel();
-  n.textContent = _modelShort(ref) || "model";
-  // the button shows the last segment; the FULL ref stays in the tooltip
-  b.title = ref ? ("choose the LLM for this chat \u2014 now: " + ref) : "choose the LLM for this chat";
   // 2026-12-16: provenance refinement — the label must say WHY this model is
   // in use; a bare name after a restart was indistinguishable between the
   // routing default, a per-session override and an auto-picked fallback.
+  // 2026-12-18: the provenance is a MARK, not a word — a trailing " *" flags the
+  // DECLARED default; a per-session pick shows the bare name (no "override").
+  // The full explanation stays in the tooltip.
   const override = (sessionId && _sessModel[sessionId]) || "";
-  if (override) {
-    n.textContent = _modelShort(override) + " \u00b7 override";
-    b.title = "session override \u2014 this chat uses " + override
-      + " instead of the default; open the model menu and choose 'use default' to clear the override";
-    return;
-  }
-  const eff = ref || _defaultModelRef || "";
-  if (eff) {
-    n.textContent = "default \u00b7 " + _modelShort(eff);
-    b.title = "default model \u2014 now: " + eff + "; choose the LLM for this chat";
-  }
+  const eff = override || ref || _defaultModelRef || "";
+  const isDefault = !!_defaultModelRef && eff === _defaultModelRef;
+  n.textContent = eff ? (_modelShort(eff) + (isDefault ? " *" : "")) : "model";
+  // the button shows the last segment; the FULL ref stays in the tooltip
+  b.title = override
+    ? ("session override \u2014 this chat uses " + override
+       + " instead of the default; open the model menu and choose 'use default' to clear the override")
+    : (eff ? ("default model \u2014 now: " + eff + "; choose the LLM for this chat")
+           : "choose the LLM for this chat");
 }
 async function loadModels() {
   try {
@@ -200,12 +198,15 @@ function renderModelMenu(q) {
   box.innerHTML = "";
   if (!compact && !(_mmHost && _mmHost.host)) {
     // 2026-12-16: a status row first — which model is in use, and WHY.
+    // 2026-12-18: same mark as the button — a trailing " *" means the DECLARED
+    // default; a per-session pick shows the bare name (the word is gone).
     const ovr = (sessionId && _sessModel[sessionId]) || "";
     const eff = ovr || currentModel() || _defaultModelRef || "";
     const st = document.createElement("div");
     st.className = "mm-status";
-    st.textContent = ovr ? ("session override: " + _modelShort(ovr))
-      : ("default: " + _modelShort(eff));
+    st.textContent = eff
+      ? (_modelShort(eff) + (eff === _defaultModelRef ? " *" : ""))
+      : "model";
     st.title = eff;
     box.appendChild(st);
     if (ovr) {
