@@ -6,6 +6,21 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **An EMPTY harness action now goes through the empty-call gate (operator screenshot,
+  2026-12-17).** `todo.update`/`todo.write` are applied by the LOOP, so
+  `_native_tool_schemas()` never offers a schema for them and a flash model emits the
+  NATIVE call with `arguments={}` (measured: `{"action":"tool","tool":"todo.update",
+  "args":{},"_native":true}`). The harness-action branches run BEFORE the tool lane's
+  gate, so that call was DISPATCHED: the card fabricated `{"steps": []}` and the model
+  was told only "no steps received" — never the required payload, and `normalize_action`
+  had already stripped `_native`, so the schema-exposure cause was lost too. The gate
+  now runs ahead of the branches (one `_empty_call_note` + `_offer_native_schema`, the
+  same pair the tool lane uses), `normalize_action` keeps `_native`/`args_error` for a
+  harness action, and `_harness_action_openai` publishes the provider-safe `__` wire
+  name (a dotted `function.name` is rejected with `400 Invalid
+  'tools[0].function.name'`). Pinned by
+  `tests/acceptance/89d5a70463bb_an_empty_todo_harness_action_goes_through_the_empty_call_gate_and_its_native_schema_is_offered_with_a_provider_safe_wire_name.py`.
+
 - **The Autodebug Janitor is a PINNED resident session (operator, 2026-12-17).**
   The nightly defect-closer (`Autodebug Janitor`, session `bfd5e48fdc50`, routine
   `autodebug-janitor`) is now undeletable like the Architect and reaches the SAME
