@@ -145,6 +145,16 @@ check("G3 config/tools.yaml enables the knowledge tool", "knowledge:" in toolsya
 check("G4 the WebUI has the notebook UI + discover",
       'id="kbNotebooks"' in webui and 'id="kbDiscoverQ"' in webui
       and "function kbDiscover(" in webui and "function kbImport(" in webui)
+# 2026-12-18 (operator): the session ⋮ is a door to THAT row's session notebook, and a
+# rejected mutating action must SAY so instead of looking like success.
+check("G5 the session ⋮ menu opens THAT session's notebook",
+      '<button data-a="knowledge">Knowledge</button>' in webui
+      and 'if (a === "knowledge") { closeSessMenu(); openSessionNotebook(s.id); return; }' in webui
+      and "async function openSessionNotebook(sid)" in webui
+      and "r.dataset.owner === owner" in webui)
+check("G6 every mutating knowledge handler surfaces a failure",
+      all(s in webui for s in ('function _kbErr(', '_kbErr("create notebook"', '_kbErr("rename notebook"',
+                               '_kbErr("delete notebook"', '_kbErr("remove source"', '_kbErr("clear knowledge base"')))
 
 print("----")
 print("%d/%d PASS" % (sum(results), len(results)))

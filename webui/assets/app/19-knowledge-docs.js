@@ -280,16 +280,20 @@ function _kbSyncCurrent() {
    click opens Settings ▸ Knowledge, expands "Session notebooks", selects the
    notebook whose `owner` is the live session (the id is deterministic on the
    server, so no guessing) and scrolls it into view. Without a match it says so
-   instead of leaving the operator to scan every session's notebook. */
-async function openSessionNotebook() {
-  if (!sessionId) { toast("no active session", "warn"); return; }
+   instead of leaving the operator to scan every session's notebook.
+   2026-12-18 (operator): the session ⋮ menu ("Knowledge") points at the ROW's
+   session, which may not be the live one — `sid` is the owner to open, falling
+   back to the live session when omitted. */
+async function openSessionNotebook(sid) {
+  const owner = sid || sessionId;
+  if (!owner) { toast("no active session", "warn"); return; }
   openSettings("knowledge");
   const box = $("kbSessionBox");
   if (box) box.open = true;
   await kbLoadSessions();
   let hit = null;
   document.querySelectorAll("#kbSessions .kb-row").forEach(r => {
-    if (!hit && r.dataset.owner === sessionId) hit = r;
+    if (!hit && r.dataset.owner === owner) hit = r;
   });
   if (hit) {
     const use = hit.querySelector("[data-use]");
@@ -297,22 +301,31 @@ async function openSessionNotebook() {
   } else if (typeof toast === "function") {
     toast("no knowledge notebook for this session yet — attach a file to create it", "warn");
   }
-  const target = box || $("kbSessions");
-  if (target) target.scrollIntoView({block: "center", behavior: "smooth"});
+  const anchor = box || $("kbSessions");
+  if (anchor) anchor.scrollIntoView({block: "center", behavior: "smooth"});
+}
+/* 2026-12-18 (operator: "is it correctly wired?"): api() RETURNS {error} on a 4xx/5xx
+   instead of throwing, so a rejected notebook/source action used to look like success.
+   ONE place turns a transport throw OR an {error} payload into a visible toast. */
+function _kbErr(op, r, e) {
+  const msg = (r && r.error) || (e && (e.message || String(e))) || "unknown error";
+  if (typeof toast === "function") toast(op + " failed: " + msg, "err");
 }
 async function kbCreateNotebook() {
   const name = $("kbNewName") ? $("kbNewName").value.trim() : "";
   if (!name) return;
   try { const r = await api("POST", "/api/knowledge/notebooks", { action: "create", name: name });
+    if (r && r.error) { _kbErr("create notebook", r); return; }
     if ($("kbNewName")) $("kbNewName").value = "";
     if (r && r.id) { kbState.notebook = r.id; _kbNb(r.name); }
     kbLoadNotebooks(); kbLoadSources(); kbStatus();
-  } catch (e) {}
+  } catch (e) { _kbErr("create notebook", null, e); }
 }
 async function kbRenameNotebook(id, name) {
-  try { await api("POST", "/api/knowledge/notebooks", { action: "rename", id: id, name: String(name || "").trim() });
+  try { const r = await api("POST", "/api/knowledge/notebooks", { action: "rename", id: id, name: String(name || "").trim() });
+    if (r && r.error) { _kbErr("rename notebook", r); return; }
     kbLoadNotebooks();
-  } catch (e) {}
+  } catch (e) { _kbErr("rename notebook", null, e); }
 }
 /* c6ccdf53124a: open the rename editor IN PLACE on the name itself. Enter saves, Escape
    cancels, blur saves. The row keeps its one-line height while not being edited. */
@@ -344,10 +357,11 @@ async function kbDeleteNotebook(id) {
     ? "delete this session notebook AND its sources/chunks? (the owning session loses its scoped KB)"
     : "delete this notebook and its sources?";
   if (typeof confirmDelete === "function" && !(await confirmDelete(msg))) return;
-  try { await api("POST", "/api/knowledge/notebooks", { action: "delete", id: id });
+  try { const r = await api("POST", "/api/knowledge/notebooks", { action: "delete", id: id });
+    if (r && r.error) { _kbErr("delete notebook", r); return; }
     if (kbState.notebook === id) { kbState.notebook = "default"; _kbNb("Default"); }
     kbLoadNotebooks(); kbLoadSessions(); kbLoadSources(); kbStatus();
-  } catch (e) {}
+  } catch (e) { _kbErr("delete notebook", null, e); }
 }
 /* d7acd3275bf7: one count helper — a number always carries its unit AND its number, with
    thousands grouped. "1 chunks" is the kind of small lie that makes a panel look
@@ -449,7 +463,10 @@ async function kbAddSource() {
   } catch (e) { if (box) box.innerHTML = '<div class="remaining">error: ' + esc(String(e)) + "</div>"; }
 }
 async function kbRemoveSource(sid) {
-  try { await api("POST", "/api/knowledge/sources", { remove: sid }); kbLoadSources(); kbStatus(); } catch (e) {}
+  try { const r = await api("POST", "/api/knowledge/sources", { remove: sid });
+    if (r && r.error) { _kbErr("remove source", r); return; }
+    kbLoadSources(); kbStatus();
+  } catch (e) { _kbErr("remove source", null, e); }
 }
 async function kbReembed() {
   const box = $("kbSources");
@@ -581,7 +598,10 @@ async function kbClear() {
   // the "don't ask again" flag).
   if (typeof confirmDelete === "function" &&
       !(await confirmDelete("Delete the WHOLE knowledge base? Every notebook and every source will be lost.", true))) return;
-  try { await api("POST", "/api/knowledge/clear", {}); kbLoadNotebooks(); kbLoadSources(); kbStatus(); } catch (e) {}
+  try { const r = await api("POST", "/api/knowledge/clear", {});
+    if (r && r.error) { _kbErr("clear knowledge base", r); return; }
+    kbLoadNotebooks(); kbLoadSources(); kbStatus();
+  } catch (e) { _kbErr("clear knowledge base", null, e); }
 }
 async function researchModelLs() {
   // b45a709c376e: ONE writer (POST /api/research/model), TWO views — the Knowledge
