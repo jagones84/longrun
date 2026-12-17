@@ -156,7 +156,7 @@ for phrase in ("Survey, not live (ADR-0003)", "CLI-only, report-only",
                "never runtime enforcement", "153 modules",
                "149 imported by ``core/forge.py``",
                "0 imported by the runtime",
-               "``dreaming``, ``handoff_depth``, ``outcome`` and",
+               "``handoff_depth``, ``outcome`` and",
                "``restart_verify``"):
     check("package docstring states survey-vs-live: %r" % phrase,
           phrase in pkg_doc)

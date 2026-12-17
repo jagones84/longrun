@@ -394,6 +394,31 @@ each with file and line). The same check is pinned by
 function through the `harness` tool's `docsguard` action (`harness.docsguard`,
 read-only, no approval gate), so a turn can verify the docs it just edited.
 
+### Dreaming & prompt audit (`forge dreaming`, `forge promptaudit`)
+
+Two local, report-only verbs (no server, no token), added 2026-12-17:
+
+- `dreaming extract|reflect|consolidate FILE.json` — the Observer/Reflector
+  checker over one JSON record (`{transcript:[...]}`, `{observations:[...]}`
+  or `{session_logs:[...]}`), like every per-paper group. `dreaming run`
+  (no file) is the LIVE pass: `memory/dreaming_runner.py` reads the real
+  session store, digests it through those same actions via this CLI, and
+  writes one report under `<data>/dreaming/` with shared learnings and
+  PROPOSED operator-memory corrections — proposal-only, it never writes
+  the operator memory itself.
+- `promptaudit FILE.json` — the prompt anti-pattern audit over
+  `{texts: {name: text}}` (or `{text: ...}`): imposed step-by-step,
+  verification rituals, booster phrases, rigid format mandates and
+  contradictory directive pairs, per current models. Findings exit `0`
+  (report-only evidence for the skill-value review round); patterns are
+  the checker module's constants and can be extended per run through the
+  doc's `patterns`/`disabled` keys.
+
+```bash
+python3 forge.py dreaming run        # {"format":"longrun-dreaming-run/1","sessions":23,...}
+python3 forge.py promptaudit /tmp/texts.json   # {"format":"longrun-prompt-audit/1","verdict":"findings",...}
+```
+
 ### Operator audit docs (`harness-audit`, `evals-baseline`)
 
 Two local, report-only operator docs (no server, no token): `harness-audit` (the per-paper
