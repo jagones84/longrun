@@ -3403,10 +3403,19 @@ def log(repo, limit=MAX_LOG, skip=0, refs=False):
     branches — the unmerged `evo/*` and `lot/*` lanes — like GitLens' "All".
     Tag-only history (the backup/archive tags) stays OUT: those commits are
     reachable from the Tags disclosure, they must not flood the lanes.
+
+    2026-12-18 (operator: the panel's graph beside Trae's is *"logically
+    different"*): the window is read in `--topo-order` — Trae's and GitLens'
+    own ordering — so a landing merge and the branch commits it integrates sit
+    TOGETHER, and two live branches are never interleaved commit by commit.
+    `--date-order` (the previous flag) walked strictly by commit date, which
+    split each branch's commits around the other lanes'; the SAME set of
+    commits then drew a different, harder-to-read graph. Column order follows
+    the row order, so one flag fixes both.
     """
     n = max(1, min(_int(limit, MAX_LOG) or MAX_LOG, MAX_LOG))
     s = max(0, _int(skip, 0))
-    argv = ["log", "-n", str(n + 1), "--date-order"]
+    argv = ["log", "-n", str(n + 1), "--topo-order"]
     if refs:
         argv += ["--branches", "--remotes"]
     if s:
