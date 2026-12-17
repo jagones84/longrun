@@ -158,6 +158,13 @@ def create(sid, aim, subjobs, mode="parallel"):
                 "deps": [ids[str(d)] for d in (s.get("deps") or [])],
                 "input_from": (str(s.get("input_from")).strip()
                                if s.get("input_from") else None),
+                # Operator (2026-12-17): a subjob may RECALL an existing child
+                # instead of spawning a fresh one — `subagent_id` (alias `recall`)
+                # names the child whose thread it continues. Distinct from the
+                # `subagent_id` RESULT field set below when the child starts.
+                "recall_id": (str(s.get("subagent_id") or s.get("recall")).strip()
+                              or None)
+                if (s.get("subagent_id") or s.get("recall")) else None,
                 "status": "pending", "subagent_id": None, "result": None,
                 "error": None, "created": now, "started": None, "ended": None,
             }
@@ -219,7 +226,7 @@ def _input_block(doc, spec):
 
 
 def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
-        cap=None, timeout=None, on_event=None):
+        cap=None, timeout=None, on_event=None, resume_fn=None):
     """Run (or resume) one SJ: parallel, dependency-ordered.
 
     ``hook(kind, spec)`` is called with ``kind`` in ``{"start", "done"}`` so the
@@ -241,10 +248,13 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
     """
     if not sid:
         return {"ok": False, "error": "session id required"}
-    if spawn_fn is None or collect_fn is None:
+    if spawn_fn is None or collect_fn is None or resume_fn is None:
         from longrun.agent import subagent as _sub
         spawn_fn = spawn_fn or _sub.spawn
         collect_fn = collect_fn or _sub.collect
+        # Operator (2026-12-17): a subjob with a `recall_id` re-calls an existing
+        # child (same thread) instead of spawning; this is that entry point.
+        resume_fn = resume_fn or _sub.resume
     if cap is None:
         cap = _worker_cap()
     with _LOCK:
@@ -329,13 +339,27 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                     # (httpapi.py:710) stamps `session`/`turn_id` on it — so the frame
                     # reaches the live transcript instead of being dropped for carrying
                     # no session (a batched child stayed a flat row with no activity).
-                    spawned = spawn_fn(aim, parent_run_id=sid,
-                                       max_steps=spec.get("max_steps") or _steps(None),
-                                       model=spec.get("model"),
-                                       depth=_depth(sid) + 1,
-                                       role=spec.get("role"),
-                                       session=sid,
-                                       on_event=on_event) or {}
+                    #
+                    # Operator (2026-12-17): a `recall_id` re-calls the SAME child
+                    # (its own thread) via `resume_fn`; otherwise a fresh `spawn_fn`.
+                    _recall = str(spec.get("recall_id") or "").strip()
+                    if _recall:
+                        spawned = resume_fn(
+                            _recall, aim, parent_run_id=sid,
+                            max_steps=spec.get("max_steps") or _steps(None),
+                            model=spec.get("model"),
+                            depth=_depth(sid) + 1,
+                            role=spec.get("role"),
+                            session=sid,
+                            on_event=on_event) or {}
+                    else:
+                        spawned = spawn_fn(aim, parent_run_id=sid,
+                                           max_steps=spec.get("max_steps") or _steps(None),
+                                           model=spec.get("model"),
+                                           depth=_depth(sid) + 1,
+                                           role=spec.get("role"),
+                                           session=sid,
+                                           on_event=on_event) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ
                     spawned = {"subagent_id": None, "error": "spawn raised: %s" % str(e)[:200]}
                 sub_agent = spawned.get("subagent_id")

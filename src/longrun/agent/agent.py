@@ -4127,7 +4127,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                 _brief = {"aim": str(spec.get("aim") or ""),
                           "role": spec.get("role") or None,
                           "model": spec.get("model") or None,
-                          "max_steps": spec.get("max_steps")}
+                          "max_steps": spec.get("max_steps"),
+                          # Operator (2026-12-17): a batched child may RECALL an
+                          # existing one; surface the id + the marker so the card
+                          # shows a recall, not a fresh spawn.
+                          "subagent_id": spec.get("recall_id") or None,
+                          "recalled": bool(spec.get("recall_id"))}
                 if kind == "start":
                     on_event("tool.call", session=sess["id"], tool="subagent",
                              args=dict(_brief, sj=spec.get("id"),
