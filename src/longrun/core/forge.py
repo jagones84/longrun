@@ -1168,6 +1168,30 @@ def cmd_ruleport(args):
     _emit(_rp, _rp.audit(doc), lambda o: o.get("verdict") == "in-sync")
 
 
+def cmd_dreaming(args):
+    """Dreaming (2026-12-17, Gap 2): the Observer/Reflector checker, CLI-reached.
+
+    extract|reflect|consolidate read one FILE.json like every other checker
+    group; `run` is the LIVE pass — memory/dreaming_runner.py over the real
+    session store, writing its report under <data>/dreaming/. Report-only:
+    operator-memory corrections come back as proposals, never writes.
+    """
+    from longrun.harness.checks import dreaming as _dr
+    if getattr(args, "action", None) == "run":
+        from longrun.memory import dreaming_runner as _run
+        out = _run.run_pass()
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        sys.exit(0)
+    doc = _load_doc(args, "dreaming extract|reflect|consolidate FILE.json")
+    if args.action == "extract":
+        out = _dr.extract_observations(doc.get("transcript") or [])
+    elif args.action == "reflect":
+        out = _dr.reflect(doc.get("observations") or [])
+    else:
+        out = _dr.consolidate(doc.get("session_logs") or [])
+    _emit(_dr, out)
+
+
 def cmd_harnesscov(args):
     """Round 171 (the survey *Agent Harness for LLM Agents*, ETCSLV): the coverage self-rating.
 
@@ -7697,6 +7721,11 @@ def _build_parser():
                        help="rule port: source rules absent from a target ruleset")
     p.add_argument("file", nargs="?", help="JSON: {source:[...], target:[...]}")
     p.set_defaults(fn=cmd_ruleport)
+    p = sub.add_parser("dreaming",
+                       help="dreaming: observer/reflector over transcripts; run = live pass on the session store (report-only)")
+    p.add_argument("action", nargs="?", default="run", choices=["extract", "reflect", "consolidate", "run"])
+    p.add_argument("file", nargs="?", help="JSON: {transcript:[...]}, {observations:[...]} or {session_logs:[...]}")
+    p.set_defaults(fn=cmd_dreaming)
     p = sub.add_parser("regret",
                        help="directional regret: a newly-broken criterion vs a still-unsolved one")
     p.add_argument("file", nargs="?", help="JSON: {baseline:{...}, candidate:{...}}")
