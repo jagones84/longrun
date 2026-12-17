@@ -458,8 +458,9 @@ def invalidate_probe():
 # -------------------------------------------------------------- workspaces ---
 
 def workspace_for(run_id):
-    """Per-run scratch dir, bind-mounted as /work and world-writable for the
-    sandbox user (uid 65534 in the container).
+    """Per-run scratch dir, bind-mounted as /work; the container runs as
+    the host uid:gid (see _docker_argv), so the 0o755 owner-writable mode
+    below is exactly what the sandbox user needs.
 
     JAG-431r4b: a hostile or accidentally-pathological `run_id` ("../etc",
     "/abs/path", trailing slashes) used to escape the workspace root via
@@ -665,7 +666,15 @@ def _docker_argv(cfg, ws, command, image):
             "--network", "host" if cfg["sandbox"].get("network") else "none",
             "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--user", "65534:65534", "--memory", "%dm" % cfg["sandbox"]["memory_mb"],
+            # 2026-12-17 (selective sandbox): run as the HOST uid:gid, not
+            # 65534 — sandbox workspaces are owned by the host user (0o755)
+            # and staged files (codemode coords) are 0o600 owner-only, so
+            # uid 65534 could neither write /work nor read the coords and
+            # every locked run died with Permission denied. Isolation is
+            # the mount namespace (only /work is bound), the read-only
+            # image root, cap-drop ALL and no-new-privileges — not the uid.
+            "--user", "%d:%d" % (os.getuid(), os.getgid()),
+            "--memory", "%dm" % cfg["sandbox"]["memory_mb"],
             "--pids-limit", str(cfg["sandbox"]["pids_limit"]),
             "--cpus", str(cfg["sandbox"]["cpus"]),
             "-v", ws + ":/work:rw", "-w", "/work",
