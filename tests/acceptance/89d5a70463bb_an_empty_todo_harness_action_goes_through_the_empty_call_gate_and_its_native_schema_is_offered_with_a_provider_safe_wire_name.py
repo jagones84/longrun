@@ -84,12 +84,12 @@ check("B5 a NON-empty todo.update is untouched (no regression)",
 # ---- C: the offered schema has a PROVIDER-SAFE wire name ------------------
 _sch = A._harness_action_openai("todo.update")
 _name = ((_sch or {}).get("function") or {}).get("name") or ""
-check("C1 the native schema name matches the provider pattern",
-      bool(re.match(r"^[a-zA-Z0-9_-]+$", _name)), _name)
+check("C1 the native schema name matches the provider pattern (and its 64-char bound)",
+      bool(re.match(r"^[a-zA-Z0-9_-]{1,64}$", _name)), _name)
 check("C2 the schema still REQUIRES steps",
       bool(_sch) and (_sch["function"]["parameters"].get("required") == ["steps"]), _sch)
 check("C3 todo.write's schema name is provider-safe too",
-      bool(re.match(r"^[a-zA-Z0-9_-]+$",
+      bool(re.match(r"^[a-zA-Z0-9_-]{1,64}$",
                     ((A._harness_action_openai("todo.write") or {}).get("function") or {})
                     .get("name") or "")))
 check("C4 the wire name decodes back to the harness action",

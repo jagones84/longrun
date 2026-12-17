@@ -14,8 +14,9 @@ All notable changes to Longrun are documented here. The format follows
   gate, so that call was DISPATCHED: the card fabricated `{"steps": []}` and the model
   was told only "no steps received" — never the required payload, and `normalize_action`
   had already stripped `_native`, so the schema-exposure cause was lost too. The gate
-  now runs ahead of the branches (one `_empty_call_note` + `_offer_native_schema`, the
-  same pair the tool lane uses), `normalize_action` keeps `_native`/`args_error` for a
+  now runs ahead of the HARNESS-ACTION branches, using the same `_empty_call_note` +
+  `_offer_native_schema` pair as the tool lane (which keeps its own gate), and
+  `normalize_action` keeps `_native`/`args_error` for a
   harness action, and `_harness_action_openai` publishes the provider-safe `__` wire
   name (a dotted `function.name` is rejected with `400 Invalid
   'tools[0].function.name'`). Pinned by
