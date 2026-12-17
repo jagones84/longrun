@@ -5221,7 +5221,11 @@ def _harness_action_openai(tool):
     elif name == "todo.replan":
         props["note"] = {"type": "string"}
     return {"type": "function", "function": {
-        "name": name,
+        # The provider rejects a DOTTED function name (`400 Invalid
+        # 'tools[0].function.name'`, pinned by 06799a9a0ea2 G1), so the schema is
+        # published under the same `__` wire spelling the registry uses for its
+        # own names; `normalize_action` decodes it back to the harness action.
+        "name": name.replace(".", "__"),
         "description": "HARNESS ACTION (applied by the agent loop): emit as %s" % shape,
         "parameters": {"type": "object", "properties": props,
                        "required": [n for n, _ in _HARNESS_ACTION_REQUIRED.get(name, ())]}}}
@@ -6428,7 +6432,8 @@ def normalize_action(act):
             inner["action"] = _TODO_ACTION_ALIASES.get(name, name)
             for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                       "agent", "to",
-                      "model", "max_steps", "calls", "tool_calls"):
+                      "model", "max_steps", "calls", "tool_calls",
+                      "_native", "args_error"):
                 if k in act and k not in inner:
                     inner[k] = act[k]
             return inner
@@ -6441,7 +6446,8 @@ def normalize_action(act):
             inner["action"] = "dispatch"
             for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                       "agent", "to",
-                      "model", "max_steps", "calls", "tool_calls"):
+                      "model", "max_steps", "calls", "tool_calls",
+                      "_native", "args_error"):
                 if k in act and k not in inner:
                     inner[k] = act[k]
             return inner
@@ -6477,7 +6483,8 @@ def normalize_action(act):
         inner["action"] = _TODO_ACTION_ALIASES.get(a, a)
         for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                   "agent", "to",
-                  "model", "max_steps", "calls", "tool_calls"):
+                  "model", "max_steps", "calls", "tool_calls",
+                  "_native", "args_error"):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return inner
@@ -6491,7 +6498,8 @@ def normalize_action(act):
         inner["action"] = _a_alias
         for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                   "agent", "to",
-                  "model", "max_steps", "calls", "tool_calls"):
+                  "model", "max_steps", "calls", "tool_calls",
+                  "_native", "args_error"):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return normalize_action(inner)
@@ -8587,6 +8595,44 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         _last_say["t"] = _say_norm
             except Exception:  # noqa: BLE001 — narration must never break a turn
                 _round_say = ""
+        # HARNESS-ACTION EMPTY PAYLOAD (2026-12-17): a harness action is applied by
+        # the LOOP, so it has no registry schema — `_native_tool_schemas()` never
+        # offers it, and a flash model emits the NATIVE call with `arguments={}`
+        # (measured: architect msg 850 — `{"action":"tool","tool":"todo.update",
+        # "args":{},"_native":true}`). The branches below run BEFORE the tool lane's
+        # gate, so that empty call was DISPATCHED instead: the card fabricated
+        # `{"steps": []}` and the model was told only "no steps received" — never the
+        # required payload, and `_native` was already stripped by `normalize_action`.
+        # Gate it HERE with the ONE empty-call note + schema offer the tool lane uses.
+        _ha_empty = ""
+        if isinstance(act, dict) and act.get("action") in HARNESS_ACTION_NAMES:
+            _ha_req = _empty_required(act["action"])
+            # Only a PRESENT, TRUTHY required value is a payload: a missing arg and a
+            # void list (`steps: []`) are the same malformed action, taught the same.
+            _ha_args = {k: act.get(k) for k, _t in _ha_req if act.get(k)}
+            _ha_offered = (_offer_native_schema(act["action"], _native_tools,
+                                                _native_added)
+                           if (act.get("_native") and not _ha_args) else False)
+            _ha_empty = _empty_call_note(act["action"], _ha_args, act,
+                                         native_offered=_ha_offered)
+        if _ha_empty:
+            _ha_action = act["action"]
+            _empty_streak += 1
+            _empty_counts[_ha_action] = _empty_counts.get(_ha_action, 0) + 1
+            msgs.append({"role": "assistant", "content": answer})
+            on_event("tool.empty_args", session=sess["id"], tool=_ha_action,
+                     streak=_empty_counts[_ha_action],
+                     malformed=bool(act.get("args_error")))
+            if _empty_counts[_ha_action] > 1:
+                _inject(("`%s` again with no %s (empty call #%d this turn) — Emit "
+                         "exactly: %s")
+                        % (_ha_action, _empty_missing_names(_ha_action),
+                           _empty_counts[_ha_action], _empty_template(_ha_action)),
+                        "retry")
+            else:
+                _inject(_ha_empty, "retry")
+            work_steps += 1
+            continue
         if isinstance(act, dict) and act.get("action") == "todo.write":
             _user_pivot = False   # JAG-189: the model re-engaged the plan
             n, _tw_err = apply_chat_todos(sess, act, on_event, after=_after(),
