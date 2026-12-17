@@ -381,6 +381,18 @@ and the edit-tool bounds (`fs_edit_max_edits`, `fs_edit_stale_guard`). Same reso
 same precedence, same restart contract; `d9ec5b4753bb` pins completeness, loader whitelist,
 binding and the absence of any surviving literal.
 
+**And the retrieval/index tuning** (2026-12-18, `97d44dc8`, operator: *"NO HARDCODE EVERYWHERE FIX ANY
+HARDCODE .. shall be synced real time with config files"*). `config/index.yaml` now carries every
+number the knowledge base decides with — auto-route preview/coverage/margin, lexical and semantic
+candidate windows, bm25 field weights, `read_source` caps, the `knowledge` tool's caps,
+`embed_timeout_s`, `codeindex_fresh_window_s`, the background-index timings — read LIVE on each call
+(`indexcfg.tuning/tuning_int/tuning_float` over a cacheless `load_config()`), edited from the generated
+Settings ▸ Knowledge ▸ *Retrieval tuning* card. `context_limits._BOUND` was extended to the modules that
+had frozen a `tools.yaml` limit at import (`rllm` router retries/backoff/timeouts, `context_engine`
+budgets, `memory.CORE_MAX`, `taskgraph.GRAPH_ORPHAN_DAYS`), so a Settings save rebinds them instead of
+waiting for a restart. The cost-ledger retention is ONE key (`limits.cost_retention_days`) for both
+`model/costs.py` and `memory/costlog.py`, which each carried the same `RETENTION_DAYS = 30` before.
+
 **`fs.edit` is a patch tool, not a rewrite** (2026-11-06). It replaces EXACT text and
 refuses a missing or ambiguous match; `edits: [{search, replace}]` applies a batch
 all-or-nothing, `start_line`/`end_line` confine the match to a line window of the
