@@ -6,6 +6,16 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **The autodebug janitor is renamed `Janitor (autofix)` (operator, 2026-12-17).**
+  `architect.JANITOR_TITLE` (the ONE home of the name) is now `Janitor (autofix)`,
+  so the session title, the agent record and the prompt heading all follow it. A
+  store written under the old title is repaired once at boot
+  (`_LEGACY_JANITOR_TITLES`, the same one-time rule the Architect's
+  `_LEGACY_TITLE` follows), and `_sync_janitor_agent_name()` moves the agent
+  record's display name. The routine `autodebug-janitor` and the pinned `A8`
+  binding are UNCHANGED. Pinned by
+  `tests/acceptance/db149a6faacd_janitor_title_is_janitor_autofix_and_a_legacy_title_is_repaired_once.py`.
+
 - **An EITHER-OR tool contract is now DECLARED, so an empty call is taught (operator
   screenshot, 2026-12-16).** `agentcall.wait` with `input "{}"` answered the RAW gate
   rejection "needs exactly one of message_id or job" (2 cards in session `architect`).
@@ -55,8 +65,9 @@ All notable changes to Longrun are documented here. The format follows
   no code gate — prompt-only). Pinned by
   `tests/acceptance/7c37098fc7f4_coordinator_reset_before_delegate_rule_in_system_prompt_and_agentcall_pointer.py`.
 
-- **The Autodebug Janitor is a PINNED resident session (operator, 2026-12-17).**
-  The nightly defect-closer (`Autodebug Janitor`, session `bfd5e48fdc50`, routine
+- **The janitor is a PINNED resident session (operator, 2026-12-17).**
+  The nightly defect-closer (`Janitor (autofix)` since the same day's rename, session
+  `bfd5e48fdc50`, routine
   `autodebug-janitor`) is now undeletable like the Architect and reaches the SAME
   exclusive (`namespace.tool`) tools, wired through the ONE existing home: the
   three residents live in `architect.RESIDENTS` (id, title, stateless,

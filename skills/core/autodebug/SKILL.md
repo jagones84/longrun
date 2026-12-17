@@ -103,7 +103,7 @@ and the register fills with repeats. When in doubt, write the pin.
 ## Triage — the janitor session closes the loop
 
 Registering is not improving: an unread register is a dead register. A
-DEDICATED recurring session — the **janitor** (agent `Autodebug Janitor`,
+DEDICATED recurring session — the **janitor** (agent `Janitor (autofix)`,
 routine `autodebug-janitor`, daily 04:00 local) — exists for ONE job:
 
 1. Read the register with `python3 forge.py autodebug` — it IS the read: the OPEN

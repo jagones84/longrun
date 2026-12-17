@@ -537,7 +537,7 @@ and a rename to `--FIXED-<YYYYMMDD>` (a non-problem: `--OBSOLETE-<YYYYMMDD>`), a
 REQUIRES a guard — `pin:` (a regression pin that goes red without the fix) or `pin_exempt:`
 with a concrete reason.
 
-The closer is a DEDICATED recurring session: agent `Autodebug Janitor` (A8) driven by routine
+The closer is a DEDICATED recurring session: agent `Janitor (autofix)` (A8) driven by routine
 `autodebug-janitor` (daily 04:00), whose brief is the skill's Triage section — read the
 register, fix at most 3 entries or ~30 minutes ONE at a time through `evolve`, close each
 with the protocol, report once, stay silent when nothing is open.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""1f1c5f106909 — the Autodebug Janitor is a PINNED resident session.
+"""1f1c5f106909 — the janitor (`Janitor (autofix)`) is a PINNED resident session.
 
 Operator (2026-12-17): the janitor must be undeletable like the Architect and
 reach the SAME exclusive (`namespace.tool`) tools as the Architect / Telegram
