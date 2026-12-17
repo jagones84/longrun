@@ -80,6 +80,7 @@ function grabExpr(name) {
   }
 }
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
+eval(grab("_gitRefLabel")); eval(grab("_gitRefRemote")); eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 // 2026-12-09: `_gitGraphWcRow` now also calls `_gitLifecycleChip` (the branch-life
 // chip). Eval the REAL function (it is self-contained: esc/_attr/Date only) so the

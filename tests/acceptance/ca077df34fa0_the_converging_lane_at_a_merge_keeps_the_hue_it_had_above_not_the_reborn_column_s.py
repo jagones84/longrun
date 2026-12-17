@@ -75,6 +75,7 @@ function grab(name) {
 }
 const _GIT_COLORS = 6;
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
+eval(grab("_gitRefLabel")); eval(grab("_gitRefRemote")); eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 const S = ch => ch.repeat(40);
 const mk = (sha, parents, refs) => ({ sha: S(sha), short: sha.repeat(7),

@@ -151,7 +151,7 @@ check("ui: an ancestor ref does not rename a live column",
 # extra lane onto one x — so the width is now the history's own need (`seen + 1`,
 # twelve hues, no clamp) and this pin locks THAT instead of the cap.
 check("ui: the lane lines take their hue from the BRANCH, never from the column",
-      'const laneCls = j => "gl-" + col(j);' in _graph
+      'const laneCls = j => "gl-" + col(j) + (rem(j) ? " gl-remote" : "");' in _graph
       and "gl ' + laneCls(j)" in _graph
       and "const col = j => _gitLaneHue(row, j);" in _graph
       and "function _gitLaneHue(row, j)" in UI
@@ -239,6 +239,9 @@ function grab(name) {
 const _GIT_COLORS = 6;
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
+eval(grab("_gitRefLabel"));
+eval(grab("_gitRefRemote"));
+eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitRefBranch"));
 eval(grab("_gitLanes"));
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);

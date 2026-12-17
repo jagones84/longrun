@@ -46,6 +46,9 @@ function grab(name) {
 }
 const joinDecl = src.match(/const _GIT_DOT_JOIN = [^;]+;/);
 const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_DOT_R = 4;
+// 2026-12-18: the row caps the inline ref chips at `_GIT_REF_MAX` — read the
+// constant from the source so this probe follows it instead of freezing today's value.
+const _GIT_REF_MAX = +(src.match(/const _GIT_REF_MAX = (\d+)/) || [0, 3])[1];
 const joinSource = joinDecl ? joinDecl[0] : "const _GIT_DOT_JOIN = 4.5;";
 const _gitLaneHue = (row, j) => row.hues[j];
 const _gitMselHas = () => false;
@@ -54,6 +57,10 @@ const _gitRepo = () => "/repo";
 const _gitMergeGlyph = () => '<span class="merge"></span>';
 const _gitAvatar = () => '<span class="avatar"></span>';
 const _gitNoteMark = () => "";
+// 2026-12-18: `_gitGraphRow` now labels a chip through `_gitRefLabel` and dashes a
+// remote-only lane through `_gitRefRemote` — this probe renders LANES, so both are stubs.
+const _gitRefLabel = x => String(x || "").replace(/^HEAD -> /, "");
+const _gitRefRemote = () => false;
 // 2026-12-09: the row also paints the WORKER chip (`_gitActorChip`, `repogit._actor_of`);
 // this probe renders LANES, so stub it — without it every check dies on a ReferenceError.
 const _gitActorChip = () => "";
