@@ -2459,8 +2459,11 @@ def _run_check(proposal_dir, command, c):
     """Run the check in the sandbox (cwd = proposal folder). (green, output)."""
     try:
         from longrun.tools import sandbox
+        # Selective sandbox (2026-12-17): the command is a candidate-
+        # authored check.py — foreign code — so it runs trust-locked
+        # (isolated backend or refusal, never the host).
         res = sandbox.run(command, timeout=int(c.get("verify_timeout") or 60),
-                          workspace=proposal_dir)
+                          workspace=proposal_dir, trust="locked")
     except Exception as e:  # noqa: BLE001
         return False, "sandbox error: %s" % e
     out = (res.get("stdout") or "") + (res.get("stderr") or "")

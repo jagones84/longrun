@@ -39,7 +39,11 @@ sandbox:
   # container cannot provide. So we run on the host. Mutating commands are
   # still approval-gated and checked against the `deny` list below.
   backend: none
-  image: alpine:latest          # container image for the docker backend
+  image: python:3.12-alpine     # container image for the docker backend
+                                # 2026-12-17 (selective sandbox): python3 must exist
+                                # in the image — heldout suites and MCP codemode
+                                # run python3 under trust=locked/docker, and
+                                # plain alpine has none. Rollback: alpine:latest.
   timeout_secs: 900             # per-command wall clock (APK builds take minutes)
   network: true                 # host network (docker backend would use --network host)
   memory_mb: 256

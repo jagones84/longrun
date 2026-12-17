@@ -330,8 +330,14 @@ def run_code(code, base=None, token=None, timeout_secs=None):
             f.write(code)
             f.write("\n")
         try:
+            # Selective sandbox (2026-12-17): codemode composes and runs
+            # code and stages a token coords file — an untrusted surface,
+            # so it runs trust-locked (isolated backend or refusal, never
+            # the host). Filesystem isolation only: --network host stays,
+            # so the SDK callback to the harness API keeps working.
             res = sandbox.run("python3 " + script, run_id=run_id,
-                              timeout=timeout_secs, workspace=ws)
+                              timeout=timeout_secs, workspace=ws,
+                              trust="locked")
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": "sandbox run failed: %s" % e}
     finally:

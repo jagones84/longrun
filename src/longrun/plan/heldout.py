@@ -102,7 +102,11 @@ def run(candidate=None, c=None, timeout=None, runner=None):
     else:
         try:
             from longrun.tools import sandbox
-            res = sandbox.run(command, timeout=int(timeout or 120), workspace=suite)
+            # Selective sandbox (2026-12-17): the suite evaluates a
+            # CANDIDATE proposal — foreign code by design — so it runs
+            # trust-locked (isolated backend or refusal, never the host).
+            res = sandbox.run(command, timeout=int(timeout or 120), workspace=suite,
+                              trust="locked")
             out = (res.get("stdout") or "") + (res.get("stderr") or "")
             green = res.get("exit_code") == 0
         except Exception as e:  # noqa: BLE001
