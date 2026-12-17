@@ -4568,14 +4568,20 @@
     /* 2026-12-04 (operator: "colori migliori con più contrasto? vedi Trae"): the six
        branch hues of the source-control graph — categorical, never the muted semantic
        tokens. Distinct by hue (blue, pink, amber, mint, violet, coral), vivid on the
-       dark themes; the three light themes re-point them below to keep AA.
+       dark themes; the light themes re-point them below to keep AA.
        2026-12-11 (operator, graph beside GitLens': past 6 lanes every extra lane
        collapsed onto one column): twelve hues now, so 16 lanes never share a colour
-       in practice — cyan, lime, raspberry, yellow, teal, lilac extend the six. */
-    --br0: #58a6ff; --br1: #ff6fb5; --br2: #ffb020;
+       in practice — lime, raspberry, yellow, lilac extend the six.
+       2026-12-18 (operator: *"i want different color for different identity"*, a graph
+       drawing TWO blue lanes — the trunk `--br0` and slot 6): every slot is a
+       DIFFERENT hue again. Slot 6 was a second cyan-blue (`#3fd8ff`) beside the blue
+       trunk; it is green now. The teal that duplicated `--br3` is magenta. BLUE is
+       the trunk alone — `_gitLanes` reserves slot 0 for the checkout's branch, so no
+       other lane can ever paint a second blue. */
+    --br0: #58a6ff; --br1: #ff6fb5; --br2: #ff9f2e;
     --br3: #33d6a6; --br4: #b48cff; --br5: #ff7a5c;
-    --br6: #3fd8ff; --br7: #a6f750; --br8: #ff4d5e;
-    --br9: #ffe14d; --br10: #00b39b; --br11: #e2b3ff;
+    --br6: #3ddc84; --br7: #a6f750; --br8: #ff4d5e;
+    --br9: #ffe14d; --br10: #ff5cd6; --br11: #e2b3ff;
   }
   html[data-theme="dark"] {
     --bg: #0c0d10; --panel: #14161b; --panel2: #181b21;
@@ -4744,14 +4750,14 @@
     --chipbd: #334e44; --scroll: #3d5a4e;
     color-scheme: dark;
   }
-  /* The FOUR LIGHT themes (sand, celestial, sakura, kinpaku): the same six hues, deepened so a
+  /* The FOUR LIGHT themes (sand, celestial, sakura, kinpaku): the same hues, deepened so a
      lane, its dot and its ref chip stay readable on paper surfaces (≥ 4.5:1). One rule
      for all four keeps a single source for the light palette. */
   html[data-theme="sand"], html[data-theme="celestial"], html[data-theme="sakura"], html[data-theme="kinpaku"] {
-    --br0: #1a54b0; --br1: #a81f63; --br2: #7d4b00;
+    --br0: #1a54b0; --br1: #a81f63; --br2: #8f4300;
     --br3: #086349; --br4: #6a3fc0; --br5: #a02f22;
-    --br6: #0b6e8a; --br7: #4d7a00; --br8: #b0003a;
-    --br9: #7a5b00; --br10: #045e54; --br11: #5b2fa6;
+    --br6: #17692f; --br7: #4d7a00; --br8: #b00028;
+    --br9: #7a5b00; --br10: #8a1a7a; --br11: #8a2fb0;
   }
   /* theme polish: re-point the tinted hotspots at the tokens (later rules win) */
   body { background: linear-gradient(180deg, var(--grad-a) 0%, var(--bg) 240px); }
