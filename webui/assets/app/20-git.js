@@ -1599,6 +1599,15 @@ function _gitReviewGroups(rv, vis) {
     const ia = order.indexOf(a.name), ib = order.indexOf(b.name);
     return (ia < 0 ? 9999 : ia) - (ib < 0 ? 9999 : ib);
   });
+  // 2026-12-17 (operator: chaotic review graphic): inside a focus area the
+  // raw model order put a suggestion above a critical. Severity first
+  // (critical > warning > suggestion), then path, then line — the focus
+  // areas themselves keep the model's own order (sorted above).
+  const rank = { critical: 0, warning: 1, suggestion: 2 };
+  groups.forEach(g => g.findings.sort((a, b) =>
+    ((rank[a.severity] != null ? rank[a.severity] : 3) - (rank[b.severity] != null ? rank[b.severity] : 3))
+    || String(a.path || "").localeCompare(String(b.path || ""))
+    || ((a.line || 0) - (b.line || 0))));
   return groups;
 }
 /* 2026-12-04 (operator: *"perché c'è review? a che serve? solo AI review fa davvero
