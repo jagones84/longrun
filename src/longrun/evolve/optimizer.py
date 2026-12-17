@@ -780,7 +780,7 @@ def _allow_add_unreachable(delta, policy_hits):
     """
     try:
         from longrun.tools import registry as _reg
-        if str((delta or {}).get("field") or "") not in _reg._ALLOW_LIST_FIELDS:
+        if str((delta or {}).get("field") or "") not in _reg.ALLOW_LIST_FIELDS:
             return None
     except Exception:  # noqa: BLE001 — no registry = no check, never a refusal
         return None

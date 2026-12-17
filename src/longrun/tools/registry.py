@@ -3426,7 +3426,7 @@ REGISTRY_LIST_FIELDS = ("auto_approve", "roots", "deny", "allow_hosts", "always_
 # allow-list) PERMIT — a longer list lets MORE calls through. `delta_impact` read
 # every list as a block list, so an `auto_approve` ADD was reported as "adds 1
 # rule(s) that block MORE calls … deny it" — the exact inverse of what it does.
-_ALLOW_LIST_FIELDS = ("auto_approve", "roots", "allow_hosts")
+ALLOW_LIST_FIELDS = ("auto_approve", "roots", "allow_hosts")
 _APPROVAL_VALUES = ("auto", "required", "denied")
 
 
@@ -3556,7 +3556,7 @@ def allow_add_hard_deny_cite(delta):
     `allow_hosts`/`roots` add legitimately fixes ("host not in allow_hosts", "path
     outside allowed roots"), so the generic wording is NOT a no-op signal.
     """
-    if not isinstance(delta, dict) or str(delta.get("field") or "") not in _ALLOW_LIST_FIELDS:
+    if not isinstance(delta, dict) or str(delta.get("field") or "") not in ALLOW_LIST_FIELDS:
         return None
     if [str(x) for x in (delta.get("remove") or []) if str(x).strip()]:
         return None                      # a remove+add changes the live list; judged on merits
@@ -3724,7 +3724,7 @@ def delta_impact(delta):
         # (`auto_approve`/`roots`/`allow_hosts`) a longer list PERMITS more. Keeping
         # the names `blocks_more`/`unblocks` true to their meaning is what makes the
         # ONE line below correct for both field families.
-        if out["field"] in _ALLOW_LIST_FIELDS:
+        if out["field"] in ALLOW_LIST_FIELDS:
             out["blocks_more"] = out["after"] < out["current"]
             out["unblocks"] = out["after"] > out["current"]
         else:
@@ -3742,7 +3742,7 @@ def _impact_summary(imp):
                                       json.dumps(imp.get("value")))
     n_add, n_rm = len(imp["add"]), len(imp["remove"])
     cur, after = imp["current"], imp["after"]
-    if field in _ALLOW_LIST_FIELDS:
+    if field in ALLOW_LIST_FIELDS:
         # A LONGER allow-list lets MORE calls through — the mirror of a deny ADD.
         # The relief-vocabulary reframing is deny-only: for an allow add, "it stopped
         # the friction" is the CORRECT rationale, not a reason to deny.

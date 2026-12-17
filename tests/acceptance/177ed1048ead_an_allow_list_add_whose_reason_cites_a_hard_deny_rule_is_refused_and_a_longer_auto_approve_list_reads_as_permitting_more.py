@@ -104,6 +104,14 @@ check("C2 a remove-bearing allow delta is NOT refused by the shape rule",
       registry.allow_add_hard_deny_cite(_WITH_REMOVE))
 
 # ---- D) POLARITY: a longer allow list PERMITS more (never "blocks more") ----
+# D-pub: the polarity constant is PUBLIC — the optimizer reads it cross-module, so a
+# private name would trip check.sh encaps (5 → 6 > baseline).
+check("Dpub1 the polarity constant is exported under a PUBLIC name",
+      hasattr(registry, "ALLOW_LIST_FIELDS")
+      and tuple(registry.ALLOW_LIST_FIELDS) == ("auto_approve", "roots", "allow_hosts"),
+      getattr(registry, "ALLOW_LIST_FIELDS", None))
+check("Dpub2 the private spelling is gone (no cross-module reach)",
+      not hasattr(registry, "_ALLOW_LIST_FIELDS"))
 _imp = registry.delta_impact(_LEGIT)
 check("D0 the impact is computable (ok=True)", _imp.get("ok") is True, _imp.get("error"))
 check("D1 an `auto_approve` add is NOT reported as blocking more",
