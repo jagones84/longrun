@@ -103,9 +103,21 @@ check("breakdown entries carry pct",
 check("breakdown sums EXACTLY to tokens_total (existing accounting)",
       sum(b["tokens"] for b in bd) == r["tokens_total"],
       "%s vs %s" % (sum(b["tokens"] for b in bd), r["tokens_total"]))
-check("breakdown pcts sum to ~100",
-      abs(sum(b["pct"] for b in bd) - 100.0) < 2.0,
-      str(sum(b["pct"] for b in bd)))
+# 2026-12-18 (operator): a part's pct is a share of the TOTAL ACHIEVABLE — the
+# model's context WINDOW — the SAME base as the meter's own `pct`, so the parts
+# sum to that headline and no part can read larger than the total. (Before, a
+# pct was the share of the USED slice: they summed to 100% and contradicted the
+# headline — a part at 30% beside a total of 3.6%.)
+_bd_pct = sum(b["pct"] for b in bd)
+if r["budget_tokens"]:
+    check("breakdown pcts sum to the meter's pct (share of the window)",
+          abs(_bd_pct - r["pct"]) < 2.0, "%s vs %s" % (_bd_pct, r["pct"]))
+    check("no part's pct exceeds the total pct",
+          all(b["pct"] <= r["pct"] + 0.2 for b in bd),
+          str([(b.get("key"), b["pct"]) for b in bd])[:200])
+else:
+    check("breakdown pcts sum to ~100 (no window read: base = used)",
+          abs(_bd_pct - 100.0) < 2.0, str(_bd_pct))
 
 # ---- every item, every category: kind/count/tokens/pct + sorted ------------
 for kind, items in cats.items():

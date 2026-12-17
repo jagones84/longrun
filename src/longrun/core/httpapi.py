@@ -1972,15 +1972,21 @@ def context_items(session_id=None):
     # from `core/context_breakdown.py` — the single source of truth.
     from longrun.core import context_breakdown as _ctxbd
     _total_tok = sum(tok.values())
+    # 2026-12-18 (operator): every pct is a share of the TOTAL ACHIEVABLE — the
+    # model's context WINDOW (`budget`), the SAME base the meter's own `pct`
+    # uses — so the parts sum to the headline "context X%" and no part can read
+    # larger than the total. Falls back to the used total when the window could
+    # not be read.
+    _base_tok = budget or _total_tok
     breakdown = _ctxbd.sort_breakdown(
         [{"key": k, "label": lab, "tokens": tok.get(k, 0)}
-         for k, lab in _order if tok.get(k, 0)], _total_tok)
+         for k, lab in _order if tok.get(k, 0)], _base_tok)
 
     cats = {"skills": _dedupe(skills), "rules": _dedupe(rules_items),
             "web": _dedupe(web), "files": _dedupe(files), "other": other}
     try:
         cats = _ctxbd.enrich_categories(
-            cats, _ctxbd.attribute_items(msgs), _total_tok,
+            cats, _ctxbd.attribute_items(msgs), _base_tok,
             rule_tokens=rule_tokens)
     except Exception:  # noqa: BLE001 — the panel must never break
         pass

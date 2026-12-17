@@ -20,14 +20,21 @@ This module is the single source of truth both surfaces share:
     name (grouped, as the panel's "Other" tab shows), the file a pending
     fs.* call was reading, the skill a pending skills.* call loaded, or
     the result entries inside a web observation.
-  * `enrich_categories(cats, total)` stamps every item with
+  * `enrich_categories(cats, base)` stamps every item with
     {tokens, pct, count} and sorts every list strictly by tokens
     descending (ties: label ascending, so the order is deterministic).
-  * `sort_breakdown(breakdown, total)` does the same for the category
+  * `sort_breakdown(breakdown, base)` does the same for the category
     list itself and stamps each entry's pct.
   * `format_summary(items)` renders the same data as compact text lines
     for the `context` tool's stdout — the harness reads what the
     operator sees, never a second computation.
+
+`base` is the TOTAL ACHIEVABLE — the model's context window (operator's
+rule, 2026-12-18): every pct is a share of it, the SAME base as the
+meter's own `pct`, so the parts add up to the headline "context X%" and
+no part ever reads larger than the total. Before, a pct was the share of
+the USED slice (they summed to 100%) and contradicted that headline —
+the operator's screenshot showed a part at 30% beside a total of 3.6%.
 
 Attribution honesty: a category total is the sum over whole messages and
 sections (the existing accounting in `context_items`); an item total is
@@ -91,13 +98,17 @@ def sort_items(items):
     return sorted(items or [], key=_sort_key)
 
 
-def sort_breakdown(breakdown, total):
-    """Category entries sorted by impact, each stamped with its pct."""
-    total = total or 0
+def sort_breakdown(breakdown, base):
+    """Category entries sorted by impact, each stamped with its pct.
+
+    `base` is the denominator the pct is a share of — the context WINDOW
+    (total achievable) — so the parts sum to the meter's own `pct`.
+    """
+    base = base or 0
     out = []
     for entry in breakdown or []:
         e = dict(entry)
-        e["pct"] = round((e.get("tokens") or 0) / total * 100, 1) if total else 0.0
+        e["pct"] = round((e.get("tokens") or 0) / base * 100, 1) if base else 0.0
         out.append(e)
     out.sort(key=lambda e: (-(e.get("tokens") or 0), str(e.get("label") or "")))
     return out
@@ -170,18 +181,20 @@ def attribute_items(msgs):
     return {"tools": tools, "files": files, "skills": skills, "web": web}
 
 
-def enrich_categories(cats, attribution, total, rule_tokens=None):
+def enrich_categories(cats, attribution, base, rule_tokens=None):
     """Stamp every item with tokens/pct/count, DROP zero-token items
     (mentions that carry no context — see the module docstring), and
     sort each list by impact.
 
     `cats` is the {skills, rules, web, files, other} mapping
     `context_items` built; `attribution` comes from `attribute_items`;
-    `rule_tokens` maps a rule file path to the tokens its own text
-    measures (rules ride the system prompt, not the transcript, so they
-    are attributed from source). Mutates and returns `cats`.
+    `base` is the context WINDOW every pct is a share of (the same total
+    achievable the meter's `pct` uses); `rule_tokens` maps a rule file
+    path to the tokens its own text measures (rules ride the system
+    prompt, not the transcript, so they are attributed from source).
+    Mutates and returns `cats`.
     """
-    total = total or 0
+    base = base or 0
     rule_tokens = rule_tokens or {}
     for kind, items in (cats or {}).items():
         for it in items or []:
@@ -199,7 +212,7 @@ def enrich_categories(cats, attribution, total, rule_tokens=None):
                 tok = 0
             it.setdefault("kind", kind)
             it["tokens"] = int(tok or 0)
-            it["pct"] = round(it["tokens"] / total * 100, 1) if total else 0.0
+            it["pct"] = round(it["tokens"] / base * 100, 1) if base else 0.0
             it.setdefault("count", 1)
         # EXACTNESS: keep only items that actually carry context NOW.
         # A discovered-but-unattributed item (tokens == 0) is a mention,
@@ -213,15 +226,20 @@ def enrich_categories(cats, attribution, total, rule_tokens=None):
 def format_summary(items, per_category=TEXT_ITEMS_PER_CATEGORY):
     """Compact text digest of a `context_items` result.
 
-    Categories first (sorted by impact, with tokens + pct), then the
-    items of every non-empty category in the same order — the harness
-    answering "what is filling my context, by type and by item" reads
-    exactly what the panel renders.
+    Categories first (sorted by impact, with tokens + pct of the context
+    WINDOW), then the items of every non-empty category in the same
+    order — the harness answering "what is filling my context, by type
+    and by item" reads exactly what the panel renders.
     """
     if not items or items.get("available") is False:
         return "context breakdown: unavailable"
     total = items.get("tokens_total") or 0
-    lines = ["context breakdown: %d tokens total" % total]
+    budget = items.get("budget_tokens") or 0
+    if budget:
+        lines = ["context breakdown: %d tokens of %d window (%.1f%%)"
+                 % (total, budget, items.get("pct") or 0.0)]
+    else:
+        lines = ["context breakdown: %d tokens total" % total]
     for b in items.get("breakdown") or []:
         lines.append("  %-22s %6d tok  %5.1f%%" % (
             b.get("label") or b.get("key") or "?", b.get("tokens") or 0,
