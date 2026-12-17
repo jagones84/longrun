@@ -766,6 +766,47 @@ def _unchanged_friction(delta, policy_hits):
     return None
 
 
+def _allow_add_unreachable(delta, policy_hits):
+    """An ALLOW-list ADD that can only reach a call a hard-DENY already refuses.
+
+    The EVIDENCE half of `registry.allow_add_hard_deny_cite`. That predicate reads
+    the reason's wording; a reason that never NAMES a deny rule ("it fell through to
+    approval=required") walks past it — yet the same no-op holds when an ADDED
+    pattern matches a call the ledger recorded as DENY-refused, because the deny is
+    resolved BEFORE the allow-list (`classify`). Judged only on RECORDED deny
+    firings — no prose — so an add that touches no refused call passes. None =
+    reachable, or nothing proven (the 2026-12-18 six-card inbox: `auto_approve` adds
+    whose reason cites a hard-deny listing).
+    """
+    try:
+        from longrun.tools import registry as _reg
+        if str((delta or {}).get("field") or "") not in _reg._ALLOW_LIST_FIELDS:
+            return None
+    except Exception:  # noqa: BLE001 — no registry = no check, never a refusal
+        return None
+    add = [str(x) for x in ((delta or {}).get("add") or []) if str(x).strip()]
+    if not add or [str(x) for x in ((delta or {}).get("remove") or []) if str(x).strip()]:
+        return None
+    target = str((delta or {}).get("target") or "")
+    rows = [target]
+    ns = target.split(".", 1)[0]
+    if ns and ns != target:
+        rows.append(ns)              # `shell.exec` inherits the allow-list from `shell`
+    firings = (policy_hits or {}).get("firings") or {}
+    for name in rows:
+        for key, rec in firings.items():
+            if not key.startswith("%s:deny:" % name):
+                continue
+            for s in (rec.get("samples") or []):
+                s = str(s)
+                if not s.strip():
+                    continue
+                for pat in add:
+                    if pat and _safe_search(pat, s):
+                        return {"pattern": pat, "sample": s}
+    return None
+
+
 def _policy_snapshot(policy_hits):
     """The LIVE values of the rows the evidence names, for the model to copy.
 
@@ -1335,6 +1376,19 @@ def run(sid, jid=None):
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
                   "reason": "the add writes nothing: %r %s" % (_dup["pattern"], _dup["why"])}
+        _log_run(sid, result)
+        return result
+    # 2026-12-18: an ALLOW-list ADD that matches a call the ledger recorded as
+    # DENY-refused can never unblock it — the deny resolves first. The evidence
+    # half of the shared `allow_add_hard_deny_cite` refusal.
+    _unreach = _allow_add_unreachable(delta, policy_hits)
+    if _unreach:
+        result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
+                  "evidence": evidence, "reply": str(reply)[:1500],
+                  "reason": "the add can never reach the recorded call: %r matches %r, "
+                            "which a hard-deny rule already refused (the deny is "
+                            "resolved before the allow-list)" % (_unreach["pattern"],
+                                                                str(_unreach["sample"])[:200])}
         _log_run(sid, result)
         return result
     # RRSI pruner ("no longer useful"): the same delta already decided or still

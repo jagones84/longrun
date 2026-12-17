@@ -3420,6 +3420,13 @@ def _sanitize_policy_regexes(overlay):
 REGISTRY_FIELDS = ("enabled", "approval", "auto_approve", "roots", "deny",
                    "allow_hosts", "always_ask")
 REGISTRY_LIST_FIELDS = ("auto_approve", "roots", "deny", "allow_hosts", "always_ask")
+# 2026-12-18: the list fields split by POLARITY, which the impact line must know.
+# `deny`/`always_ask` TIGHTEN — a longer list blocks MORE calls. `auto_approve`,
+# `roots` (`resolve_path` allowed roots) and `allow_hosts` (egress destination
+# allow-list) PERMIT — a longer list lets MORE calls through. `delta_impact` read
+# every list as a block list, so an `auto_approve` ADD was reported as "adds 1
+# rule(s) that block MORE calls … deny it" — the exact inverse of what it does.
+_ALLOW_LIST_FIELDS = ("auto_approve", "roots", "allow_hosts")
 _APPROVAL_VALUES = ("auto", "required", "denied")
 
 
@@ -3524,6 +3531,47 @@ def deny_add_inversion(delta):
     return None
 
 
+# 2026-12-18 (measured live): the MIRROR of `deny_add_inversion`, for the ALLOW
+# fields. `classify` resolves a call in a FIXED order — the hard `deny` scan runs
+# FIRST (see `_deny_match` before the `auto_approve` scan), and a `denied` verdict
+# is returned there. An `auto_approve`/`roots`/`allow_hosts` ADD is therefore only
+# reachable by a call that is currently `required`: it can NEVER relieve a refusal
+# a hard-`deny` rule already produces. Six live cards
+# (imp:1797487182908/487306775/487506967/496843712/497786-registry …) proposed an
+# `auto_approve` ADD while their own reason recorded "the … deny rule is
+# load-bearing … it also refused a read-only listing" — so the deny stays live and
+# the add changes nothing the operator can feel. Named here, in the SHARED
+# validator, so the optimizer skips it, the inbox shows it blocked and
+# `apply_delta` refuses it.
+_ALLOW_ADD_HARD_DENY = re.compile(r"hard[-\s]?deny|deny[- ](?:rule|pattern|list)")
+
+
+def allow_add_hard_deny_cite(delta):
+    """An ALLOW-list ADD whose reason cites a HARD-DENY refusal it cannot reach.
+
+    Pure (no I/O), one predicate for the optimizer skip, the inbox `blocked` note
+    and `apply_delta` — like `deny_add_inversion`. Deliberately narrow: it fires
+    ONLY when the reason NAMES a deny rule (`hard-deny`, `deny rule|pattern|list`),
+    never on a bare `denied`/`refused` — those also describe friction that an
+    `allow_hosts`/`roots` add legitimately fixes ("host not in allow_hosts", "path
+    outside allowed roots"), so the generic wording is NOT a no-op signal.
+    """
+    if not isinstance(delta, dict) or str(delta.get("field") or "") not in _ALLOW_LIST_FIELDS:
+        return None
+    if [str(x) for x in (delta.get("remove") or []) if str(x).strip()]:
+        return None                      # a remove+add changes the live list; judged on merits
+    if not [str(x) for x in (delta.get("add") or []) if str(x).strip()]:
+        return None
+    hit = _ALLOW_ADD_HARD_DENY.search(str(delta.get("reason") or ""))
+    if not hit:
+        return None
+    return ("the rationale cites a HARD-DENY rule (%r) while the delta only ADDS to "
+            "`%s` — a hard-deny is resolved BEFORE the allow-list, so this add can "
+            "never reach the call the reason names: the deny rule stays live and "
+            "still refuses it. Narrow the deny rule (remove + add) or leave it alone"
+            % (hit.group(0), delta.get("field")))
+
+
 def delta_error(delta):
     """Why `delta` cannot be applied as a registry-row change ('' = valid).
 
@@ -3583,6 +3631,12 @@ def delta_error(delta):
     inv = deny_add_inversion(delta)
     if inv:
         return inv
+    # 2026-12-18: the mirror — an ALLOW-list ADD citing a hard-deny is a no-op (the
+    # deny resolves first). Same shared-validator placement, so creation, display
+    # and apply all refuse it.
+    allow_noop = allow_add_hard_deny_cite(delta)
+    if allow_noop:
+        return allow_noop
     return ""
 
 
@@ -3666,8 +3720,16 @@ def delta_impact(delta):
             if x not in new:
                 new.append(x)
         out["current"], out["after"] = len(current), len(new)
-        out["blocks_more"] = out["after"] > out["current"]
-        out["unblocks"] = out["after"] < out["current"]
+        # POLARITY: for a BLOCK list a longer list blocks more; for an ALLOW list
+        # (`auto_approve`/`roots`/`allow_hosts`) a longer list PERMITS more. Keeping
+        # the names `blocks_more`/`unblocks` true to their meaning is what makes the
+        # ONE line below correct for both field families.
+        if out["field"] in _ALLOW_LIST_FIELDS:
+            out["blocks_more"] = out["after"] < out["current"]
+            out["unblocks"] = out["after"] > out["current"]
+        else:
+            out["blocks_more"] = out["after"] > out["current"]
+            out["unblocks"] = out["after"] < out["current"]
     out["summary"] = _impact_summary(out)
     return out
 
@@ -3679,26 +3741,36 @@ def _impact_summary(imp):
         return "sets %s.%s to %s" % (imp["target"], field,
                                       json.dumps(imp.get("value")))
     n_add, n_rm = len(imp["add"]), len(imp["remove"])
+    cur, after = imp["current"], imp["after"]
+    if field in _ALLOW_LIST_FIELDS:
+        # A LONGER allow-list lets MORE calls through — the mirror of a deny ADD.
+        # The relief-vocabulary reframing is deny-only: for an allow add, "it stopped
+        # the friction" is the CORRECT rationale, not a reason to deny.
+        if after > cur:
+            return ("adds %d rule(s), permitting %d more call pattern(s) (%d → %d)"
+                    % (n_add, after - cur, cur, after))
+        if after < cur:
+            return ("removes %d rule(s), permitting %d fewer call pattern(s) (%d → %d)"
+                    % (n_rm, cur - after, cur, after))
+        return ("changes %d rule(s) without changing how many calls are permitted "
+                "(%d → %d)" % (n_add + n_rm, cur, after))
     if imp["blocks_more"] and not n_rm:
         if imp.get("relief"):
             return ("adds %d rule(s) that block MORE calls (%d → %d) and does NOT "
-                    "fix the blocked input — deny it"
-                    % (n_add, imp["current"], imp["after"]))
+                    "fix the blocked input — deny it" % (n_add, cur, after))
         # An add-only delta NEVER unblocks — it is the one shape that cannot. Saying
         # so is the point of the line: the operator should not have to infer it from
         # the two counts.
         return ("adds %d rule(s) that block %d more call pattern(s) (%d → %d) and "
-                "unblocks nothing"
-                % (n_add, imp["after"] - imp["current"], imp["current"], imp["after"]))
+                "unblocks nothing" % (n_add, after - cur, cur, after))
     if imp["blocks_more"]:
         return ("replaces %d rule(s) with %d, net %d more blocked (%d → %d)"
-                % (n_rm, n_add, imp["after"] - imp["current"],
-                   imp["current"], imp["after"]))
+                % (n_rm, n_add, after - cur, cur, after))
     if imp["unblocks"]:
         return ("removes %d rule(s), unblocking %d call pattern(s) (%d → %d)"
-                % (n_rm, imp["current"] - imp["after"], imp["current"], imp["after"]))
+                % (n_rm, cur - after, cur, after))
     return ("changes %d rule(s) without changing how many calls are blocked "
-            "(%d → %d)" % (n_add + n_rm, imp["current"], imp["after"]))
+            "(%d → %d)" % (n_add + n_rm, cur, after))
 
 
 def forget_tool_policies(names):
