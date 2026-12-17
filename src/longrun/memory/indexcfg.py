@@ -76,6 +76,31 @@ DEFAULT_CONFIG = {
     # JAG-403b: the active research model id (``perplexity:sonar-pro`` by default).
     "research_model": "",
     "research_active": "",
+    # 2026-12-18 (operator: "no hardcode … synced in real time with config files"):
+    # every number the retrieval path DECIDES with is a key here, read live through
+    # `load_config()` (no cache — an edit applies on the next call, no restart).
+    # The Settings ▸ Knowledge card writes the same keys (core/settings.py bounds).
+    "knowledge_auto_preview_chars": 2400,   # chars analysed for notebook auto-routing
+    "knowledge_route_terms": 10,            # distinctive tokens of the routing decision
+    "knowledge_route_min_cov": 0.5,         # coverage a notebook needs to receive a source
+    "knowledge_route_min_margin": 0.15,     # lead over the runner-up notebook
+    "knowledge_lex_window_mult": 5,         # lexical candidates = max(k * mult, min)
+    "knowledge_lex_window_min": 30,
+    "knowledge_semantic_window_mult": 3,    # semantic candidates = max(k * mult, min)
+    "knowledge_semantic_window_min": 20,
+    "knowledge_min_cos": 0.30,              # cosine floor to enter on semantics alone
+    "knowledge_read_chars": 20000,          # read_source default chars
+    "knowledge_read_max_chars": 50000,      # read_source hard cap
+    "knowledge_bm25_text": 1.0,             # FTS5 bm25 weight, TEXT column
+    "knowledge_bm25_name": 3.0,             # … NAME column
+    "knowledge_bm25_path": 2.0,             # … PATH column
+    "knowledge_tool_max_chars": 24000,      # chars the `knowledge` tool returns
+    "knowledge_tool_k_max": 12,             # largest `k` the `knowledge` tool accepts
+    "embed_timeout_s": 30,                  # embedding provider HTTP timeout
+    "codeindex_fresh_window_s": 15,         # min age before an auto re-walk
+    "autoidx_startup_delay_s": 4.0,         # delay before the background indexer starts
+    "autoidx_poll_min_s": 10.0,             # poll floor while the tree keeps changing
+    "autoidx_poll_max_s": 60.0,             # poll ceiling once the tree went quiet
 }
 
 
@@ -151,3 +176,27 @@ def auto_index():
     Defaults to True; a user can turn it off from the Codebase panel checkbox.
     """
     return bool(load_config().get("auto_index", True))
+
+
+# 2026-12-18: ONE reader for the retrieval-tuning keys. `load_config()` has no cache,
+# so every call sees the CURRENT file (Settings write, raw editor, watched change) —
+# that is what makes "synced in real time" true. A garbage value falls back to the
+# shipped default instead of raising inside a search.
+def tuning(key, default=None):
+    """A retrieval-tuning value, read live from the config chain."""
+    v = load_config().get(key)
+    return default if v is None else v
+
+
+def tuning_int(key, default):
+    try:
+        return int(tuning(key, default))
+    except (TypeError, ValueError):
+        return int(default)
+
+
+def tuning_float(key, default):
+    try:
+        return float(tuning(key, default))
+    except (TypeError, ValueError):
+        return float(default)

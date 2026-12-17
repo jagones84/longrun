@@ -708,7 +708,7 @@ def tools_report(tool=None, query=None, semantic=None, **extra) -> dict:
                 for _i, _n in enumerate(index):
                     _c = max(0.0, float(_cos[_i]))
                     _lexn = hits.get(_n, 0.0) / _mx
-                    if not _lexn and _c < _sem.MIN_COS:
+                    if not _lexn and _c < _sem.min_cos():
                         continue
                     _blend[_n] = (0.65 * _lexn + 0.35 * _c, _c)
                 index = {n: index[n] for n in sorted(

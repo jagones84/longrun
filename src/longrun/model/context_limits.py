@@ -219,6 +219,7 @@ LIMITS_DEFAULTS = {
     # --- retention / stores (`core/events.py`, `memory/stores.py`, `memory/threads.py`) ---
     "events_keep": 200000,
     "events_prune_secs": 900.0,
+    "cost_retention_days": 30,
     "feed_events_max": 800,
     "prune_batch": 50000,
     "tool_event_max": 2000,
@@ -472,6 +473,21 @@ _BOUND = (
     ("longrun.tools.sandbox", "MAX_OUTPUT_BYTES", get, "sandbox_max_output_bytes"),
     ("longrun.agent.acceptance", "MAX_PREDICATES", get, "acceptance_max_predicates"),
     ("longrun.agent.acceptance", "MAX_PREDICATE_LEN", get, "acceptance_max_predicate_len"),
+    # 2026-12-18 (operator: "no hardcode … synced in real time with config files"):
+    # an audit found these modules ALSO froze a tools.yaml limit at import but were
+    # NOT listed — a Settings save left them stale until a restart. Listing them is
+    # the whole fix; the reader names mirror each module's own binding.
+    ("longrun.model.rllm", "ROUTER_RETRIES", limit, "router_retries"),
+    ("longrun.model.rllm", "ROUTER_BACKOFF", limitf, "router_backoff"),
+    ("longrun.model.rllm", "ROUTER_BACKOFF_MAX", limitf, "router_backoff_max"),
+    ("longrun.model.rllm", "ROUTER_BACKOFF_JITTER", limitf, "router_backoff_jitter"),
+    ("longrun.model.rllm", "MODEL_LOAD_TIMEOUT", limit, "model_load_timeout_secs"),
+    ("longrun.model.rllm", "ROUTER_IDLE_TIMEOUT", limitf, "router_idle_timeout_secs"),
+    ("longrun.model.context_engine", "DEFAULT_BUDGET", limit, "context_budget"),
+    ("longrun.model.context_engine", "DEFAULT_KEEP_RECENT", limit, "context_keep_recent"),
+    ("longrun.model.context_engine", "RETRIEVAL_TOP_K", limit, "context_retrieval_k"),
+    ("longrun.memory.memory", "CORE_MAX", limit, "memory_core_max"),
+    ("longrun.plan.taskgraph", "GRAPH_ORPHAN_DAYS", limitf, "graph_orphan_days"),
 )
 
 

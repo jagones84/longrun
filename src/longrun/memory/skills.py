@@ -1184,7 +1184,7 @@ def search_skills(query, limit=10, semantic=None):
         for i, s in enumerate(skills):
             cos = max(0.0, float(sem[i]))
             lexn = lex.get(s["name"], 0.0) / mx
-            if not lexn and cos < _sem.MIN_COS:
+            if not lexn and cos < _sem.min_cos():
                 continue
             merged.append((round(0.65 * lexn + 0.35 * cos, 4), round(cos, 4), s))
         merged.sort(key=lambda x: (-x[0], -x[1], x[2]["name"]))

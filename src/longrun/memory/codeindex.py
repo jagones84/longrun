@@ -21,7 +21,14 @@ from longrun.util import paths
 
 LOCK = threading.RLock()
 # JAG-415b: minimum age before an auto-index refresh re-walks the whole workspace.
-FRESH_WINDOW_S = 15
+# 2026-12-18 (operator: "no hardcode … synced in real time"): config key
+# `codeindex_fresh_window_s`, read live at every check.
+FRESH_WINDOW_DEFAULT_S = 15
+
+
+def fresh_window_s():
+    """Seconds the index counts as fresh before a re-walk (config, live)."""
+    return max(0, _cfg.tuning_int("codeindex_fresh_window_s", FRESH_WINDOW_DEFAULT_S))
 
 
 def _slug(ws):
@@ -243,7 +250,7 @@ def ensure_fresh(ws):
     try:
         st = status(ws)
         built = st.get("built_at")
-        if built and (time.time() - float(built)) < FRESH_WINDOW_S:
+        if built and (time.time() - float(built)) < fresh_window_s():
             return st
     except Exception:  # noqa: BLE001 — a bad status must not block the build
         pass

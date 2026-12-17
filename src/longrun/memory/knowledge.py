@@ -273,8 +273,23 @@ def _resolve_id_db(db, ref):
 # JAG-431r5: notebook='auto' routing — match a new source to an existing notebook
 # by FTS5 bm25 over the notebook's chunk corpus, or auto-create a new one when no
 # notebook is close enough. Stdlib only, no embeddings required.
-_AUTO_PREVIEW_CHARS = int(os.environ.get("LONGRUN_AUTO_PREVIEW_CHARS") or 2400)
 _AUTO_NOTEBOOKS_IGNORED = {DEFAULT_ID}
+
+
+def _auto_preview_chars():
+    """Chars of a new source analysed for auto-routing.
+
+    2026-12-18 (operator: "no hardcode … synced in real time"): the value is the
+    config key `knowledge_auto_preview_chars`, read live; the env var stays the
+    highest-precedence override so an existing deployment keeps working.
+    """
+    env = os.environ.get("LONGRUN_AUTO_PREVIEW_CHARS")
+    if env:
+        try:
+            return int(env)
+        except ValueError:
+            pass
+    return _cfg.tuning_int("knowledge_auto_preview_chars", 2400)
 
 
 def _route_notebook(db, preview_text, fallback_name):
@@ -290,7 +305,7 @@ def _route_notebook(db, preview_text, fallback_name):
     # JAG-431r5: use only the first ~10 distinctive tokens. The full 30-token
     # coverage is diluted by shared boilerplate (Wikipedia menus, footers, etc.);
     # the first tokens are the title + topic terms and carry the strongest signal.
-    terms = list(dict.fromkeys(re.findall(r"[A-Za-z0-9]{4,}", text)))[:10]
+    terms = list(dict.fromkeys(re.findall(r"[A-Za-z0-9]{4,}", text)))[:_cfg.tuning_int("knowledge_route_terms", 10)]
     if not terms:
         return _auto_create_notebook(db, fallback_name)
     if not _has_fts(db):
@@ -322,10 +337,11 @@ def _route_notebook(db, preview_text, fallback_name):
         best_cov, bid, bname = coverages[0]
         if len(coverages) > 1:
             second_cov = coverages[1][0]
-    # Match: best coverage >= 0.5 AND margin over the runner-up >= 0.15.
-    # The margin prevents pages with lots of shared boilerplate from
-    # auto-merging into the wrong notebook.
-    if best_cov >= 0.5 and (best_cov - second_cov) >= 0.15:
+    # Match: best coverage >= knowledge_route_min_cov AND a lead over the runner-up
+    # >= knowledge_route_min_margin (both config keys, read live). The margin prevents
+    # pages with lots of shared boilerplate from auto-merging into the wrong notebook.
+    if (best_cov >= _cfg.tuning_float("knowledge_route_min_cov", 0.5)
+            and (best_cov - second_cov) >= _cfg.tuning_float("knowledge_route_min_margin", 0.15)):
         return bid, bname, False
     return _auto_create_notebook(db, fallback_name)
 
@@ -579,7 +595,7 @@ def add_source(notebook, ref, session_id=None):
             if notebook_auto_flag:
                 preview = pieces[0]["text"] if pieces else prepared[0][1]
                 notebook, _nb_name, auto_routed = _route_notebook(
-                    db, preview[:_AUTO_PREVIEW_CHARS], base)
+                    db, preview[:_auto_preview_chars()], base)
             if session_id:
                 existing = _existing_source(db, notebook, ref)
                 if existing:
@@ -756,7 +772,7 @@ def add_source_text(notebook, ref, text, title=None, session_id=None):
                 notebook = _session_notebook(db, session_id)
             elif notebook == "auto":
                 nb_id, nb_name, auto_routed = _route_notebook(
-                    db, (text or "")[:_AUTO_PREVIEW_CHARS], title or ref)
+                    db, (text or "")[:_auto_preview_chars()], title or ref)
                 notebook = nb_id
             else:
                 notebook = _resolve_id_db(db, notebook)   # JAG-427: accept a name or an id
@@ -821,16 +837,21 @@ def list_sources(notebook=None):
 
 
 def read_source(ref: str, notebook: str | None = None,
-                session: str | None = None, max_chars: int = 20000) -> dict:
-    """Read indexed source text inside one global or current-session notebook."""
+                session: str | None = None, max_chars: int | None = None) -> dict:
+    """Read indexed source text inside one global or current-session notebook.
+
+    `max_chars` defaults to the config key `knowledge_read_chars` and is capped by
+    `knowledge_read_max_chars` — both read live (2026-12-18: no hardcoded caps).
+    """
     ref = str(ref or "").strip()
     if not ref:
         return {"ok": False, "error": "source ref or id required"}
     try:
-        limit = int(max_chars)
+        limit = int(max_chars) if max_chars is not None \
+            else _cfg.tuning_int("knowledge_read_chars", 20000)
     except (TypeError, ValueError):
-        limit = 20000
-    limit = max(1, min(limit, 50000))
+        limit = _cfg.tuning_int("knowledge_read_chars", 20000)
+    limit = max(1, min(limit, _cfg.tuning_int("knowledge_read_max_chars", 50000)))
     session = str(session or "").strip() or None
     db = _connect()
     try:
@@ -1041,9 +1062,16 @@ def search(query, notebook=None, k=8, kind=None, embed_model=None, session=None,
         qv = _embed_texts_query(ref, query) if ref else None
         if terms and _has_fts(db):
             fts_q = _sqlkit.fts_match(terms)
+            # 2026-12-18: the field weights and the candidate windows are config keys
+            # (`knowledge_bm25_*`, `knowledge_*_window_*`), read live.
+            _lexn = max(k * _cfg.tuning_int("knowledge_lex_window_mult", 5),
+                        _cfg.tuning_int("knowledge_lex_window_min", 30))
+            _w = (_cfg.tuning_float("knowledge_bm25_text", 1.0),
+                  _cfg.tuning_float("knowledge_bm25_name", 3.0),
+                  _cfg.tuning_float("knowledge_bm25_path", 2.0))
             sql = ("SELECT c.id, c.source, c.path, c.lang, c.kind, c.name, c.start, c.end, c.text, "
                    "s.notebook AS notebook, s.ref AS ref, s.title AS title, "
-                   "bm25(chunks_fts, 1.0, 3.0, 2.0) AS rank, "
+                   "bm25(chunks_fts, %.6g, %.6g, %.6g) AS rank, " % _w +
                    "snippet(chunks_fts, 0, '\u00ab', '\u00bb', '\u2026', 14) AS snip "
                    "FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid "
                    "JOIN sources s ON s.id = c.source WHERE chunks_fts MATCH ?" + scope)
@@ -1052,9 +1080,11 @@ def search(query, notebook=None, k=8, kind=None, embed_model=None, session=None,
                 sql += " AND c.kind = ?"
                 args.append(kind)
             sql += " ORDER BY rank LIMIT ?"
-            args.append(max(k * 5, 30))
+            args.append(_lexn)
             rows = [dict(r) for r in db.execute(sql, args)]
         elif terms:
+            _lexn = max(k * _cfg.tuning_int("knowledge_lex_window_mult", 5),
+                        _cfg.tuning_int("knowledge_lex_window_min", 30))
             like = " OR ".join(["c.text LIKE ?"] * len(terms))
             args = ["%" + t + "%" for t in terms]
             sql = ("SELECT c.id, c.source, c.path, c.lang, c.kind, c.name, c.start, c.end, c.text, "
@@ -1066,16 +1096,18 @@ def search(query, notebook=None, k=8, kind=None, embed_model=None, session=None,
                 sql += " AND c.kind=?"
                 args.append(kind)
             sql += " LIMIT ?"
-            args.append(max(k * 5, 30))
+            args.append(_lexn)
             rows = [dict(r) for r in db.execute(sql, args)]
         elif not qv:
             return out
         if qv:
+            _semw = max(k * _cfg.tuning_int("knowledge_semantic_window_mult", 3),
+                        _cfg.tuning_int("knowledge_semantic_window_min", 20))
             sem_ids, _cand = _vec.semantic_hits(
                 db, qv, scope, [notebook] if notebook else [],
-                limit=max(k * 3, 20))
+                limit=_semw)
             have = {r["id"] for r in rows}
-            extra = [i for i in sem_ids if i not in have][:max(k * 3, 20)]
+            extra = [i for i in sem_ids if i not in have][:_semw]
             if extra:
                 rows += _rows_by_ids(db, extra, kind=kind)
             cand = _vec.vecs_for(db, [r["id"] for r in rows])

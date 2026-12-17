@@ -43,3 +43,30 @@ embed_batch: 32
 # no key needed); a web-grounded catalogue id (e.g. perplexity:sonar-pro) needs
 # its key in Settings ▸ Keys. Empty = catalogue default.
 research_model: "local:default"
+
+# ---- RETRIEVAL TUNING (2026-12-18, operator: "no hardcode … synced in real time") --
+# Every number the retrieval path decides with lives HERE and is re-read on each
+# call (indexcfg.load_config has no cache), so editing this file — or the Settings ▸
+# Knowledge card, which writes the same keys — takes effect on the next turn, no
+# restart. Bounds are declared with the field in core/settings.py.
+knowledge_auto_preview_chars: 2400   # chars of a new source analysed for auto-routing
+knowledge_route_terms: 10            # distinctive tokens the routing decision uses
+knowledge_route_min_cov: 0.5         # token coverage a notebook needs to receive a source
+knowledge_route_min_margin: 0.15     # lead the winner must hold over the runner-up
+knowledge_lex_window_mult: 5         # lexical candidates fetched = max(k * mult, min)
+knowledge_lex_window_min: 30
+knowledge_semantic_window_mult: 3    # semantic candidates fetched = max(k * mult, min)
+knowledge_semantic_window_min: 20
+knowledge_min_cos: 0.30              # cosine floor to enter on semantics alone
+knowledge_read_chars: 20000          # chars read_source returns by default
+knowledge_read_max_chars: 50000      # hard cap on chars read_source may return
+knowledge_bm25_text: 1.0             # FTS5 bm25 weight of the chunk TEXT column
+knowledge_bm25_name: 3.0             # … of the NAME column (a symbol/path name wins)
+knowledge_bm25_path: 2.0             # … of the PATH column
+knowledge_tool_max_chars: 24000      # chars the `knowledge` tool returns per call
+knowledge_tool_k_max: 12             # largest `k` the `knowledge` tool accepts
+embed_timeout_s: 30                  # embedding provider HTTP timeout
+codeindex_fresh_window_s: 15         # min age of the index before an auto re-walk
+autoidx_startup_delay_s: 4.0         # delay before the background indexer starts
+autoidx_poll_min_s: 10.0             # poll floor while the tree keeps changing
+autoidx_poll_max_s: 60.0             # poll ceiling once the tree went quiet

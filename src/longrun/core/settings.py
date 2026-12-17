@@ -157,6 +157,59 @@ SECTIONS = [
         ],
     },
     {
+        # 2026-12-18 (operator: "NO HARDCODE EVERYWHERE … shall be synced real time
+        # with config files"): every number the RETRIEVAL path decides with was a
+        # literal in memory/knowledge.py + friends. They are config keys now, read
+        # live on each call (indexcfg.load_config has no cache), and editable here —
+        # the bounds below are BOTH the form max and the server validation.
+        "file": "index.yaml", "id": "retrieval", "panel": "knowledge",
+        "title": "Retrieval tuning",
+        "help": ("How the knowledge base picks, ranks and returns what it finds. "
+                 "Every value is re-read on each search — no restart."),
+        "fields": [
+            _i("knowledge_auto_preview_chars", "auto-route · preview chars",
+               1, 1000000,
+               help="Chars of a new source analysed when routing it to a notebook."),
+            _i("knowledge_route_terms", "auto-route · tokens", 1, 100,
+               help="Distinctive tokens the routing decision compares."),
+            _fl("knowledge_route_min_cov", "auto-route · min coverage", 0, 1,
+                help="Share of the tokens a notebook must already hold to receive "
+                     "a new source."),
+            _fl("knowledge_route_min_margin", "auto-route · min margin", 0, 1,
+                help="Lead the winner needs over the runner-up notebook."),
+            _i("knowledge_lex_window_mult", "lexical window · ×k", 1, 100,
+               help="Candidates the keyword branch fetches, as a multiple of k."),
+            _i("knowledge_lex_window_min", "lexical window · floor", 1, 10000,
+               help="Smallest candidate window the keyword branch uses."),
+            _i("knowledge_semantic_window_mult", "semantic window · ×k", 1, 100,
+               help="Candidates the vector branch fetches, as a multiple of k."),
+            _i("knowledge_semantic_window_min", "semantic window · floor", 1, 10000),
+            _fl("knowledge_min_cos", "semantic-only floor (cosine)", 0, 1,
+                help="A row with no keyword hit must clear this to enter."),
+            _i("knowledge_read_chars", "read source · chars", 1, 10000000,
+               help="Text `knowledge read_source` returns by default."),
+            _i("knowledge_read_max_chars", "read source · hard cap", 1, 10000000,
+               help="Largest text read_source may return."),
+            _fl("knowledge_bm25_text", "bm25 weight · text", 0, 100),
+            _fl("knowledge_bm25_name", "bm25 weight · name", 0, 100,
+                help="Higher than the text weight by default, so a symbol or file "
+                     "name outranks a passing mention."),
+            _fl("knowledge_bm25_path", "bm25 weight · path", 0, 100),
+            _i("knowledge_tool_max_chars", "agent tool · chars returned", 100, 10000000,
+               help="How much text the `knowledge` tool returns per call."),
+            _i("knowledge_tool_k_max", "agent tool · max k", 1, 1000,
+               help="Largest `k` the `knowledge` tool accepts."),
+            _i("embed_timeout_s", "embedding · timeout (s)", 1, 3600),
+            _i("codeindex_fresh_window_s", "code index · fresh window (s)", 0, 86400,
+               help="How long a built index counts as fresh before a re-walk."),
+            _fl("autoidx_startup_delay_s", "background index · start delay (s)",
+                0, 3600),
+            _fl("autoidx_poll_min_s", "background index · poll floor (s)", 0.5, 3600),
+            _fl("autoidx_poll_max_s", "background index · poll ceiling (s)",
+                0.5, 86400),
+        ],
+    },
+    {
         # 2026-11-05: the retrieval re-ranker is a MODEL choice (which
         # cross-encoder, how many candidates, the relevance floor), so it belongs
         # to the Models panel exactly like embedding.yaml — never the generic

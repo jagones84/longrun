@@ -48,7 +48,7 @@ def execute(args, run_id=None, subtool=None):
     all_entries = []
     sessions_count = 0
     if os.path.isdir(costs.COSTS_DIR):
-        cutoff = time.time() - costs.RETENTION_DAYS * 86400
+        cutoff = time.time() - costs.retention_days() * 86400
         for fn in sorted(os.listdir(costs.COSTS_DIR)):
             if not fn.endswith(".json"):
                 continue

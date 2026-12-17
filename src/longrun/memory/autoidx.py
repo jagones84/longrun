@@ -27,9 +27,18 @@ from longrun.memory import indexcfg as _cfg
 # JAG-2.9: the loop starts a few seconds after boot (the server is still wiring
 # providers/backfills) and then polls. Two bounds keep it friendly: MIN while the
 # tree is changing, MAX once it has been quiet for a while.
-STARTUP_DELAY_S = 4.0
-POLL_MIN_S = 10.0
-POLL_MAX_S = 60.0
+# 2026-12-18 (operator: "no hardcode … synced in real time"): all three are config
+# keys, read live — an edit applies to the NEXT pass, no restart.
+def _startup_delay_s():
+    return max(0.0, _cfg.tuning_float("autoidx_startup_delay_s", 4.0))
+
+
+def _poll_min_s():
+    return max(0.5, _cfg.tuning_float("autoidx_poll_min_s", 10.0))
+
+
+def _poll_max_s():
+    return max(_poll_min_s(), _cfg.tuning_float("autoidx_poll_max_s", 60.0))
 
 _LOCK = threading.Lock()
 _STATE = {}   # realpath(ws) -> {"thread": Thread, "stop": Event, "last": dict}
@@ -37,14 +46,14 @@ _STATE = {}   # realpath(ws) -> {"thread": Thread, "stop": Event, "last": dict}
 
 def _interval():
     try:
-        v = float(_cfg.load_config().get("auto_index_interval_s") or POLL_MIN_S)
+        v = float(_cfg.load_config().get("auto_index_interval_s") or _poll_min_s())
     except Exception:  # noqa: BLE001 — a bad config must not stop the indexer
-        v = POLL_MIN_S
-    return max(POLL_MIN_S, min(POLL_MAX_S, v))
+        v = _poll_min_s()
+    return max(_poll_min_s(), min(_poll_max_s(), v))
 
 
 def _loop(ws, stop, slot):
-    delay = STARTUP_DELAY_S
+    delay = _startup_delay_s()
     interval = _interval()
     while not stop.is_set():
         if stop.wait(delay):
@@ -71,13 +80,13 @@ def _loop(ws, stop, slot):
             # refused provider every 10 s hammers it and makes the panel flicker;
             # back off to the ceiling until a pass actually embeds something.
             if (res or {}).get("embed_error"):
-                interval = POLL_MAX_S
+                interval = _poll_max_s()
             else:
                 # Back off when the tree is quiet; a real edit costs one extra pass.
-                interval = POLL_MAX_S if took < 0.25 else POLL_MIN_S
+                interval = _poll_max_s() if took < 0.25 else _poll_min_s()
         except Exception as e:  # noqa: BLE001 — indexing must never kill the thread
             slot["last"] = {"at": time.time(), "error": "%s: %s" % (type(e).__name__, e)}
-            interval = POLL_MAX_S
+            interval = _poll_max_s()
 
 
 def _announce(ws, counts, res, slot):
