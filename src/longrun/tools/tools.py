@@ -5124,7 +5124,7 @@ def _knowledge(args, run_id):
             args.get("ref") or args.get("source"),
             notebook=args.get("notebook"),
             session=sid,
-            max_chars=args.get("max_chars") or 20000,
+            max_chars=args.get("max_chars"),
         )
         if not result.get("ok"):
             return {"ok": False, "exit_code": 1, "stdout": result.get("error", ""),
@@ -5138,8 +5138,13 @@ def _knowledge(args, run_id):
     query = args.get("query") or args.get("q") or ""
     if not str(query).strip():
         return {"ok": False, "exit_code": 1, "error": "query required for action=search"}
+    # 2026-12-18 (operator: "no hardcode … synced in real time"): both caps are config
+    # keys (`knowledge_tool_k_max`, `knowledge_tool_max_chars`), read live at call time.
+    from longrun.memory import indexcfg as _kbcfg
+    _kb_max_chars = _kbcfg.tuning_int("knowledge_tool_max_chars", 24000)
+    _kb_k_max = max(1, _kbcfg.tuning_int("knowledge_tool_k_max", 12))
     try:
-        k = max(1, min(12, int(args.get("k") or 8)))
+        k = max(1, min(_kb_k_max, int(args.get("k") or 8)))
     except (TypeError, ValueError):
         k = 8
     # JAG-451: docs attached to a chat are auto-ingested into the session's own
@@ -5174,7 +5179,7 @@ def _knowledge(args, run_id):
         res = kb.search(query, notebook, k=k, kind=args.get("kind"), include_text=True)
         scope = "selected notebook" if notebook else "shared notebooks"
     lines = ["scope: %s" % scope]
-    remaining = 24000 - len(lines[0])
+    remaining = _kb_max_chars - len(lines[0])
     for result in res.get("results", []):
         location = result.get("path") or result.get("ref") or "(source)"
         if result.get("start") is not None:

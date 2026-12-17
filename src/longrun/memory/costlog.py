@@ -14,12 +14,22 @@ import threading
 import time
 
 from longrun.util import paths
+from longrun.model import context_limits as _ctx_limits
 
 DB_PATH = os.path.join(paths.EMBEDDING_DIR, "costs.db")
 LOCK = threading.RLock()
 
 # JAG-415: keep at most one month of the embedding cost log (space bound).
-RETENTION_DAYS = 30
+# 2026-12-18 (operator: "no hardcode … synced in real time"): ONE home —
+# `config/tools.yaml` → `limits.cost_retention_days` — shared with the LLM ledger
+# (model/costs.py), which carried the same 30 a second time.
+RETENTION_DEFAULT_DAYS = 30
+
+
+def retention_days():
+    """Days of embedding-cost history kept, read live from the config chain."""
+    return max(0, _ctx_limits.limit("cost_retention_days"))
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS batches (
@@ -80,7 +90,7 @@ def record(model, provider=None, tokens=0, est_cost_usd=None,
         )
         # JAG-415: drop rows older than the retention window (space bound).
         c.execute("DELETE FROM batches WHERE ts < ?",
-                  (time.time() - RETENTION_DAYS * 86400,))
+                  (time.time() - retention_days() * 86400,))
         c.close()
 
 

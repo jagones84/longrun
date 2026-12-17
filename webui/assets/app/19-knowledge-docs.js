@@ -263,7 +263,10 @@ async function kbLoadSessions() {
         '<button class="ghost" style="padding:2px 6px" data-del="' + _attr(n.id) + '" title="delete this session notebook (purges sources + chunks too)">' + uiIcon("trash") + '</button>' +
         '</div>';
     }).join("") || '<div class="remaining">no session notebooks (attach a PDF from chat with this session to create one)</div>';
-    box.querySelectorAll("[data-use]").forEach(el => el.onclick = () => { kbState.notebook = el.getAttribute("data-use"); kbLoadSources(); kbLoadSessions(); });
+    /* 2026-12-18 (operator): selecting a SESSION notebook must move the collapsed
+       summary too — it stayed blank after the session ⋮ "Knowledge" redirect,
+       because only the global list (kbSelect) repainted `#kbNbName`. */
+    box.querySelectorAll("[data-use]").forEach(el => el.onclick = () => { kbState.notebook = el.getAttribute("data-use"); _kbNb(el.getAttribute("data-name")); kbLoadSources(); kbLoadSessions(); });
     box.querySelectorAll("[data-del]").forEach(el => el.onclick = () => kbDeleteNotebook(el.getAttribute("data-del")));
   } catch (e) { box.innerHTML = '<div class="remaining">error: ' + esc(String(e)) + "</div>"; }
 }

@@ -29,7 +29,6 @@ SUGGESTED = [
     "openrouter:mistralai/mistral-embed",
     "openrouter:google/gemini-embedding-001",
 ]
-TIMEOUT = 30
 
 # 2026-12-09 (operator: "the build leaves an error but says only '0 of 4810'"):
 # every provider failure used to vanish into `return None`, so the index could
@@ -134,12 +133,25 @@ def _post(url, headers, model, texts, timeout):
     return out, out_usage
 
 
-def embed_texts(texts, model=None, timeout=TIMEOUT):
+# 2026-12-18 (operator: "no hardcode … synced in real time with config files"): the
+# HTTP timeout is the config key `embed_timeout_s`, resolved at CALL time — a
+# module-level default froze it until a restart.
+DEFAULT_TIMEOUT_S = 30
+
+
+def _timeout_s():
+    """The embedding HTTP timeout, read live from the config chain."""
+    from longrun.memory import indexcfg as _cfg
+    return max(1, _cfg.tuning_int("embed_timeout_s", DEFAULT_TIMEOUT_S))
+
+
+def embed_texts(texts, model=None, timeout=None):
     """Embed a batch -> (list of float vectors, usage dict) or (None, {}).
 
     Backward-compatible shape: a non-None ``vecs`` indicates success. The
     ``usage`` dict carries ``tokens`` and (for OpenRouter) the EXACT ``cost_usd``.
     """
+    timeout = int(timeout) if timeout else _timeout_s()
     texts = [t for t in (texts or []) if isinstance(t, str) and t.strip()]
     _set_error(None)
     if not texts:
@@ -187,10 +199,11 @@ def embed_texts(texts, model=None, timeout=TIMEOUT):
     return None, {"tokens": 0, "cost_usd": None, "error": reason}
 
 
-def probe(model=None, timeout=TIMEOUT):
+def probe(model=None, timeout=None):
     """One test embedding -> {'ok', 'model', 'dim'|'error'} (for the UI / Model Test)."""
     ref = model if model is not None else model_ref()
-    vec, _ = embed_texts(["dimension probe"], model=ref, timeout=timeout)
+    vec, _ = embed_texts(["dimension probe"], model=ref,
+                         timeout=timeout if timeout else _timeout_s())
     if not vec:
         return {"ok": False, "model": ref or "(local default)",
                 "error": "no embeddings endpoint answered"}

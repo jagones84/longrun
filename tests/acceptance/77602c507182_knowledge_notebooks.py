@@ -152,9 +152,61 @@ check("G5 the session ⋮ menu opens THAT session's notebook",
       and 'if (a === "knowledge") { closeSessMenu(); openSessionNotebook(s.id); return; }' in webui
       and "async function openSessionNotebook(sid)" in webui
       and "r.dataset.owner === owner" in webui)
+_KB_ERR_OPS = ['function _kbErr(', '_kbErr("create notebook"', '_kbErr("rename notebook"',
+               '_kbErr("delete notebook"', '_kbErr("remove source"', '_kbErr("clear knowledge base"']
 check("G6 every mutating knowledge handler surfaces a failure",
-      all(s in webui for s in ('function _kbErr(', '_kbErr("create notebook"', '_kbErr("rename notebook"',
-                               '_kbErr("delete notebook"', '_kbErr("remove source"', '_kbErr("clear knowledge base"')))
+      all(s in webui for s in _KB_ERR_OPS))
+
+# ---- H. retrieval tuning is CONFIG, read live (2026-12-18) -------------------
+# Operator: "NO HARDCODE EVERYWHERE … shall be synced real time with config files".
+from longrun.memory import indexcfg as _icfg  # noqa: E402
+
+_TUNING = ["knowledge_auto_preview_chars", "knowledge_route_terms", "knowledge_route_min_cov",
+           "knowledge_route_min_margin", "knowledge_lex_window_mult", "knowledge_lex_window_min",
+           "knowledge_semantic_window_mult", "knowledge_semantic_window_min",
+           "knowledge_min_cos", "knowledge_read_chars", "knowledge_read_max_chars",
+           "knowledge_bm25_text", "knowledge_bm25_name", "knowledge_bm25_path",
+           "knowledge_tool_max_chars", "knowledge_tool_k_max", "embed_timeout_s",
+           "codeindex_fresh_window_s", "autoidx_startup_delay_s", "autoidx_poll_min_s",
+           "autoidx_poll_max_s"]
+check("H1 every retrieval-tuning key ships in DEFAULT_CONFIG",
+      all(k in _icfg.DEFAULT_CONFIG for k in _TUNING),
+      [k for k in _TUNING if k not in _icfg.DEFAULT_CONFIG])
+# The config file is the tracked base: every key must also be VISIBLE there, so the
+# operator can edit it without reading the code.
+import yaml as _yaml  # noqa: E402
+_cfg_file = _yaml.safe_load(open(os.path.join(REPO, "config", "index.yaml"), encoding="utf-8"))
+check("H2 every tuning key is a row of config/index.yaml",
+      all(k in _cfg_file for k in _TUNING),
+      [k for k in _TUNING if k not in _cfg_file])
+
+
+def _tune(key, value):
+    return _icfg.save_config({key: value})
+
+
+check("H3 a changed value is in effect on the NEXT read (no cache, no restart)",
+      _icfg.tuning_int("knowledge_route_terms", 10) == 10
+      and _tune("knowledge_route_terms", 7) is not None
+      and _icfg.tuning_int("knowledge_route_terms", 10) == 7
+      and _tune("knowledge_route_terms", 10) is not None
+      and _icfg.tuning_int("knowledge_route_terms", 10) == 10)
+# The read cap must come from the config, not from the old 50000 literal.
+_long_path = os.path.join(tmp, "long_probe.md")
+open(_long_path, "w").write("# Long\n\n" + ("filler sentence about widgets. " * 300))
+lt = kb.add_source("default", _long_path)
+check("H4 setup: a long source is indexed", lt.get("ok") is True, lt)
+_tune("knowledge_read_max_chars", 120)
+capped = kb.read_source(_long_path, notebook="default")
+check("H5 read_source obeys the config cap, not a literal",
+      capped.get("ok") is True and 0 < len((capped.get("text") or "")) <= 120,
+      (capped.get("ok"), len(capped.get("text") or "")))
+_tune("knowledge_read_max_chars", 50000)
+back = kb.read_source(_long_path, notebook="default")
+check("H6 raising the cap back returns the full text again",
+      back.get("ok") is True and len((back.get("text") or "")) > 120,
+      len(back.get("text") or ""))
+kb.remove_source(lt.get("source_id"))
 
 print("----")
 print("%d/%d PASS" % (sum(results), len(results)))

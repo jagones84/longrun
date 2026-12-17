@@ -15,7 +15,17 @@ text sets, and sharing one slot made each call re-embed the other's library.
 import hashlib
 
 #: Floor a row must clear to enter on semantics ALONE (no lexical hit).
+#: 2026-12-18 (operator: "no hardcode … synced in real time"): the value is the
+#: config key `knowledge_min_cos`, read live by `min_cos()`; callers use the
+#: function so an edit applies to the next search, no restart.
 MIN_COS = 0.30
+
+
+def min_cos():
+    """The semantic-only floor, read live from the config chain."""
+    from longrun.memory import indexcfg as _cfg
+    return _cfg.tuning_float("knowledge_min_cos", MIN_COS)
+
 
 _CACHE: dict[str, dict] = {}          # namespace -> {"sig": str, "vecs": ndarray}
 

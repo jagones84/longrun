@@ -43,6 +43,7 @@ import time
 from longrun.util.dataio import as_int, read_yaml as _read_doc
 from longrun.util.fswrite import write_json
 from longrun.util.paths import REPO_ROOT as REPO, DATA_DIR
+from longrun.model import context_limits as _ctx_limits
 
 COSTS_DIR = os.environ.get("LONGRUN_COSTS_DIR", os.path.join(DATA_DIR, "costs"))
 _PRICES_YAML = os.environ.get("LONGRUN_PRICES_YAML",
@@ -60,7 +61,16 @@ _FLASH_ALIASES = ("deepseek-v4-flash", "deepseek-v4-flash-vision-exp")
 MAX_CALLS = 2000
 # JAG-415: keep at most one month of the per-session ledger (space bound). Older
 # calls are dropped on read, so the file shrinks the next time a call is recorded.
-RETENTION_DAYS = 30
+# 2026-12-18 (operator: "no hardcode … synced in real time"): ONE home for this
+# window — `config/tools.yaml` → `limits.cost_retention_days`, shared with the
+# embedding ledger (memory/costlog.py), which carried the same 30 a second time.
+RETENTION_DEFAULT_DAYS = 30
+
+
+def retention_days():
+    """Days of cost history kept, read live from the config chain."""
+    return max(0, _ctx_limits.limit("cost_retention_days"))
+
 
 _lock = threading.RLock()
 _prices = None
@@ -448,7 +458,7 @@ def _load(session):
     # JAG-415: bound the ledger to the last month so the file cannot grow forever.
     # A malformed `ts` (truncated/corrupt write) must be DROPPED, never crash the
     # caller — `record()` calls this on every LLM call.
-    cutoff = time.time() - RETENTION_DAYS * 86400
+    cutoff = time.time() - retention_days() * 86400
     out = []
     for c in d:
         if not isinstance(c, dict):

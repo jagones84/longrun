@@ -338,6 +338,10 @@ limits:
   # --- retention / stores -----------------------------------------------------
   events_keep: 200000             # event-log rows kept
   events_prune_secs: 900.0        # prune interval
+  # 2026-12-18: ONE home for the cost ledgers' retention. The LLM ledger
+  # (model/costs.py) and the embedding ledger (memory/costlog.py) each carried the
+  # same `RETENTION_DAYS = 30`; both read this key live now.
+  cost_retention_days: 30         # days of per-session / embedding cost history kept
   feed_events_max: 800            # events one /api/feed response may carry
   prune_batch: 50000              # rows deleted per prune transaction
   # Max CHARS of ONE tool-card body (the `output`/`result` a card shows). Above it
