@@ -154,7 +154,10 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # core skill injected in full). Kept EQUAL (checks F1/F2 there).
 # 2026-12-16 (evo/autodebug-janitor-pin): 55500 -> 57500, same rise as
 # 1518b5dbfb7f (autodebug error->pin guard + janitor/triage section).
-BUDGET = 57500  # the canonical ceiling, same value as 1518b5dbfb7f
+# 2026-12-17 (evo/autodebug-register-metrics): 57500 -> 59000, same rise as
+# 1518b5dbfb7f (MEASURED sections=57,350 / assembled=58,057 — the register's
+# recursion rules in the mandatory `autodebug` body). Kept EQUAL (F1/F2 there).
+BUDGET = 59000  # the canonical ceiling, same value as 1518b5dbfb7f
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

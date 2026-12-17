@@ -36,9 +36,12 @@ an expected/declared failure, a one-off typo you fix inline.
 
 ## Write it — dedup first, ≤30 lines, at discovery or turn end
 
-1. Scan the OPEN files in the register (names/slugs are enough). Same problem
-   already open → do NOT create a duplicate: increment its `occurrences`,
-   set `last_seen` to now, append your session id to its session list.
+1. Scan the register for the SAME problem — the OPEN files AND the CLOSED ones
+   (`--FIXED` / `--OBSOLETE` are history). Already open: do NOT create a duplicate; increment
+   `occurrences`, set `last_seen` to now, add your session id. CLOSED before →
+   a REPEAT: write the new entry, declare `repeat_of: <that id>` and open the
+   body with `REGRESSION of <id>`. A repeat is the proof a fix did not hold, and
+   `forge.py autodebug` reads it as one.
 2. Else create `YYYYMMDD-HHMM-<session>-<short-slug>.md`:
 
 ```markdown
@@ -52,6 +55,7 @@ category: tool|harness|method|effectiveness|timing|retry|message|env|other
 severity: low|medium|high
 status: open
 occurrences: 1
+repeat_of: <the closed entry's id — ONLY when this problem was closed before>
 ---
 # <symptom, one line>
 ## Symptom
@@ -102,26 +106,33 @@ Registering is not improving: an unread register is a dead register. A
 DEDICATED recurring session — the **janitor** (agent `Autodebug Janitor`,
 routine `autodebug-janitor`, daily 04:00 local) — exists for ONE job:
 
-1. Read the OPEN files in the register (never touch `--FIXED` / `--OBSOLETE`
-   files: they are history, not work).
+1. Read the register with `python3 forge.py autodebug` — it IS the read: the OPEN
+   queue already ordered, the REPEATS, the `--FIXED` entries with no guard. The
+   closed files are history: read, never re-opened.
 2. Group duplicates/correlated entries (same root cause = one fix; close the
    others as obsolete-by-dedup pointing at the survivor).
-3. Prioritise by severity × occurrences (high × many first).
+3. Prioritise by severity × occurrences (high × many first) — and a REPEAT goes
+   before a same-score stranger: the earlier fix did not hold.
 4. Fix ONE entry at a time via `gitevolve` (isolated worktree, test inside,
    merge, restart when SELF changes). Verifier ≠ author where possible: the
    fix is verified by a fresh session or by its pin, not by the fixer alone.
 5. Close each fixed entry with the fix protocol above (pin or pin_exempt
    REQUIRED) and each non-problem with the obsolete protocol.
 6. End with ONE concise report to the operator: what was fixed (with pins),
-   what is still open and WHY. No report when there were no open entries —
-   silence is the healthy state.
+   what is still open and WHY, and how many entries CAME BACK. No report when
+   there were no open entries — silence is the healthy state.
 
 CAP per round: at most 3 entries or ~30 minutes, whichever comes first; the
 rest stays open for the next round. The janitor fixes ONLY register entries
 — never ordinary task work that happens to be lying around.
 
+**The loop improves only what it MEASURES.** `forge.py autodebug` prints each
+day's opened / closed / repeats and keeps the trend `not-enough-data` below
+`TREND_MIN_DAYS` days. The same class returning a third time is not a fix: name
+the shared root cause in the report and fix THAT class, not three entries.
+
 ## Reading
 
-Starting work on the harness itself? Glance at the OPEN filenames only; if one
-concerns your surface, read it and take it into account. If you can fix an open
+Starting work on the harness itself? Run `python3 forge.py autodebug` (or glance
+at the OPEN filenames); if one concerns your surface, read it and take it into account. If you can fix an open
 one on the spot, do it and close it with the protocol above.
