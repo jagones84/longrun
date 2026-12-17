@@ -510,6 +510,14 @@ _PARENT_ALLOW_UNSET = object()
 SUBAGENT_DIR = os.environ.get("LONGRUN_SUBAGENT_DIR") or os.path.join(
     paths.DATA_DIR, "subagents")
 _MAX_SUMMARY = 8000
+# Operator (2026-12-17): a chat subagent must be RECALLABLE — you re-call it by
+# its `subagent_id` and it keeps the thread it had. That needs its conversation
+# to outlive the run, so the child's message history is persisted with the
+# record and replayed as the seed of the next call. Bounded per message and in
+# total, so a long thread stays a manageable record instead of a dump.
+_MAX_HISTORY = 40
+_MAX_HIST_MSG = 4000
+_MAX_HISTORY_CHARS = 48000
 
 
 def _safe(ident):
@@ -830,6 +838,33 @@ def _trace_slice(trace, limit=None):
     return out
 
 
+def _history_slice(hist):
+    """The persisted child conversation, bounded — the seed of a later recall.
+
+    Keeps the LAST messages (the recent turns matter most for continuing a
+    thread), caps each message and the running total, so the durable record
+    never grows without bound. Pure and never raises.
+    """
+    out = []
+    total = 0
+    try:
+        msgs = [m for m in (hist or []) if isinstance(m, dict)][-_MAX_HISTORY:]
+        for m in msgs:
+            role = str(m.get("role") or "user")
+            content = str(m.get("content") or "")[:_MAX_HIST_MSG]
+            if total + len(content) > _MAX_HISTORY_CHARS:
+                # Keep the tail of the offending message, then stop.
+                room = max(0, _MAX_HISTORY_CHARS - total)
+                if room:
+                    out.append({"role": role, "content": content[:room]})
+                break
+            out.append({"role": role, "content": content})
+            total += len(content)
+    except Exception:  # noqa: BLE001 — persistence must never break a spawn
+        return []
+    return out
+
+
 def _shrink(result):
     """The persisted slice of a run result: status/summary kept, trace counted."""
     result = result or {}
@@ -848,6 +883,9 @@ def _shrink(result):
         # just its length — capped per step by `_trace_slice`, so a restart
         # no longer reduces the child to its brief.
         "trace": _trace_slice(result.get("trace")),
+        # Operator (2026-12-17): the child's conversation, bounded — replayed as
+        # the seed of a `resume` (recall), so a re-called child keeps its thread.
+        "history": _history_slice(result.get("history")),
     }
 
 
@@ -875,7 +913,7 @@ def depth_allowed(depth, max_depth=None):
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
           parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None,
-          worktree=None):
+          worktree=None, seed_history=None):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -1108,6 +1146,10 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "acceptance_criteria": criteria,
         "status": "running", "created": round(entry["created"], 3),
         "authority": authority["decision"], "chain": st.delegation["chain"],
+        # Operator (2026-12-17): a recall reuses the child's id, so carry forward
+        # the thread it already had — a restart before the new run ends still
+        # finds the context to continue from.
+        "history": _history_slice(seed_history) if seed_history else [],
     })
 
     # 2026-12-06 (operator: *"in chat sessions the agents behave like that … nested
@@ -1146,7 +1188,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         try:
             result = api_v02.agent_run_v2(
                 goal, max_steps, model, on_event=_tagged, run_id=st.id,
-                fallbacks=fallbacks, session=session)
+                fallbacks=fallbacks, session=session, seed_history=seed_history)
             entry["result"] = result
             status_txt = result.get("status")
             steps_n = len(result.get("trace", []))
@@ -1202,6 +1244,50 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                    subagent_id=sid, goal=goal, max_steps=max_steps, model=model)
     return {"subagent_id": sid, "run_id": st.id, "goal": goal,
             "worktree": worktree}
+
+
+def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
+           on_event=None, depth=0, role=None, session=None, worktree=None):
+    """Re-call an EXISTING child so it continues WITH ITS OWN CONTEXT (recall).
+
+    Operator (2026-12-17): a chat subagent used to be one-shot — after it
+    answered, a second `subagent` call always created a FRESH child with no
+    memory of the first. This is the other half: given a live or durable
+    `subagent_id`, the SAME child is called again, seeded with the conversation
+    it already had, so it keeps the thread (what it learned, what it was asked)
+    instead of starting from zero.
+
+    The child keeps its id (and its durable record), so it stays recallable
+    across turns until its lifecycle ends — the parent session is reset or
+    deleted, which purges the record (`purge_parent`). Missing role/model/
+    worktree/session/max_steps are inherited from the record, so a recall does
+    not have to repeat them. An unknown id is refused with the reason, never
+    silently turned into a new child.
+    """
+    sid = _safe(subagent_id)
+    rec = load_record(sid) if sid else None
+    if not rec:
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": "unknown subagent id: %s" % subagent_id}
+    if parent_run_id is None:
+        parent_run_id = rec.get("parent")
+    if session is None:
+        session = rec.get("session")
+    if not model:
+        model = rec.get("model")
+    if role is None:
+        role = rec.get("role")
+    if not worktree:
+        worktree = rec.get("worktree")
+    if max_steps is None:
+        try:
+            max_steps = int(rec.get("max_steps") or 0) or None
+        except (TypeError, ValueError):
+            max_steps = None
+    return spawn(goal, parent_run_id=parent_run_id, max_steps=max_steps,
+                 model=model, on_event=on_event, depth=depth, role=role,
+                 session=session, subagent_id=sid, worktree=worktree,
+                 seed_history=rec.get("history") or [])
 
 
 def _repair_once(entry, errors, timeout):
@@ -1447,6 +1533,37 @@ def authority_parent(run_id):
     except OSError:
         pass
     return ""
+
+
+def children_of(parent_run_id):
+    """The durable children of one parent session, newest first — for the prompt.
+
+    Each entry names the `subagent_id` a caller passes to RECALL the child
+    (keeping its thread) — the parent cannot remember an id it was never shown.
+    Bounded, never raises, and empty for an unknown parent.
+    """
+    out = []
+    try:
+        if not parent_run_id or not os.path.isdir(SUBAGENT_DIR):
+            return out
+        from longrun.util.fswrite import read_json
+        for fn in os.listdir(SUBAGENT_DIR):
+            if not fn.endswith(".json"):
+                continue
+            try:
+                rec = read_json(os.path.join(SUBAGENT_DIR, fn), None) or {}
+            except Exception:  # noqa: BLE001 — one unreadable record is not fatal
+                continue
+            if rec.get("parent") != parent_run_id:
+                continue
+            out.append({"id": rec.get("id"),
+                        "goal": str(rec.get("goal") or "")[:120],
+                        "status": rec.get("status"),
+                        "created": rec.get("created") or 0})
+        out.sort(key=lambda x: x.get("created") or 0, reverse=True)
+    except Exception:  # noqa: BLE001 — a prompt nicety must never break a turn
+        return []
+    return out
 
 
 def status(subagent_id=None):

@@ -46,7 +46,7 @@ SYSTEM_PROMPT = (
     "- The task list (`todo.write`, 2-8 steps) is re-shown every turn.\n"
     "- Work ONE step at a time: `doing` before starting, `done` with evidence after.\n"
     "- The user's latest request always outranks the list.\n"
-    "- `subagent` = ONE fresh child: it sees ONLY the aim you pass — write it complete.\n"
+    "- `subagent` = ONE child: pass no id for a FRESH child, or `subagent_id` to RECALL an existing one (it keeps its thread). Write the aim complete.\n"
     "- `batch` = several independent subagents TOGETHER; `agentcall.launch` = a teammate's session.\n"
     "- Skills are stored procedures: scan before improvising, then follow the skill.\n"
     "- Memory is prior facts + preferences. The CODE wins over a rule describing it.\n"
@@ -201,11 +201,13 @@ CHAT_TOOL_PROMPT = (
     "(done REQUIRES evidence; `sources` names the proof — a close without sources "
     "is a CLAIM, not proof). New work or a dead step: "
     '{"action":"todo.replan","note":"<why>"} then IMMEDIATELY resume. '
-    "Delegate a self-contained subtask to ONE child agent — a FRESH "
-    "ISOLATED context (it sees ONLY the aim you pass, NEVER your conversation), "
-    "then reports back — with ONLY "
+    "Delegate a self-contained subtask to ONE child agent — either a FRESH "
+    "ISOLATED context (it sees ONLY the aim you pass, NEVER your conversation) "
+    "or an EXISTING child you RECALL by `subagent_id` (it keeps the thread it "
+    "already has) — then reports back — with ONLY "
     '{"action":"subagent","aim":"<the subtask>","role":"<optional name>"}. '
-    "Write a COMPLETE instruction: the child sees nothing else. One delegate per "
+    'RECALL a child you already used: {"action":"subagent","subagent_id":"<sub_…>","aim":"<follow-up>"} — it continues with its own prior context (a child stays recallable until its session is reset or deleted). '
+    "Write a COMPLETE instruction: a FRESH child sees nothing else. One delegate per "
     "subtask, never the whole task. Budget: config/subagents.yaml `max_steps`; omit `max_steps` for the full budget, cap only a tiny subtask. "
     "TWO OR MORE INDEPENDENT workstreams: plan and run them TOGETHER in ONE batch — one subagent per "
     "workstream (see Fundamental concepts). "

@@ -40,9 +40,9 @@ check("T6 dispatch prompt teaches peek+reset/compact",
       "REUSE HYGIENE" in SRC[PRM] and "sessions.peek" in SRC[PRM])
 check("T7 graph.dispatch teaches peek hygiene",
       "REUSE HYGIENE" in SRC[GRAPH] and "sessions.peek" in SRC[GRAPH])
-check("T8 subagent lifecycle names fresh standalone run",
-      "LIFECYCLE" in SRC[MP] and "FRESH standalone run" in SRC[MP]
-      and "purge_parent" in SRC[MP])
+check("T8 subagent lifecycle names recall-keeps-thread + session-scoped purge",
+      "LIFECYCLE" in SRC[MP] and "pass `subagent_id` to RECALL" in SRC[MP]
+      and "KEEPS ITS THREAD" in SRC[MP] and "purge_parent" in SRC[MP])
 check("T9 peek callable without model",
       True, "")
 
