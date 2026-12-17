@@ -907,6 +907,27 @@ def commit(name, summary, changes=None, why="", agent=""):
         lines.append("Agent: %s" % ag)
     msg = "\n".join(lines).rstrip() + "\n"
     _git(["add", "-A"], path)
+    # Guard (2026-12-17): a gitignored path must never reach the index via
+    # `add -A` — that is how trash/, reports/, .patch_*.py and .agent-*.py
+    # got tracked by accident (8542c960, c28f143f, 88f774c). `add -A`
+    # respects .gitignore for NEW files, but a path already in the index
+    # keeps staging its edits even when ignored. Refuse and unstage it.
+    _staged = _git(["diff", "--cached", "--name-only"], path)
+    _staged_files = [ln.strip() for ln in (_staged["out"] or "").splitlines()
+                     if ln.strip()]
+    if _staged_files:
+        _ign = _git(["ls-files", "-i", "--exclude-standard", "-c"], path)
+        _ignored = set((_ign["out"] or "").splitlines())
+        _bad = [f for f in _staged_files if f in _ignored]
+        if not _bad:
+            for f in _staged_files:
+                if _git(["check-ignore", "-q", "--", f], path)["ok"]:
+                    _bad.append(f)
+        if _bad:
+            _git(["restore", "--staged", "--"] + _bad, path)
+            return {"ok": False,
+                    "error": ("refusing to commit gitignored path(s) "
+                              "(unstaged, still on disk): %s" % ", ".join(_bad))}
     st = _git(["status", "--porcelain"], path)
     if st["ok"] and not (st["out"] or "").strip():
         head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
