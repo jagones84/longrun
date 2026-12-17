@@ -582,8 +582,9 @@ def _provider_architect(sess, ws, ctx):
         )
     elif is_janitor:
         intro = (
-            "## The Architect's namespace \u2014 this session is Janitor (autofix)\n"
-            "You are the harness's PINNED nightly defect-closer (Janitor (autofix)): a "
+            ("## The Architect's namespace \u2014 this session is %s\n"
+             % getattr(lra, "JANITOR_TITLE", "Janitor (autofix)"))
+            + "You are the harness's PINNED nightly defect-closer: a "
             "resident with the SAME "
             "exclusive tools as the Architect (`namespace.tool`, e.g. `agent.get`, "
             "`routine.list`, `webui.inspect`). Unlike the Architect you are NOT stateless "

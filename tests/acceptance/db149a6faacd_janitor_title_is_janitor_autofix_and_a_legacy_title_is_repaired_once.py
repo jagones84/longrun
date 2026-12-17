@@ -59,11 +59,21 @@ check("A2 the RESIDENTS row carries it",
       (JID, NEW, False, True) in A.RESIDENTS, A.RESIDENTS)
 prompt_src = open(os.path.join(REPO, "src", "longrun", "model", "prompt.py"),
                   encoding="utf-8").read()
-check("A3 the prompt heading names the new title",
-      "this session is Janitor (autofix)" in prompt_src)
-check("A4 the retired name survives ONLY as a legacy marker",
+check("A3 the prompt heading reads JANITOR_TITLE, never a second literal",
+      "this session is %s" in prompt_src and "JANITOR_TITLE" in prompt_src)
+check("A4 the prompt carries no retired title",
       prompt_src.count("Autodebug Janitor") == 0,
       prompt_src.count("Autodebug Janitor"))
+# the ACTUAL built prompt (behaviour, not only the source): the intro renders
+# JANITOR_TITLE, so a future rename cannot leave the standing instruction stale.
+from longrun.model import prompt as P                 # noqa: E402
+A.ensure_resident_sessions()
+rendered = P._provider_architect(
+    {"id": JID, "allow_architect": True}, "", None) or ""
+check("A5 the RENDERED prompt heading carries the live title",
+      ("this session is %s" % A.JANITOR_TITLE) in rendered)
+check("A6 the rendered prompt never shows the retired title",
+      "Autodebug Janitor" not in rendered)
 
 # ---- B) a legacy store is repaired at boot ------------------------------------
 sess = stores.load_session(JID) or {"id": JID}
@@ -84,9 +94,7 @@ check("C1 an operator title stays untouched",
       kept.get("title") == "Operator's own label", kept.get("title"))
 
 # ---- D) the AGENT record's name follows, the routine binding does not ---------
-rec = AG.REGISTRY.get(JID) or {}
-rec["name"] = "Autodebug Janitor"
-AG.REGISTRY.designate(JID, name="Autodebug Janitor", kind="team")
+AG.REGISTRY.set_name(JID, "Autodebug Janitor")
 A.ensure_resident_sessions()
 rec = AG.REGISTRY.get(JID) or {}
 check("D1 the agent display name is moved off the retired title",
