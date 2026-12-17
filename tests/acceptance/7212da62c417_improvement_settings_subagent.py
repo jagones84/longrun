@@ -89,8 +89,8 @@ for p in providers.load().get("providers", []):
                              for m in p.get("models", [])]
 check("A1 providers lists z-ai/glm-5.3-flash:batch",
       "z-ai/glm-5.3-flash:batch" in openrouter_models)
-check("A2 providers lists meta/muse-spark-1.3-contributor",
-      "meta/muse-spark-1.3-contributor" in openrouter_models)
+check("A2 providers lists meta/muse-spark-1.3",
+      "meta/muse-spark-1.3" in openrouter_models)
 check("A3 the synchronous z-ai/glm-5.3-flash is present",
       "z-ai/glm-5.3-flash" in openrouter_models)
 
