@@ -181,7 +181,14 @@ def check(name, ok, detail=""):
 # sections=56,494 / assembled=57,207. The growth is INTENDED: the autodebug
 # skill grew its error->pin guard and the janitor/triage section (the loop
 # closure the operator ordered). Kept EQUAL to 1ea5495ec579 (checks F1/F2).
-BUDGET = 57500
+# 2026-12-17 (evo/autodebug-register-metrics): 57500 -> 59000 — MEASURED
+# sections=57,350 / assembled=58,057. The growth is INTENDED and TRIMMED: the
+# register's recursion rules the operator ordered — declare `repeat_of:` for a
+# problem that was closed before, read the round through `forge.py autodebug`,
+# state the measured per-day rounds — ~870 chars of the mandatory body, paid
+# every turn. Kept EQUAL to 1ea5495ec579 (checks F1/F2); still fails a ~1.5x
+# runaway dump.
+BUDGET = 59000
 
 
 def render(sec, sess, ws):

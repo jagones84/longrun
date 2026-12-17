@@ -467,8 +467,10 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 154 report-only per-paper checkers. Pure data in,
-  verdict out; only `core/forge.py` imports them.
+* `harness/checks/` — the 155 report-only checkers: the per-paper groups plus the
+  first-party readers of Longrun's own stores (`autodebug_register`, the register's
+  open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
+  in, verdict out; only `core/forge.py` imports them.
 * `harness/execution/` — the 9 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`). Only
   `cycle` (with `dry_run=False`) reaches them, and only after
@@ -503,6 +505,33 @@ Layout (2026-11-20), by runtime role:
   predicates: an annealed edit budget, an edit counter, a pre-scoring leakage screen, a
   noise-adjusted and cost-aware acceptance rule, a stall/exploration signal and structural pruning.
   `cycle.run` applies the budget and the leakage screen before any probe when `regularize` is on.
+
+### The autodebug register, and its janitor (2026-12-16/17)
+
+Structural problems the harness's OWN agents hit while working — a tool that lied about its
+arguments, a retry loop, a contradictory harness message, a wrong method picked twice — go to
+ONE register OUTSIDE every repo: `<data home>/autodebug/`, one file per problem, never
+committed. The format and the protocol live in the mandatory skill
+`skills/core/autodebug/SKILL.md`, injected VERBATIM into every system prompt by
+`memory/skills.mandatory_bodies()`. A fix closes an entry with `status: fixed` + the evidence
+and a rename to `--FIXED-<YYYYMMDD>` (a non-problem: `--OBSOLETE-<YYYYMMDD>`), and the rename
+REQUIRES a guard — `pin:` (a regression pin that goes red without the fix) or `pin_exempt:`
+with a concrete reason.
+
+The closer is a DEDICATED recurring session: agent `Autodebug Janitor` (A8) driven by routine
+`autodebug-janitor` (daily 04:00), whose brief is the skill's Triage section — read the
+register, fix at most 3 entries or ~30 minutes ONE at a time through `evolve`, close each
+with the protocol, report once, stay silent when nothing is open.
+
+The register was WRITE-ONLY until 2026-12-17: nothing under `src/` read it, and registration
+dedup scanned OPEN files only, so a defect that came back after its `--FIXED` rename looked
+exactly like a brand-new one — the same class could be "fixed" every night unnoticed.
+`harness/checks/autodebug_register.py` (read-only, `forge.py autodebug`) is that read: the
+OPEN queue already ordered by severity × occurrences, the REPEATS (a declared `repeat_of:`, or
+a class-key overlap named `suspected` — a pointer, never a claim), the `--FIXED` entries that
+carry no guard, the per-day rounds (opened / closed / repeats) and a trend verdict that stays
+`not-enough-data` below three days of activity, so "better each round" is a number instead of
+an assertion.
 
 ### Wired vs report-only
 

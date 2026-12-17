@@ -419,6 +419,31 @@ python3 forge.py dreaming run        # {"format":"longrun-dreaming-run/1","sessi
 python3 forge.py promptaudit /tmp/texts.json   # {"format":"longrun-prompt-audit/1","verdict":"findings",...}
 ```
 
+### The autodebug register (`forge autodebug`)
+
+One local, read-only verb (no server, no token), added 2026-12-17. The register at
+`<data home>/autodebug/` was WRITE-ONLY — nothing under `src/` read it, so the janitor's round
+cleared the OPEN queue while nothing measured whether a fix HELD. `forge autodebug` prints the
+register's OWN model, and the janitor's round starts from it (the `autodebug` skill, Triage
+step 1):
+
+- the OPEN queue, already ordered by severity × occurrences;
+- the REPEATS — an entry seen AFTER a fix closed the original: declared by the author with
+  `repeat_of: <id>`, or a class-key overlap the reader names `suspected` (a pointer, never a
+  claim);
+- the `--FIXED` entries carrying no `pin:`/`pin_exempt:` — a close-protocol violation;
+- the per-day rounds (opened / closed / repeats) and a trend verdict that stays
+  `not-enough-data` below 3 days of activity, so "better each round" is a number.
+
+`path` overrides the directory; `--json` prints the raw report (`counts`, `open`, `closed`,
+`repeats`, `rounds`, `trend`, `findings`). Reports exit `0` — it never writes, renames or
+deletes a register file.
+
+```bash
+python3 forge.py autodebug          # the card for <data home>/autodebug
+python3 forge.py autodebug --json   # {"format":"longrun-autodebug-register/1","counts":{...},...}
+```
+
 ### Operator audit docs (`harness-audit`, `evals-baseline`)
 
 Two local, report-only operator docs (no server, no token): `harness-audit` (the per-paper

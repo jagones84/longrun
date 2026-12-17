@@ -1204,6 +1204,33 @@ def cmd_promptaudit(args):
     _emit(_pa, _pa.audit(doc))
 
 
+def cmd_autodebug(args):
+    """Autodebug register read (2026-12-17): the recursion metrics of the janitor loop.
+
+    The register was WRITE-ONLY — nothing under `src/` read it, so the janitor's
+    round cleared the OPEN queue and nothing measured whether a fix HELD: dedup
+    scanned open files only, and the same defect could be "fixed" every night
+    unnoticed. This verb parses `<data home>/autodebug/` (OPEN queue ordered by
+    severity x occurrences, the closed history, the REPEATS seen after a fix
+    closed an entry, the unguarded fixes) so the round and the operator read ONE
+    model. READ-ONLY: it never writes, renames or deletes a register file.
+    """
+    from longrun.harness.checks import autodebug_register as _reg
+    from longrun.util import paths
+    directory = getattr(args, "path", None) or _reg.register_dir(paths.HOME_DIR)
+    out = _reg.scan(directory)
+    rep = _reg.report(out["entries"])
+    if getattr(args, "json", False):
+        rep["dir"] = directory
+        rep["unreadable"] = out["unreadable"]
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+    else:
+        print("register: %s" % directory)
+        print(_reg.render(rep))
+        for bad in out["unreadable"]:
+            print("unreadable: %s (%s)" % (bad.get("name") or "-", bad.get("error")))
+
+
 def cmd_harnesscov(args):
     """Round 171 (the survey *Agent Harness for LLM Agents*, ETCSLV): the coverage self-rating.
 
@@ -7742,6 +7769,12 @@ def _build_parser():
                        help="prompt anti-pattern audit: stale rituals in rule/skill texts (report-only)")
     p.add_argument("file", nargs="?", help="JSON: {texts:{name:text}} or {text:...}")
     p.set_defaults(fn=cmd_promptaudit)
+    p = sub.add_parser("autodebug",
+                       help="autodebug register: the open queue, the repeats seen after a fix, the "
+                            "unguarded fixes (read-only, local)")
+    p.add_argument("path", nargs="?", help="the register directory (default: <data home>/autodebug)")
+    p.add_argument("--json", action="store_true", help="the raw report instead of the card")
+    p.set_defaults(fn=cmd_autodebug)
     p = sub.add_parser("regret",
                        help="directional regret: a newly-broken criterion vs a still-unsolved one")
     p.add_argument("file", nargs="?", help="JSON: {baseline:{...}, candidate:{...}}")
