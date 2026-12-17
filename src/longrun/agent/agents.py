@@ -41,7 +41,11 @@ AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
 #: `AX`, NOT a sequence number: it must never consume an `A<n>` the org chart
 #: would have handed to a real agent (operator: "codice riservato fisso, nessun
 #: numero di sequenza"). A string pin yields the literal id and no `n`.
-PINNED_AGENT_IDS = {"architect": 1, "telegram": "AX"}
+#:
+#: `bfd5e48fdc50` (2026-12-17) is the Autodebug Janitor resident: its `A8` is
+#: pinned so the `autodebug-janitor` routine's `agent: A8` binding survives a
+#: registry reset — a renumbered janitor would orphan the night round.
+PINNED_AGENT_IDS = {"architect": 1, "telegram": "AX", "bfd5e48fdc50": 8}
 
 
 def pin_code(pin):

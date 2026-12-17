@@ -6,6 +6,20 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **The Autodebug Janitor is a PINNED resident session (operator, 2026-12-17).**
+  The nightly defect-closer (`Autodebug Janitor`, session `bfd5e48fdc50`, routine
+  `autodebug-janitor`) is now undeletable like the Architect and reaches the SAME
+  exclusive (`namespace.tool`) tools, wired through the ONE existing home: the
+  three residents live in `architect.RESIDENTS` (id, title, stateless,
+  undeletable), and `SYSTEM_SESSIONS` (who is systemic) and
+  `UNDELETABLE_SESSIONS` (who the delete guard refuses) both derive from it — no
+  second gate, no duplicated check. `ensure_resident_sessions()` repairs them all
+  at boot, the prompt gives the janitor its own intro (it is NOT the Architect and
+  NOT stateless: its transcript IS the round log), and its `A8` is pinned in
+  `agents.PINNED_AGENT_IDS` so the routine's `agent: A8` binding survives a
+  registry reset. Pinned by
+  `tests/acceptance/1f1c5f106909_janitor_session_is_a_pinned_undeletable_resident_with_the_architect_exclusive_tools_and_the_routine_still_drives_it.py`.
+
 - **Runs survive restarts (operator, 2026-12-16: "in all cases the runs shall
   survive restarts").** `JobRegistry.reconcile()` no longer turns every
   still-`running` job into `error: "interrupted by restart"`: it RE-ARMS the job
