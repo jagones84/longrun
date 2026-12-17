@@ -12,10 +12,12 @@ All notable changes to Longrun are documented here. The format follows
   Its either-or rule lived only in the handler: the schema declared `required: []` and
   no `anyOf`, so the provider could not see the constraint, `_empty_required` returned
   () and the empty call reached the validator instead of being taught. The schema now
-  publishes `anyOf: [{required:[message_id]}, {required:[job]}]` (the same shape
-  `skills.install` / `session.delete` already use), and `_empty_alternatives` +
-  `_empty_template`/`_empty_call_note`/`_empty_missing_names` teach "EXACTLY ONE of"
-  for every anyOf tool, not only the two that were already covered.
+  declares `anyOf: [{required:[message_id]}, {required:[job]}]` (the same shape
+  `skills.install` / `session.delete` already use — `anyOf` is "at least one"; the
+  handler still tightens it to exactly one), and `_empty_alternatives` +
+  `_empty_template`/`_empty_call_note`/`_empty_missing_names` teach the alternatives
+  ("ONE of: …") for every anyOf tool, not only the two that were already covered. The
+  template itself stays valid JSON so a model can copy it verbatim.
 - **A `harness Verifier` verdict with NO detail is a line, not a fold that opens onto a
   void (operator screenshot, 2026-12-16).** `_goalVerdictRow` always built a
   `<details>` and filled the body only when detail was present; a verdict persisted as

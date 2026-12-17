@@ -1797,6 +1797,26 @@ def _invalid_action_note(act, answer=""):
     return "\n".join(lines)
 
 
+def _empty_schema(tool):
+    """The contract dict of `tool` (harness action, registry or promoted); {} if none.
+
+    ONE resolver: `_empty_required` and `_empty_alternatives` both read THIS, so a
+    `required` contract and an either-or one can never be resolved from two
+    different places and drift apart. Never raises.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        if not sch:
+            # Promoted tools (agentcall.launch, …) live outside TOOL_SCHEMAS;
+            # their contract is on the registry row (tool_spec) — same root
+            # cause as the 2026-12-13 harness-action fix, one namespace over.
+            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
+        return sch if isinstance(sch, dict) else {}
+    except Exception:  # noqa: BLE001 — a note must never break a turn
+        return {}
+
+
 def _empty_required(tool):
     """`[(name, type), …]` for the REQUIRED args of `tool`; () when it needs none.
 
@@ -1810,20 +1830,11 @@ def _empty_required(tool):
     """
     if str(tool or "") in HARNESS_ACTION_NAMES:
         return _HARNESS_ACTION_REQUIRED.get(str(tool), ())
-    try:
-        from longrun.tools import registry as _reg
-        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
-        if not sch:
-            # Promoted tools (agentcall.launch, …) live outside TOOL_SCHEMAS;
-            # their contract is on the registry row (tool_spec) — same root
-            # cause as the 2026-12-13 harness-action fix, one namespace over.
-            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
-        required = [str(a) for a in (sch.get("required") or [])]
-        props = sch.get("properties") or {}
-        return tuple((n, (props.get(n) or {}).get("type") or "value")
-                     for n in required)
-    except Exception:  # noqa: BLE001 — a note must never break a turn
-        return ()
+    sch = _empty_schema(tool)
+    required = [str(a) for a in (sch.get("required") or [])]
+    props = sch.get("properties") or {}
+    return tuple((n, (props.get(n) or {}).get("type") or "value")
+                 for n in required)
 
 
 def _empty_alternatives(tool):
@@ -1833,47 +1844,29 @@ def _empty_alternatives(tool):
     exclusive in the validator), so `_empty_required` answers () and an empty
     call was never taught: it reached the gate and came back as a raw
     "needs exactly one of …" (measured: `agentcall.wait` with `input "{}"`, two
-    cards in session `architect`). Same ONE-resolver rule as `_empty_required`,
-    one contract over. Never raises.
+    cards in session `architect`). Never raises.
     """
     if str(tool or "") in HARNESS_ACTION_NAMES:
         return []
-    try:
-        from longrun.tools import registry as _reg
-        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
-        if not sch:
-            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
-        props = sch.get("properties") or {}
-        out = []
-        for branch in (sch.get("anyOf") or []):
-            names = [str(n) for n in (branch or {}).get("required") or []]
-            if names:
-                out.append([(n, (props.get(n) or {}).get("type") or "value")
-                            for n in names])
-        return out
-    except Exception:  # noqa: BLE001 — a note must never break a turn
-        return []
+    sch = _empty_schema(tool)
+    props = sch.get("properties") or {}
+    out = []
+    for branch in (sch.get("anyOf") or []):
+        names = [str(n) for n in (branch or {}).get("required") or []]
+        if names:
+            out.append([(n, (props.get(n) or {}).get("type") or "value")
+                        for n in names])
+    return out
 
 
 def _empty_template(tool):
     """The exact minimal JSON envelope naming every REQUIRED arg of `tool`.
 
-    An either-or tool has no plain `required`: the template names the FIRST
-    alternative and says the rest are equally valid, so a repeat retry still
-    carries one exact, copyable shape.
+    ALWAYS valid JSON — a model copies this string verbatim, so nothing else may
+    be concatenated onto it. An either-or tool has no plain `required`: the
+    template names the FIRST alternative and the NOTE lists the rest.
     """
-    req = _empty_required(tool)
-    if not req:
-        alts = _empty_alternatives(tool)
-        if not alts:
-            return '{"action":"tool","tool":"%s","args":{}}' % (tool,)
-        req = alts[0]
-        _tpl = '{"action":"tool","tool":"%s","args":{%s}}' % (
-            tool, ", ".join('"%s": <%s>' % (n, t) for n, t in req))
-        if len(alts) > 1:
-            _tpl += " (or: %s)" % " | ".join(
-                "%s" % " + ".join(n for n, _t in a) for a in alts[1:])
-        return _tpl
+    req = _empty_required(tool) or (_empty_alternatives(tool) or [[]])[0]
     return '{"action":"tool","tool":"%s","args":{%s}}' % (
         tool, ", ".join('"%s": <%s>' % (n, t) for n, t in req))
 
@@ -1966,7 +1959,9 @@ def _empty_call_note(tool, args, act=None, native_offered=False):
         _tail += (" If the native call still arrives empty, write that same JSON as "
                   "TEXT in your answer instead.")
     if alternatives:
-        _want = "EXACTLY ONE of: %s" % " or ".join(
+        # The note lists EVERY branch (the schema's `anyOf` declares "at least one";
+        # a handler may tighten it to exactly one, as agentcall.wait does).
+        _want = "ONE of: %s" % " or ".join(
             " + ".join("`%s` (%s)" % (n, t) for n, t in alt) for alt in alternatives)
         return (
             "You called `%s` but %s, so NOTHING was executed — the harness never "

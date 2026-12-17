@@ -26,6 +26,7 @@ WHY (operator screenshots, 2026-12-16):
 Deterministic: real schemas + the real renderer executed in node (fake DOM).
 Run: python3 tests/acceptance/038cef649d07_an_empty_agentcall_wait_is_taught_its_one_of_payload_and_the_verifier_verdict_row_is_never_a_void_fold.py
 """
+import atexit
 import json
 import os
 import re
@@ -36,6 +37,7 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = tempfile.mkdtemp(prefix="sf-empty-wait-")
+atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "RUNS_DIR", "EDITS_DIR"):
     os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
     os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
@@ -59,8 +61,11 @@ _schema = ((R.tool_spec("agentcall.wait") or {}).get("schema") or {})
 _branches = [list((br or {}).get("required") or []) for br in (_schema.get("anyOf") or [])]
 check("A1 the schema declares the either-or (anyOf) instead of an empty contract",
       sorted(sorted(x) for x in _branches) == [["job"], ["message_id"]], _branches)
-check("A2 the provider receives that contract (it is on the wire schema)",
-      bool((_schema.get("anyOf") or [])), _schema.keys())
+check("A2 each branch names a DECLARED property (the schema is coherent)",
+      bool(_schema.get("anyOf"))
+      and all(set(br.get("required") or []) <= set((_schema.get("properties") or {}))
+              for br in _schema.get("anyOf") or []),
+      _schema.get("anyOf"))
 _wire = {}
 for _t in R.openai_tools(names=["agentcall.wait"]):
     _wire = _t.get("function", {}).get("parameters") or {}
@@ -80,6 +85,13 @@ check("B2 the note names BOTH alternatives",
       "message_id" in _note and "job" in _note, _note[:260])
 check("B3 the note says the harness executed nothing",
       "NOTHING was executed" in _note, _note[:200])
+check("B3b the copyable template is ONE clean envelope (nothing appended after it)",
+      _tpl.strip().endswith("}}") and " or " not in _tpl and "," not in _tpl.split("args", 1)[-1]
+      if (_tpl := A._empty_template("agentcall.wait")) else False, _tpl)
+check("B3c with its placeholders filled the template PARSES (never broken JSON)",
+      json.loads(re.sub(r"<[^>]*>", '"x"', _tpl)).get("tool") == "agentcall.wait", _tpl)
+check("B3d the note names every branch (the template can only show one)",
+      all(br in _note for br in ("message_id", "job")), _note)
 check("B4 a call that carries one of them is untouched",
       A._empty_call_note("agentcall.wait", {"message_id": "abc"}, None) == ""
       and A._empty_call_note("agentcall.wait", {"job": "J1"}, None) == "")
@@ -131,7 +143,8 @@ out.push({case: "nodetail", tag: r2 && r2.tag,
 const verifiedNoDetail = _mkEl();
 const r3 = _goalVerdictRow(verifiedNoDetail, true, null);
 out.push({case: "verified_nodetail", tag: r3 && r3.tag,
-          body: (r3 && r3._vbody && r3._vbody.textContent) || ""});
+          body: (r3 && r3._vbody && r3._vbody.textContent) || "",
+          state: (r3 && r3._vstate && r3._vstate.textContent) || ""});
 console.log(JSON.stringify(out));
 """
     jsp = os.path.join(TMP, "verdictrow.js")
@@ -152,7 +165,8 @@ console.log(JSON.stringify(out));
     check("C4 it still states the verdict",
           "NOT verified" in (by.get("nodetail", {}).get("state") or ""), by.get("nodetail"))
     check("C5 the verified/no-detail row is not a void fold either",
-          by.get("verified_nodetail", {}).get("tag") != "details",
+          by.get("verified_nodetail", {}).get("tag") != "details"
+          and "verified" in (by.get("verified_nodetail", {}).get("state") or ""),
           by.get("verified_nodetail"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

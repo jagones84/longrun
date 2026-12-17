@@ -1628,7 +1628,7 @@
   .verdictrow.warn .vstate { color: var(--warn); }
   .verdictrow .vbody { margin: 6px 0 4px; padding-left: 12px; white-space: pre-wrap;
     color: var(--txt); font-size: 12px; }
-  /* 2026-12-17: a verdict with NO detail is a plain LINE, not a fold — no chevron,
+  /* 2026-12-16: a verdict with NO detail is a plain LINE, not a fold — no chevron,
      nothing to open, because there is nothing to show (a fold opened onto a void). */
   .verdictrow.vflat { display: flex; align-items: baseline; gap: 8px; cursor: default; }
   .verdictrow.vflat::before { content: none; }
