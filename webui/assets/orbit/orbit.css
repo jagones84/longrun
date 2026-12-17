@@ -340,6 +340,14 @@
   table.at tr.msel td{background:color-mix(in srgb,var(--acc) 16%,transparent)}
   table.at tr.msel td.aid{box-shadow:inset 2px 0 0 color-mix(in srgb,var(--acc) 80%,transparent)}
   table.at tr.msel{outline:1px dashed color-mix(in srgb,var(--acc) 70%,transparent);outline-offset:-1px}
+  /* 2026-12-17: touch has no Ctrl+click. The header SELECT toggle puts the table in
+     tap-to-toggle mode: the pressed button is lit and a row in that mode reads as a
+     checkbox row (a visible box in the A-id cell) so the tap target is obvious. */
+  .panel > h2 .btn.sel-tg{width:auto;padding:0 8px;font-size:11px;letter-spacing:.02em}
+  .panel > h2 .btn.sel-tg[aria-pressed="true"]{background:color-mix(in srgb,var(--acc) 22%,transparent);border-color:color-mix(in srgb,var(--acc) 60%,transparent);color:var(--acc)}
+  .scroll.selmode table.at tr[data-sid]{cursor:pointer}
+  .scroll.selmode table.at tr[data-sid] td.aid::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;border:1px solid color-mix(in srgb,var(--acc) 55%,transparent);border-radius:3px}
+  .scroll.selmode table.at tr.msel td.aid::before{content:"\2713";background:color-mix(in srgb,var(--acc) 80%,transparent);color:#fff;font-size:9px;line-height:11px;text-align:center}
   table.at input.inp.mini{min-width:0;width:100%}
   table.at select.inp.mini{max-width:100%;min-width:0}
   table.at tr.brief td{background:rgba(9,14,26,.6);padding:9px}

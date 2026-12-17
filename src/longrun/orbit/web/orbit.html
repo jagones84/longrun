@@ -86,6 +86,12 @@ try{(function(){var t="";try{t=localStorage.getItem("sf_token")||new URLSearchPa
           <span id="agPolicySt"></span>
           <button class="btn ghost mini ictl" id="rzReset" title="reset panel sizes"
                   aria-label="reset panel sizes">↺</button>
+          <!-- 2026-12-17 (operator): touch has no Ctrl+click and no right-click, so the
+               multi-select needed a visible door. ONE toggle: in select mode a tap on a
+               row checks it instead of opening its editor. Same set, same menu. -->
+          <button class="btn ghost mini sel-tg" id="agSelect" aria-pressed="false"
+                  title="select several agents, then right-click / ⋮ to assign them to a team"
+                  aria-label="toggle select mode for assigning several agents to a team">Select</button>
           <button class="btn ghost mini ictl fold-tg" id="agToggleAll" data-tree="agents"
                   title="collapse all groups" aria-label="collapse all groups"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 9.5 12 5l4.5 4.5"/><path d="m7.5 14.5 4.5 4.5 4.5-4.5"/></svg></button>
         </span></h2>
