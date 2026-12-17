@@ -17,7 +17,7 @@ import { _namingBtn, _namingEpoch, _namingSeen, _runningEpoch, _runningSeen, _sa
 import { confirmDelete, loadRules, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { SPARK_SVG, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
 import { _loadBgJobs, cbStatus } from './18-inspector.js';
-import { _kbSyncCurrent, _placeMenu, _pv, _pvCopy, _uiZoom, esc } from './19-knowledge-docs.js';
+import { _kbSyncCurrent, _placeMenu, _pv, _pvCopy, _uiZoom, esc, openSessionNotebook } from './19-knowledge-docs.js';
 import { _gitForget, _gitOpen, loadEdits, loadGit } from './20-git.js';
 import { _DP, _activeTitle, _dpPaint, _dpPostAgent, _dpPostAgentsAction, _dpPostTeam, _dpSend, _ensureDeckPanel, _paintRailToggle, _sessFs, renderChatHead, updateSessBadge, _setActiveTitle} from './23-layout-boot.js';
 
@@ -472,6 +472,9 @@ async function openSessMenu(row, s, ag, ev) {
   m.innerHTML = `${pinBtn}<button data-a="rename">Rename</button>`
     + '<button data-a="prompt">Edit prompt (ROLE.md)</button>'
     + (isSys ? '<button data-a="role-restore">\u21ba Restore default prompt (ROLE.md)</button>' : '')
+    // 2026-12-18 (operator): the session's own notebook is one door away — the ⋮
+    // points to THIS row's session notebook (not the live one) and redirects to it.
+    + '<button data-a="knowledge">Knowledge</button>'
     + '<button data-a="teams">Teams…</button>'
     + '<button data-a="reports_to">Reports to…</button>'
     + '<button data-a="model">Model…</button>'
@@ -495,6 +498,7 @@ async function openSessMenu(row, s, ag, ev) {
     if (a === "org") { closeSessMenu(); _showAgentInOrganigram(s.id); return; }
     if (a === "prompt") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "prompt"); return; }
     if (a === "role-restore") { closeSessMenu(); restoreRoleDefault(s.id); return; }
+    if (a === "knowledge") { closeSessMenu(); openSessionNotebook(s.id); return; }
     if (a === "teams") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "teams"); return; }
     if (a === "reports_to") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "reports_to"); return; }
     if (a === "model") { closeSessMenu(); _ensureDeckPanel("agents"); _dpPostAgent(s.id, "model"); return; }
