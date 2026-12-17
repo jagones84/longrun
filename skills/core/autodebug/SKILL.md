@@ -54,15 +54,15 @@ status: open
 occurrences: 1
 ---
 # <symptom, one line>
-## Sintomo
+## Symptom
 <what happened, 1-3 lines>
-## Evidenza
+## Evidence
 <command + verbatim error, short — never a whole log>
-## Impatto
+## Impact
 <time lost / wrong result / risk>
-## Causa sospetta
+## Suspected cause
 <one line, marked as suspicion>
-## Direzione di fix
+## Fix direction
 <one line>
 ```
 
