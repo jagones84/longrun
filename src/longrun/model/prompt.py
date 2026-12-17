@@ -521,7 +521,11 @@ def _provider_architect(sess, ws, ctx):
     # this section too — with its OWN intro (it is not the Architect, it is NOT
     # stateless, it is deletable) and without the Architect's stateless tail.
     is_telegram = sid == getattr(lra, "TELEGRAM_SESSION_ID", "telegram")
-    is_system = is_architect or is_telegram
+    # 2026-12-17: the Autodebug Janitor is the third resident — it reaches the SAME
+    # exclusive namespace, so it gets this section with its OWN intro (it is not the
+    # Architect, and it is NOT stateless: its transcript is the round log).
+    is_janitor = sid == getattr(lra, "JANITOR_SESSION_ID", "")
+    is_system = is_architect or is_telegram or is_janitor
     # 2026-11-16: the SAME tri-state the tool gate applies (explicit grant/revoke, and
     # else a top org leader is granted) — the prompt must never promise less than the
     # gate allows, nor more.
@@ -547,6 +551,16 @@ def _provider_architect(sess, ws, ctx):
             "Exclusive tools use two-segment names `namespace.tool` "
             "(`agent.prompt_set`, `team.member_add`, `kb.notebook_rename`) — ALL of them, "
             "right now (plain names; full contract: `self.tools {tool:\"<name>\"}`):\n"
+        )
+    elif is_janitor:
+        intro = (
+            "## The Architect's namespace (this session is the Autodebug Janitor)\n"
+            "You are the harness's PINNED nightly defect-closer: a resident with the SAME "
+            "exclusive tools as the Architect (`namespace.tool`, e.g. `agent.get`, "
+            "`routine.list`, `webui.inspect`). Unlike the Architect you are NOT stateless "
+            "\u2014 your transcript IS the round log and is kept. Your brief is your "
+            "ROLE.md (the autodebug skill's Triage section). Subtools (plain names; "
+            "`self.tools {\"tool\":\"<name>\"}` gives a full contract):\n"
         )
     elif is_telegram:
         intro = (

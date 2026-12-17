@@ -47,10 +47,28 @@ ARCHITECT_TITLE = "Architect"
 #: Telegram binding ⇒ re-onboarding).
 TELEGRAM_SESSION_ID = "telegram"
 TELEGRAM_TITLE = "Telegram"
+#: 2026-12-17 (operator): the Autodebug Janitor is a PINNED resident session, like
+#: the Architect — undeletable, reaching the exclusive tools through the SAME
+#: `SYSTEM_SESSIONS` set. Its session id is the one the `autodebug-janitor` routine
+#: already drives; it keeps its OWN transcript (the round log) and is NOT stateless.
+JANITOR_SESSION_ID = "bfd5e48fdc50"
+JANITOR_TITLE = "Autodebug Janitor"
+#: The ONE table of resident SYSTEM sessions: (id, title, stateless, undeletable).
+#: `SYSTEM_SESSIONS` (who is systemic), `UNDELETABLE_SESSIONS` (who the delete guard
+#: refuses) and the boot ensure all derive from THIS, so a new resident is added
+#: ONCE and the gates can never drift apart.
+RESIDENTS = (
+    (ARCHITECT_SESSION_ID, ARCHITECT_TITLE, True, True),
+    (TELEGRAM_SESSION_ID, TELEGRAM_TITLE, False, False),
+    (JANITOR_SESSION_ID, JANITOR_TITLE, False, True),
+)
 #: The ONE set of resident SYSTEM sessions. Every "is this a system session?"
 #: question (`is_system_session`, the access gates, `coordinator_scope`) reads
-#: THIS, never a bare literal, so the two residents cannot drift apart.
-SYSTEM_SESSIONS = (ARCHITECT_SESSION_ID, TELEGRAM_SESSION_ID)
+#: THIS, never a bare literal, so the residents cannot drift apart.
+SYSTEM_SESSIONS = tuple(r[0] for r in RESIDENTS)
+#: The residents the delete guard refuses by IDENTITY (`is_undeletable`). Telegram
+#: is deliberately absent: the operator may remove it (that clears the binding).
+UNDELETABLE_SESSIONS = tuple(r[0] for r in RESIDENTS if r[3])
 # 2026-11-11 (operator: "longrunagent deve sparire dalla faccia della terra"):
 # the identity is `architect` in every surface — session id and file name,
 # /api/architect/*, roles.architect, allow_architect, the prompt section and the
@@ -1519,18 +1537,52 @@ def ensure_telegram_session():
     return sess
 
 
-def is_undeletable(sid):
-    """True when `sid` is a session the operator must not delete (the Architect).
+def ensure_janitor_session():
+    """Ensure the Autodebug Janitor resident exists: system, undeletable, keeps its log.
 
-    Decoupled from `is_system_session` (2026-11-28): the Architect is undeletable
-    by identity; any other session by its own `undeletable` flag. The onboarded
-    Telegram twin is a separate case, guarded by `telegram.is_bound` (2026-12-13).
-    One of the delete guard's questions (`core/httpapi.delete_session`).
+    Same SYSTEM behaviour as the Architect and the Telegram twin (`allow_architect`,
+    the exclusive namespace, the whole-org scope) via `SYSTEM_SESSIONS`, but
+    `stateless=False` (the round log IS its transcript) and `undeletable=True`
+    (operator, 2026-12-17). Its agent code is the reserved `A8`.
+    """
+    sess = _ensure_resident_record(JANITOR_SESSION_ID, JANITOR_TITLE,
+                                   stateless=False, undeletable=True)
+    _ensure_pinned_agent(JANITOR_SESSION_ID)
+    return sess
+
+
+def ensure_resident_sessions():
+    """Ensure EVERY resident in `RESIDENTS` exists with its flags, at boot.
+
+    ONE loop over the ONE table: adding a resident is one row there, never a new
+    call site here — the Architect, the Telegram twin and the Autodebug Janitor
+    are repaired by the same body, so their flags can never drift apart. Returns
+    the list of (possibly updated) session dicts.
+    """
+    out = []
+    for sid, title, stateless, undeletable in RESIDENTS:
+        try:
+            out.append(_ensure_resident_record(sid, title, stateless, undeletable))
+            _ensure_pinned_agent(sid)
+        except Exception:  # noqa: BLE001 — one bad resident must not block the boot
+            continue
+    return out
+
+
+def is_undeletable(sid):
+    """True when `sid` is a session the operator must not delete.
+
+    Decoupled from `is_system_session` (2026-11-28): the undeletable residents
+    (`UNDELETABLE_SESSIONS`: the Architect and, since 2026-12-17, the Autodebug
+    Janitor) are undeletable by identity; any other session by its own
+    `undeletable` flag. The onboarded Telegram twin is a separate case, guarded by
+    `telegram.is_bound` (2026-12-13). One of the delete guard's questions
+    (`core/httpapi.delete_session`).
     """
     sid = str(sid or "").strip()
     if not sid:
         return False
-    if sid == ARCHITECT_SESSION_ID:
+    if sid in UNDELETABLE_SESSIONS:
         return True
     from longrun.memory import stores
     sess = stores.load_session(sid)

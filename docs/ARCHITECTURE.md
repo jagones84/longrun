@@ -523,6 +523,15 @@ The closer is a DEDICATED recurring session: agent `Autodebug Janitor` (A8) driv
 register, fix at most 3 entries or ~30 minutes ONE at a time through `evolve`, close each
 with the protocol, report once, stay silent when nothing is open.
 
+Since 2026-12-17 the janitor is a PINNED resident session, like the Architect: undeletable,
+and reaching the exclusive (`namespace.tool`) tools through the SAME `SYSTEM_SESSIONS` set
+(no second gate). The three residents live in ONE table, `architect.RESIDENTS`
+(id, title, stateless, undeletable): `SYSTEM_SESSIONS` (who is systemic) and
+`UNDELETABLE_SESSIONS` (who the delete guard refuses) both derive from it, and
+`ensure_resident_sessions()` repairs them all at boot. The janitor is NOT stateless — its
+transcript IS the round log — and its `A8` is pinned in `agents.PINNED_AGENT_IDS` so the
+routine's `agent: A8` binding survives a registry reset.
+
 The register was WRITE-ONLY until 2026-12-17: nothing under `src/` read it, and registration
 dedup scanned OPEN files only, so a defect that came back after its `--FIXED` rename looked
 exactly like a brand-new one — the same class could be "fixed" every night unnoticed.

@@ -5638,6 +5638,17 @@ def main():
     except Exception:  # noqa: BLE001 — a boot sweep must never stop the boot
         pass
     try:
+        # 2026-12-17 (operator): every RESIDENT session is ensured at boot, from the
+        # ONE `architect.RESIDENTS` table — the Architect, the Telegram twin and the
+        # Autodebug Janitor. Before this only the Architect was repaired at boot (and
+        # telegram lazily on the first channel turn), so a resident's `system` /
+        # `undeletable` / `allow_architect` flags could be missing until something
+        # touched it. Idempotent; one bad resident never blocks the boot.
+        from longrun.agent import architect as _residents_boot
+        _residents_boot.ensure_resident_sessions()
+    except Exception:  # noqa: BLE001 — a resident ensure must never block the boot
+        pass
+    try:
         # 2026-11-28: arm the Telegram channel BEFORE the resume sweep. The channel
         # is the listener that forwards `telegram`'s events back to the chat; if a
         # resumed turn starts first, its output is emitted with nobody attached and
