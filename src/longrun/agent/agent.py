@@ -1797,6 +1797,26 @@ def _invalid_action_note(act, answer=""):
     return "\n".join(lines)
 
 
+def _empty_schema(tool):
+    """The contract dict of `tool` (harness action, registry or promoted); {} if none.
+
+    ONE resolver: `_empty_required` and `_empty_alternatives` both read THIS, so a
+    `required` contract and an either-or one can never be resolved from two
+    different places and drift apart. Never raises.
+    """
+    try:
+        from longrun.tools import registry as _reg
+        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
+        if not sch:
+            # Promoted tools (agentcall.launch, …) live outside TOOL_SCHEMAS;
+            # their contract is on the registry row (tool_spec) — same root
+            # cause as the 2026-12-13 harness-action fix, one namespace over.
+            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
+        return sch if isinstance(sch, dict) else {}
+    except Exception:  # noqa: BLE001 — a note must never break a turn
+        return {}
+
+
 def _empty_required(tool):
     """`[(name, type), …]` for the REQUIRED args of `tool`; () when it needs none.
 
@@ -1810,25 +1830,43 @@ def _empty_required(tool):
     """
     if str(tool or "") in HARNESS_ACTION_NAMES:
         return _HARNESS_ACTION_REQUIRED.get(str(tool), ())
-    try:
-        from longrun.tools import registry as _reg
-        sch = _reg.TOOL_SCHEMAS.get(str(tool or "")) or {}
-        if not sch:
-            # Promoted tools (agentcall.launch, …) live outside TOOL_SCHEMAS;
-            # their contract is on the registry row (tool_spec) — same root
-            # cause as the 2026-12-13 harness-action fix, one namespace over.
-            sch = (_reg.tool_spec(str(tool or "")) or {}).get("schema") or {}
-        required = [str(a) for a in (sch.get("required") or [])]
-        props = sch.get("properties") or {}
-        return tuple((n, (props.get(n) or {}).get("type") or "value")
-                     for n in required)
-    except Exception:  # noqa: BLE001 — a note must never break a turn
-        return ()
+    sch = _empty_schema(tool)
+    required = [str(a) for a in (sch.get("required") or [])]
+    props = sch.get("properties") or {}
+    return tuple((n, (props.get(n) or {}).get("type") or "value")
+                 for n in required)
+
+
+def _empty_alternatives(tool):
+    """`[[(name, type), …], …]` for an EITHER-OR tool contract; [] when none.
+
+    A tool whose schema declares `anyOf` has NO plain `required` (the two are
+    exclusive in the validator), so `_empty_required` answers () and an empty
+    call was never taught: it reached the gate and came back as a raw
+    "needs exactly one of …" (measured: `agentcall.wait` with `input "{}"`, two
+    cards in session `architect`). Never raises.
+    """
+    if str(tool or "") in HARNESS_ACTION_NAMES:
+        return []
+    sch = _empty_schema(tool)
+    props = sch.get("properties") or {}
+    out = []
+    for branch in (sch.get("anyOf") or []):
+        names = [str(n) for n in (branch or {}).get("required") or []]
+        if names:
+            out.append([(n, (props.get(n) or {}).get("type") or "value")
+                        for n in names])
+    return out
 
 
 def _empty_template(tool):
-    """The exact minimal JSON envelope naming every REQUIRED arg of `tool`."""
-    req = _empty_required(tool)
+    """The exact minimal JSON envelope naming every REQUIRED arg of `tool`.
+
+    ALWAYS valid JSON — a model copies this string verbatim, so nothing else may
+    be concatenated onto it. An either-or tool has no plain `required`: the
+    template names the FIRST alternative and the NOTE lists the rest.
+    """
+    req = _empty_required(tool) or (_empty_alternatives(tool) or [[]])[0]
     return '{"action":"tool","tool":"%s","args":{%s}}' % (
         tool, ", ".join('"%s": <%s>' % (n, t) for n, t in req))
 
@@ -1898,7 +1936,8 @@ def _empty_call_note(tool, args, act=None, native_offered=False):
     if not isinstance(args, dict) or args:
         return ""
     required = _empty_required(tool)
-    if not required:
+    alternatives = [] if required else _empty_alternatives(tool)
+    if not required and not alternatives:
         return ""
     _err = act.get("args_error") if isinstance(act, dict) else ""
     _native = bool(isinstance(act, dict) and act.get("_native"))
@@ -1919,6 +1958,15 @@ def _empty_call_note(tool, args, act=None, native_offered=False):
     if _native or native_offered:
         _tail += (" If the native call still arrives empty, write that same JSON as "
                   "TEXT in your answer instead.")
+    if alternatives:
+        # The note lists EVERY branch (the schema's `anyOf` declares "at least one";
+        # a handler may tighten it to exactly one, as agentcall.wait does).
+        _want = "ONE of: %s" % " or ".join(
+            " + ".join("`%s` (%s)" % (n, t) for n, t in alt) for alt in alternatives)
+        return (
+            "You called `%s` but %s, so NOTHING was executed — the harness never "
+            "invents or reuses a payload. It REQUIRES %s. %s"
+            % (tool, why, _want, _tail))
     return (
         "You called `%s` but %s, so NOTHING was executed — the harness never "
         "invents or reuses a payload. It REQUIRES %s. %s"
@@ -1935,7 +1983,13 @@ def _empty_missing_names(tool):
     raises.
     """
     req = _empty_required(tool)
-    return ", ".join("`%s`" % n for n, _t in req) if req else "its required payload"
+    if req:
+        return ", ".join("`%s`" % n for n, _t in req)
+    alts = _empty_alternatives(tool)
+    if alts:
+        return "one of %s" % ", ".join(
+            " + ".join("`%s`" % n for n, _t in a) for a in alts)
+    return "its required payload"
 
 
 # JAG-384: the announcement is often NOT the first sentence. Observed live: the

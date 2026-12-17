@@ -126,19 +126,34 @@ function _goalVerdictRow(el, ok, detail) {
   // renderer for the same turn, so a second call must not stack a second row.
   const _next = el.nextElementSibling;
   if (_next && _next.classList && _next.classList.contains("verdictrow")) return null;
-  const det = document.createElement("details");
-  det.className = "verdictrow " + (ok ? "ok" : "warn");
-  det.innerHTML = '<summary><span class="vtag">harness Verifier</span><span class="vstate"></span></summary><pre class="vbody" hidden></pre>';
-  det.querySelector(".vstate").textContent = ok
+  const state = ok
     ? "goal verified — the independent check passed"
     : "goal NOT verified — the independent check did not pass";
-  const body = det.querySelector(".vbody");
   const lines = [];
   if (detail && detail.objective) lines.push("objective: " + detail.objective);
   if (detail && detail.how) lines.push(detail.how);
   const miss = (detail && detail.missing) || [];
   if (miss.length) lines.push("missing:\n" + miss.map(m => "  • " + m).join("\n"));
-  if (lines.length) { body.textContent = lines.join("\n"); body.hidden = false; det.open = false; }
+  if (!lines.length) {
+    // 2026-12-16 (operator screenshot: the `harness Verifier` row opened onto a VOID
+    // body): a verdict with NO detail has nothing to unfold, so the chevron and the
+    // fold are a lie — render the SAME row as a plain line. A `<details>` whose body
+    // can never fill is a menu that opens onto nothing.
+    const flat = document.createElement("div");
+    flat.className = "verdictrow vflat " + (ok ? "ok" : "warn");
+    flat.innerHTML = '<span class="vtag">harness Verifier</span><span class="vstate"></span>';
+    flat.querySelector(".vstate").textContent = state;
+    el.parentNode.insertBefore(flat, el.nextSibling);
+    return flat;
+  }
+  const det = document.createElement("details");
+  det.className = "verdictrow " + (ok ? "ok" : "warn");
+  det.innerHTML = '<summary><span class="vtag">harness Verifier</span><span class="vstate"></span></summary><pre class="vbody" hidden></pre>';
+  det.querySelector(".vstate").textContent = state;
+  const body = det.querySelector(".vbody");
+  body.textContent = lines.join("\n");
+  body.hidden = false;
+  det.open = false;
   el.parentNode.insertBefore(det, el.nextSibling);
   return det;
 }
