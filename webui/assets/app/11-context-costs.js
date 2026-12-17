@@ -371,23 +371,27 @@ const CTX_ABBR = {
 function _shortLabel(l) {
   return CTX_ABBR[String(l || "").toLowerCase().trim()] || String(l || "");
 }
-function _ctxDonut(bd, total) {
+function _ctxDonut(bd, base, used) {
   const R = 15.9155, C = 100;
   let off = 0, segs = "";
+  // 2026-12-18 (operator): a segment's arc is its share of the context WINDOW
+  // (`base`), the SAME base as the headline "context X%" — the coloured wedge
+  // is the USED slice, the grey ring is the rest of the window. `used` only
+  // labels the centre.
   bd.forEach((x, i) => {
-    const pct = (x.tokens / total) * 100;
+    const pct = (x.tokens / base) * 100;
     const col = CTX_COLS[i % CTX_COLS.length];
     segs += '<circle class="seg" data-i="' + i + '" cx="21" cy="21" r="' + R + '" fill="none" stroke="' + col +
       '" stroke-width="6" stroke-dasharray="' + pct.toFixed(3) + " " + (C - pct).toFixed(3) +
       '" stroke-dashoffset="' + (25 - off).toFixed(3) + '"><title>' + esc(x.label) + ": " +
-      _fmtTok(x.tokens) + " tok \u00b7 " + Math.round(pct) + "%</title></circle>";
+      _fmtTok(x.tokens) + " tok \u00b7 " + (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "% of window</title></circle>";
     off += pct;
   });
   return '<svg viewBox="0 0 42 42" role="img" aria-label="context composition">' +
     '<circle cx="21" cy="21" r="' + R + '" fill="none" stroke="var(--line)" stroke-width="6"></circle>' +
     segs +
-    '<text class="dc" x="21" y="20.2" text-anchor="middle">' + _fmtTok(total) + "</text>" +
-    '<text class="dl" x="21" y="25.4" text-anchor="middle">TOKENS</text></svg>';
+    '<text class="dc" x="21" y="20.2" text-anchor="middle">' + _fmtTok(used) + "</text>" +
+    '<text class="dl" x="21" y="25.4" text-anchor="middle">OF ' + _fmtTok(base) + "</text></svg>";
 }
 function renderCtxItems(box) {
   // 2026-11-22 (operator): `/context` opens the SAME breakdown in a window, so the
@@ -419,21 +423,27 @@ function renderCtxItems(box) {
   const bd = _ctxBreakdown || [];
   let bdHtml = "";
   if (bd.length) {
-    const total = bd.reduce((a, x) => a + (x.tokens || 0), 0) || 1;
+    const used = bd.reduce((a, x) => a + (x.tokens || 0), 0) || 1;
+    // 2026-12-18 (operator): every share is of the TOTAL ACHIEVABLE — the model's
+    // context WINDOW (`budget`, `_ctxMeta.budget`) — the SAME base as the
+    // headline "context X%", so the parts add up to it and no part can read
+    // larger than the total. Falls back to the used total when the meter could
+    // not read the window.
+    const base = (_ctxMeta && _ctxMeta.budget) ? _ctxMeta.budget : used;
     // JAG-364: the breakdown is a list of HORIZONTAL bars, coloured exactly like
     // the donut segments, sorted big -> small, with short labels so the bars get
     // the width instead of the words.
     const items = bd.map((x, i) => ({
       label: x.label, tokens: x.tokens || 0, idx: i,
-      pct: Math.round((x.tokens || 0) / total * 100),
+      pct: (x.tokens || 0) / base * 100,
       col: CTX_COLS[i % CTX_COLS.length],
     })).sort((a, b) => b.tokens - a.tokens);
     const bars = items.map(x =>
-      '<div class="bdbar" data-i="' + x.idx + '" title="' + esc(x.label) + " \u00b7 " + _fmtTok(x.tokens) + " tok \u00b7 " + x.pct + '%">' +
+      '<div class="bdbar" data-i="' + x.idx + '" title="' + esc(x.label) + " \u00b7 " + _fmtTok(x.tokens) + " tok \u00b7 " + x.pct.toFixed(1) + '% of window">' +
       '<span class="bl">' + esc(_shortLabel(x.label)) + '</span>' +
       '<span class="bt"><i style="width:' + Math.max(x.pct, 1) + "%;background:" + x.col + '"></i></span>' +
-      '<b>' + x.pct + '%</b><span class="cn">' + _fmtTok(x.tokens) + "</span></div>").join("");
-    bdHtml = '<div class="ctxsplit"><div class="ctxdonut">' + _ctxDonut(bd, total) + "</div>" +
+      '<b>' + x.pct.toFixed(1) + '%</b><span class="cn">' + _fmtTok(x.tokens) + "</span></div>").join("");
+    bdHtml = '<div class="ctxsplit"><div class="ctxdonut">' + _ctxDonut(bd, base, used) + "</div>" +
              '<div class="ctxbd">' + bars + "</div></div>";
   }
   const chips = nonEmpty.map(([k, label]) => {
