@@ -3282,15 +3282,27 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         # sees already names the child whose activity will nest under it; the same
         # `on_event` is handed to `spawn`, which tags every child frame with this id
         # and the parent session/turn — the live transcript can then paint the child.
-        sid = _sub.new_id()
+        # Operator (2026-12-17): passing `subagent_id` (alias `recall`) RECALLS an
+        # existing child — same id, same thread — instead of starting a fresh one;
+        # the child stays recallable until its session is reset or deleted.
+        recall = str(_act.get("subagent_id") or _args.get("subagent_id")
+                     or _act.get("recall") or _args.get("recall") or "").strip()
+        sid = recall or _sub.new_id()
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
-                       "role": role, "subagent_id": sid},
+                       "role": role, "subagent_id": sid, "recalled": bool(recall)},
                  inline=True, say=(say or None))
-        spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
-                             model=model, depth=_sub.depth_of(sess["id"]) + 1,
-                             role=role, session=sess["id"], subagent_id=sid,
-                             on_event=on_event, worktree=worktree) or {}
+        if recall:
+            spawned = _sub.resume(recall, goal, parent_run_id=sess["id"],
+                                  max_steps=max_steps, model=model,
+                                  depth=_sub.depth_of(sess["id"]) + 1,
+                                  role=role, session=sess["id"],
+                                  on_event=on_event, worktree=worktree) or {}
+        else:
+            spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
+                                 model=model, depth=_sub.depth_of(sess["id"]) + 1,
+                                 role=role, session=sess["id"], subagent_id=sid,
+                                 on_event=on_event, worktree=worktree) or {}
         if not spawned.get("subagent_id"):
             err = spawned.get("error") or "spawn failed"
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
@@ -3336,7 +3348,7 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         on_event("tool.result", session=sess["id"], tool="subagent", ok=ok,
                  exit_code=0 if ok else 1, backend="subagent",
                  args={"aim": goal, "max_steps": max_steps, "subagent_id": sid, "run_id": rid,
-                       "steps": steps_n, "role": role},
+                       "steps": steps_n, "role": role, "recalled": bool(recall)},
                  output=out[:4000],
                  # The card must name WHY it failed: `collect()` already computed a
                  # real reason (`subagent truncated: termination=max_steps`,
@@ -3349,7 +3361,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         persist_tool_card(sess, "subagent", ok,
                           args={"aim": goal, "max_steps": max_steps,
                                 "subagent_id": sid, "run_id": rid,
-                                "steps": steps_n, "role": role},
+                                "steps": steps_n, "role": role,
+                                "recalled": bool(recall)},
                           result=out[:4000], exit_code=0 if ok else 1,
                           # The SAME verdict as the live frame: a reload rebuilds the
                           # card from this record, and without it the refreshed card
@@ -3363,14 +3376,20 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
             # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the path
             # is CODE, which _linkJobs deliberately leaves copyable — a subagent has NO
             # job id to link, so the record line stays as-is and says where to read.
-            return ("Subagent %s finished (goal: %s).\nFull record: %s\nResult "
-                    "(digest):\n%s"
-                    % (sid, goal[:120], _sub.rec_path(sid), out[:4000]))
+            # Operator (2026-12-17): tell the caller the child is RECALLABLE — the
+            # id is reusable for follow-ups that keep its thread.
+            return ("Subagent %s finished (goal: %s).\nFull record: %s\n"
+                    "Recall it for a follow-up that keeps its context: "
+                    '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}\n'
+                    "Result (digest):\n%s"
+                    % (sid, goal[:120], _sub.rec_path(sid), sid, out[:4000]))
         # JAG-320: say FAILED plainly (the old text said "finished" even on
         # failure) and forbid closing the delegated step on the back of it.
         return ("Subagent %s FAILED: %s. This delegated step is NOT done — retry "
-                "the delegation, do the work yourself, or mark the step blocked."
-                % (sid, str(res.get("error") or "unknown")[:200]))
+                "the delegation (recall the same child with "
+                '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}), do '
+                "the work yourself, or mark the step blocked."
+                % (sid, str(res.get("error") or "unknown")[:200], sid))
     except Exception as e:  # noqa: BLE001 — delegation must never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,

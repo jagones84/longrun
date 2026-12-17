@@ -95,7 +95,7 @@ def check(name, ok, detail=""):
 # --- 1. the child frames carry the parent's identity -----------------------
 def fake_child(goal, max_steps=6, model=None, on_event=None, script=None, run_id=None,
                workspace=None, fallbacks=None, token_budget=None, session=None,
-               acceptance=None, usd_budget=None):
+               acceptance=None, usd_budget=None, seed_history=None):
     on_event("tool.call", run=run_id, tool="fs.read", args={"path": "repogit.py"})
     on_event("tool.result", run=run_id, tool="fs.read", ok=True, stdout="x")
     on_event("agent.thought", run=run_id, i=1, thought="read the review engine")
@@ -145,7 +145,7 @@ check("id: a fresh id has the sub_ prefix",
 
 # --- 2. the parent path links the card to the child ------------------------
 check("agent: the chat path creates the id BEFORE the tool.call",
-      AGENT_SRC.index("sid = _sub.new_id()") < AGENT_SRC.index('on_event("tool.call", session=sess["id"], tool="subagent"'))
+      AGENT_SRC.index("sid = recall or _sub.new_id()") < AGENT_SRC.index('on_event("tool.call", session=sess["id"], tool="subagent"'))
 check("agent: the call args name the child (nested UI anchor)",
       '"subagent_id": sid}' in AGENT_SRC or '"subagent_id": sid,' in AGENT_SRC)
 check("agent: spawn receives the same emitter (child frames reach the transcript)",

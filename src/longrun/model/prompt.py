@@ -425,13 +425,36 @@ def _provider_subagents(sess, ws, ctx):
                 lines.append("- `%s` — %s" % (name, when))
         if not lines:
             return ""
+        # Operator (2026-12-17): the caller can only recall a child whose id it
+        # was shown, so list the ones already started in THIS chat (id + status +
+        # aim). Rebuilt from the durable records every turn, never remembered.
+        _recall = ""
+        try:
+            _kids = sub.children_of((sess or {}).get("id"))
+            if _kids:
+                _recall = ("\n\n## Recallable children (this chat)\n"
+                    "You already started these children here. RE-CALL one with "
+                    '{"action":"subagent","subagent_id":"<id>","aim":"<follow-up>"} '
+                    "to continue it WITH ITS OWN CONTEXT (it keeps what it already "
+                    "knew) — start a FRESH child only by omitting `subagent_id`. "
+                    "Each stays recallable until this session is reset or deleted:\n"
+                    + "\n".join("- `%s` [%s] — %s"
+                                % (k.get("id"), k.get("status") or "?",
+                                   k.get("goal") or "")
+                                for k in _kids[:12]))
+        except Exception:  # noqa: BLE001 — a prompt nicety must never break a turn
+            _recall = ""
         return ("## Subagent roles\n"
             "Delegate a self-contained subtask with "
             '{"action":"subagent","aim":"<complete instruction>","role":"<name>"} '
-            "(the child sees ONLY the aim, never your conversation). Pick the "
+            "(a FRESH child sees ONLY the aim, never your conversation). Pick the "
             "role whose WHEN matches the work; omit `role` for a generic child. "
-            "LIFECYCLE (inline subagents only, not team dispatch/graph): each child is a FRESH standalone run — its own plan context and transcript, no memory of your chat or of earlier children; its result is delivered to you and its durable record dies with your session (`subagent.purge_parent`). It stores no long-term context.\n"
-            + "\n".join(lines))
+            "LIFECYCLE (inline subagents only, not team dispatch/graph): a child is "
+            "one call of a standalone run (its own plan context and transcript); "
+            "pass `subagent_id` to RECALL an existing child and it KEEPS ITS THREAD "
+            "and stays recallable until your session is reset or deleted "
+            "(`subagent.purge_parent`).\n"
+            + "\n".join(lines) + _recall)
     except Exception:  # noqa: BLE001 — the prompt must never break the chat
         return ""
 

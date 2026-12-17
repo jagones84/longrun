@@ -1706,8 +1706,13 @@ def run_acceptance(spec, run_id, workspace):
 
 def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_id=None,
                  workspace=None, fallbacks=None, token_budget=None, session=None,
-                 acceptance=None, usd_budget=None):
+                 acceptance=None, usd_budget=None, seed_history=None):
     """Sense-think-act loop with real tools behind the approval gate + HITL.
+
+    `seed_history` (optional): the message history a RECALL reuses — a re-called
+    subagent continues its own thread instead of starting from zero. The new
+    goal is appended after the seed, and the full history is returned so the
+    caller persists it for the next recall.
 
     M6: `token_budget` caps cumulative prompt+completion tokens for the run
     tree (own calls + subagent descendants); `None` disables the check.
@@ -1828,7 +1833,9 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
     # from scratch each iteration, never learns its own tool output, and loops
     # forever (the exact failure that looked like "the model cannot install the
     # app"). We carry assistant actions + observations across the whole run.
-    hist = []
+    # Operator (2026-12-17): a RECALL seeds it from the child's prior thread, so
+    # the re-called child keeps what it already learned.
+    hist = [dict(m) for m in (seed_history or []) if isinstance(m, dict)]
     # H4: the history copy must not be shorter than the observation the model
     # just received — a 6000-char observation cut to 4000 dropped its tail on
     # the very next turn with no marker.
@@ -1906,7 +1913,20 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                         + srv.SKILLS_POLICY + ("\n" + _sk if _sk else "") + "\n\n"
                         + tool_context() + ("\n\n" + mx if mx else "")
                         + ("\n\n" + _shell_hint if _shell_hint else ""))
-                if not hist:
+                if seed_history:
+                    # Operator (2026-12-17): a recalled child already has the
+                    # earlier turns above; hand it the NEW instruction without
+                    # restarting the thread.
+                    hist.append({"role": "user", "content":
+                                 "Goal (continuing this SAME thread — the earlier "
+                                 "turns above are your own context and results): "
+                                 "%s\n\nWork step by step: issue ONE action per "
+                                 "message, read each Observation, then continue "
+                                 "from what you already learned. Do not repeat an "
+                                 "action that already succeeded. Keep going until "
+                                 "the goal is fully accomplished (max %d steps)."
+                                 % (goal, max_steps)})
+                elif not hist:
                     hist.append({"role": "user", "content":
                                  "Goal: %s\n\nWork step by step: issue ONE action "
                                  "per message, read each Observation, then continue "
@@ -2008,7 +2028,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                     st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
                                      "summary": summary, "budget_capped": True})
                     _record_metrics()
-                    return _result(st, goal, model)
+                    return _result(st, goal, model, hist)
 
             # Daily MONEY hard stop (Paperclip-class): checked after every priced
             # call, so the run stops as soon as the SESSION's spend today reaches
@@ -2026,7 +2046,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                     st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
                                      "summary": summary, "budget_capped": True})
                     _record_metrics()
-                    return _result(st, goal, model)
+                    return _result(st, goal, model, hist)
                 # Warn ONCE per run when spend crosses `budget.warn_pct` of the cap.
                 if _g.get("warn") and not getattr(st, "_usd_warned", False):
                     st._usd_warned = True
@@ -2059,7 +2079,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
                                  "summary": summary})
                 _record_metrics()
-                return _result(st, goal, model)
+                return _result(st, goal, model, hist)
 
             # 8606f9f5ef99: the grace round may only CLOSE the run. A tool
             # answer there is refused without executing: the refusal is
@@ -2148,7 +2168,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
                                  "summary": summary})
                 _record_metrics()
-                return _result(st, goal, model)
+                return _result(st, goal, model, hist)
 
             # M5: frequency guard. The identical-action trap above misses a model
             # calling one TOOL TYPE dozens of times with different args (DeerFlow:
@@ -2176,7 +2196,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                         st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
                                        "summary": summary, "loop_capped": True})
                         _record_metrics()
-                        return _result(st, goal, model)
+                        return _result(st, goal, model, hist)
 
             # M3a R3 intent fence (C1): note-only, never blocks. The
             # per-trace locus of blame does not exist (Thm. 3), so a
@@ -2294,7 +2314,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         on_event("agent.error", run=st.id, error=str(e), termination=st.termination)
     # S1 (2026-11-15): record run finish for the local optimizer
     _record_metrics()
-    return _result(st, goal, model)
+    return _result(st, goal, model, hist)
 
 
 #: How many failed calls the closure line names before summarising the rest.
@@ -2397,7 +2417,7 @@ def max_steps_summary(max_steps, run_id):
     return "stopped at max_steps=%d; trace: data/graphs/%s.json" % (max_steps, run_id)
 
 
-def _result(st, goal, model):
+def _result(st, goal, model, history=None):
     # 2026-12-14 (B): release the headless run's inflight bracket — EVERY exit
     # path (finish, budget, no-progress, loop-cap, max_steps, park, error)
     # passes through here, so the drain's wait_idle is never left holding a
@@ -2445,7 +2465,10 @@ def _result(st, goal, model):
             "termination": st.termination,
             "summary": st.summary, "trace": st.trace, "prm": prm_report,
             "failures": failed_tool_calls(st.trace),
-            "acceptance": getattr(st, "acceptance", None)}
+            "acceptance": getattr(st, "acceptance", None),
+            # Operator (2026-12-17): the run's conversation, so a RECALL
+            # (subagent.resume) can seed the next call with the same thread.
+            "history": history or []}
 
 
 def _goal_title(goal, limit=80):
