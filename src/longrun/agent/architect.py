@@ -29,6 +29,7 @@ substrate (Layer 2) of the Longrun harness:
 """
 import json
 import os
+import re
 import time
 
 from longrun.agent import automation_log
@@ -2229,6 +2230,21 @@ def _resolve_agent_session(ref):
     return None, None
 
 
+def agent_ref_error(ref):
+    """The ONE message for an agent ref that resolved to nobody.
+
+    A job id (``J7``, ``J7.2``) is a valid identifier that simply is not an
+    agent: saying only "no such agent" hid the real mistake from the caller
+    (autodebug 20261216-2350). Name the tool that DOES take it instead.
+    """
+    target = str(ref or "").strip()
+    if re.match(r"(?i)^j\d+(\.\d+)*$", target):
+        return ("%s is a job id, not an agent — this verb needs an agent "
+                "(A-id, name or session id); read the job with "
+                'job.get {"job": "%s"} or job.wait' % (target, target))
+    return "no such agent: %s" % target
+
+
 def resolve_agent_session(ref):
     """Public accessor for the ONE agent/session resolver (`_resolve_agent_session`).
 
@@ -3201,7 +3217,7 @@ def _delegate_status(args, caller=None):
     member = member or {}
     aid = str(member.get("id") or "")
     if not aid:
-        return {"ok": False, "error": "no such agent: %s" % target}
+        return {"ok": False, "error": agent_ref_error(target)}
     scope = None if (args or {}).get("_peer_call") else coordinator_scope(caller)
     if scope is not None and aid not in scope:
         return _scope_denied("delegate.status",

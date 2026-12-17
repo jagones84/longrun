@@ -302,7 +302,7 @@ def _resolve_delegate(agent, run_id=None):
     member = member or {}
     aid = str(member.get("id") or "")
     if not aid:
-        return None, "no such agent: %s" % target
+        return None, _arch.agent_ref_error(target)
     scope = _arch.coordinator_scope(run_id)
     # Peer opening (2026-12-16): a caller with NO delegation scope of its own
     # (a leaf, a plain session) may address ANY agent — that is the point of
