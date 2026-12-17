@@ -3412,6 +3412,10 @@
     .gitsc .gitrv-prog { order: 2; margin-left: 28px; }
     .gitsc .gitrv-open { order: 3; }
     .gitsc .gitrv-read { flex-wrap: wrap; row-gap: 2px; }
+    .gitsc .gitrv-read-n { order: 0; }
+    .gitsc .gitrv-read .u-f1 { display: none; }
+    .gitsc .gitrv-read button { order: 1; }
+    .gitsc .gitrv-next { flex: 1 1 100%; order: 2; text-align: center; }
     .gitsc .gitrv-read-p { flex: 1 1 100%; order: 3; padding-left: 2px; }
     .gitsc .gitrv-meta { display: none; }
     .gitsc .gitrv-ch { flex-wrap: wrap; row-gap: 1px; }
