@@ -47,12 +47,16 @@ ARCHITECT_TITLE = "Architect"
 #: Telegram binding ⇒ re-onboarding).
 TELEGRAM_SESSION_ID = "telegram"
 TELEGRAM_TITLE = "Telegram"
-#: 2026-12-17 (operator): the Autodebug Janitor is a PINNED resident session, like
+#: 2026-12-17 (operator): the Janitor (autofix) is a PINNED resident session, like
 #: the Architect — undeletable, reaching the exclusive tools through the SAME
 #: `SYSTEM_SESSIONS` set. Its session id is the one the `autodebug-janitor` routine
 #: already drives; it keeps its OWN transcript (the round log) and is NOT stateless.
 JANITOR_SESSION_ID = "bfd5e48fdc50"
-JANITOR_TITLE = "Autodebug Janitor"
+JANITOR_TITLE = "Janitor (autofix)"
+#: Titles the janitor carried BEFORE the operator's 2026-12-17 rename: a store
+#: written under one of these is repaired to `JANITOR_TITLE` at boot, the same
+#: one-time rule the Architect's `_LEGACY_TITLE` follows.
+_LEGACY_JANITOR_TITLES = ("Autodebug Janitor",)
 #: The ONE table of resident SYSTEM sessions: (id, title, stateless, undeletable).
 #: `SYSTEM_SESSIONS` (who is systemic), `UNDELETABLE_SESSIONS` (who the delete guard
 #: refuses) and the boot ensure all derive from THIS, so a new resident is added
@@ -1460,7 +1464,9 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
                 changed = True
         # 2026-11-11: one-time rename for an existing store (old label only, never a
         # title the operator typed).
-        if not sess.get("title") or sess.get("title") == _LEGACY_TITLE:
+        if not sess.get("title") or sess.get("title") == _LEGACY_TITLE \
+                or (sid == JANITOR_SESSION_ID
+                    and sess.get("title") in _LEGACY_JANITOR_TITLES):
             sess["title"] = title
             changed = True
     if changed:
@@ -1538,7 +1544,7 @@ def ensure_telegram_session():
 
 
 def ensure_janitor_session():
-    """Ensure the Autodebug Janitor resident exists: system, undeletable, keeps its log.
+    """Ensure the Janitor (autofix) resident exists: system, undeletable, keeps its log.
 
     Same SYSTEM behaviour as the Architect and the Telegram twin (`allow_architect`,
     the exclusive namespace, the whole-org scope) via `SYSTEM_SESSIONS`, but
@@ -1547,15 +1553,32 @@ def ensure_janitor_session():
     """
     sess = _ensure_resident_record(JANITOR_SESSION_ID, JANITOR_TITLE,
                                    stateless=False, undeletable=True)
+    _sync_janitor_agent_name()
     _ensure_pinned_agent(JANITOR_SESSION_ID)
     return sess
+
+
+def _sync_janitor_agent_name():
+    """Move the janitor's agent NAME off a retired title, once (boot + ensure).
+
+    Same one-time rule the Architect's and the Telegram twin's entities follow:
+    only a name that IS a retired title is rewritten, an operator's own choice
+    is left alone. Never raises — a rename must not stop the boot.
+    """
+    try:
+        from longrun.agent import agents as agents_mod
+        _rec = agents_mod.REGISTRY.get(JANITOR_SESSION_ID) or {}
+        if _rec.get("name") in _LEGACY_JANITOR_TITLES:
+            agents_mod.REGISTRY.set_name(JANITOR_SESSION_ID, JANITOR_TITLE)
+    except Exception:  # noqa: BLE001 — a rename must never stop the boot
+        pass
 
 
 def ensure_resident_sessions():
     """Ensure EVERY resident in `RESIDENTS` exists with its flags, at boot.
 
     ONE loop over the ONE table: adding a resident is one row there, never a new
-    call site here — the Architect, the Telegram twin and the Autodebug Janitor
+    call site here — the Architect, the Telegram twin and the Janitor (autofix)
     are repaired by the same body, so their flags can never drift apart. Returns
     the list of (possibly updated) session dicts.
     """
@@ -1563,6 +1586,8 @@ def ensure_resident_sessions():
     for sid, title, stateless, undeletable in RESIDENTS:
         try:
             out.append(_ensure_resident_record(sid, title, stateless, undeletable))
+            if sid == JANITOR_SESSION_ID:
+                _sync_janitor_agent_name()
             _ensure_pinned_agent(sid)
         except Exception:  # noqa: BLE001 — one bad resident must not block the boot
             continue
@@ -1573,8 +1598,8 @@ def is_undeletable(sid):
     """True when `sid` is a session the operator must not delete.
 
     Decoupled from `is_system_session` (2026-11-28): the undeletable residents
-    (`UNDELETABLE_SESSIONS`: the Architect and, since 2026-12-17, the Autodebug
-    Janitor) are undeletable by identity; any other session by its own
+    (`UNDELETABLE_SESSIONS`: the Architect and, since 2026-12-17, the Janitor
+    (autofix)) are undeletable by identity; any other session by its own
     `undeletable` flag. The onboarded Telegram twin is a separate case, guarded by
     `telegram.is_bound` (2026-12-13). One of the delete guard's questions
     (`core/httpapi.delete_session`).

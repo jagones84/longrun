@@ -5646,7 +5646,7 @@ def main():
     try:
         # 2026-12-17 (operator): every RESIDENT session is ensured at boot, from the
         # ONE `architect.RESIDENTS` table — the Architect, the Telegram twin and the
-        # Autodebug Janitor. Before this only the Architect was repaired at boot (and
+        # Janitor (autofix). Before this only the Architect was repaired at boot (and
         # telegram lazily on the first channel turn), so a resident's `system` /
         # `undeletable` / `allow_architect` flags could be missing until something
         # touched it. Idempotent; one bad resident never blocks the boot.

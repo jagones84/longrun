@@ -549,7 +549,7 @@ def _provider_architect(sess, ws, ctx):
     # this section too — with its OWN intro (it is not the Architect, it is NOT
     # stateless, it is deletable) and without the Architect's stateless tail.
     is_telegram = sid == getattr(lra, "TELEGRAM_SESSION_ID", "telegram")
-    # 2026-12-17: the Autodebug Janitor is the third resident — it reaches the SAME
+    # 2026-12-17: the Janitor (autofix) is the third resident — it reaches the SAME
     # exclusive namespace, so it gets this section with its OWN intro (it is not the
     # Architect, and it is NOT stateless: its transcript is the round log).
     is_janitor = sid == getattr(lra, "JANITOR_SESSION_ID", "")
@@ -582,8 +582,9 @@ def _provider_architect(sess, ws, ctx):
         )
     elif is_janitor:
         intro = (
-            "## The Architect's namespace (this session is the Autodebug Janitor)\n"
-            "You are the harness's PINNED nightly defect-closer: a resident with the SAME "
+            "## The Architect's namespace \u2014 this session is Janitor (autofix)\n"
+            "You are the harness's PINNED nightly defect-closer (Janitor (autofix)): a "
+            "resident with the SAME "
             "exclusive tools as the Architect (`namespace.tool`, e.g. `agent.get`, "
             "`routine.list`, `webui.inspect`). Unlike the Architect you are NOT stateless "
             "\u2014 your transcript IS the round log and is kept. Your brief is your "
