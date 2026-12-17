@@ -107,7 +107,7 @@ PREFERRED_CHEAP_MODELS = (
     "openrouter:deepseek/deepseek-v4.1-flash",
     "openrouter:deepseek/deepseek-v4-flash-0731",
     "openrouter:z-ai/glm-5.3-flash",
-    "openrouter:meta/muse-spark-1.3-contributor",
+    "openrouter:meta/muse-spark-1.3",
     "deepseek:deepseek-flash",
     "deepseek:deepseek-v4-pro",
 )

@@ -71,7 +71,7 @@ def _locked(reload=False):
     return {
         "allowed_models": AUTH,
         "roles": {"chat": {"model": "openai:gpt-6-astra",
-                           "fallbacks": ["openrouter:meta/muse-spark-1.3-contributor",
+                           "fallbacks": ["openrouter:meta/muse-spark-1.3",
                                          "deepseek:deepseek-flash"]}},
         "default_fallbacks": [],
     }
@@ -86,7 +86,7 @@ try:
     check("B3 a paid outsider is blocked",
           not routing.model_allowed("openai:gpt-6-astra")
           and not routing.model_allowed("anthropic:claude-sonnet-5")
-          and not routing.model_allowed("openrouter:meta/muse-spark-1.3-contributor"))
+          and not routing.model_allowed("openrouter:meta/muse-spark-1.3"))
     check("B4 a LOCAL roster alias is never blocked (it cannot cost anything)",
           routing.model_allowed("qwen-3.8-27b-uncensored-q8"))
     check("B5 an unresolved synthetic id is never blocked (tests, local aliases)",

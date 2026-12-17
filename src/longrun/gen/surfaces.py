@@ -84,7 +84,7 @@ _AUTOMATE_PROMPTS = {
         "Always pick lightweight, cost-effective remote cloud models (e.g. "
         "`openrouter:deepseek/deepseek-v4.1-flash`, `deepseek:deepseek-flash`, "
         "`openrouter:z-ai/glm-5.3-flash`, "
-        "`openrouter:meta/muse-spark-1.3-contributor`), never heavy local models, and "
+        "`openrouter:meta/muse-spark-1.3`), never heavy local models, and "
         "draft clear, concise `ROLE.md` prompts.\n"
         "HOW A WHOLE ORG IS BUILT (the shape the operator expects):\n"
         "A. TEAM — one `team.create` (name + description; the icon comes from the "
