@@ -75,8 +75,9 @@ function selectSession(s) {
   // I change chat". #chatHead and the collapsed-panel badge were repainted only by
   // the rail reload, which this switch no longer does (5c53829f): the transcript moved
   // and the PREVIOUS session's name stayed above it. Both are local paints over the
-  // titles already cached from the last /api/sessions payload — no refetch.
-  _setActiveTitle(s.title || _sessTitle[s.id] || s.id);
+  // title from the switch argument, else the cache from the last /api/sessions payload —
+  // no refetch; an untitled chat stays empty so renderChatHead shows its own placeholder.
+  _setActiveTitle(s.title || _sessTitle[s.id] || "");
   renderChatHead();
   updateSessBadge();
   if (_changedSession) ctxNa("loading");
