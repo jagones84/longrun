@@ -14,15 +14,16 @@ Pinned here:
     API-declared default (`_defaultModelRef` / `d.default`), and the
     loaded/first-of-list fallback chain is gone from it;
   * behaviour (node, the real `modelLabel`/`currentModel`/`_modelShort`
-    extracted from the shipped file): no session override -> the label
-    reads "default · <name>" and the title carries the full default ref;
-    a session override -> the label reads "<name> · override" and the
-    title explains the override;
-  * source: `renderModelMenu` opens (chat mode) with a status row naming
-    the model in use and WHY ("session override: X" / "default: X"), and
-    when an override exists it offers a "use default" row wired to
-    `useDefaultModel`, which clears the session override (server POST with
-    an empty model, the existing clear path of the /model endpoint).
+    extracted from the shipped file), operator 2026-12-18 ("i don't like
+    'override' — put an asterisk if the model is the default"): the label
+    is the bare short name, and a trailing " *" marks the DECLARED default;
+    a session override shows the bare name (no word). The title still
+    carries the full ref and explains the override.
+  * source: `renderModelMenu` opens (chat mode) with a status row that uses
+    the SAME mark (a trailing " *" = declared default), and when an override
+    exists it offers a "use default" row wired to `useDefaultModel`, which
+    clears the session override (server POST with an empty model, the
+    existing clear path of the /model endpoint).
 
 Run: python3 tests/acceptance/a36622d297bc_the_chat_model_label_says_default_or_session_override_and_loadmodels_never_persists_an_undeclared_fallback.py
 """
@@ -122,20 +123,20 @@ try:
 except Exception as e:
     out = {}
     check("2x node harness runs", False, str(e))
-check("2a no override -> label reads 'default · <name>'",
-      out.get("noOverride") == "default · default-1", out)
+check("2a no override -> label is the default name with the '*' mark",
+      out.get("noOverride") == "default-1 *", out)
 check("2b no override -> title carries the full default ref",
       "prov:default-1" in (out.get("noOverrideTitle") or ""), out)
-check("2c session override -> label reads '<name> · override'",
-      out.get("override") == "chosen-9 · override", out)
+check("2c session override -> label is the bare name, no word",
+      out.get("override") == "chosen-9", out)
 check("2d session override -> title explains the override",
       "override" in (out.get("overrideTitle") or "") and "prov:chosen-9" in (out.get("overrideTitle") or ""), out)
 
 # ---- 3. the menu states what is in use, and offers the way back ------------
 check("3a renderModelMenu carries a status row (mm-status)",
       "mm-status" in MENU)
-check("3b the status row distinguishes session override from default",
-      "session override:" in MENU and "default:" in MENU)
+check("3b the status row marks the declared default with the same ' *' (no words)",
+      'eff === _defaultModelRef ? " *" : ""' in MENU and "session override: " not in MENU)
 check("3c an override offers a 'use default' row wired to useDefaultModel",
       "useDefaultModel" in MENU and "use default" in MENU)
 check("3d useDefaultModel clears the session override",

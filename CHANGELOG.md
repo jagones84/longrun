@@ -22,6 +22,18 @@ All notable changes to Longrun are documented here. The format follows
   'tools[0].function.name'`). Pinned by
   `tests/acceptance/89d5a70463bb_an_empty_todo_harness_action_goes_through_the_empty_call_gate_and_its_native_schema_is_offered_with_a_provider_safe_wire_name.py`.
 
+- **Coordinators reset a delegate session BEFORE delegating (operator, 2026-12-17).**
+  A coordinator's prompt (`model.prompt._provider_role`, the `## Your team` block)
+  now carries the RESET BEFORE DELEGATE rule: before `agentcall.launch` to a
+  teammate, `sessions.reset` it when it is the first call to that session or the
+  topic is unrelated; when the session is large, `sessions.peek` first (todos +
+  justifications only, never the full transcript) and choose reset / compact /
+  nothing; same topic launches as-is. The always-on `CHAT_TOOL_PROMPT` REUSE
+  HYGIENE parenthesis names the same three choices and points at the block, and
+  the `agentcall.launch` tool description carries ONE pointer (no restated logic,
+  no code gate — prompt-only). Pinned by
+  `tests/acceptance/7c37098fc7f4_coordinator_reset_before_delegate_rule_in_system_prompt_and_agentcall_pointer.py`.
+
 - **The Autodebug Janitor is a PINNED resident session (operator, 2026-12-17).**
   The nightly defect-closer (`Autodebug Janitor`, session `bfd5e48fdc50`, routine
   `autodebug-janitor`) is now undeletable like the Architect and reaches the SAME

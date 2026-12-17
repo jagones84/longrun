@@ -422,6 +422,7 @@ TOOL_SCHEMAS = {
             "the launched job; `stage_only` stages without running. DETACHED like "
             "dispatch: reply queued/steered if busy, new turn if idle — never "
             "`sleep`/poll `job.get`. First read afterwards: `agentcall.read`. "
+            "See the coordinator reset-before-delegate rule in the system prompt. "
             "Returns {ok, job, workers, deps, mode}."
         ),
         "type": "object",

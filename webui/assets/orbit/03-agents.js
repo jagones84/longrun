@@ -51,6 +51,10 @@ class AgentsView {
     // groupsOf needs it to keep the SELECTED team visible even when it is empty.
     this.scope = "ALL";
     this._seen = new Set(); this.focusSid = null;
+    // 2026-12-17 (operator): Ctrl/Cmd+click multi-select — a Set of session ids,
+    // toggled without moving the focusAgent selection. render() re-adds .msel from
+    // this set on every poll so the highlight survives a rebuild.
+    this.checked = new Set();
     // f853eef9ef04: set by OrbitApp — a row drop switches the shared sort to "manual".
     this.onManualOrder = null;
     // projmenu-groupsort: set by OrbitApp — a header drop switches the shared group sort.
@@ -299,7 +303,7 @@ class AgentsView {
     const ctxChip = (_ctxN == null || !isFinite(_ctxN)) ? ''
       : '<span class="actx' + (_ctxN >= 70 ? ' hot' : '') + '" title="context: '
         + _ctxN + '% of the budget">ctx ' + Math.round(_ctxN) + '%</span>';
-    return '<tr data-sid="' + esc(a.session) + '" data-grp="' + esc(grp) + '"' + hid + '>' +
+    return '<tr data-sid="' + esc(a.session) + '" data-grp="' + esc(grp) + '"' + (this.checked.has(a.session) ? ' class="msel"' : '') + hid + '>' +
       '<td class="aid"><span class="aidbox"><span class="rowgrip" title="drag to reorder this agent">⋮⋮</span>' + idCell + run + '</span></td>' +
       '<td class="acell">' +
         '<button type="button" class="linklike" data-aedit="name" data-sid="' + esc(a.session) + '" title="edit name and role" aria-label="edit name and role"><span class="aname">' + esc(a.name || "\u2014") + '</span></button>' +
@@ -487,6 +491,9 @@ class AgentsView {
   }
   /* b393ef4ac309: the row's own menu. Same three actions the buttons did, same endpoints. */
   openAgentMenu(ev, a, aid){
+    // 2026-12-17: the right-clicked row is IN the selected set and more than one is
+    // selected -> the menu gains a bulk "Assign N selected to team…" item.
+    const multi = this.checked.has(a.session) && this.checked.size > 1;
     const box = '<div style="display:flex;flex-direction:column;gap:2px;min-width:190px">' +
       (aid ? '<button type="button" class="btn ghost mi" data-amenu="go">↗ open ' + esc(aid) + '\u2019s session</button>' : '') +
       // 2026-12-02 (operator: "the dot menu in the AGENT panel doesnt allow to go to
@@ -498,6 +505,7 @@ class AgentsView {
       '<button type="button" class="btn ghost mi" data-amenu="prompt">\u270E edit prompt (ROLE.md)' +
         ((a.prompt_chars === 0) ? ' \u2731' : '') + '</button>' +
       '<button type="button" class="btn ghost mi" data-amenu="teams">⊞ teams…</button>' +
+      (multi ? '<button type="button" class="btn ghost mi" data-amenu="assignsel">⊞ Assign ' + this.checked.size + ' selected to team…</button>' : '') +
       '<button type="button" class="btn ghost mi" data-amenu="clear">↺ clear chat + tasks</button>' +
       '<button type="button" class="btn ghost mi" data-amenu="del">× release agent</button></div>';
     const m = openPopover(ev, box, {w: 232, h: 250});
@@ -518,6 +526,11 @@ class AgentsView {
     if (cst) cst.onclick = () => { closePopover(); if (this.onShowConst) this.onShowConst(a); };
     // 9063761dd8c2: the Teams picker that used to be its own column lives here now.
     m.querySelector('[data-amenu="teams"]').onclick = () => { closePopover(); this.openTeamPicker(ev, a); };
+    // 2026-12-17: multi-select bulk assign — one team picker, one loop over the
+    // SAME setTeamMembership (no second endpoint, no duplicated membership logic).
+    if (multi){
+      m.querySelector('[data-amenu="assignsel"]').onclick = () => { closePopover(); this.openMultiTeamPicker(ev); };
+    }
     m.querySelector('[data-amenu="clear"]').onclick = async () => {
       closePopover();
       if (!(await uiConfirm("Clear this session?",
@@ -571,7 +584,16 @@ class AgentsView {
       tr.onclick = (ev) => {
         if (ev.target.closest && ev.target.closest("input, textarea, select, [contenteditable], a, button")) return;
         if (window.DragSort && DragSort.consumeClick(ev)) return;
-        this.focusAgent(tr.dataset.sid, true);
+        const sid = tr.dataset.sid;
+        // 2026-12-17: Ctrl/Cmd+click toggles MULTI-select membership only — it never
+        // moves the focusAgent selection. The class flips in place; render() re-adds
+        // it from this.checked on every poll so the highlight survives a rebuild.
+        if (ev.ctrlKey || ev.metaKey){
+          if (this.checked.has(sid)) this.checked.delete(sid); else this.checked.add(sid);
+          tr.classList.toggle("msel", this.checked.has(sid));
+          return;
+        }
+        this.focusAgent(sid, true);
       };
     });
     // JAG-2.9: the A-id is the row's handle — click it to select this agent in BOTH
@@ -1021,6 +1043,34 @@ class AgentsView {
       {cls: "tmmenu", w: 240, h: 220});
     m.querySelectorAll('input[type="checkbox"]').forEach(cb => {
       cb.onchange = () => this.setTeamMembership(a.session, cb.dataset.tid, cb.checked);
+    });
+  }
+  /* 2026-12-17 (operator): Ctrl/Cmd+click multi-select — pick ONE team and assign
+     EVERY selected session to it. It reuses the SAME setTeamMembership per session
+     (no second endpoint, no duplicated membership logic): keepOpen keeps the roster
+     truthful through the loop, then the view refreshes ONCE. */
+  openMultiTeamPicker(ev){
+    const sids = [...this.checked];
+    const m = openPopover(ev, (this.teams && this.teams.length)
+      ? this.teams.map(t =>
+          '<button type="button" class="btn ghost mi" data-mt="' + esc(t.id) + '">' +
+          esc(t.symbol || "") + ' ' + esc(t.name) + '</button>').join("")
+      : '<div class="muted small" style="padding:6px 10px">no teams yet — create one above.</div>',
+      {cls: "tmmenu", w: 240, h: 220});
+    m.querySelectorAll('[data-mt]').forEach(b => {
+      b.onclick = async () => {
+        closePopover();
+        const _oc = this.onChanged;
+        this.onChanged = null;   // one refresh at the end, not once per session
+        try {
+          for (const sid of sids){
+            await this.setTeamMembership(sid, b.dataset.mt, true, true);
+          }
+        } finally {
+          this.onChanged = _oc;
+        }
+        if (this.onChanged) this.onChanged();
+      };
     });
   }
   /* JAG-2.4: `ref` is a SESSION id. The server resolves it to an agent id and, when

@@ -202,6 +202,13 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    handle + how to monitor: `job.get` / `sessions.read`, wait via `job.wait` /
    `sessions.wait` / `wait:true`) — `graph.dispatch` runs on the same jobs engine
    as `dispatch`, `sessions.send`/`goal`/`job.wait` on the same inbox rule.
+   **Reset before delegate (2026-12-17).** A coordinator's `## Your team` block
+   (`model.prompt._provider_role`) carries the RESET BEFORE DELEGATE rule: first
+   call to a teammate's session or an unrelated topic → `sessions.reset` it first;
+   a large session → `sessions.peek` first (todos + justifications only, never the
+   full transcript) then reset / compact / nothing; same topic → launch as-is. The
+   rule lives in the PROMPT only (no code gate); the `agentcall.launch` description
+   points at it instead of restating it.
 
 ## Request / turn lifecycle (one chat turn)
 

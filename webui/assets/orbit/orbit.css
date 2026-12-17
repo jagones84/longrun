@@ -334,6 +334,12 @@
   table.at tr.rowsel td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
   table.at tr.rowsel td.aid{box-shadow:inset 2px 0 0 var(--acc)}
   table.at tr.rowsel{outline:1px solid color-mix(in srgb,var(--acc) 60%,transparent);outline-offset:-1px}
+  /* 2026-12-17: multi-select (Ctrl/Cmd+click) highlight — the SAME accent language
+     as .rowsel but a distinct ring so a multi-selected row is not mistaken for the
+     focused one. */
+  table.at tr.msel td{background:color-mix(in srgb,var(--acc) 16%,transparent)}
+  table.at tr.msel td.aid{box-shadow:inset 2px 0 0 color-mix(in srgb,var(--acc) 80%,transparent)}
+  table.at tr.msel{outline:1px dashed color-mix(in srgb,var(--acc) 70%,transparent);outline-offset:-1px}
   table.at input.inp.mini{min-width:0;width:100%}
   table.at select.inp.mini{max-width:100%;min-width:0}
   table.at tr.brief td{background:rgba(9,14,26,.6);padding:9px}
