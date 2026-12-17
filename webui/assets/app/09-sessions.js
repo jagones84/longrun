@@ -71,6 +71,14 @@ function selectSession(s) {
   const _fromSid = sessionId;   // 2026-11-10: the unsent text moves with its session
   const _changedSession = sessionId !== s.id;
   setSessionId(s.id); localStorage.setItem("sf_session", sessionId);
+  // 2026-12-16 (operator, mobile): "the chat name at the top left does not update when
+  // I change chat". #chatHead and the collapsed-panel badge were repainted only by
+  // the rail reload, which this switch no longer does (5c53829f): the transcript moved
+  // and the PREVIOUS session's name stayed above it. Both are local paints over the
+  // titles already cached from the last /api/sessions payload — no refetch.
+  _setActiveTitle(s.title || _sessTitle[s.id] || s.id);
+  renderChatHead();
+  updateSessBadge();
   if (_changedSession) ctxNa("loading");
   _syncAttachmentBusyUI();
   _forceExpandActive = true;   // JAG-415: reveal this session's team group in the rail
