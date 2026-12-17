@@ -1192,6 +1192,18 @@ def cmd_dreaming(args):
     _emit(_dr, out)
 
 
+def cmd_promptaudit(args):
+    """Prompt anti-pattern audit (2026-12-17, Gap 1): stale rituals in prompt texts.
+
+    Report-only like every checker: findings exit 0, nothing is blocked
+    and nothing is edited — the verdict is evidence for the operator's
+    skill-value review round.
+    """
+    from longrun.harness.checks import prompt_audit as _pa
+    doc = _load_doc(args, "promptaudit FILE.json   # {texts:{name:text}} or {text:...}")
+    _emit(_pa, _pa.audit(doc))
+
+
 def cmd_harnesscov(args):
     """Round 171 (the survey *Agent Harness for LLM Agents*, ETCSLV): the coverage self-rating.
 
@@ -7726,6 +7738,10 @@ def _build_parser():
     p.add_argument("action", nargs="?", default="run", choices=["extract", "reflect", "consolidate", "run"])
     p.add_argument("file", nargs="?", help="JSON: {transcript:[...]}, {observations:[...]} or {session_logs:[...]}")
     p.set_defaults(fn=cmd_dreaming)
+    p = sub.add_parser("promptaudit",
+                       help="prompt anti-pattern audit: stale rituals in rule/skill texts (report-only)")
+    p.add_argument("file", nargs="?", help="JSON: {texts:{name:text}} or {text:...}")
+    p.set_defaults(fn=cmd_promptaudit)
     p = sub.add_parser("regret",
                        help="directional regret: a newly-broken criterion vs a still-unsolved one")
     p.add_argument("file", nargs="?", help="JSON: {baseline:{...}, candidate:{...}}")
