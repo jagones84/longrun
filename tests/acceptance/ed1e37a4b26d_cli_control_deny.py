@@ -56,7 +56,12 @@ READ = {"artifacts", "diagnostics", "docsguard", "events", "feed", "harness",
         # 2026-12-07: `worktrees` prints the ownership table (`repogit.worktrees_report`)
         # — a pure read, like `status`. It was added to the parser without a READ entry,
         # so the ratchet flagged it; the verb is read-only, so it belongs here.
-        "worktrees"}
+        "worktrees",
+        # 2026-12-17: `promptaudit` is a pure checker (doc in, verdict out) and
+        # `dreaming` either runs the pure checker actions or the live pass,
+        # which writes ONLY its own report/proposals under <data>/dreaming/ —
+        # no control-plane state, never the operator memory. Both belong here.
+        "promptaudit", "dreaming"}
 
 # ---- A/B: the ratchet over the LIVE parser ----------------------------------
 parser = forge._build_parser()

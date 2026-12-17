@@ -28,7 +28,8 @@ Survey, not live (ADR-0003): every checker here is CLI-only, report-only
 evidence about a record it was handed — never runtime enforcement, and no
 checker name (``handoff_depth``, ``outcome``, ``dreaming``) implies the live
 system blocks, grades or reflects anything. Measured 2026-12-15: 153 modules,
-149 imported by ``core/forge.py``, 0 imported by the runtime; the 3 orphans not
+149 imported by ``core/forge.py``, 0 imported by the runtime; re-measured
+2026-12-17: 154 modules, 151 imported by ``core/forge.py``; the 3 orphans not
 even reached by the CLI are ``handoff_depth``, ``outcome`` and
 ``restart_verify``. (``dreaming`` left this list on 2026-12-17: the forge
 ``dreaming`` group reaches the checker and ``memory/dreaming_runner.py``
