@@ -6,6 +6,25 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **The microphone now runs on the LOCAL whisper model, not the browser's STT
+  (operator, 2026-12-18: "non accetto questo stupido modello che traduce quando parlo
+  ... mantieni le due lingue italiano e inglese come prima ma usa un modello migliore").**
+  `micToggle()` preferred `SpeechRecognition` (Google's / the OS dictation) whenever it
+  existed and reached the local whisper only on a recognizer ERROR — so the operator's
+  mic ran on the weak engine while `large-v3-turbo` on this GPU (measured: `cuda True`,
+  `voice.resolve_model()` = `~/.cache/whisper/large-v3-turbo.pt`, `voice_status()`
+  `stt.available: true`) sat one branch away. `_localSttPreferred()` asks the existing
+  `GET /api/voice/status` and caches ONLY a definitive `stt.available === true` (a
+  transient failure — warming up, 401, a proxy error page — is retried on the next
+  click instead of pinning the weak engine for the page load); the probe is shared
+  (`_localSttProbe`) and `_localProbing` stops a second click from double-starting;
+  the browser recognizer stays the fallback when the server has no whisper. The it/en
+  control is untouched — `_sttLangHeader()` still decides what the upload sends and
+  `_sttRecLang()` what the recognizer asks. Pinned by
+  `tests/acceptance/e026fdd207b9_the_mic_prefers_the_local_whisper_model_when_the_server_says_it_is_available.py`
+  (18/18, driving the real `micToggle` in node for status available / unavailable /
+  probe-failed). No spec covers the voice engine choice, so none was edited.
+
 - **One turn can no longer emit an unbounded chain of `CALL BLOCKED (repeat #N)`
   nudges (operator, 2026-12-18: "See images why that harness list of messgaes? Its a
   bug").** Session `630119551a60` (Refactor Engineer) emitted **196** of them in 47
