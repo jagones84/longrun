@@ -3336,7 +3336,10 @@
      hover/focus tooltip, so it never clips inside the narrow rail. */
   .gitsc .gitrv-next { color: var(--acc); border-color: var(--acc); white-space: nowrap;
     position: relative; display: inline-flex; align-items: center; gap: 4px; }
-  .gitsc .gitrv-tip { display: none; position: absolute; bottom: calc(100% + 5px);
+  /* The bar is `position: sticky; top: 0` inside the inspector scroller
+     (`[data-col="context"]`, `overflow-y: auto`), so a tip ABOVE it is cut off —
+     the label hangs BELOW the control instead. */
+  .gitsc .gitrv-tip { display: none; position: absolute; top: calc(100% + 5px);
     right: 0; z-index: 4; padding: 3px 7px; border-radius: 6px; background: var(--panel2);
     border: 1px solid var(--line-2); color: var(--txt); font-size: 10.5px; font-weight: 600;
     white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
