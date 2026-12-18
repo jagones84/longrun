@@ -11,7 +11,7 @@
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _seqPaint, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setNowLast} from './02-chat-todos.js';
 import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
-import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
+import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, _turnClockHold, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -197,7 +197,7 @@ function _applyFinalReply(d) {
   if (last && String(last.dataset.raw || "").trim() === t.trim()) return;
   _foot(who("ai", t, d.ts || null));
 }
-function _resetChatTree() { _setChatNodes({}); _setChatData(new Map()); _setChatSections({}); _setActiveScope(null); _setActiveNodeId(null); _setSysInjectEl(null); _setTurnGroup(null); _setTurnN(0); _setNowLast(""); _setTurnHeadEl(null); _setTurnT0(0); _setTurnElapsed(0); _setTurnCounts({}); _setTurnCards([]); _setCiteIndex({}); if (_turnTimer) { clearInterval(_turnTimer); _setTurnTimer(null); } _updateNowBar(); buildDotRail(); }
+function _resetChatTree() { _setChatNodes({}); _setChatData(new Map()); _setChatSections({}); _setActiveScope(null); _setActiveNodeId(null); _setSysInjectEl(null); _setTurnGroup(null); _setTurnN(0); _setNowLast(""); _turnClockHold(); _setTurnHeadEl(null); _setTurnT0(0); _setTurnElapsed(0); _setTurnCounts({}); _setTurnCards([]); _setCiteIndex({}); if (_turnTimer) { clearInterval(_turnTimer); _setTurnTimer(null); } _updateNowBar(); buildDotRail(); }
 function _nodeDepth(id, d) {
   // JAG-170: depth from the GRAPH hierarchy, independent of draw order, so the
   // indentation stays aligned even when the parent has not been rendered yet.

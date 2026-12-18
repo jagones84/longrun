@@ -222,7 +222,9 @@ function _turnStart(anchor) {
   // the observed mid-turn RESET. Only a replay rebuilds its own per-turn clocks:
   // `_historyReplaySession === sessionId` marks the replay's own turn boundary.
   if (_turnT0 && _historyReplaySession !== sessionId) return false;
+  if (_historyReplaySession !== sessionId) _turnHold = null;   // a real new turn: no stale hold
   _turnT0 = Date.now(); _turnElapsed = 0; _turnCounts = {}; _turnCards = [];
+  _liveTurnSid = sessionId;   // 2026-12-17: the open clock belongs to THIS session
   // Citations are resolved per TURN: a turn's cards are rendered before its
   // answer, and reusing one session-wide index would let an old answer resolve
   // `[w1]` to a newer hit after a process restart (the tool counter restarts too).
@@ -260,6 +262,37 @@ function _turnBegin() {
   _turnHeadPing();
 }
 let _turnAnchor = null;
+/* 2026-12-17 (operator: "the worked for resets mid-turn, and the turn is the SAME"):
+   a transcript REBUILD — a mid-turn compaction republishes the whole chat — throws
+   the running turn's clock away with the tree it lived in (`_resetChatTree` zeroes
+   `_turnT0`) and the replay then re-arms `_turnStart` at the running turn's own
+   prompt, so the header restarted at 0s. The clock is HELD here, before the tree
+   goes, and handed back to the rebuilt header by `loadHistory` — never to another
+   session's rebuild, and only when a real turn was open (no replay in progress). */
+let _turnHold = null;
+let _liveTurnSid = null;
+function _turnClockHold() {
+  // Nothing to keep when no turn is open, or when this IS a replay (the replay's
+  // own per-turn clocks are what is being built). A second `_resetChatTree` of the
+  // SAME rebuild must not clobber the hold the first one took.
+  if (!_turnT0 || _historyReplaySession === sessionId) return;
+  _turnHold = { sid: _liveTurnSid || sessionId, t0: _turnT0, elapsed: _turnElapsed,
+                counts: Object.assign({}, _turnCounts) };
+}
+function _turnClockRelease(sid) {
+  const h = _turnHold;
+  // A hold is consumed ONLY by the session that took it: a rebuild for another
+  // session must not destroy (or adopt) the clock of a turn still running here.
+  if (!h || h.sid !== sid) return false;
+  _turnHold = null;
+  if (!_turnT0 || !_turnHeadEl) return false;  // no rebuilt header to hand it to
+  _turnT0 = h.t0; _turnElapsed = h.elapsed; _turnCounts = h.counts;
+  _turnHeadPing();                             // re-arm the 1s clock and repaint the total
+  return true;
+}
+/* A hold left behind by a rebuild that moved to ANOTHER session is stale: the tree
+   it measured is gone, so a later replay of the old session must not adopt it. */
+function _turnClockDrop() { _turnHold = null; }
 function _turnHeadPing() {
   if (!_turnT0) return;
   // 2026-12-14 (operator: one header per turn — the Turn.N group IS the turn, the
@@ -351,7 +384,10 @@ function _turnEnd(seconds, fromClock) {
   // finished turn; it must create its own (see `_turnBegin`).
   _turnHeadEl = null; _turnAnchor = null;
   _turnCounts = {}; _turnCards = []; _citeIndex = {};
-  _turnT0 = 0;
+  _turnT0 = 0; _liveTurnSid = null;
+  // a finished turn leaves no clock to hand to a later rebuild (a replay's own
+  // per-turn freeze must NOT drop the hold taken before the tree was rebuilt)
+  if (_historyReplaySession !== sessionId) _turnHold = null;
 }
 function _turnAddPayload(payload) {
   if (!payload || typeof payload !== "object") return;
@@ -1787,7 +1823,7 @@ let _historySeq = 0;   // JAG-485: generation of the newest loadHistory() run
 let _historyGraphPending = new Map();
 
 // M3: module exports
-export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnBegin, _turnAnchor, _turnHeadPing, _turnKids, _markSayWork, _takeSayWork, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
+export { TOOL_SVG, _baseName, _hostOf, _argsObj, _proseFold, _toolArgsText, _toolUI, _toolNameHTML, _turnT0, _turnElapsed, _turnTimer, _turnHeadEl, _turnCounts, _turnCards, _citeIndex, _TALLY_LABEL, _toolClass, _turnStart, _turnBegin, _turnAnchor, _turnClockHold, _turnClockRelease, _turnClockDrop, _turnHeadPing, _turnKids, _markSayWork, _takeSayWork, _turnTallyText, _turnPaint, _turnBump, _turnEnd, _turnAddPayload, _fav, _webBody, _sourcesRows, _sourcesEl, _attachSources, _resolveCitations, _wireToolName, _editStatSeen, _editRef, _fillEditStat, SUB_STATE, _SUB_LABEL, _subBind, _subEnsure, _subGroup, _subBump, _subStatus, _subDone, _subProse, _subTrace, _subCall, _subResult, _subOutput, _isChildFrame, toolCard, toggleTool, updateToolCard, liveToolOutput, _tidyThink, ensureThink, ensureAnswer, endStream, _todoOpenStorageKey, _chatScrollStorageKey, _chatScrollMap, _saveChatScrollState, _chatScrollState, _restoreChatScrollState, _forgetChatScrollState, _pruneChatScrollState, _draftStorageKey, _DRAFT_MAX, _draftTimer, _draftPending, _draftMap, _draftSave, _draftSaveSoon, _draftFlush, _draftClear, _draftRestore, _draftSwap, _pruneDraftState, _todoOpenMap, _todoOpenState, _saveTodoOpenState, _forgetTodoOpenState, _pruneTodoOpenState, _restoreTodoOpenState, _historyReplaySession, _historySeq, _historyGraphPending, _setCiteIndex, _setHistoryReplaySession, _bumpHistorySeq, _setTurnCards, _setTurnCounts, _setTurnElapsed, _setTurnHeadEl, _setTurnT0, _setTurnTimer, _refreshJobSheet};
 
 // M3: globals for inline handlers / classic assets
 window._hostOf = _hostOf;
