@@ -321,9 +321,21 @@ function _jumpLogToBottom(done) {
   // Writing to the current max always LOOKS "at the bottom" (the difference is 0 right after
   // the write), so the probe is the HEIGHT: keep pinning while `scrollHeight` still changes,
   // plus 3 quiet frames, capped at 60 (~1 s). No model of the content, no per-item work.
-  let n = 0, _quiet = 0, _h = -1;
+  // 2026-12-17 (operator: "open it again and try to scroll the thread it does not work"):
+  // the chain ran up to 60 frames writing `scrollTop = scrollHeight` every pass, so a reader
+  // who scrolled away during the settle was dragged back (measured in Chrome: pin re-writing
+  // 1481 four frames after the reader asked for 641). `_mine` is the position THIS chain
+  // wrote; a smaller scrollTop with the height NOT shrinking is the reader, so the chain
+  // yields at once and never re-arms stick.
+  let n = 0, _quiet = 0, _h = -1, _mine = -1;
   const _pin = () => {
+    if (_mine >= 0 && log.scrollTop < _mine - 1 && log.scrollHeight >= _h) {
+      log.style.scrollBehavior = behavior;
+      if (done) done(false);
+      return;
+    }
     log.scrollTop = log.scrollHeight;
+    _mine = log.scrollTop;
     const _now = log.scrollHeight;
     _quiet = _now === _h ? _quiet + 1 : 0;
     _h = _now;

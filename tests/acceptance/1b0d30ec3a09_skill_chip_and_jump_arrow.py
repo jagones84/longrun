@@ -108,7 +108,13 @@ check("B4 every chat re-render re-measures it (one scheduled measure, no sync du
 # 2026-12-08: updateJump (geometry reads) is now coalesced to one measure per frame via
 # _scheduleJump on the log's own scroll too; the bottom-pin intent is unchanged.
 check("B5 the scroll listener still tracks the bottom pin (updateJump coalesced per frame)",
-      '$("log").addEventListener("scroll"' in HTML and "_setStick(_nearBottom()); _scheduleJump();" in HTML)
+      # 2026-12-17: the stick verdict is guarded on the HEIGHT not shrinking — a fold that
+      # shrinks #log clamps scrollTop and fires `scroll`, and judging _nearBottom() on that
+      # clamp flipped stick ON mid-transcript (the operator's collapse/re-open yank). The
+      # re-measure stays coalesced per frame, now on its own line.
+      '$("log").addEventListener("scroll"' in HTML
+      and "if (log.scrollHeight >= _logSh) _setStick(_nearBottom());" in HTML
+      and '_logSh = log.scrollHeight;\n  _scheduleJump();' in HTML)
 # 2026-12-08: the capture listener now coalesces to one measurement per frame
 # (`_scheduleJump`) and is passive — the INTENT (any scroller in the page still
 # re-measures the arrow) is unchanged; it no longer forces a layout per scroll event.

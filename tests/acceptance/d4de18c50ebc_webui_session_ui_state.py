@@ -89,7 +89,7 @@ check("3a scrolling is suppressed for the session being replayed",
 check("3b the completed replay jumps to the bottom with smooth scrolling disabled",
       'function _jumpLogToBottom(done)' in html
       and 'log.style.scrollBehavior = "auto"' in html
-      and '_jumpLogToBottom(() => _setStick(true))' in html)
+      and '_jumpLogToBottom((ok) => { if (ok !== false) _setStick(true); })' in html)
 check("3c replay restoration is finalized after the historical DOM is built",
       '_historyReplaySession = null;' in html
       and 'if (!_restoreChatScrollState(_historySid)) {' in html)

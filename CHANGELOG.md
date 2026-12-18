@@ -6,6 +6,30 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **Folding a group no longer reads as "the reader is at the bottom", and the bottom-pin
+  settle yields to the reader (operator, 2026-12-17: "i click on it and collapse and then
+  open again and try to scroll the thread it does not work").** Reproduced in Chrome on a
+  fixture carrying the app's own `#log > .tgroup { content-visibility: auto;
+  contain-intrinsic-size: auto 320px }` and the real `_jumpLogToBottom`/`_pinLogBottom`,
+  scroll listener and delegated `toggle` listener (3 groups, clientHeight 1249): a reader
+  mid-thread at `st=1200 sh=2730 _stick=false` who collapses the head group got
+  `st=0 sh=1249` — `#log` SHRANK to the viewport, the browser clamped `scrollTop` to the new
+  maximum and fired `scroll`, and the listener's `_setStick(_nearBottom())` read that CLAMP as
+  "the reader is at the bottom": `_stick` flipped TRUE, so re-opening the group ran the pin
+  and dragged the reader to `st=1481`. TWO fixes, one per half of the defect:
+  `23-layout-boot.js` now judges the stick verdict only when `scrollHeight` did NOT shrink
+  (`if (log.scrollHeight >= _logSh) _setStick(_nearBottom());`, the `_scheduleJump()` measure
+  stays coalesced per frame); and `_jumpLogToBottom` remembers the position IT wrote
+  (`_mine`) and yields at once when `scrollTop` drops below it while the height is not
+  shrinking, reporting that as `done(false)` — the `loadHistory` fallback then does NOT
+  re-arm stick (`if (ok !== false) _setStick(true)`). Measured after the fix, same fixture:
+  mid-thread reader keeps `st=0` after the re-open and scrolls freely; a reader who WAS at
+  the bottom is still pinned back to `st=1481 atBottom=true`. Pinned by
+  `tests/acceptance/7d94f6c8598a_a_fold_that_shrinks_the_transcript_never_arms_the_bottom_pin_and_the_settle_yields_to_the_reader.py`
+  (4/12 RED on the unfixed source, 12/12 green with it); the five pins asserting the two
+  old literals were updated to the new shape, their intent unchanged. No spec covers the
+  transcript scroll pin, so none was edited.
+
 - **The autodebug janitor is renamed `Janitor (autofix)` (operator, 2026-12-17).**
   `architect.JANITOR_TITLE` (the ONE home of the name) is now `Janitor (autofix)`,
   so the session title, the agent record and the prompt heading all follow it. A

@@ -1346,12 +1346,23 @@ $("inp").addEventListener("input", () => { skillsAutocomplete(); _renderCmdChips
    switch can never lose the word typed in the 250 ms window. */
 $("inp").addEventListener("blur", () => { _draftSaveSoon(sessionId); _draftFlush(); });
 /* JAG-116/JAG-458: track the bottom pin and save each session's reading position. */
+// 2026-12-17 (operator: "i click on it and collapse and then open again and try to scroll
+// the thread it does not work"): a scroll event is NOT always a reader gesture. Folding a
+// group SHRINKS #log, the browser clamps scrollTop to the new maximum and fires `scroll`;
+// judging `_nearBottom()` on that clamp answered "the reader is at the bottom" while they
+// were mid-transcript, so the next expand pinned them away from where they were (measured
+// in Chrome: reader at 1200 of 2730, collapse -> scrollHeight == clientHeight -> stick
+// flipped true -> the re-open jumped the reader to 1481). Only a scroll whose HEIGHT did
+// not shrink speaks for the reader.
+let _logSh = 0;
 $("log").addEventListener("scroll", () => {
   const log = $("log");
   // 2026-12-08: the stick + reading-position save need the CURRENT scrollTop (sync, cheap),
   // but updateJump() reads geometry (rects + scrollHeight) — coalesce that to ONE measure
   // per frame via _scheduleJump instead of running it on every scroll event.
-  _setStick(_nearBottom()); _scheduleJump();
+  if (log.scrollHeight >= _logSh) _setStick(_nearBottom());
+  _logSh = log.scrollHeight;
+  _scheduleJump();
   if (_historyReplaySession !== sessionId) _saveChatScrollState(sessionId, log.scrollTop);
 }, { passive: true });
 /* 1b0d30ec3a09 (operator): "the arrow does not appear always, only if moving the wheel".

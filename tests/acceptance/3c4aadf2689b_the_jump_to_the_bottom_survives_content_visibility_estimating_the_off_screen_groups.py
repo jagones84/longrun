@@ -51,7 +51,9 @@ def _body(src, header, span=2400):
     return src[i:i + span] if i >= 0 else ""
 
 
-JUMP = _body(PWA, "function _jumpLogToBottom", 1800)
+# 2026-12-17: the body grew when the chain learned to yield to the reader (`_mine`),
+# so the measurement window has to cover the whole function or the settle exit is cut off.
+JUMP = _body(PWA, "function _jumpLogToBottom", 2600)
 
 # ---- A. the optimization is still declared ---------------------------------
 check("A1 transcript groups skip off-screen layout (content-visibility: auto)",
@@ -75,12 +77,17 @@ check("B3 it writes the position every pass (the estimate grows as groups are me
 # ---- C. completion is reported to the caller -------------------------------
 check("C1 the jump takes a completion callback", "function _jumpLogToBottom(done)" in PWA)
 check("C2 it calls the callback AFTER restoring the scroll behaviour",
-      bool(re.search(r"log\.style\.scrollBehavior = behavior;[\s\S]{0,200}?if \(done\) done\(\)", JUMP)),
+      # 2026-12-17: the chain can now also ABORT (the reader scrolled away, done(false)),
+      # so the window between the restore and the callback is no longer 200 chars on the
+      # settle path — pin the settle exit itself: restore, measure, then report.
+      bool(re.search(r"log\.style\.scrollBehavior = behavior;\s*\n\s*updateJump\(\);\s*\n\s*if \(done\) done\(\);", JUMP)),
       JUMP[-500:])
 
 # ---- D. the history rebuild decides stick from the SETTLED state ----------
 check("D1 the rebuild passes a callback that turns stick ON",
-      bool(re.search(r"_jumpLogToBottom\(\(\) => _setStick\(true\)\)", SESS)), SESS[400:700])
+      # 2026-12-17: the callback now takes the settle's verdict so an ABORTED settle
+      # (the reader scrolled away) never re-arms stick — the yank the operator hit.
+      bool(re.search(r"_jumpLogToBottom\(\(ok\) => \{ if \(ok !== false\) _setStick\(true\); \}\)", SESS)), SESS[400:700])
 check("D2 a restored reading position still decides with _nearBottom()",
       # 2026-12-13 (JAG-667): the verdict moved INTO _restoreChatScrollState's
       # settle loop (04-toolcards.js) — judging synchronously in the caller read

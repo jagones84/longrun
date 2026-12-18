@@ -679,8 +679,11 @@ async function loadHistory() {
     // next appended item pinned the chat away from the restored position. The
     // restore now reports the verdict when the height is real; nothing is decided
     // here (a false restore still settles through _jumpLogToBottom).
+    // 2026-12-17: the settle chain yields to a reader who scrolls away (03-pwa.js
+    // `_mine`), and it reports that as done(false) — arming stick again there would
+    // pin them to the bottom on the next appended item, the yank this fixes.
     if (!_restoreChatScrollState(_historySid)) {
-      _jumpLogToBottom(() => _setStick(true));
+      _jumpLogToBottom((ok) => { if (ok !== false) _setStick(true); });
     }
     if (!$("chatSearchBar").hidden) _chatSearchApply(true);
   }
