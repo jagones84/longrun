@@ -396,6 +396,19 @@ async function micToggle() {
       : "Voice input is blocked on an insecure origin.");
     return;
   }
+  /* 2026-12-18 (operator: "non accetto questo stupido modello che traduce quando
+     parlo … mantieni le due lingue ma usa un modello migliore"): the browser
+     recognizer is the WEAK engine (Google's / the OS STT) and it used to win
+     whenever it existed, while a large-v3-turbo on this GPU sat behind
+     /api/voice/stt. Ask the server whether its whisper is really there and PREFER
+     it; the recognizer stays the fallback when it is not. The it/en control is
+     untouched: _sttLangHeader() is what the local upload sends. */
+  if (await _localSttPreferred()) {
+    if (_recOn) { _recSilenceStop(); return; }
+    who("ai", "🎙 using the LOCAL whisper model — language: " + _sttLang());
+    _sttFallback("local-model-preferred");
+    return;
+  }
   if (!SR) {
     /* 2026-12-09: this used to print "The browser Speech API is not available." and
        RETURN — no voice at all, while the LOCAL whisper recorder sat one branch away
@@ -456,6 +469,21 @@ async function micToggle() {
     _rec.onend = () => { _recOn = false; if (mic) mic.classList.remove("rec"); if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; } };
     _rec.start(); _recOn = true; if (mic) mic.classList.add("rec"); _bump();
   } catch (e) { _recOn = false; if (mic) mic.classList.remove("rec"); voiceHelp("Could not start voice input."); }
+}
+/* Does the SERVER have a usable local whisper? `/api/voice/status` already answers
+   `stt.available` (bin + model on disk), so the UI asks instead of guessing; the
+   answer is cached for this page load, and any failure answers false so the
+   browser recognizer is used exactly as before. */
+let _localStt = null;
+async function _localSttPreferred() {
+  if (_localStt !== null) return _localStt;
+  try {
+    const qs = authQS() ? "?" + authQS() : "";
+    const r = await fetch("/api/voice/status" + qs, { headers: authHeaders() });
+    const j = await r.json();
+    _localStt = !!(j && j.stt && j.stt.available);
+  } catch (e) { _localStt = false; }
+  return _localStt;
 }
 $("micBtn").onclick = micToggle;
 
