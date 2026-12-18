@@ -1884,9 +1884,14 @@ function _gitReviewViewHtml(rv) {
       + esc(reading.path) + "</span><span class=\"u-f1\"></span>"
       + '<button class="ghost gita" data-gitv-nav="-1" aria-label="previous file in the review"'
       + ' title="previous file">←</button>'
+      // 2026-12-17 (operator: "mark as viewed text shall be displayed ON mouse ON
+      // only, make an icon that replace") — the wide text button clipped inside the
+      // narrow rail (measured: "✓ Mark Viewed & N"). The control is the ICON; the
+      // wording lives in a hover/focus label so it never eats the row's width.
       + '<button class="ghost gita gitrv-next" data-gitv-nav="viewnext"'
       + ' aria-label="mark this file viewed and go to the next" title="mark viewed &amp; next">'
-      + "✓ Mark Viewed &amp; Next</button>"
+      + _gitIcon("viewnext")
+      + '<span class="gitrv-tip">Mark Viewed &amp; Next</span></button>'
       + '<button class="ghost gita" data-gitv-nav="1" aria-label="next file in the review"'
       + ' title="next file">→</button></div>';
   }
@@ -1911,11 +1916,13 @@ function _gitReviewViewHtml(rv) {
     + '<span class="u-f1"></span>'
     + '<span class="gitrv-sec-n" id="gitvCheck">' + counts.done + " of " + counts.total
     + " viewed</span>"
-    + '<button class="ghost gita" data-gitv-all="1"'
+    + '<button class="ghost gita gitrv-allbtn" data-gitv-all="1"'
     + ' aria-label="mark every included file viewed or not viewed"'
     + ' title="mark every included file viewed / not viewed">'
+    + _gitIcon(counts.total && counts.done === counts.total ? "viewnone" : "viewall")
+    + '<span class="gitrv-tip">'
     + (counts.total && counts.done === counts.total ? "Mark all as not viewed" : "Mark all as viewed")
-    + "</button></div>";
+    + "</span></button></div>";
   if (GIT_STATE.plan) html += _gitReviewPlanHtml(rv);
   else {
     const groups = (rv.commits || []).map(c => _gitReviewCommitHtml(rv, c)).join("");
@@ -2323,6 +2330,13 @@ function _gitIcon(name) {
        and a tag for the Tags section, same stroke set as every other verb. */
     lock: '<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
     tag: '<path d="M12.6 3H20a1 1 0 0 1 1 1v7.4a1 1 0 0 1-.3.7l-8.6 8.6a1 1 0 0 1-1.4 0l-7.1-7.1a1 1 0 0 1 0-1.4l8.6-8.6a1 1 0 0 1 .7-.3z"/><circle cx="16.5" cy="7.5" r="1.2"/>',
+    // 2026-12-17: the review's "mark viewed & next" verb — a check that hands over
+    // to a chevron, so the control reads as one glyph in the narrow rail.
+    viewnext: '<path d="M3 12.5 7.5 17 15 8.5"/><path d="m18 9 3 3-3 3"/>',
+    // the checklist header's one-tap verbs: a box with a check (mark all viewed)
+    // and a box with a dash (mark all back to not viewed).
+    viewall: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7.5 12.5 3 3 6-6.5"/>',
+    viewnone: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'

@@ -747,6 +747,11 @@ function _attachmentPending(sid) { return !!(sid && _attachmentBusyBySession[sid
 function _syncAttachmentBusyUI() {
   const busy = _attachmentPending(sessionId);
   const inp = $("inp");
+  // 2026-12-17 (operator: "if i attach an attachment to chat and then type keyboard
+  // the focus is OUT of msg box"): while an upload runs the composer is DISABLED, so
+  // `addAttachment`'s focus() on it silently failed and the caret stayed on the
+  // hidden file input. Remember that we took it away and hand it back on release.
+  const wasDisabled = !!(inp && inp.disabled);
   if (inp) {
     if (!inp.dataset.readyPlaceholder)
       inp.dataset.readyPlaceholder = inp.getAttribute("placeholder") || "";
@@ -755,6 +760,7 @@ function _syncAttachmentBusyUI() {
     inp.placeholder = busy ? "Indexing attachments into this session's Knowledge…"
                            : inp.dataset.readyPlaceholder;
   }
+  if (wasDisabled && !busy && inp) inp.focus();
   ["plusBtn", "attachInput", "micBtn", "qmodeBtn"].forEach(id => {
     const el = $(id); if (el) el.disabled = busy;
   });
