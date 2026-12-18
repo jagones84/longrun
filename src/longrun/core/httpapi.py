@@ -5258,8 +5258,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _tv.list_voices())
         if path == "/api/voice/replies/say":
             from longrun.util import tts_voices as _tv
+            from longrun.util import voice as _voice
+            # The operator's chosen reply voice lives in config (Settings ▸ Models ▸
+            # Voice), so the picker is the ONE place a voice is chosen and the chat needs
+            # no per-voice knowledge: an empty body voice falls back to it, while an
+            # explicit id in the body still wins.
+            vid = str(body.get("voice") or "").strip() or _voice.reply_voice()
             return self._send(200, _tv.synthesise(
-                body.get("text", ""), body.get("voice", ""), DATA_DIR))
+                body.get("text", ""), vid, DATA_DIR))
         if path.startswith("/api/telegram/"):
             # 2026-11-28: operator-only channel control (the bearer proves the operator;
             # a session/run body is refused nowhere special because these are not tool

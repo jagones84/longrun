@@ -722,9 +722,16 @@ function _setFieldEl(f, val) {
     return wrap;
   }
   if (f.type === "select") {
-    const opts = (f.options || []).map(o =>
-      '<option value="' + esc(o) + '"' + (String(val) === String(o) ? " selected" : "") +
-      ">" + esc(o) + "</option>").join("");
+    // An option is a plain string (value === label) OR a [value, label] pair — the pair
+    // lets a picker STORE a machine id while SHOWING a human name (e.g. a voice pack id
+    // with its readable label). Both shapes compare against the current value the same.
+    const opts = (f.options || []).map(o => {
+      const v = Array.isArray(o) ? o[0] : o;
+      const lbl = Array.isArray(o) ? (o[1] == null ? o[0] : o[1]) : o;
+      return '<option value="' + esc(v) + '"' +
+        (String(val) === String(v) ? " selected" : "") +
+        ">" + esc(lbl) + "</option>";
+    }).join("");
     wrap.innerHTML = "<label" + tip + ">" + esc(f.label) +
       ' <select' + dp + ' data-type="select">' + opts + "</select></label>";
     return wrap;

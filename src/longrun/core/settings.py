@@ -264,12 +264,13 @@ SECTIONS = [
         # panel next to the other model pickers. A save applies to the NEXT
         # transcription: no restart.
         "file": "voice.yaml", "id": "voice", "panel": "models",
-        "title": "Transcription (speech to text)",
+        "title": "Voice (transcription & replies)",
         "help": ("The microphone is transcribed by whisper ON THIS MACHINE. `model` is "
                  "the weights it loads (empty = the hardware default: large-v3-turbo "
                  "on a CUDA GPU, small on CPU); `device` is where it runs — `auto` "
                  "checks the GPU's FREE memory first and drops to CPU with the "
-                 "CPU-sized model when the weights do not fit."),
+                 "CPU-sized model when the weights do not fit. `reply_voice` is the "
+                 "voice that SPEAKS replies (empty = auto, by the reply's language)."),
         "fields": [],      # filled per whisper-cache inventory in sections()
     },
     {
@@ -1078,7 +1079,11 @@ def coerce(field, raw):
         return n
     if t == "select":
         v = str(raw if raw is not None else "").strip()
-        opts = [str(o) for o in (field.get("options") or [])]
+        # An option is a value string OR a [value, label] pair — the pair lets a picker
+        # STORE a machine id while SHOWING a human name (e.g. a voice pack id next to its
+        # readable label). Validate against the VALUE (index 0) so the enum stays honest.
+        opts = [str((o[0] if o else "") if isinstance(o, (list, tuple)) else o)
+                for o in (field.get("options") or [])]
         if opts and v not in opts:
             raise ValueError("%s must be one of %s" % (label, ", ".join(opts)))
         return v
@@ -1160,11 +1165,12 @@ def _routingsections():
 
 
 def _voicesections():
-    """The Transcription section: the model MENU follows the whisper cache on disk.
+    """The Voice section: how the microphone is transcribed AND how replies are spoken.
 
-    A select whose options are discovered live, so the operator sees exactly the
-    weights this machine can load (small / medium / large-v3-turbo …) plus an empty
-    "auto (hardware default)" choice. One source: `voice.whisper_models()`.
+    Two live menus, each from ONE source: the whisper model from `voice.whisper_models()`
+    (only the weights this machine can load) and the reply voice from
+    `tts_voices.list_voices()` (only the packs installed on disk). A choice the machine
+    cannot honour is never offered — it would save cleanly and error on the next use.
     """
     # ONLY the weights really installed in this machine's whisper cache are offered:
     # an option the machine cannot load would save cleanly and error on the next
@@ -1175,6 +1181,14 @@ def _voicesections():
         opts += [m["name"] for m in _voice.whisper_models()]
     except Exception:  # noqa: BLE001 — the form must still render
         pass
+    # Reply voice: value = the pack ID synthesis needs, label = its human name, so the
+    # operator picks "Dii (it_IT, high)" and the saved value stays the loadable id.
+    voice_opts = [["", "auto (match the reply's language)"]]
+    try:
+        from longrun.util import tts_voices as _tv
+        voice_opts += [[v["id"], v["label"]] for v in _tv.list_voices().get("voices", [])]
+    except Exception:  # noqa: BLE001 — a broken catalogue must not stop the form
+        pass
     fields = [
         _f("model", "whisper model", "select", options=opts,
            help="Empty = auto: large-v3-turbo on a CUDA GPU, small on CPU. A model "
@@ -1182,6 +1196,10 @@ def _voicesections():
         _f("device", "device", "select", options=["auto", "cuda", "cpu"],
            help="auto asks the GPU for free memory before loading and drops to CPU "
                 "(with the CPU-sized model) when the weights do not fit."),
+        _f("reply_voice", "reply voice", "select", options=voice_opts,
+           help="The voice that SPEAKS replies when 'speak replies' is on. Empty = "
+                "auto: picks by the reply's language (Italian reply -> an Italian pack). "
+                "Only the packs installed on disk are listed."),
     ]
     sec = dict(_FILE_SECTIONS["voice.yaml"])
     sec["fields"] = fields

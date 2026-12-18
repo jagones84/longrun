@@ -15,6 +15,16 @@
 # device  auto (default) | cuda | cpu. `auto` asks the GPU for FREE memory first
 #         and falls back to CPU + the CPU-sized model when the weights do not fit
 #         (a busy GPU made the load take minutes — measured 2026-12-18).
+#
+# reply_voice
+#         the piper pack that SPEAKS replies when "speak replies" is on; the value
+#         is the pack DIRECTORY name discovered under the voice roots (e.g.
+#         `vits-piper-it_IT-dii-high`). Empty = auto: the pack that matches the
+#         reply's language is picked (Italian reply -> an Italian voice), so a
+#         single voice install needs no configuration. Settings ▸ Models ▸ Voice
+#         lists exactly the packs installed on disk — a name that is not there
+#         cannot be chosen.
 
 model: ""
 device: auto
+reply_voice: ""
