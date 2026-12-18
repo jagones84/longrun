@@ -68,6 +68,9 @@ alts = list(create_schema.get("anyOf") or [])
 check("A4 an anyOf branch pairs aim+every_seconds and aim+cron",
       {"required": ["aim", "every_seconds"]} in alts
       and {"required": ["aim", "cron"]} in alts, alts)
+check("A5 the goal alias gets the same two cadence branches",
+      {"required": ["goal", "every_seconds"]} in alts
+      and {"required": ["goal", "cron"]} in alts, alts)
 
 # ---- B) a cron routine is created with the cron stored ------------------------
 res = L._routine_create({"agent": "A1", "aim": "monthly skill review",
@@ -78,8 +81,15 @@ check("B2 the cron is stored", rec.get("cron") == "0 5 1 * *", rec.get("cron"))
 check("B3 the interval is None (one cadence at a time)",
       rec.get("every_seconds") is None, rec.get("every_seconds"))
 check("B4 the name is stored", rec.get("name") == "skill-value-review", rec.get("name"))
-check("B5 next_run is computed from the cron, not the default interval",
-      float(rec.get("next_run") or 0) > 0, rec.get("next_run"))
+import datetime as _dt                              # noqa: E402
+_nr = _dt.datetime.fromtimestamp(float(rec.get("next_run") or 0))
+check("B5 next_run lands ON the cron (05:00 on the 1st), not on an interval",
+      _nr.hour == 5 and _nr.minute == 0 and _nr.day == 1, _nr.isoformat())
+check("B6 the registry's own cron helper agrees with next_run",
+      abs(float(rec.get("next_run") or 0)
+          - float(routines_mod.cron_next("0 5 1 * *", rec.get("created") or 0)
+                  or 0)) < 1.5,
+      (rec.get("next_run"), rec.get("created")))
 
 # ---- C) update retargets onto a cron and back to an interval -------------------
 upd = L._routine_update({"routine": rec["id"], "cron": "30 6 * * 1-5"})
@@ -95,12 +105,31 @@ named = L._routine_update({"routine": rec["id"], "name": "renamed-routine"})
 got3 = (L._routine_get({"routine": rec["id"]}) or {}).get("routine") or {}
 check("C3 update sets the name", named.get("ok") is True
       and got3.get("name") == "renamed-routine", (named, got3.get("name")))
+# the cron="" clear path the schema documents: clear the cron, keep the interval
+clr = L._routine_update({"routine": rec["id"], "cron": "", "every_seconds": 600})
+got4 = (L._routine_get({"routine": rec["id"]}) or {}).get("routine") or {}
+check("C4 cron='' clears the cron and falls back to the interval",
+      clr.get("ok") is True and not got4.get("cron")
+      and got4.get("every_seconds") == 600, (clr, got4.get("cron"), got4.get("every_seconds")))
 
 # ---- D) an invalid cron is still refused by the registry ----------------------
 bad = L._routine_create({"agent": "A1", "aim": "never", "cron": "0 0 30 2 *"})
 check("D1 an impossible cron is refused (registry stays the validator)",
       bad.get("ok") is False and "cron" in str(bad.get("error") or "").lower(),
       bad.get("error"))
+bad_upd = L._routine_update({"routine": rec["id"], "cron": "0 0 30 2 *"})
+check("D2 update refuses an impossible cron too",
+      bad_upd.get("ok") is False
+      and "cron" in str(bad_upd.get("error") or "").lower(), bad_upd.get("error"))
+# one cadence at a time: both at once resolves to the cron (the registry's own
+# precedence, asserted instead of assumed — a future change that starts keeping
+# BOTH fields would be a silent double-schedule).
+both = L._routine_create({"agent": "A1", "aim": "both", "cron": "0 5 1 * *",
+                          "every_seconds": 300})
+_brec = both.get("routine") or {}
+check("D3 both cadences at once keeps ONLY the cron",
+      both.get("ok") is True and _brec.get("cron") == "0 5 1 * *"
+      and _brec.get("every_seconds") is None, both)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

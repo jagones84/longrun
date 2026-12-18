@@ -650,7 +650,7 @@ TOOL_SCHEMAS = {
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
             "every_seconds": {"type": "integer", "description": "Cadence in seconds (minimum 30). Pass this OR `cron`."},
             "cron": {"type": "string", "description": "Calendar cadence, 5-field cron ('0 5 1 * *' = 05:00 on the 1st). Pass this OR `every_seconds`."},
-            "name": {"type": "string", "description": "Optional short label for the routine."},
+            "name": {"type": "string", "description": "Optional short label for the routine (empty string clears it)."},
             "enabled": {"type": "boolean", "description": "Start enabled (default true)."},
             "disabled": {"type": "boolean", "description": "Start disabled — the reverse spelling of `enabled`. Pass ONE of the two."},
             "model": {"type": "string", "description": "Optional model override for the tick."},
@@ -678,7 +678,7 @@ TOOL_SCHEMAS = {
             "aim": {"type": "string", "description": "New AIM text (delegation brief). `goal` is a legacy alias."},
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
             "every_seconds": {"type": "integer", "description": "New cadence in seconds."},
-            "cron": {"type": "string", "description": "New calendar cadence, 5-field cron ('0 5 1 * *'). Empty string clears it."},
+            "cron": {"type": "string", "description": "New calendar cadence, 5-field cron ('0 5 1 * *'). Empty string clears the cron — pass every_seconds with it."},
             "name": {"type": "string", "description": "New short label for the routine."},
             "enabled": {"type": "boolean", "description": "Enable or disable the routine."},
             "disabled": {"type": "boolean", "description": "Disable/enable — the reverse spelling of `enabled`. Pass ONE of the two."},
@@ -3414,9 +3414,13 @@ def _routine_create(args):
     if res.get("ok"):
         rec = res["routine"]
         res["agent"] = (ag or {}).get("id") or sid
-        cadence = ("cron '%s'" % rec["cron"]) if rec.get("cron") \
-            else "%ss" % rec.get("every_seconds")
-        res["stdout"] = "created routine %s for %s every %s" % (
+        if rec.get("cron"):
+            cadence = "on cron '%s'" % rec["cron"]
+        elif rec.get("every_seconds"):
+            cadence = "every %ss" % rec["every_seconds"]
+        else:
+            cadence = "(no cadence)"
+        res["stdout"] = "created routine %s for %s %s" % (
             rec["id"], rec.get("agent"), cadence)
     return res
 
