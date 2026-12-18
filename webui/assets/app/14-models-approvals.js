@@ -89,8 +89,8 @@ async function _ensureAvailableModel() {
   _modelFallbackTried.add(key);
   const next = _fallbackModel();
   if (!next || next === ref) return;
+  // 2026-12-19: a repair belongs to THIS chat; never rewrite the global fallback.
   _sessModel[sessionId] = next;
-  localStorage.setItem("sf_model", next);
   modelLabel();
   try {
     await api("POST", "/api/sessions/" + encodeURIComponent(sessionId) + "/model", { model: next });
@@ -301,11 +301,15 @@ function chooseModel(ref) {
     if (typeof h.onPick === "function") { try { h.onPick(ref); } catch (e) {} }
     return;
   }
-  localStorage.setItem("sf_model", ref);
   if (sessionId) {
-    // JAG-157: remember the choice on the session itself (server-side).
+    // JAG-157: the pick belongs to THIS chat — remember it on the session (server-side).
     _sessModel[sessionId] = ref;
     api("POST", "/api/sessions/" + encodeURIComponent(sessionId) + "/model", { model: ref }).catch(() => {});
+  } else {
+    // 2026-12-19 (operator): a chat pick must NOT rewrite the global fallback, or every
+    // OTHER chat (no model of its own) silently inherits it. With no chat open yet the
+    // pick is the choice for the chat about to be created, so it goes to the global.
+    localStorage.setItem("sf_model", ref);
   }
   modelLabel();
   scheduleDiagnosticsRefresh();
