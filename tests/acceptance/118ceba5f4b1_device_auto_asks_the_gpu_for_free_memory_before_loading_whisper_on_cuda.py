@@ -38,7 +38,7 @@ from longrun.util import stt_worker  # noqa: E402
 _has = hasattr(stt_worker, "_cuda_has_headroom")
 check("A1 the headroom probe exists", _has)
 if not _has:
-    print("\n118ceba5f4b1: %d/%d PASS" % (sum(RESULTS), len(RESULTS) + 10))
+    print("\n118ceba5f4b1: 0/N PASS (the headroom probe is missing)")
     sys.exit(1)          # a MISSING probe is the failure: report it, never crash
 
 # ---- B) the probe itself: free memory vs the weights ---------------------------
@@ -136,13 +136,54 @@ class _Cap(io.StringIO):
         return len(s)
 
 
-try:
+def _run(argv):
+    """Drive the REAL stt_worker_main once; return (loads, ready, transcript)."""
+    loads.clear()
+    replies.clear()
     sys.stdout = _Cap()
     sys.stdin = io.StringIO("")
-    stt_worker.stt_worker_main(["--child", "--model", real_weights,
-                                "--device", "auto"])
+    try:
+        stt_worker.stt_worker_main(argv)
+    finally:
+        sys.stdout, sys.stdin = old_stdout, old_stdin
+    ready = None
+    for chunk in replies:
+        for line in chunk.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if msg.get("ready"):
+                    ready = msg
+    return list(loads), ready, "".join(replies)
+
+# --- scenario 1: an EXPLICIT model path on a busy GPU (device=auto) -------------
+try:
+    l1, r1, _t1 = _run(["--child", "--model", real_weights, "--device", "auto"])
+    check("C1 the child reported ready on a BUSY gpu", r1 is not None, _t1[:200])
+    check("C2 it never called load_model with device='cuda' on a busy gpu",
+          all(d != "cuda" for _n, d in l1), l1)
+    check("C3 it loaded on cpu directly", bool(l1) and l1[0][1] == "cpu", l1)
+    check("C4 device=auto does NOT override an operator's OWN model choice",
+          bool(l1) and l1[0][0] == real_weights, l1)
+    check("C5 the ready reply says device=cpu", bool(r1) and r1.get("device") == "cpu", r1)
+
+    # --- scenario 2: the CUDA-sized DEFAULT model (what the parent really sends) ---
+    l2, r2, _t2 = _run(["--child", "--model", "large-v3-turbo", "--device", "auto"])
+    check("C6 the CUDA-sized default is swapped for the CPU-sized one on a busy gpu",
+          bool(l2) and os.path.basename(str(l2[0][0])).replace(".pt", "") == "small", l2)
+    check("C7 and that swap never happens on cuda",
+          all(d != "cuda" for _n, d in l2), l2)
+
+    # --- scenario 3: no --model at all: the default for the device we got ---------
+    l3, r3, _t3 = _run(["--child", "--device", "auto"])
+    check("C8 an omitted model is chosen FOR the device actually used (cpu -> small)",
+          bool(l3) and os.path.basename(str(l3[0][0])).replace(".pt", "") == "small", l3)
+    check("C9 the probe judged the default's size, not a missing file",
+          bool(r3) and r3.get("device") == "cpu", r3)
 finally:
-    sys.stdout, sys.stdin = old_stdout, old_stdin
     try:
         os.unlink(real_weights)
     except OSError:
@@ -152,26 +193,6 @@ finally:
             sys.modules.pop(k, None)
         else:
             sys.modules[k] = v
-
-ready = None
-for chunk in replies:
-    for line in chunk.splitlines():
-        line = line.strip()
-        if line.startswith("{"):
-            try:
-                msg = json.loads(line)
-            except ValueError:
-                continue
-            if msg.get("ready"):
-                ready = msg
-
-check("C1 the child reported ready on a BUSY gpu", ready is not None, replies[:200])
-check("C2 it never called load_model with device='cuda' on a busy gpu",
-      all(d != "cuda" for _n, d in loads), loads)
-check("C3 it loaded on cpu directly", bool(loads) and loads[0][1] == "cpu", loads)
-check("C4 with no CUDA headroom the requested BIG model is not loaded on cpu either",
-      bool(loads) and os.path.basename(loads[0][0]).replace(".pt", "") == "small", loads)
-check("C5 the ready reply says device=cpu", ready and ready.get("device") == "cpu", ready)
 
 print()
 print("118ceba5f4b1: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

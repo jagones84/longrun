@@ -398,23 +398,47 @@ def shutdown():
 # started (the same clip: 258.3 s on a busy GPU, 4.9 s ready + 0.0 s per request on a
 # free one). `torch.cuda.is_available()` answers "a CUDA device exists", never "it has
 # room", so `device=auto` must ask for the FREE bytes before committing to CUDA.
-_GPU_WEIGHTS_OVERHEAD = 1.5   # weights + activations, as a factor of the .pt size
+_GPU_WEIGHTS_OVERHEAD = 1.5   # empirical: weights + activations as a factor of the .pt size
+_HEADROOM_WARNED = False
+
+
+def _weights_file(model):
+    """The weights file a requested model actually means, or '' when unjudgeable.
+
+    A PATH is taken literally. A BARE whisper name is looked up in the standard cache
+    (`WHISPER_CACHE`) for THAT name — never another model's file. No name at all (the
+    default invocation) means the model `voice` would pick for this device.
+    """
+    import os as _os
+    path = str(model or "")
+    if path and _os.path.isfile(path):
+        return path
+    if path and ("/" in path or _os.sep in path):
+        return ""            # an unknown PATH is unjudgeable: never another model's size
+    try:
+        from longrun.util import voice as _voice
+        if path:
+            cache = _os.path.expanduser(_os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
+            cand = _os.path.join(cache, path if path.endswith(".pt") else path + ".pt")
+            if _os.path.isfile(cand):
+                return cand
+        return _voice.resolve_model() or ""
+    except Exception:  # noqa: BLE001 — no resolution available: judge nothing
+        return ""
 
 
 def _cuda_has_headroom(torch_mod, model):
-    """True when CUDA can really hold this model here. Unknowns answer True (never
-    block CUDA on a probe that cannot run), and the numbers are MEASURED, not guessed."""
+    """True when CUDA can really hold this model here.
+
+    Unknowns answer True (a probe that cannot run must never block CUDA), and the one
+    number involved — the 1.5 overhead factor — is an EMPIRICAL margin over the .pt size
+    measured on this box, not a memorised absolute: the absolute is read from the file.
+    """
     import os as _os
+    global _HEADROOM_WARNED
     try:
-        path = model or ""
-        # A BARE whisper name ("small", "large-v3-turbo") has no path: ask the owner of
-        # the resolution what file that name is. A PATH is taken literally — an unknown
-        # one is unjudgeable, never silently replaced by another model's size.
-        if path and not _os.path.isfile(path) and _os.sep not in path:
-            from longrun.util import voice as _voice
-            cand = _voice.resolve_model()
-            path = cand or path
-        size = _os.path.getsize(path) if path and _os.path.isfile(path) else 0
+        path = _weights_file(model)
+        size = _os.path.getsize(path) if path else 0
         if size <= 0:
             return True          # cannot judge the weights: let the load decide
         need = int(size * _GPU_WEIGHTS_OVERHEAD)
@@ -423,8 +447,27 @@ def _cuda_has_headroom(torch_mod, model):
         except Exception:  # noqa: BLE001 — an older torch has no mem_get_info; assume room
             return True
         return int(free) >= need
-    except Exception:  # noqa: BLE001 — a probe failure must never break voice
+    except Exception as e:  # noqa: BLE001 — a probe failure must never break voice
+        if not _HEADROOM_WARNED:
+            _HEADROOM_WARNED = True
+            try:
+                sys.stderr.write("stt_worker: cuda headroom probe failed (%s) — assuming room\n" % e)
+            except Exception:  # noqa: BLE001 — stderr is best effort
+                pass
         return True
+
+
+def _is_cuda_sized(model):
+    """True when this model IS the CUDA-sized default (by name), not an operator choice."""
+    import os as _os
+    name = _os.path.basename(str(model or "")).replace(".pt", "")
+    if not name:
+        return True          # no name at all: the default IS the CUDA-sized one
+    try:
+        from longrun.util import voice as _voice
+        return name == _voice.default_model_name(cuda=True)
+    except Exception:  # noqa: BLE001 — no resolver: do not touch the caller's choice
+        return False
 
 
 def stt_worker_main(argv=None):
@@ -469,12 +512,24 @@ def stt_worker_main(argv=None):
     # room the child lands on cpu, and asking cpu for the CUDA-sized weights is the
     # 118-second path this whole change exists to escape. An EXPLICIT --device keeps the
     # caller's model choice untouched.
-    if not model or (auto_device and device == "cpu"):
+    if not model or (auto_device and device == "cpu" and _is_cuda_sized(model)):
         try:
             from longrun.util import voice as _voice
             model = _voice.default_model_name(cuda=(device == "cuda"))
         except Exception:
             model = "small"   # last-ditch: keep voice working if the import fails
+    # `device=auto` means "the best model for the device you GET". The caller usually
+    # passes the CUDA-sized default explicitly (`voice.warm_transcribe(..., model=
+    # resolve_model())`), so the substitution below is keyed on the MODEL being that same
+    # CUDA default: an operator's explicit CHOICE of another model is never overridden.
+    if auto_device and device == "cpu" and model and not _is_cuda_sized(model):
+        try:
+            sys.stderr.write(
+                "stt_worker: no cuda headroom — keeping the requested model %r on cpu\n"
+                % os.path.basename(str(model)))
+        except Exception:  # noqa: BLE001 — stderr is best effort
+            pass
+
     used = model
     try:
         m = whisper.load_model(model, device=device)
