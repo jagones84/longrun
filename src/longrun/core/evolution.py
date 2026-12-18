@@ -515,17 +515,28 @@ def prepare(label="", cwd=None):
 def status():
     """The whole self-evolution state in one deterministic read."""
     flag = enabled()
+    t = _active() or {}
+    cfg = _cfg()
+    # 2026-12-18 (operator): `evolve{status}` reported the switch OFF while it was ON, and
+    # printed the literal string "None" for every branch/root, so the read contradicted the
+    # `merge` that refused. Say WHY the target is disabled — a GENERIC workspace with no git
+    # repo is NOT the operator's switch — and never stringify a missing value
+    # (`str(None)` == "None"). `resolve_target` stays the ONE decider of both facts.
+    reason = "" if flag else (str(t.get("error") or "")
+                              or ("the operator's `%s` switch is OFF" % _FLAG))
     return {
         "ok": True,
         "enabled": flag,
         "switch": _FLAG,
+        "reason": reason,
+        "self": bool(t.get("self", True)),
         "repo": repo_root(),
         "branch": _current_branch(),
         "head": _head_sha(),
         "clean": _is_clean(),
-        "merge_branch": str(_cfg().get("merge_branch")),
-        "base_branch": str(_cfg().get("base_branch")),
-        "worktrees_root": str(_cfg().get("worktrees_root")),
+        "merge_branch": str(cfg.get("merge_branch") or ""),
+        "base_branch": str(cfg.get("base_branch") or ""),
+        "worktrees_root": str(cfg.get("worktrees_root") or ""),
         "experiments": list_experiments(),
         "overlaps": overlaps(),
         "restore_points": restore_points(10),
@@ -2005,6 +2016,15 @@ def rollback(name):
 
 
 def _refused(action):
+    t = _active() or {}
+    # 2026-12-18 (operator): the refusal ALWAYS spoke of the self switch, so a GENERIC
+    # target that resolved NO repository — the default workspace is not a git checkout —
+    # was blamed on a switch the operator had already turned ON; the agent then chased the
+    # wrong control. A generic target carrying its own `resolve_target` error names that
+    # REAL cause; only a SELF target (or a generic one with no error of its own) speaks of
+    # the operator switch. Same truth as `status`: `resolve_target` is the ONE decider.
+    if not t.get("self", True) and t.get("error"):
+        return {"ok": False, "error": str(t.get("error")), "enabled": False}
     return {
         "ok": False,
         "error": ("SELF_EVOLUTION_OFF: %s needs the operator's self-evolution switch "
