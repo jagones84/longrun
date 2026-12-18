@@ -2607,7 +2607,10 @@ class _Live:
         # with `sendVoice`. Best effort: a missing voice pack or ffmpeg costs the note,
         # never the answer that was already delivered above.
         if self.voice_on and not is_error:
-            self._send_voice_note(body)
+            # Background: TTS + ffmpeg + the upload take seconds, and the text
+            # answer is ALREADY delivered above — never block the turn on it.
+            text_for_voice = body
+            _spawn_worker(lambda: self._send_voice_note(text_for_voice))
         self._open_cards = {}
         _pump()
 
@@ -2648,11 +2651,12 @@ class _Live:
         except Exception as exc:  # noqa: BLE001 — the answer is already delivered
             log.warning("telegram: voice note upload failed (%s)", exc)
         finally:
-            if ogg:
-                try:
-                    os.unlink(ogg)
-                except OSError:
-                    pass
+            for path in (ogg, said.get("path")):
+                if path:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
 
     def _send_or_edit_html(self, index, html_text, plain):
         """Deliver one formatted piece; fall back to PLAIN text, never lose it.

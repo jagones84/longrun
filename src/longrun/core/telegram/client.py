@@ -156,6 +156,9 @@ class BotClient:
 
     def _send_upload(self, method, field, name, path, caption, reply_to, ctype):
         """ONE multipart upload to any Bot API file method (photo, voice, …)."""
+        # The filename rides inside the Content-Disposition header: a quote or a
+        # newline in it would corrupt the multipart body, so keep only safe chars.
+        name = "".join(ch for ch in str(name) if ch.isalnum() or ch in "._-") or "file"
         with open(path, "rb") as fh:
             blob = fh.read()
         boundary = "----longrun%08x" % random.randrange(1 << 32)
