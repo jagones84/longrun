@@ -105,8 +105,10 @@ OPENED.clear()
 def _fatal_then_transient(req, *a, **k):
     OPENED.append("open")
     if len(OPENED) == 1:
-        return urllib.error.HTTPError(req.full_url, 403, "forbidden",
-                                      {}, io.BytesIO(b""))
+        # real urlopen RAISES HTTPError for a 4xx/5xx — a returned HTTPError is
+        # treated as a successful response and the fallback path never runs.
+        raise urllib.error.HTTPError(req.full_url, 403, "forbidden",
+                                     {}, io.BytesIO(b""))
     raise ConnectionError("transient")
 
 

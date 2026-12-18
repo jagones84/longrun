@@ -689,7 +689,35 @@ def _refit_max_tokens(req, affordable):
     return new
 
 
-def _open_with_retry(req, timeout, model=None):
+class _StopRequested(Exception):
+    """Stop (`cancel`) fired while opening/retrying — abort with no fallback.
+
+    e64027804e92: Stop pressed while the model is LOADING used to be ignored by
+    `_open_with_retry` (it had no cancel at all), so the turn stayed hostage
+    until the provider answered or the full timeout elapsed. Raising this typed
+    error lets `router_stream` return the partial (answer, think) pair WITHOUT
+    entering the non-streaming fallback (which re-issues the WHOLE generation).
+    """
+
+
+def _sleep_cancellable(seconds, cancel):
+    """Sleep `seconds` in short slices, aborting early when `cancel` fires.
+
+    e64027804e92: a plain `time.sleep(wait)` in the retry backoff ignores Stop
+    for the whole wait. Returns True when the full wait elapsed, False when
+    cancelled — the caller re-checks anyway.
+    """
+    deadline = time.time() + max(0.0, seconds)
+    while True:
+        if cancel is not None and cancel():
+            return False
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            return True
+        time.sleep(min(0.05, remaining))
+
+
+def _open_with_retry(req, timeout, model=None, cancel=None):
     """urlopen with a typed retry budget (M10: `classify_retry`).
 
     Transient endpoint failures (5xx, timeout, reset) retry up to 3 times
@@ -702,6 +730,10 @@ def _open_with_retry(req, timeout, model=None):
     putting a model with a closed window at the head of its chain.
     """
     delay = ROUTER_BACKOFF
+    # e64027804e92: Stop BEFORE the first blocking open must abort at once —
+    # the socket is never touched when the turn is already cancelled.
+    if cancel is not None and cancel():
+        raise _StopRequested("cancel before first open")
     try:
         # NOTE: `timeout` MUST be passed by keyword. `urlopen(url, data=None,
         # timeout=...)` binds a second positional argument to `data`, so
@@ -749,11 +781,16 @@ def _open_with_retry(req, timeout, model=None):
             raise
         last = first
         for attempt in range(1, budget["retries"] + 1):
+            # e64027804e92: Stop DURING the backoff wait aborts the retry loop at
+            # once (no further open); the typed error propagates to `router_stream`.
+            if cancel is not None and cancel():
+                raise _StopRequested("cancel during retry backoff")
             wait = _jittered(delay)
             publish("model.retry", attempt=attempt, delay=wait,
                     status=getattr(last, "code", None),
                     reason=str(last)[:200], disposition="transient")
-            time.sleep(wait)
+            if not _sleep_cancellable(wait, cancel):
+                raise _StopRequested("cancel during retry sleep")
             delay = min(delay * 2, ROUTER_BACKOFF_MAX)
             try:
                 return urllib.request.urlopen(req, timeout=timeout)
@@ -1482,7 +1519,7 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
     tool_calls = {}
     rg = _RepetitionGuard() if (guard if guard is not None else REPEAT_GUARD) else None
     try:
-        with _open_with_retry(req, timeout, model=model) as resp:
+        with _open_with_retry(req, timeout, model=model, cancel=cancel) as resp:
             if ROUTER_IDLE_TIMEOUT > 0:
                 # v0.6.1 (JAG-48): mid-stream silence must not hang the run.
                 _set_read_idle(resp, ROUTER_IDLE_TIMEOUT)
@@ -1575,6 +1612,13 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
                     if clean:
                         answer.append(clean)
                         on_delta("answer", clean)
+    except _StopRequested as stop:
+        # e64027804e92: Stop fired while OPENING/RETRYING the request — the same
+        # contract as the cancel check inside the stream loop: keep the partial
+        # answer, NEVER enter the non-streaming fallback (it re-issues the WHOLE
+        # generation and ignores Stop).
+        _flush_native_calls(answer, tool_calls)
+        return "".join(answer), "".join(think)
     except Exception as e:  # noqa: BLE001
         # JAG-422: a model that does not support `reasoning_effort` may answer 400.
         # Retry ONCE with the field OMITTED so thinking-effort can never break a turn.
@@ -1600,7 +1644,7 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
                                            temperature=temperature,
                                            seed=seed, tools=tools)).encode("utf-8")
         req = urllib.request.Request(url, data=body, headers=headers)
-        with _open_with_retry(req, timeout, model=model) as resp:
+        with _open_with_retry(req, timeout, model=model, cancel=cancel) as resp:
             # The non-streaming fallback: a 429 here is the SAME closed window, so
             # it must be recorded too (I-2 — `_open_with_retry` owns the note).
             data = json.loads(resp.read().decode("utf-8") or "{}")
