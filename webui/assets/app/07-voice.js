@@ -621,10 +621,15 @@ function _speakText(plain) {
       // tried to stop it with `querySelectorAll("audio.lr-tts")` — which can never
       // match an element that is not in the DOM, so the stop was a no-op and the reply
       // kept talking. Keep a live handle instead and let it be the ONE thing stopped.
+      // 2026-12-19 (operator, phone: "Non sento nulla non viene riprodotta la risposta
+      // in audio"): ONE element, reused, and UNLOCKED by the first user gesture. A phone
+      // grants an element already played inside a gesture the right to be played later
+      // WITHOUT one; the reply arrives on the SSE `done` (no gesture of its own), so a
+      // fresh `new Audio()` per reply never earned that right and stayed mute.
       _stopSpeaking();
-      const a = new Audio("/api/voice/audio/" + encodeURIComponent(j.file) +
-        (authQS() ? "?" + authQS() : ""));
-      a.className = "lr-tts";
+      const a = _ttsAudio();
+      a.src = "/api/voice/audio/" + encodeURIComponent(j.file) +
+        (authQS() ? "?" + authQS() : "");
       _speaking = a;
       a.onended = a.onerror = () => { if (_speaking === a) _speaking = null; };
       // 2026-12-19: a browser that has not yet seen a user gesture REFUSES the first
@@ -644,6 +649,34 @@ function _speakText(plain) {
 /* The ONE playing reply. Also the hook the barge-in uses: when the operator starts
    talking, this is what must fall silent IMMEDIATELY — before any network round trip. */
 let _speaking = null;
+/* 2026-12-19 (operator, phone: "Non sento nulla …"): replies use ONE element, created
+   once and reused, so a single gesture can UNLOCK it for the whole session. A phone
+   blocks a programmatic play() that no gesture introduced; it does NOT block an element
+   the operator has already played inside a gesture. */
+let _ttsEl = null;
+let _ttsUnlocked = false;
+function _ttsAudio() {
+  if (!_ttsEl) {
+    try { _ttsEl = new Audio(); _ttsEl.preload = "auto"; _ttsEl.className = "lr-tts"; }
+    catch (e) { _ttsEl = null; }
+  }
+  return _ttsEl;
+}
+/* 0.05 s of 8-bit silence. Played inside the FIRST pointerdown — that play, made while
+   the operator is touching the screen, is what grants the element the right to be
+   played later without a gesture (the reply arrives on its own). */
+const _SILENT_WAV = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+function _ttsUnlock() {
+  if (_ttsUnlocked) return;
+  _ttsUnlocked = true;
+  const a = _ttsAudio();
+  if (!a) return;
+  try {
+    a.src = _SILENT_WAV;
+    a.play().then(() => { try { a.pause(); a.currentTime = 0; } catch (e) {} }).catch(() => {});
+  } catch (e) {}
+}
+try { document.addEventListener("pointerdown", _ttsUnlock, { once: true }); } catch (e) {}
 function _stopSpeaking() {
   const a = _speaking;
   _speaking = null;
@@ -666,7 +699,10 @@ function _speakLastAnswer() {
     clone.querySelectorAll("pre, code, .toolcard, .tcwhy, table").forEach((n) => n.remove());
     txt = (clone.textContent || "").replace(/\s+/g, " ").trim();
   } catch (e) { return; }
-  if (txt.length > 20) _speakText(txt);
+  // 2026-12-19 (operator asked "Ciao rispondi solo ciao Giò" and heard nothing): the old
+  // `txt.length > 20` gate swallowed exactly the SHORT replies the operator asked to
+  // hear. A short answer is still an answer — speak any non-empty text.
+  if (txt) _speakText(txt);
 }
 /* ============================ LIVE VOICE MODE ============================
    2026-12-05 (operator): "se tengo premuto quel pulsante deve entrare in una modalita
@@ -1065,6 +1101,12 @@ if ($("speakBtn")) {
             ((_speakInfo && _speakInfo.reason) ? " (" + _speakInfo.reason + ")" : "") +
             " — the chat still works; put a voice pack in ~/.longrun/data/models.");
       } else {
+        // 2026-12-19 (operator: "non viene riprodotta la risposta in audio"). Turning the
+        // toggle ON speaks the LAST answer AT ONCE, inside this very click — the operator
+        // hears the voice the moment they enable it, instead of waiting for a turn that
+        // may never come; and because the play happens inside a gesture every browser
+        // allows it. Speak BEFORE the notice, so the notice is not what gets read aloud.
+        _speakLastAnswer();
         who("ai", "🔊 reply voice ON — the next answers will be spoken aloud" +
             ((_speakInfo.voices && _speakInfo.voices.length) ?
              " with " + _speakInfo.voices.length + " voice(s) available." : "."));
