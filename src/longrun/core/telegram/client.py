@@ -131,7 +131,7 @@ class BotClient:
         only send text and photos, so the server's own TTS voice had no way out to
         Telegram. Same multipart door as `send_photo`, a different Bot API method.
         """
-        return self._send_upload("sendVoice", "voice",
+        return self._send_upload(chat_id, "sendVoice", "voice",
                                  os.path.basename(str(ogg_path or "")) or "voice.ogg",
                                  ogg_path, caption, reply_to, "audio/ogg")
 
@@ -149,12 +149,13 @@ class BotClient:
         is urllib and there is no `requests`. The token travels in the URL path as
         everywhere else, and every error is sanitised by `_sanitize`.
         """
-        return self._send_upload("sendPhoto", "photo",
+        return self._send_upload(chat_id, "sendPhoto", "photo",
                                  os.path.basename(str(photo_path or "")) or "image",
                                  photo_path, caption, reply_to,
                                  "application/octet-stream")
 
-    def _send_upload(self, method, field, name, path, caption, reply_to, ctype):
+    def _send_upload(self, chat_id, method, field, name, path, caption, reply_to,
+                     ctype):
         """ONE multipart upload to any Bot API file method (photo, voice, …)."""
         # The filename rides inside the Content-Disposition header: a quote or a
         # newline in it would corrupt the multipart body, so keep only safe chars.
