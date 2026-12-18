@@ -641,20 +641,27 @@ TOOL_SCHEMAS = {
         "description": (
             "routine.create — Schedule a recurring AIM (a delegation brief — NOT the "
             "durable `/goal` objective) for one agent (a heartbeat routine). "
-            "`every_seconds` is the cadence."
+            "Pass a cadence: `every_seconds` OR a `cron` expression (one at a time)."
         ),
         "type": "object",
         "properties": {
             "agent": {"type": "string", "description": "Agent ID ('A3'), session ID, or agent name the routine runs as."},
             "aim": {"type": "string", "description": "The AIM the agent re-runs on every tick. `goal` is a legacy alias."},
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
-            "every_seconds": {"type": "integer", "description": "Cadence in seconds (minimum 30)."},
+            "every_seconds": {"type": "integer", "description": "Cadence in seconds (minimum 30). Pass this OR `cron`."},
+            "cron": {"type": "string", "description": "Calendar cadence, 5-field cron ('0 5 1 * *' = 05:00 on the 1st). Pass this OR `every_seconds`."},
+            "name": {"type": "string", "description": "Optional short label for the routine."},
             "enabled": {"type": "boolean", "description": "Start enabled (default true)."},
             "disabled": {"type": "boolean", "description": "Start disabled — the reverse spelling of `enabled`. Pass ONE of the two."},
             "model": {"type": "string", "description": "Optional model override for the tick."},
         },
-        "required": ["agent", "every_seconds"],
-        "anyOf": [{"required": ["aim"]}, {"required": ["goal"]}],
+        "required": ["agent"],
+        "anyOf": [
+            {"required": ["aim", "every_seconds"]},
+            {"required": ["aim", "cron"]},
+            {"required": ["goal", "every_seconds"]},
+            {"required": ["goal", "cron"]},
+        ],
         "_origin": "exclusive",
         "_namespace": "routine",
         "_subtool": "create",
@@ -671,6 +678,8 @@ TOOL_SCHEMAS = {
             "aim": {"type": "string", "description": "New AIM text (delegation brief). `goal` is a legacy alias."},
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
             "every_seconds": {"type": "integer", "description": "New cadence in seconds."},
+            "cron": {"type": "string", "description": "New calendar cadence, 5-field cron ('0 5 1 * *'). Empty string clears it."},
+            "name": {"type": "string", "description": "New short label for the routine."},
             "enabled": {"type": "boolean", "description": "Enable or disable the routine."},
             "disabled": {"type": "boolean", "description": "Disable/enable — the reverse spelling of `enabled`. Pass ONE of the two."},
             "model": {"type": "string", "description": "New model override."},
@@ -3391,17 +3400,24 @@ def _routine_create(args):
     # `bool(args.get("enabled", True))`, so `disabled:true` was silently overruled
     # and the routine came back ENABLED (the operator's retest: "routine.create
     # disabled:true ignorato"). Forward BOTH and let the ONE reader decide.
+    # autodebug 20261217-0715: `cron` and `name` were added to the registry AFTER
+    # this wrapper was written; the kw list stopped at every_seconds/model, so a
+    # calendar routine (05:00 on the 1st) could not be created at all — the registry
+    # already validates the expression and enforces ONE cadence at a time.
     res = routines_mod.REGISTRY.create(
         sid,
         (args.get("aim") if args.get("aim") is not None else args.get("goal")),
         args.get("every_seconds"),
         enabled=args.get("enabled"), model=args.get("model"),
-        disabled=args.get("disabled"))
+        disabled=args.get("disabled"), cron=args.get("cron"),
+        name=args.get("name"))
     if res.get("ok"):
         rec = res["routine"]
         res["agent"] = (ag or {}).get("id") or sid
-        res["stdout"] = "created routine %s for %s every %ss" % (
-            rec["id"], rec.get("agent"), rec.get("every_seconds"))
+        cadence = ("cron '%s'" % rec["cron"]) if rec.get("cron") \
+            else "%ss" % rec.get("every_seconds")
+        res["stdout"] = "created routine %s for %s every %s" % (
+            rec["id"], rec.get("agent"), cadence)
     return res
 
 
@@ -3419,7 +3435,7 @@ def _routine_update(args):
         kw["agent"] = sid
     # 042bd2933c1e: `disabled` is part of the same switch — it was dropped here, so a patch
     # that ONLY disables answered "nothing to update" (the operator's retest).
-    for key in ("every_seconds", "enabled", "disabled", "model"):
+    for key in ("every_seconds", "cron", "name", "enabled", "disabled", "model"):
         if args.get(key) is not None:
             kw[key] = args.get(key)
     # 2026-11-28: the brief is `aim`; `goal` is accepted for older callers.
