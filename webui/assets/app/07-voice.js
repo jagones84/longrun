@@ -403,9 +403,18 @@ async function micToggle() {
      /api/voice/stt. Ask the server whether its whisper is really there and PREFER
      it; the recognizer stays the fallback when it is not. The it/en control is
      untouched: _sttLangHeader() is what the local upload sends. */
-  if (await _localSttPreferred()) {
+  /* the probe is a network round trip: a second click while it is in flight is the
+     SAME intent, so it must not start a second capture. */
+  if (_localProbing) return;
+  _localProbing = true;
+  let _loc = false;
+  try { _loc = await _localSttPreferred(); } finally { _localProbing = false; }
+  if (_loc) {
+    if (_sttRec) { _sttFallbackStop(); return; }   // a local capture is running: stop it
     if (_recOn) { _recSilenceStop(); return; }
     who("ai", "🎙 using the LOCAL whisper model — language: " + _sttLang());
+    // `_sttFallback` keeps its historical name (pins assert it); it is the PREFERRED
+    // engine now, the reason string says which path was taken.
     _sttFallback("local-model-preferred");
     return;
   }
@@ -471,19 +480,28 @@ async function micToggle() {
   } catch (e) { _recOn = false; if (mic) mic.classList.remove("rec"); voiceHelp("Could not start voice input."); }
 }
 /* Does the SERVER have a usable local whisper? `/api/voice/status` already answers
-   `stt.available` (bin + model on disk), so the UI asks instead of guessing; the
-   answer is cached for this page load, and any failure answers false so the
-   browser recognizer is used exactly as before. */
-let _localStt = null;
+   `stt.available` (bin + model on disk), so the UI asks instead of guessing. ONLY a
+   definitive YES is remembered: a transient failure (server warming up, 401 before
+   the token, a proxy error page) must not pin the operator to the weak browser
+   recognizer for the rest of the page load — the next click asks again. */
+let _localSttOk = null;
+let _localSttProbe = null;      // the in-flight probe, shared by concurrent callers
+let _localProbing = false;      // a probe is in flight: micToggle must not start twice
 async function _localSttPreferred() {
-  if (_localStt !== null) return _localStt;
-  try {
-    const qs = authQS() ? "?" + authQS() : "";
-    const r = await fetch("/api/voice/status" + qs, { headers: authHeaders() });
-    const j = await r.json();
-    _localStt = !!(j && j.stt && j.stt.available);
-  } catch (e) { _localStt = false; }
-  return _localStt;
+  if (_localSttOk === true) return true;
+  if (_localSttProbe) return _localSttProbe;
+  _localSttProbe = (async () => {
+    try {
+      const qs = authQS() ? "?" + authQS() : "";
+      const r = await fetch("/api/voice/status" + qs, { headers: authHeaders() });
+      if (!r.ok) return false;                       // an ERROR is not "no whisper"
+      const j = await r.json();
+      if (j && j.stt && j.stt.available === true) { _localSttOk = true; return true; }
+      return false;
+    } catch (e) { return false; }                   // transient: retried on the next click
+    finally { _localSttProbe = null; }
+  })();
+  return _localSttProbe;
 }
 $("micBtn").onclick = micToggle;
 
