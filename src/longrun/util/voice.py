@@ -329,6 +329,56 @@ def resolve_language(ui_value=None, env=None):
     return (env.get("LONGRUN_STT_LANG", "") or "").strip() or _DEFAULT_LANG
 
 
+# 2026-12-18 (measured on this machine): a microphone capture of PURE SILENCE came
+# back from whisper as the text 'Grazie a tutti.' and was written into the operator's
+# message box — a message the operator never said. Whisper's own metrics do NOT
+# separate silence from speech (no_speech_prob 0.0 on silence AND on speech;
+# avg_logprob -0.218 silence / -0.299 tone / -0.126 real speech; compression_ratio
+# 0.652), so no confidence/logprob filter can catch it. Audio ENERGY does:
+#     pure silence              RMS 0.000   peak 0.000
+#     220 Hz tone (amp 0.05)    RMS 0.035   peak 0.050
+#     real synthesised speech   RMS 0.131   peak 0.559
+# The gate sits at 0.005 RMS (normalised to full scale): ~7x below the quietest real
+# signal measured (0.035) and far above digital silence (0.000), so only effectively
+# empty clips are refused. FAIL-OPEN: anything unreadable as a PCM wav (not a wav,
+# missing, odd sample width, empty) falls through to whisper unchanged — existing
+# callers deliberately hand voice_stt non-wav paths.
+_SILENCE_RMS_GATE = 0.005
+
+
+def _wav_is_silent(path, threshold=_SILENCE_RMS_GATE):
+    """True when the wav's RMS (normalised to full scale) is below `threshold`.
+
+    False — do NOT gate — when the file cannot be read as a PCM wav at all: the
+    gate may only refuse clips it has actually measured. stdlib only (wave+struct).
+    """
+    import struct
+    import wave
+    try:
+        with wave.open(path, "rb") as w:
+            width = w.getsampwidth()
+            if width not in (1, 2, 4):
+                return False          # unusual layout: fail open
+            frames = w.readframes(w.getnframes())
+            fmt = {1: "B", 2: "h", 4: "i"}[width]
+            size = struct.calcsize(fmt)
+            count = len(frames) // size
+            if count <= 0:
+                return False          # empty audio: fail open
+            samples = struct.unpack("<%d%s" % (count, fmt), frames[:count * size])
+    except Exception:  # noqa: BLE001 — not a wav / missing / truncated: do NOT gate
+        return False
+    acc = 0.0
+    for s in samples:
+        v = float(s)
+        if width == 1:
+            v -= 128.0                # 8-bit wav is unsigned; silence sits at 128
+        acc += v * v
+    rms = (acc / len(samples)) ** 0.5
+    full = float(1 << (8 * width - 1))
+    return (rms / full) < threshold
+
+
 def voice_stt(wav_path, language=""):
     """Transcribe a wav with the configured whisper CLI (openai-whisper or
     whisper.cpp style, auto-detected). Returns {text} or {error}.
@@ -341,6 +391,13 @@ def voice_stt(wav_path, language=""):
     """
     if not wav_path or not os.path.isfile(wav_path):
         return {"error": "wav path required"}
+    # 2026-12-18: the silence gate. A clip with no measurable energy must never
+    # reach whisper — on this machine whisper answered pure silence with the text
+    # 'Grazie a tutti.', which was then SENT as an operator message. Measured
+    # numbers and the threshold rationale live on `_SILENCE_RMS_GATE` above;
+    # unreadable/non-wav input fails OPEN here and reaches whisper as before.
+    if _wav_is_silent(wav_path):
+        return {"text": ""}
     # 2026-12-09: ONE rule decides the language (`resolve_language`). The UI's `auto`
     # still means "detect", but an OMITTED language now pins the operator's language
     # instead of silently asking whisper to detect — which on a 2 s Italian clip
