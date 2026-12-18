@@ -425,8 +425,8 @@ channel._handle_tg_only(9, "think", "on")
 channel._handle_tg_only(9, "reason", "on")
 channel._handle_tg_only(9, "verbose", "on")
 _p = binding.prefs(binding.load())
-check("K1 /think /reason /verbose persist ON", _p == {"think": True, "reason": True,
-                                                      "verbose": True}, _p)
+check("K1 /think /reason /verbose persist ON",
+      _p == {"think": True, "reason": True, "verbose": True, "voice": False}, _p)
 channel._handle_tg_only(9, "think", "off")
 check("K2 /think off flips back", binding.prefs(binding.load())["think"] is False)
 channel._handle_tg_only(9, "verbose", "off")
