@@ -371,6 +371,11 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
     """
     rec = snapshot()
     stop = _consume_stop()
+
+    def _default_load(sid):
+        from longrun.memory import stores as _stores0
+        return _stores0.load_session(sid)
+
     # 2026-12-15 (operator: restart interrupted every session): the volatile
     # `inflight_turns.json` cursor is CLEARED by a clean drain — every turn
     # parks (`turnstate.park`) then `turn_end` drops its inflight entry — so
@@ -385,6 +390,30 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
                 rec[str(_sid2)] = {"ts": (_cur or {}).get("ts"),
                                    "checkpoint_only": True}
     except Exception:  # noqa: BLE001 — no checkpoint means the legacy path
+        pass
+    # 2026-12-18 (operator: "it shouldnt do it you should have continued after
+    # restart fix"): `reconcile_orphan_turns` writes the "the harness resumes it
+    # automatically" notice AND stamps `sess["interrupted"]`, but this function
+    # built its work list from `inflight_turns.json` ∪ turnstate checkpoints only.
+    # The clean drain REMOVES the inflight record and a kill that lands before the
+    # loop's first checkpoint leaves no turnstate file, so a stamped orphan was
+    # never visited again and the promise printed in the transcript went unkept
+    # (measured: the operator had to send "Proceed" by hand).
+    try:
+        from longrun.util import paths as _paths
+        for _fn in sorted(os.listdir(_paths.SESSIONS_DIR)):
+            if not _fn.endswith(".json"):
+                continue
+            _osid = _fn[:-5]
+            if _osid in rec:
+                continue
+            try:
+                _osess = (load or _default_load)(_osid)
+            except Exception:  # noqa: BLE001 — an unreadable session is not work
+                _osess = None
+            if (_osess or {}).get("interrupted"):
+                rec[_osid] = {"ts": None, "orphan_only": True}
+    except Exception:  # noqa: BLE001 — the scan is an addition, never a blocker
         pass
     out = {"file": INFLIGHT, "running": sorted(rec), "resumed": [],
            "skipped": [], "stopped": False}
@@ -516,6 +545,16 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             # 2026-12-13: record the interruption as resumed, so a later `recover()`
             # for the SAME record `ts` is skipped even if the transcript lost the marker.
             _mark_resumed(sid, info.get("ts"))
+            # 2026-12-18: drop the orphan stamp once the continuation is really
+            # delivered — the transcript marker already prevents a re-delivery,
+            # and a stamp left behind would re-enter this scan on every boot.
+            try:
+                if (sess or {}).get("interrupted"):
+                    sess.pop("interrupted", None)
+                    from longrun.memory import stores as _st
+                    _st.save_session(sess)
+            except Exception:  # noqa: BLE001 — cleanup must never undo a resume
+                pass
         else:
             out["skipped"].append({"session": sid,
                                    "why": res.get("error") or "delivery refused"})
