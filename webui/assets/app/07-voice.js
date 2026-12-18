@@ -25,7 +25,7 @@ function _micPaint() {
   const label = _micPath === "browser" ? "browser recognizer"
               : _micPath === "whisper" ? "local whisper (server)" : "not started";
   b.title = "voice input (Alt+X) — " + label +
-            "; needs a microphone + permission; stops after 3s of silence";
+            "; needs a microphone + permission; stops after 8s of silence";
 }
 /* 2026-12-09 (operator: "se parlo inglese usa l'inglese, se parlo italiano l'italiano").
    2026-12-10 (operator: auto-detect does NOT work — remove it): `auto` sent NOTHING
@@ -50,7 +50,9 @@ function _sttRecLang() {
   return _sttLang() === "it" ? "it-IT" : "en-US";
 }
 // JAG-416: after this much silence with no new speech, the mic closes by itself.
-const VOICE_SILENCE_MS = 3000;
+// 2026-12-18 (operator: mic cuts off before a spoken comment is finished): 3 s is
+// too short for a natural pause between sentences — 8 s lets a thought finish.
+const VOICE_SILENCE_MS = 8000;
 /* JAG-417: voice must START, not be explained. The Web Speech API exists only in
    a SECURE CONTEXT and this UI is normally opened over plain HTTP on the LAN, so
    the 🎙 was dead unless the operator read a wall of instructions. The server
@@ -147,7 +149,7 @@ function voiceHelp(reason) {
   }
   if (secure && SR) {
     rows.push("When you click the mic, the browser asks for permission the first time. Grant it from the address-bar padlock icon (→ Microphone → Allow). It needs a real microphone on the machine running the browser.");
-    rows.push("Press <b>Alt+X</b> to start/stop. The mic closes by itself after <b>3 s of silence</b>; the text lands in the message bar for you to review and send.");
+    rows.push("Press <b>Alt+X</b> to start/stop. The mic closes by itself after <b>8 s of silence</b>; the text lands in the message bar for you to review and send.");
   }
   rows.push('<span class="remaining">On a host with no microphone (e.g. the DGX server itself) voice is unavailable — open the UI on the machine that has the mic.</span>');
   $("voiceHelpBody").innerHTML = rows.map(r => '<div style="margin:3px 0">' + r + "</div>").join("");
@@ -265,7 +267,9 @@ async function _sttFallback(why) {
     _sttSilence = 0;
     if (mic) mic.classList.add("rec");
     _sttTimer = setInterval(() => {
-      if (_sttSilence > 24) _sttFallbackStop();
+      // 2026-12-18 (operator: mic cuts off too early): same 8 s window as the
+      // browser path — 24 frames (~2.4 s) cut a spoken comment mid-thought.
+      if (_sttSilence > 80) _sttFallbackStop();
     }, 100);
   } catch (e) {
     voiceHelp("Could not open the microphone: " + (e && e.message ? e.message : e));
