@@ -597,13 +597,23 @@ function _speakText(plain) {
   // mode is a conversation, and an answer that stays silent also means there is
   // nothing for a barge-in to interrupt. `_liveOn` is therefore a second enable.
   if (!(_speakOn || _liveOn) || !plain) return;
-  if (!_speakInfo || _speakInfo.enabled === false) return;
+  // 2026-12-19 (operator: "Fix the voice please" — replies were SILENT). The old code
+  // returned here whenever the cached catalogue said `enabled === false`. That value
+  // is read ONCE (at boot, and on a toggle) and never refreshed, so a page opened
+  // before a voice pack was installed stayed mute FOREVER — the exact defect the
+  // operator hit (the live page held "no voice pack installed" while the server was
+  // already answering enabled:true). The SERVER is the source of truth and /say is
+  // total (it answers ok:false, never raises), so a cached "no voice" must NEVER
+  // silence a reply: re-ask in the background and attempt the speech anyway.
+  if (!_speakInfo || _speakInfo.enabled !== true) _speakInit();
   const qs = authQS() ? "?" + authQS() : "";
   fetch("/api/voice/replies/say" + qs, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: plain.slice(0, 4000), voice: "" }),
   }).then((r) => r.json()).then((j) => {
+    // The server refused, or nothing is installed: the _speakInit() above repaints
+    // the catalogue so the button tells the truth. Never fail in silence.
     if (!j || !j.ok || !j.file) return;
     try {
       // 2026-12-05 (operator): "se riclicco il pulsante non voglio piu sentirti".
@@ -617,7 +627,16 @@ function _speakText(plain) {
       a.className = "lr-tts";
       _speaking = a;
       a.onended = a.onerror = () => { if (_speaking === a) _speaking = null; };
-      a.play().catch(() => { if (_speaking === a) _speaking = null; });
+      // 2026-12-19: a browser that has not yet seen a user gesture REFUSES the first
+      // programmatic play() (NotAllowedError). The old bare catch swallowed it, so the
+      // reply looked silent for no visible reason and the operator had nothing to act
+      // on. Surface it ONCE, with the fix, instead of failing in silence.
+      a.play().catch((err) => {
+        if (_speaking === a) _speaking = null;
+        if (err && err.name === "NotAllowedError") {
+          who("ai", "🔈 the browser blocked the spoken reply until you interact with the page once — tap the screen, then turn reply voice on again.");
+        }
+      });
     } catch (e) {}
   }).catch(() => {});
 }
@@ -1011,7 +1030,7 @@ if ($("speakBtn")) {
   _sb.addEventListener("pointerup", _holdCancel);
   _sb.addEventListener("pointerleave", _holdCancel);
   _sb.addEventListener("pointercancel", _holdCancel);
-  _sb.onclick = () => {
+  _sb.onclick = async () => {
     if (_wasHold) { _wasHold = false; return; }
     // In live mode a click LEAVES the mode (and silences whatever is speaking).
     if (_liveOn) {
@@ -1035,7 +1054,13 @@ if ($("speakBtn")) {
     _speakPaint();
     // Say it in words too: the colour alone was not enough to tell ON from OFF.
     if (_speakOn) {
-      if (!_speakInfo || _speakInfo.enabled === false) {
+      // 2026-12-19 (operator: "Fix the voice please"): ask the server BEFORE telling
+      // the operator there is no voice. The cached value could be stale — a pack
+      // installed AFTER this page opened — which made the toggle report "no voice
+      // installed" while the server was already ready, so the operator believed the
+      // feature was broken. Refresh first, then say the truth.
+      await _speakInit();
+      if (!_speakInfo || _speakInfo.enabled !== true) {
         who("ai", "🔇 reply voice is ON, but no voice is installed on the server" +
             ((_speakInfo && _speakInfo.reason) ? " (" + _speakInfo.reason + ")" : "") +
             " — the chat still works; put a voice pack in ~/.longrun/data/models.");
