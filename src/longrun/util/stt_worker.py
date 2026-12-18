@@ -435,18 +435,33 @@ def stt_worker_main(argv=None):
             model = _voice.default_model_name(cuda=(device == "cuda"))
         except Exception:
             model = "small"   # last-ditch: keep voice working if the import fails
+    used = model
     try:
         m = whisper.load_model(model, device=device)
     except Exception as e:
-        # A GPU that cannot actually run the model must not kill STT: retry on CPU.
+        # A GPU that cannot actually run the model must not kill STT. Retry on CPU with
+        # the CPU-SIZED default: 2026-12-18 MEASURED on this box (GB10 busy, so the cuda
+        # load raised) `large-v3-turbo` on CPU paid 31.9 s to load and 118.6 s for the
+        # FIRST utterance, while `small` on CPU loaded in 18.3 s and answered at once.
+        # Retrying the SAME big model on CPU is what turned "the mic works" into "the
+        # mic hangs two minutes". `voice.default_model_name(cuda=False)` is the one
+        # owner of the CPU default, so ask it instead of keeping the CUDA name.
         try:
             device, fp16 = "cpu", False
-            m = whisper.load_model(model, device="cpu")
+            try:
+                from longrun.util import voice as _voice
+                used = _voice.default_model_name(cuda=False)
+            except Exception:  # noqa: BLE001 — fall back to the name we already have
+                used = model
+            m = whisper.load_model(used, device="cpu")
         except Exception as e2:
             reply({"error": "load_model failed: %s / cpu retry: %s" % (e, e2)})
             return 3
 
-    reply({"ready": True, "device": device, "model": model})
+    # The model/device this child REALLY ended up with, not the ones it was asked for:
+    # a silent CPU downgrade that still reports `cuda` is indistinguishable from the
+    # healthy path (exactly the "it does not work any more" report).
+    reply({"ready": True, "device": device, "model": used})
 
     for line in sys.stdin:
         line = line.strip()
