@@ -3490,11 +3490,13 @@ function _gitGraphRow(row, width, repo) {
    handler opens the files of a commit from this list or from the graph. */
 function _gitCommitRow(c, glyph, repo) {
   const subj = c.subject || "(no subject)";
-  return '<div class="gitrow gitgrow" data-sha="' + _attr(c.sha || c.short || "")
+  // 2026-12-18 (operator, phone screenshot: the TO SYNC list eats the panel):
+  // a sync row is ONE compact line — subject truncated, sha kept right.
+  return '<div class="gitrow gitgrow gitsync" data-sha="' + _attr(c.sha || c.short || "")
     + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-label="'
     + _attr(subj + " — " + (c.author || "") + (c.date ? " · " + c.date : "")) + '">'
     + '<span class="gitchip git-sync-chip" aria-hidden="true">' + glyph + "</span>"
-    + '<span class="gitname">' + esc(subj) + "</span>"
+    + '<span class="gitname" title="' + _attr(subj) + '">' + esc(subj) + "</span>"
     + '<span class="u-f1"></span><span class="gitstat">' + esc(c.short || "") + "</span></div>";
 }
 function _gitToSyncHtml(st, repo) {

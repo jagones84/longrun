@@ -3474,6 +3474,12 @@
   .gitsc .gitrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px;
     border-radius: 6px; min-height: 24px; }
   .gitsc .gitrow:hover { background: var(--hover); }
+  /* 2026-12-18 (operator, phone screenshot: the TO SYNC list eats the panel):
+     sync rows are ONE compact line — subject truncated with ellipsis, sha right. */
+  .gitsc .gitrow.gitsync { min-height: 20px; padding: 1px 6px; gap: 5px; }
+  .gitsc .gitrow.gitsync .gitname { flex: 1; min-width: 0; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .gitsc .gitrow.gitsync .gitstat { flex: 0 0 auto; }
   .gitsc .gitchip { width: 14px; text-align: center; font-family: monospace; font-size: 11px;
     font-weight: 600; color: var(--dim); }
   .gitsc .gitchip.g-M { color: var(--warn); }
