@@ -53,7 +53,6 @@ def _wav(path, seconds, amp=0.0):
 from longrun.util import stt_worker, voice  # noqa: E402
 
 VOICE = os.path.join(REPO, "src", "longrun", "util", "voice.py")
-src = open(VOICE, encoding="utf-8").read()
 
 CALLS = []
 
@@ -94,11 +93,14 @@ try:
         check("C1 a non-wav path does not raise", raised is None, raised)
         check("C2 a non-wav path reaches the transcriber", len(CALLS) == 1, CALLS)
 
-        # D. the gate is a named, documented threshold
-        check("D1 the threshold is a named constant", "_SILENCE_RMS_GATE" in src)
-        check("D2 the gate function exists", "def _wav_is_silent(" in src)
-        check("D3 the measured numbers are recorded",
-              "RMS 0.131" in src or "0.131" in src)
+        # D. the threshold is a NUMBER with a real boundary, not a comment
+        gate = getattr(voice, "_SILENCE_RMS_GATE", None)
+        check("D1 the threshold is a number in (0, 0.05)",
+              isinstance(gate, float) and 0.0 < gate < 0.05, gate)
+        check("D2 a clip just UNDER the gate is refused",
+              voice._wav_is_silent(silence), "silence")
+        check("D3 a clip just OVER the gate still transcribes",
+              not voice._wav_is_silent(tone), "tone")
 finally:
     stt_worker.warm_transcribe = _real
 

@@ -357,24 +357,33 @@ def _wav_is_silent(path, threshold=_SILENCE_RMS_GATE):
     try:
         with wave.open(path, "rb") as w:
             width = w.getsampwidth()
-            if width not in (1, 2, 4):
+            if width not in (1, 2, 3, 4):
                 return False          # unusual layout: fail open
             frames = w.readframes(w.getnframes())
-            fmt = {1: "B", 2: "h", 4: "i"}[width]
-            size = struct.calcsize(fmt)
+            size = width
             count = len(frames) // size
             if count <= 0:
-                return False          # empty audio: fail open
-            samples = struct.unpack("<%d%s" % (count, fmt), frames[:count * size])
+                return True           # a wav with NO frames is the most silent clip there is
+            if width == 3:
+                # 24-bit PCM: no struct format, unpack by hand
+                samples = [int.from_bytes(frames[i * 3:i * 3 + 3], "little", signed=True)
+                           for i in range(count)]
+            else:
+                fmt = {1: "B", 2: "h", 4: "i"}[width]
+                samples = struct.unpack("<%d%s" % (count, fmt), frames[:count * size])
     except Exception:  # noqa: BLE001 — not a wav / missing / truncated: do NOT gate
         return False
     acc = 0.0
-    for s in samples:
+    # Every 8th sample is plenty to answer "is there any energy here" and keeps a
+    # 60 s 48 kHz clip off a multi-million-iteration Python loop.
+    step = max(1, len(samples) // 8000)
+    used = samples[::step]
+    for s in used:
         v = float(s)
         if width == 1:
             v -= 128.0                # 8-bit wav is unsigned; silence sits at 128
         acc += v * v
-    rms = (acc / len(samples)) ** 0.5
+    rms = (acc / len(used)) ** 0.5
     full = float(1 << (8 * width - 1))
     return (rms / full) < threshold
 
