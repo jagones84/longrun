@@ -1572,18 +1572,14 @@
         </div></div>
         <!-- 2026-12-18 (operator: "devi aggiungere anche il modello da usare per la
              trascrizione … small large medium … config sincronizzato con la WebUI"): the
-             MICROPHONE's whisper model is a model choice like the re-ranker above, so it
-             lives here as a live picker. The list is the weights actually installed in
-             the whisper cache (GET /api/settings ▸ voice.yaml), and the write lands in
-             data/voice.overlay.yaml — the next transcription uses it, no restart. -->
-        <div class="mx-row"><div class="mx-k" title="Which whisper weights transcribe the microphone. The list is the models installed on this machine (WHISPER_CACHE). Empty = auto: large-v3-turbo on a CUDA GPU, small on CPU. The browser recognizer is no longer used — the microphone always goes through the LOCAL whisper.">Transcription model</div><div class="mx-v">
-          <div class="u-df u-g6 u-aic u-fww">
-            <select aria-label="transcription model" id="sttModel" data-change="saveSttModel" class="inp u-w100 u-p610 u-fs12"></select>
-            <span class="remaining" id="sttDevice"></span>
-          </div>
-          <div class="remaining u-mt6" id="sttResult"></div>
+             MICROPHONE's whisper model is a model choice like the re-ranker above. ONE
+             control per key: the card below is the `voice.yaml` section itself (model =
+             the weights really installed in WHISPER_CACHE, device = auto|cuda|cpu), so
+             there is no second picker that could show a different value. -->
+        <h2>Transcription (speech to text)</h2>
+        <div class="card">
           <div class="setFormsHost" data-for="voice" data-merged="1"></div>
-        </div></div>
+        </div>
         </div><!-- /otherModelStages -->
         <h2 title="Where the models come from. A provider is one base_url + one key (or none, when it is local); the models under it are the ones config/providers.yaml declares.">Providers <button class="ghost" data-call="toggleProvidersCard" id="provCollapseBtn" aria-expanded="true" title="collapse or reopen the whole Providers card — the choice is remembered (localStorage)">▾</button></h2>
         <div class="card">

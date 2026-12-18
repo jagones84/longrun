@@ -6,10 +6,12 @@
 # used by hooks / decisions / rerank / trace), so this shipped file keeps its
 # comments and a save never drops a key it does not own.
 #
-# model   a whisper model NAME (tiny | base | small | medium | large-v3 |
-#         large-v3-turbo) or an absolute path to a .pt file. Empty = the hardware
-#         default from `voice.default_model_name()`: large-v3-turbo on a CUDA GPU,
-#         small on CPU.
+# model   a whisper model NAME from the cache on disk (the Settings select lists
+#         exactly the ones installed: tiny | base | small | medium | large-v3 |
+#         large-v3-turbo …). Empty = the hardware default from
+#         `voice.default_model_name()`: large-v3-turbo on a CUDA GPU, small on CPU.
+#         An absolute .pt path is accepted by `voice.resolve_model()` when the file
+#         is written here by hand, but the Settings select only offers names.
 # device  auto (default) | cuda | cpu. `auto` asks the GPU for FREE memory first
 #         and falls back to CPU + the CPU-sized model when the weights do not fit
 #         (a busy GPU made the load take minutes — measured 2026-12-18).

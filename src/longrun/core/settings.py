@@ -46,7 +46,7 @@ DECISIONS_OVERLAY = os.path.join(paths.DATA_DIR, "decisions.overlay.yaml")
 TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
-STT_OVERLAY = os.path.join(paths.DATA_DIR, "voice.overlay.yaml")
+# the voice overlay path is OWNED by `voice.STT_OVERLAY_PATH` (one writer, one path)
 SCHEDULER_OVERLAY = os.path.join(CONFIG_DIR, "scheduler.local.yaml")
 DEVICES_OVERLAY = os.path.join(CONFIG_DIR, "devices.local.yaml")
 EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
@@ -1166,12 +1166,15 @@ def _voicesections():
     weights this machine can load (small / medium / large-v3-turbo …) plus an empty
     "auto (hardware default)" choice. One source: `voice.whisper_models()`.
     """
+    # ONLY the weights really installed in this machine's whisper cache are offered:
+    # an option the machine cannot load would save cleanly and error on the next
+    # utterance. A failed inventory leaves the safe single choice (auto).
     opts = [""]
     try:
         from longrun.util import voice as _voice
         opts += [m["name"] for m in _voice.whisper_models()]
     except Exception:  # noqa: BLE001 — the form must still render
-        opts += ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
+        pass
     fields = [
         _f("model", "whisper model", "select", options=opts,
            help="Empty = auto: large-v3-turbo on a CUDA GPU, small on CPU. A model "
@@ -1416,11 +1419,11 @@ def _save(name, clean):
         # Sparse overlay beside the shipped file (its comments stay), merged so one
         # save never drops another key; voice.stt_config is mtime-cached, so the next
         # transcription already uses the value.
-        prev = dataio.read_yaml(STT_OVERLAY) or {}
+        from longrun.util import voice
+        prev = dataio.read_yaml(voice.STT_OVERLAY_PATH) or {}
         merged = dict(prev)
         merged.update(clean)
-        _write_overlay(STT_OVERLAY, merged)
-        from longrun.util import voice
+        _write_overlay(voice.STT_OVERLAY_PATH, merged)
         voice.stt_config(reload=True)
     elif name == "rerank.yaml":
         # Sparse overlay: config/rerank.yaml keeps its documentation comments.
