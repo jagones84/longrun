@@ -83,7 +83,11 @@ _check_cs = _check_cs[:_check_cs.find("\n", _check_cs.find("_paintKbSessionBtn")
 check("B13 closing Settings also reclaims the improvement nodes",
       '"impRecords"' in _check_cs and '"impLedger"' in _check_cs)
 check("B14 the transcript's OWN scroll re-measure is frame-coalesced, not per event",
-      "_setStick(_nearBottom()); _scheduleJump();" in SPA
+      # 2026-12-17: the stick verdict is now guarded on the height not shrinking (a fold
+      # clamp is not a reader gesture), so the coalesced _scheduleJump() sits on its own
+      # line — the per-event updateJump() must still be absent.
+      "if (log.scrollHeight >= _logSh) _setStick(_nearBottom());" in SPA
+      and "_logSh = log.scrollHeight;\n  _scheduleJump();" in SPA
       and "_setStick(_nearBottom()); updateJump();" not in SPA)
 # 2026-12-08 (measured): firing the panel fan-out together with the history fetch made the
 # single-GIL server serve BOTH slowly (approvals 1.7 s, slash 0.8 s, graph 0.7 s, against

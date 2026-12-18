@@ -79,7 +79,9 @@ check("B2 NO synchronous _setStick(_nearBottom()) in the saved-position branch",
       "_setStick(_nearBottom())" not in c,
       c[:120] if "_setStick(_nearBottom())" in c else "no sync verdict")
 check("B3 the no-saved-position fallback still settles through the jump",
-      "_jumpLogToBottom(() => _setStick(true))" in SESSION)
+      # 2026-12-17: the completion callback takes the settle's verdict so an ABORTED
+      # settle (the reader scrolled away) never re-arms stick.
+      "_jumpLogToBottom((ok) => { if (ok !== false) _setStick(true); })" in SESSION)
 
 # ---- C. a system card appends WITHOUT the pin-to-bottom path ----------------
 check("C1 improveCard appends and measures once, not scroll()",
