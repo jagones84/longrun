@@ -67,12 +67,13 @@ def empty():
         # (all False) plus the 2026-12-13 wipe/re-onboard silently killed every
         # tool card (QA Boss: `relay_tool`/`relay_harness` return early when
         # `not self.verbose`).
-        "prefs": {"think": False, "reason": False, "verbose": True},
+        "prefs": {"think": False, "reason": False, "verbose": True,
+                  "voice": False},
     }
 
 
 #: The Telegram-only display toggles (one owner for the valid keys).
-PREF_KEYS = ("think", "reason", "verbose")
+PREF_KEYS = ("think", "reason", "verbose", "voice")
 
 
 def prefs(doc):

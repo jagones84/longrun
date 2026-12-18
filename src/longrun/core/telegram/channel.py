@@ -176,6 +176,7 @@ _TG_ONLY_DOCS = (
     ("think", "toggle: show the model's live thinking"),
     ("reason", "toggle: append the chain-of-thought to the answer"),
     ("verbose", "toggle: relay tool calls, results and harness messages"),
+    ("voice", "toggle: send each answer as a spoken voice note"),
     ("stop", "abort the running turn"),
     ("help", "list the commands and the current toggles"),
     ("todo", "list this chat's todos — status and justifications"),
@@ -879,7 +880,7 @@ def _handle_tg_only(chat_id, token, arg):
     binding.set_pref(doc, token, value)
     binding.save(doc)
     label = {"think": "💭 thinking", "reason": "🧠 reasoning",
-             "verbose": "🔎 verbose"}.get(token, token)
+             "verbose": "🔎 verbose", "voice": "🔊 voice replies"}.get(token, token)
     text = "%s is now %s." % (label, _onoff(value))
     # 2026-11-28 (operator: "il reason slash non mostra in telegram il thought!!!
     # con menu di chiusura espansione"): switching `/reason` ON shows the LAST
@@ -2181,6 +2182,7 @@ class _Live:
         self.think_on = bool(p.get("think"))
         self.reason_on = bool(p.get("reason"))
         self.verbose = bool(p.get("verbose"))
+        self.voice_on = bool(p.get("voice"))
         # --- the turn thread (WebUI parity) ---
         self.t0 = time.time()
         self.turn_no = _next_turn_no()
@@ -2599,8 +2601,62 @@ class _Live:
         if self.goal_verdict is not None:
             self._send_html(_goal_verdict_html(*self.goal_verdict))
         _live["obj"] = None if _live.get("obj") is self else _live.get("obj")
+        # 2026-12-19 (operator: "rispondimi con voce voglio sentire"): when `/voice` is
+        # ON the SAME answer also goes out as a spoken voice note, synthesised by the
+        # server's own local TTS (sherpa-onnx + the installed voice pack) and uploaded
+        # with `sendVoice`. Best effort: a missing voice pack or ffmpeg costs the note,
+        # never the answer that was already delivered above.
+        if self.voice_on and not is_error:
+            # Background: TTS + ffmpeg + the upload take seconds, and the text
+            # answer is ALREADY delivered above — never block the turn on it.
+            text_for_voice = body
+            _spawn_worker(lambda: self._send_voice_note(text_for_voice))
         self._open_cards = {}
         _pump()
+
+    def _send_voice_note(self, text):
+        """Speak `text` with the server TTS and upload it as a Telegram voice note.
+
+        The clip is converted to OGG/Opus with the same ffmpeg the inbound voice-note
+        transcription already requires (`_transcribe`). Everything is best effort and
+        logged: a failure must never touch the text answer the operator already got.
+        """
+        import subprocess
+        import tempfile
+        try:
+            from longrun.util import tts_voices
+            from longrun.util import paths as _paths
+            said = tts_voices.synthesise(str(text or "").strip(), "",
+                                         os.path.join(_paths.DATA_DIR, "voice_notes"))
+        except Exception as exc:  # noqa: BLE001 — TTS must never cost the answer
+            log.warning("telegram: voice note synthesis failed (%s)", exc)
+            return
+        if not said.get("ok") or not said.get("path"):
+            log.warning("telegram: no voice note: %s", said.get("error"))
+            return
+        ogg = None
+        try:
+            fd, ogg = tempfile.mkstemp(prefix="tgvoice-", suffix=".ogg")
+            os.close(fd)
+            proc = subprocess.run(
+                ["ffmpeg", "-y", "-i", said["path"], "-c:a", "libopus", "-b:a", "32k",
+                 "-ar", "48000", "-ac", "1", ogg],
+                capture_output=True, text=True, timeout=120)
+            if proc.returncode != 0 or not os.path.isfile(ogg):
+                log.warning("telegram: voice note ffmpeg failed (%s)",
+                            (proc.stderr or "")[-200:])
+                return
+            cli = _client or client.BotClient(_token(), timeout=60)
+            cli.send_voice(self.chat_id, ogg)
+        except Exception as exc:  # noqa: BLE001 — the answer is already delivered
+            log.warning("telegram: voice note upload failed (%s)", exc)
+        finally:
+            for path in (ogg, said.get("path")):
+                if path:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
 
     def _send_or_edit_html(self, index, html_text, plain):
         """Deliver one formatted piece; fall back to PLAIN text, never lose it.

@@ -124,6 +124,17 @@ class BotClient:
         return self.call("getUpdates", params,
                          timeout=float(timeout) + LONGPOLL_SLACK)
 
+    def send_voice(self, chat_id, ogg_path, caption=None, reply_to=None):
+        """Upload ONE local OGG/Opus clip as a Telegram VOICE NOTE (`sendVoice`).
+
+        2026-12-19 (operator: "rispondimi con voce voglio sentire"): the channel could
+        only send text and photos, so the server's own TTS voice had no way out to
+        Telegram. Same multipart door as `send_photo`, a different Bot API method.
+        """
+        return self._send_upload("sendVoice", "voice",
+                                 os.path.basename(str(ogg_path or "")) or "voice.ogg",
+                                 ogg_path, caption, reply_to, "audio/ogg")
+
     def send_photo(self, chat_id, photo_path, caption=None, reply_to=None):
         """Upload ONE local image as a real photo (multipart, not a URL).
 
@@ -138,8 +149,17 @@ class BotClient:
         is urllib and there is no `requests`. The token travels in the URL path as
         everywhere else, and every error is sanitised by `_sanitize`.
         """
-        name = os.path.basename(str(photo_path or "")) or "image"
-        with open(photo_path, "rb") as fh:
+        return self._send_upload("sendPhoto", "photo",
+                                 os.path.basename(str(photo_path or "")) or "image",
+                                 photo_path, caption, reply_to,
+                                 "application/octet-stream")
+
+    def _send_upload(self, method, field, name, path, caption, reply_to, ctype):
+        """ONE multipart upload to any Bot API file method (photo, voice, …)."""
+        # The filename rides inside the Content-Disposition header: a quote or a
+        # newline in it would corrupt the multipart body, so keep only safe chars.
+        name = "".join(ch for ch in str(name) if ch.isalnum() or ch in "._-") or "file"
+        with open(path, "rb") as fh:
             blob = fh.read()
         boundary = "----longrun%08x" % random.randrange(1 << 32)
         parts = []
@@ -156,13 +176,13 @@ class BotClient:
         if reply_to is not None:
             _field("reply_to_message_id", int(reply_to))
         parts.append(("--" + boundary + "\r\n").encode())
-        parts.append(("Content-Disposition: form-data; name=\"photo\"; "
-                      "filename=\"%s\"\r\n" % name).encode())
-        parts.append(b"Content-Type: application/octet-stream\r\n\r\n")
+        parts.append(("Content-Disposition: form-data; name=\"%s\"; "
+                      "filename=\"%s\"\r\n" % (field, name)).encode())
+        parts.append(("Content-Type: %s\r\n\r\n" % ctype).encode())
         parts.append(blob + b"\r\n")
         parts.append(("--" + boundary + "--\r\n").encode())
         body = b"".join(parts)
-        url = "%s/bot%s/sendPhoto" % (self.base, self.token)
+        url = "%s/bot%s/%s" % (self.base, self.token, method)
         request = urllib.request.Request(
             url, data=body, method="POST",
             headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
@@ -188,7 +208,7 @@ class BotClient:
             raise TelegramError("unreadable Bot API reply") from None
         if not isinstance(doc, dict) or not doc.get("ok"):
             desc = doc.get("description") if isinstance(doc, dict) else ""
-            raise TelegramError(_sanitize(desc or "sendPhoto refused", self.token))
+            raise TelegramError(_sanitize(desc or ("%s refused" % method), self.token))
         return doc.get("result")
 
     def send_message(self, chat_id, text, reply_to=None, keyboard=None,
