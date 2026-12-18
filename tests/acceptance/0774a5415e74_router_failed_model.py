@@ -26,6 +26,12 @@ TMP = tempfile.mkdtemp(prefix="sf-v447-")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
+# autodebug 20261217-2105: `save_config` below writes the ONE live routing file
+# (`_local_path()`), which without this redirect is the CHECKOUT's gitignored
+# `config/routing.local.yaml` — it then shadows `config/routing.yaml` for every
+# later test in the same checkout and reds ~8 unrelated pins. Same idiom as
+# 1983c37caf5b: the env names the target, so the save can only land in TMP.
+os.environ["LONGRUN_ROUTING_LOCAL"] = os.path.join(TMP, "routing.local.yaml")
 for d in ("cfg", "sessions"):
     os.makedirs(os.path.join(TMP, d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
