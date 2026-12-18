@@ -12,6 +12,7 @@ disk, and a pack that is absent is simply not offered. Today only the sherpa-onn
 why they are greyed out instead of silently missing.
 """
 import os
+import re
 import uuid
 
 
@@ -92,17 +93,33 @@ def discover_packs():
     return _safe(_go, [])
 
 
+# The piper/icefall id carries the engine and family first; drop them so the label
+# starts at the locale.
+_ENGINE_WORDS = ("vits", "piper", "matcha", "kokoro", "icefall", "melo", "tts")
+
+
 def _prettify(name):
-    """`it_IT-paola-medium` -> `Paola (it_IT, medium)` — readable, not clever."""
-    parts = name.replace("-", "_").split("_")
-    if len(parts) >= 3:
-        lang = parts[0] + "_" + parts[1] if len(parts[1]) == 2 else parts[0]
-        who = parts[2]
-        size = parts[3] if len(parts) > 3 else ""
-        label = who.replace("_", " ").title()
-        extra = ", ".join(x for x in (lang, size) if x)
-        return "%s (%s)" % (label, extra) if extra else label
-    return name.replace("_", " ").replace("-", " ").title()
+    """`vits-piper-it_IT-riccardo-x_low` -> `Riccardo (it_IT, x_low)` — the human name.
+
+    2026-12-19 (operator: the voices were indistinguishable): the old parser split on
+    EVERY separator, including the `_` inside the locale `it_IT`, so `parts` became
+    `[vits, piper, it, IT, riccardo, x, low]` and every installed pack rendered as
+    `It (vits, IT)` — no one could tell them apart or see the quality. The convention
+    is `<engine>-<family>-<locale>-<speaker>-<quality>`; parse THAT. An id that does
+    not match degrades to a plain title-case string, never an error.
+    """
+    toks = [t for t in str(name).split("-") if t]
+    while toks and toks[0].lower() in _ENGINE_WORDS:
+        toks.pop(0)
+    locale = ""
+    if toks and re.match(r"^[a-z]{2}_[A-Za-z]{2,}$", toks[0]):
+        locale = toks.pop(0)
+    if not toks:
+        return str(name).replace("_", " ").replace("-", " ").title()
+    speaker = toks.pop(0).replace("_", " ").title()
+    quality = " ".join(toks)
+    extra = ", ".join(x for x in (locale, quality) if x)
+    return "%s (%s)" % (speaker, extra) if extra else speaker
 
 
 def engine_available():

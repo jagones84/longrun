@@ -122,7 +122,11 @@ def stt_config(reload=False):
     device = str(merged.get("device") or "auto").strip().lower()
     if device not in ("auto", "cuda", "cpu"):
         device = "auto"
-    out = {"model": model, "device": device}
+    # `reply_voice` is the piper pack id that SPEAKS replies (empty = pick by the reply's
+    # language). It lives in the same file and the same mtime cache, so one Settings save
+    # is live on the next reply with no restart.
+    out = {"model": model, "device": device,
+           "reply_voice": str(merged.get("reply_voice") or "").strip()}
     _STT_CACHE.update(sig=sig, cfg=out)
     return dict(out)
 
@@ -130,6 +134,15 @@ def stt_config(reload=False):
 def configured_model_name():
     """The operator's chosen whisper model name, or '' when they left it on auto."""
     return stt_config().get("model") or ""
+
+
+def reply_voice():
+    """The piper pack id the operator chose to SPEAK replies, or '' for auto.
+
+    ONE key (`config/voice.yaml` <- sparse overlay) so the Settings picker and the
+    synthesis path cannot disagree; '' keeps the language-based pick in `tts_voices`.
+    """
+    return stt_config().get("reply_voice") or ""
 
 
 def whisper_models():
@@ -485,7 +498,7 @@ def voice_tts(text):
     if not text.strip():
         return {"error": "text required"}
     from longrun.util import tts_voices
-    r = tts_voices.synthesise(text, "", DATA_DIR)
+    r = tts_voices.synthesise(text, reply_voice(), DATA_DIR)
     if not r.get("ok"):
         return {"error": r.get("error") or "TTS failed"}
     publish("voice.tts", chars=len(text), path=r.get("file"))
