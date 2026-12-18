@@ -392,6 +392,84 @@ def shutdown():
 # =====================================================================
 # The CHILD side. `python -m longrun.util.stt_worker --child ...`
 # =====================================================================
+# 2026-12-18 MEASURED (operator: "la trascrizione non funziona piu"): with another
+# process holding 23.6 GB of the GB10, `whisper.load_model(large-v3-turbo,
+# device="cuda")` did not fail fast — it took MINUTES before the CPU fallback even
+# started (the same clip: 258.3 s on a busy GPU, 4.9 s ready + 0.0 s per request on a
+# free one). `torch.cuda.is_available()` answers "a CUDA device exists", never "it has
+# room", so `device=auto` must ask for the FREE bytes before committing to CUDA.
+_GPU_WEIGHTS_OVERHEAD = 1.5   # empirical: weights + activations as a factor of the .pt size
+_HEADROOM_WARNED = False
+
+
+def _weights_file(model):
+    """The weights file a requested model actually means, or '' when unjudgeable.
+
+    A PATH is taken literally. A BARE whisper name is looked up in the standard cache
+    (`WHISPER_CACHE`) for THAT name — never another model's file. No name at all (the
+    default invocation) means the model `voice` would pick for this device.
+    """
+    import os as _os
+    path = str(model or "")
+    if path and _os.path.isfile(path):
+        return path
+    if path and ("/" in path or _os.sep in path):
+        return ""            # an unknown PATH is unjudgeable: never another model's size
+    try:
+        from longrun.util import voice as _voice
+        if path:
+            cache = _os.path.expanduser(_os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
+            cand = _os.path.join(cache, path if path.endswith(".pt") else path + ".pt")
+            if _os.path.isfile(cand):
+                return cand
+        return _voice.resolve_model() or ""
+    except Exception:  # noqa: BLE001 — no resolution available: judge nothing
+        return ""
+
+
+def _cuda_has_headroom(torch_mod, model):
+    """True when CUDA can really hold this model here.
+
+    Unknowns answer True (a probe that cannot run must never block CUDA), and the one
+    number involved — the 1.5 overhead factor — is an EMPIRICAL margin over the .pt size
+    measured on this box, not a memorised absolute: the absolute is read from the file.
+    """
+    import os as _os
+    global _HEADROOM_WARNED
+    try:
+        path = _weights_file(model)
+        size = _os.path.getsize(path) if path else 0
+        if size <= 0:
+            return True          # cannot judge the weights: let the load decide
+        need = int(size * _GPU_WEIGHTS_OVERHEAD)
+        try:
+            free, _total = torch_mod.cuda.mem_get_info()
+        except Exception:  # noqa: BLE001 — an older torch has no mem_get_info; assume room
+            return True
+        return int(free) >= need
+    except Exception as e:  # noqa: BLE001 — a probe failure must never break voice
+        if not _HEADROOM_WARNED:
+            _HEADROOM_WARNED = True
+            try:
+                sys.stderr.write("stt_worker: cuda headroom probe failed (%s) — assuming room\n" % e)
+            except Exception:  # noqa: BLE001 — stderr is best effort
+                pass
+        return True
+
+
+def _is_cuda_sized(model):
+    """True when this model IS the CUDA-sized default (by name), not an operator choice."""
+    import os as _os
+    name = _os.path.basename(str(model or "")).replace(".pt", "")
+    if not name:
+        return True          # no name at all: the default IS the CUDA-sized one
+    try:
+        from longrun.util import voice as _voice
+        return name == _voice.default_model_name(cuda=True)
+    except Exception:  # noqa: BLE001 — no resolver: do not touch the caller's choice
+        return False
+
+
 def stt_worker_main(argv=None):
     """Load the model ONCE, then answer one JSON request per line on stdin."""
     import argparse
@@ -412,11 +490,12 @@ def stt_worker_main(argv=None):
         return 2
 
     device = (a.device or "auto").lower()
-    if device == "auto":
+    auto_device = (a.device or "auto").lower() == "auto"
+    if auto_device:
         device, fp16 = "cpu", False
         try:
             import torch  # type: ignore
-            if torch.cuda.is_available():
+            if torch.cuda.is_available() and _cuda_has_headroom(torch, a.model):
                 device, fp16 = "cuda", True
         except Exception:  # noqa: BLE001 — no torch/GPU keeps the CPU fallback already set
             pass
@@ -429,12 +508,28 @@ def stt_worker_main(argv=None):
     # `large-v3-turbo` on CUDA and `small` on CPU. The child asks the parent's module
     # for it, so a change of default is a change in ONE place.
     model = a.model
-    if not model:
+    # `device=auto` means "the best model for the device you GET": when the GPU has no
+    # room the child lands on cpu, and asking cpu for the CUDA-sized weights is the
+    # 118-second path this whole change exists to escape. An EXPLICIT --device keeps the
+    # caller's model choice untouched.
+    if not model or (auto_device and device == "cpu" and _is_cuda_sized(model)):
         try:
             from longrun.util import voice as _voice
             model = _voice.default_model_name(cuda=(device == "cuda"))
         except Exception:
             model = "small"   # last-ditch: keep voice working if the import fails
+    # `device=auto` means "the best model for the device you GET". The caller usually
+    # passes the CUDA-sized default explicitly (`voice.warm_transcribe(..., model=
+    # resolve_model())`), so the substitution below is keyed on the MODEL being that same
+    # CUDA default: an operator's explicit CHOICE of another model is never overridden.
+    if auto_device and device == "cpu" and model and not _is_cuda_sized(model):
+        try:
+            sys.stderr.write(
+                "stt_worker: no cuda headroom — keeping the requested model %r on cpu\n"
+                % os.path.basename(str(model)))
+        except Exception:  # noqa: BLE001 — stderr is best effort
+            pass
+
     used = model
     try:
         m = whisper.load_model(model, device=device)
