@@ -198,6 +198,7 @@ out.afterText = gs[gs.length - 1].querySelector(".twork").textContent;
 _turnClockHold();                  // a hold is pending for S1
 const before = _turnT0;
 out.foreignRefused = (_turnClockRelease("S2") === false) && (_turnT0 === before);
+out.holdSurvivesForeign = (_turnHold !== null);   // the owner's clock is never destroyed
 
 // --- a rebuild with NO turn open holds nothing
 _turnT0 = 0; _turnHold = null; _liveTurnSid = null;
@@ -233,8 +234,9 @@ if shutil.which("node"):
     check("B2 the clock keeps counting on from that total",
           J.get("afterText") == "Worked for 11.0s" and J.get("timerAlive") is True,
           "%s timer=%s" % (J.get("afterText"), J.get("timerAlive")))
-    check("B3 a rebuild of ANOTHER session never adopts the live clock",
-          J.get("foreignRefused") is True, str(J.get("foreignRefused")))
+    check("B3 a rebuild of ANOTHER session never adopts — nor destroys — the live clock",
+          J.get("foreignRefused") is True and J.get("holdSurvivesForeign") is True,
+          "refused=%s survives=%s" % (J.get("foreignRefused"), J.get("holdSurvivesForeign")))
     check("B4 a rebuild with no turn open holds nothing",
           J.get("noTurnHold") is True, str(J.get("noTurnHold")))
 else:

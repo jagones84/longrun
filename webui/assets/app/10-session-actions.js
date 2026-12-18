@@ -4,7 +4,7 @@
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _placeWork, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
-import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnClockRelease, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
+import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnClockDrop, _turnClockRelease, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -670,6 +670,7 @@ async function loadHistory() {
   // `_turnClockHold` before the tree went; give it back to the header just rebuilt, so
   // the running turn keeps the total it had instead of restarting at 0s.
   if (sessionId === _historySid) _turnClockRelease(_historySid);
+  else _turnClockDrop();   // this rebuild moved to another session: the hold is stale
   if (_historyReplaySession !== _historySid && sessionId === _historySid)
     _flushHistoryGraphEvents(_historySid);
   else if (sessionId !== _historySid) _historyGraphPending.clear();
