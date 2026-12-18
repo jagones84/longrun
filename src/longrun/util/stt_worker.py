@@ -392,6 +392,41 @@ def shutdown():
 # =====================================================================
 # The CHILD side. `python -m longrun.util.stt_worker --child ...`
 # =====================================================================
+# 2026-12-18 MEASURED (operator: "la trascrizione non funziona piu"): with another
+# process holding 23.6 GB of the GB10, `whisper.load_model(large-v3-turbo,
+# device="cuda")` did not fail fast — it took MINUTES before the CPU fallback even
+# started (the same clip: 258.3 s on a busy GPU, 4.9 s ready + 0.0 s per request on a
+# free one). `torch.cuda.is_available()` answers "a CUDA device exists", never "it has
+# room", so `device=auto` must ask for the FREE bytes before committing to CUDA.
+_GPU_WEIGHTS_OVERHEAD = 1.5   # weights + activations, as a factor of the .pt size
+
+
+def _cuda_has_headroom(torch_mod, model):
+    """True when CUDA can really hold this model here. Unknowns answer True (never
+    block CUDA on a probe that cannot run), and the numbers are MEASURED, not guessed."""
+    import os as _os
+    try:
+        path = model or ""
+        # A BARE whisper name ("small", "large-v3-turbo") has no path: ask the owner of
+        # the resolution what file that name is. A PATH is taken literally — an unknown
+        # one is unjudgeable, never silently replaced by another model's size.
+        if path and not _os.path.isfile(path) and _os.sep not in path:
+            from longrun.util import voice as _voice
+            cand = _voice.resolve_model()
+            path = cand or path
+        size = _os.path.getsize(path) if path and _os.path.isfile(path) else 0
+        if size <= 0:
+            return True          # cannot judge the weights: let the load decide
+        need = int(size * _GPU_WEIGHTS_OVERHEAD)
+        try:
+            free, _total = torch_mod.cuda.mem_get_info()
+        except Exception:  # noqa: BLE001 — an older torch has no mem_get_info; assume room
+            return True
+        return int(free) >= need
+    except Exception:  # noqa: BLE001 — a probe failure must never break voice
+        return True
+
+
 def stt_worker_main(argv=None):
     """Load the model ONCE, then answer one JSON request per line on stdin."""
     import argparse
@@ -412,11 +447,12 @@ def stt_worker_main(argv=None):
         return 2
 
     device = (a.device or "auto").lower()
-    if device == "auto":
+    auto_device = (a.device or "auto").lower() == "auto"
+    if auto_device:
         device, fp16 = "cpu", False
         try:
             import torch  # type: ignore
-            if torch.cuda.is_available():
+            if torch.cuda.is_available() and _cuda_has_headroom(torch, a.model):
                 device, fp16 = "cuda", True
         except Exception:  # noqa: BLE001 — no torch/GPU keeps the CPU fallback already set
             pass
@@ -429,7 +465,11 @@ def stt_worker_main(argv=None):
     # `large-v3-turbo` on CUDA and `small` on CPU. The child asks the parent's module
     # for it, so a change of default is a change in ONE place.
     model = a.model
-    if not model:
+    # `device=auto` means "the best model for the device you GET": when the GPU has no
+    # room the child lands on cpu, and asking cpu for the CUDA-sized weights is the
+    # 118-second path this whole change exists to escape. An EXPLICIT --device keeps the
+    # caller's model choice untouched.
+    if not model or (auto_device and device == "cpu"):
         try:
             from longrun.util import voice as _voice
             model = _voice.default_model_name(cuda=(device == "cuda"))
