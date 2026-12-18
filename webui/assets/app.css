@@ -5619,6 +5619,11 @@
     #topbar #apprPill { font-size: 0; width: 30px; height: 26px; padding: 0;
                         justify-content: center; }
     #topbar #apprPill::before { content: "\2713"; font-size: 12px; line-height: 1; }
+    /* 2026-12-18: on touch the pill is a direct toggle — FULL (never ask) reads filled/warn,
+       normal reads outline/ok, so the mode is legible from the glyph alone. */
+    #topbar #apprPill[data-mode="full"] { background: color-mix(in srgb, var(--warn) 22%, transparent); border-color: var(--warn); }
+    #topbar #apprPill[data-mode="full"]::before { content: "\2713"; font-weight: 700; }
+    #topbar #apprPill[data-mode="normal"] { border-color: var(--ok); }
     #topbar #palette-open, #topbar #buildChip, #topbar #changelogBtn {
       width: 32px; height: 28px; min-height: 28px; padding: 0; }
     #topbar #brandMenuBtn { width: 30px; height: 26px; min-height: 26px; }

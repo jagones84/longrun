@@ -362,19 +362,65 @@ async function loadStatus() {
    policy), never on every status poll. The chip reports the mode; clicking opens the
    APPROVALS inbox (2026-11-21, operator: the chip opened the global Permissions page
    instead of the approvals) — the value stays owned by Settings › Permissions. */
+/* 2026-12-18 (operator): on touch the pill is a DIRECT toggle, not a Settings
+   shortcut — there is no hover and Settings is buried. Desktop keeps the old click
+   (open Settings). The save is the SAME POST /api/tools {approvals:{mode}} the
+   Settings seg uses (16-tools-panels scheduleApprovalSave); the server merges a
+   partial approvals block, so no other policy field is touched. */
+function _apprIsTouch() {
+  try {
+    return !!(window.matchMedia && (window.matchMedia("(pointer: coarse)").matches ||
+      window.matchMedia("(max-width: 900px)").matches));
+  } catch (_) { return false; }
+}
+function _paintApprPill(el, mode) {
+  const full = mode === "full";
+  el._apprMode = mode;
+  el.hidden = false;
+  el.className = "pill sbox" + (full ? " warn" : " ok");
+  el.textContent = "approvals: " + mode;
+  el.dataset.mode = mode;
+  el.setAttribute("aria-pressed", full ? "true" : "false");
+  el.title = "tool approval mode: " + mode + (full
+    ? " — FULL: never ask. Tap to return to normal."
+    : " — tap to go FULL (never ask), or open Settings for details");
+  // 2026-11-15: on a squeezed bar the chip is only its ✓ glyph, so the name must still
+  // say the mode (and keep the visible text as a substring — axe label-content-name).
+  el.setAttribute("aria-label", "approvals: " + mode +
+    (full ? " — tap to return to normal" : " — tap for FULL, never ask"));
+}
+async function _apprTouchToggle(el) {
+  const cur = String(el._apprMode || el.dataset.mode || "normal");
+  const next = cur === "full" ? "normal" : "full";
+  if (next === "full") {
+    const ok = await window.uiConfirm("FULL — never ask?",
+      "Tools will run without asking for approval. Tap again to return to normal.");
+    if (!ok) return;
+  }
+  try {
+    const r = await api("POST", "/api/tools", {approvals: {mode: next}});
+    if (!r || r.ok === false) throw new Error((r && r.error) || "save failed");
+    _paintApprPill(el, String((r.policy && r.policy.mode) || next));
+    toast("approval mode: " + next, next === "full" ? "warn" : "ok");
+  } catch (e) { toast("approval mode not saved — " + String(e), "err"); }
+}
+function _bindApprPillTouch(el) {
+  if (!el || el._apprTouchBound) return;
+  el._apprTouchBound = true;
+  // Capture phase: on touch we swallow the click before the data-call dispatcher
+  // (document bubble listener) can open Settings. Desktop falls through untouched.
+  el.addEventListener("click", (ev) => {
+    if (!_apprIsTouch()) return;
+    ev.preventDefault(); ev.stopPropagation();
+    _apprTouchToggle(el);
+  }, true);
+}
 async function loadApprPill() {
   const el = $("apprPill"); if (!el) return;
+  _bindApprPillTouch(el);
   try {
     const r = await api("GET", "/api/tools");
-    const mode = String((r && r.policy && r.policy.mode) || "normal");
-    el.hidden = false;
-    el.className = "pill sbox" + (mode === "full" ? " warn" : " ok");
-    el.textContent = "approvals: " + mode;
-    el.title = "tool approval mode: " + mode +
-      " — click to set it in Settings › Tools & approvals › Approval mode";
-    // 2026-11-15: on a squeezed bar the chip is only its ✓ glyph, so the name must still
-    // say the mode (and keep the visible text as a substring — axe label-content-name).
-    el.setAttribute("aria-label", "approvals: " + mode + " — click to set the approval mode");
+    _paintApprPill(el, String((r && r.policy && r.policy.mode) || "normal"));
   } catch (_) { el.hidden = true; }
 }
 /* 5b08529d917d: the issue template already ships in the repository; this is the door to

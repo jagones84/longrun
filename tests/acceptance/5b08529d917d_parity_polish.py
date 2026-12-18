@@ -78,7 +78,7 @@ check("B4 a failure tells the operator where the file is",
 check("C1 the chip sits beside the sandbox pill and is hidden until known",
       'id="apprPill"' in UI and 'id="apprPill" hidden' in UI)
 check("C2 it reports the LIVE policy mode",
-      'const mode = String((r && r.policy && r.policy.mode) || "normal");' in UI)
+      '_paintApprPill(el, String((r && r.policy && r.policy.mode) || "normal"));' in UI)
 check("C3 it is fetched once per page, not on every status poll",
       "if (!loadApprPill._done) { loadApprPill._done = true; loadApprPill(); }" in UI)
 check("C4 clicking it lands on Settings ▸ Tools & approvals ▸ Approval mode (2026-11-21)",
@@ -97,7 +97,8 @@ check("C5 the chip never writes the mode itself",
           frag in UI.split('id="apprPill"')[1].split("</button>")[0]
           for frag in ("api(\"POST\"", "api(\"PATCH\"", "api(\"PUT\"")))
 check("C6 a dangerous mode is visually distinct",
-      'mode === "full" ? " warn" : " ok"' in UI)
+      'const full = mode === "full";' in UI
+      and 'el.className = "pill sbox" + (full ? " warn" : " ok");' in UI)
 check("C7 an approval row NAMES its session and jumps to it",
       # 2026-11-21: "the specific session where approval is placed" — the decision is
       # bound to the session that is waiting on it, so the row says which one and opens it.
