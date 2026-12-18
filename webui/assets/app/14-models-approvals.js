@@ -1222,7 +1222,11 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                      /* 2026-12-12 (operator): a goal turn that ran to
                         keepgoing_max × goal_round_mult rounds stops here — a typed,
                         resumable stop, never the raw token in the footer. */
-                     goal_budget: "⏱ goal round budget" };
+                     goal_budget: "⏱ goal round budget",
+                     /* 2026-12-18: the agent kept re-issuing a FAILED call past the
+                        refusal cap and the turn ended instead of nagging (measured:
+                        196 directives in one turn). */
+                     blocked_repeat: "⏹ stopped re-issuing a failed call" };
 function stopLabel(reason) {
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
   // 2026-12-12 (operator): a goal whose INDEPENDENT check did not pass must never read

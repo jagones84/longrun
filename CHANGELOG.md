@@ -6,6 +6,25 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **One turn can no longer emit an unbounded chain of `CALL BLOCKED (repeat #N)`
+  nudges (operator, 2026-12-18: "See images why that harness list of messgaes? Its a
+  bug").** Session `630119551a60` (Refactor Engineer) emitted **196** of them in 47
+  minutes (1797577803.086 → 1797580697.983, repeat #1 → #95+), every one refusing the
+  same `job.create` (exit 126: "agent A12 is not a coordinator"), filling the transcript
+  with `harness Nudge · user` rows. WHY the existing I-2 bound could not fire: it
+  suppresses a byte-IDENTICAL `(kind, text)` repeat, but `_repeat_block_note`
+  INTERPOLATES the count — `repeat #94` and `repeat #95` are different texts — so every
+  copy counted as a first occurrence and passed (proved: with cap 1 both pass). The
+  chain had no ceiling at all. Now `runtime.blocked_repeat_cap` (default 2, floored at
+  1; `config/tools.yaml` + the keepgoing DEFAULTS mirror + the WebUI field `rtBlkRep`
+  under Settings ▸ Harness, same dotted path) bounds it: past the ceiling the turn
+  STOPS with the typed reason `blocked_repeat` and one `chat.error` naming the call and
+  the real count, instead of nagging again. Both stop-label tables (WebUI `STOP_LABEL`
+  and its Telegram twin in `core/telegram/render.py`) name the new reason. Pinned by
+  `tests/acceptance/30f307398483_one_turn_cannot_emit_an_unbounded_chain_of_blocked_repeat_nudges_because_the_directive_interpolates_the_count.py`
+  (18/18 green with the fix, RED on the unfixed tree). No spec covers the turn-loop
+  nudge budget, so none was edited.
+
 - **Folding a group no longer reads as "the reader is at the bottom", and the bottom-pin
   settle yields to the reader (operator, 2026-12-17: "i click on it and collapse and then
   open again and try to scroll the thread it does not work").** Reproduced in Chrome on a

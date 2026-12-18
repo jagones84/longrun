@@ -444,6 +444,42 @@ def invalid_reply_cap(cfg=None):
     return INVALID_REPLY_CAP
 
 
+#: Fallback for `blocked_repeat_cap()`, like `INVALID_REPLY_CAP` is for its sibling.
+BLOCKED_REPEAT_CAP = 2
+
+
+def blocked_repeat_cap(cfg=None):
+    """How many verbatim re-runs of a FAILED call the harness refuses per turn.
+
+    Measured 2026-12-18 (session 630119551a60, Refactor Engineer): ONE turn
+    emitted 196 `CALL BLOCKED (repeat #N)` nudges over 47 minutes — 195 of them
+    after the first one. The I-2 bound (`inject_identical_cap`) could never fire
+    on them: the note INTERPOLATES the repeat count (`repeat #94`, `#95`, …), so
+    no two copies are byte-identical `(kind, text)`. The chain therefore needs its
+    own ceiling, resolved like its siblings: the turn's `runtime` block ->
+    `LONGRUN_BLOCKED_REPEAT_CAP` -> `config/tools.yaml` -> DEFAULTS -> this constant.
+
+    It FLOORS at 1: 0 or negative would refuse the FIRST re-run and remove the
+    JAG-183 guard entirely — not a knob an operator should set by accident.
+    """
+    def _at_least_one(value):
+        num = int(value)
+        return num if num > 0 else 1
+    try:
+        if isinstance(cfg, dict) and cfg.get("blocked_repeat_cap") is not None:
+            return _at_least_one(cfg["blocked_repeat_cap"])
+        env = os.environ.get("LONGRUN_BLOCKED_REPEAT_CAP")
+        if env not in (None, ""):
+            return _at_least_one(env)
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("blocked_repeat_cap")
+        if got is not None:
+            return _at_least_one(got)
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return BLOCKED_REPEAT_CAP
+
+
 #: I-2: how many times the SAME `(kind, text)` may reach the model in one turn.
 #: Kept as the fallback for `inject_identical_cap()`, like its sibling constant.
 INJECT_IDENTICAL_CAP = 1
@@ -7479,6 +7515,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _invalid_cap = invalid_reply_cap(_runtime_cfg)
     # I-2: the bound on the harness's OWN repeated injections, same owner.
     _inject_cap = inject_identical_cap(_runtime_cfg)
+    # The verbatim re-run of a FAILED call is refused with a note that INTERPOLATES
+    # the repeat count, so no two copies are byte-identical and the I-2 bound above
+    # can never fire on it — the chain needs its own ceiling (same owner: runtime).
+    _blocked_repeat_cap = blocked_repeat_cap(_runtime_cfg)
 
     def _diff_signals(_msg, _used, _stale=0):
         try:
@@ -9079,6 +9119,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # the SOFT nudge below, and only when its observation also repeats.
             if _call_h == _last_failed_hash:
                 _blocked_repeat += 1
+                # 2026-12-18 (session 630119551a60, Refactor Engineer): the directive
+                # INTERPOLATES the count (`repeat #94`, `#95`, …) so no two copies are
+                # byte-identical and the I-2 bound can never suppress one — ONE turn
+                # emitted 196 of them over 47 minutes. Bound the chain: past the
+                # ceiling the model has ignored the directive N times, so name the
+                # truth once and END the turn instead of nagging it further.
+                if _blocked_repeat > _blocked_repeat_cap:
+                    _kg_stop_reason = "blocked_repeat"
+                    on_event("chat.error", session=sess["id"],
+                             error="the model re-issued the same FAILED `%s` call %d "
+                                   "time(s); the turn stopped instead of repeating "
+                                   "the directive" % (tool, _blocked_repeat))
+                    break
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_repeat_block_note(
                     tool, _last_failed_err, _blocked_repeat,
