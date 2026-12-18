@@ -396,6 +396,28 @@ async function micToggle() {
       : "Voice input is blocked on an insecure origin.");
     return;
   }
+  /* 2026-12-18 (operator: "non accetto questo stupido modello che traduce quando
+     parlo … mantieni le due lingue ma usa un modello migliore"): the browser
+     recognizer is the WEAK engine (Google's / the OS STT) and it used to win
+     whenever it existed, while a large-v3-turbo on this GPU sat behind
+     /api/voice/stt. Ask the server whether its whisper is really there and PREFER
+     it; the recognizer stays the fallback when it is not. The it/en control is
+     untouched: _sttLangHeader() is what the local upload sends. */
+  /* the probe is a network round trip: a second click while it is in flight is the
+     SAME intent, so it must not start a second capture. */
+  if (_localProbing) return;
+  _localProbing = true;
+  let _loc = false;
+  try { _loc = await _localSttPreferred(); } finally { _localProbing = false; }
+  if (_loc) {
+    if (_sttRec) { _sttFallbackStop(); return; }   // a local capture is running: stop it
+    if (_recOn) { _recSilenceStop(); return; }
+    who("ai", "🎙 using the LOCAL whisper model — language: " + _sttLang());
+    // `_sttFallback` keeps its historical name (pins assert it); it is the PREFERRED
+    // engine now, the reason string says which path was taken.
+    _sttFallback("local-model-preferred");
+    return;
+  }
   if (!SR) {
     /* 2026-12-09: this used to print "The browser Speech API is not available." and
        RETURN — no voice at all, while the LOCAL whisper recorder sat one branch away
@@ -456,6 +478,30 @@ async function micToggle() {
     _rec.onend = () => { _recOn = false; if (mic) mic.classList.remove("rec"); if (_recSilence) { clearTimeout(_recSilence); _recSilence = null; } };
     _rec.start(); _recOn = true; if (mic) mic.classList.add("rec"); _bump();
   } catch (e) { _recOn = false; if (mic) mic.classList.remove("rec"); voiceHelp("Could not start voice input."); }
+}
+/* Does the SERVER have a usable local whisper? `/api/voice/status` already answers
+   `stt.available` (bin + model on disk), so the UI asks instead of guessing. ONLY a
+   definitive YES is remembered: a transient failure (server warming up, 401 before
+   the token, a proxy error page) must not pin the operator to the weak browser
+   recognizer for the rest of the page load — the next click asks again. */
+let _localSttOk = null;
+let _localSttProbe = null;      // the in-flight probe, shared by concurrent callers
+let _localProbing = false;      // a probe is in flight: micToggle must not start twice
+async function _localSttPreferred() {
+  if (_localSttOk === true) return true;
+  if (_localSttProbe) return _localSttProbe;
+  _localSttProbe = (async () => {
+    try {
+      const qs = authQS() ? "?" + authQS() : "";
+      const r = await fetch("/api/voice/status" + qs, { headers: authHeaders() });
+      if (!r.ok) return false;                       // an ERROR is not "no whisper"
+      const j = await r.json();
+      if (j && j.stt && j.stt.available === true) { _localSttOk = true; return true; }
+      return false;
+    } catch (e) { return false; }                   // transient: retried on the next click
+    finally { _localSttProbe = null; }
+  })();
+  return _localSttProbe;
 }
 $("micBtn").onclick = micToggle;
 
