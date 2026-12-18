@@ -78,6 +78,98 @@ def _whisper_python():
 # "smallest useful first" choice bought latency nobody needed and paid for it in
 # accuracy — the operator's own report ("whisper cannot understand me"). `small`
 # stays the fallback for a CPU-only machine, where the bigger model would be slow.
+STT_CFG_PATH = os.path.join(REPO, "config", "voice.yaml")
+# Settings ▸ Models writes through a SPARSE overlay (the house pattern: hooks, decisions,
+# rerank, trace), so the shipped file keeps its comments and a save never drops a key.
+STT_OVERLAY_PATH = os.path.join(DATA_DIR, "voice.overlay.yaml")
+
+_STT_CACHE = {"sig": None, "cfg": None}
+
+
+def _stt_read_yaml(path):
+    try:
+        from longrun.util import dataio
+        with open(path, encoding="utf-8") as f:
+            return dataio.load_yaml(f.read()) or {}
+    except Exception:  # noqa: BLE001 — an unreadable file means "no value"
+        return {}
+
+
+def stt_config(reload=False):
+    """The transcription model/device the operator chose (config/voice.yaml <- overlay).
+
+    mtime-cached, so a Settings save is live on the NEXT transcription with no
+    restart. Empty `model` = the hardware default (`default_model_name()`).
+    """
+    sig = []
+    for p in (STT_CFG_PATH, STT_OVERLAY_PATH):
+        try:
+            st = os.stat(p)
+            sig.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append(None)
+    sig = tuple(sig)
+    if not reload and _STT_CACHE["cfg"] is not None and _STT_CACHE["sig"] == sig:
+        return dict(_STT_CACHE["cfg"])
+    merged = {}
+    for p, s in ((STT_CFG_PATH, sig[0]), (STT_OVERLAY_PATH, sig[1])):
+        if s is None:
+            continue
+        doc = _stt_read_yaml(p)
+        if isinstance(doc, dict):
+            merged.update(doc)
+    model = str(merged.get("model") or "").strip()
+    device = str(merged.get("device") or "auto").strip().lower()
+    if device not in ("auto", "cuda", "cpu"):
+        device = "auto"
+    out = {"model": model, "device": device}
+    _STT_CACHE.update(sig=sig, cfg=out)
+    return dict(out)
+
+
+def configured_model_name():
+    """The operator's chosen whisper model name, or '' when they left it on auto."""
+    return stt_config().get("model") or ""
+
+
+def whisper_models():
+    """The whisper weights installed in the cache, largest-first, each with its size.
+
+    ONE inventory for the Settings picker AND the status: a model the machine does
+    not have must not be offered (it would error on the first transcription).
+    """
+    cache = os.path.expanduser(os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
+    out = []
+    try:
+        for fn in os.listdir(cache):
+            if not fn.endswith(".pt"):
+                continue
+            path = os.path.join(cache, fn)
+            if not os.path.isfile(path):
+                continue
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = 0
+            out.append({"name": fn[:-3], "path": path, "bytes": size})
+    except OSError:
+        return []
+    out.sort(key=lambda m: (-m["bytes"], m["name"]))
+    return out
+
+
+def _model_file(name):
+    """The .pt file a model NAME (or an absolute path) means, or '' when absent."""
+    name = str(name or "").strip()
+    if not name:
+        return ""
+    if os.path.isfile(name):
+        return name
+    cache = os.path.expanduser(os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
+    cand = os.path.join(cache, name if name.endswith(".pt") else name + ".pt")
+    return cand if os.path.isfile(cand) else ""
+
+
 _GPU_MODEL = "large-v3-turbo"
 _CPU_MODEL = "small"
 
@@ -106,6 +198,16 @@ def resolve_model():
     """
     if WHISPER_MODEL:
         return _whisper_model_arg()
+    # Settings ▸ Models ▸ Transcription: the operator's pick wins over the hardware
+    # default (an explicit env var still wins over everything, as before).
+    chosen = configured_model_name()
+    if chosen:
+        got = _model_file(chosen)
+        if got:
+            return got
+        # A chosen model whose weights are NOT on disk must not silently fall back to a
+        # different one: the operator asked for it, so report it as unavailable.
+        return ""
     cache = os.path.expanduser(os.environ.get("WHISPER_CACHE", "~/.cache/whisper"))
     preferred = default_model_name()
     # The preferred model first, then the rest of the cache as a graceful ladder, so a
@@ -176,9 +278,12 @@ def voice_status():
     bin_path = resolve_bin()
     model = resolve_model()
     bin_found = bool(shutil.which(bin_path) or os.path.isfile(bin_path))
+    cfg = stt_config()
     stt = {"backend": "whisper", "bin": bin_path,
            "style": _whisper_style(bin_path) if bin_found else None,
            "model": model,
+           "chosen": cfg.get("model") or "",
+           "device": cfg.get("device") or "auto",
            "available": bin_found and bool(model)}
     return {"stt": stt, "tts": _tts_status()}
 
@@ -244,6 +349,11 @@ def voice_stt(wav_path, language=""):
     bin_path = resolve_bin()
     model = resolve_model()
     if not model:
+        chosen = configured_model_name()
+        if chosen:
+            return {"error": "the chosen transcription model %r has no weights on disk "
+                             "(set Settings ▸ Models ▸ Transcription to an installed model, "
+                             "or download %s.pt into WHISPER_CACHE)" % (chosen, chosen)}
         return {"error": "whisper model not configured (LONGRUN_WHISPER_MODEL) and none found in the cache"}
 
     # 2026-12-05 (operator): the wait was too long. MEASURED: the CLI reloads the
@@ -255,7 +365,8 @@ def voice_stt(wav_path, language=""):
     if os.environ.get("LONGRUN_STT_WARM", "1") not in ("0", "false", "False"):
         try:
             from longrun.util import stt_worker
-            warm = stt_worker.warm_transcribe(wav_path, lang, model=model)
+            warm = stt_worker.warm_transcribe(wav_path, lang, model=model,
+                                               device=stt_config().get("device") or "auto")
             if "text" in warm:
                 publish("voice.stt", chars=len(warm.get("text") or ""), warm=True)
                 return {"text": warm["text"]}
