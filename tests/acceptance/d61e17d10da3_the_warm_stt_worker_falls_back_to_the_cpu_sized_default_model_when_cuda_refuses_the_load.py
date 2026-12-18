@@ -47,6 +47,8 @@ check("A1 the CUDA failure path exists",
       'whisper.load_model(model, device=device)' in src and 'device="cpu"' in src)
 check("A2 the CPU retry asks voice.default_model_name(cuda=False)",
       "default_model_name(cuda=False)" in src)
+check("A3 a broken voice import still lands on a small model, never the CUDA one",
+      'used = "small"' in src)
 
 # ---- B) drive the REAL stt_worker_main with a fake whisper/torch --------------
 calls = []
@@ -78,6 +80,7 @@ from longrun.util import stt_worker  # noqa: E402
 
 replies = []
 old_stdout = sys.stdout
+old_stdin = sys.stdin
 
 
 class _Cap(io.StringIO):
@@ -93,6 +96,7 @@ try:
                                 "--device", "auto"])
 finally:
     sys.stdout = old_stdout
+    sys.stdin = old_stdin
     for k, v in real_modules.items():
         if v is None:
             sys.modules.pop(k, None)
@@ -125,7 +129,10 @@ check("B4 the CPU retry used the CPU-SIZED default, not the CUDA model",
 check("B5 the ready reply names the device it really used", ready and ready.get("device") == "cpu",
       ready)
 check("B6 the ready reply names the model it really used",
-      ready and ready.get("model") == calls[1][0], ready)
+      len(calls) >= 2 and bool(ready) and ready.get("model") == calls[1][0], ready)
+check("B7 the downgrade is VISIBLE, not silent (fallback flag + requested model)",
+      bool(ready) and ready.get("fallback") is True
+      and ready.get("requested_model") == "/fake/large-v3-turbo.pt", ready)
 
 print()
 print("d61e17d10da3: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

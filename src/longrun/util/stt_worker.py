@@ -451,8 +451,10 @@ def stt_worker_main(argv=None):
             try:
                 from longrun.util import voice as _voice
                 used = _voice.default_model_name(cuda=False)
-            except Exception:  # noqa: BLE001 — fall back to the name we already have
-                used = model
+            except (ImportError, AttributeError):
+                # The CPU default is a TINY name; keeping the CUDA one here would
+                # re-enter the exact path this fallback exists to escape.
+                used = "small"
             m = whisper.load_model(used, device="cpu")
         except Exception as e2:
             reply({"error": "load_model failed: %s / cpu retry: %s" % (e, e2)})
@@ -461,7 +463,10 @@ def stt_worker_main(argv=None):
     # The model/device this child REALLY ended up with, not the ones it was asked for:
     # a silent CPU downgrade that still reports `cuda` is indistinguishable from the
     # healthy path (exactly the "it does not work any more" report).
-    reply({"ready": True, "device": device, "model": used})
+    # `model` is the EFFECTIVE name (a short whisper name on the CPU fallback), and
+    # `requested_model` keeps what was asked for so a downgrade is visible, not silent.
+    reply({"ready": True, "device": device, "model": used,
+           "requested_model": model, "fallback": bool(used != model)})
 
     for line in sys.stdin:
         line = line.strip()
