@@ -805,13 +805,22 @@ SECTIONS = [
     {
         "file": "market_taxonomy.yaml", "id": "market_taxonomy", "panel": "tools",
         "title": "Marketplace categories",
-        "help": ("The macro-area vocabulary a marketplace row is classified into: one "
-                 "row per area, one keyword per line. A row with no keyword is skipped."),
+        # 2026-12-17 (operator on a screenshot of this card: "i dont understand"):
+        # the help said what a ROW is, never what the card is FOR. It also stayed in
+        # a hover title, so the card showed bare inputs. The first sentence is now
+        # rendered visibly on every card (see 12-settings.js) and names the job.
+        "help": ("The shelves the Marketplace files an entry under: a marketplace row "
+                 "is classified into the FIRST area whose keyword matches its text, "
+                 "and into the fallback area when none does. One keyword per line; "
+                 "an area with no keyword is skipped."),
         "fields": [
-            _t("fallback", "fallback area"),
+            _t("fallback", "fallback area",
+               "the shelf used when no area keyword matches"),
             _f("areas", "areas", "rows", item_label="area", item=[
-                _f("name", "name", "text"),
-                _f("keywords", "keywords", "strlist"),
+                _f("name", "area name", "text",
+                   help="the shelf name shown in the Marketplace"),
+                _f("keywords", "keywords — one per line", "strlist",
+                   help="a row's text is matched against these; first match wins"),
             ]),
         ],
     },

@@ -492,10 +492,12 @@ function _setSectionEl(sec, merged) {
       '<span data-msg class="remaining" role="status" aria-live="polite"></span>' +
       "</div></div>" +
       '<div class="hrow" data-fields></div>' +
-      // 2026-12-16 (operator): on the Models panel every card carries its
-      // one-line plain-language description VISIBLY — a tooltip is not an
-      // explanation. First sentence of the section help, nothing more.
-      ((sec.panel === "models" && secHelp)
+      // 2026-12-16 (operator): every card carries its one-line plain-language
+      // description VISIBLY — a tooltip is not an explanation. First sentence of
+      // the section help, nothing more. 2026-12-17: it was gated to the Models
+      // panel, so the Tools cards ("Marketplace categories": "i dont understand")
+      // kept their explanation in a hover title nobody reads.
+      (secHelp
         ? '<div class="remaining" data-sec-desc style="margin:2px 0 6px">' +
           esc(String(secHelp).split(". ")[0] + ".") + "</div>"
         : "");
@@ -751,19 +753,39 @@ function _setFieldEl(f, val) {
 function _setRowEl(f, row) {
   const card = document.createElement("div");
   card.dataset.row = "1";
-  card.style.cssText = "border:1px solid var(--line);border-radius:8px;padding:6px;margin:6px 0";
+  card.className = "set-row";
   const head = document.createElement("div");
-  head.className = "u-df u-g6 u-aic";
-  head.innerHTML = '<span class="remaining" style="flex:1">' + esc(f.item_label || "row") + '</span>';
+  head.className = "set-row-hd";
+  const ttl = document.createElement("span");
+  ttl.className = "set-row-t";
   const del = document.createElement("button");
-  del.className = "ghost"; del.textContent = "remove";
+  del.type = "button";
+  del.className = "ghost set-row-x";
+  del.textContent = "remove";
+  del.setAttribute("aria-label", "remove this " + (f.item_label || "row"));
   del.onclick = () => card.remove();
+  head.appendChild(ttl);
   head.appendChild(del);
   card.appendChild(head);
   const grid = document.createElement("div");
   grid.className = "hrow";
   (f.item || []).forEach(sub => grid.appendChild(_setFieldEl(sub, row ? row[sub.path] : null)));
   card.appendChild(grid);
+  // 2026-12-17 (operator: "i dont understand"): every row carried the SAME generic
+  // title ("area"), so fourteen identically-bordered boxes read as one wall with
+  // no way to tell which is which. The row's own NAME is its title now, live while
+  // typing; an unnamed row says so instead of pretending to be an "area".
+  // A card whose row has no `name` sub-field (the hooks card starts with `event`)
+  // still gets a real title: its first control's value, else its generic label.
+  const titleEl = grid.querySelector('[data-path="name"]')
+    || (f.item || []).map(s => grid.querySelector('[data-path="' + s.path + '"]')).find(Boolean);
+  const sync = () => {
+    const v = titleEl ? String(titleEl.value || "").trim() : "";
+    ttl.textContent = v || ("new " + (f.item_label || "row"));
+    ttl.classList.toggle("unnamed", !v);
+  };
+  if (titleEl) titleEl.addEventListener("input", sync);
+  sync();
   return card;
 }
 function _setReadField(root, f) {

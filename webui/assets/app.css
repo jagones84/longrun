@@ -3331,7 +3331,20 @@
   .gitsc .gitrv-read-n { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
   .gitsc .gitrv-read-p { font-family: var(--mono); font-size: 10.5px; color: var(--dim);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .gitsc .gitrv-next { color: var(--acc); border-color: var(--acc); white-space: nowrap; }
+  /* 2026-12-17 (operator: "mark as viewed text shall be displayed ON mouse ON
+     only, make an icon that replace"): the verb is the ICON — the wording is a
+     hover/focus tooltip, so it never clips inside the narrow rail. */
+  .gitsc .gitrv-next { color: var(--acc); border-color: var(--acc); white-space: nowrap;
+    position: relative; display: inline-flex; align-items: center; gap: 4px; }
+  .gitsc .gitrv-tip { display: none; position: absolute; bottom: calc(100% + 5px);
+    right: 0; z-index: 4; padding: 3px 7px; border-radius: 6px; background: var(--panel2);
+    border: 1px solid var(--line-2); color: var(--txt); font-size: 10.5px; font-weight: 600;
+    white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
+  .gitsc .gitrv-next:hover .gitrv-tip,
+  .gitsc .gitrv-next:focus-visible .gitrv-tip,
+  .gitsc .gitrv-allbtn:hover .gitrv-tip,
+  .gitsc .gitrv-allbtn:focus-visible .gitrv-tip { display: block; }
+  .gitsc .gitrv-allbtn { position: relative; }
   .gitsc .gitrv-done { border: 1px solid var(--ok); border-radius: 8px; padding: 6px 8px;
     display: flex; flex-direction: column; gap: 3px; }
   .gitsc .gitrv-done-h { font-size: 12px; font-weight: 600; color: var(--ok); }
@@ -3419,7 +3432,7 @@
     .gitsc .gitrv-read-n { order: 0; }
     .gitsc .gitrv-read .u-f1 { display: none; }
     .gitsc .gitrv-read button { order: 1; }
-    .gitsc .gitrv-next { flex: 1 1 100%; order: 2; text-align: center; }
+    .gitsc .gitrv-next { order: 2; }   /* icon only: never a full-width empty bar */
     .gitsc .gitrv-read-p { flex: 1 1 100%; order: 3; padding-left: 2px; }
     .gitsc .gitrv-meta { display: none; }
     .gitsc .gitrv-ch { flex-wrap: wrap; row-gap: 1px; }
@@ -4306,6 +4319,19 @@
   #swMain .set-f label > input,
   #swMain .set-f label > select { width: 100%; box-sizing: border-box; }
   #swMain .set-f > .remaining { font-size: 10.5px; }
+  /* 2026-12-17 (operator: "i dont understand" on the Marketplace categories card):
+     a repeatable row is a CARD with its own NAME as the title — fourteen boxes all
+     labelled "area" read as one undifferentiated wall. */
+  #swMain .set-row { border: 1px solid var(--line); border-radius: 9px;
+    padding: 7px 9px 9px; margin: 7px 0; background: var(--panel2); }
+  #swMain .set-row-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 5px;
+    padding-bottom: 5px; border-bottom: 1px solid var(--line-2); }
+  #swMain .set-row-t { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-weight: 600;
+    color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #swMain .set-row-t.unnamed { color: var(--muted); font-weight: 400; font-style: italic; }
+  #swMain .set-row-x { flex: 0 0 auto; font-size: 10.5px; padding: 2px 8px; }
+  #swMain .set-row .hrow { align-items: start; }
+  #swMain .set-row .set-f > label { font-size: 10px; }
   /* a generated form INSIDE a table row: it spans the row and lays its own grid,
      starting from the top so a tall textarea never drags its neighbour down */
   #swMain .mx-v > .setFormsHost { flex: 1 1 100%; min-width: 0; }
