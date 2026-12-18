@@ -107,6 +107,53 @@ async function loadRerankModel() {
     }
   } catch (e) { /* the picker must never break the panel */ }
 }
+/* 2026-12-18 (operator: "devi aggiungere anche il modello da usare per la
+   trascrizione … small large medium … config sincronizzato con la WebUI"): the
+   microphone's whisper model, chosen HERE like the re-ranker above. The options come
+   from the ONE schema the backend declares (settings ▸ voice.yaml, whose select is
+   fed by the whisper cache on disk), and the write goes through POST /api/settings
+   into data/voice.overlay.yaml — voice.stt_config is mtime-cached, so the NEXT
+   transcription loads the new weights with no restart. */
+async function loadSttModel() {
+  const sel = $("sttModel");
+  if (!sel) return;
+  const out = $("sttResult");
+  try {
+    const s = await api("GET", "/api/settings");
+    const sec = ((s && s.sections) || []).find(x => x.id === "voice");
+    const f = sec && (sec.fields || []).find(x => x.path === "model");
+    const cur = ((sec && sec.values) || {}).model || "";
+    const opts = ((f && f.options) || [""]).slice();
+    sel.innerHTML = opts.map(o => '<option value="' + _attr(o) + '"' +
+      (o === cur ? " selected" : "") + ">" +
+      esc(o || "auto (hardware default)") + "</option>").join("");
+    if (cur && !opts.includes(cur)) {
+      const o = document.createElement("option");
+      o.value = cur;
+      o.textContent = cur + " · weights not on disk";
+      sel.appendChild(o);
+    }
+    sel.value = cur;
+    const dev = $("sttDevice");
+    if (dev) dev.textContent = "device: " + (((sec && sec.values) || {}).device || "auto");
+  } catch (e) { /* the picker must never break the panel */ }
+  if (out) out.textContent = "";
+}
+async function saveSttModel() {
+  const sel = $("sttModel");
+  const out = $("sttResult");
+  if (!sel) return;
+  const v = sel.value;
+  try {
+    const r = await api("POST", "/api/settings", { file: "voice.yaml", values: { model: v } });
+    if (!r || !r.ok) {
+      if (out) out.textContent = "not saved — " + ((r && r.error) || "?");
+      return;
+    }
+    if (out) out.textContent = v ? ("saved: transcription = " + v) : "saved: transcription = auto";
+    if (typeof toast === "function") toast("transcription: " + (v || "auto"), "ok");
+  } catch (e) { if (out) out.textContent = "error: " + e; }
+}
 async function saveRerankModel() {
   const sel = $("rerankModel");
   const out = $("rerankResult");
@@ -1763,7 +1810,7 @@ function openFileCtx(x, y, row) {
 }
 
 // M3: module exports
-export { loadIndexCfg, emCatalogue, emRefresh, emSetActive, emTest, loadRerankModel, saveRerankModel, rerankTest, emCosts, emCostsClear, emExportCsv, kbState, _kbNb, kbStatus, kbLoadNotebooks, kbSelect, kbLoadSessions, _kbSyncCurrent, openSessionNotebook, kbCreateNotebook, kbRenameNotebook, kbRenameInline, kbDeleteNotebook, _plural, nextApprovalKind, approvalColor, _chunkSpan, _kbSourceRow, _kbOpenRef, _kbWireSources, kbLoadSources, kbAddSource, kbRemoveSource, kbReembed, kbFiles, kbRefresh, kbResearchMode, kbResearchGo, kbDiscover, kbImport, kbSearch, kbClear, researchModelLs, researchSetActive, kbStartResearch, emAddModel, emRemoveModel, emRenderList, _openFile, esc, _fmtSize, openFile, saveFile, ART_ICONS, ART_KIND_ORDER, ART_KIND_LABEL, _art, _artIcon, _artPickWorkspace, _artFolderName, loadArtifacts, _artMatches, _artSessPaint, _artWireScopeLinks, renderArtifacts, PV_TEXT_EXT, PV_VIEW_LABEL, PV_STRUCT_EXT, PV_XML_EXT, LS_PV_FULL, _pv, _pvExt, _pvIsPdf, _pvIsHtml, _pvIsMd, _pvIsStruct, _pvIsXmlTree, _pvIsText, PV_MEDIA, _pvMediaKind, _pvHasPoster, _pvRel, _pvCopy, _pvKind, _pvViewsFor, _pvPaintViews, _pvSizePaint, _pvToggleSize, openPreview, closePreview, renderPreview, _pvRead, _pvCut, _pvRenderHtml, _pvRenderMd, _pvRenderText, _pvTreeHead, _pvTreeInto, _pvRenderStruct, _pvXmlNode, _pvXmlInto, _pvRenderXmlTree, _pvCsvRows, _pvColName, _pvSheetTable, _pvRenderCsv, _pvRenderSheet, _pvSlideCache, _pvSlideFit, _pvSlidePaint, _pvLoadSlides, _pvRenderSlides, _pvRenderOutline, _uiZoom, _placeMenu, _pvMenuItems, closePvMenu, openPvMenu, _openCtx, openFileCtx, _setOpenFile};
+export { loadIndexCfg, emCatalogue, emRefresh, emSetActive, emTest, loadRerankModel, saveRerankModel, rerankTest, loadSttModel, saveSttModel, emCosts, emCostsClear, emExportCsv, kbState, _kbNb, kbStatus, kbLoadNotebooks, kbSelect, kbLoadSessions, _kbSyncCurrent, openSessionNotebook, kbCreateNotebook, kbRenameNotebook, kbRenameInline, kbDeleteNotebook, _plural, nextApprovalKind, approvalColor, _chunkSpan, _kbSourceRow, _kbOpenRef, _kbWireSources, kbLoadSources, kbAddSource, kbRemoveSource, kbReembed, kbFiles, kbRefresh, kbResearchMode, kbResearchGo, kbDiscover, kbImport, kbSearch, kbClear, researchModelLs, researchSetActive, kbStartResearch, emAddModel, emRemoveModel, emRenderList, _openFile, esc, _fmtSize, openFile, saveFile, ART_ICONS, ART_KIND_ORDER, ART_KIND_LABEL, _art, _artIcon, _artPickWorkspace, _artFolderName, loadArtifacts, _artMatches, _artSessPaint, _artWireScopeLinks, renderArtifacts, PV_TEXT_EXT, PV_VIEW_LABEL, PV_STRUCT_EXT, PV_XML_EXT, LS_PV_FULL, _pv, _pvExt, _pvIsPdf, _pvIsHtml, _pvIsMd, _pvIsStruct, _pvIsXmlTree, _pvIsText, PV_MEDIA, _pvMediaKind, _pvHasPoster, _pvRel, _pvCopy, _pvKind, _pvViewsFor, _pvPaintViews, _pvSizePaint, _pvToggleSize, openPreview, closePreview, renderPreview, _pvRead, _pvCut, _pvRenderHtml, _pvRenderMd, _pvRenderText, _pvTreeHead, _pvTreeInto, _pvRenderStruct, _pvXmlNode, _pvXmlInto, _pvRenderXmlTree, _pvCsvRows, _pvColName, _pvSheetTable, _pvRenderCsv, _pvRenderSheet, _pvSlideCache, _pvSlideFit, _pvSlidePaint, _pvLoadSlides, _pvRenderSlides, _pvRenderOutline, _uiZoom, _placeMenu, _pvMenuItems, closePvMenu, openPvMenu, _openCtx, openFileCtx, _setOpenFile};
 
 // M3: globals for inline handlers / classic assets
 window._placeMenu = _placeMenu;
@@ -1780,4 +1827,4 @@ function _setOpenFile(v) { _openFile = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { closePreview, emAddModel, emCosts, emCostsClear, emExportCsv, emRefresh, emSetActive, emTest, kbAddSource, kbClear, kbCreateNotebook, kbFiles, kbImport, kbReembed, kbRefresh, kbResearchGo, kbResearchMode, kbSearch, kbStatus, openSessionNotebook, rerankTest, researchModelLs, researchSetActive, saveRerankModel });
+Object.assign(window, { closePreview, emAddModel, emCosts, emCostsClear, emExportCsv, emRefresh, emSetActive, emTest, kbAddSource, kbClear, kbCreateNotebook, kbFiles, kbImport, kbReembed, kbRefresh, kbResearchGo, kbResearchMode, kbSearch, kbStatus, loadSttModel, openSessionNotebook, rerankTest, researchModelLs, researchSetActive, saveRerankModel, saveSttModel });

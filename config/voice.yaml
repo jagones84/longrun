@@ -1,0 +1,18 @@
+# Speech-to-text (transcription) model — Settings ▸ Models ▸ Transcription.
+#
+# The microphone is transcribed by whisper ON THIS MACHINE (the local path, never
+# the browser recognizer). Which weights it loads is this file; the programmatic
+# writes land in a sparse overlay (`data/voice.overlay.yaml`, the house pattern
+# used by hooks / decisions / rerank / trace), so this shipped file keeps its
+# comments and a save never drops a key it does not own.
+#
+# model   a whisper model NAME (tiny | base | small | medium | large-v3 |
+#         large-v3-turbo) or an absolute path to a .pt file. Empty = the hardware
+#         default from `voice.default_model_name()`: large-v3-turbo on a CUDA GPU,
+#         small on CPU.
+# device  auto (default) | cuda | cpu. `auto` asks the GPU for FREE memory first
+#         and falls back to CPU + the CPU-sized model when the weights do not fit
+#         (a busy GPU made the load take minutes — measured 2026-12-18).
+
+model: ""
+device: auto

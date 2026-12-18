@@ -46,6 +46,7 @@ DECISIONS_OVERLAY = os.path.join(paths.DATA_DIR, "decisions.overlay.yaml")
 TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
+STT_OVERLAY = os.path.join(paths.DATA_DIR, "voice.overlay.yaml")
 SCHEDULER_OVERLAY = os.path.join(CONFIG_DIR, "scheduler.local.yaml")
 DEVICES_OVERLAY = os.path.join(CONFIG_DIR, "devices.local.yaml")
 EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
@@ -253,6 +254,23 @@ SECTIONS = [
             _f("doc_chars", "chars per passage", "int", min=100, max=20000,
                help="Per-passage character cap sent to the model."),
         ],
+    },
+    {
+        # 2026-12-18 (operator: "devi aggiungere anche il modello da usare per la
+        # trascrizione … small large medium oppure uno … config sincronizzato con la
+        # WebUI"): which whisper weights the microphone loads was a hardcoded
+        # hardware default. It is a config key now (config/voice.yaml <- sparse
+        # overlay, mtime-cached in voice.stt_config) and editable HERE, in the Models
+        # panel next to the other model pickers. A save applies to the NEXT
+        # transcription: no restart.
+        "file": "voice.yaml", "id": "voice", "panel": "models",
+        "title": "Transcription (speech to text)",
+        "help": ("The microphone is transcribed by whisper ON THIS MACHINE. `model` is "
+                 "the weights it loads (empty = the hardware default: large-v3-turbo "
+                 "on a CUDA GPU, small on CPU); `device` is where it runs — `auto` "
+                 "checks the GPU's FREE memory first and drops to CPU with the "
+                 "CPU-sized model when the weights do not fit."),
+        "fields": [],      # filled per whisper-cache inventory in sections()
     },
     {
         "file": "compaction.yaml", "id": "compaction", "panel": "compaction",
@@ -1141,10 +1159,41 @@ def _routingsections():
     return [sec]
 
 
+def _voicesections():
+    """The Transcription section: the model MENU follows the whisper cache on disk.
+
+    A select whose options are discovered live, so the operator sees exactly the
+    weights this machine can load (small / medium / large-v3-turbo …) plus an empty
+    "auto (hardware default)" choice. One source: `voice.whisper_models()`.
+    """
+    opts = [""]
+    try:
+        from longrun.util import voice as _voice
+        opts += [m["name"] for m in _voice.whisper_models()]
+    except Exception:  # noqa: BLE001 — the form must still render
+        opts += ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
+    fields = [
+        _f("model", "whisper model", "select", options=opts,
+           help="Empty = auto: large-v3-turbo on a CUDA GPU, small on CPU. A model "
+                "whose weights are not in the whisper cache cannot be chosen here."),
+        _f("device", "device", "select", options=["auto", "cuda", "cpu"],
+           help="auto asks the GPU for free memory before loading and drops to CPU "
+                "(with the CPU-sized model) when the weights do not fit."),
+    ]
+    sec = dict(_FILE_SECTIONS["voice.yaml"])
+    sec["fields"] = fields
+    return [sec]
+
+
 def sections():
     out = []
     for s in SECTIONS:
-        out.extend(_routingsections() if s["id"] == "routing" else [s])
+        if s["id"] == "routing":
+            out.extend(_routingsections())
+        elif s["id"] == "voice":
+            out.extend(_voicesections())
+        else:
+            out.append(s)
     return out
 
 
@@ -1189,6 +1238,11 @@ def effective(name):
     if name == "mcp_clients.yaml":
         from longrun.interop import mcp_client
         return mcp_client.load_doc()
+    if name == "voice.yaml":
+        # The transcription model owns its own merge (shipped file <- sparse overlay),
+        # mtime-cached: the form shows what the next utterance will really load.
+        from longrun.util import voice
+        return voice.stt_config(reload=True)
     if name == "rerank.yaml":
         # The retrieval re-ranker owns its merge (file <- sparse overlay), so the
         # form shows what the harness actually uses, not just the shipped file.
@@ -1358,6 +1412,16 @@ def _save(name, clean):
             mcp_client.reload()
         except Exception:  # noqa: BLE001 — the file is already written
             pass
+    elif name == "voice.yaml":
+        # Sparse overlay beside the shipped file (its comments stay), merged so one
+        # save never drops another key; voice.stt_config is mtime-cached, so the next
+        # transcription already uses the value.
+        prev = dataio.read_yaml(STT_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(STT_OVERLAY, merged)
+        from longrun.util import voice
+        voice.stt_config(reload=True)
     elif name == "rerank.yaml":
         # Sparse overlay: config/rerank.yaml keeps its documentation comments.
         # 2026-11-05: a save may carry ONE key (the live model picker writes only

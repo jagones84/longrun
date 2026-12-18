@@ -333,10 +333,15 @@ def warm_transcribe(wav_path, lang="", model="", device="auto", timeout=120.0):
     # process can only hold one set of weights.
     with _LOCK:
         try:
-            if _WORKER is not None and model and _WORKER.model != model:
+            if _WORKER is not None and (
+                    (model and _WORKER.model != model)
+                    or (device and _WORKER.device != device)):
+                # a warm process holds ONE set of weights on ONE device: a Settings ▸
+                # Models change (model OR device) must restart it, or the new choice
+                # would silently not apply.
                 _WORKER.stop()
                 _WORKER = None
-            w = _get_worker(model or "")
+            w = _get_worker(model or "", device or "auto")
         except Exception as e:
             return {"error": "worker unavailable: %s" % e}
         try:

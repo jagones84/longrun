@@ -6,6 +6,22 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **The transcription model is now a Settings key: Settings ▸ Models ▸ Transcription model,
+  live on the next utterance (operator, 2026-12-18: "devi aggiungere anche il modello da
+  usare per la trascrizione … small large medium oppure uno … config sincronizzato con la
+  WebUI … settings Model").** Which whisper weights the microphone loads was a hardcoded
+  hardware default (`voice.default_model_name()`), changeable only by env var. It is
+  `config/voice.yaml` now (shipped, commented) with a SPARSE overlay
+  `data/voice.overlay.yaml` as the ONE writer — the house pattern used by hooks /
+  decisions / rerank / trace, so a save never rewrites the shipped file. `voice.stt_config()`
+  is mtime-cached (no restart), `voice.whisper_models()` inventories the weights actually
+  installed in `WHISPER_CACHE` (the picker offers ONLY those; empty = auto), and
+  `resolve_model()` honours the pick — a chosen model whose weights are gone is REPORTED
+  by name rather than silently replaced by another one. The worker also honours the saved
+  `device` (auto|cuda|cpu) and restarts when the choice changes. Pinned by
+  `tests/acceptance/a1cec1deb103_the_transcription_model_is_a_settings_key_with_a_live_picker_and_the_voice_overlay_is_its_one_writer.py`
+  (15/15). No spec covers the voice model choice, so none was edited.
+
 - **The microphone now runs on the LOCAL whisper model, not the browser's STT
   (operator, 2026-12-18: "non accetto questo stupido modello che traduce quando parlo
   ... mantieni le due lingue italiano e inglese come prima ma usa un modello migliore").**

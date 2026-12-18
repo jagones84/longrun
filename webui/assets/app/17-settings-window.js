@@ -587,6 +587,7 @@ function settingsCategory(name) {
     if (typeof emRefresh === "function") { emRefresh(); emCosts(); }
     if (typeof researchModelLs === "function") researchModelLs();   // b45a709c376e: Models card
     if (typeof loadRerankModel === "function") loadRerankModel();   // 2026-11-05: re-ranker picker
+    if (typeof loadSttModel === "function") loadSttModel();        // 2026-12-18: transcription model picker
     if (typeof loadTurnVerify === "function") loadTurnVerify();      // 2026-11-20: turn verifier
  
     gateEnroll($("provCard"));   // JAG-496: an untouched provider form cannot be saved
