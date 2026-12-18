@@ -865,6 +865,7 @@ tools:
       # code writes the store elsewhere is not detectable here (documented limit).
       - pattern: "(?:python[0-9.]*|node|perl|ruby)\\b[^\\n]*(?:\\s-c\\b|\\s-e\\b|\\s-\\s*<<|<<)[\\s\\S]{0,600}?(?:events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|agents|teams|jobs|approvals(-v02)?)\\b)"
         proof: 1a639b83fc13_harness_state_write_guard
+        why: "an interpreter one-liner or heredoc naming a harness store is refused READ AND WRITE alike — the pattern cannot tell them apart; to read one of these files use `fs.read` (or `python.run` for a read-only check), and to write your own output use `fs.write` under the workspace"
       - pattern: "\\b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\\b[^\\n]*data/heldout"
         proof: c9acf15a5b30_trace_store_shell_deny
       # 2026-11-23 (bug hunt F-002): the POLICY OVERLAY is the permission layer.
