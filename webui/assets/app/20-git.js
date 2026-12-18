@@ -3496,7 +3496,7 @@ function _gitCommitRow(c, glyph, repo) {
     + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-label="'
     + _attr(subj + " — " + (c.author || "") + (c.date ? " · " + c.date : "")) + '">'
     + '<span class="gitchip git-sync-chip" aria-hidden="true">' + glyph + "</span>"
-    + '<span class="gitname">' + esc(subj) + "</span>"
+    + '<span class="gitname" title="' + _attr(subj) + '">' + esc(subj) + "</span>"
     + '<span class="u-f1"></span><span class="gitstat">' + esc(c.short || "") + "</span></div>";
 }
 function _gitToSyncHtml(st, repo) {

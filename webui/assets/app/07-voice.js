@@ -53,6 +53,9 @@ function _sttRecLang() {
 // 2026-12-18 (operator: mic cuts off before a spoken comment is finished): 3 s is
 // too short for a natural pause between sentences — 8 s lets a thought finish.
 const VOICE_SILENCE_MS = 8000;
+// 2026-12-18: the whisper fallback counts 100 ms frames — derive its stop threshold
+// from the same constant so the two paths cannot drift apart again.
+const _STT_SILENCE_FRAMES = Math.round(VOICE_SILENCE_MS / 100);
 /* JAG-417: voice must START, not be explained. The Web Speech API exists only in
    a SECURE CONTEXT and this UI is normally opened over plain HTTP on the LAN, so
    the 🎙 was dead unless the operator read a wall of instructions. The server
@@ -267,9 +270,7 @@ async function _sttFallback(why) {
     _sttSilence = 0;
     if (mic) mic.classList.add("rec");
     _sttTimer = setInterval(() => {
-      // 2026-12-18 (operator: mic cuts off too early): same 8 s window as the
-      // browser path — 24 frames (~2.4 s) cut a spoken comment mid-thought.
-      if (_sttSilence > 80) _sttFallbackStop();
+      if (_sttSilence > _STT_SILENCE_FRAMES) _sttFallbackStop();
     }, 100);
   } catch (e) {
     voiceHelp("Could not open the microphone: " + (e && e.message ? e.message : e));

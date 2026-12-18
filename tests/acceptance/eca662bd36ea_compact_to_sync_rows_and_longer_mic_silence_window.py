@@ -30,19 +30,34 @@ with open(os.path.join(REPO, "webui/assets/app.css"), encoding="utf-8") as fh:
 m = re.search(r"const VOICE_SILENCE_MS\s*=\s*(\d+)", VOICE)
 check("A1 VOICE_SILENCE_MS is 8000", m and int(m.group(1)) == 8000,
       m.group(0) if m else "missing")
-m2 = re.search(r"if\s*\(_sttSilence\s*>\s*(\d+)\)\s*_sttFallbackStop\(\)", VOICE)
-check("A2 whisper fallback stops after ~8 s of silence (80 frames)",
-      m2 and int(m2.group(1)) == 80, m2.group(0) if m2 else "missing")
-check("A3 tooltip names the 8 s window", "8s of silence" in VOICE)
-check("A4 help text names the 8 s window", "8 s of silence" in VOICE)
+check("A2 whisper fallback derives its stop threshold from VOICE_SILENCE_MS",
+      "_STT_SILENCE_FRAMES" in VOICE
+      and re.search(r"const _STT_SILENCE_FRAMES\s*=\s*Math\.round\(VOICE_SILENCE_MS / 100\)",
+                    VOICE) is not None
+      and "_sttSilence > _STT_SILENCE_FRAMES" in VOICE)
+check("A3 the browser path consumes VOICE_SILENCE_MS",
+      re.search(r"setTimeout\(_recSilenceStop,\s*VOICE_SILENCE_MS\)", VOICE) is not None)
+check("A4 tooltip names the 8 s window", "8s of silence" in VOICE)
+check("A5 help text names the 8 s window", "8 s of silence" in VOICE)
 
 # --- TO SYNC rows: one compact line ---
-check("B1 _gitCommitRow marks sync rows", "gitsync" in GIT)
-check("B2 sync rows are single-line truncated",
-      re.search(r"\.gitrow\.gitsync\s+\.gitname", CSS) is not None
-      and "text-overflow: ellipsis" in CSS)
-check("B3 sync row min-height is compact (<=20px)",
-      re.search(r"\.gitrow\.gitsync\s*\{[^}]*min-height:\s*20px", CSS) is not None)
+mrow = re.search(r"function _gitCommitRow\(.*?return '(.*?)';", GIT, re.S)
+check("B1 _gitCommitRow emits the gitsync class",
+      mrow is not None and "gitsync" in mrow.group(1),
+      (mrow.group(1)[:80] if mrow else "row not found"))
+check("B2 truncated subject stays readable via title",
+      mrow is not None and "gitname\" title=" in mrow.group(1))
+mblk = re.search(r"\.gitrow\.gitsync\s+\.gitname\s*\{([^}]*)\}", CSS)
+check("B3 sync subject truncates with ellipsis in its own rule",
+      mblk is not None and all(k in mblk.group(1)
+                               for k in ("white-space: nowrap", "overflow: hidden",
+                                         "text-overflow: ellipsis")),
+      mblk.group(1)[:120] if mblk else "rule not found")
+mrow2 = re.search(r"\.gitrow\.gitsync\s*\{([^}]*)\}", CSS)
+_mv = re.search(r"min-height:\s*(\d+)px", mrow2.group(1)) if mrow2 else None
+check("B4 sync row min-height is compact (<=24px)",
+      _mv is not None and int(_mv.group(1)) <= 24,
+      mrow2.group(1)[:120] if mrow2 else "rule not found")
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
