@@ -118,6 +118,11 @@ runtime:
   # gaps the verifier injects into the prompt, then stops as 'goal_unverified'.
   # 0 = the old immediate stop.
   goal_unverified_rounds: 4
+  # How many verbatim re-runs of a FAILED call the harness refuses in one turn
+  # before it STOPS the turn instead of repeating the directive. The note
+  # interpolates the count, so the I-2 identical-injection bound cannot fire on
+  # it: measured 2026-12-18 (session 630119551a60) ONE turn emitted 196.
+  blocked_repeat_cap: 2
   max_wall_secs: 7200       # wall-clock ceiling per run
   subagent_max_depth: 3     # maximum nesting depth (matrioska)
   # JAG-533: how many TOOL calls of one `batch` action the agent may run at the

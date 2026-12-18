@@ -1761,6 +1761,7 @@ async function loadRuntime() {
   const r = (d && d.runtime) || {};
   if ($("rtKgMax")) $("rtKgMax").value = r.keepgoing_max ?? 16;
   if ($("rtNoProg")) $("rtNoProg").value = r.no_progress_rounds ?? 2;
+  if ($("rtBlkRep")) $("rtBlkRep").value = r.blocked_repeat_cap ?? 2;
   if ($("rtGoalUnv")) $("rtGoalUnv").value = r.goal_unverified_rounds ?? 4;
   if ($("rtWall")) $("rtWall").value = r.max_wall_secs ?? 7200;
   if ($("rtDepth")) $("rtDepth").value = r.subagent_max_depth ?? 3;
@@ -1772,6 +1773,7 @@ async function saveRuntime() {
   await api("POST", "/api/tools", { runtime: {
     keepgoing_max: numField("rtKgMax", 16),
     no_progress_rounds: numField("rtNoProg", 2),
+    blocked_repeat_cap: numField("rtBlkRep", 2),
     goal_unverified_rounds: numField("rtGoalUnv", 4),
     max_wall_secs: numField("rtWall", 7200),
     subagent_max_depth: numField("rtDepth", 3),

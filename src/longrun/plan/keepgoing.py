@@ -29,6 +29,11 @@ DEFAULTS = {
     # rounds, spent on the verifier's own gaps (`_goal_block` injects them every
     # turn). Past it the turn stops as `goal_unverified` — a BOUND, never success.
     "goal_unverified_rounds": 4,
+    # 2026-12-18 (session 630119551a60): ONE turn emitted 196 `CALL BLOCKED
+    # (repeat #N)` nudges in 47 minutes — the note interpolates the count, so the
+    # I-2 identical-injection bound can never suppress one. Past this many refused
+    # re-runs of the same FAILED call the turn STOPS instead of nagging further.
+    "blocked_repeat_cap": 2,
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
     "max_wall_secs": 7200,    # time cap per run
     "subagent_max_depth": 3,  # maximum depth of the nesting
