@@ -374,11 +374,20 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None,
     diag_errors = _diagnostic_errors(diag)
     if diag_errors:
         codes = [str(i.get("code") or "diagnostic_error") for i in diag_errors]
+        diag_text = "\n".join(
+            "%s: %s%s" % (i.get("code") or "diagnostic_error",
+                          i.get("message") or i.get("error") or "",
+                          (" (%s:%s)" % (i.get("file"), i.get("line")))
+                          if i.get("file") and i.get("line") else "")
+            for i in diag_errors)
+        err = ("closeout: diagnostics report %d error(s) (%s) — "
+               "fix them before closing this step"
+               % (len(codes), ", ".join(codes[:8])))
         return False, {"ran": False, "green": False, "diagnostics": True,
-                       "codes": codes,
-                       "error": "closeout: diagnostics report %d error(s) (%s) — "
-                                "fix them before closing this step"
-                                % (len(codes), ", ".join(codes[:8]))}, False
+                       "codes": codes, "error": err,
+                       "failure": failure_report(
+                           diag_text or err, command="closeout diagnostics",
+                           path=str((node.get("paths") or [""])[0]))}, False
     auto = str(mode).strip().lower() == "auto"
     cmd = resolve_command(
         workspace, c,

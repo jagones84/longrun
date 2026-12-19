@@ -51,7 +51,7 @@ v.reset_closeout_memo()
 node = {"id": "n1", "mutated": "stamp1", "evidence": [], "paths": ["src/x.py"]}
 ok, report, observed = v.closeout_gate(
     node, workspace=REPO, c={"closeout": True, "command": "python3 -m pytest -q"},
-    check=lambda **kw: (False, OUT))
+    check=lambda **kw: (False, OUT), diag=lambda: {"issues": []})
 check("B1 a red closeout refuses the close", ok is False and observed is False, report)
 fail = report.get("failure") or {}
 check("B2 the closeout report carries failure.expected/observed/location/next_step",

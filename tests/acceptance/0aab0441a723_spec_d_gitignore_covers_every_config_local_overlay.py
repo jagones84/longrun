@@ -36,7 +36,7 @@ def _tracked(rel):
 
 
 bases = sorted(f[:-5] for f in os.listdir(os.path.join(REPO, "config"))
-               if f.endswith(".yaml"))
+               if f.endswith(".yaml") and not f.endswith(".local.yaml"))
 missing = [b for b in bases if not _ignored("config/%s.local.yaml" % b)]
 check("A1 every config base has its .local.yaml overlay ignored", not missing, missing)
 missing_j = [b for b in bases if not _ignored("config/%s.local.json" % b)]
