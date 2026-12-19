@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""e1ccd0c64975 — no acceptance test may call routing.save_config without redirecting the live file.
+"""e1ccd0c64975 — no acceptance test may call routing.save_config/update without redirecting the live file.
 
 autodebug 20261217-2105 (630119551a60): `0774a5415e74_router_failed_model.py` called
 `routing.save_config(...)` with NO `LONGRUN_ROUTING_LOCAL`/`LONGRUN_ROUTING_OVERLAY`
@@ -10,9 +10,10 @@ reddening ~8 pins that have nothing to do with routing — measured 1725/1745 wi
 FAIL=20, and 8 turned GREEN once the shadow file was removed.
 
 `save_config` writes `_local_path()`, which honours `LONGRUN_ROUTING_LOCAL` (or the
-legacy `LONGRUN_ROUTING_OVERLAY`). A test that calls save_config MUST set one of
-them to a path inside its own tempdir. This pin is the guard so the trap cannot
-come back.
+legacy `LONGRUN_ROUTING_OVERLAY`). `update` (the POST /api/routing writer) calls
+`save_config` (routing.py:621), so it leaks the SAME way and is scanned too. A test
+that calls either MUST set one of those env names to a path inside its own tempdir.
+This pin is the guard so the trap cannot come back.
 
 How it reads a file: the call is searched in the module's AST (so a docstring or
 string literal that MENTIONS save_config is not a call), and the redirect may be
@@ -39,8 +40,8 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)) if detail and not ok else ""))
 
 
-def _calls_save_config(src):
-    """True when the CODE actually calls the ROUTING module's save_config.
+def _calls_routing_writer(src):
+    """True when the CODE actually calls a ROUTING-module WRITER (save_config/update).
 
     AST, not text (a docstring mentioning the call is not a call), and scoped to
     the routing module: other modules EXpose a `save_config` too (registry,
@@ -60,7 +61,7 @@ def _calls_save_config(src):
         elif isinstance(node, ast.ImportFrom):
             if node.module == "longrun.model.routing":
                 for a in node.names:
-                    if a.name == "save_config":
+                    if a.name in ("save_config", "update"):
                         funcs.add(a.asname or a.name)
             # `from longrun.model import routing` — the shape every acceptance
             # test uses (`from longrun.model import rllm, routing`).
@@ -74,7 +75,7 @@ def _calls_save_config(src):
         if not isinstance(node, ast.Call):
             continue
         fn = node.func
-        if isinstance(fn, ast.Attribute) and fn.attr == "save_config":
+        if isinstance(fn, ast.Attribute) and fn.attr in ("save_config", "update"):
             base = fn.value
             if isinstance(base, ast.Name) and base.id in mods:
                 return True
@@ -119,14 +120,14 @@ violations = []
 saw_caller = False
 for fname in files:
     src = _read(os.path.join(ACC, fname))
-    if not src or not _calls_save_config(src):
+    if not src or not _calls_routing_writer(src):
         continue
     saw_caller = True
     if not _sets_redirect(src) or _points_at_checkout(src):
         violations.append("%s (sets=%s, checkout=%s)"
                           % (fname, _sets_redirect(src), _points_at_checkout(src)))
 
-check("A1 at least one acceptance test calls routing.save_config (the pin is alive)",
+check("A1 at least one acceptance test calls a routing writer save_config/update (the pin is alive)",
       saw_caller)
 check("A2 every such test redirects LONGRUN_ROUTING_LOCAL/OVERLAY to its own temp file",
       not violations, violations)
@@ -139,6 +140,10 @@ check("B2 its redirect does not point at the checkout's own routing.local.yaml",
 check("B3 the redirect value is built from the test's TMP dir",
       'os.environ["LONGRUN_ROUTING_LOCAL"] = os.path.join(TMP' in fixed,
       [ln for ln in fixed.splitlines() if "LONGRUN_ROUTING_LOCAL" in ln][:2])
+check("B4 the guard flags routing.update() too (the second writer entry point)",
+      _calls_routing_writer(
+          "from longrun.model import routing\n"
+          "routing.update({'roles': {'chat': {'model': 'x'}}})\n"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
