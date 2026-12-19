@@ -90,5 +90,17 @@ check("a secret in the diff blocks ship",
       p.returncode == 2 and any(s.get("name") == "secret_scan"
       and s.get("status") == "fail" for s in data["steps"]), data["steps"])
 
+# 4) the SAME secret in an ALLOWLISTED file -> scan passes (2026-12-19:
+#    _diff_text ignored the pathspec, so allowlisted fixtures still blocked)
+cfg["secret_allow_paths"] = ["leak.txt"]
+with open(cfgp, "w") as f:
+    json.dump(cfg, f)
+p = sh(tmp, sys.executable, gate, "--repo", repo, "--config", cfgp,
+       "--evidence-out", ev, "--review", rev, "--attempt", "1")
+data = json.load(open(ev))
+check("a secret in an allowlisted file does not block ship",
+      p.returncode == 0 and any(s.get("name") == "secret_scan"
+      and s.get("status") == "pass" for s in data["steps"]), data["steps"])
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

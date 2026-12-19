@@ -88,7 +88,10 @@ def _changed_files(repo, base):
 
 
 def _diff_text(repo, base, files):
-    out, _ = _git(repo, "diff", base)
+    # Pathspec-limited: the allowlist must really exclude a file's content —
+    # an unscoped `git diff base` scans allowlisted fixtures too (found live
+    # 2026-12-19: the gate blocked its own ship on its allowlisted pin).
+    out, _ = _git(repo, "diff", base, "--", *files) if files else ("", 0)
     chunks = [out]
     tracked = set(_git(repo, "ls-files")[0].splitlines())
     for path in files:
