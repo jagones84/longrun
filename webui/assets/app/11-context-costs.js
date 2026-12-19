@@ -83,7 +83,7 @@ async function loadRulesPanel() {
   _isum("sRoles", who ? (who.role || who.name || who.id || "") : "ad-hoc", who ? "ok" : "");
   const rows = [];
   if (sessionId) rows.push(_rulesRow("role", "session role", (role && role.path) || "(no session)",
-                                     (role && role.text) || "", "ROLE.md", !!(role && role.text), false));
+                                     (role && role.text) || "", "ROLE.md", !!(role && role.text), true));
   else rows.push('<div class="remaining">open a session to see its ROLE.md</div>');
   // JAG-2.8: show global and project Global_rules.md / Project_rules.md as read-only reference —
   // they apply to this session but are edited in Settings > Rules.

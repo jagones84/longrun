@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cd8641b6a140 — the Context panel is a stat readout; the session role starts closed.
+"""cd8641b6a140 — the Context panel is a stat readout; the session role starts open.
 
 Operator report (screenshot of the RH Context panel): two full-width buttons
 stacked, an essay about the dry-run and a card of chrome around every number —
@@ -9,8 +9,12 @@ editor expanded on every load.
 Contract:
   A) Context: numbers + meter stay, the two actions are ONE row of inline text
      actions, and the dry-run is a COLLAPSED <details> with no prose.
-  B) Rules: the session role <details> is rendered CLOSED (expand on demand), and
+  B) Rules: the session role <details> is rendered OPEN by default (collapse on
+     demand), per the 2026-12-16 operator order ('rules save must not collapse');
      the header line carries the identity only — no explanatory sentence.
+
+Superseded 2026-12-16: the operator ordered the role editor not to collapse on
+save, so it opens by default. B1 below is pinned to that shipped contract.
 
 Run: python tests/acceptance/cd8641b6a140_context_compact.py
 """
@@ -103,9 +107,9 @@ check("A6 the actions sit INSIDE the stats card (compact readout)",
       UI.index('class="ctxacts"') < UI.index('id="ctxCats"'))
 
 # ---- B. Rules panel ------------------------------------------------------------
-check("B1 the session role starts CLOSED (expand on demand)",
+check("B1 the session role row starts OPEN (collapse on demand)",
       '_rulesRow("role", "session role"' in UI
-      and '!!(role && role.text), false));' in UI)
+      and '!!(role && role.text), true));' in UI)
 check("B2 the header line is identity only (no explanatory sentence)",
       "agent identity (roster); the role text below" not in UI
       and '"ad-hoc session (no agent)"' in UI)
