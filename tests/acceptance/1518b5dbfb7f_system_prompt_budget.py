@@ -188,7 +188,12 @@ def check(name, ok, detail=""):
 # state the measured per-day rounds — ~870 chars of the mandatory body, paid
 # every turn. Kept EQUAL to 1ea5495ec579 (checks F1/F2); still fails a ~1.5x
 # runaway dump.
-BUDGET = 59000
+# 2026-12-19 (evo/spec-a-skills): 59000 -> 62000 — MEASURED sections=60,321 /
+# assembled=61,034. The growth is INTENDED: the new mandatory `report-to-user`
+# core skill (spec point 13, always:true, injected in full, ~2.5k) plus the
+# autodebug triage line on inefficiency reporting (spec point 2). Kept EQUAL
+# to 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
+BUDGET = 62000
 
 
 def render(sec, sess, ws):

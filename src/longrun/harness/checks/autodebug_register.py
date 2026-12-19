@@ -308,6 +308,13 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
                    "obsolete": sum(1 for e in closed if e.get("state") == "obsolete"),
                    "unguarded": len(unguarded)},
         "open": [_row(e) for e in open_entries],
+        # Categories of the OPEN queue, counted: an `effectiveness`/`timing`
+        # entry is an inefficiency, not a failure — parsed since day one but
+        # never surfaced, so the janitor's read could not tell the two apart
+        # (spec point 2, 2026-12-19).
+        "open_by_category": {c: sum(1 for e in open_entries if e.get("category") == c)
+                             for c in sorted({e.get("category") or "other"
+                                              for e in open_entries})},
         "closed": [_row(e) for e in closed],
         "repeats": {"declared": [{"id": r["entry"].get("id"), "repeat_of": r["repeat_of"].get("id"),
                                   "closed_on": r["closed_on"], "seen_on": r["seen_on"]}
@@ -334,6 +341,10 @@ def render(rep):
                                                  r.get("name"), str(r.get("symptom") or "")[:90]))
     else:
         lines.append("  (none — silence is the healthy state)")
+    cats = rep.get("open_by_category") or {}
+    if cats:
+        lines.append("open by category: " + " | ".join(
+            "%s %d" % (c, cats[c]) for c in sorted(cats)))
     rep_ = rep.get("repeats") or {}
     declared, suspected = rep_.get("declared") or [], rep_.get("suspected") or []
     lines.append("repeats: %d declared | %d suspected" % (len(declared), len(suspected)))

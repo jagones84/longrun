@@ -119,7 +119,11 @@ routine `autodebug-janitor`, daily 04:00 local) — exists for ONE job:
 5. Close each fixed entry with the fix protocol above (pin or pin_exempt
    REQUIRED) and each non-problem with the obsolete protocol.
 6. End with ONE concise report to the operator: what was fixed (with pins),
-   what is still open and WHY, and how many entries CAME BACK. No report when
+   what is still open and WHY, and how many entries CAME BACK. The report
+   separates FAILURES from INEFFICIENCIES: the read's `open by category`
+   line counts the open `effectiveness`/`timing` entries — name them as
+   their own item (what is slow or wasteful, and the proposed upgrade), not
+   folded into the failure count. No report when
    there were no open entries — silence is the healthy state.
 
 CAP per round: at most 3 entries or ~30 minutes, whichever comes first; the
