@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=400391c8 date=2026-12-19 -->
+<!-- arch-stamp: commit=b9642977 date=2026-12-19 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -611,6 +611,36 @@ a class-key overlap named `suspected` — a pointer, never a claim), the `--FIXE
 carry no guard, the per-day rounds (opened / closed / repeats) and a trend verdict that stays
 `not-enough-data` below three days of activity, so "better each round" is a number instead of
 an assertion.
+
+### The spec 0–18 programme (2026-12-19)
+
+One programme, four structural additions, each with ONE home:
+
+- **Pre-ship gate.** `harness/checks/preship_gate.py` + `scripts/preship_gate.py`
+  + `config/preship.yaml`: a deterministic gate over the diff (scope,
+  guardrails, targeted tests, secret scan, post-restart health, an independent
+  review bound to the exact SHA). A required step red, missing or skipped
+  blocks the ship (exit 2); evidence lands at
+  `<repo>/.longrun/preship-evidence.json` (or `--evidence-out`).
+- **`evolve.review` parity.** `core/evolution.py` (`review_selection(...)`)
+  delegates to the SAME `core/repogit.py` review path the WebUI Review Diff
+  uses: a commit selection (list or range) plus free operator `instructions`
+  appended to the reviewer prompt. Tool and panel are one implementation,
+  not two.
+- **Two core skills.** `debug` (isolate the exact low-level cause, generalise
+  to the failure class, fix the class at the shared level, pin the class) and
+  `report-to-user` (always-on: verdict first; done / not-done-with-reason /
+  blocked-with-unblock; a mandatory "what is broken + upgrade" section).
+- **Structured failures.** Tool dispatch returns failures as typed records
+  (type, phase, error) on every path, and a tool failure never kills the run;
+  the verifier's failure report names expected vs observed, `file:line` and
+  the next concrete step (`plan/verify.py`). The code-index default is the
+  cheapest OpenRouter embedding in the catalogue, and `config/` carries a
+  per-tool observation budget for context trimming.
+
+The same window wired GitHub Releases: pushing a `v*` tag publishes the
+release (semver-only, idempotent — `.github/workflows/release.yml`; see
+CONTRIBUTING.md).
 
 ### Wired vs report-only
 
@@ -1509,6 +1539,33 @@ after restart": `registry._merge_into` carried a HARDCODED block whitelist and
 `telegram` was missing, so an overlay save was dropped on reload. The merge is now
 structural (every mapping block merges), so a new block can never be silently
 lost again.
+
+### Two layers: the WebUI renders, the backend decides (2026-12-19)
+
+The WebUI (`webui/`: `index.html`, `console.html`, the Orbit deck and the
+modules under `webui/assets/`) is a FRONTEND ONLY. Its JavaScript holds
+presentation and view state — rendering, formatting, form encoding, display
+aggregation over values the backend computed, graph/layout geometry, editor
+and composer input handling — and reaches every capability through the HTTP
+API (`/api/*` plus the SSE feed). It contains NO domain logic and no second
+copy of any common function: token counting and the context breakdown
+(`core/context_breakdown.py`), per-call cost pricing (the server-side cost
+ledger), search (the server walks the tree for `/api/fs/find`; knowledge
+retrieval is BM25/embeddings in `memory/`), every git operation
+(`core/repogit.py`, the only git reader/writer), the review rules and the LLM
+reviewer (`core/repogit.py`, `core/evolution.py`), YAML validation and the
+shipped/overlay config merge (`core/configfiles.py`), scheduling and next-run
+computation (`core/scheduler.py`, `orchestrate/routines.py`) all live in the
+Python backend. The two layers are separate but connected: the UI asks, the
+backend decides and computes, the UI shows.
+
+The audit of 2026-12-19 (every own JS module under `webui/assets/`, vendor
+libraries excluded) found NO violation. The closest cases are declared
+view-layer behaviour: the config editor renders the backend-computed
+effective values and NEVER merges a file itself; the routines editor encodes
+a preset into a cron string for its form controls while the backend scheduler
+interprets it; the model menu repairs a session's vanished model pick by
+choosing from the backend catalogue and POSTing the choice back to the API.
 
 ## Safety model
 
