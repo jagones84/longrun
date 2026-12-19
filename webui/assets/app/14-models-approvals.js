@@ -254,6 +254,12 @@ function renderModelMenu(q) {
       g.items.forEach(m => {
         const it = document.createElement("div");
         it.className = "mi" + (m.ref === cur ? " active" : "");
+        // 2026-12-19 (operator: the menu highlighted the WRONG model): `paintModelHi`
+        // indexed the `.mi` elements of the WHOLE box, but the box also holds the
+        // `use default` row and the `no model` line — both `.mi` — so the highlight
+        // was shifted by one whenever a session override was set. Tag the MODEL rows
+        // so the highlight and the scroll target address ONLY them.
+        it.dataset.mref = m.ref;
         const dot = document.createElement("span");
         dot.textContent = m.loaded ? "●" : (m.reachable === false ? "⊘" : (m.available ? "○" : "⊘"));
         dot.title = m.reachable === false ? "configured, endpoint unreachable"
@@ -280,7 +286,9 @@ function renderModelMenu(q) {
 }
 function paintModelHi() {
   const box = (_mmHost && _mmHost.host) || $("modelMenu"); if (!box) return;
-  const els = box.querySelectorAll(".mi");
+  // ONE selector for the model rows: the `use default` row and `no model` are also
+  // `.mi`, so indexing every `.mi` shifted the highlight off the real current model.
+  const els = box.querySelectorAll(".mi[data-mref]");
   els.forEach((el, i) => el.classList.toggle("hl", i === _modelHi));
   const el = els[_modelHi];
   if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
