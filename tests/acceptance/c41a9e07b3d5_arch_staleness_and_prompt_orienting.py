@@ -40,8 +40,9 @@ import yaml  # noqa: E402
 _cfg = yaml.safe_load(open(os.path.join(REPO, "config", "docs.yaml")))["arch_staleness"]
 check("config/docs.yaml carries the threshold", _cfg["threshold_commits"] == 20)
 _files = _cfg["files"]
-check("config lists ARCHITECTURE.md + the 4 diagram files", len(_files) == 5
-      and "docs/ARCHITECTURE.md" in _files)
+check("config lists ARCHITECTURE.md + the 5 diagram files", len(_files) == 6
+      and "docs/ARCHITECTURE.md" in _files
+      and "docs/diagrams/longrun-architecture-inventory.html" in _files)
 
 # ---- stamps: every file in the set carries one --------------------------------
 import re  # noqa: E402

@@ -13,6 +13,7 @@ origin: longrun
 | `docs/ARCHITECTURE.md` | the living map AND the technical specification (no separate `TECHNICAL*`/`SPEC*` doc exists — do not invent one) | agents: read as text, grep by heading |
 | `docs/diagrams/longrun-architecture.html`, `longrun-architecture-detail.html`, `longrun-turn-workflow.html` | Archify visual views, derived from the text — never a second source of truth | humans: browser, zoom/focus views |
 | `docs/diagrams/architecture.svg` | the README figure, exported from the high-level HTML | humans: README |
+| `docs/diagrams/longrun-architecture-inventory.html` + the generated block in `ARCHITECTURE.md` §Complete module inventory | the COMPLETE inventory: every project file by macro-area, down to every function/symbol — matrioska-expandable and searchable in the HTML, greppable text in the MD (spec points 4-5, 2026-12-19). Generated ONLY by `scripts/arch_inventory.py`; pin `d7138ea39e81` fails if a file or symbol is missing | humans + agents |
 
 Text first, picture second: a structural change updates `ARCHITECTURE.md`
 first and the diagrams are re-derived from it (Archify regeneration commands:
@@ -67,9 +68,14 @@ due") / `missing-stamp` / `unknown-distance`.
    by macro-area (regenerate the list from the tree, never from memory).
 3. Diagrams: regenerate the Archify HTML from the updated text, re-export
    the SVG (§Diagrams commands).
-4. Re-stamp every refreshed file with the new HEAD sha + today's date.
-5. Re-run the tool (all `fresh`), run pin `db8293674e3d`, commit doc +
-   stamps together.
+4. Inventory: run `python3 scripts/arch_inventory.py` — it regenerates the
+   inventory HTML + the MD block, re-stamps the whole set (config/docs.yaml
+   list) and `--check` proves both documents match the tree exactly. Never
+   hand-edit the generated block.
+5. Re-stamp every refreshed file with the new HEAD sha + today's date
+   (step 4 does it for the set).
+6. Re-run the tool (all `fresh`), run pins `db8293674e3d` and
+   `d7138ea39e81`, commit doc + stamps together.
 
 ## Homes (where each neighbouring concept lives — point here, never copy)
 
