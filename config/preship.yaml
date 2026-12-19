@@ -36,3 +36,6 @@ secret_patterns:
 # and is recorded in the evidence.
 secret_allow_paths:
   - tests/acceptance/b7e10be3ad59_preship_gate_script_runs_the_configured_steps_and_writes_structured_evidence.py
+  # This file itself: it CONTAINS the pattern definitions, so it matches its
+  # own private-key pattern by construction.
+  - config/preship.yaml
