@@ -4275,8 +4275,23 @@ class Handler(BaseHTTPRequestHandler):
             snap = events.active_snapshot()
             turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
                      for sid, info in snap.items()}
+            # 2026-12-19: `awaiting` — sessions parked on a `human.ask`, derived
+            # from the same summary rows /api/sessions serves. A parked session
+            # has NO active turn, so without this map it was indistinguishable
+            # from a switched-off one (live 2026-12-19: a session waited on an
+            # operator grant nobody could see). Liveness must never fail on
+            # the extra field, hence the guard.
+            awaiting = {}
+            try:
+                for _row in list_sessions():
+                    _ad = _row.get("awaiting_decision")
+                    if _ad and _row.get("id") not in snap:
+                        awaiting[_row["id"]] = _ad
+            except Exception:  # noqa: BLE001
+                awaiting = {}
             return self._send(200, {"active": list(snap.keys()),
-                                    "turns": turns})
+                                    "turns": turns,
+                                    "awaiting": awaiting})
         if path == "/api/chat/attach":
             # JAG-181: resume following a still-running turn for `session`.
             sid = qs.get("session")
