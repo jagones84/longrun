@@ -85,8 +85,9 @@ check("B3 the menu item is 'edit prompt (ROLE.md)' and it calls the one opener",
       and "m.querySelector('[data-amenu=\"prompt\"]').onclick = () => { closePopover(); this.openPrompt(a); };" in ORBIT)
 check("B4 ONE implementation: AgentsView.openPrompt + togglePrompt (org menu delegates)",
       "openPrompt(a){" in ORBIT and "togglePrompt(sid){" in ORBIT
-      and "if (this.open !== a.session) this.togglePrompt(a.session);" in ORBIT
-      and "if (this.onPrompt) this.onPrompt(a);" in ORBIT
+      # 2026-12-16: openPrompt now TOGGLES directly (the guarded open + the onPrompt
+      # callback hook were removed) — the ONE opener still owns both behaviours.
+      and "this.togglePrompt(a.session);" in ORBIT
       # 2026-12-08: the org door now REVEALS the Agents pane before delegating (it used to
       # build the editor inside a hidden section in single-panel frames).
       and "this.applyView(\"agents\"); this.agents.openPrompt(a);" in ORBIT)

@@ -85,6 +85,8 @@ from longrun.memory import stores                        # noqa: E402
 
 ORBIT = _read_deck(REPO)
 INDEX = open(os.path.join(REPO, "webui", "index.html"), encoding="utf-8").read()
+SETTINGS_JS = open(os.path.join(REPO, "webui", "assets", "app", "17-settings-window.js"),
+                   encoding="utf-8").read()
 PROMPT = surfaces.SECTION_PROMPTS["teamorg"]
 
 # ---- A: jobs can be edited in place ---------------------------------------
@@ -171,10 +173,12 @@ check("D3 the deck copy says Architect and no longer the old name",
       and "Architect is working…" in ORBIT
       and "automate with architect" not in ORBIT
       and "what architect wrote" not in ORBIT)
-check("D4 the Sessions Settings row is renamed",
-      # 2026-12-05: the label ends at the tag boundary (no trailing space) — the pin
-      # follows the served markup, not a whitespace artefact.
-      ">Architect · automation model<" in INDEX
+check("D4 the Settings row for the architect role carries the new name",
+      # 2026-12-16 (D4): the row is GENERATED with every other routing role (the old
+      # static "Architect · automation model" row left index.html), so the pin follows
+      # the generator's ROLE_PICKER_ALIAS entry: the new name, never the legacy title.
+      'architect: "architect · automation"' in SETTINGS_JS
+      and (lra._LEGACY_TITLE + " automation model") not in SETTINGS_JS
       and (lra._LEGACY_TITLE + " automation model") not in INDEX)
 
 stores.save_session({"id": "architect", "title": lra._LEGACY_TITLE, "messages": []})

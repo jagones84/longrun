@@ -82,8 +82,11 @@ check("A6 responsive rules do not reintroduce a model width cap",
           HTML,
       ) is None)
 check("A7 the complete model reference remains available in the button tooltip",
-      'b.title = ref ? ("choose the LLM for this chat' in HTML
-      and '" + ref)' in HTML)
+      # 2026-12-18: the label now states WHY the model is in use; the tooltip carries the
+      # full ref in BOTH branches (a running default and a per-session override).
+      'b.title = override' in HTML
+      and '("default model \\u2014 now: " + eff' in HTML
+      and '("session override \\u2014 this chat uses " + override' in HTML)
 check("A8 the composer still stays on one row",
       re.search(
           r"#composerBar \{ display: flex; align-items: center; flex-wrap: nowrap",

@@ -122,7 +122,7 @@ check("D4 the origin sections are one short line",
 check("E1 no 'Structured settings' heading",
       "Structured settings" not in UI)
 check("E2 the section help is a tooltip",
-      "'<div class=\"set-t\"' + (sec.help ? ' title=\"' + _attr(sec.help) + '\"' : \"\")" in UI)
+      "'<div class=\"set-t\"' + (secHelp ? ' title=\"' + _attr(secHelp) + '\"' : \"\")" in UI)
 check("E3 save and Automate share one row", 'class="set-acts"' in UI
       and 'mountSparkle(card.querySelector(".set-acts")' in UI
       and "#swMain .set-acts { display: flex;" in UI)

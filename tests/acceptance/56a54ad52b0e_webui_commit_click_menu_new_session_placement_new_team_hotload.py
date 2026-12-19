@@ -34,7 +34,7 @@ def check(name, ok, detail=""):
 # --- 1: commit click/menu ---
 check("1a review commit not auto-open", 'class="gitrv-commit" open' not in GIT)
 check("1b findings not auto-open", 'class="gitrv-findings"' in GIT and 'gitrv-findings" open' not in GIT and 'gitrv-findings" + (vis.length' not in GIT)
-check("1c render preserves scroll/view", "_gitScrollTop" in GIT and "_gitScrollSha" in GIT and "scrollIntoView" in GIT)
+check("1c render preserves scroll/view", "_gitScroller" in GIT and "_gitAnchorSha" in GIT and "scrollIntoView" in GIT)
 check("1d right-click opens menu first (stopPropagation, deferred render)",
       "ev.stopPropagation()" in GIT and "setTimeout(() => { _gitRender(); openMenu(); }, 0)" in GIT)
 check("1e menu reuses existing backend actions",
