@@ -1240,7 +1240,10 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                      /* 2026-12-18: the agent kept re-issuing a FAILED call past the
                         refusal cap and the turn ended instead of nagging (measured:
                         196 directives in one turn). */
-                     blocked_repeat: "⏹ stopped re-issuing a failed call" };
+                     blocked_repeat: "⏹ stopped re-issuing a failed call",
+                     /* J16.1: the model/provider call failed past its retries; the
+                        run closed with the classified cause, not a silent death. */
+                     model_error: "⚠ model call failed" };
 function stopLabel(reason) {
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
   // 2026-12-12 (operator): a goal whose INDEPENDENT check did not pass must never read

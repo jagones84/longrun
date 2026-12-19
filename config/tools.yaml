@@ -123,6 +123,10 @@ runtime:
   # interpolates the count, so the I-2 identical-injection bound cannot fire on
   # it: measured 2026-12-18 (session 630119551a60) ONE turn emitted 196.
   blocked_repeat_cap: 2
+  # J16.1: how many times a failed model/provider call is retried before the
+  # turn closes with the precise control cause. A provider failure is never the
+  # abrupt end of a run: every failed round carries its error code and reason.
+  model_error_retries: 2
   max_wall_secs: 7200       # wall-clock ceiling per run
   subagent_max_depth: 3     # maximum nesting depth (matrioska)
   # JAG-533: how many TOOL calls of one `batch` action the agent may run at the

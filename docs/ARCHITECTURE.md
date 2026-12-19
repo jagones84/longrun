@@ -332,6 +332,37 @@ tombstone and the save lock keep the write safe. `86a5c67b3845` pins the whole o
 (9/9), `3323a2e5a10b` the lock rule (9/9); `66fe636d3976` (reset), `09ca5f8f0c75` (merge) and `4d496cc30e26`
 (deliberate truncate) stay green.
 
+**A session is interviewable without reading its transcript** (J16.1; `memory/lifecycle.py`).
+The session DOCUMENT carries a `lifecycle` block stamped by `save_session`
+(best-effort, never blocks a save): `status` (running/idle from the turn
+registration), the in-flight `turn`, the durable `goal` summary (objective,
+status, plan counters, independent-check verdict and what is missing), the
+`todos` counters over the session's own task graph, and `end` — a TYPED
+correct-end identifier (`goal_reached`, `goal_unverified`, `incomplete`,
+`budget`, `user_stop`, `model_error`, `blocked`, `no_progress`, `running`,
+`idle`) derived by `lifecycle.end_class` from the run ledger's last row. The
+`sessions` namespace reads it: `sessions.lifecycle {session}` returns the block
+in one call, `sessions.peek` carries the same block in its envelope beside the
+ledger text (whose bytes other pins assert), and the list row appends `end=…`,
+so a coordinator in ANOTHER session can tell whether a goal is done and how the
+last turn ended from the session object alone — no transcript read, and the
+permission gate is the same `_may_message(…, "read")` as peek.
+
+**A model-call failure is never the abrupt end of a run** (J16.1; `agent.py`).
+A provider/model exception in the loop retries a BOUNDED number of times
+(`runtime.model_error_retries`, default 2 — config in `config/tools.yaml`, a
+field in the WebUI runtime settings and a mirror in `plan/keepgoing.py`) and is
+disposition-aware: the retry disposition comes from the ONE classifier
+(`rllm.classify_retry`), so a quota/fatal/budget failure is not retried. Every
+failed round publishes `model.error` (call, classified `code`, reason,
+`attempt` N `of` cap, and whether it retried); when the retries are spent the
+turn closes with the PRECISE cause as its reply and `stop_reason="model_error"`
+in the run ledger (`STOP_LABEL` in the WebUI and the Telegram renderer carry the
+label), leaving the goal active and the session resumable. The loop's action
+lanes (`todo.write`, `todo.update`, `todo.replan`, `subagent`, `goal`, `batch`)
+are guarded the same way: a raised lane failure becomes a typed `lane.error`
+event plus an observation the model can act on, and the turn continues.
+
 **Every context budget is config** (2026-11-05). How much of the harness's own text
 reaches the model — the 6000-char verbatim observation limit, the 200 000 render
 ceiling, the 1500/600 offload preview, the per-turn reference caps, the prompt

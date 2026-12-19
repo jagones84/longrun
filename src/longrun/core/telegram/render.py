@@ -597,7 +597,8 @@ STOP_LABEL = {"goal_reached": "✓ work complete", "no_progress": "⚠ no progre
               "incomplete": "⚠ incomplete (verifier)",
               "goal_unverified": "⚠ goal not verified",
               "goal_budget": "⏱ goal round budget",
-              "blocked_repeat": "⏹ stopped re-issuing a failed call"}
+              "blocked_repeat": "⏹ stopped re-issuing a failed call",
+              "model_error": "⚠ model call failed"}
 
 
 def stop_label(reason):

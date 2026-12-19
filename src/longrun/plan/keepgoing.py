@@ -34,6 +34,9 @@ DEFAULTS = {
     # I-2 identical-injection bound can never suppress one. Past this many refused
     # re-runs of the same FAILED call the turn STOPS instead of nagging further.
     "blocked_repeat_cap": 2,
+    # J16.1: retries of a failed model/provider call before the turn closes with
+    # the classified control cause. A provider failure never ends the run abruptly.
+    "model_error_retries": 2,
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
     "max_wall_secs": 7200,    # time cap per run
     "subagent_max_depth": 3,  # maximum depth of the nesting

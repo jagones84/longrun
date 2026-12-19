@@ -741,8 +741,8 @@ LEGACY_SCHEMAS = {
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["list", "read", "peek", "send", "wait", "goal",
-                                "stop", "compact", "reset",
+                       "enum": ["list", "read", "peek", "lifecycle", "send", "wait",
+                                "goal", "stop", "compact", "reset",
                                 "card", "counterfactual", "model_counterfactual",
                                 "counterfactual_chain"],
                        "default": "list"},
@@ -1566,6 +1566,9 @@ _SUBTOOL_FIELDS = {
         # _SUBTOOL_GUIDANCE, but never registered here and never in the action enum,
         # so `self.tools {tool:"sessions.peek"}` answered `unknown tool`.
         "peek": ["session"],
+        # J16.1: the interview door — lifecycle status, goal verdict, todo counts and
+        # the last turn's correct-end identifier, from the session object.
+        "lifecycle": ["session"],
         "send": ["session", "to", "message", "text", "idempotency_key"],
         "goal": ["session", "to", "objective", "message", "text"],
         "stop": ["session", "to"],
@@ -1712,6 +1715,7 @@ _SUBTOOL_REQUIRED = {
     # 2026-12-11: peek without a session is a usage error (tools.py returns
     # "session required for action=peek"), so the contract names it.
     "sessions.peek": ["session"],
+    "sessions.lifecycle": ["session"],
     # 2026-12-07: the lifecycle writes name the branch they act on (fork/prune
     # default: fork = the current HEAD, prune = every stale entry).
     "git.branch_create": ["name"], "git.branch_delete": ["name"],
@@ -2442,6 +2446,7 @@ _SUBTOOL_GUIDANCE = {
     "sessions.counterfactual_chain": "Score a CHAIN of recorded steps: `steps` is a list of {\"handle\": \"#h\", \"change\": {...}} entries, each replayed like a single counterfactual. The ranking names the step that alone flips the outcome to success (CausalFlow CRS), or says the trace has no single cause. At most 12 steps.",
     "sessions.read": "Read one session's full transcript in order — messages carry their `#N` index (the address `model_counterfactual` takes); `session` required, `limit`/`tail` bound it.",
     "sessions.peek": "Lightweight reuse check for an EXISTING agent: todos + justifications + TURN titles/summaries only (the durable thread ledger), never the full transcript. Same ledger `chapters.list` reads, retargeted at `session`. Peek BEFORE dispatching to an existing agent; `session` required.",
+    "sessions.lifecycle": "Interview a session WITHOUT reading its transcript: running/idle, the in-flight turn, the durable goal + its plan counts and verification verdict, the todo counters, and the last turn's correct-end identifier (goal_reached | goal_unverified | incomplete | budget | user_stop | model_error | blocked | no_progress) with its failure bucket. `session` required.",
     "sessions.compact": "Compact one session now; `session` (or `to`) selects it, `force=true` only when the operator explicitly asked to compact early.",
     "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive: ABORTS a running turn. Same topic: NEVER reset — `sessions.stop` halts and keeps the transcript. Reset is for a NEW topic only.",
     "sessions.goal": "Give a target agent a durable objective: it delivers `/goal <objective>` into that session so its next turn runs the evidence-backed goal loop; `session`(or `to`) + `objective`(or `message`/`text`).",

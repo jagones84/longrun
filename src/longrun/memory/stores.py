@@ -542,6 +542,15 @@ def save_session(sess, truncate=False):
             # first must carry it, or the operator's own words vanish from the chat.
             # It is keyed by its own id, so a steer typed AFTER the clear still lands.
             adopt_live_steers(sess)
+        # J16.1: the session's LIVE lifecycle parameters ride the document itself, so
+        # an interview (sessions.lifecycle / sessions.peek) answers from the session
+        # object without reading the transcript. Best-effort: a probe must never
+        # block a save.
+        try:
+            from longrun.memory import lifecycle as _life
+            sess["lifecycle"] = _life.snapshot(sid, sess)
+        except Exception:  # noqa: BLE001 — a snapshot must never block a save
+            pass
         # JAG-431p: carry each TITLED turn group's title/summary onto the message that
         # STARTS it, so the WebUI labels groups by data that rides the transcript (and
         # therefore survives compaction) instead of by an ordinal. Best-effort.
@@ -1009,6 +1018,11 @@ def _session_summary_row(s):
         # default) is resolved once per list in `list_sessions`.
         "allow_architect": (s.get("allow_architect")
                             if isinstance(s.get("allow_architect"), bool) else None),
+        # J16.1: the last lifecycle snapshot stamped on the document (status + how
+        # the last turn ended), so a session list row reads it with no extra probe.
+        "lifecycle": ({"status": (s.get("lifecycle") or {}).get("status"),
+                       "end": (s.get("lifecycle") or {}).get("end")}
+                      if isinstance(s.get("lifecycle"), dict) else None),
     }
 
 

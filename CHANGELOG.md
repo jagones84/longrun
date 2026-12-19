@@ -28,6 +28,26 @@ All notable changes to Longrun are documented here. The format follows
   10 checks); the old coordinator-only pins `7597c6d8188c`, `84c8cddc6412`, `5146ea684a88`,
   `f8537e9a2012`, `fe32740e830a`, `3bcc06f145c4`, `4d496cc30e26` were re-pointed to the intended change.
 
+- **A session is interviewable without reading its transcript, and a model-call failure no
+  longer ends the run abruptly (J16.1, session-lifecycle-interview).** (`src/longrun/memory/lifecycle.py`,
+  `sessions.lifecycle`, `sessions.peek`, `agent.py`, `config/tools.yaml`) The session DOCUMENT
+  now carries a `lifecycle` block — status (running/idle), the in-flight turn, the durable goal
+  with its plan counters and verdict, the todo counters, and a typed `end` identifier for how
+  the last turn ended — stamped at `stores.save_session` (best-effort, never blocks a save).
+  `sessions.lifecycle {session}` reads it in ONE call, and `sessions.peek` returns the same block in
+  its envelope plus an `end=` column on the list row, so a coordinator in another session can tell
+  from the session object alone whether a goal is done and how the last turn ended. On the run side
+  a model/provider call failure is now retried a BOUNDED number of times (`runtime.model_error_retries`,
+  default 2, disposition-aware via `rllm.classify_retry` so a doomed call is not retried), with
+  every failed round published as `model.error` (call, code, reason, attempt N of cap) and the
+  terminal state closing the turn with the precise control cause (`stop_reason: model_error`)
+  instead of a bare raise, leaving the session resumable. Channel lanes (todo.write / todo.update /
+  todo.replan / subagent / goal / batch) also never let an exception end the run: the failure
+  becomes a typed `lane.error` event plus an observation the model can act on. Pinned by
+  `tests/acceptance/d193675a6cba_a_session_exposes_its_lifecycle_goal_verdict_todo_counts_and_correct_end_identifier_to_another_session_without_reading_the_transcript.py`
+  (14/14) and `tests/acceptance/e822085cbe0e_a_model_call_failure_never_ends_the_run_abruptly_retries_bounded_and_closes_with_the_precise_control_cause.py`;
+  `8d3ed365012b_session_inspect` updated for the new envelope fields.
+
 - **The transcription model is now a Settings key: Settings ▸ Models ▸ Transcription model,
   live on the next utterance (operator, 2026-12-18: "devi aggiungere anche il modello da
   usare per la trascrizione … small large medium oppure uno … config sincronizzato con la
