@@ -68,10 +68,10 @@ check("C3 the ONE exception: read-only verification + exclusive substrate tools"
       and "agent.*" in BODY and "webui.*" in BODY)
 check("C4 the three model tiers are named",
       all(ref in BODY for ref in (
-          "openrouter:meta/muse-spark-1.3",
+          "openrouter:meta/muse-spark-1.3-contributor",
           "openrouter:deepseek/deepseek-v4.1-flash",
           "openrouter:z-ai/glm-5.3-flash")),
-      [r for r in ("openrouter:meta/muse-spark-1.3",
+      [r for r in ("openrouter:meta/muse-spark-1.3-contributor",
                    "openrouter:deepseek/deepseek-v4.1-flash",
                    "openrouter:z-ai/glm-5.3-flash") if r not in BODY])
 check("C5 a heavy local GGUF is refused for a delegate",
