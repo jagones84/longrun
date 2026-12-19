@@ -95,6 +95,13 @@ DEFAULTS = {
     "fanout_max_steps": 12,
     "open_todo_brief_limit": 10,
     "subagent_wait_secs": 144000,
+    # 2026-12-15 (evo/diagnostics-auto-triggers): the failure auto-trigger knobs
+    # (`core/diagnostics.py` `_auto_cfg` reads them via get()). Config-first like
+    # every number; `diagnostics_auto_enabled` is in _ZERO_OK (0 = off).
+    "diagnostics_auto_enabled": 1,
+    "diagnostics_auto_cooldown_secs": 300,
+    "diagnostics_auto_repeat_threshold": 3,
+    "diagnostics_auto_max_notes_per_turn": 3,
 }
 
 #: Env overrides kept for tests / one-off runs. A name absent here has no env
@@ -128,7 +135,8 @@ ENV = {
 _ZERO_OK = frozenset({"acceptance_missing_items", "acceptance_missing_chars",
                       "think_live_cap", "job_retries", "team_local_slots",
                       "max_tokens", "chat_midwork_rearms",
-                      "chat_close_actions"})   # 0 = omit the cap and let the router decide
+                      "chat_close_actions",   # 0 = omit the cap and let the router decide
+                      "diagnostics_auto_enabled"})  # 0 = auto-trigger notes off
 
 #: The persistent-terminal pool (`config/tools.yaml` -> `shell:`). It is NOT a
 #: context budget, but it follows the same contract (config-first, no literal in

@@ -304,6 +304,17 @@ context:
   # child, so 144000 s (40 h) gives it room; the real governors stay the
   # no-progress/frequency guards and the wall clock.
   subagent_wait_secs: 144000
+  # 2026-12-15 (evo/diagnostics-auto-triggers): failure auto-triggers. When a turn
+  # fails or a model error is classified, ONE scrubbed note per (session, code) is
+  # buffered and injected as a `[harness] ` note into the NEXT turn's context, so
+  # the model starts the retry knowing what broke instead of repeating it.
+  # enabled 0 = off (the old blind-retry behaviour). cooldown_secs suppresses
+  # re-noting the same code; repeat_threshold hits flip the note to REPEATED;
+  # max_notes_per_turn bounds the injection per turn (oldest overflow dropped).
+  diagnostics_auto_enabled: 1
+  diagnostics_auto_cooldown_secs: 300
+  diagnostics_auto_repeat_threshold: 3
+  diagnostics_auto_max_notes_per_turn: 3
 
 # ---- limits (2026-11-05) ----------------------------------------------------
 # Every value that used to be `int(os.environ.get("LONGRUN_…", <literal>))` in
