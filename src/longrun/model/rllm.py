@@ -1506,7 +1506,15 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
     # neither the streaming attempt nor the non-streaming fallback (inside the
     # `except` below) can hang on a blackholed host; the caller moves on at once.
     if not _reachable(url):
-        raise urllib.error.URLError("provider unreachable: %s" % url)
+        # 2026-12-20: tag the PROBE failure. This error is a pre-flight
+        # guess (no request was sent), and `stream_with_fallback` must not
+        # let it outrank a REAL provider answer from another candidate —
+        # measured live that night: DeepSeek's probe URLError, raised last,
+        # masked OpenRouter's HTTP 403 "Key limit exceeded" and every
+        # resumed turn died mislabelled `provider.unreachable`.
+        _probe_err = urllib.error.URLError("provider unreachable: %s" % url)
+        _probe_err.probe_unreachable = True
+        raise _probe_err
     body = json.dumps(completion_body(model_id, messages, True,
                                        max_tokens or completion_max_tokens() or None,
                                        no_reasoning=no_reasoning,
