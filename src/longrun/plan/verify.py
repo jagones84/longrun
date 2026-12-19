@@ -216,6 +216,53 @@ def resolve_command(workspace=None, c=None, auto_when_empty=False):
     return ""
 
 
+_LOC_RE = None  # compiled lazily in failure_report (keeps module import light)
+
+
+def failure_report(out, command="", path=""):
+    """Spec D 14 (2026-12-19): ONE structured shape for a red check.
+
+    Before this, a red verification command handed the model only the raw
+    output tail: it had to re-derive what was expected, what was actually
+    observed, WHERE it failed and what to do next — and a model that skims
+    reports success it never observed. The syntax gate already named
+    file:line + advice; the command paths now do the same, structurally:
+
+      expected   the command and its green condition (exit 0);
+      observed   the decisive failure line (first error/fail/assert line,
+                 else the last non-empty line), bounded to 300 chars;
+      location   the first `file:line` in the output, else the edited path;
+      next_step  fix at the location, re-run the SAME command, claim done
+                 only on exit 0.
+    """
+    import re as _re
+    global _LOC_RE
+    if _LOC_RE is None:
+        _LOC_RE = _re.compile(
+            r"([\w./\\-]+\.(?:py|js|ts|tsx|jsx|go|rs|java|rb|php|c|h|cpp|sh|"
+            r"yaml|yml|toml|md)):(\d+)")
+    text = str(out or "")
+    observed = ""
+    for line in text.splitlines():
+        low = line.lower()
+        if any(k in low for k in ("error", "fail", "assert", "traceback")):
+            observed = line.strip()
+            break
+    if not observed:
+        tail = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        observed = tail[-1] if tail else "no output"
+    m = _LOC_RE.search(text)
+    location = ("%s:%s" % (m.group(1), m.group(2))) if m else str(path or "")
+    cmd = str(command or "").strip()
+    expected = ("exit 0 from `%s` (the check passes)" % cmd) if cmd else \
+        "the verification command passes (exit 0)"
+    next_step = ("fix the failure at %s, then re-run `%s` and only claim done "
+                 "when it exits 0" % (location or "the reported location", cmd)) \
+        if cmd else "fix the failure at %s and re-run the check" % location
+    return {"expected": expected, "observed": observed[:300],
+            "location": location, "next_step": next_step}
+
+
 def run_check(workspace=None, c=None, run_id=None):
     """Runs the verification command in the sandbox. Returns (green, output).
 
@@ -386,6 +433,11 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None,
               "attempts": int(prev.get("attempts", 0)) + 1,
               "duration_ms": int((time.time() - t0) * 1000),
               "output": str(out or "")[-1200:]}
+    if not green:
+        # Spec D 14: a red closeout carries the structured failure report,
+        # not only the raw output tail.
+        report["failure"] = failure_report(
+            out, command=cmd, path=((node.get("paths") or [""])[0]))
     if not green and auto:
         # A suite that hits its own budget proves nothing: in `auto` that is
         # "unavailable", never a red that keeps a step open forever. Strict mode
@@ -432,10 +484,17 @@ def verify(tool, path, snap, res, workspace=None, run_id=None, c=None):
     failed["ok"] = False
     failed["exit_code"] = 1
     failed["verifier_failed"] = True
+    # Spec D 14: expected vs observed + file:line + concrete next step FIRST,
+    # then the raw tail for detail.
+    rep = failure_report(out, command=cmd, path=path)
+    failed["failure"] = rep
+    report["failure"] = rep
     failed["error"] = ("verifier: the verification command does NOT pass; the change to %s "
-                       "has been rolled back%s.\n%s"
+                       "has been rolled back%s.\n"
+                       "expected: %s\nobserved: %s\nlocation: %s\nnext step: %s\n%s"
                        % (path, "" if rolled else " (ROLLBACK FAILED)",
-                          str(out)[-1200:]))
+                          rep["expected"], rep["observed"], rep["location"],
+                          rep["next_step"], str(out)[-1200:]))
     report["output"] = str(out)[-1200:]
     return failed, report
 

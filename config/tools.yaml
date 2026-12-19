@@ -326,6 +326,16 @@ context:
 # still overrides a row (tests / one-off runs) and the DEFAULTS in
 # `model/context_limits.py` are only the fallback for a broken config file.
 # Settings ▸ Harness shows the block. Restart after editing (read at import).
+# ---- per-tool observation budgets (spec D 10b, 2026-12-19) -------------------
+# PER-TOOL overrides of `context.tool_obs_limit`, keyed by tool name — tighten
+# a noisy tool or loosen a quiet one without moving the global budget for
+# every tool. Its own block (not a `context:` row) because that block is
+# int-only by contract (d9ec5b4753bb). Read live by
+# `model/context_limits.tool_obs_limit_for`. Empty = every tool uses the
+# global cap. Example:
+#   tool_obs_limits: {shell: 8000, fs.read: 32000}
+tool_obs_limits: {}
+
 limits:
   # --- router / LLM I/O -------------------------------------------------------
   router_retries: 5               # how many times one completion is retried

@@ -231,3 +231,12 @@ desktop.ini
 *~
 config/scheduler.local.yaml
 config/devices.local.yaml
+
+# Spec D 12/17 (2026-12-19): the enumeration above is NOT exhaustive — measured
+# at 400391c8, 13 config bases (tools, index, hooks, jobs, cascade, …) had NO
+# ignored .local overlay, so a user overlay under those names was committable.
+# The generic pattern covers every present and future config base; tracked
+# base files are unaffected (gitignore never untracks) and the assignable
+# structure stays visible through the tracked bases + config/examples/.
+config/*.local.yaml
+config/*.local.json

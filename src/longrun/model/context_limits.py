@@ -365,6 +365,41 @@ def get(name, override=None):
     return _as_int(_raw("context", DEFAULTS, ENV, name, override), DEFAULTS, name)
 
 
+#: Spec D 10b (2026-12-19): PER-TOOL observation budgets live in their OWN
+#: top-level block of config/tools.yaml (`tool_obs_limits:`), NOT in
+#: `context:` — that block is int-only by contract (d9ec5b4753bb A5/A5b: every
+#: DEFAULTS key resolves through `get()` to an int). Same precedent as
+#: `verifier:` (plan/verify.py): a separate section with its own reader.
+TOOL_OBS_LIMITS_DEFAULTS: dict = {}
+
+
+def tool_obs_limits(override=None):
+    """The `tool_obs_limits:` map: tool name -> observation budget (chars)."""
+    if isinstance(override, dict) and isinstance(override.get("tool_obs_limits"), dict):
+        return override["tool_obs_limits"]
+    got = _section("tool_obs_limits", TOOL_OBS_LIMITS_DEFAULTS)
+    return got if isinstance(got, dict) else {}
+
+
+def tool_obs_limit_for(tool, override=None):
+    """The observation budget for ONE tool (spec D 10b, 2026-12-19).
+
+    A per-tool entry in the `tool_obs_limits:` block wins; anything else
+    (unknown tool, garbage value) falls back to the global
+    `context.tool_obs_limit`, resolved through the same chain as every other
+    limit. Read live per call (never import-bound).
+    """
+    raw = tool_obs_limits(override).get(str(tool or ""))
+    if raw is not None:
+        try:
+            num = int(raw)
+        except (TypeError, ValueError):
+            num = 0
+        if num >= 1:
+            return num
+    return get("tool_obs_limit", override)
+
+
 def shell(name, override=None):
     """One `shell:` limit as an int (`max_shells`/`idle_timeout_secs`/`backlog`)."""
     return _as_int(_raw("shell", SHELL_DEFAULTS, SHELL_ENV, name, override),

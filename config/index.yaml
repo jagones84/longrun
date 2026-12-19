@@ -35,7 +35,7 @@ url_max_kb: 51200         # max bytes downloaded for an online source (PDF/image
 # (leave empty for OCR-only). The caption is indexed with the image.
 image_caption_model: ""
 image_min_chars: 80       # OCR text shorter than this triggers the caption
-embed_model: "openrouter:google/gemini-embedding-001"   # provider ref; set "" for lexical-only (bm25)
+embed_model: "openrouter:openai/text-embedding-3-small"   # provider ref; set "" for lexical-only (bm25). Spec D 10a (2026-12-19): the cheapest paid OpenRouter embedding already in config/embedding.yaml ($0.02/Mtok vs gemini-embedding-001 $0.025) — indexing is bulk work, it gets the cheap tier.
 embed_batch: 32
 # Research summary model (b45a709c376e): operator-settable in Settings ▸ Models AND the
 # Knowledge panel picker (same endpoint POST /api/research/model, one writer).
