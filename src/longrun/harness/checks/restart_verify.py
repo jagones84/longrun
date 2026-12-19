@@ -9,9 +9,14 @@ the app is DOWN and names the exact failing piece.
 Checks (each prints `PASS <name>` / `FAIL <name> :: <detail>`):
   1. `unit_active` — `longrun` systemd user unit is active+running.
   2. `http_root` — `GET /` answers 200 (the WebUI shell is servable).
-  3. `code_loaded` — the RUNNING process started at/after the HEAD commit
-     (`ActiveEnterTimestamp` >= commit time), so the served code IS the checkout
-     (same rule the watchdog uses for `last_good`).
+  3. `code_loaded` — the RUNNING process was started from a commit whose RUNTIME
+     code matches HEAD: its `ActiveEnterTimestamp` is at/after the HEAD commit,
+     OR HEAD advanced only in files the process does not serve (tests, docs).
+     The served code is `src/**` (imported at boot) plus `webui/**` and
+     `config/**` (read at runtime); a change there since the start still requires
+     a restart. The watchdog keeps the STRICTER at/after-commit rule for
+     `last_good` — this check answers "is the new code serving", it does not mark
+     a commit good.
   4. `watchdog_armed` — the self-evolution watchdog timer is active, so a broken
      boot rolls back to `last_good` instead of staying dead.
 
@@ -86,6 +91,25 @@ def check_http_root():
     return (200 <= code < 400), "GET / -> %d" % code
 
 
+#: What the RUNNING process actually serves: `src/**` is imported at boot,
+#: `webui/**` and `config/**` are read at runtime. The documented restart rule is
+#: `src/`/`webui/`/`config/`; a change confined to tests, docs or other inert
+#: files leaves the served code identical to HEAD's, so no restart is owed.
+RUNTIME_PREFIXES = ("src/", "webui/", "config/")
+
+
+def _runtime_diff(served_commit):
+    """RUNTIME paths that changed between `served_commit` and HEAD.
+
+    None when the base commit is unknown (the caller then fails safe).
+    """
+    if not served_commit:
+        return None
+    out = _git("diff", "--name-only", "%s..HEAD" % served_commit)
+    return [p for p in out.splitlines()
+            if p.strip() and p.startswith(RUNTIME_PREFIXES)]
+
+
 def check_code_loaded():
     out, _ = _sys("--user", "show", UNIT, "-p", "ActiveEnterTimestamp",
                   "--value")
@@ -97,9 +121,24 @@ def check_code_loaded():
     head = _git("rev-parse", "--short", "HEAD") or "?"
     if not started or not ctime:
         return False, "unparsable timestamps (start=%r head=%s)" % (out, head)
-    ok = started >= ctime
-    return ok, "process started %d vs HEAD %s committed %d" % (
-        started, head, ctime)
+    if started >= ctime:
+        return True, "process started %d vs HEAD %s committed %d" % (
+            started, head, ctime)
+    # The process predates HEAD. That is a FAILURE only when the advance changed
+    # RUNTIME code: a tests-only or docs-only landing leaves the served code
+    # identical to HEAD's, so no restart is owed — the check tracks the code the
+    # service runs, not the wall clock.
+    served = _git("rev-list", "-1", "--before=@%d" % (started + 1), "HEAD")
+    changed = _runtime_diff(served)
+    if changed is None:
+        return False, "process started %d vs HEAD %s committed %d" % (
+            started, head, ctime)
+    if not changed:
+        return True, ("HEAD %s advanced past start (%d) but no RUNTIME file "
+                      "changed — served code still current" % (head, started))
+    return False, ("process started %d vs HEAD %s committed %d; RUNTIME "
+                   "changed since start: %s" % (started, head, ctime,
+                                                ", ".join(changed[:5])))
 
 
 def check_watchdog_armed():
