@@ -97,7 +97,7 @@ check("1i it opens Knowledge expanded on the session's own notebook",
       'data-call="openSessionNotebook"' in tt
       and "async function openSessionNotebook(" in HTML
       and "box.open = true" in HTML
-      and "r.dataset.owner === sessionId" in HTML
+      and "r.dataset.owner === owner" in HTML
       and 'data-owner="' in HTML, "")
 # JAG-527 / d2e58ffba442: the chain-of-thought control is ONE eye toggle that gains a slash
 # while the reasoning is hidden. It used to be 🧠 with a painted bar; a colour emoji

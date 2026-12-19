@@ -72,15 +72,21 @@ _sec = HTML[HTML.index('data-cat="models"'):HTML.index('data-cat="knowledge"')]
 # very end of the panel), and the model pickers come before the providers. The
 # standalone "Add / edit provider" and "Available models" HEADINGS are gone: the
 # editor is a section of the Providers card and the fallback line lives in it.
-_order = ["Thinking effort", "Compaction model", "Embedding · knowledge index",
-          "Re-ranker model", ">Providers</h2>"]
+# 2026-12-16 (D4): the Compaction (summarizer) / Architect pickers are no longer
+# static rows — they are GENERATED into #roleModelGrid from GET /api/routing, so the
+# ordering pin names the grid that now holds every role (compaction included) instead
+# of the removed static "Compaction model" heading. The Providers heading gained a
+# collapse button, so it is matched together with that button, not as `>Providers</h2>`.
+_order = ["Thinking effort", 'id="roleModelGrid"', "Embedding · knowledge index",
+          "Re-ranker model", ">Providers <button"]
 _pos = [_sec.find(h) for h in _order]
-check("B1 the Models section is ordered: thinking, compaction, embedding, re-ranker, providers",
+check("B1 the Models section is ordered: thinking, role models, embedding, re-ranker, providers",
       all(p >= 0 for p in _pos) and _pos == sorted(_pos), str(_pos))
 check("B2 Thinking effort is the FIRST block",
       # v654: the heading carries the `live` chip that says the picker writes at
-      # once, so the exact `</h2>` form gained a span.
-      _sec.find("Thinking effort") < _sec.find("Compaction model"))
+      # once, so the exact `</h2>` form gained a span. The block right after it is the
+      # generated role grid (Compaction/Architect live inside it now).
+      _sec.find("Thinking effort") < _sec.find('id="roleModelGrid"'))
 
 # merged embedding section (one card holds model + catalogue + add + costs)
 check("B3 the embedding card is merged (model select + catalogue + add + costs together)",

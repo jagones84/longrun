@@ -103,7 +103,10 @@ check("G2 the obsolete duplicate select rule is gone",
 
 # ---- H. no prose paragraph left inside a Settings card -----------------------
 PARAS = [
-    "Stateless system automation agent",
+    # 2026-12-18: the auto-toggle's description was reworded (the "automate this
+    # section with Architect" tooltip replaced the old visible "Stateless system
+    # automation agent" paragraph). Same fact, current copy.
+    "Automate this section with Architect (stateless system automation)",
     # 2026-12-05: the row is now "Deep-search model · web → notebook" and its tooltip
     # names the deep-search surface (the Research wording is gone).
     "Model that writes the cited summary for deep search",

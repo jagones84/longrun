@@ -122,9 +122,11 @@ check("C2 the role pickers are generated, the non-role stages stay static rows",
       and 'id="roleModelGrid"' in MODELS and 'id="otherModelStages"' in MODELS
       and 'id="compactionModel"' not in MODELS and 'id="architectModel"' not in MODELS
       and '<h2>Thinking effort' not in MODELS
-      # the one remaining .card in the segment is the Providers card itself
-      and MODELS.count('<div class="card">') == 1
-      and 'id="provCardBody"' in MODELS[MODELS.index('<div class="card">'):][:200])
+      # 2026-12-18: the Voice card (transcription picker) joined the segment, so the
+      # two intentional frames are Voice + Providers; the LAST one is the Providers
+      # card and it still starts with provCardBody (no stray framed settings box).
+      and MODELS.count('<div class="card">') == 2
+      and 'id="provCardBody"' in MODELS[MODELS.rindex('<div class="card">'):][:200])
 check("C3 the panel's one list names itself",
       'class="mx-sec"' in MODELS and "models \u00b7 one list" in MODELS)
 check("C4 there is no second half: no Default-models list anywhere in the SPA",

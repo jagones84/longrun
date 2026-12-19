@@ -123,9 +123,11 @@ else:
 check("E1 the opener expands the group through the bound control (.grp-toggle)",
       'head.querySelector(".grp-toggle")' in AGENTS_JS
       and 'head.querySelector(".grp-h")' not in AGENTS_JS)
-check("E2 the opener OPENS: it toggles only when the editor is closed",
-      "if (this.open !== a.session) this.togglePrompt(a.session);" in AGENTS_JS
-      and "else this.togglePrompt(a.session);\n    this.togglePrompt(a.session);" not in AGENTS_JS)
+check("E2 the opener toggles: openPrompt delegates to the ONE togglePrompt",
+      # 2026-12-16 (operator): openPrompt always toggles now — a second click on the
+      # agent name/role CLOSES the editor. togglePrompt itself closes when open === sid.
+      "this.togglePrompt(a.session);" in AGENTS_JS
+      and "if (this.open === sid){ this.open = null; this.openText = null; this.render(null, null); return; }" in AGENTS_JS)
 check("E3 a filtered-out agent is revealed by clearing the two filters",
       "app.fs.set({ team: \"ALL\", hideEmpty: false })" in AGENTS_JS)
 check("E4 the org-chart door reveals the Agents pane before opening the editor",

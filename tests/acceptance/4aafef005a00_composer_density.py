@@ -110,7 +110,11 @@ check("C1 the model label drops the PROVIDER prefix (first ':') and keeps the mo
       and 'const j = rest.lastIndexOf("/");' in UI
       and 'Math.max(s.lastIndexOf(":"), s.lastIndexOf("/"))' not in UI)
 check("C2 the full ref stays in the tooltip",
-      'b.title = ref ? ("choose the LLM for this chat \\u2014 now: " + ref)' in UI)
+      # 2026-12-18: the tooltip states the provenance and carries the full ref in BOTH
+      # branches (running default / per-session override).
+      'b.title = override' in UI
+      and '("default model \\u2014 now: " + eff' in UI
+      and '("session override \\u2014 this chat uses " + override' in UI)
 
 # ---- D. footer rhythm --------------------------------------------------------
 check("D1 one tighter padding/gap for the footer",

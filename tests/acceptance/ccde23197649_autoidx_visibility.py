@@ -93,11 +93,11 @@ before = autoidx.watch_state(ws)
 check("B1 an unwatched workspace says so", before.get("watched") is False, before)
 
 _orig_build = codeindex.build
-_orig_delay = autoidx.STARTUP_DELAY_S
+_orig_delay = autoidx._startup_delay_s
 try:
     codeindex.build = lambda target, force=False, progress=None: {
         "files": 1, "chunks": 2, "embedded": 2, "embed_error": None}
-    autoidx.STARTUP_DELAY_S = 0.01
+    autoidx._startup_delay_s = lambda: 0.01
     started = autoidx.start(ws)
     deadline = time.time() + 4
     state = autoidx.watch_state(ws)
@@ -114,7 +114,7 @@ try:
           any(e.get("workspace") == ws for e in events_of("index.done")))
 finally:
     autoidx.stop(ws)
-    autoidx.STARTUP_DELAY_S = _orig_delay
+    autoidx._startup_delay_s = _orig_delay
     codeindex.build = _orig_build
 
 check("B5 stop() removes the watcher",
