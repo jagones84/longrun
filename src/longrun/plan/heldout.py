@@ -105,8 +105,19 @@ def run(candidate=None, c=None, timeout=None, runner=None):
             # Selective sandbox (2026-12-17): the suite evaluates a
             # CANDIDATE proposal — foreign code by design — so it runs
             # trust-locked (isolated backend or refusal, never the host).
+            # The judge reads the candidate, which lives OUTSIDE the suite
+            # dir; an isolated backend binds ONLY the suite, so hand it the
+            # candidate as an extra READ-ONLY bind at its own path
+            # (sandbox.run `ro_binds`). Without it the judge answered
+            # "A0 no candidate directory" and every promotion was refused
+            # with `run_failed` (measured 2026-12-19 by 01a7e757c467 F1).
+            ro = []
+            if candidate:
+                _cand = os.path.abspath(str(candidate))
+                if os.path.exists(_cand):
+                    ro.append(_cand)
             res = sandbox.run(command, timeout=int(timeout or 120), workspace=suite,
-                              trust="locked")
+                              trust="locked", ro_binds=ro or None)
             out = (res.get("stdout") or "") + (res.get("stderr") or "")
             green = res.get("exit_code") == 0
         except Exception as e:  # noqa: BLE001
