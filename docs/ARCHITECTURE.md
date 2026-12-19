@@ -346,7 +346,13 @@ in one call, `sessions.peek` carries the same block in its envelope beside the
 ledger text (whose bytes other pins assert), and the list row appends `end=…`,
 so a coordinator in ANOTHER session can tell whether a goal is done and how the
 last turn ended from the session object alone — no transcript read, and the
-permission gate is the same `_may_message(…, "read")` as peek.
+permission gate is the same `_may_message(…, "read")` as peek. The identifier
+is a CLOSED set (an unknown stop becomes `other`) and a goal verdict outranks a
+generic error outcome; the probe is total (malformed stored data answers an idle
+snapshot rather than raising). The list row's value is computed LIVE by
+`lifecycle.live_row` (`list_sessions` overrides the cached row), because the row
+cache is keyed by file mtime while a turn records its ledger row AFTER the last
+`save_session`.
 
 **A model-call failure is never the abrupt end of a run** (J16.1; `agent.py`).
 A provider/model exception in the loop retries a BOUNDED number of times

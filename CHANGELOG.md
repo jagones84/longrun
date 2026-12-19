@@ -43,10 +43,15 @@ All notable changes to Longrun are documented here. The format follows
   terminal state closing the turn with the precise control cause (`stop_reason: model_error`)
   instead of a bare raise, leaving the session resumable. Channel lanes (todo.write / todo.update /
   todo.replan / subagent / goal / batch) also never let an exception end the run: the failure
-  becomes a typed `lane.error` event plus an observation the model can act on. Pinned by
+  becomes a typed `lane.error` event plus an observation the model can act on, reported under
+  the chat session rather than the run id. The identifier is a CLOSED set (an unknown
+  stop_reason becomes `other`) and the probe is total (malformed stored data never raises out
+  of it); the retry disposition comes from the exception itself (`.code`), not from its string,
+  and a retry waits the classifier's bounded backoff while polling the abort flag. Pinned by
   `tests/acceptance/d193675a6cba_a_session_exposes_its_lifecycle_goal_verdict_todo_counts_and_correct_end_identifier_to_another_session_without_reading_the_transcript.py`
-  (14/14) and `tests/acceptance/e822085cbe0e_a_model_call_failure_never_ends_the_run_abruptly_retries_bounded_and_closes_with_the_precise_control_cause.py`;
-  `8d3ed365012b_session_inspect` updated for the new envelope fields.
+  (22/22) and `tests/acceptance/e822085cbe0e_a_model_call_failure_never_ends_the_run_abruptly_retries_bounded_and_closes_with_the_precise_control_cause.py`
+  (17/17, exact call counts: 1+cap retryable, 1 for a 403); `8d3ed365012b_session_inspect`
+  updated for the new envelope fields.
 
 - **The transcription model is now a Settings key: Settings ▸ Models ▸ Transcription model,
   live on the next utterance (operator, 2026-12-18: "devi aggiungere anche il modello da
