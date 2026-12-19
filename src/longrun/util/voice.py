@@ -125,8 +125,19 @@ def stt_config(reload=False):
     # `reply_voice` is the piper pack id that SPEAKS replies (empty = pick by the reply's
     # language). It lives in the same file and the same mtime cache, so one Settings save
     # is live on the next reply with no restart.
+    # 2026-12-19 (operator: "use coqui"): the reply ENGINE is config too — `tts_engine`
+    # (auto | xtts | piper) plus the Coqui XTTS keys (`xtts_python` the interpreter that
+    # owns the package, `xtts_speaker` a built-in voice, `xtts_ref_wav` a clip to clone).
+    # All in the SAME file and the SAME mtime cache, so one Settings save is live.
+    engine = str(merged.get("tts_engine") or "auto").strip().lower()
+    if engine not in ("auto", "xtts", "piper"):
+        engine = "auto"
     out = {"model": model, "device": device,
-           "reply_voice": str(merged.get("reply_voice") or "").strip()}
+           "reply_voice": str(merged.get("reply_voice") or "").strip(),
+           "tts_engine": engine,
+           "xtts_speaker": str(merged.get("xtts_speaker") or "").strip(),
+           "xtts_ref_wav": str(merged.get("xtts_ref_wav") or "").strip(),
+           "xtts_python": str(merged.get("xtts_python") or "").strip()}
     _STT_CACHE.update(sig=sig, cfg=out)
     return dict(out)
 
@@ -143,6 +154,91 @@ def reply_voice():
     synthesis path cannot disagree; '' keeps the language-based pick in `tts_voices`.
     """
     return stt_config().get("reply_voice") or ""
+
+
+def xtts_python():
+    """The interpreter that owns the Coqui `TTS` package, or '' — ONE resolver.
+
+    2026-12-19: unlike whisper there is no XTTS CLI on PATH, so the interpreter cannot
+    be derived from a binary shebang. It comes from `LONGRUN_XTTS_PY` (the machine /
+    service EnvironmentFile) first, then the `xtts_python` config key (Settings ▸
+    Models ▸ Voice). Never a machine path baked into the code, so the repo stays
+    clonable; empty means "no Coqui here" and the piper pack keeps speaking.
+    """
+    env = os.environ.get("LONGRUN_XTTS_PY", "").strip()
+    if env:
+        return env
+    return stt_config().get("xtts_python") or ""
+
+
+def tts_engine():
+    """The configured reply engine: 'auto' | 'xtts' | 'piper' (`auto` by default)."""
+    return stt_config().get("tts_engine") or "auto"
+
+
+def _reply_engine():
+    """'xtts' or 'piper' — the ONE rule that decides which engine SPEAKS a reply.
+
+    `tts_engine` is explicit: `piper` forces the sherpa pack, `xtts` forces Coqui.
+    `auto` (default) prefers the higher-quality XTTS when it is onboarded, but an
+    EXPLICIT `reply_voice` pack wins — a pack the operator named is a choice, not a
+    default to be overridden.
+    """
+    eng = (stt_config().get("tts_engine") or "auto").strip().lower()
+    if eng in ("piper", "xtts"):
+        return eng
+    if reply_voice():
+        return "piper"
+    try:
+        from longrun.util import tts_worker
+        return "xtts" if tts_worker.available() else "piper"
+    except Exception:  # noqa: BLE001 — no worker module means the piper pack, never no voice
+        return "piper"
+
+
+def _synth_xtts(text, cfg):
+    """Speak with the warm Coqui XTTS worker. Returns the `tts_voices` shape.
+
+    Never raises: an absent/interpreterless worker is `{ok: False, error}` so the
+    caller falls back to the piper pack rather than losing the reply.
+    """
+    try:
+        from longrun.util import tts_worker
+        r = tts_worker.synthesise(text, "", cfg.get("xtts_speaker") or "",
+                                  cfg.get("xtts_ref_wav") or "", DATA_DIR)
+    except Exception as e:  # noqa: BLE001 — an XTTS failure falls back; it must not break the reply
+        return {"ok": False, "error": str(e)[:200]}
+    if r.get("wav"):
+        ref = cfg.get("xtts_ref_wav") or ""
+        return {"ok": True, "file": r.get("file"), "path": r["wav"],
+                "seconds": r.get("seconds"),
+                "voice": ("clone:" + os.path.basename(ref)) if ref else "xtts",
+                "engine": "xtts"}
+    return {"ok": False, "error": r.get("error") or "xtts failed"}
+
+
+def voice_reply(text, voice_id=""):
+    """Speak a REPLY. `voice_id` (an explicit piper pack) wins over the engine choice.
+
+    Returns the catalogue shape {ok, file, path, seconds, voice} — the
+    `/api/voice/replies/say` contract — so the chat player keeps working whichever
+    engine actually spoke. Falls back to the piper pack when a configured XTTS worker
+    is down (a machine without the Coqui venv is EXPECTED, not a fault).
+    """
+    if not text or not str(text).strip():
+        return {"ok": False, "error": "nothing to speak"}
+    vid = str(voice_id or "").strip()
+    if not vid and _reply_engine() == "xtts":
+        r = _synth_xtts(text, stt_config())
+        if r.get("ok"):
+            publish("voice.tts", chars=len(text), path=r.get("file"), engine="xtts")
+            return r
+        publish("voice.tts.fallback", reason=str(r.get("error"))[:200])
+    from longrun.util import tts_voices
+    r = tts_voices.synthesise(text, vid or reply_voice(), DATA_DIR)
+    if r.get("ok"):
+        publish("voice.tts", chars=len(text), path=r.get("file"), engine="piper")
+    return r
 
 
 def whisper_models():
@@ -277,11 +373,16 @@ def _tts_status():
         from longrun.util import tts_voices
         cat = tts_voices.list_voices()
     except Exception:  # noqa: BLE001 — a broken catalogue must not break the status
-        return {"backend": "sherpa-onnx", "model": "", "voices": [], "available": False}
+        return {"backend": "sherpa-onnx", "model": "", "voices": [],
+                "xtts": False, "available": False}
     voices = cat.get("voices") or []
-    return {"backend": "sherpa-onnx",
+    # 2026-12-19: the reply engine can also be Coqui XTTS v2, so the backend is whichever
+    # engine can actually speak — the catalogue already folded XTTS into `enabled`.
+    backend = cat.get("engine") or "sherpa-onnx"
+    return {"backend": backend,
             "model": (voices[0]["id"] if voices else ""),
             "voices": [v["id"] for v in voices],
+            "xtts": bool(cat.get("xtts")),
             "available": bool(cat.get("enabled"))}
 
 
@@ -486,8 +587,12 @@ def voice_stt(wav_path, language=""):
 
 
 def voice_tts(text):
-    """Synthesize speech with sherpa-onnx (VITS/piper) to a wav in data/.
-    Returns {path, file, seconds} or {error}.
+    """Synthesize speech to a wav in data/. Returns {path, file, seconds} or {error}.
+
+    2026-12-19 (operator: "use coqui"): this ONE synthesis seam now chooses the ENGINE
+    too — Coqui XTTS v2 (very high quality, Italian + English, voice cloning) when it
+    is onboarded, the sherpa-onnx piper pack otherwise. `voice_reply` owns that rule,
+    so the Settings picker, the chat player and this route cannot disagree.
 
     2026-12-09: this used to gate on `LONGRUN_SHERPA_TTS_MODEL` and build its OWN
     sherpa config, so a machine with packs discovered on disk but no env var answered
@@ -497,10 +602,8 @@ def voice_tts(text):
     """
     if not text.strip():
         return {"error": "text required"}
-    from longrun.util import tts_voices
-    r = tts_voices.synthesise(text, reply_voice(), DATA_DIR)
+    r = voice_reply(text)
     if not r.get("ok"):
         return {"error": r.get("error") or "TTS failed"}
-    publish("voice.tts", chars=len(text), path=r.get("file"))
     return {"path": r["path"], "file": r["file"], "seconds": r["seconds"]}
 

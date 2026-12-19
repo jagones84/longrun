@@ -24,7 +24,29 @@
 #         single voice install needs no configuration. Settings ▸ Models ▸ Voice
 #         lists exactly the packs installed on disk — a name that is not there
 #         cannot be chosen.
+#
+# tts_engine
+#         which engine SPEAKS replies: auto (default) | xtts | piper.
+#         `piper` = the sherpa-onnx packs above. `xtts` = Coqui XTTS v2 (multilingual,
+#         very high quality, clones a voice from a short clip). `auto` prefers XTTS
+#         when it is onboarded, but an EXPLICIT `reply_voice` pack you named wins.
+#         An engine that is not installed never breaks the reply: XTTS falls back to
+#         the piper pack, and vice versa.
+# xtts_python
+#         the interpreter whose environment owns the `coqui-tts` package (its
+#         `bin/python`). Needed only for the `xtts` engine; empty = no Coqui here.
+#         `LONGRUN_XTTS_PY` in the service environment overrides this key.
+# xtts_speaker
+#         a built-in XTTS speaker NAME (e.g. `Ana Florence`). Empty = the model's own
+#         first speaker is used, so a reply still speaks without naming one.
+# xtts_ref_wav
+#         an absolute path to a ~6-second voice clip (wav) to CLONE. When set it wins
+#         over `xtts_speaker`: replies then speak in that voice. Empty = no cloning.
 
 model: ""
 device: auto
 reply_voice: ""
+tts_engine: auto
+xtts_python: ""
+xtts_speaker: ""
+xtts_ref_wav: ""

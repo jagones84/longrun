@@ -130,11 +130,26 @@ def engine_available():
     return _safe(_go, False)
 
 
+def xtts_available():
+    """True when a Coqui XTTS interpreter is configured — the OTHER reply engine.
+
+    2026-12-19 (operator: "use coqui"): the reply engine can be Coqui XTTS v2 instead
+    of these piper packs, so "can the server speak at all?" is no longer piper-only.
+    The interpreter's OWN resolver (`voice.xtts_python`) is the single source; this
+    only asks it. Never raises.
+    """
+    def _go():
+        from longrun.util import tts_worker
+        return bool(tts_worker.available())
+    return _safe(_go, False)
+
+
 def list_voices():
     """The voice catalogue. Always answers a dict; never raises."""
     def _go():
         packs = discover_packs()
         have_engine = engine_available()
+        xtts = xtts_available()
         voices = [{
             "id": p["id"],
             "label": p["label"],
@@ -142,18 +157,23 @@ def list_voices():
             "bytes": p["bytes"],
             "usable": bool(have_engine),
         } for p in packs]
+        piper_ok = bool(have_engine and voices)
+        enabled = piper_ok or xtts
         return {
             "ok": True,
-            "enabled": bool(have_engine and voices),
-            "engine": "sherpa-onnx" if have_engine else "",
-            "engine_installed": have_engine,
+            "enabled": enabled,
+            "engine": "sherpa-onnx" if piper_ok else ("xtts" if xtts else ""),
+            "engine_installed": bool(have_engine or xtts),
+            # The Coqui XTTS engine, reported beside the packs so the UI and the status
+            # can tell "no engine at all" from "no piper pack, XTTS still speaks".
+            "xtts": xtts,
             "voices": voices,
-            "reason": ("" if have_engine and voices else
+            "reason": ("" if enabled else
                        ("no sherpa-onnx package" if not have_engine else
                         "no voice pack installed (set LONGRUN_TTS_DIR)")),
         }
     return _safe(_go, {"ok": False, "enabled": False, "engine": "",
-                       "engine_installed": False, "voices": [],
+                       "engine_installed": False, "xtts": False, "voices": [],
                        "reason": "voice layer unavailable"})
 
 

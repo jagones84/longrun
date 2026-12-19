@@ -145,16 +145,21 @@ check("C5 the shipped config/voice.yaml keeps its comments and its defaults",
 vsrc = open(VOICE, encoding="utf-8").read() if os.path.isfile(VOICE) else ""
 check("D1 voice.py exposes a `reply_voice()` reader",
       "def reply_voice(" in vsrc and "stt_config().get(\"reply_voice\")" in vsrc)
-check("D2 voice_tts synthesises WITH the configured voice",
-      "synthesise(text, reply_voice(), DATA_DIR)" in vsrc)
+# 2026-12-19 (operator: "use coqui"): the synthesis SEAM is now `voice_reply`, whose ONE
+# engine rule picks Coqui XTTS when onboarded and the piper pack otherwise — the pack is
+# still chosen by `reply_voice()`, so the picker remains the single source.
+check("D2 the reply is synthesised WITH the configured voice",
+      "def voice_reply(" in vsrc
+      and "tts_voices.synthesise(text, vid or reply_voice(), DATA_DIR)" in vsrc)
 
 http = open(HTTP, encoding="utf-8").read() if os.path.isfile(HTTP) else ""
 say = http[http.find('"/api/voice/replies/say"'):]
 say = say[:say.find("if path", 5)] if say.find("if path", 5) != -1 else say
 check("D3 the /say route falls back to the configured reply voice for an empty body voice",
-      "_voice.reply_voice()" in say and "body.get(\"voice\")" in say, say[:240])
+      "_voice.voice_reply(" in say and 'body.get("voice")' in say
+      and 'body.get("text", "")' in say, say[:240])
 check("D4 an explicit body voice still overrides the configured one",
-      "or _voice.reply_voice()" in say, say[:240])
+      "vid or reply_voice()" in vsrc and "if not vid and" in vsrc, say[:240])
 
 ssrc = open(SET, encoding="utf-8").read() if os.path.isfile(SET) else ""
 check("D5 the enum validator reads the VALUE of a pair option (o[0])",

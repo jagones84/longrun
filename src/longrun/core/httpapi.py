@@ -4520,6 +4520,16 @@ class Handler(BaseHTTPRequestHandler):
                 _sw.prewarm(_voice.resolve_model())
             except Exception:  # noqa: BLE001 — prewarm is best-effort; the voice list is still returned
                 pass
+            # 2026-12-19 (operator: "use coqui"): the same earliest-honest-moment prewarm
+            # for the XTTS engine, whose weights take ~45 s to load — opening the Voice
+            # settings starts it so the FIRST reply does not pay the whole load. Best
+            # effort: no Coqui interpreter, no prewarm.
+            try:
+                from longrun.util import tts_worker as _tw
+                if _tw.available():
+                    _tw.prewarm()
+            except Exception:  # noqa: BLE001 — prewarm is best-effort; the voice list is still returned
+                pass
             return self._send(200, _tv.list_voices())
         if path.startswith("/api/voice/audio/"):
             fname = path.split("/")[-1]
@@ -5257,15 +5267,15 @@ class Handler(BaseHTTPRequestHandler):
             from longrun.util import tts_voices as _tv
             return self._send(200, _tv.list_voices())
         if path == "/api/voice/replies/say":
-            from longrun.util import tts_voices as _tv
             from longrun.util import voice as _voice
             # The operator's chosen reply voice lives in config (Settings ▸ Models ▸
             # Voice), so the picker is the ONE place a voice is chosen and the chat needs
-            # no per-voice knowledge: an empty body voice falls back to it, while an
-            # explicit id in the body still wins.
-            vid = str(body.get("voice") or "").strip() or _voice.reply_voice()
-            return self._send(200, _tv.synthesise(
-                body.get("text", ""), vid, DATA_DIR))
+            # no per-voice knowledge: an empty body voice falls back to the configured
+            # ENGINE (Coqui XTTS v2 when onboarded, else the piper pack), while an
+            # explicit id in the body still wins. `voice_reply` owns that rule and keeps
+            # the {ok, file, path, seconds, voice} shape the chat player expects.
+            return self._send(200, _voice.voice_reply(
+                body.get("text", ""), body.get("voice")))
         if path.startswith("/api/telegram/"):
             # 2026-11-28: operator-only channel control (the bearer proves the operator;
             # a session/run body is refused nowhere special because these are not tool
