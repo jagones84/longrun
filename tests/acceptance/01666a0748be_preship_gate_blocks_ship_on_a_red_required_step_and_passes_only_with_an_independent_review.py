@@ -69,6 +69,30 @@ r = base(); r["review"]["head"] = "different"
 v = G.evaluate(r)
 check("review of a DIFFERENT head blocks (stale review)", v["verdict"] == "block", v)
 
+# 2026-12-19 (evolve.review findings on the spec-program commits, verified):
+# a review that does not NAME its head, a record that does not name the
+# shipping head, and an unnamed author all used to PASS — independence and
+# head-binding must be POSITIVELY established, never defaulted.
+r = base(); del r["review"]["head"]
+v = G.evaluate(r)
+check("review WITHOUT a head blocks (head-binding is positive, not defaulted)",
+      v["verdict"] == "block" and any("head" in x for x in v["reasons"]), v)
+
+r = base(); r["head"] = ""
+v = G.evaluate(r)
+check("record WITHOUT the shipping head blocks", v["verdict"] == "block", v)
+
+r = base(); r["author"] = ""
+v = G.evaluate(r)
+check("EMPTY author blocks (independence cannot be established)",
+      v["verdict"] == "block" and any("author" in x for x in v["reasons"]), v)
+
+r = base(); r["steps"][2]["status"] = "fail"
+r["steps"].append({"name": "targeted_tests", "status": "pass", "required": True})
+v = G.evaluate(r)
+check("a DUPLICATE pass step does not mask the failed one (worst status wins)",
+      v["verdict"] == "block" and any("targeted_tests" in x for x in v["reasons"]), v)
+
 r = base(); r["attempt"] = 4
 v = G.evaluate(r)
 check("attempts past the cap escalate: block + escalate flag",
