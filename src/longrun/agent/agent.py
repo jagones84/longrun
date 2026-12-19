@@ -3279,6 +3279,21 @@ def _apply_chat_replan(sess, act, on_event, node=None, after=None, say=None):
         return 0
 
 
+def _exc_text(exc, limit=300):
+    """An exception's text with URLs and token-shaped strings scrubbed.
+
+    A lane/model error reaches OTHER sessions through `sessions.peek` /
+    `sessions.lifecycle` and the run ledger, so a provider URL or a query-string
+    credential must not travel in it.
+    """
+    import re as _re
+    t = str(exc or "")
+    t = _re.sub(r"[a-zA-Z][a-zA-Z0-9+.-]*://\S+", "<url>", t)
+    t = _re.sub(r"(?i)\b(bearer|api[_-]?key|token|secret)\s*[=:]\s*\S+",
+                r"\1=<redacted>", t)
+    return t[:limit]
+
+
 def _lane_failure(sess, on_event, lane, exc):
     """J16.1 (B): a RAISED lane failure is SURFACED with its control cause.
 
@@ -3287,11 +3302,12 @@ def _lane_failure(sess, on_event, lane, exc):
     event (the lane, the exception type, the reason) and an observation the model
     can act on, and the turn keeps going.
     """
-    msg = ("%s failed: %s: %s" % (lane, type(exc).__name__, str(exc)[:300]))
+    msg = ("%s failed: %s: %s" % (lane, type(exc).__name__, _exc_text(exc)))
     try:
-        publish("lane.error", session=sess.get("id"), lane=lane, error=msg)
-        on_event("tool.result", session=sess.get("id"), tool=lane, ok=False,
-                 exit_code=1, backend="harness", error=str(exc)[:300],
+        sid = (sess or {}).get("id")
+        publish("lane.error", session=sid, lane=lane, error=msg)
+        on_event("tool.result", session=sid, tool=lane, ok=False,
+                 exit_code=1, backend="harness", error=_exc_text(exc),
                  summary=lane + ": error", inline=True)
     except Exception:  # noqa: BLE001 — reporting a failure must never raise
         pass
@@ -8433,17 +8449,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _m_issue = _diag_msgs.classify_model_error(_e, model, sess.get("id"))
             except Exception:  # noqa: BLE001 — a classifier must never break the turn
                 _m_issue = {"code": "provider.request_failed",
-                            "message": str(_e)[:200]}
+                            "message": _exc_text(_e, 200)}
             _m_code = str(_m_issue.get("code") or "provider.request_failed")
             _m_reason = str(_m_issue.get("message") or _e)[:300]
             # A doomed call is not retried (quota / fatal / budget): the retry
             # disposition comes from the ONE classifier, never a second rule here.
+            # The classifier takes the EXCEPTION (it reads `.code`, and
+            # isinstance-checks TimeoutError/URLError) — handing it str(_e)
+            # silently lost the status code and made a doomed 402/403 retryable.
             try:
                 from longrun.model import rllm as _rllm_cls
-                _m_disp = str((_rllm_cls.classify_retry(str(_e)) or {})
-                              .get("disposition") or "unknown")
+                _m_cls = _rllm_cls.classify_retry(_e) or {}
             except Exception:  # noqa: BLE001 — a classifier must never break a turn
-                _m_disp = "unknown"
+                _m_cls = {}
+            _m_disp = str(_m_cls.get("disposition") or "unknown")
             _m_retryable = _m_disp in ("transient", "unknown")
             if (_m_retryable and _model_err_retries < _model_err_cap
                     and not is_aborted(sess["id"])):
@@ -8452,6 +8471,18 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         code=_m_code, error=_m_reason, disposition=_m_disp,
                         attempt=_model_err_retries, of=_model_err_cap,
                         stage="chat", retry=True)
+                # Bounded backoff taken from the SAME classifier's budget: a
+                # transient 503 hammered in a tight loop keeps the shared provider
+                # down. The wait polls the abort flag, so Stop is honoured inside it
+                # (both owners live in `rllm`: the budget and the jitter).
+                try:
+                    _m_wait = float(_m_cls.get("backoff") or 0.0)
+                except (TypeError, ValueError):
+                    _m_wait = 0.0
+                if _m_wait > 0:
+                    _m_until = time.time() + min(_m_wait, 30.0)
+                    while time.time() < _m_until and not is_aborted(sess["id"]):
+                        time.sleep(min(0.2, max(0.0, _m_until - time.time())))
                 _inject("The model call FAILED (%s): %s. This is the MODEL CALL, not "
                         "your task — failed attempt %d of %d; the run continues. "
                         "Make the next tool call or answer now, or report the "
@@ -10311,17 +10342,18 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _c_issue = _diag_c.classify_model_error(_e, model, sess.get("id"))
                 except Exception:  # noqa: BLE001
                     _c_issue = {"code": "provider.request_failed",
-                                "message": str(_e)[:200]}
+                                "message": _exc_text(_e, 200)}
                 _kg_stop_reason = "model_error"
                 publish("model.error", session=sess["id"], model=model,
                         code=str(_c_issue.get("code") or "provider.request_failed"),
-                        error=str(_c_issue.get("message") or _e)[:300],
+                        error=_exc_text(_c_issue.get("message") or _e),
+                        disposition="closing", attempt=0, of=0,
                         stage="chat.close", retry=False)
                 final_answer = (
                     "The model call failed while closing the turn (%s): %s. Nothing "
                     "was lost — the session is resumable."
                     % (str(_c_issue.get("code") or "provider.request_failed"),
-                       str(_c_issue.get("message") or _e)[:300]))
+                       _exc_text(_c_issue.get("message") or _e)))
                 break
             finally:
                 _phase(on_event, sess["id"], "idle")
@@ -11356,7 +11388,10 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
             try:
                 obs = apply_agent_action(act, run_id=trace.id, on_event=on_event)
             except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
-                obs = _lane_failure({"id": getattr(trace, "id", None)},
+                # `st.session` is the chat session that owns this run; `trace.id`
+                # is the RUN id, which no session subscriber listens on — using it
+                # published the failure into the void.
+                obs = _lane_failure({"id": getattr(st, "session", None)},
                                     on_event, str(action or "action"), _lane_exc)
             trace.span("agent.action", i=i + 1, action=action, observation=obs)
             on_event("agent.observation", i=i + 1, observation=obs)

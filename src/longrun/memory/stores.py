@@ -964,6 +964,15 @@ def forget_ctx(sid):
 
 
 
+def _LIVE_ROW(sid):
+    """The row's live {status, end} (see lifecycle.live_row); None when unavailable."""
+    try:
+        from longrun.memory import lifecycle as _life
+        return _life.live_row(sid)
+    except Exception:  # noqa: BLE001 — a list row must never break on a probe
+        return None
+
+
 def _session_summary_row(s):
     if not isinstance(s, dict) or not s.get("id"):
         return None
@@ -1018,8 +1027,9 @@ def _session_summary_row(s):
         # default) is resolved once per list in `list_sessions`.
         "allow_architect": (s.get("allow_architect")
                             if isinstance(s.get("allow_architect"), bool) else None),
-        # J16.1: the last lifecycle snapshot stamped on the document (status + how
-        # the last turn ended), so a session list row reads it with no extra probe.
+        # J16.1: the lifecycle snapshot STAMPED on the document (status + how the
+        # last turn ended). `list_sessions` overrides it with the live value, which
+        # is why this cached row may only carry the stamped copy.
         "lifecycle": ({"status": (s.get("lifecycle") or {}).get("status"),
                        "end": (s.get("lifecycle") or {}).get("end")}
                       if isinstance(s.get("lifecycle"), dict) else None),
@@ -1107,6 +1117,11 @@ def list_sessions():
                 "path": os.path.abspath(p),
                 "age": _rel_time(upd),
                 "running": row["id"] in _active,
+                # J16.1: the LIVE status + end identifier, computed per listing.
+                # The row above is CACHED by file mtime, and a turn records its
+                # ledger row AFTER the last save — so a value baked into the cache
+                # reported the PREVIOUS turn (measured: a `budget` end read `idle`).
+                "lifecycle": (_LIVE_ROW(row["id"]) or row.get("lifecycle")),
             })
         with _SESSION_SUMMARY_LOCK:
             for k in list(_SESSION_SUMMARY_CACHE):

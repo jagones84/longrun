@@ -121,6 +121,63 @@ check("E3 the action enum and the guidance name it",
       "lifecycle" in R.LEGACY_SCHEMAS["sessions"]["properties"]["action"]["enum"]
       and bool(R._SUBTOOL_GUIDANCE.get("sessions.lifecycle")))
 
+# ---- 6. the identifier is a CLOSED set, and the probe cannot be broken ------
+check("F1 an unknown stop_reason becomes a typed bucket, never a raw ledger string",
+      LF.end_class("done", "some_weird_stop") == LF.END_OTHER,
+      LF.end_class("done", "some_weird_stop"))
+check("F2 a goal verdict outranks a generic error outcome",
+      LF.end_class("error", "goal_reached", {"verified": True}) == LF.END_GOAL_REACHED
+      and LF.end_class("error", "goal_reached", {"verified": False})
+      == LF.END_GOAL_UNVERIFIED)
+check("F3 snapshot() is total: an empty/unknown session answers instead of raising",
+      isinstance(LF.snapshot(""), dict) and LF.snapshot("nope")["status"] == LF.END_IDLE
+      and LF.snapshot("nope")["end"] == LF.END_IDLE)
+
+# a malformed stored goal must not raise inside the probe
+try:
+    GOAL.save({"session": "sess-bad", "objective": "x", "status": "active",
+               "turns": "not-a-number"})
+    _bad = LF.snapshot("sess-bad")
+    _bad_ok = isinstance(_bad, dict) and _bad.get("end") is not None
+except Exception as _exc:  # noqa: BLE001 — the defect under test
+    _bad_ok, _bad = False, repr(_exc)
+check("F4 malformed stored data does not raise out of the probe", _bad_ok, _bad)
+
+# ---- 7. todo counters never double-count a `doing` node -------------------
+_g2 = taskgraph.ensure("sess-cnt", session_id="sess-cnt")
+taskgraph.add_node(_g2, "a", source="model")
+taskgraph.add_node(_g2, "b", source="model")
+_nodes = taskgraph.plan_nodes(_g2)
+taskgraph.update_node(_g2, _nodes[0].get("id"), status="doing")
+taskgraph.update_node(_g2, _nodes[1].get("id"), status="done",
+                      evidence="done in the pin")
+taskgraph.save(_g2)
+_td = LF.snapshot("sess-cnt").get("todos") or {}
+check("G1 open + doing + done == total (a doing node is not also open)",
+      (_td.get("open", 0) + _td.get("doing", 0) + _td.get("done", 0)) == _td.get("total", -1)
+      and _td.get("doing") == 1 and _td.get("done") == 1, _td)
+
+# ---- 8. a session with a turn in flight reads as RUNNING -------------------
+from longrun.core import events as EV  # noqa: E402
+EV.register_active("sess-run", {"ts": 1.0}, turn_id="t-run")
+try:
+    _run_life = LF.snapshot("sess-run")
+finally:
+    EV.forget_session_runtime("sess-run")
+check("H1 an in-flight turn reads status=running and end=running",
+      _run_life.get("status") == "running" and _run_life.get("end") == LF.END_RUNNING,
+      _run_life)
+check("H2 the same session is idle again once the turn deregisters",
+      LF.snapshot("sess-run").get("status") == "idle")
+
+# ---- 9. the LIST ROW reads the LIVE ledger, never the stamped copy --------
+from longrun.model import runmetrics as RM  # noqa: E402
+RM.finish(SID, outcome="done", stop_reason="budget", steps=1, iterations=1, model="m")
+_rows = {r.get("id"): r for r in (ST.list_sessions() or [])}
+check("I1 the list row's end follows the LIVE ledger without a save_session",
+      ((_rows.get(SID) or {}).get("lifecycle") or {}).get("end") == LF.END_BUDGET,
+      (_rows.get(SID) or {}).get("lifecycle"))
+
 shutil.rmtree(TMP, True)
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

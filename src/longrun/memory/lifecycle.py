@@ -23,6 +23,7 @@ END_BLOCKED = "blocked"                    # a blocker / failed delegation
 END_NO_PROGRESS = "no_progress"            # the loop lost the work
 END_RUNNING = "running"                    # a turn is in flight right now
 END_IDLE = "idle"                          # no turn recorded yet
+END_OTHER = "other"                        # a stop the vocabulary does not know
 
 _BUDGET_STOPS = ("budget", "goal_budget", "step_budget", "wall", "timeout",
                  "max_steps")
@@ -39,13 +40,16 @@ def end_class(outcome, stop_reason, goal=None, running=False):
         return END_RUNNING
     stop = str(stop_reason or "").strip().lower()
     out = str(outcome or "").strip().lower()
-    if out in ("error", "failed") or stop in _ERROR_STOPS:
-        return END_ERROR
+    # The GOAL verdict comes first: a goal_reached turn whose ledger row also says
+    # `outcome=error` (a bookkeeping failure after the check passed) is still a
+    # reached/unverified goal, never a model error.
     if stop == "goal_reached":
         return (END_GOAL_REACHED if (goal or {}).get("verified")
                 else END_GOAL_UNVERIFIED)
     if stop in ("goal_unverified", "goal_unverified_retry"):
         return END_GOAL_UNVERIFIED
+    if out in ("error", "failed") or stop in _ERROR_STOPS:
+        return END_ERROR
     if stop in _INCOMPLETE_STOPS:
         return END_INCOMPLETE
     if stop in _BUDGET_STOPS:
@@ -58,7 +62,9 @@ def end_class(outcome, stop_reason, goal=None, running=False):
         return END_NO_PROGRESS
     if not stop:
         return END_IDLE
-    return stop
+    # A stop this vocabulary does not know becomes a typed bucket: the identifier
+    # is a closed set a coordinator keeps in its head, never a raw ledger string.
+    return END_OTHER
 
 
 def _turn(sid):
@@ -86,13 +92,18 @@ def _goal(sid):
     ver = st.get("verification") or {}
     if not rec and not prog.get("total"):
         return None
+    def _i(v):
+        try:
+            return int(v or 0)
+        except (TypeError, ValueError):
+            return 0
     return {"objective": str(rec.get("objective") or "")[:400],
             "status": st.get("effective_status") or rec.get("status") or "none",
-            "turns": int(rec.get("turns") or 0),
-            "steps": int(prog.get("steps") or 0),
-            "open": int(prog.get("open") or 0),
-            "done": int(prog.get("done") or 0),
-            "unproven": int(prog.get("unproven") or 0),
+            "turns": _i(rec.get("turns")),
+            "steps": _i(prog.get("steps")),
+            "open": _i(prog.get("open")),
+            "done": _i(prog.get("done")),
+            "unproven": _i(prog.get("unproven")),
             "complete": bool(prog.get("complete")),
             "verified": bool(ver.get("verified")),
             "missing": [str(m)[:200] for m in (ver.get("missing") or [])][:5]}
@@ -107,8 +118,11 @@ def _todos(sid):
         open_statuses = taskgraph.OPEN_STATUSES
     except Exception:  # noqa: BLE001
         return {"total": 0, "open": 0, "done": 0, "doing": 0}
+    # `open_statuses` contains "doing", so a plain membership count made
+    # open+doing+done exceed `total`; `open` is the not-yet-started remainder.
     return {"total": len(nodes),
-            "open": sum(1 for n in nodes if n.get("status") in open_statuses),
+            "open": sum(1 for n in nodes if n.get("status") in open_statuses
+                        and n.get("status") != "doing"),
             "done": sum(1 for n in nodes if n.get("status") == "done"),
             "doing": sum(1 for n in nodes if n.get("status") == "doing")}
 
@@ -131,11 +145,49 @@ def _last_end(sid):
             "steps": rec.get("steps")}
 
 
-def snapshot(sid, sess=None):
-    """The live lifecycle parameters of ONE session (pure read, never raises)."""
+def live_row(sid):
+    """{status, end} computed from the LIVE stores for a session list row.
+
+    The stamped `lifecycle` on the document is only as fresh as the last
+    `save_session`, and a turn records its ledger row AFTER that save — so an
+    `end=` read off the document reported the PREVIOUS turn. One cheap ledger
+    read (plus the goal only for a goal verdict), never the transcript.
+    """
     sid = str(sid or "").strip()
     if not sid:
-        return {}
+        return None
+    try:
+        turn = _turn(sid)
+        last = _last_end(sid)
+        goal = None
+        if str((last or {}).get("stop_reason") or "") == "goal_reached":
+            goal = _goal(sid)
+        return {"status": "running" if turn else "idle",
+                "end": end_class((last or {}).get("outcome"),
+                                 (last or {}).get("stop_reason"), goal,
+                                 bool(turn))}
+    except Exception:  # noqa: BLE001 — a list row must never break on a probe
+        return None
+
+
+def live_end(sid):
+    """The LIVE end identifier on its own (see `live_row`)."""
+    row = live_row(sid)
+    return row.get("end") if row else None
+
+
+def snapshot(sid, sess=None):
+    """The live lifecycle parameters of ONE session (pure read, never raises)."""
+    try:
+        return _snapshot(sid, sess)
+    except Exception:  # noqa: BLE001 — a probe must never break its caller
+        return {"session": str(sid or "").strip(), "status": END_IDLE,
+                "end": END_IDLE, "turn": None, "goal": None,
+                "todos": {"total": 0, "open": 0, "done": 0, "doing": 0},
+                "last_end": None, "at": round(time.time(), 3)}
+
+
+def _snapshot(sid, sess=None):
     turn = _turn(sid)
     running = bool(turn)
     goal = _goal(sid)

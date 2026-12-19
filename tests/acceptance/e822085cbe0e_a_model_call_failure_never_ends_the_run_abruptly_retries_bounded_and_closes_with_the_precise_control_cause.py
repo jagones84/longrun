@@ -100,9 +100,9 @@ check("B2 model.error frames were published with the classified code",
 _retries = [d for d in _merr if d.get("retry")]
 _bounded = int((registry.load_config() or {}).get("runtime", {})
                .get("model_error_retries", 2))
-check("B3 the failed rounds were retried at most the configured bound",
-      len(_retries) <= max(0, _bounded) and STATE["calls"] >= 1,
-      (len(_retries), STATE["calls"]))
+check("B3 a retryable 503 is retried EXACTLY the configured bound (1 + cap calls)",
+      len(_retries) == max(0, _bounded) and STATE["calls"] == 1 + max(0, _bounded),
+      (len(_retries), STATE["calls"], _bounded))
 check("B4 every retry frame named an attempt and the bound",
       all(d.get("attempt") and d.get("of") is not None for d in _retries), _retries)
 check("B5 the closing reply names the control cause and the retry count",
@@ -139,8 +139,18 @@ try:
 except Exception as exc:  # noqa: BLE001
     reply2 = "RAISED %r" % (exc,)
 A.publish = _orig_publish2
-check("C1 a 403 without quota markers fails once and closes (no doomed retry loop)",
-      STATE["calls"] <= 2, STATE["calls"])
+check("C1 a 403 is NOT retried: exactly ONE model call, then the classified close",
+      STATE["calls"] == 1, STATE["calls"])
+# the classifier must see the HTTPError itself (`.code`), never a stringified copy:
+# handing it str(exc) lost the status and made a doomed 402/403 retryable.
+from longrun.model import rllm as _RLLM  # noqa: E402
+_http = urllib.error.HTTPError("https://p.invalid/v1", 403, "Forbidden", {}, None)
+check("C3 classify_retry reads the status off the exception object",
+      (_RLLM.classify_retry(_http) or {}).get("disposition") == "fatal",
+      _RLLM.classify_retry(_http))
+_quota = urllib.error.HTTPError("https://p.invalid/v1", 402, "Payment Required", {}, None)
+check("C4 a 402 budget failure is never retryable (no doomed retry loop)",
+      (_RLLM.classify_retry(_quota) or {}).get("disposition") == "budget")
 check("C2 the turn still closed with a message naming the cause, never a raise",
       "The model call failed" in str(reply2), reply2)
 
