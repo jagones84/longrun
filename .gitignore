@@ -240,3 +240,8 @@ config/devices.local.yaml
 # structure stays visible through the tracked bases + config/examples/.
 config/*.local.yaml
 config/*.local.json
+
+# Serena MCP (2026-12-19): per-machine project state of the Serena language
+# server (LSP index cache + project config). Tool state, never shipped —
+# same category as .trae/ and .omc/ above.
+.serena/
