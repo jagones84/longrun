@@ -2,13 +2,15 @@ name: release
 
 # A release IS a tag `vX.Y.Z` whose commit already carries its CHANGELOG section
 # (see CONTRIBUTING.md §Branches and releases). This publishes the matching
-# GitHub Release on the tag push — title from the tag's own annotation, notes
-# from that section — so the Releases page can never drift behind the tags again.
+# GitHub Release on the tag push — title from the tag's own annotation (falling
+# back to `Longrun vX.Y.Z` for a lightweight tag), notes from that section — so
+# the Releases page can never drift behind the tags again. Re-runs converge: an
+# existing release is edited, never duplicated.
 
 on:
   push:
     tags:
-      - "v*"
+      - "v[0-9]*"
 
 permissions:
   contents: write
@@ -27,13 +29,15 @@ jobs:
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           ver="${tag#v}"
-          git fetch --tags --force --quiet
           title="$(git tag -l --format='%(contents:subject)' "$tag" | head -n1)"
           [ -n "$title" ] || title="Longrun $tag"
           python3 - "$ver" > notes.md <<'PY'
           import re, sys, pathlib
           ver = sys.argv[1]
-          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          p = pathlib.Path("CHANGELOG.md")
+          if not p.exists():
+              sys.exit("CHANGELOG.md missing: a release ships WITH its notes")
+          text = p.read_text(encoding="utf-8")
           m = re.search(r"(?m)^## \[%s\][^\n]*\n" % re.escape(ver), text)
           if not m:
               sys.exit(f"no CHANGELOG section for {ver}: a release ships WITH its notes")
@@ -46,4 +50,8 @@ jobs:
               body = body[:120000].rstrip() + "\n\n… truncated — full notes in CHANGELOG.md"
           print(body)
           PY
-          gh release create "$tag" --verify-tag --title "$title" --notes-file notes.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes-file notes.md
+          else
+            gh release create "$tag" --verify-tag --title "$title" --notes-file notes.md
+          fi
