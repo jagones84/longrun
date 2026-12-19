@@ -23,6 +23,18 @@ Pinned here so neither can come back.
 import json
 import os
 import sys
+import tempfile
+
+# ISOLATION (2026-12-19): this pin writes a fixture under `~/.longrun/data/goals`
+# to prove a `~` citation of an EXISTING file is accepted. `~` must resolve to a
+# THROWAWAY home, never the operator's live `~/.longrun` — the battery's home
+# tripwire rightly refuses such a write, and a probe file must not land in real
+# user data. Redirect HOME *before* importing the code under test so
+# `os.path.expanduser('~')` — in this file and inside `goal.py` — agree on ONE
+# scratch home.
+HOME = tempfile.mkdtemp(prefix="goalhome-")
+os.environ["HOME"] = HOME
+os.makedirs(os.path.join(HOME, ".longrun", "data", "goals"), exist_ok=True)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'src'))
