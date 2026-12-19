@@ -67,34 +67,38 @@ OTHER = reg.designate("s-other", name="Other")["agent"]["id"]
 
 # ---- A) the gate is the org chart ------------------------------------------
 _ok, _why = LRA.check_delegation("job.create", "s-solo")
-check("A1 a leaf agent (nobody below it) may NOT run a team job",
-      _ok is False and "nobody reporting" in _why, _why)
+# 2026-12-19 (operator: *"the job tool namespace is no more achievable only by
+# coordinators, but it's a baseline general tool"*): the GATE no longer asks for a
+# subtree — a leaf agent runs a team job like any other session. The CASCADE rule
+# below (a manager only reaches its own subtree) is unchanged.
+check("A1 a leaf agent (nobody below it) MAY run a team job (baseline tool)",
+      _ok is True and "baseline tool" in _why, _why)
 check("A2 a direct report is enough (first level)",
       LRA.check_delegation("job.create", "s-lead")[0] is True)
 check("A3 every manager below is a coordinator too (cascade)",
       LRA.check_delegation("job.create", "s-sub")[0] is True)
-check("A4 a non-agent session may not", LRA.check_delegation("job.create", "s-nobody")[0] is False)
+check("A4 a non-agent session may too (baseline tool)",
+      LRA.check_delegation("job.create", "s-nobody")[0] is True)
 check("A5 the Architect keeps the whole org",
       LRA.check_delegation("job.create", "architect")[0] is True)
 _d, _r = REG.classify("job.delete", {"run_id": "s-solo"})
 _d2, _r2 = REG.classify("job.delete", {"run_id": "s-lead"})
 check("A6 classify() carries the same verdict (one gate, two entry points)",
-      _d == "denied" and "nobody reporting" in _r and _d2 != "denied", (_d, _d2))
+      _d != "denied" and _d2 != "denied", (_d, _d2))
 # A READ refusal names the READ (added 2026-12-02). The old copy answered a leaf's
 # `job.get` with "give it a direct report … or delegate to a teammate with dispatch"
 # — advice for CREATING work — which is why the failure register showed a leaf
 # retrying the read and never recovering (0/3, live 2026-12-02).
 _rd_ok, _rd_why = LRA.check_delegation("job.get", "s-solo")
-check("A7 a leaf's job.get refusal names the READ, not create-advice",
-      _rd_ok is False and "reading a job record" in _rd_why
-      and "delegate to a teammate" not in _rd_why, _rd_why)
-check("A8 the same refusal does NOT tell a reader to make a report",
+check("A7 a leaf reads a job record (job.get is a baseline tool)",
+      _rd_ok is True, _rd_why)
+check("A8 the refusal copy never tells a reader to make a report",
       "direct report" not in _rd_why, _rd_why)
 check("A9 a coordinator still reads freely (the gate did not narrow)",
       LRA.check_delegation("job.get", "s-lead")[0] is True
       and LRA.check_delegation("job.list", "s-sub")[0] is True)
-check("A10 a WRITE refusal keeps the create-advice (unchanged)",
-      "nobody reporting" in LRA.check_delegation("job.create", "s-solo")[1])
+check("A10 a WRITE is not refused at the gate either (baseline tool)",
+      LRA.check_delegation("job.create", "s-solo")[0] is True)
 
 # ---- B) the scope is the caller's subtree ---------------------------------
 check("B1 the scope of a middle manager is its own subtree",
@@ -102,8 +106,8 @@ check("B1 the scope of a middle manager is its own subtree",
 check("B2 the top lead sees the whole cascade",
       LRA.coordinator_scope("s-lead") == {LEAD, SUB, WORKER},
       LRA.coordinator_scope("s-lead"))
-check("B3 a leaf has an empty scope (not 'everything')",
-      LRA.coordinator_scope("s-solo") == set())
+check("B3 a leaf has NO subtree fence — it reaches the org (baseline tool)",
+      LRA.coordinator_scope("s-solo") is None)
 check("B4 the Architect / a grant is unrestricted",
       LRA.coordinator_scope("architect") is None and LRA.coordinator_scope(None) is None)
 
@@ -117,8 +121,9 @@ _out = LRA.execute("job.create", {"goal": "poach", "agents": [OTHER]}, run_id="s
 check("C2 an agent outside the subtree is REFUSED (exit 126, not a silent retarget)",
       _out.get("permission_denied") is True and _out.get("exit_code") == 126
       and "outside your org subtree" in str(_out.get("error")), _out.get("error"))
-_leaf = LRA.execute("job.create", {"goal": "solo job", "agents": [SOLO]}, run_id="s-solo")
-check("C3 a leaf agent is refused by the same path", _leaf.get("permission_denied") is True,
+_leaf = LRA.execute("job.create", {"aim": "solo job", "agents": [SOLO]}, run_id="s-solo")
+check("C3 a leaf agent creates a job (baseline tool)",
+      _leaf.get("ok") is True and not _leaf.get("permission_denied"),
       _leaf.get("error"))
 
 _sub = LRA.execute("job.create", {"goal": "dependent sub job", "agents": [WORKER],
@@ -140,9 +145,8 @@ _listed = LRA.execute("job.list", {}, run_id="s-sub")
 _ids = {j.get("id") for j in _listed.get("jobs") or []}
 check("C7 job.list shows the caller's jobs and hides a foreign team's",
       J_SUB in _ids and J_LEAD in _ids and J_OTHER not in _ids, sorted(_ids))
-check("C8 where a coordinator's job is not readable at all, job.get refuses",
-      LRA.execute("job.get", {"job": J_LEAD}, run_id="s-other")
-      .get("permission_denied") is True)
+check("C8 a plain session reads a job record (the read gate is open)",
+      LRA.execute("job.get", {"job": J_LEAD}, run_id="s-other").get("ok") is True)
 
 # ---- D) wake releases only the caller's blocked jobs ----------------------
 _captured = {}

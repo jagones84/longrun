@@ -83,8 +83,11 @@ for cls in ("ctxhead", "ctxpct", "meter", "ctxstate", "ctxrow", "ctxacts"):
     check("A the shared card renders .%s (the panel's anatomy)" % cls, cls in _CARD)
 check("A6 the popover renders that builder, not its own copy",
       "pop.innerHTML = _ctxCardHTML(d);" in _POP)
-check("A7 the two actions are `.lnk` text actions, like the panel's",
-      _CARD.count('class="cp-') == 2 and _CARD.count(" lnk\"") == 2)
+# 2026-12-19 (operator: the context popover must carry RESET too): the card has
+# THREE `.lnk` actions — compact, settings and reset.
+check("A7 the three actions are `.lnk` text actions, like the panel's",
+      _CARD.count('class="cp-') == 3 and _CARD.count(" lnk\"") == 3,
+      (_CARD.count('class="cp-'), _CARD.count(" lnk\"")))
 check("A8 the card is built once (inspector's static copy + the shared builder)",
       HTML.count('class="ctxhead"') == 2, HTML.count('class="ctxhead"'))
 

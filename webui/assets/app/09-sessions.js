@@ -8,7 +8,7 @@ import { _draftSwap, _forgetChatScrollState, _pruneChatScrollState, _pruneDraftS
 import { _attachSwap, _resetChatTree, _syncAttachmentBusyUI, flushQueue, renderQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api, loadSlashCatalog } from './08-slash-send.js';
-import { loadHistory, newSession, newSessionIn, openRewindDlg } from './10-session-actions.js';
+import { loadHistory, newSession, newSessionIn, openRewindDlg, resetChat } from './10-session-actions.js';
 import { ctxNa, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
 import { _docBarForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
@@ -939,6 +939,8 @@ function _ctxCardHTML(d) {
         'title="summarize this session\'s transcript now to free up context">compact</button>' +
       '<button class="cp-settings lnk" type="button" ' +
         'title="open the shared automatic and manual compaction policy">settings</button>' +
+      '<button class="cp-reset lnk" type="button" ' +
+        'title="reset this session: wipe its transcript and plan — the chat stays, and what you are typing is kept">reset</button>' +
     '</div>';
 }
 function _ctxPopover(anchor) {
@@ -969,6 +971,7 @@ function _ctxPopover(anchor) {
   pop.style.top = Math.max(8, Math.min(r.top / z - ph - 8, vh - ph - 8)) + "px";
   pop.querySelector(".cp-compact").onclick = () => { _closeCtxPop(); compactNow(); };
   pop.querySelector(".cp-settings").onclick = () => { _closeCtxPop(); openSettings("compaction"); };
+  pop.querySelector(".cp-reset").onclick = () => { _closeCtxPop(); resetChat(); };
   _ctxPopEl = pop;
 }
 document.addEventListener("click", e => {

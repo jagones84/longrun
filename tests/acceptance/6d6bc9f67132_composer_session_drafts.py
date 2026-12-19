@@ -131,8 +131,13 @@ check("D1 every place that empties the composer clears its draft",
       # 2026-12-09: +2 handoff sites — the busy branch releases the box AND its
       # draft on BOTH legs (steer inject + queue) at handoff, so a sent message
       # never comes back via the draft.
-      UI.count("_draftClear(") == 11
-      and "_draftClear(turnSession)" in UI and "_draftClear(S)" in UI,
+      # 2026-12-19 (operator: *"the reset … shall not delete the currently message
+      # boxes that is being typed by the user"*): the `/reset` site is GONE — a reset
+      # flushes the typed text INTO the draft instead of clearing it, so the count is
+      # 10 and the surviving session-aware site is `_draftClear(turnSession)`.
+      UI.count("_draftClear(") == 10
+      and "_draftClear(turnSession)" in UI
+      and "_draftClear(S)" not in UI,
       "%d sites" % UI.count("_draftClear("))
 check("D2 only a send FROM the box clears it (a flushed queue item must not delete the draft)",
       "if (text === undefined) _draftClear(turnSession);" in UI)

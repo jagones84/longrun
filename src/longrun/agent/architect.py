@@ -1882,10 +1882,10 @@ READ_ONLY_EXCLUSIVE = frozenset({
 def access_class(name, origin=None):
     """WHO may call `name`, in operator terms — computed from the gate's own sets.
 
-    `everyone`    — a read-only observation lookup (`READ_ONLY_EXCLUSIVE`): any
-                    session, no grant (a probe cannot rewire anything).
-    `coordinator` — a delegation tool (`job.*`): any agent with at least one
-                    direct report, over its own subtree (`check_delegation`).
+    `everyone`    — a read-only observation lookup (`READ_ONLY_EXCLUSIVE`) OR a
+                    baseline tool (`job.*`, `agentcall.*`): any session, no grant.
+    `coordinator` — a delegation tool that still needs org position
+                    (`delegate.status`): an agent with at least one direct report.
     `architect`   — the Architect session or a session granted
                     `allow_architect` (`check_dual_permission`).
     None          — not a gated built-in tool: its policy row is the whole gate.
@@ -1901,6 +1901,10 @@ def access_class(name, origin=None):
     if nm.startswith("agentcall."):
         # Operator, 2026-12-16: peer calls are open to every session (the
         # gate itself is check_delegation's agentcall exception).
+        return "everyone"
+    if nm.startswith("job."):
+        # Operator, 2026-12-19: job.* is a BASELINE tool — every session may call
+        # it, so the panel must not label it "team lead".
         return "everyone"
     if origin == "exclusive":
         return "architect"
@@ -1969,7 +1973,12 @@ def check_dual_permission(tool, run_id=None):
 
 
 def check_delegation(tool, run_id=None, peer=False):
-    """Gate for a DELEGATION tool (`job.*`): the caller must BE a coordinator.
+    """Gate for a DELEGATION tool: `job.*` is a baseline tool, `delegate.status` is not.
+
+    2026-12-19 (operator: *"the job tool namespace is no more achievable only by
+    coordinators, but it's a baseline general tool"*): `job.*` is open to EVERY
+    session, like `subagent`/`batch`/`agentcall` — no org position, no grant. The
+    CASCADE scope below is unchanged: a coordinator still reaches only its subtree.
 
     7597c6d8188c: a team job is ordinary work for anyone who already has teammates, so the
     requirement is the ORG CHART, not an operator grant — an agent with at least one
@@ -1989,7 +1998,8 @@ def check_delegation(tool, run_id=None, peer=False):
         marked `_peer_call` in the args by the agentcall module ONLY) pass
         the same way; their handlers then treat the caller's scope as the
         whole org for THAT job (which stays `assigned_by` the caller).
-    A direct `job.*` call without the marker keeps the coordinator rule.
+    A direct `job.*` call needs neither the marker nor a coordinator: since
+    2026-12-19 the whole namespace is a baseline tool (see the top of this docstring).
     """
     from longrun.tools import registry
     spec = registry.tool_spec(tool)
@@ -2000,6 +2010,14 @@ def check_delegation(tool, run_id=None, peer=False):
     if str(tool or "").startswith("agentcall."):
         return True, ("authorized (peer call: agentcall is open to every "
                       "session — operator, 2026-12-16)")
+    if str(tool or "").startswith("job."):
+        # 2026-12-19 (operator: *"the job tool namespace is no more achievable only
+        # by coordinators, but it's a baseline general tool"*): a team job is
+        # ordinary work for EVERY session, like `subagent`/`batch`/`agentcall`.
+        # A coordinator keeps its subtree scope (`coordinator_scope`), so the
+        # cascade rule is unchanged for a manager.
+        return True, ("authorized (baseline tool: job.* is open to every "
+                      "session — operator, 2026-12-19)")
     if peer:
         return True, ("authorized (peer engine call on behalf of an "
                       "agentcall caller — operator, 2026-12-16)")
@@ -2043,12 +2061,14 @@ def check_delegation(tool, run_id=None, peer=False):
 def coordinator_scope(run_id):
     """The agents a `job.*` caller may act on: None = the whole org, else A-ids.
 
-    The rule, in three words — ALL · SUBTREE · NOTHING:
-      all      the Architect session (`architect`, `architect_*`) and a call
-               with no caller (the operator's CLI / REST hand);
+    The rule, in three words — ALL · SUBTREE · ALL:
+      all      the Architect session (`architect`, `architect_*`), a call with no
+               caller (the operator's CLI / REST hand), and — since 2026-12-19 —
+               any caller with no subtree of its own (a leaf agent, a plain chat):
+               `job.*` is a BASELINE tool every session may call;
       subtree  a coordinator (an agent with at least one direct report), at every
-               level below it (7597c6d8188c cascade);
-      nothing  everyone else — a leaf delegates nothing.
+               level below it (7597c6d8188c cascade) — the cascade rule is
+               unchanged, so a manager cannot run a job over another team's agents.
 
     A Teamorg grant (`allow_architect`) is NOT an identity: it unlocks the
     CONFIG tools (agent/team/provider/webui/kb/skill/mcp/routine), never work on
@@ -2067,7 +2087,12 @@ def coordinator_scope(run_id):
         from longrun.agent import agents as agents_mod
         me = agents_mod.REGISTRY.resolve(sid)
         if not me or not agents_mod.REGISTRY.reports_of(me.get("id")):
-            return set()
+            # 2026-12-19 (operator: job.* is a BASELINE tool, not coordinator-only):
+            # a caller with no subtree of its own (a leaf agent, a plain chat) is
+            # not fenced in — it reaches the whole org like the Architect. A
+            # coordinator keeps its own subtree, so a manager still cannot run a
+            # job over another team's agents.
+            return None
         return set(agents_mod.REGISTRY.subtree(me.get("id")))
     except Exception:  # noqa: BLE001 — a broken registry must deny, not widen
         return set()

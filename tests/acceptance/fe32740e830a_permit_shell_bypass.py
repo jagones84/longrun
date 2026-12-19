@@ -76,9 +76,11 @@ check("E1d classify and execute paths deny identically (one truth)",
 # is its own function — pinned here so the two classes cannot drift either.
 _ok2, _why2 = LRA.check_delegation("job.get", SID)
 _d2, _r2 = REG.classify("job.get", {"run_id": SID})
-check("E1e the delegation gate is one truth too (job.get)",
-      _ok2 is False and _d2 == "denied" and _r2 == _why2
-      and "coordinator" in _why2, _why2)
+# 2026-12-19 (operator: *"the job tool namespace is no more achievable only by
+# coordinators, but it's a baseline general tool"*): job.* now passes for any
+# session, so the one-truth pair reads (allowed, not denied).
+check("E1e the delegation gate is one truth too (job.get is baseline now)",
+      _ok2 is True and _d2 != "denied" and "baseline tool" in _why2, _why2)
 # A teammate's OWN session is gated identically: `dispatch` cannot bypass the
 # exclusive gate. Measured live 2026-12-02 (A54 -> A52 -> A48 all exit=126 on
 # kb.notebook_delete); pinned here on that exact tool so the copy and the code
