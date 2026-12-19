@@ -152,7 +152,7 @@ def _last_end(sid):
             "steps": rec.get("steps")}
 
 
-_LIVE_ROW_MEMO = {}
+_LIVE_ROW_MEMO: dict[str, tuple] = {}
 
 
 def _ledger_stamp(sid):

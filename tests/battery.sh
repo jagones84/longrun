@@ -15,6 +15,9 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
+# Exported so the xargs subshells (parallel `_run_one`) see it: `_isolated_py`
+# builds the tripwire PYTHONPATH from `$ROOT`.
+export ROOT
 
 # Per-run RESULTS dir (2026-12-06): a DATED folder under `tests/` (where the tests
 # live), gitignored and recreated on EVERY run. The run's summary, progress log and
@@ -199,8 +202,33 @@ fi
 # LONGRUN_OFFLINE=1 is the LOCAL-MODEL KILLSWITCH, not a hint: with it set,
 # `providers.reachable/probe/probe_model` refuse to open any socket, so no test
 # can reach (let alone load) the machine's local model router. See LOCAL_MODEL_TESTS.
+#
+# ROUTING OVERLAY (2026-12-19): `routing._local_path()` defaults to the CHECKOUT's
+# gitignored `config/routing.local.yaml`. A test that calls `routing.save_config`
+# WITHOUT redirecting it thus writes the operator's live overlay, which then SHADOWS
+# the shipped `config/routing.yaml` for every later test in the same checkout (never
+# the case in a clean CI clone). `LONGRUN_ROUTING_OVERLAY` confines the overlay beside
+# the home root, so no test reads or writes the checkout's overlay — the same
+# confinement idea as the home root above.
+#
+# ONLY `LONGRUN_ROUTING_OVERLAY`, never `LONGRUN_ROUTING_LOCAL`: `_local_path()`
+# prefers LOCAL over OVERLAY, so setting LOCAL here would SHADOW every test that
+# redirects the (retired-name) OVERLAY to its OWN temp file — `5ba48c04a2d5`,
+# `e4fec2011224`, `74cf68917061`, `68a8307f4e64` — and their save would land in the
+# battery's dir instead, reddening them. OVERLAY is the knob those tests override;
+# it is the one value the battery may set without changing their meaning.
+#
+# HOME TRIPWIRE (2026-12-19): the fix above closed ONE leak (the home root); a knob
+# added later that derives from the home root, or a code path that ignores the knobs,
+# would leak again. `tests/home_tripwire/sitecustomize.py` (on PYTHONPATH, armed by
+# `LONGRUN_HOME_TRIPWIRE=1`) installs a `sys.addaudithook` that REFUSES any
+# write/rename/delete under the operator's REAL `~/.longrun` — so ANY such leak fails
+# the test LOUDLY instead of silently corrupting user data. It is a safety net: a
+# clean run never triggers it.
 _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit code
   PYTHONPYCACHEPREFIX="$PYC" \
+  PYTHONPATH="$ROOT/tests/home_tripwire${PYTHONPATH:+:$PYTHONPATH}" \
+  LONGRUN_HOME_TRIPWIRE=1 \
   LONGRUN_DATA_HOME="$2/home" \
   LONGRUN_DATA_DIR="$2/data" \
   LONGRUN_WORKSPACES_ROOT="$2/workspaces" \
@@ -216,6 +244,7 @@ _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit c
   LONGRUN_PRICES_FILE="$2/prices.json" \
   LONGRUN_MATRIX_SRC="$2/matrix_src" \
   LONGRUN_MATRIX_DOT="$2/matrix_dot" \
+  LONGRUN_ROUTING_OVERLAY="$2/cfg/routing.overlay.yaml" \
   LONGRUN_OPTIMIZER=0 \
   LONGRUN_OFFLINE=1 \
   python3 "$1" > "$2/log" 2>&1

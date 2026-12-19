@@ -61,7 +61,12 @@ READ = {"artifacts", "diagnostics", "docsguard", "events", "feed", "harness",
         # `dreaming` either runs the pure checker actions or the live pass,
         # which writes ONLY its own report/proposals under <data>/dreaming/ —
         # no control-plane state, never the operator memory. Both belong here.
-        "promptaudit", "dreaming"}
+        "promptaudit", "dreaming",
+        # 2026-12-19: `autodebug` is the janitor register READ (forge.cmd_autodebug
+        # -> harness.checks.autodebug_register.scan/report). The module opens the
+        # register files read-only ("never writes, renames or deletes a register
+        # file") — no control-plane state, so it belongs here, not in the deny rule.
+        "autodebug"}
 
 # ---- A/B: the ratchet over the LIVE parser ----------------------------------
 parser = forge._build_parser()
