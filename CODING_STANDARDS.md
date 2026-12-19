@@ -48,6 +48,24 @@ Every rule below is a judgement call, so each one says *what it is* and *why it 
   (*"measured 2026-11-10: the first call of each turn was 100% uncached"*), never an
   adjective.
 
+## Strategic perspective — beyond the current change
+
+- **Judge a change against where the codebase is going, not only against the
+  prompt that asked for it.** A locally correct edit that fights the
+  architecture (a second home for a concept, a dependency pointing the wrong
+  way, a seam cut across a module boundary) is a defect even when its tests
+  pass: name the conflict and propose the conforming shape instead.
+- **Cohesion, modularity, dependencies — in that order.** What changes
+  together lives together (cohesion); a module hides its complexity behind a
+  small interface (modularity, §Interfaces); dependencies are accepted, not
+  created, and point from the volatile toward the stable — never in a cycle,
+  never reaching past a boundary for a collaborator (§Interfaces).
+- **Refactors are welcome — when they conform.** A refactor that moves the
+  code toward these principles and lands green on its own is a first-class
+  change, not an intrusion; prefactor before a hard change (§Change shape).
+  What is NOT welcome is the drive-by: an unrelated refactor smuggled into
+  another change's diff, where neither change can be judged alone.
+
 ## One home — duplication is a defect
 
 - **Never a second copy — extend the one that exists.** Before writing a function, a class,
