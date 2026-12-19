@@ -8118,8 +8118,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # J16.1 (B): a provider/model failure must never end the run abruptly — the
     # turn retries a BOUNDED number of times and every failed round is surfaced
     # with its precise control cause (call, error code, reason).
-    _model_err_cap = max(0, _runtime_int("model_error_retries", 2))
-    _model_err_retries = 0
+    # A cap the operator configures is still a BOUND: an unbounded value would
+    # turn one dead provider into an infinite retry loop.
+    _model_err_cap = max(0, min(10, _runtime_int("model_error_retries", 2)))
+    _model_err_retries = 0   # per-CALL budget: reset by a successful model call
     # HA-6 (lot H): the third correction on the SAME point becomes advice — one
     # line of rules, or a clean session — instead of a fourth re-read of two wrong
     # attempts. Fires once per session, never resets anything.
@@ -8420,6 +8422,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 reasoning_only_is_blank=_reasoning_failover,
                 advance_from=_advance_from, on_failover=_on_failover,
                 tools=_native_tools)
+            # This call succeeded: the NEXT failure gets a full retry budget. (Reset
+            # here, AFTER the call — resetting before it would zero the counter on
+            # every retry and turn one dead provider into an endless loop.)
+            _model_err_retries = 0
             _reasoning_failover = False
             _note_fallback(_requested_model, model)
         except Exception as _e:  # noqa: BLE001 — record the attempt, then surface it
@@ -8451,7 +8457,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _m_issue = {"code": "provider.request_failed",
                             "message": _exc_text(_e, 200)}
             _m_code = str(_m_issue.get("code") or "provider.request_failed")
-            _m_reason = str(_m_issue.get("message") or _e)[:300]
+            _m_reason = _exc_text(_m_issue.get("message") or _e)
             # A doomed call is not retried (quota / fatal / budget): the retry
             # disposition comes from the ONE classifier, never a second rule here.
             # The classifier takes the EXCEPTION (it reads `.code`, and
@@ -8483,6 +8489,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _m_until = time.time() + min(_m_wait, 30.0)
                     while time.time() < _m_until and not is_aborted(sess["id"]):
                         time.sleep(min(0.2, max(0.0, _m_until - time.time())))
+                # Stop pressed DURING the wait must not buy one more call: the
+                # retry is abandoned and the turn closes as an abort.
+                if is_aborted(sess["id"]):
+                    final_answer = _abort_label(abort_reason(sess["id"]))
+                    break
                 _inject("The model call FAILED (%s): %s. This is the MODEL CALL, not "
                         "your task — failed attempt %d of %d; the run continues. "
                         "Make the next tool call or answer now, or report the "

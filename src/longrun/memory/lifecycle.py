@@ -10,6 +10,7 @@ namespace exposes them (`sessions.lifecycle`, and `sessions.peek` carries the
 block), so an agent in ANOTHER session can interview any session WITHOUT
 reading its transcript.
 """
+import os
 import time
 
 #: Correct-end identifiers — why (or how) a session's last turn ended.
@@ -48,8 +49,9 @@ def end_class(outcome, stop_reason, goal=None, running=False):
                 else END_GOAL_UNVERIFIED)
     if stop in ("goal_unverified", "goal_unverified_retry"):
         return END_GOAL_UNVERIFIED
-    if out in ("error", "failed") or stop in _ERROR_STOPS:
-        return END_ERROR
+    # An EXPLICIT stop reason outranks a generic `outcome=error`: a turn that hit
+    # its budget or was stopped by the operator also records outcome=error, and
+    # calling that a model error hid the real cause.
     if stop in _INCOMPLETE_STOPS:
         return END_INCOMPLETE
     if stop in _BUDGET_STOPS:
@@ -60,6 +62,8 @@ def end_class(outcome, stop_reason, goal=None, running=False):
         return END_BLOCKED
     if stop in _STALE_STOPS:
         return END_NO_PROGRESS
+    if stop in _ERROR_STOPS or out in ("error", "failed"):
+        return END_ERROR
     if not stop:
         return END_IDLE
     # A stop this vocabulary does not know becomes a typed bucket: the identifier
@@ -117,14 +121,17 @@ def _todos(sid):
         nodes = taskgraph.plan_nodes(g)
         open_statuses = taskgraph.OPEN_STATUSES
     except Exception:  # noqa: BLE001
-        return {"total": 0, "open": 0, "done": 0, "doing": 0}
+        return {"total": 0, "open": 0, "done": 0, "doing": 0, "other": 0}
     # `open_statuses` contains "doing", so a plain membership count made
     # open+doing+done exceed `total`; `open` is the not-yet-started remainder.
-    return {"total": len(nodes),
-            "open": sum(1 for n in nodes if n.get("status") in open_statuses
-                        and n.get("status") != "doing"),
-            "done": sum(1 for n in nodes if n.get("status") == "done"),
-            "doing": sum(1 for n in nodes if n.get("status") == "doing")}
+    # `other` carries every remaining status (cancelled/failed/...), so the four
+    # counters always sum to `total` instead of silently losing rows.
+    open_n = sum(1 for n in nodes if n.get("status") in open_statuses
+                 and n.get("status") != "doing")
+    done_n = sum(1 for n in nodes if n.get("status") == "done")
+    doing_n = sum(1 for n in nodes if n.get("status") == "doing")
+    return {"total": len(nodes), "open": open_n, "done": done_n,
+            "doing": doing_n, "other": max(0, len(nodes) - open_n - done_n - doing_n)}
 
 
 def _last_end(sid):
@@ -145,6 +152,19 @@ def _last_end(sid):
             "steps": rec.get("steps")}
 
 
+_LIVE_ROW_MEMO = {}
+
+
+def _ledger_stamp(sid):
+    """The run-ledger file's (mtime_ns, size) so a repeated listing parses nothing."""
+    try:
+        from longrun.model import runmetrics
+        st = os.stat(runmetrics.path(sid))
+        return (st.st_mtime_ns, st.st_size)
+    except Exception:  # noqa: BLE001 — no ledger = "(0, 0)", still a valid stamp
+        return None
+
+
 def live_row(sid):
     """{status, end} computed from the LIVE stores for a session list row.
 
@@ -157,15 +177,28 @@ def live_row(sid):
     if not sid:
         return None
     try:
-        turn = _turn(sid)
+        # `list_sessions` calls this per row on every UI poll, so the ledger read is
+        # memoised by the ledger file's own stamp: a poll that changes nothing costs
+        # one stat, never a JSON parse.
+        turn = _turn(sid)      # an in-memory registry read, cheaper than a stat
+        _stamp = (_ledger_stamp(sid), bool(turn))
+        _memo = _LIVE_ROW_MEMO.get(sid)
+        if _memo and _memo[0] == _stamp:
+            return dict(_memo[1])
         last = _last_end(sid)
         goal = None
-        if str((last or {}).get("stop_reason") or "") == "goal_reached":
+        # The same normalisation `end_class` applies: a differently-cased ledger
+        # stop must not make the list row disagree with the snapshot.
+        if str((last or {}).get("stop_reason") or "").strip().lower() == "goal_reached":
             goal = _goal(sid)
-        return {"status": "running" if turn else "idle",
-                "end": end_class((last or {}).get("outcome"),
-                                 (last or {}).get("stop_reason"), goal,
-                                 bool(turn))}
+        row = {"status": "running" if turn else "idle",
+               "end": end_class((last or {}).get("outcome"),
+                                (last or {}).get("stop_reason"), goal,
+                                bool(turn))}
+        if len(_LIVE_ROW_MEMO) > 512:      # bounded: a listing never grows without end
+            _LIVE_ROW_MEMO.clear()
+        _LIVE_ROW_MEMO[sid] = (_stamp, dict(row))
+        return row
     except Exception:  # noqa: BLE001 — a list row must never break on a probe
         return None
 
@@ -183,7 +216,8 @@ def snapshot(sid, sess=None):
     except Exception:  # noqa: BLE001 — a probe must never break its caller
         return {"session": str(sid or "").strip(), "status": END_IDLE,
                 "end": END_IDLE, "turn": None, "goal": None,
-                "todos": {"total": 0, "open": 0, "done": 0, "doing": 0},
+                "todos": {"total": 0, "open": 0, "done": 0, "doing": 0,
+                          "other": 0},
                 "last_end": None, "at": round(time.time(), 3)}
 
 

@@ -178,6 +178,37 @@ check("I1 the list row's end follows the LIVE ledger without a save_session",
       ((_rows.get(SID) or {}).get("lifecycle") or {}).get("end") == LF.END_BUDGET,
       (_rows.get(SID) or {}).get("lifecycle"))
 
+# ---- 10. an explicit stop outranks a generic `outcome=error` ----------------
+check("J1 a budget stop that also recorded outcome=error is a BUDGET end",
+      LF.end_class("error", "budget") == LF.END_BUDGET
+      and LF.end_class("error", "user_stop") == LF.END_USER_STOP
+      and LF.end_class("error", "blocked") == LF.END_BLOCKED,
+      (LF.end_class("error", "budget"), LF.end_class("error", "user_stop")))
+check("J2 a bare error outcome with no explicit stop is still model_error",
+      LF.end_class("error", None) == LF.END_ERROR
+      and LF.end_class("error", "error") == LF.END_ERROR)
+
+# ---- 11. the list row normalises the stop like the snapshot does -----------
+RM.finish(SID, outcome="error", stop_reason="  GOAL_REACHED  ", steps=1,
+          iterations=1, model="m")
+_live_rows = {r.get("id"): r for r in (ST.list_sessions() or [])}
+_row_end = ((_live_rows.get(SID) or {}).get("lifecycle") or {}).get("end")
+check("K1 a differently-cased goal_reached verdict reads the same on the row",
+      _row_end == LF.snapshot(SID).get("end")
+      and _row_end in (LF.END_GOAL_REACHED, LF.END_GOAL_UNVERIFIED), _row_end)
+
+# ---- 12. the todo counters always account for every node ------------------
+_g3 = taskgraph.ensure("sess-other", session_id="sess-other")
+taskgraph.add_node(_g3, "a", source="model")
+_n3 = taskgraph.plan_nodes(_g3)
+taskgraph.update_node(_g3, _n3[0].get("id"), status="cancelled")
+taskgraph.save(_g3)
+_td3 = LF.snapshot("sess-other").get("todos") or {}
+check("L1 open+doing+done+other == total even with a cancelled node",
+      (_td3.get("open", 0) + _td3.get("doing", 0) + _td3.get("done", 0)
+       + _td3.get("other", 0)) == _td3.get("total", -1) and _td3.get("other") == 1,
+      _td3)
+
 shutil.rmtree(TMP, True)
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
