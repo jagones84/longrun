@@ -109,6 +109,9 @@ script, so the static analysis has one definition.
 - **A release is a tag on the working branch** (`vX.Y.Z`). The same commit adds the release
   section to [`CHANGELOG.md`](CHANGELOG.md), so a tag never ships without notes; work that is
   not released yet lives under `## [Unreleased]`.
+- **The tag push publishes the GitHub Release.** [`release.yml`](.github/workflows/release.yml)
+  takes the title from the tag's annotation and the notes from that CHANGELOG section, so the
+  Releases page can never drift behind the tags; a re-run edits the release instead of failing.
 - **The battery count lives in two places** — the README badge and the `battery N/N` line
   under [Tests](README.md#tests). A new test file bumps both in the commit that adds it;
   `7007850817e8` fails otherwise.
