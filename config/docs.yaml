@@ -16,3 +16,4 @@ arch_staleness:
     - docs/diagrams/longrun-architecture.html
     - docs/diagrams/longrun-architecture-detail.html
     - docs/diagrams/longrun-turn-workflow.html
+    - docs/diagrams/longrun-architecture-inventory.html
