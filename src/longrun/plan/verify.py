@@ -332,6 +332,21 @@ def _diagnostic_errors(diag=None):
             if isinstance(i, dict) and i.get("severity") == "error"]
 
 
+def _node_first_path(node):
+    """First declared path of a plan node, as a string.
+
+    2026-12-19 (evolve.review finding, verified): `(paths or [""])[0]` on a
+    node whose `paths` is a plain STRING returned its first CHARACTER, which
+    then landed in the structured failure report as the location.
+    """
+    p = (node or {}).get("paths")
+    if isinstance(p, str):
+        return p
+    if isinstance(p, (list, tuple)) and p:
+        return str(p[0])
+    return ""
+
+
 def closeout_gate(node, workspace=None, run_id=None, c=None, check=None,
                   diag=None):
     """F1: verify a step ONCE, when it is closed, if it changed the environment.
@@ -387,7 +402,7 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None,
                        "codes": codes, "error": err,
                        "failure": failure_report(
                            diag_text or err, command="closeout diagnostics",
-                           path=str((node.get("paths") or [""])[0]))}, False
+                           path=_node_first_path(node))}, False
     auto = str(mode).strip().lower() == "auto"
     cmd = resolve_command(
         workspace, c,
@@ -446,7 +461,7 @@ def closeout_gate(node, workspace=None, run_id=None, c=None, check=None,
         # Spec D 14: a red closeout carries the structured failure report,
         # not only the raw output tail.
         report["failure"] = failure_report(
-            out, command=cmd, path=((node.get("paths") or [""])[0]))
+            out, command=cmd, path=_node_first_path(node))
     if not green and auto:
         # A suite that hits its own budget proves nothing: in `auto` that is
         # "unavailable", never a red that keeps a step open forever. Strict mode

@@ -31,7 +31,14 @@ def load_config():
             cfg = (yaml.safe_load(f) or {}).get("arch_staleness") or {}
     except Exception:
         cfg = {}
-    return int(cfg.get("threshold_commits", 20)), list(cfg.get("files") or [])
+    # 2026-12-19 (evolve.review finding, verified): the int() sat OUTSIDE the
+    # guard — a malformed threshold crashed with a traceback instead of
+    # degrading to the default the checker promises.
+    try:
+        thr = int(cfg.get("threshold_commits", 20))
+    except (TypeError, ValueError):
+        thr = 20
+    return thr, list(cfg.get("files") or [])
 
 
 def read_stamp(rel):

@@ -74,7 +74,12 @@ def _load_config(path):
         import yaml  # longrun already depends on PyYAML for config/*
         return yaml.safe_load(text) or {}
     except ImportError:
-        return json.loads(text)
+        # 2026-12-19 (evolve.review finding, verified): the old fallback fed
+        # YAML to json.loads and died with a misleading JSON error. Name the
+        # real requirement instead.
+        raise SystemExit("preship_gate: PyYAML is required to read the YAML "
+                         "config %s — install PyYAML or pass a JSON config"
+                         % path)
 
 
 def _changed_files(repo, base):
@@ -91,7 +96,12 @@ def _diff_text(repo, base, files):
     # Pathspec-limited: the allowlist must really exclude a file's content —
     # an unscoped `git diff base` scans allowlisted fixtures too (found live
     # 2026-12-19: the gate blocked its own ship on its allowlisted pin).
-    out, _ = _git(repo, "diff", base, "--", *files) if files else ("", 0)
+    # 2026-12-19 (evolve.review finding, verified): filenames go as LITERAL
+    # pathspecs — raw, a committed filename carrying pathspec magic
+    # (`:(exclude)victim.py`) made git drop the victim's content from the
+    # scanned text entirely.
+    lit = [":(literal)" + f for f in files]
+    out, _ = _git(repo, "diff", base, "--", *lit) if files else ("", 0)
     chunks = [out]
     tracked = set(_git(repo, "ls-files")[0].splitlines())
     for path in files:
@@ -210,7 +220,11 @@ def main(argv=None):
     evidence.update(verdict)
     out_path = a.evidence_out or os.path.join(
         repo, ".longrun", "preship-evidence.json")
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    # 2026-12-19 (evolve.review finding, verified): a bare `--evidence-out
+    # name.json` has dirname "" and makedirs("") crashed AFTER every step ran.
+    _out_dir = os.path.dirname(out_path)
+    if _out_dir:
+        os.makedirs(_out_dir, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(evidence, f, indent=2, ensure_ascii=False)
     print("preship: %s (evidence: %s)" % (verdict["verdict"].upper(), out_path))

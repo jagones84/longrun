@@ -55,7 +55,22 @@ def evaluate(record):
     by_name = {}
     for s in steps:
         name = _text(s.get("name"))
-        if name:
+        if not name:
+            continue
+        # 2026-12-19 (evolve.review finding, verified): a DUPLICATE step name
+        # silently overwrote the earlier entry, so a later "pass" could mask
+        # a failed required step in a hand-crafted record. The WORST status
+        # wins: pass(2) > skip(1) > anything else(0).
+        prev = by_name.get(name)
+        if prev is None:
+            by_name[name] = s
+            continue
+
+        def _rank(st):
+            v = _status(st)
+            return 2 if v in _PASS else (1 if v in ("skip", "skipped") else 0)
+
+        if _rank(s) < _rank(prev):
             by_name[name] = s
     # Required steps: flagged on the step, or named in `required_steps`.
     # Two are required by the GATE ITSELF on any codebase — scope (what is
@@ -91,14 +106,27 @@ def evaluate(record):
         reviewer = _text(review.get("reviewer"))
         if not reviewer:
             reasons.append("review evidence names no reviewer")
-        elif author and reviewer.lower() == author.lower():
+        elif not author:
+            # 2026-12-19 (evolve.review finding, verified): an EMPTY author
+            # let reviewer==author pass vacuously — independence must be
+            # POSITIVELY established, never defaulted.
+            reasons.append("record names no author — review independence "
+                           "cannot be established")
+        elif reviewer.lower() == author.lower():
             reasons.append("reviewer %r is the author — review must be "
                            "independent" % reviewer)
         if _text(review.get("verdict")).lower() not in _PASS:
             reasons.append("review verdict is not pass (verdict=%s)"
                            % (_text(review.get("verdict")) or "?"))
         head, rhead = _text(rec.get("head")), _text(review.get("head"))
-        if head and rhead and head != rhead:
+        if not head or not rhead:
+            # 2026-12-19 (evolve.review finding, verified): a review that
+            # does not NAME its head passed as a review of any head — the
+            # head-binding is positive, like the stale-head block below.
+            reasons.append("review is not bound to the shipping head "
+                           "(record head=%s, review head=%s)"
+                           % (head or "?", rhead or "?"))
+        elif head != rhead:
             reasons.append("review covers head %s, not the shipping head %s"
                            % (rhead, head))
     # Retry cap: past it, retrying is thrash — escalate instead.
