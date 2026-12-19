@@ -1439,6 +1439,20 @@ LEGACY_SCHEMAS = {
                                       "WebUI-selected `reviewer` role pin)")},
             "timeout": {"type": "integer", "default": 180,
                         "description": "review: seconds for the AI reviewer call"},
+            "shas": {"type": "array", "items": {"type": "string"},
+                     "description": ("review: the commit SELECTION to review instead of a "
+                                     "named experiment — the union/range the WebUI Review "
+                                     "Diff reviews, through the same `repogit` path")},
+            "instructions": {"type": "string",
+                             "description": ("review: free-form focus text for the AI "
+                                             "reviewer — reaches its prompt verbatim")},
+            "messages": {"type": "array", "items": {"type": "string"},
+                         "description": ("review: ONE OR MORE instruction messages for "
+                                         "the AI reviewer (wins over `instructions`)")},
+            "mode": {"type": "string", "enum": ["review", "ai", "orient"],
+                     "default": "review",
+                     "description": ("review (with `shas`): 'review'/'ai' = Review Diff, "
+                                     "'orient' = the ordered reading plan")},
         },
         "required": [],
         "subject": "action",
@@ -1684,7 +1698,8 @@ _SUBTOOL_FIELDS = {
         "list": ["self", "repo"],
         "diff": ["name", "limit", "self", "repo"],
         "commit": ["name", "summary", "changes", "why", "agent", "self", "repo"],
-        "review": ["name", "limit", "ai", "model", "timeout", "self", "repo"],
+        "review": ["name", "limit", "ai", "model", "timeout", "shas",
+                   "instructions", "messages", "mode", "self", "repo"],
         "overlaps": ["self", "repo"],
         "plan": ["self", "repo"],
         "rebase": ["name", "resolve", "self", "repo"],
@@ -1734,8 +1749,8 @@ _SUBTOOL_REQUIRED = {
     "evolve.rollback": ["name"], "evolve.rebase": ["name"],
     "evolve.continue": ["name"], "evolve.abort": ["name"],
     # `commit` builds the recognisable message, so a summary is mandatory; `review`
-    # reads one named branch.
-    "evolve.commit": ["name", "summary"], "evolve.review": ["name"],
+    # names ONE experiment OR a commit selection (see _SUBTOOL_ANY_OF).
+    "evolve.commit": ["name", "summary"],
     "skills.search": ["query"], "skills.read": ["name"],
     "index.search": ["query"],
     "knowledge.search": ["query"], "knowledge.read_source": ["ref"],
@@ -1808,6 +1823,9 @@ _SUBTOOL_ANY_OF = {
         {"required": ["refs"]}, {"required": ["ref"]},
         {"required": ["url"]}, {"required": ["query"]},
     ],
+    # 2026-12-19: evolve.review names an experiment OR a commit selection —
+    # either satisfies the contract, neither alone is mandatory.
+    "evolve.review": [{"required": ["name"]}, {"required": ["shas"]}],
     "knowledge.add_text": [
         {"required": ["title", "text"]},
         {"required": ["title", "content"]},
@@ -2037,7 +2055,10 @@ _SUBTOOL_GUIDANCE = {
         "declared as `ai_error` — the deterministic half still answers. "
         "`ai:false` skips the model call. `limit` caps ONLY the returned `files` "
         "list (never the signals or the AI pass) and every cut is declared: "
-        "`limit_used`, `files_truncated`, `ai_truncated`, `dropped_findings`."
+        "`limit_used`, `files_truncated`, `ai_truncated`, `dropped_findings`. "
+        "With `shas` instead of `name`: a commit SELECTION (WebUI Review Diff "
+        "parity); `instructions`/`messages` reach the reviewer prompt on "
+        "both paths."
     ),
     "evolve.overlaps": (
         "Model-free read of which OPEN experiments touch the SAME files (and how far each "
