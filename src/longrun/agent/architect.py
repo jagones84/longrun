@@ -1943,6 +1943,22 @@ def exclusive_default_approval(tool):
 
 
 
+#: MCP client management — the exclusive tools that rewrite the MCP client
+#: store (`config/mcp_clients.local.json`): `mcp.upsert`, `mcp.remove`,
+#: `mcp.reload` (`mcp.test` is read-only and already `everyone`-class).
+#: 2026-12-19 (operator: "no hardcoded gates — every restriction is a config
+#: parameter with a WebUI counterpart"): the dual-permission gate used to
+#: demand a per-session `allow_architect` grant for these REGARDLESS of the
+#: operator's approvals policy, so `approvals.mode=full` (Settings > Tools &
+#: approvals) auto-approved `market.install` while `mcp.upsert` stayed blocked
+#: by an invisible second gate. The gate for THIS namespace now derives from
+#: the same config parameter as every other approval: with
+#: `approvals.mode=full` the operator has already decided and no extra grant
+#: applies; in any other mode the grant gate stands, exactly as configured.
+#: Other exclusive namespaces keep the dual gate unchanged.
+MCP_MANAGEMENT_TOOLS = frozenset({"mcp.upsert", "mcp.remove", "mcp.reload"})
+
+
 def check_dual_permission(tool, run_id=None):
     """Verify BOTH global tool enablement AND session privilege for an exclusive tool.
 
@@ -1956,19 +1972,29 @@ def check_dual_permission(tool, run_id=None):
         return False, "tool %r is disabled in the global Tool panel (enable architect tools first)" % tool
     origin = (spec.get("schema") or {}).get("_origin")
     if access_class(tool, origin=origin) != "everyone" and not session_has_access(run_id):
-        return False, (
+        if tool in MCP_MANAGEMENT_TOOLS and registry.approvals_full():
+            return True, (
+                "authorized (MCP client management: approvals.mode=full in "
+                "config/tools.yaml — the operator's configured policy replaces "
+                "the per-session grant for mcp.* management tools)")
+        mode_note = (
+            "approvals.mode is not 'full', so the configured policy keeps "
+            "the grant gate for this tool. "
+            if tool in MCP_MANAGEMENT_TOOLS else
+            "approvals.mode=full does NOT bypass this gate. ")
+        template = (
             "session %r is not authorized to use %r — dual-permission gate "
             "requires either the permanent 'architect' system session or "
             "explicit session grant (`allow_architect: true`). "
-            "approvals.mode=full does NOT bypass this gate. Operator: grant "
+            + mode_note +
+            "Operator: grant "
             "via POST /api/architect/access {\"session\": \"<sid>\", "
             "\"allow_architect\": true} or the session menu Teamorg grant. "
             "Agent: this gate is OPERATOR-ONLY — a teammate turn (`dispatch`) "
             "and the `job.*` tools do NOT bypass it (the teammate's own "
             "session is gated identically): escalate to the operator for the "
-            "grant and never shell/curl around the gate"
-            % (run_id or "anonymous", tool)
-        )
+            "grant and never shell/curl around the gate")
+        return False, template % (run_id or "anonymous", tool)
     return True, "authorized (dual-permission: tool enabled + session privileged)"
 
 
