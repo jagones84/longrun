@@ -73,7 +73,7 @@ check("B3 the pending line is an alert, not a green check",
 auto = open(os.path.join(REPO, "src", "longrun", "memory", "autoidx.py"),
             encoding="utf-8").read()
 check("C1 a failed embedding pass backs off instead of hammering every 10 s",
-      'if (res or {}).get("embed_error"):' in auto and "interval = POLL_MAX_S" in auto)
+      'if (res or {}).get("embed_error"):' in auto and "interval = _poll_max_s()" in auto)
 
 shutil.rmtree(_tmp, ignore_errors=True)
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

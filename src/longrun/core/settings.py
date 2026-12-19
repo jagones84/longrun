@@ -728,6 +728,9 @@ SECTIONS = [
             _i("limits.memory_max_records", "memory records", 1, 100000),
             _i("limits.offload_keep_files", "offloaded files kept", 0, 100000),
             _fl("limits.offload_keep_days", "offloaded files kept (days)", 0, 3650),
+            # 2026-12-18: ONE home for both cost ledgers' retention
+            # (`model/costs.py`, `memory/costlog.py`), read live via context_limits.
+            _i("limits.cost_retention_days", "cost history kept (days)", 1, 3650),
             _i("limits.fs_edit_max_edits", "edits per call", 1, 10000),
             _b("limits.fs_edit_stale_guard", "refuse a stale edit"),
             _i("limits.skill_max_zip_bytes", "skill zip cap (bytes)", 1024,
