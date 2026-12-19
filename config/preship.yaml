@@ -1,0 +1,38 @@
+# Pre-ship gate config — read by scripts/preship_gate.py.
+# Single source for WHAT the gate runs on this repo; the gate logic itself
+# (longrun.harness.checks.preship_gate) is repo-independent. No step here
+# re-implements a check: guardrail CALLS scripts/check.sh, health CALLS the
+# post-restart verify, targeted tests are the repo's own acceptance pins.
+base: HEAD            # override with --base <integration-branch-or-sha>
+max_attempts: 3       # past this the gate escalates instead of retrying
+runtime_prefixes: ["src/", "webui/", "config/"]
+steps:
+  guardrail:
+    command: ["bash", "scripts/check.sh", "--fast"]
+    required: true
+  targeted_tests:
+    # Contract pins that must stay green on ANY ship; add the pins for the
+    # files a change touches alongside these (the gate also accepts
+    # patterns, and the preship skill requires diff-mapped pins).
+    files:
+      - tests/acceptance/192aa5d8d385_tool_verdict.py
+      - tests/acceptance/a632572b94c1_checker_conformance.py
+      - tests/acceptance/01666a0748be_preship_gate_blocks_ship_on_a_red_required_step_and_passes_only_with_an_independent_review.py
+      - tests/acceptance/287f17aaa3ae_a_tool_failure_is_structured_with_kind_phase_and_error_type_and_never_crashes_the_run.py
+      - tests/acceptance/b7e10be3ad59_preship_gate_script_runs_the_configured_steps_and_writes_structured_evidence.py
+    required: true
+  health:
+    # Post-restart signs of life; required only when a runtime file changed.
+    # Run the gate AFTER harness restart on the merged tree for a ship.
+    command: ["python3", "src/longrun/harness/checks/restart_verify.py"]
+    required_when_runtime: true
+secret_patterns:
+  - "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  - "AKIA[0-9A-Z]{16}"
+  - "gh[pousr]_[A-Za-z0-9]{20,}"
+  - "(?i)(api_key|secret|password|passwd|token)\\s*=\\s*['\"][^'\"]{12,}['\"]"
+# Fixtures that legitimately CONTAIN a pattern (the secret-scan pin writes a
+# fake key header to prove the scan bites). Allowlisting is by exact path
+# and is recorded in the evidence.
+secret_allow_paths:
+  - tests/acceptance/b7e10be3ad59_preship_gate_script_runs_the_configured_steps_and_writes_structured_evidence.py
