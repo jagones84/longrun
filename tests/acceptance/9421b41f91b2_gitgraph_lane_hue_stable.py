@@ -45,11 +45,12 @@ def check(name, ok, detail=""):
 # --- A. structural: the hue is frozen at birth, and read from `row.hues` ----------
 _lanes = SRC[SRC.index("function _gitLanes"):SRC.index("function _gitGraphRow")]
 check("A1 `_gitLanes` carries a parallel `hues` array",
-      "const lanes = [], names = [], hues = [], rows = [];" in _lanes)
+      "const lanes = [], names = [], hues = [], rems = [], rows = [];" in _lanes)
 check("A2 a column is coloured ONCE, at its birth (never on an interior commit)",
-      "if (!above) hues[lane] = birthHue(refOf[k]);" in _lanes)
+      "if (!above) { hues[lane] = birthHue(refOf[k]);" in _lanes)
 check("A3 every row snapshots its hues",
-      "hues: hsnap" in _lanes and "const snap = names.slice(), hsnap = hues.slice();" in _lanes)
+      "hues: hsnap" in _lanes
+      and "const snap = names.slice(), hsnap = hues.slice(), rsnap = rems.slice();" in _lanes)
 check("A4 a freed column's hue is released with it (no stale colour on reuse)",
       "lanes.pop(); names.pop(); hues.pop();" in _lanes)
 check("A5 `_gitLaneHue` reads the frozen slot first",
@@ -71,7 +72,12 @@ function grab(name) {
   }
 }
 const _GIT_COLORS = 6;
+// 2026-12-18: `_gitLanes` gained the remote-only lane flag (`rems[]`) — it scans the
+// refs through `_gitRefRemote` (-> `_gitRefLabel`) and flags each lane through
+// `_gitRefRemoteOnly`. Load all three or eval throws ReferenceError and the probe
+// prints nothing (the checks then read an empty object).
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
+eval(grab("_gitRefLabel")); eval(grab("_gitRefRemote")); eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 const S = ch => ch.repeat(40);
 const mk = (sha, parents, refs) => ({ sha: sha, short: sha.slice(0, 7),
