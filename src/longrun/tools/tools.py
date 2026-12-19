@@ -6495,6 +6495,50 @@ def _missing_args_reply(tool: str, missing: list[str],
                        "properties": props}}
 
 
+def _tool_failure(tool, kind, phase, error, exc=None, exit_code=1):
+    """One STRUCTURED failure shape for every tool failure (287f17aaa3ae).
+
+    Before this, a handler crash, an unknown tool and a dispatch failure
+    reached the caller as a bare `error` string: no kind, no phase, no
+    exception type — so a caller could not isolate, retry or escalate the
+    failure, and a non-dict handler result crashed the dispatcher itself
+    on `res["tool"] = tool`. Every failure path in dispatch/execute now
+    returns this shape (flat `error`/`exit_code` kept for the verdict
+    contract in 192aa5d8d385), and `_dispatch_execute` backfills it for
+    handler-reported failures, so NO failure leaves without a `failure`.
+    """
+    return {"ok": False, "tool": tool, "error": str(error),
+            "exit_code": exit_code,
+            "failure": {"kind": kind, "tool": tool, "phase": phase,
+                        "error_type": (type(exc).__name__ if exc is not None
+                                       else kind),
+                        "message": str(error)}}
+
+
+def _ensure_failure(res):
+    """Backfill `failure` on a handler-reported failure result. Pure-ish."""
+    if not isinstance(res, dict) or res.get("ok") or res.get("failure"):
+        return res
+    if res.get("missing_args") or res.get("empty_args") or res.get("missing_any_of"):
+        kind, phase = "usage", "validation"
+    elif res.get("hook_blocked") or res.get("decision_blocked") or res.get("denied"):
+        kind, phase = "blocked", "gate"
+    elif res.get("timeout"):
+        kind, phase = "timeout", "execution"
+    elif res.get("cancelled"):
+        kind, phase = "cancelled", "execution"
+    elif res.get("exit_code") == 127:
+        kind, phase = "unknown_tool", "lookup"
+    elif res.get("invalid_input"):
+        kind, phase = "usage", "validation"
+    else:
+        kind, phase = "semantic", "handler"
+    res["failure"] = {"kind": kind, "tool": res.get("tool"), "phase": phase,
+                      "error_type": kind,
+                      "message": str(res.get("error") or "")}
+    return res
+
+
 def _dispatch_execute_raw(tool, args, run_id=None):
     args = normalize_args(tool, args)
     missing = _missing_required(tool, args)
@@ -6548,8 +6592,10 @@ def _dispatch_execute_raw(tool, args, run_id=None):
                 res["args"] = args or {}
                 return res
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": "Matrix tool dispatch failed: %s" % e,
-                    "tool": tool, "origin": "matrix", "exit_code": 1}
+            res = _tool_failure(tool, "dispatch", "dispatch",
+                                "Matrix tool dispatch failed: %s" % e, exc=e)
+            res["origin"] = "matrix"
+            return res
         # external MCP tools (<client>__<tool>) route through the MCP client
         if "__" in tool:
             try:
@@ -6559,10 +6605,11 @@ def _dispatch_execute_raw(tool, args, run_id=None):
                 res["tool"] = tool
                 return res
             except Exception as e:  # noqa: BLE001
-                return {"ok": False, "error": "external MCP call failed: %s" % e,
-                        "tool": tool, "exit_code": 1}
-        return {"ok": False, "error": "no implementation for tool %r" % tool,
-                "tool": tool, "exit_code": 127}
+                return _tool_failure(tool, "dispatch", "dispatch",
+                                     "external MCP call failed: %s" % e, exc=e)
+        return _tool_failure(tool, "unknown_tool", "lookup",
+                             "no implementation for tool %r" % tool,
+                             exit_code=127)
     args = dict(args or {})
     if injected_action is not None:
         # R160 bug hunt: the subtool is decided by the TOOL NAME, so an explicit
@@ -6588,7 +6635,17 @@ def _dispatch_execute_raw(tool, args, run_id=None):
     try:
         res = fn(args, run_id)
     except Exception as e:  # noqa: BLE001
-        res = {"ok": False, "error": "tool error: %s" % e}
+        res = _tool_failure(tool, "crash", "handler",
+                            "tool error: %s" % e, exc=e)
+    if not isinstance(res, dict):
+        # A handler owes a result dict; anything else used to crash HERE on
+        # `res["tool"] = tool` and escape as an unstructured harness crash.
+        res = _tool_failure(
+            tool, "invalid_result", "handler",
+            "tool handler returned %s, expected a result dict"
+            % type(res).__name__)
+        res["args"] = args
+        return res
     res["tool"] = tool
     res["args"] = args
     # 2026-11-08: an UNDECLARED argument was dropped in silence when the call
@@ -6669,6 +6726,7 @@ def _dispatch_execute(tool, args, run_id=None):
         res = {"ok": True, "stdout": str(res)}
     res.setdefault("tool", tool)
     res.setdefault("args", args or {})
+    _ensure_failure(res)
     code = _verdict_exit_code(res)
     if "ok" not in res:
         res["ok"] = code == 0
@@ -6823,9 +6881,12 @@ def execute(tool, args, run_id=None):
     except Exception:  # noqa: BLE001 — a hook must never break tool execution
         pre = {"blocked": False}
     if pre.get("blocked"):
-        return {"ok": False, "tool": tool, "args": args or {}, "exit_code": 126,
-                "hook_blocked": True,
-                "error": "blocked by PreToolUse hook: %s" % pre.get("reason")}
+        res = _tool_failure(tool, "blocked", "gate",
+                            "blocked by PreToolUse hook: %s" % pre.get("reason"),
+                            exit_code=126)
+        res["args"] = args or {}
+        res["hook_blocked"] = True
+        return res
     # JAG-426 (Domain 6): the local decision layer may reject a futile/denied action
     # BEFORE the approval round-trip. `mode: null` is a no-op and every error fails
     # OPEN, so this can never block a legitimate call.
@@ -6833,9 +6894,14 @@ def execute(tool, args, run_id=None):
         from longrun.model import decision as _decision
         _v = _decision.pre_tool(tool, args)
         if not _v.get("ok", True):
-            return {"ok": False, "tool": tool, "args": args or {}, "exit_code": 126,
-                    "decision_blocked": True, "decision_model": _v.get("model"),
-                    "error": "blocked by the decision layer: %s" % _v.get("reason")}
+            res = _tool_failure(
+                tool, "blocked", "gate",
+                "blocked by the decision layer: %s" % _v.get("reason"),
+                exit_code=126)
+            res["args"] = args or {}
+            res["decision_blocked"] = True
+            res["decision_model"] = _v.get("model")
+            return res
     except Exception:  # noqa: BLE001 — the decision layer must never break a tool
         pass
     # Defense in depth: `registry.classify` guards the CALLER's door, but this
@@ -6851,15 +6917,18 @@ def execute(tool, args, run_id=None):
     except Exception:  # noqa: BLE001 — the guard must never break a tool call
         _hit = ""
     if _hit:
-        return {"ok": False, "tool": tool, "args": args or {}, "exit_code": 126,
-                "denied": True,
-                "error": "matches hard-deny pattern %r" % _hit}
+        res = _tool_failure(tool, "blocked", "gate",
+                            "matches hard-deny pattern %r" % _hit, exit_code=126)
+        res["args"] = args or {}
+        res["denied"] = True
+        return res
     res = None
     try:
         res = _dispatch_execute(tool, args, run_id=run_id)
     except Exception as e:  # noqa: BLE001 — a tool must never crash the harness
-        res = {"ok": False, "tool": tool, "args": args or {}, "exit_code": 1,
-               "error": "tool crashed: %s" % e}
+        res = _tool_failure(tool, "crash", "dispatch",
+                            "tool crashed: %s" % e, exc=e)
+        res["args"] = args or {}
     # 79bc40383511: operator secrets must NEVER reach the model. An agent with shell
     # can `grep` the repo .env, lift LONGRUN_TOKEN and curl the HTTP API around
     # the tool gate (observed: J22 dispatched via shell+curl after job.get was
@@ -6921,6 +6990,10 @@ def observation(res, max_chars=1600):
                 % (res.get("tool"), res.get("job")))
     if not res.get("ok") and res.get("error"):
         bits = [head, "ERROR: " + _truncate(str(res["error"]).strip(), max_chars)]
+        _f = res.get("failure")
+        if isinstance(_f, dict) and _f.get("kind"):
+            bits.append("failure: kind=%s phase=%s type=%s"
+                        % (_f.get("kind"), _f.get("phase"), _f.get("error_type")))
         if res.get("warning"):
             bits.append("warning: " + _truncate(str(res["warning"]).strip(), max_chars))
         if res.get("hint"):
