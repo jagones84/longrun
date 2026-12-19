@@ -1049,9 +1049,13 @@ def _evo_diff_lines(rng):
     return added, removed, truncated
 
 
-def _evo_review_prompt(rng, commits, files, added, removed, signals, truncated=False):
+def _evo_review_prompt(rng, commits, files, added, removed, signals, truncated=False,
+                       instructions=None):
     """The user message: range, commits, files, numbered added lines, a summary
-    of the removed lines, and the deterministic signals as context."""
+    of the removed lines, and the deterministic signals as context. 2026-12-19:
+    the operator's free `instructions`/`messages` are appended last, under the
+    SAME header the Source panel's Review Diff uses, so an evolve.review can
+    be specialised exactly like a panel review."""
     lines = ["Review this change.", "", "Range: " + rng, "", "Commits:"]
     for c in (commits or [])[:60]:
         lines.append("- %s %s" % (str(c.get("sha", ""))[:8], c.get("subject", "")))
@@ -1082,11 +1086,17 @@ def _evo_review_prompt(rng, commits, files, added, removed, signals, truncated=F
         lines += ["", "Deterministic risk signals (context — do not repeat them as findings):"]
         for s in signals:
             lines.append("- " + str(s))
+    if instructions:
+        from longrun.core.git_analysis import messages_block
+        lines += messages_block(
+            instructions,
+            "Extra instructions from the operator — apply EVERY one of these:")
     return "\n".join(lines)
 
 
 @_targeted
-def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=180):
+def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=180,
+           instructions=None):
     """A GitLens-level review of ONE experiment branch, with an AI pass.
 
     Over `evo/base-<name>..evo/<name>`: the commit history, the per-file add/del,
@@ -1234,7 +1244,7 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
         _obj, used, ai_error = _ga.ask_reviewer(
             _EVO_REVIEW_SYSTEM,
             _evo_review_prompt(rng, commits, files, added, removed, signals,
-                               truncated=truncated),
+                               truncated=truncated, instructions=instructions),
             model=model, timeout=timeout)
         overview, areas, dropped = _ga.findings_from_json(_obj, with_dropped=True)
         if areas is None:
@@ -1271,6 +1281,39 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
                 "dropped_findings": dropped,
                 "ai_truncated": bool(truncated)})
     return out
+
+
+@_targeted
+def review_selection(shas, instructions=None, model=None, timeout=180, ai=True,
+                     mode="review"):
+    """Review a commit SELECTION — WebUI Review Diff parity for `evolve.review`.
+
+    2026-12-19 (operator): the Source panel lets the operator ctrl/shift-click
+    SEVERAL commits, press Review Diff, and attach a free-form message; the
+    tool surface could not — `evolve.review` only named ONE experiment. This
+    is the SAME path the panel calls (`repogit.review_ai` over the selection:
+    the range the shas span when linear, the per-commit union when not), on
+    the call's resolved target repo. `instructions` is the operator's message
+    (a string or a list of messages) and reaches the reviewer prompt through
+    `repogit`'s own prompt builder — no second review logic lives here.
+    `ai=False` answers the deterministic rule review only; `mode="orient"`
+    answers the reading plan.
+    """
+    from longrun.core import repogit
+    raw = shas if isinstance(shas, list) else str(shas or "").split(",")
+    sel = [str(s).strip() for s in raw if str(s).strip()]
+    if not sel:
+        return {"ok": False,
+                "error": "review needs `shas` (a commit selection) or `name` "
+                         "(an experiment)"}
+    m = str(mode or "review").strip().lower()
+    if m == "orient":
+        return repogit.review_orient(repo_root(), sel, instructions=instructions,
+                                     model=model, timeout=timeout)
+    if not ai:
+        return repogit.review(repo_root(), sel)
+    return repogit.review_ai(repo_root(), sel, instructions=instructions,
+                             model=model, timeout=timeout)
 
 
 @_targeted

@@ -5696,9 +5696,29 @@ def _evolve(args, run_id):
             _to = int(a.get("timeout") or 180)
         except (TypeError, ValueError):
             _to = 180
+        _to = _to if _to > 0 else 180
+        # 2026-12-19 (operator): WebUI Review Diff parity — a commit SELECTION
+        # (`shas`: the union/range the panel reviews) plus the operator's free
+        # `messages`/`instructions`, through the SAME repogit path the panel
+        # calls. With no `shas`, `name` keeps the experiment review, now also
+        # threaded with the operator's instructions.
+        instr = a.get("messages") if a.get("messages") is not None else a.get("instructions")
+        raw = a.get("shas")
+        shas = raw if isinstance(raw, list) else str(raw or "").split(",")
+        shas = [str(s).strip() for s in shas if str(s).strip()]
+        if shas:
+            return evolution.review_selection(
+                shas, instructions=instr, model=a.get("model") or None,
+                timeout=_to, ai=a.get("ai", True),
+                mode=str(a.get("mode") or "review"),
+                self_flag=sf, repo=repo, sess=sess)
+        if not (a.get("name") or ""):
+            return {"ok": False,
+                    "error": "review needs `name` (an experiment) or `shas` "
+                             "(a commit selection)"}
         return evolution.review(a.get("name") or "", limit=a.get("limit") or 400,
                                 ai=a.get("ai", True), model=a.get("model") or None,
-                                timeout=_to if _to > 0 else 180,
+                                timeout=_to, instructions=instr,
                                 self_flag=sf, repo=repo, sess=sess)
     if action == "merge":
         return evolution.merge(a.get("name") or "", push=bool(a.get("push", False)),
