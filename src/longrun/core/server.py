@@ -315,6 +315,14 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     reasoning_on = bool(reasoning_effort())
     attempts = (False, True) if reasoning_on else (False,)
     last_err = None
+    # 2026-12-20: the last error that is NOT a pre-flight probe failure
+    # (rllm tags those `probe_unreachable`). A probe error means "no
+    # request was sent"; a real error is a provider's actual answer. When
+    # the chain exhausts, the REAL error is the cause worth surfacing —
+    # the probe of a later candidate must not mask it (see the raise at
+    # the bottom).
+    last_real_err = None
+    last_real_alias = None
     # 2026-12-03: WHY the PREVIOUS candidate did not answer. Carried into the
     # success event (`model.fallback`) and, for the chat path, into the in-chat
     # notice — an operator saw repeated silent failovers and no reason anywhere.
@@ -358,6 +366,9 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                 return answer, think, alias
             except Exception as e:  # noqa: BLE001
                 last_err = e
+                if not getattr(e, "probe_unreachable", False):
+                    last_real_err = e
+                    last_real_alias = alias
                 fail_reason = _fail_reason(e)
                 if no_reasoning:
                     break  # already retried without the field
@@ -375,12 +386,20 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     # even when the last failing call was a different fallback (live: DeepSeek
     # was named while the 403 came from OpenRouter). Carry the real alias on the
     # exception, so the operator-facing issue names the provider that refused.
-    if last_err is not None:
+    # 2026-12-20: that attribution inverted in the resumed-sessions incident —
+    # the chain ENDED on DeepSeek, whose pre-flight probe URLError (no request
+    # sent) became `last_err` and buried OpenRouter's real HTTP 403 "Key limit
+    # exceeded": every turn died as `provider.unreachable` and the agent loop
+    # burned its transient retries on a fatal quota wall. A REAL provider
+    # error outranks a probe guess: raise the last real one when there is one.
+    _raise_err = last_real_err if last_real_err is not None else last_err
+    _raise_alias = last_real_alias if last_real_err is not None else alias
+    if _raise_err is not None:
         try:
-            last_err.failed_model = alias
+            _raise_err.failed_model = _raise_alias
         except Exception:  # noqa: BLE001 — an annotation must never mask the error
             pass
-    raise last_err if last_err else RuntimeError("no router model available")
+    raise _raise_err if _raise_err else RuntimeError("no router model available")
 
 
 # JAG-374: RunTrace + token/cost accounting moved to `tracing.py` (imported above).
