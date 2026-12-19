@@ -973,6 +973,29 @@ def _LIVE_ROW(sid):
         return None
 
 
+def awaiting_decision_of(messages):
+    """The pending `human.ask` a session is parked on, or None.
+
+    A turn that ends on `human.ask` persists its final assistant message with
+    the HITL payload flattened onto it (`hitl`, `question`, `options`, `ts`).
+    While that message is the LAST one, the session is waiting on the
+    operator's decision — a state that used to be invisible: the turn is
+    closed, `/api/chat/live` is empty and the session list said only "idle",
+    so a parked session read as switched off (live 2026-12-19:
+    muse-mcp-marketplace-test sat on an operator grant request nobody saw).
+    Any later message — the operator's answer first — un-parks it.
+    """
+    if not messages:
+        return None
+    last = messages[-1]
+    if (not isinstance(last, dict) or last.get("role") != "assistant"
+            or not last.get("hitl")):
+        return None
+    return {"question": str(last.get("question") or ""),
+            "options": list(last.get("options") or []),
+            "since": last.get("ts") or 0}
+
+
 def _session_summary_row(s):
     if not isinstance(s, dict) or not s.get("id"):
         return None
@@ -1027,6 +1050,10 @@ def _session_summary_row(s):
         # default) is resolved once per list in `list_sessions`.
         "allow_architect": (s.get("allow_architect")
                             if isinstance(s.get("allow_architect"), bool) else None),
+        # 2026-12-19: a session parked on a `human.ask` must SAY so in the
+        # list — derived from the transcript tail by `awaiting_decision_of`,
+        # None when the last message is anything else.
+        "awaiting_decision": awaiting_decision_of(msgs),
         # J16.1: the lifecycle snapshot STAMPED on the document (status + how the
         # last turn ended). `list_sessions` overrides it with the live value, which
         # is why this cached row may only carry the stamped copy.
