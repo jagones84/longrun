@@ -4723,8 +4723,46 @@ def _sessions(args, run_id):
             running = _events.session_active(sid)
         except Exception:  # noqa: BLE001
             running = None
+        # J16.1: the lifecycle parameters ride the peek ENVELOPE beside the ledger
+        # text (whose bytes other pins assert), so one interview call answers
+        # "is its goal done, how did its last turn end" — no transcript read.
+        # Best-effort: a probe must never break the peek.
+        try:
+            from longrun.memory import lifecycle as _life
+            _life_snap = _life.snapshot(sid)
+        except Exception:  # noqa: BLE001 — the peek must never break on a probe
+            _life_snap = None
         return {"ok": True, "exit_code": 0, "stdout": text, "stderr": "",
                 "session": sid, "running": running,
+                "lifecycle": _life_snap,
+                "backend": "host", "sandboxed": False}
+    if action in ("lifecycle", "state", "status"):
+        # J16.1: interview a session WITHOUT reading its transcript. The same
+        # pure-read snapshot that `save_session` stamps on the session document
+        # (`lifecycle`), so the parameters are the session's own and stay live.
+        sid = _session_id(args.get("session") or args.get("id") or args.get("to") or "")
+        if not sid:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "session required for action=lifecycle (a session id, "
+                             "an A-id, or an agent name; use action=list to find it)",
+                    "backend": "host", "sandboxed": False}
+        _ok, _why = _may_message(run_id, sid, "read")
+        if not _ok:
+            return {"ok": False, "exit_code": 126, "permission_denied": True,
+                    "session": sid, "stdout": "", "stderr": "",
+                    "error": "lifecycle refused: %s" % _why,
+                    "backend": "host", "sandboxed": False}
+        try:
+            from longrun.memory import lifecycle as _life
+            life = _life.snapshot(sid)
+            text = _life.render(life)
+        except Exception as exc:  # noqa: BLE001 — the interview must never raise
+            return {"ok": False, "exit_code": 1, "session": sid, "stdout": "",
+                    "stderr": "", "error": "lifecycle failed: %s" % str(exc)[:200],
+                    "backend": "host", "sandboxed": False}
+        return {"ok": True, "exit_code": 0, "stdout": text, "stderr": "",
+                "session": sid, "lifecycle": life,
+                "running": (life.get("status") == "running"),
                 "backend": "host", "sandboxed": False}
     if action in ("read", "get", "show", "transcript"):
         sid = _session_id(args.get("session") or args.get("id") or "")
@@ -4806,9 +4844,13 @@ def _sessions(args, run_id):
             _state = " | PENDING:%d (idle, no turn draining)" % _pend
         else:
             _state = ""
-        lines.append("  %s | %s | msgs=%s | model=%s%s | %s%s"
+        # J16.1: the row names how the last turn ended (`end`), so a coordinator
+        # picks the session to interview without opening any of them.
+        _life = r.get("lifecycle") or {}
+        _end = (" | end=%s" % _life.get("end")) if _life.get("end") else ""
+        lines.append("  %s | %s | msgs=%s | model=%s%s | %s%s%s"
                      % (_addr, (r.get("title") or "")[:48], r.get("messages"),
-                        _model, _ctx, r.get("age") or "", _state))
+                        _model, _ctx, r.get("age") or "", _state, _end))
     body = "\n".join(lines) or "  (none)"
     # 2026-12-02 (session 777378644e9c): the header prints the FULL count while only
     # `limit` rows follow, so a caller could not tell it was truncated (30 of 127).

@@ -32,7 +32,8 @@ def path(key):
 # touched. A stop reason that is one of these is enough on its own; anything else
 # falls through to the error text.
 _BUDGET_STOPS = ("budget", "wall", "tokens", "max_steps", "timeout")
-_MODEL_STOPS = ("empty_reply", "invalid_reply", "no_action", "unparsable")
+_MODEL_STOPS = ("empty_reply", "invalid_reply", "no_action", "unparsable",
+                "model_error")
 # The loop's own "I got nowhere" stops: the model did not fail and no budget was
 # reached, so this is the harness losing the work — the only bucket that is a bug.
 # Checked explicitly because EVERY agent turn ends with `outcome="done"`, so the

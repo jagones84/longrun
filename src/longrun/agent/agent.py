@@ -3279,6 +3279,41 @@ def _apply_chat_replan(sess, act, on_event, node=None, after=None, say=None):
         return 0
 
 
+def _exc_text(exc, limit=300):
+    """An exception's text with URLs and token-shaped strings scrubbed.
+
+    A lane/model error reaches OTHER sessions through `sessions.peek` /
+    `sessions.lifecycle` and the run ledger, so a provider URL or a query-string
+    credential must not travel in it.
+    """
+    import re as _re
+    t = str(exc or "")
+    t = _re.sub(r"[a-zA-Z][a-zA-Z0-9+.-]*://\S+", "<url>", t)
+    t = _re.sub(r"(?i)\b(bearer|api[_-]?key|token|secret)\s*[=:]\s*\S+",
+                r"\1=<redacted>", t)
+    return t[:limit]
+
+
+def _lane_failure(sess, on_event, lane, exc):
+    """J16.1 (B): a RAISED lane failure is SURFACED with its control cause.
+
+    The chat loop's lanes (todo.write, todo.update, subagent, goal, batch) must
+    never let an exception escape and end the run: the failure becomes a typed
+    event (the lane, the exception type, the reason) and an observation the model
+    can act on, and the turn keeps going.
+    """
+    msg = ("%s failed: %s: %s" % (lane, type(exc).__name__, _exc_text(exc)))
+    try:
+        sid = (sess or {}).get("id")
+        publish("lane.error", session=sid, lane=lane, error=msg)
+        on_event("tool.result", session=sid, tool=lane, ok=False,
+                 exit_code=1, backend="harness", error=_exc_text(exc),
+                 summary=lane + ": error", inline=True)
+    except Exception:  # noqa: BLE001 — reporting a failure must never raise
+        pass
+    return msg
+
+
 def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None, say=None):
     """Harness action `subagent` (JAG-189): delegate ONE subtask to a child run.
 
@@ -8080,6 +8115,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _reasoning_retry_used = False
     _think_action_used = False  # one round when the action hides in the reasoning
     _timeout_retried = False   # one retry when the MODEL CALL itself times out
+    # J16.1 (B): a provider/model failure must never end the run abruptly — the
+    # turn retries a BOUNDED number of times and every failed round is surfaced
+    # with its precise control cause (call, error code, reason).
+    # A cap the operator configures is still a BOUND: an unbounded value would
+    # turn one dead provider into an infinite retry loop.
+    _model_err_cap = max(0, min(10, _runtime_int("model_error_retries", 2)))
+    _model_err_retries = 0   # per-CALL budget: reset by a successful model call
     # HA-6 (lot H): the third correction on the SAME point becomes advice — one
     # line of rules, or a clean session — instead of a fourth re-read of two wrong
     # attempts. Fires once per session, never resets anything.
@@ -8380,6 +8422,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 reasoning_only_is_blank=_reasoning_failover,
                 advance_from=_advance_from, on_failover=_on_failover,
                 tools=_native_tools)
+            # This call succeeded: the NEXT failure gets a full retry budget. (Reset
+            # here, AFTER the call — resetting before it would zero the counter on
+            # every retry and turn one dead provider into an endless loop.)
+            _model_err_retries = 0
             _reasoning_failover = False
             _note_fallback(_requested_model, model)
         except Exception as _e:  # noqa: BLE001 — record the attempt, then surface it
@@ -8400,6 +8446,61 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         "deliberation, no re-planning. State the value you already have, "
                         "or make ONE tool call.", "retry")
                 continue
+            # J16.1 (B): a model/provider failure is NOT the end of the run. The
+            # failed round is surfaced with its precise control cause (the call that
+            # failed, the classified error code, the reason) and the turn retries a
+            # bounded number of times before the terminal classified error.
+            try:
+                from longrun.core import diagnostics as _diag_msgs
+                _m_issue = _diag_msgs.classify_model_error(_e, model, sess.get("id"))
+            except Exception:  # noqa: BLE001 — a classifier must never break the turn
+                _m_issue = {"code": "provider.request_failed",
+                            "message": _exc_text(_e, 200)}
+            _m_code = str(_m_issue.get("code") or "provider.request_failed")
+            _m_reason = _exc_text(_m_issue.get("message") or _e)
+            # A doomed call is not retried (quota / fatal / budget): the retry
+            # disposition comes from the ONE classifier, never a second rule here.
+            # The classifier takes the EXCEPTION (it reads `.code`, and
+            # isinstance-checks TimeoutError/URLError) — handing it str(_e)
+            # silently lost the status code and made a doomed 402/403 retryable.
+            try:
+                from longrun.model import rllm as _rllm_cls
+                _m_cls = _rllm_cls.classify_retry(_e) or {}
+            except Exception:  # noqa: BLE001 — a classifier must never break a turn
+                _m_cls = {}
+            _m_disp = str(_m_cls.get("disposition") or "unknown")
+            _m_retryable = _m_disp in ("transient", "unknown")
+            if (_m_retryable and _model_err_retries < _model_err_cap
+                    and not is_aborted(sess["id"])):
+                _model_err_retries += 1
+                publish("model.error", session=sess["id"], model=model,
+                        code=_m_code, error=_m_reason, disposition=_m_disp,
+                        attempt=_model_err_retries, of=_model_err_cap,
+                        stage="chat", retry=True)
+                # Bounded backoff taken from the SAME classifier's budget: a
+                # transient 503 hammered in a tight loop keeps the shared provider
+                # down. The wait polls the abort flag, so Stop is honoured inside it
+                # (both owners live in `rllm`: the budget and the jitter).
+                try:
+                    _m_wait = float(_m_cls.get("backoff") or 0.0)
+                except (TypeError, ValueError):
+                    _m_wait = 0.0
+                if _m_wait > 0:
+                    _m_until = time.time() + min(_m_wait, 30.0)
+                    while time.time() < _m_until and not is_aborted(sess["id"]):
+                        time.sleep(min(0.2, max(0.0, _m_until - time.time())))
+                # Stop pressed DURING the wait must not buy one more call: the
+                # retry is abandoned and the turn closes as an abort.
+                if is_aborted(sess["id"]):
+                    final_answer = _abort_label(abort_reason(sess["id"]))
+                    break
+                _inject("The model call FAILED (%s): %s. This is the MODEL CALL, not "
+                        "your task — failed attempt %d of %d; the run continues. "
+                        "Make the next tool call or answer now, or report the "
+                        "blocker in plain prose if the provider stays unavailable."
+                        % (_m_code, _m_reason, _model_err_retries, _model_err_cap),
+                        "retry")
+                continue
             # 2026-12-08: the exception behind a dead turn was DISCARDED — the
             # operator got "The model request failed. Review its provider settings"
             # and no traceback existed anywhere (session `architect`: an 8-minute
@@ -8411,17 +8512,24 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                      run=getattr(trace, "id", None))
             except Exception:  # noqa: BLE001 — a record must never mask the failure
                 pass
-            # Close the run ledger with the counters the turn ACTUALLY reached: the
-            # error path in `httpapi` passed none, so the UI reported "0 rounds ·
-            # 0 steps" for a turn that had run for minutes.
-            try:
-                runmetrics.finish(
-                    sess["id"], outcome="error", stop_reason="error",
-                    iterations=iters, steps=_total_work_steps,
-                    tokens=_total_prompt + _total_completion, model=model)
-            except Exception:  # noqa: BLE001 — bookkeeping must never mask the failure
-                pass
-            raise
+            # J16.1 (B): retries spent (or a non-retryable disposition) — the run
+            # still does NOT die as a bare exception. The turn closes with the
+            # PRECISE control cause as its reply (which call failed, its error
+            # code, the reason, how many retries ran), the goal stays ACTIVE and
+            # the session stays resumable instead of a silent stop.
+            _kg_stop_reason = "model_error"
+            publish("model.error", session=sess["id"], model=model, code=_m_code,
+                    error=_m_reason, disposition=_m_disp,
+                    attempt=_model_err_retries, of=_model_err_cap,
+                    stage="chat", retry=False)
+            on_event("chat.error", session=sess["id"], error=_m_reason,
+                     code=_m_code)
+            final_answer = (
+                "The model call failed (%s): %s. Retried %d time(s) before stopping; "
+                "nothing was lost — the session is resumable (send a message or "
+                "/goal to continue)."
+                % (_m_code, _m_reason, _model_err_retries))
+            break
         finally:
             _phase(on_event, sess["id"], "idle")
         _record_usage(latency_ms=int((time.time() - _t_model) * 1000))
@@ -8753,8 +8861,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             continue
         if isinstance(act, dict) and act.get("action") == "todo.write":
             _user_pivot = False   # JAG-189: the model re-engaged the plan
-            n, _tw_err = apply_chat_todos(sess, act, on_event, after=_after(),
-                                         say=(_round_say or None))
+            try:
+                n, _tw_err = apply_chat_todos(sess, act, on_event, after=_after(),
+                                              say=(_round_say or None))
+            except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                n, _tw_err = 0, _lane_failure(sess, on_event, "todo.write", _lane_exc)
             _invalid_streak = 0
             msgs.append({"role": "assistant", "content": answer})
             if _tw_err:
@@ -8793,13 +8904,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _invalid_streak = 0
             _node_here = _cur_node()   # JAG-190: nest the card where it happened
             if act["action"] == "todo.update":
-                _n_ch, _errs = _apply_chat_todo_updates(
-                    sess, act, on_event, node=_node_here, after=_after(),
-                    say=(_round_say or None))
+                try:
+                    _n_ch, _errs = _apply_chat_todo_updates(
+                        sess, act, on_event, node=_node_here, after=_after(),
+                        say=(_round_say or None))
+                except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                    _n_ch, _errs = 0, [_lane_failure(sess, on_event, "todo.update",
+                                                     _lane_exc)]
                 nudge = _nudge_open_todos(sess, errors=_errs, changed=_n_ch)
             else:
-                _apply_chat_replan(sess, act, on_event, node=_node_here,
-                                   after=_after(), say=(_round_say or None))
+                try:
+                    _apply_chat_replan(sess, act, on_event, node=_node_here,
+                                       after=_after(), say=(_round_say or None))
+                except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                    _lane_failure(sess, on_event, "todo.replan", _lane_exc)
                 nudge = ("Plan updated. Now resume following the plan from where you "
                          "left off; do not re-plan again unless something really changed.")
             msgs.append({"role": "assistant", "content": answer})
@@ -8824,9 +8942,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             if _th:
                 _think_buf["t"] += _th + "\n"
                 on_delta("think", _th + "\n")
-            obs = _apply_chat_subagent(sess, act, on_event, node=_cur_node(),
-                                       after=_after(), state=_deliv_state,
-                                       say=(_round_say or None))
+            try:
+                obs = _apply_chat_subagent(sess, act, on_event, node=_cur_node(),
+                                           after=_after(), state=_deliv_state,
+                                           say=(_round_say or None))
+            except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                obs = _lane_failure(sess, on_event, "subagent", _lane_exc)
             msgs.append({"role": "assistant", "content": answer})
             _inject(obs + "\n\nContinue: call the next tool, or report the result.",
                     "observation")
@@ -8871,9 +8992,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             if _th:
                 _think_buf["t"] += _th + "\n"
                 on_delta("think", _th + "\n")
-            obs = _apply_chat_goal_action(sess, act, on_event, node=_cur_node(),
-                                          after=_after(), state=_deliv_state,
-                                          say=(_round_say or None))
+            try:
+                obs = _apply_chat_goal_action(sess, act, on_event, node=_cur_node(),
+                                              after=_after(), state=_deliv_state,
+                                              say=(_round_say or None))
+            except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                obs = _lane_failure(sess, on_event, "goal", _lane_exc)
             msgs.append({"role": "assistant", "content": answer})
             _inject(obs + "\n\nContinue: call the next tool, or report the result.",
                     "observation")
@@ -9018,10 +9142,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 if _th:
                     _think_buf["t"] += _th + "\n"
                     on_delta("think", _th + "\n")
-                obs = _apply_chat_batch(sess, act, on_event, api_v02,
-                                        node=_cur_node(), after=_after(), hist=msgs,
-                                        state=_deliv_state, autonomous=autonomous,
-                                        say=(_round_say or None))
+                try:
+                    obs = _apply_chat_batch(sess, act, on_event, api_v02,
+                                            node=_cur_node(), after=_after(), hist=msgs,
+                                            state=_deliv_state, autonomous=autonomous,
+                                            say=(_round_say or None))
+                except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                    obs = _lane_failure(sess, on_event, "batch", _lane_exc)
                 msgs.append({"role": "assistant", "content": answer})
                 # 2026-11-05: the batch builder ALREADY ends the text with its own
                 # Continue line ("… delegate, or report the result"). Appending the
@@ -10219,14 +10346,26 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                          run=getattr(trace, "id", None))
                 except Exception:  # noqa: BLE001 — a record must never mask the failure
                     pass
+                # J16.1 (B): the closing round's model call failed too — close with
+                # the PRECISE control cause instead of raising out of the turn.
                 try:
-                    runmetrics.finish(
-                        sess["id"], outcome="error", stop_reason="error",
-                        iterations=iters, steps=_total_work_steps,
-                        tokens=_total_prompt + _total_completion, model=model)
-                except Exception:  # noqa: BLE001 — bookkeeping must never mask the failure
-                    pass
-                raise
+                    from longrun.core import diagnostics as _diag_c
+                    _c_issue = _diag_c.classify_model_error(_e, model, sess.get("id"))
+                except Exception:  # noqa: BLE001
+                    _c_issue = {"code": "provider.request_failed",
+                                "message": _exc_text(_e, 200)}
+                _kg_stop_reason = "model_error"
+                publish("model.error", session=sess["id"], model=model,
+                        code=str(_c_issue.get("code") or "provider.request_failed"),
+                        error=_exc_text(_c_issue.get("message") or _e),
+                        disposition="closing", attempt=0, of=0,
+                        stage="chat.close", retry=False)
+                final_answer = (
+                    "The model call failed while closing the turn (%s): %s. Nothing "
+                    "was lost — the session is resumable."
+                    % (str(_c_issue.get("code") or "provider.request_failed"),
+                       _exc_text(_c_issue.get("message") or _e)))
+                break
             finally:
                 _phase(on_event, sess["id"], "idle")
             _record_usage(latency_ms=int((time.time() - _t_model) * 1000))
@@ -11257,7 +11396,14 @@ def agent_run(goal, max_steps=6, model=None, on_event=None, trace=None, run_stat
                 st.status = "done"
                 st.summary = summary
                 break
-            obs = apply_agent_action(act, run_id=trace.id, on_event=on_event)
+            try:
+                obs = apply_agent_action(act, run_id=trace.id, on_event=on_event)
+            except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
+                # `st.session` is the chat session that owns this run; `trace.id`
+                # is the RUN id, which no session subscriber listens on — using it
+                # published the failure into the void.
+                obs = _lane_failure({"id": getattr(st, "session", None)},
+                                    on_event, str(action or "action"), _lane_exc)
             trace.span("agent.action", i=i + 1, action=action, observation=obs)
             on_event("agent.observation", i=i + 1, observation=obs)
             actions.append({"i": i + 1, "thought": thought, "action": action, "observation": obs})
