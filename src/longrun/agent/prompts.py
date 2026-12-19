@@ -286,6 +286,7 @@ ENGINEERING_POLICY = (
     "- **Self-evolution sync (SELF target).** `config/**` and `webui/**` stay BIDIRECTIONALLY coherent: same name, unit, default — changed together, or refused at merge review.\n"
     "- **Keep the spec in step.** A behaviour-changing fix updates the technical spec in the SAME change — IF one covers it (name the file, or say `no spec covers this`); do not invent one.\n"
     "- **Keep the repo's OWN record in step.** After a change, update the TRACKED files that describe it in the SAME commit (`docs/ARCHITECTURE.md`, `docs/CLI.md` when a route/command changed, `CHANGELOG.md`, `AGENTS.md` only when the mental model changed). When a HARDCODED rule here and a USER rule (`Global_rules.md`, `role.md`, project rules) conflict, the USER rule wins — follow it and say which hardcoded rule it overrides.\n"
+    "- **Diagrams, SVG and README move together.** Whenever you update or regenerate the Archify architecture diagrams (`docs/diagrams/`), re-export the corresponding SVG (`docs/diagrams/architecture.svg`) in the SAME change and keep the README embedding that current SVG image — diagram, SVG and README never go out of sync.\n"
     "- **No speculative abstraction.** A helper/class/layer used ONCE is not warranted.\n"
     "- **No dead defensiveness.** No handling for what cannot happen; validate only at a real boundary (user input, an external API).\n"
     "- **Match the house style** of the file you edit.\n"

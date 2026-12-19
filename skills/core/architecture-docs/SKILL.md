@@ -20,6 +20,8 @@ first and the diagrams are re-derived from it (Archify regeneration commands:
 `docs/ARCHITECTURE.md` §Diagrams; generator skills `archify` /
 `archify-diagrams`, external skill library — not in this repo).
 
+Standing prompt rule (canonical home: ENGINEERING_POLICY in `src/longrun/agent/prompts.py`): whenever the diagrams are updated or regenerated, the SVG is re-exported in the SAME change and the README keeps embedding that current SVG — diagram, SVG and README never go out of sync.
+
 ## When an update is due
 
 - After a SUBSTANTIAL change: a new/removed/renamed subpackage, module or
