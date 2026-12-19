@@ -1318,7 +1318,7 @@ def tool_context():
         "a job id at once and the teammate's reply arrives later as a message "
         '(read it with job.get); add "wait":true for the reply inside this turn. Dispatch '
         "items group per teammate (different concurrently, same sequentially). Child needs max_steps>=3 "
-        "(omitted = full). `job.*` = COORDINATOR over own subtree only (outside = permission_denied 126, even FULL). Never batch a gated mutation with its dependent read.",
+        "(omitted = full). `job.*` = baseline tool, open to every session; a COORDINATOR keeps its own subtree only (outside = permission_denied 126, even FULL). Never batch a gated mutation with its dependent read.",
         'Ordered subagents: one Session Job (SJ<n>, `self.sj`); `label`+`deps` order items (output under `## Input from dependencies`; `input_from:"<label>"` = one). No `deps` = together.',
         'Shape: {"label":"write","deps":["data"]} runs after {"label":"data"}.',
         "A NAMESPACE IS NOT A TOOL — callable name is MEMBER (<ns>.<subtool>). Resolve via `self.tools {query:...}`.",

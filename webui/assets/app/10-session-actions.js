@@ -272,7 +272,15 @@ async function resetChat(sid) {
     toast("/reset cleared " + _title + " (" + S + ") — the chat you left", "ok"); return;
   }
   _setAttachments([]); _renderAttach(); _renderPendingCtxItems();
-  _draftClear(S);
+  // 2026-12-19 (operator: *"the reset ... shall not delete the currently message boxes
+  // that is being typed by the user ... while I'm writing a message to you"*): a reset
+  // wipes the TRANSCRIPT and nothing else. The draft is NOT cleared: the text sits in
+  // the box AND its saved copy stays, so a later switch/reload or a same-session
+  // re-select (`_draftSwap` empties the box and restores from this map) cannot drop
+  // what the operator was typing.
+  // The box belongs to the ACTIVE session (the guards above already proved S ===
+  // sessionId), so the capture names that id explicitly.
+  _draftSaveSoon(sessionId); _draftFlush();
   $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   renderQueue();
   loadHistory(); loadPlan(); loadGraph(); loadCtx(); loadDocBar(); cbStatus();
@@ -700,4 +708,4 @@ export { newSession, newSessionIn, closeNewSess, openRewindDlg, closeRewindDlg, 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, newSession, newSessionIn, openDirPicker, pickCurrentDir });
+Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, newSession, newSessionIn, openDirPicker, pickCurrentDir, resetChat });

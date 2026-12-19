@@ -440,7 +440,7 @@ function renderTools(el, d) {
   // from the server (`access`, computed by the gate itself in registry.catalog), so
   // the page holds no list of its own; `origin` stays the SECTION key only.
   const ACCESS_BADGE = {
-    everyone: '<span class="sk-badge sk-core" title="any session may call it — read-only lookup (org chart / MCP probe), no grant required">any session</span>',
+    everyone: '<span class="sk-badge sk-core" title="any session may call it — no grant required (org chart lookup, MCP probe, or a baseline tool such as job.*, agentcall.*)">any session</span>',
     coordinator: '<span class="sk-badge sk-core" title="team lead — any agent with at least one direct report may run it over its own subtree; no grant required">team lead</span>',
     architect: '<span class="sk-badge sk-core" title="needs the Architect session or a session granted allow_architect — approvals.mode=full does NOT bypass this">Architect / grant</span>'
   };
@@ -537,7 +537,7 @@ function renderTools(el, d) {
   const ORIGIN_SECTIONS = [
     ["nucleous", "Built-in", "shipped with the harness — the registry's own tool schemas"],
     ["exclusive", "Built-in · gated", "org and WebUI automation — the badge on each row states who may call it: any session · team lead · Architect or a granted session"],
-    ["delegation", "Team jobs · coordinators", "job.* — any agent with at least one direct report, over its own subtree; job.delete still asks first"],
+    ["delegation", "Team jobs · baseline", "job.* — a BASELINE tool every session may call (operator, 2026-12-19); a coordinator still reaches only its own subtree, job.delete still asks first"],
     ["mcp", "MCP · external servers", "discovered from the configured MCP clients; opt-in"],
     ["matrix", "Matrix", "live zone outside the Nucleous — promote to make it permanent"],
   ];

@@ -72,8 +72,14 @@ STORES.get_or_create_session("s-outside")
 _gl = LRA.coordinator_scope("s-granted-lead")
 check("A1 a granted COORDINATOR is its subtree, never the whole org",
       isinstance(_gl, set) and _gl == {GRANT_LEAD, GRANT_SUB}, _gl)
+# 2026-12-19 (operator: *"the job tool namespace is no more achievable only by
+# coordinators, but it's a baseline general tool"*): a leaf that has NO direct
+# report is no longer fenced to an empty scope — it reaches the org, like the
+# Architect. A coordinator's subtree rule (A1/A4) is unchanged.
 _leaf = LRA.coordinator_scope("s-granted-leaf")
-check("A2 a granted LEAF has an empty scope (the grant is not a team)",
+check("A2 a granted LEAF has no subtree fence at the JOB gate (baseline tool)",
+      LRA.job_scope("s-granted-leaf") is None, LRA.job_scope("s-granted-leaf"))
+check("A2b coordinator_scope keeps its org-chart meaning (a leaf = empty set)",
       _leaf == set(), _leaf)
 check("A3 the Architect and the operator (no caller) keep the whole org",
       LRA.coordinator_scope("architect") is None
@@ -99,10 +105,10 @@ check("B3 the same coordinator still creates a job inside its subtree",
       _ok.get("ok") is True
       and (_ok.get("job") or {}).get("coordinator") == GRANT_LEAD,
       _ok.get("error") or _ok)
-_leafjob = LRA.execute("job.create", {"goal": "leaf job", "agents": ["s-outside"]},
+_leafjob = LRA.execute("job.create", {"aim": "leaf job", "agents": ["s-outside"]},
                         run_id="s-granted-leaf")
-check("B4 a granted LEAF is still refused (nobody reports to it)",
-      _leafjob.get("permission_denied") is True and _leafjob.get("exit_code") == 126,
+check("B4 a granted LEAF creates a job (baseline tool, 2026-12-19)",
+      _leafjob.get("ok") is True and not _leafjob.get("permission_denied"),
       _leafjob.get("error") or _leafjob)
 
 # ---- C) the prompt says what the gate does ---------------------------------

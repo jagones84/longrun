@@ -9,6 +9,7 @@ import { updateJump, who } from './03-pwa.js';
 import { toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
 import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
+import { resetChat } from './10-session-actions.js';
 import { _ctxHost, _isum, loadCtx, loadCtxItems, renderCtxItems, _setCtxHost} from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
 import { _commandTarget, goalVisible, goalVerdictOk, loadDocBar, PLAN_MARK, PLAN_WHY } from './13-plan-goal.js';
@@ -884,6 +885,7 @@ async function openContextDetails(sid) {
     body.append(card, brk);
     card.querySelector(".cp-compact").onclick = () => { close(); compactNow(); };
     card.querySelector(".cp-settings").onclick = () => { close(); openSettings("compaction"); };
+    card.querySelector(".cp-reset").onclick = () => { close(); resetChat(); };
     _setCtxHost(brk);
     renderCtxItems(brk);
   });

@@ -6,6 +6,28 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **`job.*` is a BASELINE tool, and the context popover carries `reset` (which never eats the message you are typing).**
+  Operator (2026-12-19), verbatim: *"I'd like that the job tool namespace is no more achievable only by
+  coordinators, but it's a baseline general tool"* and *"in the compaction tab that opens clicking on the
+  circular context saturation icon in the message box, it appears also the reset command, not only
+  compaction and settings commands"* plus *"the reset tool … shall not delete the currently message boxes
+  that is being typed by the user"*.
+  `architect.check_delegation` now returns allowed for any `job.*` call (the refusal message "is not a
+  coordinator" is gone), `access_class("job.*")` is `everyone` and the Tools panel section reads
+  "Team jobs · baseline"; `delegate.status` keeps its coordinator gate. A coordinator's CASCADE scope is
+  unchanged (`coordinator_scope` still fences it to its own subtree); what CHANGED is the caller with
+  no subtree of its own: a leaf agent or a plain chat is no longer fenced to an EMPTY scope — at the
+  `job.*` gate (`job_scope()`) it now reaches the org, like the Architect, so a leaf can target any
+  agent's session for a job. `coordinator_scope` itself keeps its org-chart meaning for
+  `delegate.status` and `agentcall`. `_ctxCardHTML` gains a third `.lnk` action
+  `cp-reset`, wired in the composer popover, the `/context` window and the inspector's static card to the
+  ONE reset door `resetChat`; and `resetChat` no longer calls `_draftClear` — it flushes the box into the
+  session's draft instead, so a reset typed mid-message leaves that message in the composer (a
+  same-session re-select, which empties the box and restores from the draft map, can no longer drop it).
+  Pins: `4edafa55c25a` (the gate/scope/access truth, 20 checks) and `73df277cdfc5` (card + no draft wipe,
+  10 checks); the old coordinator-only pins `7597c6d8188c`, `84c8cddc6412`, `5146ea684a88`,
+  `f8537e9a2012`, `fe32740e830a`, `3bcc06f145c4`, `4d496cc30e26` were re-pointed to the intended change.
+
 - **The transcription model is now a Settings key: Settings ▸ Models ▸ Transcription model,
   live on the next utterance (operator, 2026-12-18: "devi aggiungere anche il modello da
   usare per la trascrizione … small large medium oppure uno … config sincronizzato con la

@@ -70,8 +70,10 @@ for verb in ("agentcall.launch", "agentcall.read", "agentcall.wait",
           LRA.check_delegation(verb, "s-solo")[1])
 check("A agentcall open to a non-agent session",
       LRA.check_delegation("agentcall.launch", "s-plain-session")[0] is True)
-check("A job.create still denied to a leaf",
-      LRA.check_delegation("job.create", "s-solo")[0] is False)
+# 2026-12-19 (operator: *"the job tool namespace is no more achievable only by
+# coordinators, but it's a baseline general tool"*): job.* is OPEN to a leaf too.
+check("A job.create is open to a leaf (baseline tool, 2026-12-19)",
+      LRA.check_delegation("job.create", "s-solo")[0] is True)
 check("A job.create still allowed to a coordinator",
       LRA.check_delegation("job.create", "s-lead")[0] is True)
 check("A delegation gate with peer marker allows job.create for a leaf",
@@ -86,15 +88,16 @@ check("B peer-marked job.create from a leaf succeeds, any worker",
 res2 = LRA.execute("job.create",
                    {"aim": "peer probe", "agents": [SOLO]},
                    run_id="s-worker")
-check("B unmarked job.create from a leaf is still denied",
-      res2.get("ok") is False, res2.get("error"))
+# 2026-12-19: the unmarked call now passes the same gate (job.* is baseline).
+check("B unmarked job.create from a leaf succeeds (baseline tool)",
+      res2.get("ok") is True, res2.get("error"))
 
 # ---- C) access truth ----------------------------------------------------------
 check("C access_class(agentcall.launch) == everyone",
       LRA.access_class("agentcall.launch") == "everyone",
       LRA.access_class("agentcall.launch"))
-check("C access_class(job.create) == coordinator",
-      LRA.access_class("job.create") == "coordinator",
+check("C access_class(job.create) == everyone (baseline tool)",
+      LRA.access_class("job.create") == "everyone",
       LRA.access_class("job.create"))
 
 # ---- D) depth cap -------------------------------------------------------------

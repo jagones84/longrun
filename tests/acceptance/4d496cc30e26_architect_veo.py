@@ -389,7 +389,8 @@ ORBIT = _read_deck(REPO)
 
 check("D3 Tools panel separates gated built-ins from team-job tools (5146ea684a88 access wording)",
       '"exclusive", "Built-in · gated"' in HTML
-      and '"delegation", "Team jobs · coordinators"' in HTML)
+      # 2026-12-19: job.* is a BASELINE tool now, so its section says so.
+      and '"delegation", "Team jobs · baseline"' in HTML)
 check("D4 Models panel exposes architectModel selector + @chat dynamic option",
       # 2026-12-16 (D4): the selector is GENERATED (ROLE_PICKER_IDS in
       # 17-settings-window.js) with the same id, not a static element.
