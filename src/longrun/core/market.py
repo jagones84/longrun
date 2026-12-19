@@ -979,12 +979,10 @@ def _install_skill(item, cfg, overwrite):
 def _install_server(item, activate=False):
     """Write one server block into the MCP config; return what it means.
 
-    `activate` is for a PLUGIN member: the operator installed one capability, so
-    its servers are enabled (and verified by `_install_bundle`). A standalone
-    mcp/connector catalogue entry keeps its opt-in default (JAG-80), exactly
-    like a pasted one. A connector whose `${KEY}` is unset is never enabled — it
-    would fail on every reload — and the missing names travel back so the caller
-    can say which key to set.
+    `activate` enables the installed server (a plugin member and, since the
+    JAG-80 flip, a standalone mcp/connector entry too). A connector whose
+    `${KEY}` is unset is never enabled — it would fail on every reload — and the
+    missing names travel back so the caller can say which key to set.
     """
     server = item.get("server") or {}
     if not (server.get("command") or server.get("url")):
@@ -997,6 +995,15 @@ def _install_server(item, activate=False):
     blocked = mcp_client.missing_credentials(spec) if activate else []
     for s in converted.values():
         s["enabled"] = bool(activate) and not blocked
+    if activate and not blocked:
+        # Enable + ONE reload + hotload of the tools (the same path a plugin
+        # member takes), so the model can search and call them immediately.
+        live = mcp_client.activate_clients({item["name"]: spec})
+        st = live.get(item["name"]) or {}
+        return {"ok": True, "target": "", "enabled": bool(st.get("enabled", False)),
+                "blocked": blocked, "tools": int(st.get("tools") or 0),
+                "connected": bool(st.get("connected")),
+                "error": str(st.get("error") or "")}
     doc = mcp_client.load_doc()
     doc.setdefault("clients", {}).update(converted)
     path = mcp_client.save_local_doc(doc)
@@ -1187,7 +1194,10 @@ def _install_one(item, cfg, overwrite):
     if kind == "skill":
         return _install_skill(item, cfg, overwrite)
     if kind in ("mcp", "connector"):
-        return _install_server(item)
+        # JAG-80 flip (operator, 2026-12-19): a standalone marketplace install of an
+        # MCP server ACTIVATES like a plugin member — enabled, connected, tools
+        # hotloaded — instead of landing disabled and invisible to the model.
+        return _install_server(item, activate=True)
     if kind == "plugin":
         return _install_bundle(item, cfg, overwrite)
     if kind == "matrix":
