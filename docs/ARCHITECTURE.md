@@ -212,9 +212,10 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    **`job.*` is a BASELINE tool (2026-12-19).** Every session may call it, like
    `agentcall.*` — `check_delegation` passes for a leaf, a plain chat and an unknown
    session too, and `access_class` reports `everyone` (the Tools panel reads that).
-   The CASCADE rule is NOT relaxed: `coordinator_scope` still fences a coordinator
-   (an agent with at least one direct report) to its own subtree, while a caller with
-   no subtree of its own reaches the org. `delegate.status` stays coordinator-gated.
+   A coordinator's CASCADE scope is NOT relaxed: `coordinator_scope` still fences it
+   to its own subtree. What changed is the caller with NO subtree of its own (a leaf
+   agent, a plain chat): at the job gate (`job_scope()`) it is no longer fenced to an
+   empty scope and reaches the org. `delegate.status` stays coordinator-gated.
 
 ## Request / turn lifecycle (one chat turn)
 

@@ -14,9 +14,12 @@ All notable changes to Longrun are documented here. The format follows
   that is being typed by the user"*.
   `architect.check_delegation` now returns allowed for any `job.*` call (the refusal message "is not a
   coordinator" is gone), `access_class("job.*")` is `everyone` and the Tools panel section reads
-  "Team jobs · baseline"; `delegate.status` keeps its coordinator gate. The CASCADE scope is unchanged —
-  `coordinator_scope` still fences a coordinator to its own subtree (a leaf or a plain chat, with no
-  subtree of its own, now reaches the org like the Architect). `_ctxCardHTML` gains a third `.lnk` action
+  "Team jobs · baseline"; `delegate.status` keeps its coordinator gate. A coordinator's CASCADE scope is
+  unchanged (`coordinator_scope` still fences it to its own subtree); what CHANGED is the caller with
+  no subtree of its own: a leaf agent or a plain chat is no longer fenced to an EMPTY scope — at the
+  `job.*` gate (`job_scope()`) it now reaches the org, like the Architect, so a leaf can target any
+  agent's session for a job. `coordinator_scope` itself keeps its org-chart meaning for
+  `delegate.status` and `agentcall`. `_ctxCardHTML` gains a third `.lnk` action
   `cp-reset`, wired in the composer popover, the `/context` window and the inspector's static card to the
   ONE reset door `resetChat`; and `resetChat` no longer calls `_draftClear` — it flushes the box into the
   session's draft instead, so a reset typed mid-message leaves that message in the composer (a

@@ -77,8 +77,10 @@ check("A1 a granted COORDINATOR is its subtree, never the whole org",
 # report is no longer fenced to an empty scope — it reaches the org, like the
 # Architect. A coordinator's subtree rule (A1/A4) is unchanged.
 _leaf = LRA.coordinator_scope("s-granted-leaf")
-check("A2 a granted LEAF has no subtree fence (baseline tool)",
-      _leaf is None, _leaf)
+check("A2 a granted LEAF has no subtree fence at the JOB gate (baseline tool)",
+      LRA.job_scope("s-granted-leaf") is None, LRA.job_scope("s-granted-leaf"))
+check("A2b coordinator_scope keeps its org-chart meaning (a leaf = empty set)",
+      _leaf == set(), _leaf)
 check("A3 the Architect and the operator (no caller) keep the whole org",
       LRA.coordinator_scope("architect") is None
       and LRA.coordinator_scope(None) is None)

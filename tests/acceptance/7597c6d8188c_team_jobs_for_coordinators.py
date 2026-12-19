@@ -106,8 +106,10 @@ check("B1 the scope of a middle manager is its own subtree",
 check("B2 the top lead sees the whole cascade",
       LRA.coordinator_scope("s-lead") == {LEAD, SUB, WORKER},
       LRA.coordinator_scope("s-lead"))
-check("B3 a leaf has NO subtree fence — it reaches the org (baseline tool)",
-      LRA.coordinator_scope("s-solo") is None)
+check("B3 a leaf has NO subtree fence at the JOB gate — it reaches the org",
+      LRA.job_scope("s-solo") is None)
+check("B5 coordinator_scope keeps its org-chart meaning (a leaf = empty set)",
+      LRA.coordinator_scope("s-solo") == set())
 check("B4 the Architect / a grant is unrestricted",
       LRA.coordinator_scope("architect") is None and LRA.coordinator_scope(None) is None)
 

@@ -2061,14 +2061,16 @@ def check_delegation(tool, run_id=None, peer=False):
 def coordinator_scope(run_id):
     """The agents a `job.*` caller may act on: None = the whole org, else A-ids.
 
-    The rule, in three words — ALL · SUBTREE · ALL:
-      all      the Architect session (`architect`, `architect_*`), a call with no
-               caller (the operator's CLI / REST hand), and — since 2026-12-19 —
-               any caller with no subtree of its own (a leaf agent, a plain chat):
-               `job.*` is a BASELINE tool every session may call;
+    The rule, in three words — ALL · SUBTREE · NOTHING:
+      all      the Architect session (`architect`, `architect_*`) and a call
+               with no caller (the operator's CLI / REST hand);
       subtree  a coordinator (an agent with at least one direct report), at every
-               level below it (7597c6d8188c cascade) — the cascade rule is
-               unchanged, so a manager cannot run a job over another team's agents.
+               level below it (7597c6d8188c cascade);
+      nothing  everyone else — a leaf delegates nothing.
+
+    `job.*` is a BASELINE tool since 2026-12-19 and each job handler reads
+    `job_scope()` (this scope, plus the baseline unfencing) — this function keeps
+    its ORG-CHART meaning for every other caller (`delegate.status`, `agentcall`).
 
     A Teamorg grant (`allow_architect`) is NOT an identity: it unlocks the
     CONFIG tools (agent/team/provider/webui/kb/skill/mcp/routine), never work on
@@ -2087,15 +2089,39 @@ def coordinator_scope(run_id):
         from longrun.agent import agents as agents_mod
         me = agents_mod.REGISTRY.resolve(sid)
         if not me or not agents_mod.REGISTRY.reports_of(me.get("id")):
-            # 2026-12-19 (operator: job.* is a BASELINE tool, not coordinator-only):
-            # a caller with no subtree of its own (a leaf agent, a plain chat) is
-            # not fenced in — it reaches the whole org like the Architect. A
-            # coordinator keeps its own subtree, so a manager still cannot run a
-            # job over another team's agents.
-            return None
+            return set()
         return set(agents_mod.REGISTRY.subtree(me.get("id")))
     except Exception:  # noqa: BLE001 — a broken registry must deny, not widen
         return set()
+
+
+def job_scope(caller):
+    """The agents a `job.*` caller may act on: None = the whole org, else A-ids.
+
+    2026-12-19 (operator: *"the job tool namespace is no more achievable only by
+    coordinators, but it's a baseline general tool"*): `job.*` is a BASELINE tool,
+    so a caller with no subtree of its own (a leaf agent, a plain chat) is NOT
+    fenced to an empty set — it reaches the org, like the Architect. A coordinator
+    keeps its own subtree (the cascade rule is unchanged), and `coordinator_scope`
+    keeps its org-chart meaning for every other caller (`delegate.status`,
+    `agentcall`).
+    """
+    scope = coordinator_scope(caller)
+    if scope:
+        return scope
+    # An EMPTY scope is either "no subtree of its own" (the baseline opening) or a
+    # registry lookup that failed closed. Only the first may widen: re-read the org
+    # chart here and keep a lookup failure closed.
+    sid = authority_root(str(caller or "").strip())
+    try:
+        from longrun.agent import agents as agents_mod
+        reg = agents_mod.REGISTRY
+        me = reg.resolve(sid) if sid else None
+        if me and reg.reports_of(me.get("id")):
+            return set(reg.subtree(me.get("id")))     # a coordinator: its subtree
+    except Exception:  # noqa: BLE001 — a broken registry must deny, not widen
+        return set()
+    return None
 
 
 def _scope_denied(tool, detail):
@@ -3042,7 +3068,7 @@ def _job_create(args, caller=None):
     # Peer exception (2026-12-16): a job created THROUGH agentcall
     # (`_peer_call`, set only by that module) may name ANY agent — a peer
     # call is conversation, and the job stays assigned_by the caller.
-    scope = None if args.get("_peer_call") else coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else job_scope(caller)
     me = None
     if scope is not None:
         if not scope:
@@ -3135,7 +3161,7 @@ def _job_update(args, caller=None):
     jid = str(args.get("job") or "").strip()
     if not jid:
         return {"ok": False, "error": "job required"}
-    scope = coordinator_scope(caller)
+    scope = job_scope(caller)
     if scope is not None:
         job = jobs_mod.JOBS.get(jid)
         if not _job_in_scope(job, scope, mutate=True, caller=caller):
@@ -3182,7 +3208,7 @@ def _job_comment(args, caller=None):
     jid = str(args.get("job") or "").strip()
     if not jid:
         return {"ok": False, "error": "job required"}
-    scope = coordinator_scope(caller)
+    scope = job_scope(caller)
     if scope is not None:
         job = jobs_mod.JOBS.get(jid)
         if not _job_in_scope(job, scope, mutate=True, caller=caller):
@@ -3203,7 +3229,7 @@ def _job_comment(args, caller=None):
 def _job_wake(_args=None, caller=None):
     from longrun.orchestrate import jobs as jobs_mod
 
-    scope = coordinator_scope(caller)
+    scope = job_scope(caller)
     if scope is None:
         res = jobs_mod.JOBS.wake()
     else:
@@ -3228,7 +3254,7 @@ def _job_dispatch(args, caller=None):
     jid = str(args.get("job") or "").strip()
     if not jid:
         return {"ok": False, "error": "job required"}
-    scope = None if args.get("_peer_call") else coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else job_scope(caller)
     if scope is not None and not _job_in_scope(jobs_mod.JOBS.get(jid), scope,
                                                mutate=True, caller=caller):
         return _scope_denied("job.dispatch",
@@ -3247,7 +3273,7 @@ def _job_get(args, caller=None):
     job = jobs_mod.JOBS.detail(jid) if jid else None
     if not job:
         return _not_found("job", jid)
-    scope = None if args.get("_peer_call") else coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else job_scope(caller)
     if scope is not None and not _job_in_scope(job, scope, caller=caller):
         return _scope_denied("job.get",
                              "job %s has none of your team in it" % jid)
@@ -3285,7 +3311,7 @@ def _job_wait(args, caller=None):
     job = jobs_mod.JOBS.get(jid)
     if not job:
         return _not_found("job", jid)
-    scope = None if args.get("_peer_call") else coordinator_scope(caller)
+    scope = None if args.get("_peer_call") else job_scope(caller)
     if scope is not None and not _job_in_scope(job, scope, caller=caller):
         return _scope_denied("job.wait",
                              "job %s has none of your team in it" % jid)
@@ -3386,7 +3412,7 @@ def _job_list(_args=None, caller=None):
     from longrun.orchestrate import jobs as jobs_mod
 
     out = jobs_mod.JOBS.list()
-    scope = coordinator_scope(caller)
+    scope = job_scope(caller)
     if scope is not None:
         out["jobs"] = [j for j in out.get("jobs") or []
                        if _job_in_scope(j, scope, caller=caller)]
@@ -3402,7 +3428,7 @@ def _job_delete(args, caller=None):
     jid = str(args.get("job") or "").strip()
     if not jid:
         return {"ok": False, "error": "job required"}
-    scope = coordinator_scope(caller)
+    scope = job_scope(caller)
     if scope is not None and not _job_in_scope(jobs_mod.JOBS.get(jid), scope,
                                                mutate=True, caller=caller):
         return _scope_denied("job.delete",

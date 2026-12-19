@@ -278,7 +278,9 @@ async function resetChat(sid) {
   // the box AND its saved copy stays, so a later switch/reload or a same-session
   // re-select (`_draftSwap` empties the box and restores from this map) cannot drop
   // what the operator was typing.
-  _draftSaveSoon(S); _draftFlush();
+  // The box belongs to the ACTIVE session (the guards above already proved S ===
+  // sessionId), so the capture names that id explicitly.
+  _draftSaveSoon(sessionId); _draftFlush();
   $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
   renderQueue();
   loadHistory(); loadPlan(); loadGraph(); loadCtx(); loadDocBar(); cbStatus();

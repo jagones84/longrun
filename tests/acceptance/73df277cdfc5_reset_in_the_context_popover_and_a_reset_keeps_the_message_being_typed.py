@@ -104,7 +104,7 @@ check("B2 resetChat does NOT clear the composer draft",
 check("B3 resetChat does NOT empty the composer box",
       'inp.value = ""' not in RC and 'inp.value=""' not in RC)
 check("B4 resetChat keeps the typed text as the session's draft",
-      "_draftSaveSoon(S)" in RC and "_draftFlush()" in RC, RC[:600])
+      "_draftSaveSoon(sessionId)" in RC and "_draftFlush()" in RC, RC[:600])
 check("B5 the transcript is still wiped (the reset did not get weaker)",
       '$("log").innerHTML = ""' in RC and "_resetChatTree()" in RC
       and "/clear" in RC)

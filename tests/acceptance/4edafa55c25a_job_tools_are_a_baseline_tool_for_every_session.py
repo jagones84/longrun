@@ -92,8 +92,11 @@ check("C a coordinator's scope is still its own SUBTREE",
 check("C the top lead still sees its whole cascade",
       LRA.coordinator_scope("s-lead") == {LEAD, SUB, WORKER},
       LRA.coordinator_scope("s-lead"))
-check("C a leaf has NO subtree fence (it reaches the org)",
-      LRA.coordinator_scope("s-solo") is None,
+check("C a leaf has NO subtree fence at the JOB gate (it reaches the org)",
+      LRA.job_scope("s-solo") is None,
+      LRA.job_scope("s-solo"))
+check("C coordinator_scope keeps its org-chart meaning (a leaf = empty set)",
+      LRA.coordinator_scope("s-solo") == set(),
       LRA.coordinator_scope("s-solo"))
 check("C the Architect / operator are still unrestricted",
       LRA.coordinator_scope("architect") is None and LRA.coordinator_scope(None) is None)
@@ -113,6 +116,23 @@ _own = LRA.execute("job.create", {"aim": "own team", "agents": [SUB]},
                    run_id="s-lead")
 check("D a coordinator still creates inside its subtree",
       _own.get("ok") is True, _own.get("error"))
+
+# ---- E) the widened verbs: a leaf is not blocked, and delete still asks ----
+for verb in ("job.dispatch", "job.list", "job.get", "job.delete"):
+    _d, _r = REG.classify(verb, {"run_id": "s-solo"})
+    check("E a leaf's %s is not denied by the gate" % verb, _d != "denied", _r)
+# job.delete keeps its ask-first approval class even though the GATE is open.
+_del = REG.tool_spec("job.delete") or {}
+check("E job.delete still asks first (approval class unchanged)",
+      _del.get("approval") == "required", _del.get("approval"))
+# a coordinator's outsider refusal is STILL a real refusal — the gate is open, so the
+# refusal comes from the HANDLER (check D above: exit 126 permission_denied), never from
+# a silent retarget.
+_out2 = LRA.execute("job.create", {"aim": "poach again", "agents": ["s-other"]},
+                    run_id="s-lead")
+check("E a coordinator's outsider job is still refused by the handler",
+      _out2.get("permission_denied") is True and _out2.get("exit_code") == 126,
+      _out2.get("error"))
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
