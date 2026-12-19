@@ -555,6 +555,34 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         if not sess:
             out["skipped"].append({"session": sid, "why": "session no longer exists"})
             continue
+        # 2026-12-20: the staleness bound for the orphan stamp, checked FIRST
+        # (before the idempotence marker checks below, which would otherwise
+        # skip the session and leave the stale stamp on disk to re-enter the
+        # scan at every boot). A stamp left by a turn that died long before
+        # this shutdown earns no continuation: clear it (the transcript
+        # stays) instead of delivering into an idle session. Only for
+        # ORPHAN-sourced entries (no inflight record): a session with a
+        # record in the dying process's inflight file was live by
+        # definition, whatever the stamp's age (pin 0bfed55e4e64: a new
+        # interruption of a resumed turn must deliver again). A stamp with
+        # no `at` keeps the legacy behaviour: its age is unproven, not
+        # proven stale.
+        try:
+            _stamp_at = float((sess.get("interrupted") or {}).get("at") or 0)
+        except (TypeError, ValueError):
+            _stamp_at = 0.0
+        if (info.get("ts") is None and _stamp_at
+                and _stamp_at < _stale_before):
+            try:
+                sess.pop("interrupted", None)
+                from longrun.memory import stores as _st2
+                _st2.save_session(sess)
+            except Exception:  # noqa: BLE001 — cleanup never blocks recovery
+                pass
+            out["skipped"].append({
+                "session": sid,
+                "why": "stale interrupted stamp — turn not live at shutdown"})
+            continue
         tail = (sess.get("messages") or [])[-3:]
         # 2026-11-15: the restart ticket path renamed its meta keys when it moved
         # from Matrix to the harness; both spellings mean "already continued".
@@ -575,31 +603,6 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             # reconcile_orphan_turns did not classify it as half-done: either the
             # turn really ended before the process died, or it left no user turn.
             out["skipped"].append({"session": sid, "why": "no interrupted turn"})
-            continue
-        # 2026-12-20: the same staleness bound for the orphan stamp — a stamp
-        # left by a turn that died long before this shutdown earns no
-        # continuation. Clear it (the transcript stays) instead of delivering
-        # into an idle session. This applies only to ORPHAN-sourced entries
-        # (no inflight record): a session with a record in the dying
-        # process's inflight file was live by definition, whatever the
-        # stamp's age (pin 0bfed55e4e64: a new interruption of a resumed
-        # turn must deliver again). A stamp with no `at` keeps the legacy
-        # behaviour: its age is unproven, not proven stale.
-        try:
-            _stamp_at = float((sess.get("interrupted") or {}).get("at") or 0)
-        except (TypeError, ValueError):
-            _stamp_at = 0.0
-        if (info.get("ts") is None and _stamp_at
-                and _stamp_at < _stale_before):
-            try:
-                sess.pop("interrupted", None)
-                from longrun.memory import stores as _st2
-                _st2.save_session(sess)
-            except Exception:  # noqa: BLE001 — cleanup never blocks recovery
-                pass
-            out["skipped"].append({
-                "session": sid,
-                "why": "stale interrupted stamp — turn not live at shutdown"})
             continue
         try:
             if active(sid):
