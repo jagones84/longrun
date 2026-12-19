@@ -1,0 +1,18 @@
+# Documentation freshness (skill `architecture-docs`, checker `arch_staleness`).
+# The architecture set is refreshed after SUBSTANTIAL changes, not every merge;
+# this threshold is how much code drift is tolerated before the set is declared
+# stale. Read by scripts/arch_staleness.py (the ONE home of the number).
+arch_staleness:
+  # Commits the codebase may advance past a file's arch-stamp before that
+  # file is reported "docs stale, update due".
+  threshold_commits: 20
+  # The stamped set: the technical spec / architecture text (for agents) and
+  # the Archify diagrams (for humans). No separate TECHNICAL/SPEC document
+  # exists — docs/ARCHITECTURE.md IS the technical specification, so it is
+  # stamped and refreshed by the same mechanism.
+  files:
+    - docs/ARCHITECTURE.md
+    - docs/diagrams/architecture.svg
+    - docs/diagrams/longrun-architecture.html
+    - docs/diagrams/longrun-architecture-detail.html
+    - docs/diagrams/longrun-turn-workflow.html

@@ -9,6 +9,15 @@ data: no import, no side effect, nothing to execute.
 (``model/prompt.py``), ``core/server.py`` and the tests keep importing them from
 the module they always did — this file adds NO new public surface.
 
+Spec-C (2026-12-19): an `Orient first (any codebase)` section now precedes
+the concepts (general rule; the Longrun-specific read stays canonical in
+HOW TO SEARCH step 6), and three duplications were MOVED to their canonical
+homes, not deleted: task-list rules -> TASK_POLICY, delegation protocol ->
+CHAT_TOOL_PROMPT, mandatory-skills text -> the identity section's
+Fundamental skills (SKILLS_POLICY keeps only a pointer + the skilltemp
+rule). Architecture-docs freshness lives in the `architecture-docs` skill
++ checker `arch_staleness` (config/docs.yaml), pointed to, never copied.
+
 Minimal by design (2026-12-14): only fundamentals ride the prompt — concepts,
 fundamental skills, fundamental tools, where things are, how to search. Detail
 lives in skills and rule files, never duplicated here (one home per concept).
@@ -39,15 +48,15 @@ SYSTEM_PROMPT = (
     "thousand hours\" wants 17, not 17000; \"as a percentage\" wants 12.5, not 0.125.\n"
     "You are a tool-using agent, not a plain chatbot: chat AND act. "
     "Never show JSON to the user.\n"
+    "\n\n## Orient first (any codebase)\n"
+    "- Before modifying ANY codebase, read its architecture + docs first: README, ARCHITECTURE/docs, diagrams. Never edit blind.\n"
+    "- Longrun-specific: that read is step 6 of HOW TO SEARCH below — `docs/ARCHITECTURE.md` + `docs/diagrams/`.\n"
     "\n\n## Fundamental concepts\n"
     "- An agent IS a session. A job runs a read-only coordinator PLAN + workers.\n"
     "- An in-chat batch is a Session Job (SJ<n>). Teams are an org chart, never hardcoded.\n"
     "- Re-discover teams live: `agent.list` / `team.list` / `self.tools`. Only listed A-ids.\n"
-    "- The task list (`todo.write`, 2-8 steps) is re-shown every turn.\n"
-    "- Work ONE step at a time: `doing` before starting, `done` with evidence after.\n"
-    "- The user's latest request always outranks the list.\n"
-    "- `subagent` = ONE child: no id = FRESH child, `subagent_id` = RECALL an existing one (keeps its thread). Write the aim complete.\n"
-    "- `batch` = several independent subagents TOGETHER; `agentcall.launch` = a teammate's session.\n"
+    "- The task list: canonical rules in `## Your task list` below — one step at a time, evidence to close.\n"
+    "- `subagent` = ONE child (fresh, or RECALL by `subagent_id`); `batch` = many together; `agentcall.launch` = a teammate.\n"
     "- Skills are stored procedures: scan before improvising, then follow the skill.\n"
     "- Memory is prior facts + preferences. The CODE wins over a rule describing it.\n"
     "\n\n## Use your tools, not the shell\n"
@@ -176,11 +185,9 @@ SKILLS_POLICY = (
     "then LOAD it with the `skills` tool "
     '({"action":"read","name":"<name>"}) and follow it step by step. The skills '
     "section below carries the exact calls.\n"
-    "TWO skills are MANDATORY and already loaded IN FULL every turn (do not re-read "
-    "them): `gitevolve` (the ONE git/evolve workflow — any codebase, and the harness "
-    "itself) and `autodebug` (register structural problems in ~/.longrun/autodebug/). "
-    "On FIRST contact with a repo, read `repo-orientation`. All other skills are "
-    "discovered on demand with `skills.search` + `skills.read`. A skill you need but "
+    "The mandatory skills (`gitevolve`, `autodebug`) and the first-contact "
+    "`repo-orientation` rule are canonical in the identity section (Fundamental "
+    "skills) — not repeated here. A skill you need but "
     "cannot find installed: `skilltemp.find` + `skilltemp.add` fetch it from the open "
     "skills ecosystem into `skills/tmp/` for the CURRENT job (then `skills.read` it).\n"
 )

@@ -1,7 +1,13 @@
 # Longrun Architecture
 
+<!-- arch-stamp: commit=400391c8 date=2026-12-19 -->
+
 *Living map. The code is the source of truth; this is the map. Update it in the
-same commit as any structural change (freshness rule, 2026-10-25). The component
+same commit as any structural change (freshness rule, 2026-10-25). This file is
+ALSO the technical specification: no separate `TECHNICAL*`/`SPEC*` document
+exists, so spec and architecture are stamped and refreshed together by the one
+mechanism — skill `architecture-docs`, drift measured by
+`scripts/arch_staleness.py` (threshold in `config/docs.yaml`).* The component
 diagram under [`diagrams/`](diagrams/architecture.svg) is the visual half of this
 page and is generated from a checked spec, so the two cannot drift apart.*
 
@@ -47,6 +53,7 @@ the process rather than of a component:
 - Interfaces
 - Diagrams
 - Entry points
+- Complete module inventory
 
 ## The object model (five levels)
 
@@ -530,7 +537,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 155 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 156 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
@@ -1803,3 +1810,44 @@ The repo-root `server.py`, `forge.py`, `mcp_server.py` are **launcher shims** (t
 `src/` on `sys.path` and call the package `main()`). Real code lives in
 `src/longrun/<subpackage>/`; modules import each other with absolute
 `from longrun.<subpackage> import ...` paths.
+
+## Complete module inventory
+
+Every module/script in the tree, grouped by macro-area — none omitted.
+Generated from the tree; refresh it with the set (skill `architecture-docs`).
+
+**`src/longrun/__pycache__/`** (0): .
+
+**`src/longrun/agent/`** (14): `acceptance.py`, `agency.py`, `agent.py`, `agents.py`, `architect.py`, `automation_log.py`, `bridge.py`, `editorctx.py`, `prompts.py`, `role_seeds.py`, `session_jobs.py`, `subagent.py`, `swarm.py`, `trace_policy.py`.
+
+**`src/longrun/core/`** (43): `api_v02.py`, `artifacts.py`, `capabilities.py`, `chat_starts.py`, `commands.py`, `configfiles.py`, `connectors.py`, `context_breakdown.py`, `deck_views.py`, `diagnostics.py`, `events.py`, `evolution.py`, `forge.py`, `git_analysis.py`, `harness_attach.py`, `health.py`, `homemove.py`, `httpapi.py`, `inflight.py`, `market.py`, `market_plugins.py`, `market_sync.py`, `market_taxonomy.py`, `matrix.py`, `repogit.py`, `restart.py`, `scheduler.py`, `self_repair.py`, `server.py`, `settings.py`, `shutdown.py`, `sidebar_order.py`, `slash.py`, `sse.py`, `telegram/binding.py`, `telegram/channel.py`, `telegram/client.py`, `telegram/render.py`, `telegram/slash.py`, `trace_export.py`, `turnstate.py`, `webhooks.py`, `webui_guard.py`.
+
+**`src/longrun/evolve/`** (1): `optimizer.py`.
+
+**`src/longrun/gen/`** (2): `generate.py`, `surfaces.py`.
+
+**`src/longrun/harness/`** (207): `backtrace.py`, `capability_protocol.py`, `checks/admission_schedule.py`, `checks/anytime_cert.py`, `checks/api_contract.py`, `checks/approval_audit.py`, `checks/arch_staleness.py`, `checks/assumption_carry.py`, `checks/attestation_trust.py`, `checks/autodebug_register.py`, `checks/autonomy.py`, `checks/awareness.py`, `checks/belief_probe.py`, `checks/budget_audit.py`, `checks/capacity_pools.py`, `checks/compensation.py`, `checks/completion_gate.py`, `checks/complexity_frontier.py`, `checks/composed_harm.py`, `checks/conduct_audit.py`, `checks/context_cost.py`, `checks/context_folding.py`, `checks/context_pipeline.py`, `checks/context_prefetch.py`, `checks/context_regime.py`, `checks/context_tariff.py`, `checks/continuation_audit.py`, `checks/continuation_policy.py`, `checks/criterion_verification.py`, `checks/cross_env_tasks.py`, `checks/defense_envelope.py`, `checks/deliberation_audit.py`, `checks/detour.py`, `checks/diagnostics.py`, `checks/dialogue_allocation.py`, `checks/doc_maintenance.py`, `checks/dreaming.py`, `checks/evals_baseline.py`, `checks/evidence_gate.py`, `checks/evidence_replay.py`, `checks/evidence_review.py`, `checks/evidence_scope.py`, `checks/evidence_warrant.py`, `checks/evolution_capabilities.py`, `checks/execution_fingerprint.py`, `checks/execution_policy.py`, `checks/exfil_defense.py`, `checks/expectations.py`, `checks/experiment_ledger.py`, `checks/fast_path.py`, `checks/fault_episode.py`, `checks/flow_guard.py`, `checks/gain_control.py`, `checks/gap_leak.py`, `checks/gateway_shape.py`, `checks/governance.py`, `checks/graph_topology.py`, `checks/guideline_budget.py`, `checks/handoff_audit.py`, `checks/handoff_depth.py`, `checks/handoff_governance.py`, `checks/harness_coverage.py`, `checks/harness_evolution.py`, `checks/harness_record.py`, `checks/harness_update_gate.py`, `checks/history_truth.py`, `checks/hypergraph_ke.py`, `checks/instruction_audit.py`, `checks/intake_gate.py`, `checks/intent_contract.py`, `checks/intent_journal.py`, `checks/invocation_reliability.py`, `checks/lesson_gate.py`, `checks/local_cost.py`, `checks/longhorizon_eval.py`, `checks/measurement_spec.py`, `checks/memory_commune.py`, `checks/memory_credit.py`, `checks/memory_poison.py`, `checks/model_budget.py`, `checks/model_handoff.py`, `checks/multiagent_formation.py`, `checks/must_say.py`, `checks/number_provenance.py`, `checks/operational_policy.py`, `checks/optimizer_memory.py`, `checks/orchestration_credit.py`, `checks/outcome.py`, `checks/paired_trial.py`, `checks/patch_probe.py`, `checks/pipeline_traceability.py`, `checks/platform_eval.py`, `checks/preset_audit.py`, `checks/principal_policy.py`, `checks/principals.py`, `checks/priority_criteria.py`, `checks/privacy_audit.py`, `checks/privacy_memory.py`, `checks/program_judge.py`, `checks/progress_guard.py`, `checks/prompt_audit.py`, `checks/provider_binding.py`, `checks/purple_loop.py`, `checks/redteam_coverage.py`, `checks/reference_integrity.py`, `checks/regret_ledger.py`, `checks/render_defense.py`, `checks/repair_audit.py`, `checks/replay_parity.py`, `checks/requirement_loop.py`, `checks/resolution_budget.py`, `checks/restart_verify.py`, `checks/reversibility.py`, `checks/round_controller.py`, `checks/rubric_verification.py`, `checks/rule_port.py`, `checks/rule_retrieval.py`, `checks/scoring_mode.py`, `checks/secure_replan.py`, `checks/security_lattice.py`, `checks/selective_replay.py`, `checks/self_directed.py`, `checks/session_protocol.py`, `checks/setup_blocks.py`, `checks/silent_edit.py`, `checks/simulator_audit.py`, `checks/skill_adapter.py`, `checks/skill_cache.py`, `checks/skill_cfi.py`, `checks/skill_compiler.py`, `checks/skill_conflict.py`, `checks/skill_evolution.py`, `checks/skill_flow.py`, `checks/skill_gate.py`, `checks/skill_grounding.py`, `checks/skill_prune.py`, `checks/skill_quality.py`, `checks/skill_repair.py`, `checks/skill_retrieval.py`, `checks/skill_value.py`, `checks/sparse_eval.py`, `checks/state_evidence.py`, `checks/stateful_scheduling.py`, `checks/step_zero.py`, `checks/stress_evolution.py`, `checks/takeover_eval.py`, `checks/team_safety.py`, `checks/teammate_eval.py`, `checks/tool_extension.py`, `checks/tool_graph.py`, `checks/transcript_privacy.py`, `checks/trap_path.py`, `checks/trust_boundary.py`, `checks/uncertainty_context.py`, `checks/validation_ladder.py`, `checks/value_disposition.py`, `checks/work_transfer.py`, `checks/write_integrity.py`, `compaction_brief.py`, `compaction_cache.py`, `completion_signal.py`, `conversation_health.py`, `counterfactual.py`, `cycle.py`, `docs_guard.py`, `domain_adapter.py`, `edit_loop.py`, `effect_recovery.py`, `effect_state.py`, `effect_types.py`, `env_card.py`, `execution/compose.py`, `execution/contrast.py`, `execution/editors.py`, `execution/gateway.py`, `execution/probe.py`, `execution/runner.py`, `execution/snapshot.py`, `execution/unixshim.py`, `execution/whole.py`, `graph_topology.py`, `harness_audit.py`, `harness_coverage.py`, `hazard_notice.py`, `intent_audit.py`, `invariants.py`, `library.py`, `manifest.py`, `memory_authority.py`, `memory_channel.py`, `model_cascade.py`, `modelcf.py`, `observation.py`, `prefix_score.py`, `recall_log.py`, `record.py`, `regularizer.py`, `reuse.py`, `run_metrics.py`, `shellread.py`, `skill_os_contract.py`, `skills_maintenance.py`, `time_budget.py`, `tool_policy.py`, `verification_transport.py`, `work_report.py`, `workspace_check.py`.
+
+**`src/longrun/integrations/`** (2): `paperclip_adapter.py`, `paperclip_bot.py`.
+
+**`src/longrun/interop/`** (7): `acp.py`, `agent_plugins.py`, `browser_gate.py`, `mcp.py`, `mcp_client.py`, `mcp_codemode.py`, `mcp_server.py`.
+
+**`src/longrun/memory/`** (28): `anchors.py`, `attribution.py`, `autoidx.py`, `checkpoints.py`, `chunk.py`, `codeindex.py`, `conflict_surface.py`, `costlog.py`, `docio.py`, `dreaming_runner.py`, `embedcfg.py`, `fact_ledger.py`, `indexcfg.py`, `knowledge.py`, `lifecycle.py`, `matrix_promoted_hooks.py`, `memory.py`, `operator_memory.py`, `read_boundary.py`, `rewind.py`, `rule_surface.py`, `rules.py`, `semantic.py`, `skills.py`, `sqlkit.py`, `stores.py`, `threads.py`, `vectors.py`.
+
+**`src/longrun/model/`** (20): `answer_cache.py`, `compaction_config.py`, `context_engine.py`, `context_limits.py`, `costs.py`, `decision.py`, `embed.py`, `genai_semconv.py`, `keys.py`, `otel_tracing.py`, `prompt.py`, `providers.py`, `rerank.py`, `rllm.py`, `routing.py`, `runmetrics.py`, `structured.py`, `tool_clearing.py`, `vault.py`, `vision.py`.
+
+**`src/longrun/orbit/`** (6): `api.py`, `attention.py`, `bay.py`, `decisions.py`, `orchestrator.py`, `registry.py`.
+
+**`src/longrun/orchestrate/`** (8): `handoff_policy.py`, `jobcost.py`, `jobs.py`, `orchestration.py`, `roles.py`, `routines.py`, `scan.py`, `teams.py`.
+
+**`src/longrun/plan/`** (16): `artifacts.py`, `bestofn.py`, `canary.py`, `commitment.py`, `difficulty.py`, `docs.py`, `goal.py`, `heldout.py`, `judge.py`, `keepgoing.py`, `prm.py`, `procedure.py`, `stopping.py`, `taskgraph.py`, `turn_verify.py`, `verify.py`.
+
+**`src/longrun/research/`** (3): `executor.py`, `research.py`, `researchcfg.py`.
+
+**`src/longrun/tools/`** (33): `approval_review.py`, `approvals.py`, `bgjobs.py`, `curation.py`, `devices.py`, `diag.py`, `edits.py`, `hooks.py`, `matrix_guard.py`, `permission_mode.py`, `promoted/_patterns.py`, `promoted/agentcall.py`, `promoted/artifacts.py`, `promoted/chatroom.py`, `promoted/commands.py`, `promoted/connectors.py`, `promoted/cost.py`, `promoted/diskrot.py`, `promoted/graph.py`, `promoted/grep.py`, `promoted/market.py`, `promoted/ruleaudit.py`, `promoted/skilltemp.py`, `promoted/sysprobe.py`, `promoted/test.py`, `promoted/toolcontract.py`, `promoted/webhooks.py`, `promoted/webui.py`, `registry.py`, `sandbox.py`, `sandbox_escape.py`, `term.py`, `tools.py`.
+
+**`src/longrun/util/`** (22): `dag.py`, `dataio.py`, `delivery.py`, `evals.py`, `fswrite.py`, `improve.py`, `inbox.py`, `meta.py`, `osutil.py`, `paths.py`, `provenance.py`, `residency.py`, `runtree.py`, `selection.py`, `skills_miner.py`, `steering.py`, `stt_worker.py`, `textkit.py`, `tracing.py`, `tts_voices.py`, `tts_worker.py`, `voice.py`.
+
+**Repo root launchers** (3): `forge.py`, `mcp_server.py`, `server.py`.
+
+**`scripts/`** (21): `scripts/arch_staleness.py`, `scripts/bench-gaia.sh`, `scripts/bench-jobbench.sh`, `scripts/bench-lhb.sh`, `scripts/bench-polyglot.sh`, `scripts/bench-swebench.sh`, `scripts/bench-terminal-bench.sh`, `scripts/check.sh`, `scripts/count_god_units.py`, `scripts/count_import_cycles.py`, `scripts/count_private_attrs.py`, `scripts/count_private_imports.py`, `scripts/count_silent_excepts.py`, `scripts/gaia_postmortem.py`, `scripts/guardrail-baseline.txt`, `scripts/hooks/guard_git.py`, `scripts/new_test.py`, `scripts/open-ui-voice.bat`, `scripts/open-ui-voice.ps1`, `scripts/seed_teams.py`, `scripts/tb-screen.sh`.
