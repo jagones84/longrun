@@ -863,8 +863,9 @@ signals — run BEFORE the merge), then `merge` lands it on the integration bran
 (`Experimental-Refactor`, `--no-ff`, optional push) or `abandon` removes it.
 `merge` lands any branch — an `evo/<name>` experiment or a FOREIGN branch
 (`fix/*`, `auto/*`, any existing ref, passed by full name) — under the same
-gates (dry-run, loss-risk, undefined-names, restore tag, test oracle). The
-`evo(<name>):` tip
+gates (dry-run, loss-risk, undefined-names, restore tag, test oracle; the
+undefined-names gate runs ruff F821 on the files the branch touches and DECLARES
+a skip when ruff is not installed). The `evo(<name>):` tip
 format is the evolve-commit contract, NOT a merge requirement (operator order
 2026-12-15): a foreign tip is identified by the merge, never re-copied.
 Every session, team
