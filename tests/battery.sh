@@ -188,12 +188,22 @@ fi
 
 # One isolated test run (its own throwaway data dirs).
 #
+# CONFINEMENT (2026-12-19): the WHOLE user-data home must live under `$2`. Every
+# `LONGRUN_*_DIR` store knob is set, but the home ROOT itself was NOT — so with
+# `LONGRUN_DATA_HOME` unset `paths.HOME_DIR` stayed the OPERATOR'S live `~/.longrun`
+# and everything derived from it (TARGET_DATA_DIR, and WORKSPACES_DIR which has no
+# per-store override) pointed at real user data. A test that created or deleted a
+# workspace then wrote into the live home. `LONGRUN_DATA_HOME` + `LONGRUN_WORKSPACES_ROOT`
+# close that hole; a new home-derived store knob belongs HERE in the same commit.
+#
 # LONGRUN_OFFLINE=1 is the LOCAL-MODEL KILLSWITCH, not a hint: with it set,
 # `providers.reachable/probe/probe_model` refuse to open any socket, so no test
 # can reach (let alone load) the machine's local model router. See LOCAL_MODEL_TESTS.
 _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit code
   PYTHONPYCACHEPREFIX="$PYC" \
+  LONGRUN_DATA_HOME="$2/home" \
   LONGRUN_DATA_DIR="$2/data" \
+  LONGRUN_WORKSPACES_ROOT="$2/workspaces" \
   LONGRUN_CONFIG_DIR="$2/cfg" \
   LONGRUN_SESSIONS_DIR="$2/sessions" \
   LONGRUN_DB="$2/events.db" \
@@ -220,7 +230,8 @@ _run_one() {
   start_ms="$(date +%s%3N)"
   printf 'START %-42s %s\n' "$name" "$(date -u +%FT%TZ)" >> "$PROGRESS"
   mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
-           "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/matrix_src" "$d/matrix_dot"
+           "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/home" "$d/workspaces" \
+           "$d/matrix_src" "$d/matrix_dot"
   _isolated_py "$t" "$d"
   test_status=$?
   # 2026-11-18 (release gate): a test killed by a SIGNAL (rc>128 — the 7 SIGSEGV of
@@ -235,7 +246,8 @@ _run_one() {
     rm -rf "$d"
     d="$(mktemp -d "${TMPDIR:-/tmp}/sf-t-XXXXXX")"
     mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
-             "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/matrix_src" "$d/matrix_dot"
+             "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/home" "$d/workspaces" \
+             "$d/matrix_src" "$d/matrix_dot"
     _isolated_py "$t" "$d"
     test_status=$?
     if [ "$test_status" -eq 0 ]; then
