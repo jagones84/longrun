@@ -38,8 +38,10 @@ controller runs headless (batch) and inside a chat turn alike.
 """
 import contextlib
 import functools
+import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -1419,6 +1421,102 @@ def merge_loss_risk(merge_branch, branch):
             "deleted_by_branch": sorted(del_b)}
 
 
+def _ruff_bin():
+    """The repo's ruff, or the PATH one. Empty string when neither exists."""
+    local = os.path.join(repo_root(), ".venv", "bin", "ruff")
+    if os.path.isfile(local) and os.access(local, os.X_OK):
+        return local
+    for d in (os.environ.get("PATH") or "").split(os.pathsep):
+        cand = os.path.join(d, "ruff")
+        if d and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return ""
+
+
+def undefined_names(base_ref, ref):
+    """Undefined names (ruff F821) a branch ADDS in the Python files it touches.
+
+    2026-12-18: a signature refactor dropped `chat_id` from `_send_upload`'s
+    parameters while the body kept writing `_field("chat_id", chat_id)`. Every
+    Telegram voice note died with `name 'chat_id' is not defined`, swallowed by a
+    best-effort except, and the merge landed: `review` read the method and reported
+    many findings but not the undefined name, and no static check ran on the
+    branch. An undefined name is the one defect a machine can settle in a second —
+    so the merge gate settles it before the restore point is torn.
+
+    ONLY what the branch introduces counts: the finding is keyed by the NAME, never
+    by its line number, so a branch that merely shifts lines in a file already
+    carrying a pre-existing F821 never blocks an unrelated merge. When ruff is not
+    installed the gate reports a declared `skipped` — never a silent pass — and
+    every failure path (git error, ruff crash, unparseable output) is DECLARED in
+    the returned dict instead of being folded into `ok: True`.
+    """
+    ruff = _ruff_bin()
+    if not ruff:
+        return {"ok": True, "skipped": "ruff not installed", "files": 0,
+                "checked": 0, "added": [], "error": ""}
+    r = _git(["diff", "--name-only", base_ref, ref])
+    if not r["ok"]:
+        return {"ok": True, "skipped": "git diff failed: %s" % (r["err"] or "")[:160],
+                "files": 0, "checked": 0, "added": [], "error": r["err"] or ""}
+    files = [p.strip() for p in (r["out"] or "").splitlines()
+             if p.strip().endswith(".py")]
+
+    def _names(rev, path):
+        """The set of UNDEFINED NAMES in `rev:path`. `(set, error)` — an unreadable
+        file or a ruff failure is an ERROR, never an empty set."""
+        blob = _git(["show", "%s:%s" % (rev, path)])
+        if blob["ok"]:
+            text = blob["out"] or ""
+        elif rev == base_ref:
+            return set(), ""     # the branch ADDED the file: nothing before it
+        else:
+            return set(), "git show %s:%s failed: %s" % (rev, path,
+                                                          (blob["err"] or "")[:120])
+        try:
+            p = subprocess.run(
+                [ruff, "check", "--select", "F821", "--output-format=json",
+                 "--stdin-filename", path, "-"],
+                input=text, capture_output=True, text=True, timeout=120)
+        except Exception as exc:  # noqa: BLE001 — reported, never a silent skip
+            return set(), "ruff failed to run: %s" % str(exc)[:120]
+        if p.returncode not in (0, 1):
+            return set(), "ruff exit %d: %s" % (p.returncode, (p.stderr or "")[:120])
+        try:
+            rows = json.loads(p.stdout or "[]")
+        except ValueError:
+            return set(), "ruff output not JSON: %s" % (p.stdout or "")[:120]
+        if not isinstance(rows, list):
+            return set(), "ruff output not a list"
+        out = set()
+        for row in rows:
+            if not isinstance(row, dict) or row.get("code") != "F821":
+                continue
+            msg = str(row.get("message") or "")
+            m = re.search(r"`([^`]+)`", msg)
+            if m:
+                out.add(m.group(1))
+        return out, ""
+
+    added, checked, errors = [], 0, []
+    for path in files[:40]:
+        now, e_now = _names(ref, path)
+        if e_now:
+            errors.append(e_now)
+            continue
+        before, e_before = _names(base_ref, path)
+        if e_before:
+            errors.append(e_before)
+            continue
+        checked += 1
+        fresh = sorted(now - before)
+        if fresh:
+            added.append({"path": path, "names": fresh[:10]})
+    return {"ok": not added, "skipped": "", "files": len(files), "checked": checked,
+            "truncated": len(files) > 40, "added": added,
+            "error": "; ".join(errors)[:300]}
+
+
 def _badge_files_tracked():
     """True when README.md + tests/badge_sync.py are BOTH in the index.
 
@@ -1597,6 +1695,22 @@ def merge(name, push=False):
                               "No ack, no merge."
                               % (", ".join(_unacked),
                                  _risk["detail"] or "delete-vs-modify"))}
+    # Gate 2b — undefined names (ruff F821) the branch INTRODUCES. A rename that
+    # drops a parameter while the body still writes it merges clean, reviews clean
+    # and dies at runtime inside a swallowed except (2026-12-18: `chat_id`). The
+    # machine can settle this in a second, so it does — before the restore point.
+    _undef = undefined_names(_risk.get("base") or merge_branch, branch)
+    if _undef.get("ok") is False:
+        return {"ok": False, "name": n, "branch": merge_branch,
+                "undefined_names": _undef["added"],
+                "hint": ("run the static check in the worktree: `ruff check "
+                         "--select F821 <path>`; fix the name (or import it) and "
+                         "commit again"),
+                "error": ("merge refused: the branch introduces undefined name(s) "
+                          "%s — Python would raise NameError at runtime; nothing "
+                          "merged, tree untouched"
+                          % ", ".join("%s in %s" % ("/".join(x["names"]), x["path"])
+                                     for x in _undef["added"][:5]))}
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
@@ -1690,6 +1804,14 @@ def merge(name, push=False):
         out["deletion_ack"] = sorted(_acked)
     if _badge_out:
         out["badge_sync"] = _badge_out
+    # The static gate's outcome is DECLARED, never assumed: a skip (ruff absent,
+    # git diff failed) and a truncated file list both ride the merge result, so a
+    # permanently missing ruff cannot silently disable the check unnoticed.
+    out["undefined_names"] = {"checked": _undef.get("checked", 0),
+                              "files": _undef.get("files", 0),
+                              "skipped": _undef.get("skipped", ""),
+                              "error": _undef.get("error", ""),
+                              "truncated": bool(_undef.get("truncated"))}
     # Gate 3 — post-merge claim check (file level): every path the branch
     # ADDED/MODIFIED must exist in the merged HEAD. A missing one means the
     # merge swallowed it (e.g. rename/delete) — the merge STANDS but the
