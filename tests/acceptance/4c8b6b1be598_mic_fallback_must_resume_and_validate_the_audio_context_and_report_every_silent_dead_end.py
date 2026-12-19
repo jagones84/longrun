@@ -71,22 +71,16 @@ const stopSrc = fs.readFileSync(process.argv[3], "utf8");
    ReferenceError — a red pin everybody learned to argue away. Reading them back
    means a new constant cannot break the driver again. */
 const constSrc = fs.readFileSync(process.argv[4], "utf8");
-/* How many frames the capture needs before it stops itself, READ from the module's
-   own constant: it was 30 when the mic was 3 s and is 80 at 8 s (2026-12-18). A
-   hardcoded loop count would silently stop reaching `_sttFallbackStop` again. */
-const _sttStopFrames = (() => {
-  try {
-    const v = new Function(constSrc + "\nreturn _STT_SILENCE_FRAMES;")();
-    return typeof v === "number" && v > 0 ? v : 0;
-  } catch (e) { return 0; }
-})();
+/* Headroom past the module's own stop threshold: the loop must OVERSHOOT it so
+   `_sttFallbackStop` is actually reached, never merely approached. */
+const _STARTUP_SLACK_FRAMES = 20;
 
 /* `canResume:false` models the browser that refuses to resume without a gesture:
    the context stays suspended and NO frame is ever delivered. */
 function scenario(canResume, deliverFrames) {
   const log = { help: [], who: [], frames: 0, stopCalls: 0, timers: [], procs: [],
-                resumeCalls: 0, ctx: null };
-  const prelude = constSrc + `
+                resumeCalls: 0, ctx: null, sttFrames: -1 };
+  const prelude = `
     let _sttRec = null, _sttSilence = 0, _sttTimer = null, _micPath = "";
     function _micPaint() {}
     function voiceHelp(r) { __log.help.push(String(r)); }
@@ -121,7 +115,15 @@ function scenario(canResume, deliverFrames) {
     async function fetch() { return { ok: true, json: async () => ({ text: "x" }) }; }
     const _sendEpoch = 0;
   `;
-  const body = prelude + fnSrc + "\n" + stopSrc +
+  /* The module's own constants are evaluated AFTER the stubs exist and INSIDE the
+     same function scope as the code under test, so the frame count this loop reads
+     and the threshold the code compares against can never disagree. A constant
+     that cannot be resolved lands as -1 and FAILS check B0c instead of quietly
+     looping a hardcoded 40 times over a capture that would never stop. */
+  const body = prelude + "\n" + constSrc +
+    "\n__log.sttFrames = (typeof _STT_SILENCE_FRAMES === \"number\") ?\n" +
+    "  _STT_SILENCE_FRAMES : -1;" +
+    "\n" + fnSrc + "\n" + stopSrc +
     "\nreturn _sttFallback('probe');";
   const f = new Function("__log", "__canResume", body);
   return f(log, canResume).then(() => {
@@ -130,7 +132,7 @@ function scenario(canResume, deliverFrames) {
        silence (peak 0) grows the silence counter exactly as a quiet room would. */
     /* A suspended context delivers ZERO frames; only a RUNNING one does. */
     const live = deliverFrames && log.ctx && log.ctx.state === "running";
-    const _loops = _sttStopFrames ? _sttStopFrames + 20 : 40;
+    const _loops = log.sttFrames > 0 ? log.sttFrames + _STARTUP_SLACK_FRAMES : 0;
     for (let k = 0; k < _loops; k++) {
       if (live && proc && proc.onaudioprocess) {
         proc.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
@@ -154,12 +156,42 @@ function scenario(canResume, deliverFrames) {
 
 
 def _module_consts(text):
-    """The module's top-level `const X = ...;` declarations, verbatim."""
-    import re as _re
-    # Greedy to the LAST semicolon on the line: a declaration whose value is a
-    # data: URL carries a `;` inside the string and must not be cut in half.
-    return "\n".join(_re.findall(
-        r"^const\s+[A-Za-z_$][\w$]*\s*=[^\n]*;", text, _re.M))
+    """The module's top-level `const X = ...;` declarations, verbatim.
+
+    A declaration is read to its REAL end — tracking strings and bracket depth — so
+    a multi-line literal or a `data:` URL carrying a `;` inside the string is copied
+    whole instead of being cut at the first semicolon on the line.
+    """
+    out = []
+    i = 0
+    text = "\n" + text      # a declaration on line 1 must count too
+    while True:
+        # a declaration starts at column 0 of its own line
+        i = text.find("\nconst ", i)
+        if i < 0:
+            break
+        i += 1
+        j, depth, quote = i, 0, ""
+        while j < len(text):
+            ch = text[j]
+            if quote:
+                if ch == "\\":
+                    j += 1
+                elif ch == quote:
+                    quote = ""
+            elif ch in "'\"`":
+                quote = ch
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif ch == ";" and depth == 0:
+                j += 1
+                break
+            j += 1
+        out.append(text[i:j])
+        i = j
+    return "\n".join(out)
 
 
 def run_scenarios():
@@ -194,6 +226,12 @@ if res:
     check("B0b the suspended context really stayed suspended",
           res["cannotResume"]["ctx"]["state"] == "suspended",
           res["cannotResume"]["ctx"]["state"])
+    # The driver's loop bound is READ from this constant, so an unresolvable one
+    # must FAIL here rather than silently looping a hardcoded count over a capture
+    # that would never stop.
+    check("B0c the module's own _STT_SILENCE_FRAMES was resolved",
+          res["resumed"].get("sttFrames", -1) > 0,
+          res["resumed"].get("sttFrames"))
 if res:
     nr = res["cannotResume"]
     rs = res["resumed"]
