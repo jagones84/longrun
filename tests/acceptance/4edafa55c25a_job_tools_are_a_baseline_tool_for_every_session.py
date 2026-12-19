@@ -101,6 +101,19 @@ check("C coordinator_scope keeps its org-chart meaning (a leaf = empty set)",
 check("C the Architect / operator are still unrestricted",
       LRA.coordinator_scope("architect") is None and LRA.coordinator_scope(None) is None)
 
+# ---- C2) fail-closed: a BROKEN org chart must never widen ------------------
+import longrun.agent.agents as _AG  # noqa: E402
+_real_reports = _AG.REGISTRY.reports_of
+_AG.REGISTRY.reports_of = lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("registry down"))
+try:
+    _broken = LRA.job_scope("s-lead")
+finally:
+    _AG.REGISTRY.reports_of = _real_reports
+check("C2 a broken org chart fails CLOSED (empty scope, never the whole org)",
+      _broken == set(), _broken)
+check("C2 an intact registry is back after the fault",
+      LRA.job_scope("s-lead") == {LEAD, SUB, WORKER}, LRA.job_scope("s-lead"))
+
 # ---- D) behaviour: create a job across the org as a leaf -------------------
 _leaf = LRA.execute("job.create", {"aim": "leaf job", "agents": [OTHER]},
                     run_id="s-solo")

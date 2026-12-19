@@ -90,8 +90,22 @@ CTX = HTML.split("async function openContextDetails(sid)")[1][:2500] \
 check("A4 the /context window wires reset to the SAME door",
       'card.querySelector(".cp-reset").onclick = () => { close(); resetChat(); };' in CTX,
       CTX[-300:])
-check("A5 the inspector's static copy of the card carries a reset control too",
-      'data-call="resetChat"' in HTML and "resetChat" in HTML)
+INSP = HTML.split('<div class="ctxacts">')[1].split("</div>")[0] \
+    if '<div class="ctxacts">' in HTML else ""
+# With THREE ctxacts blocks in the source (popover card builder + inspector card +
+# the CSS), anchor on the STATIC inspector markup: its compact button carries the id.
+_STATIC = ""
+for _seg in HTML.split('<div class="ctxacts">')[1:]:
+    _chunk = _seg.split("</div>")[0]
+    if 'id="compactBtn"' in _chunk:
+        _STATIC = _chunk
+        break
+check("A5 the inspector's static card carries a reset control wired to the same door",
+      'data-call="resetChat"' in _STATIC and "resetChat" in _STATIC,
+      _STATIC[:300])
+check("A5b resetChat is exposed on window (the data-call dispatcher resolves there)",
+      "pickCurrentDir, resetChat });" in HTML,
+      "resetChat not in the window exposure block")
 
 # ---- B: a reset never discards the message being typed --------------------
 SESS = os.path.join(REPO, "webui", "assets", "app", "10-session-actions.js")
@@ -108,6 +122,80 @@ check("B4 resetChat keeps the typed text as the session's draft",
 check("B5 the transcript is still wiped (the reset did not get weaker)",
       '$("log").innerHTML = ""' in RC and "_resetChatTree()" in RC
       and "/clear" in RC)
+
+# ---- C) executed: the shipped draft block survives the reset sequence ------
+import json as _json  # noqa: E402
+import shutil as _shutil  # noqa: E402
+import subprocess as _sp  # noqa: E402
+import tempfile as _tf  # noqa: E402
+
+_BEGIN = "/* ---- composer drafts:"
+_END = "/* ---- end composer drafts ---- */"
+_block = ""
+if _BEGIN in HTML and _END in HTML:
+    _block = HTML[HTML.index(_BEGIN):HTML.index(_END)]
+
+if not _block:
+    check("C0 the draft block is present and delimited", False, "markers missing")
+elif not _shutil.which("node"):
+    print("SKIP the draft block was not executed (node not installed)")
+else:
+    _harness = r"""
+const _store = Object.create(null);
+globalThis.localStorage = {
+  getItem: k => (k in _store ? _store[k] : null),
+  setItem: (k, v) => { _store[k] = String(v); },
+  removeItem: k => { delete _store[k]; },
+};
+const _box = { value: "", style: {} };
+globalThis.$ = id => (id === "inp" ? _box : null);
+globalThis.sessionId = "s1";
+globalThis._growInp = () => {};
+globalThis._renderCmdChips = () => {};
+globalThis.refreshSendBtn = () => {};
+globalThis.window = { addEventListener: () => {} };
+globalThis.document = { addEventListener: () => {}, hidden: false };
+__BLOCK__
+const out = [];
+const t = (n, ok, d) => out.push({ name: n, ok: !!ok, detail: d === undefined ? "" : String(d) });
+// the operator is typing a message, then a reset fires mid-sentence
+_box.value = "sto scrivendo un messaggio lungo";
+_draftSaveSoon(sessionId); _draftFlush();          // what resetChat now does
+// a same-session re-select empties the box and restores from the draft map
+t("C1 the typed text is in the draft map after the reset",
+  JSON.parse(_store.sf_drafts || "{}").s1 === _box.value, _store.sf_drafts);
+_draftSwap("s1", "s1");
+t("C2 a same-session re-select puts the SAME text back in the box",
+  _box.value === "sto scrivendo un messaggio lungo", _box.value);
+// the OLD resetChat called _draftClear(S): the map entry is dropped, so the next
+// boot/reload (an EMPTY box restored from the map) finds nothing.
+_draftClear("s1");
+_box.value = "";                       // a reload starts with an empty composer
+t("C3 CONTRAST: the old _draftClear path leaves a reload with NO text",
+  _draftRestore("s1") === false, _store.sf_drafts);
+// and with the shipped behaviour the draft is there to restore
+_box.value = "sto scrivendo un messaggio lungo";
+_draftSaveSoon(sessionId); _draftFlush();
+_box.value = "";
+t("C4 reload restores the draft the reset kept",
+  _draftRestore("s1") === true && _box.value === "sto scrivendo un messaggio lungo",
+  _box.value);
+console.log(JSON.stringify(out));
+""".replace("__BLOCK__", _block)
+    _d = _tf.mkdtemp(prefix="sf-73df-")
+    _js = os.path.join(_d, "h.js")
+    with open(_js, "w", encoding="utf-8") as _fh:
+        _fh.write(_harness)
+    _p = _sp.run(["node", _js], capture_output=True, text=True, timeout=60)
+    _rows = []
+    try:
+        _rows = _json.loads((_p.stdout or "[]").strip().splitlines()[-1])
+    except Exception as _e:  # noqa: BLE001
+        check("C0 the draft harness ran", False, (_p.stderr or str(_e))[:200])
+    check("C0 the draft harness ran", bool(_rows), (_p.stderr or "")[:200])
+    for _r in _rows:
+        check(_r.get("name"), _r.get("ok") is True, _r.get("detail"))
+    _shutil.rmtree(_d, ignore_errors=True)
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

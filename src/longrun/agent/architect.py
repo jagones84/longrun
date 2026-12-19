@@ -2108,10 +2108,15 @@ def job_scope(caller):
     """
     scope = coordinator_scope(caller)
     if scope:
-        return scope
-    # An EMPTY scope is either "no subtree of its own" (the baseline opening) or a
-    # registry lookup that failed closed. Only the first may widen: re-read the org
-    # chart here and keep a lookup failure closed.
+        return scope                                   # a coordinator: its subtree
+    # An empty `coordinator_scope` means ONE of three things, and only two of them
+    # may widen (job.* is a baseline tool):
+    #   * a LEAF agent (record exists, no direct report)      -> widen (None)
+    #   * a session with NO org record (a plain chat, an
+    #     unknown id: an ordinary chat session)               -> widen (None)
+    #   * the ORG CHART COULD NOT BE READ (a registry error)  -> FAIL CLOSED (set())
+    # The third case is the one this re-read exists for: a lookup that broke must
+    # never hand a coordinator the whole org.
     sid = authority_root(str(caller or "").strip())
     try:
         from longrun.agent import agents as agents_mod
@@ -2121,7 +2126,7 @@ def job_scope(caller):
             return set(reg.subtree(me.get("id")))     # a coordinator: its subtree
     except Exception:  # noqa: BLE001 — a broken registry must deny, not widen
         return set()
-    return None
+    return None                                        # leaf / plain chat: baseline
 
 
 def _scope_denied(tool, detail):
