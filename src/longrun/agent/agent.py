@@ -9590,6 +9590,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _time_warned.add(_t_stage)
             except Exception:  # noqa: BLE001
                 pass
+            # Spec D 10b: this call's budget is the PER-TOOL one when config
+            # names the tool (top-level `tool_obs_limits:` block), else the global cap.
+            _obs_limit = ctx_limits.tool_obs_limit_for(tool)
             if _gate_only and status == "blocked":
                 # A POLICY block did not execute and is NOT an argument problem, so
                 # the generic failure note ("fix the arguments and call again") sent
@@ -9603,12 +9606,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         "what they must change (the ▶ on the plan bar, an approval, "
                         "or the policy/config). Then continue with anything else "
                         "that helps, or answer with what you have.\n\n%s" % obs)
-            elif len(obs) <= CHAT_TOOL_OBS_LIMIT and (
+            elif len(obs) <= _obs_limit and (
                     _fail_streak >= 2 or _tool_repeat >= 1 or _same_obs_n[_call_h] >= 1):
                 note = _stuck_note(tool, obs, _fail_streak,
                                    max(_tool_repeat, _same_obs_n[_call_h]),
                                    _skill_hints(tool + " " + obs))
-            elif len(obs) > CHAT_TOOL_OBS_LIMIT:
+            elif len(obs) > _obs_limit:
                 note = offload_observation(sess, tool, obs)
             elif _tool_failed and not _gate_only and not _benign_exit:
                 # A FAILED call is not a result, so it must not be offered the

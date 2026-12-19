@@ -63,11 +63,15 @@ DEFAULT_CONFIG = {
     # JAG-403j: a SHIPPED default so a fresh clone has a working embedding model
     # (not an empty field). The overlay still overrides it — set "" to force bm25-only.
     # 2026-12-14 (operator: "if to use embedding mode use a cheap model please
-    # but powerful"): the shipped default is Google Gemini Embedding 001 via
-    # OpenRouter — cheap ($0.025/1M tokens) and powerful (3072d, multilingual).
+    # but powerful"): the shipped default was Google Gemini Embedding 001 via
+    # OpenRouter ($0.025/1M tokens, 3072d). 2026-12-19 (spec D 10a): switched to
+    # the CHEAPEST paid OpenRouter embedding already in the catalogue,
+    # `openrouter:openai/text-embedding-3-small` ($0.02/1M, 1536d) — indexing is
+    # bulk work and gets the cheap tier; pin 7fd089232442 fails if a cheaper
+    # OpenRouter embedding enters the catalogue without becoming the default.
     # The old `cohere` default left every chunk unembedded (trial-key 429s fall
     # back to bm25; measured 176/176 chunks with no vector).
-    "embed_model": "openrouter:google/gemini-embedding-001",
+    "embed_model": "openrouter:openai/text-embedding-3-small",
     "embed_batch": 32,
     # JAG-403: user-added embedding models (provider/id/dim/price_per_mtok).
     "custom_models": [],
