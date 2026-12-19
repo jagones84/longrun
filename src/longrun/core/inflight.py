@@ -26,6 +26,15 @@ again and the session never went idle. A durable guard `data/inflight_resumed.js
 (sid -> the resumed record's `ts`) backs this: a record whose `ts` was already
 delivered is skipped, so even a lost transcript cannot re-loop the continuation.
 
+Staleness bound (2026-12-20): a checkpoint or orphan stamp whose last
+activity predates the shutdown by more than `STALE_FLOOR_SECS` is not a turn
+the dying process was running — it is a leftover that was never dropped, and
+resuming it resurrects an idle session (measured live: team sessions idle
+for days, `interrupted` stamps dated 2026-12-17/18, all resumed at the
+2026-12-20 00:28 boot and shown as "9 run"). Stale candidates are skipped
+AND dropped/cleared, so they cannot re-enter at the next boot either; the
+transcripts stay intact, so nothing is lost.
+
 Nothing here may break a turn: every write is best-effort.
 """
 
@@ -50,6 +59,11 @@ RESUMED = os.path.join(DATA_DIR, "inflight_resumed.json")
 RESUMED_SEARCH_N = 50
 #: Bound on the durable guard map, so it cannot grow without limit.
 RESUMED_KEEP = 500
+#: 2026-12-20: floor of the staleness bound in `recover()`. A turn live at
+#: shutdown shows activity — a checkpoint write at a step boundary, the
+#: drain's park, or a pending tool dispatch — within this many seconds of
+#: the stop; the effective bound is max(restart_resume_window_secs, this).
+STALE_FLOOR_SECS = 900.0
 
 _LOCK = threading.Lock()
 
@@ -440,6 +454,17 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             except Exception:  # noqa: BLE001
                 pass
         return out
+    # 2026-12-20: the staleness bound. The reference is the death itself (the
+    # stop marker's ts; boot time on a crash, when no marker exists): any
+    # checkpoint/stamp activity older than the bound predates the dying
+    # process's last moments, so the turn was NOT live at shutdown.
+    try:
+        _death_ref = float((stop or {}).get("ts") or 0)
+    except (TypeError, ValueError):
+        _death_ref = 0.0
+    if not _death_ref:
+        _death_ref = time.time()
+    _stale_before = _death_ref - max(float(window_secs or 0), STALE_FLOOR_SECS)
     if load is None:
         from longrun.memory import stores as _stores
         load = _stores.load_session
@@ -487,6 +512,30 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         except Exception:  # noqa: BLE001 — no checkpoint means the legacy path
             _ts = None
         if _ts and _ts.get("state") in ("running", "parked"):
+            # 2026-12-20: staleness bound (see the module docstring). The
+            # checkpoint's activity is its own last write or the dispatch of
+            # the tool still in flight, whichever is newer; older than the
+            # bound means a leftover turn, not a live one. Skip AND drop it —
+            # left on disk it resurrects the session at every restart.
+            _act = 0.0
+            try:
+                _act = float(_ts.get("ts") or 0)
+            except (TypeError, ValueError):
+                _act = 0.0
+            try:
+                _act = max(_act, float(
+                    (_ts.get("pending_tool") or {}).get("dispatched_ts") or 0))
+            except (TypeError, ValueError):
+                pass
+            if _act and _act < _stale_before:
+                try:
+                    _turnstate.drop(sid)
+                except Exception:  # noqa: BLE001 — cleanup never blocks recovery
+                    pass
+                out["skipped"].append({
+                    "session": sid,
+                    "why": "stale checkpoint — turn not live at shutdown"})
+                continue
             try:
                 if active(sid):
                     out["skipped"].append({"session": sid, "why": "already running"})
@@ -526,6 +575,31 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             # reconcile_orphan_turns did not classify it as half-done: either the
             # turn really ended before the process died, or it left no user turn.
             out["skipped"].append({"session": sid, "why": "no interrupted turn"})
+            continue
+        # 2026-12-20: the same staleness bound for the orphan stamp — a stamp
+        # left by a turn that died long before this shutdown earns no
+        # continuation. Clear it (the transcript stays) instead of delivering
+        # into an idle session. This applies only to ORPHAN-sourced entries
+        # (no inflight record): a session with a record in the dying
+        # process's inflight file was live by definition, whatever the
+        # stamp's age (pin 0bfed55e4e64: a new interruption of a resumed
+        # turn must deliver again). A stamp with no `at` keeps the legacy
+        # behaviour: its age is unproven, not proven stale.
+        try:
+            _stamp_at = float((sess.get("interrupted") or {}).get("at") or 0)
+        except (TypeError, ValueError):
+            _stamp_at = 0.0
+        if (info.get("ts") is None and _stamp_at
+                and _stamp_at < _stale_before):
+            try:
+                sess.pop("interrupted", None)
+                from longrun.memory import stores as _st2
+                _st2.save_session(sess)
+            except Exception:  # noqa: BLE001 — cleanup never blocks recovery
+                pass
+            out["skipped"].append({
+                "session": sid,
+                "why": "stale interrupted stamp — turn not live at shutdown"})
             continue
         try:
             if active(sid):
