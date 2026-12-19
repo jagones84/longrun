@@ -84,5 +84,7 @@ due") / `missing-stamp` / `unknown-distance`.
 - Git/evolve mechanics: skill `gitevolve`. Structural-problem register:
   skill `autodebug`. Prompt-text staleness: checker `prompt_audit`
   (`forge.py prompt-audit`). Diagram generation: external `archify` skills.
+- Diagram 1:1 completeness gate: `scripts/arch_diagram_check.py` + pin
+  `a0703591b92c`; the full generic method: skill `archify-1to1`.
 - Threshold + file set: `config/docs.yaml` (one home; the WebUI edits the
   same path if a card ever exposes it).
