@@ -7,6 +7,7 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -1461,6 +1462,164 @@ def _scrub(text, limit=800):
     return out[:limit]
 
 
+# --- diagnostics auto-triggers (2026-12-15) ----------------------------------
+# Problem (measured): `record_failure` published `turn.failure` and
+# `report_model_failure` published `settings.diagnostic`, but nothing carried
+# those events back into the MODEL's context: the turn after a
+# `provider.request_failed` started blind and repeated the same mistake.
+#
+# The fix buffers ONE scrubbed note per (session, code) HERE — synchronously,
+# inside the recording call, so there is no listener round-trip and the
+# no-recursion guard is structural: a diagnostics bug cannot feed itself.
+# `drain_auto_notes(session)` — called by the agent loop when it builds the
+# next turn's context — returns and clears them. Keys are flat `context:`
+# rows (`diagnostics_auto_*`, config-first via `model/context_limits.py`, the
+# same chain as every budget).
+_AUTO_LOCK = threading.Lock()
+# (session, code) -> {"count", "first", "last", "text"} — guarded by _AUTO_LOCK.
+_AUTO_PENDING: dict = {}
+
+
+def _auto_cfg(key, default):
+    """One flat `context:` key `diagnostics_auto_<key>` (config-first)."""
+    try:
+        from longrun.model.context_limits import get as _get
+        got = _get("diagnostics_auto_" + key)
+        return default if got is None else got
+    except Exception:  # noqa: BLE001 — a broken config must not break the drain
+        return default
+
+
+def _auto_enabled():
+    try:
+        return bool(_auto_cfg("enabled", True))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _auto_queue(session, code, text, meta=None):
+    """Buffer one note per (session, code): cooldown + repeat escalation.
+
+    REPEAT: after `diagnostics_auto_repeat_threshold` hits of the same
+    (session, code) the note says REPEATED — severity escalation without spam.
+    `meta` carries the structured fields the note exposes to `pending_notes`
+    (error_type/error for a turn failure, code/action for a classified issue).
+    Never raises: a trigger is additive to the failure it reports.
+    """
+    if not session or not code:
+        return
+    try:
+        now = time.time()
+        cooldown = max(0, int(_auto_cfg("cooldown_secs", 300) or 0))
+        repeat_threshold = max(1, int(_auto_cfg("repeat_threshold", 3) or 1))
+        with _AUTO_LOCK:
+            slot = _AUTO_PENDING.get((session, code))
+            if slot is None:
+                _AUTO_PENDING[(session, code)] = {
+                    "count": 1, "first": now, "last": now,
+                    "text": text, "meta": dict(meta or {})}
+                return
+            slot["count"] += 1
+            slot["last"] = now
+            slot.setdefault("meta", {})
+            for k, v in (meta or {}).items():
+                slot["meta"].setdefault(k, v)
+            repeated = slot["count"] >= repeat_threshold
+            if not repeated and now - slot["first"] < cooldown:
+                return  # still cooling down: the note is already buffered
+            slot["first"] = now
+            slot["text"] = (("REPEATED x%d — " % slot["count"]) + text) \
+                if repeated else text
+    except Exception:  # noqa: BLE001 — a trigger must never break the failure path
+        pass
+
+
+def pending_notes(session=None):
+    """Peek (do NOT clear) buffered auto-trigger notes as note DICTS.
+
+    Each note carries `kind: diagnostics` plus the trigger's structured fields
+    (error_type/error, or code/action) and its injected `text`. `session=None`
+    returns EVERY session's notes (acceptance tests count globally); a session
+    id returns only that session's, newest first.
+    """
+    try:
+        with _AUTO_LOCK:
+            keys = list(_AUTO_PENDING) if session is None else \
+                [k for k in _AUTO_PENDING if k[0] == session]
+            keys.sort(key=lambda k: _AUTO_PENDING[k]["last"], reverse=True)
+            out = []
+            for k in keys:
+                slot = _AUTO_PENDING[k]
+                note = dict(slot.get("meta") or {})
+                note.setdefault("kind", "diagnostics")
+                note["text"] = slot.get("text") or ""
+                out.append(note)
+            return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def note_from_issue(issue):
+    """Queue ONE scrubbed note for a classified issue dict; returns the sentence.
+
+    The note lands in the ISSUE's session buffer (when the issue names one), so
+    the next turn of that session sees code + action, not just the sentence.
+    """
+    try:
+        if not isinstance(issue, dict):
+            return None
+        code = str(issue.get("code") or "diagnostic")
+        message = str(issue.get("message") or issue.get("detail") or "")
+        text = "Auto-diagnostics: %s — %s" % (code, _scrub(message, 300))
+        session = issue.get("session")
+        if session and _auto_enabled():
+            meta = {"code": code}
+            if issue.get("action"):
+                meta["action"] = str(issue["action"])
+            _auto_queue(_safe_session(session) or session, code, text, meta)
+        return text
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def drain_auto_notes(session):
+    """Return and CLEAR this session's buffered notes (list[str], maybe empty).
+
+    Called by the agent loop when building the next turn's context. At most
+    `diagnostics_auto_max_notes_per_turn` survive; the oldest overflow is
+    dropped so the buffer never grows unbounded. Every failure inside is
+    swallowed — the drain must never break the turn.
+    """
+    out = []
+    if not session or not _auto_enabled():
+        return out
+    try:
+        cap = max(1, int(_auto_cfg("max_notes_per_turn", 3) or 1))
+        with _AUTO_LOCK:
+            keys = [k for k in _AUTO_PENDING if k[0] == session]
+            keys.sort(key=lambda k: _AUTO_PENDING[k]["last"], reverse=True)
+            for k in keys[:cap]:
+                out.append(_AUTO_PENDING[k]["text"])
+                del _AUTO_PENDING[k]
+            for k in keys[cap:]:
+                del _AUTO_PENDING[k]
+        try:
+            from longrun.core.events import publish
+            for text in out:
+                publish("diagnostics.note", session=session, note=text)
+        except Exception:  # noqa: BLE001 — the note is already in the turn
+            pass
+    except Exception:  # noqa: BLE001 — the drain must never break the turn
+        return out
+    return out
+
+
+def reset_auto_notes():
+    """Clear all buffered auto-trigger state (acceptance tests start clean)."""
+    with _AUTO_LOCK:
+        _AUTO_PENDING.clear()
+
+
 def record_failure(error, session=None, where="turn", run=None):
     """Record the REAL exception behind a failed turn (2026-12-08).
 
@@ -1491,6 +1650,12 @@ def record_failure(error, session=None, where="turn", run=None):
         if run:
             fields["run"] = str(run)
         publish("turn.failure", **fields)
+        if safe_session and _auto_enabled():
+            _auto_queue(safe_session, name,
+                        "Auto-diagnostics: last turn failed with %s: %s" %
+                        (name, _scrub(fields["error"], 300)),
+                        meta={"error_type": name, "error": _scrub(fields["error"], 300),
+                              "where": str(where or "turn")})
         return {"type": name, "where": where, "session": safe_session}
     except Exception:  # noqa: BLE001 — recording must never break the failure path
         return None
@@ -1518,6 +1683,10 @@ def report_model_failure(error: BaseException, session: str | None,
         publisher("settings.diagnostic", **issue)
     except Exception:  # noqa: BLE001 — diagnostics are additive to the chat failure
         pass
+    if safe_session and _auto_enabled():
+        _auto_queue(safe_session, str(issue.get("code") or "diagnostic"),
+                    note_from_issue(issue) or
+                    ("Auto-diagnostics: %s" % issue.get("code")))
     return issue
 
 

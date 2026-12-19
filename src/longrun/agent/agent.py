@@ -8142,6 +8142,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 % (_pt.get("tool") or "?"), "observation")
         if _turnstate is not None:
             _turnstate.checkpoint(sess["id"], pending_tool=None)
+    # 2026-12-15 (evo/diagnostics-auto-triggers): the PREVIOUS turn's recorded
+    # failures (`record_failure` / `report_model_failure`) are buffered here and
+    # drained into THIS turn's context, so the retry starts knowing what broke
+    # instead of repeating it. Drained once per turn; each note is one scrubbed
+    # line. The drain never raises (a note is additive to the turn).
+    try:
+        from longrun.core.diagnostics import drain_auto_notes as _dan
+        for _note in _dan(str(sess.get("id") or "")):
+            _inject("[harness] " + _note, "observation")
+    except Exception:  # noqa: BLE001 — notes are additive, never load-bearing
+        pass
     # 2026-12-14 (operator, 2026-12-15: "scrive narrative identiche a volte"):
     # the model often re-emits the SAME preamble before every call of a turn,
     # and when a batch turn's prose sits in the history it tends to copy it
