@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """arch_staleness — is the architecture documentation stale?
 
-Reads the file set + threshold from config/docs.yaml, extracts each file's
+Reads the file set + threshold from config/docs.yaml
+(config leaves: arch_staleness.threshold_commits, arch_staleness.files),
+extracts each file's
 `arch-stamp: commit=<sha> date=<YYYY-MM-DD>` line, measures how many commits
 HEAD is ahead of that stamp (`git rev-list --count <stamp>..HEAD`), and asks
 the pure checker `longrun.harness.checks.arch_staleness` for the verdict.

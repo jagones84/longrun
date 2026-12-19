@@ -76,6 +76,13 @@ SERVER_ONLY = {
     "market.yaml": {"doc": "config/market.yaml",
                     "anchor": "# How many `featured: true` items",
                     "reader": "src/longrun/core/market.py"},
+    # 2026-12-19 (spec points 4/3): file-only configs, one writer = the file.
+    "docs.yaml": {"doc": "config/docs.yaml",
+                  "anchor": "# Documentation freshness",
+                  "reader": "scripts/arch_staleness.py"},
+    "preship.yaml": {"doc": "config/preship.yaml",
+                     "anchor": "# Pre-ship gate config",
+                     "reader": "scripts/preship_gate.py"},
 }
 WRAP = {"compaction.yaml": "compaction.", "jobs.yaml": "jobs."}
 missing, walked = [], 0

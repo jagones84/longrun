@@ -122,6 +122,19 @@ SERVER_ONLY = {
         "anchor": "# How many `featured: true` items",
         "reader": "src/longrun/core/market.py",
     },
+    # 2026-12-19 (spec points 4/3): docs.yaml and preship.yaml are operator/agent
+    # files by design — their ONE writer is the file itself (arch_staleness /
+    # preship_gate scripts); a Settings form would be a second truth.
+    "docs.yaml": {
+        "doc": "config/docs.yaml",
+        "anchor": "# Documentation freshness",
+        "reader": "scripts/arch_staleness.py",
+    },
+    "preship.yaml": {
+        "doc": "config/preship.yaml",
+        "anchor": "# Pre-ship gate config",
+        "reader": "scripts/preship_gate.py",
+    },
     "market_taxonomy.yaml": {
         "doc": "docs/ARCHITECTURE.md",
         "anchor": "config/market_taxonomy.yaml",

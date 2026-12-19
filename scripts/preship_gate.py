@@ -16,6 +16,11 @@ Config (JSON, or YAML when PyYAML is present — see config/preship.yaml):
   secret_allow_paths[], steps.guardrail{command,required},
   steps.targeted_tests{files[],patterns[],required},
   steps.health{command,required_when_runtime}
+  Dotted leaves (config audit): base, max_attempts, runtime_prefixes,
+  secret_patterns, secret_allow_paths, steps.guardrail.command,
+  steps.guardrail.required, steps.targeted_tests.files,
+  steps.targeted_tests.required, steps.health.command,
+  steps.health.required_when_runtime
 
 Usage:
   python3 scripts/preship_gate.py [--repo .] [--config config/preship.yaml]

@@ -12,6 +12,10 @@ endpoint answered".
 Pins:
 1. `config/index.yaml` AND `memory/indexcfg.py` default to
    `openrouter:google/gemini-embedding-001` ($0.025/1M, 3072d, multilingual).
+   SUPERSEDED 2026-12-19 (spec point 10, operator order): the index default
+   is now the CHEAPEST paid OpenRouter embedding in the catalogue,
+   `openrouter:openai/text-embedding-3-small` ($0.02/1M); gemini-embedding-001
+   stays in the catalogue (pin 2) for anyone who prefers it.
 2. The catalogue entry carries the cheap price.
 3. `embed_texts` preserves the provider error (`provider_error`).
 
@@ -45,13 +49,13 @@ def src(rel):
 
 index_yaml = src("config/index.yaml")
 check("config/index.yaml active model is the cheap powerful default",
-      'embed_model: "openrouter:google/gemini-embedding-001"' in index_yaml)
+      'embed_model: "openrouter:openai/text-embedding-3-small"' in index_yaml)
 check("old cohere default gone from index.yaml",
       "cohere:embed-multilingual" not in index_yaml)
 
 indexcfg_src = src("src/longrun/memory/indexcfg.py")
 check("indexcfg shipped default matches",
-      '"embed_model": "openrouter:google/gemini-embedding-001"' in indexcfg_src)
+      '"embed_model": "openrouter:openai/text-embedding-3-small"' in indexcfg_src)
 
 catalogue = src("config/embedding.yaml")
 check("catalogue carries the gemini entry at the cheap price",

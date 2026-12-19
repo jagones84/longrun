@@ -94,9 +94,9 @@ check("1f docs get a larger size budget than code files",
       indexcfg.DEFAULT_CONFIG.get("doc_max_kb", 0) > indexcfg.DEFAULT_CONFIG.get("max_file_kb", 0))
 
 # The shipped default embedding model (fresh clone is not left empty).
-check("1g a default embedding model ships (gemini) so a clone is not empty",
-      indexcfg.DEFAULT_CONFIG.get("embed_model") == "openrouter:google/gemini-embedding-001"
-      and embedcfg.active_model() == "openrouter:google/gemini-embedding-001", embedcfg.active_model())
+check("1g a default embedding model ships (cheapest) so a clone is not empty",
+      indexcfg.DEFAULT_CONFIG.get("embed_model") == "openrouter:openai/text-embedding-3-small"
+      and embedcfg.active_model() == "openrouter:openai/text-embedding-3-small", embedcfg.active_model())
 check("1h the embedding build degrades to bm25 if the embedder fails (records, never raises)",
       'except Exception as e:  # noqa: BLE001\n                    embed_err = "%s: %s"' in open(
           os.path.join(REPO, "src", "longrun", "memory", "codeindex.py"), encoding="utf-8").read())

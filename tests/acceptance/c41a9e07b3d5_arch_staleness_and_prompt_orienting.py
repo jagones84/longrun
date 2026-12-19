@@ -3,7 +3,7 @@
 
 Deterministic: no server, no model, no network. The git-distance leg uses the
 repo's own history (stamp == HEAD at refresh time, so distance is small).
-Run: python3 tests/acceptance/spec_c_arch_staleness_and_prompt_orienting.py
+Run: python3 tests/acceptance/c41a9e07b3d5_arch_staleness_and_prompt_orienting.py
 """
 import os
 import subprocess
