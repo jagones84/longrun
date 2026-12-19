@@ -67,7 +67,12 @@ function grab(name) {
 }
 const mc = src.match(/_GIT_COLORS = (\d+)/);
 const _GIT_COLORS = Number(mc[1]);
+// 2026-12-18: `_gitLanes` gained the remote-only lane flag (`rems[]`) — it scans the
+// refs through `_gitRefRemote` (-> `_gitRefLabel`) and flags each lane through
+// `_gitRefRemoteOnly`. Load all three or eval throws ReferenceError and the probe
+// prints nothing (the checks then read an empty object).
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
+eval(grab("_gitRefLabel")); eval(grab("_gitRefRemote")); eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 const S = ch => ch.repeat(40);
 const mk = (sha, parents, refs) => ({ sha: S(sha), short: sha.repeat(7),

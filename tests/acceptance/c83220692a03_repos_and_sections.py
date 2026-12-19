@@ -344,6 +344,9 @@ const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_COLORS = 6;
 // `_gitGraphRow` in isolation, outside the source's constant block.
 const _GIT_DOT_R = 4;
 const _GIT_DOT_JOIN = 4.5;
+// 2026-12-18: `_gitGraphRow` caps the inline refs at `_GIT_REF_MAX`; the probe runs it
+// in isolation, so declare the constant beside the other mirrored ones.
+const _GIT_REF_MAX = 3;
 const GIT_STATE = { sha: null };
 function esc(s) { return String(s == null ? "" : s); }
 function _attr(s) { return esc(s); }
@@ -374,6 +377,13 @@ function _gitActorChip() { return ""; }
 eval(grab("_gitHue"));
 eval(grab("_gitRefName"));
 eval(grab("_gitRefBranch"));
+// 2026-12-18: `_gitLanes` gained the remote-only lane flag (`rems[]`) — it scans the
+// refs through `_gitRefRemote` (-> `_gitRefLabel`) and flags each lane through
+// `_gitRefRemoteOnly`. Load all three or eval throws ReferenceError and the probe
+// prints nothing (the lane checks then read an empty object).
+eval(grab("_gitRefLabel"));
+eval(grab("_gitRefRemote"));
+eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes"));
 // 2026-12-07 (GitLens parity): the row now takes its hue from the BRANCH name
 // (`_gitLaneHue`), not from the column index, so the probe must load it or every
