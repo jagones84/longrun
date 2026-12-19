@@ -24,7 +24,6 @@ import time
 
 from longrun.util import paths
 from longrun.util.fswrite import read_registry, retract_seq, safe_id, write_json
-from longrun.util.paths import REPO_ROOT as REPO
 
 _LOCK = threading.RLock()
 AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(

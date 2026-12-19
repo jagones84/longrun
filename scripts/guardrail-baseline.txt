@@ -14,7 +14,10 @@
 #   silent_excepts  broad except-pass with no reason comment  (fail-open)
 # 2026-12-12: paid down 2 findings (dead `rec` in promoted/graph.py, unused `re` import
 # in agent/architect.py); measured 305 on the merged tree, so the ratchet follows.
-ruff=305
+# 2026-12-18: paid down 1 finding — the dead `REPO_ROOT as REPO` import in
+# agent/agents.py left by the src/longrun subpackage split (F401); measured 304
+# with ruff on the worktree, so the ratchet follows.
+ruff=304
 # 2026-12-10: healed to the MEASURED value — 93 on base 69f0ba96 (verified on a
 # pristine worktree of the base; voice-origin and voice-agent-dispatch both add 0
 # mypy errors — no jobs.py/voice finding). The two extra findings over the 2026-12-08
