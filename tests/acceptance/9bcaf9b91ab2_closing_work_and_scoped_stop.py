@@ -198,7 +198,7 @@ check("C1 config/tools.yaml carries chat_close_actions", bool(_ctx),
 check("C2 the resolver has a DEFAULT, an env override and 0-is-meaningful",
       '"chat_close_actions": 3,' in LIM
       and '"chat_close_actions": "LONGRUN_CHAT_CLOSE_ACTIONS",' in LIM
-      and '"chat_close_actions"}' in LIM)
+      and '"chat_close_actions",' in LIM)
 check("C3 agent.py reads it through the ONE resolver (no literal)",
       "CHAT_CLOSE_ACTIONS = ctx_limits.get(\"chat_close_actions\")" in
       open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),

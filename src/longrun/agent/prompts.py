@@ -46,7 +46,7 @@ SYSTEM_PROMPT = (
     "- The task list (`todo.write`, 2-8 steps) is re-shown every turn.\n"
     "- Work ONE step at a time: `doing` before starting, `done` with evidence after.\n"
     "- The user's latest request always outranks the list.\n"
-    "- `subagent` = ONE child: pass no id for a FRESH child, or `subagent_id` to RECALL an existing one (it keeps its thread). Write the aim complete.\n"
+    "- `subagent` = ONE child: no id = FRESH child, `subagent_id` = RECALL an existing one (keeps its thread). Write the aim complete.\n"
     "- `batch` = several independent subagents TOGETHER; `agentcall.launch` = a teammate's session.\n"
     "- Skills are stored procedures: scan before improvising, then follow the skill.\n"
     "- Memory is prior facts + preferences. The CODE wins over a rule describing it.\n"

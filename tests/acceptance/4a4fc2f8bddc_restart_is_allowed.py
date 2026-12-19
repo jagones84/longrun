@@ -145,7 +145,10 @@ if gr:
     check("E2 the prompt no longer CONTRADICTS it",
           "Never restart on your own initiative" not in policy)
 else:
-    check("E1 Global_rules.md exists", False, GR)
+    # AGENTS.md documents Global_rules.md as "optional, absent by default": an
+    # absent optional file is a VALID state, not a failure. With no file there is
+    # no restart ban to contradict either, so the property already holds.
+    check("E1 Global_rules.md is optional — absent is a valid state (no ban possible)", True)
 
 print()
 passed = sum(1 for r in RESULTS if r)

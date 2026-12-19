@@ -311,9 +311,9 @@ check("K3 the benchmark arm sends its budget and records it",
 
 # L — a settings save cannot eat the operator's comments (EV-24) -----------
 # 2026-12-13 re-derived: the old `_preserve_comments` re-serialised the shipped
-# routing.yaml in place; the overlay split replaced it — the shipped file is
-# READ-ONLY and saves persist only the delta into the overlay, so comments in
-# the shipped file can never be eaten. Pin that behaviour, not the dead helper.
+# routing.yaml in place. It is gone; the shipped file is READ-ONLY and a save
+# writes the WHOLE doc to `routing.local.yaml` (no delta/overlay, 2026-12-16),
+# so comments in the shipped file can never be eaten. Pin that contract.
 from longrun.model import routing as _rt  # noqa: E402
 
 _L_BASE = os.path.join(TMP, "routing-base.yaml")
@@ -337,9 +337,11 @@ check("L1 the shipped routing file is never rewritten (comments intact)",
 check("L2 the save persists only the delta, into the overlay",
       "quota_cooldown: false" in _kept_ovl and "model: b" in _kept_ovl, _kept_ovl)
 _rsrc = open(os.path.join(REPO, "src", "longrun", "model", "routing.py"), encoding="utf-8").read()
-check("L3 save_config is the overlay path (_diff_overlay), no in-place rewrite",
-      "_diff_overlay(cfg or {}, base)" in _rsrc
-      and "write_text(opath" in _rsrc, "save_config must not rewrite the shipped file")
+check("L3 save_config writes the LOCAL file, never the shipped config",
+      "def save_config" in _rsrc and "lpath = _local_path()" in _rsrc
+      and "write_text(lpath" in _rsrc and "_diff_overlay" not in _rsrc
+      and "write_text(_base_path()" not in _rsrc,
+      "save_config must persist the whole doc to routing.local.yaml, no delta/in-place rewrite")
 
 # M — the NO-HARNESS control: a raw model, judged like the others ----------
 check("M1 one model, three spellings: the raw arm takes the bare id",
