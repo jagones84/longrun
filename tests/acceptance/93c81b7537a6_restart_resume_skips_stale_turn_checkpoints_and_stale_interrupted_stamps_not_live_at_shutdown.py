@@ -154,6 +154,32 @@ _mk_session("freshorphan", {
 out = I.recover(window_secs=60, load=_load, active=_active, deliver=_deliver)
 check("D1 fresh stamp resumes", "freshorphan" in out["resumed"], str(out))
 
+# F: a stale stamp is dropped even when an OLD resume marker already sits in
+# the transcript (the idempotence skip must not leave the stamp on disk to
+# re-enter the scan at every boot — measured live: GRAPHICS/GENERAL/QA Boss
+# kept their 2026-12-17/18 stamps through the first fixed boot).
+_reset()
+_mk_session("stalemarked", {
+    "id": "stalemarked",
+    "messages": [
+        {"role": "user", "content": "old task"},
+        {"role": "user",
+         "content": "[Harness restart] The service was restarted while a "
+                    "turn was running in this session.",
+         "meta": {"restart_continuation": True}},
+        {"role": "assistant", "content": "resumed and finished"},
+    ],
+    "interrupted": {"effect": "unknown_effect", "executed": 0,
+                    "checkpoint": None, "at": time.time() - 3 * DAY},
+})
+out = I.recover(window_secs=60, load=_load, active=_active, deliver=_deliver)
+check("F1 stale stamp with an old marker is not delivered",
+      "stalemarked" not in CALLS and "stalemarked" not in out["resumed"],
+      str(out) + " calls=" + str(CALLS))
+check("F2 stale stamp with an old marker is still cleared",
+      "interrupted" not in (SESSIONS.get("stalemarked") or {}),
+      str(SESSIONS.get("stalemarked")))
+
 # E: an old checkpoint whose pending tool was dispatched at shutdown IS live.
 _reset()
 _mk_checkpoint("livetool", 3 * DAY, pending_ts=time.time())
