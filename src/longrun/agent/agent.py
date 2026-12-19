@@ -10391,6 +10391,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _closing = extract_action(final_answer) if final_answer else None
             _closing_tc = (_chat_tool_call(_closing, api_v02)
                            if (tool_ctx and _closing) else None)
+            # JAG-183 (2026-12-19): the closing round must NOT re-run the
+            # verbatim call the main loop just REFUSED as a repeated failure.
+            # A stuck model that kept re-issuing a FAILED call is broken out of
+            # the main loop by `blocked_repeat`; `final_answer` then still holds
+            # its last JSON call, and this closing path executed it a SECOND
+            # time (measured: 3 `adb ... input tap` blocks in the loop, then one
+            # more real exit-1 run here — the anti-loop guard bypassed, execs=2).
+            # Drop it so the round asks for prose instead; every OTHER closing
+            # call (a still-owed real action) still runs unchanged.
+            if _closing_tc and _kg.tool_hash(*_closing_tc) == _last_failed_hash:
+                _closing_tc = None
             if _closing_tc:
                 _ct_raw, _ct_args = _closing_tc
                 _ct = _card_tool_name(_ct_raw, _ct_args)

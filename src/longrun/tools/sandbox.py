@@ -661,8 +661,8 @@ def run_whole(snapshot, image, arguments, timeout=60, job_id=None,
     return result
 
 
-def _docker_argv(cfg, ws, command, image):
-    return ["docker", "run", "--rm", "--name", "sf-" + os.urandom(4).hex(),
+def _docker_argv(cfg, ws, command, image, ro_binds=None):
+    argv = ["docker", "run", "--rm", "--name", "sf-" + os.urandom(4).hex(),
             "--network", "host" if cfg["sandbox"].get("network") else "none",
             "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -677,28 +677,46 @@ def _docker_argv(cfg, ws, command, image):
             "--memory", "%dm" % cfg["sandbox"]["memory_mb"],
             "--pids-limit", str(cfg["sandbox"]["pids_limit"]),
             "--cpus", str(cfg["sandbox"]["cpus"]),
-            "-v", ws + ":/work:rw", "-w", "/work",
-            image, "sh", "-c", command]
+            "-v", ws + ":/work:rw", "-w", "/work"]
+    # RDD held-out judge (2026-12-19): extra host paths exposed READ-ONLY at the
+    # SAME absolute path. The sealed judge evaluates a CANDIDATE that lives
+    # outside its suite dir; without this it could not read what it judges
+    # ("A0 no candidate directory"). Only the named paths are added, read-only —
+    # the isolation of /work, the image root and everything else is unchanged.
+    for p in (ro_binds or []):
+        argv += ["-v", "%s:%s:ro" % (p, p)]
+    return argv + [image, "sh", "-c", command]
 
 
-def _bwrap_argv(ws, command):
+def _bwrap_argv(ws, command, ro_binds=None):
     argv = ["bwrap",
             "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib",
             "--ro-bind", "/lib64", "/lib64", "--ro-bind", "/bin", "/bin",
             "--ro-bind", "/sbin", "/sbin", "--ro-bind", "/etc", "/etc",
             "--proc", "/proc", "--dev", "/dev",
-            "--tmpfs", "/tmp", "--bind", ws, "/work", "--chdir", "/work",
-            "--unshare-all", "--die-with-parent", "/bin/sh", "-c", command]
-    return argv
+            "--tmpfs", "/tmp", "--bind", ws, "/work", "--chdir", "/work"]
+    # RDD held-out judge (2026-12-19): extra READ-ONLY binds at the same absolute
+    # path so the judge can read the candidate it evaluates. Placed AFTER the
+    # `/tmp` tmpfs so a candidate under /tmp is not shadowed; bwrap creates the
+    # nested destination dirs. Nothing else about the profile changes.
+    for p in (ro_binds or []):
+        argv += ["--ro-bind", p, p]
+    return argv + ["--unshare-all", "--die-with-parent", "/bin/sh", "-c", command]
 
 
 def run(command, run_id=None, timeout=None, workspace=None, backend=None, job_id=None,
-        trust=None):
+        trust=None, ro_binds=None):
     """Execute `command` in the configured sandbox. Returns a result dict with
     exit_code / stdout / stderr / duration_ms / backend / sandboxed / workspace.
 
     JAG-68: the job is tracked under `job_id` (defaults to `run_id`) so a client
     can STOP it while it is still running via `sandbox.cancel(job_id)`.
+
+    `ro_binds` (RDD held-out judge, 2026-12-19) is a list of host paths exposed
+    READ-ONLY at the SAME absolute path inside an isolated backend, so a judge
+    can read a candidate that lives outside its workspace dir. It adds ONLY
+    those paths, read-only; the rest of the profile is unchanged. Host ("none")
+    execution already sees the real filesystem, so it needs no bind.
 
     `trust` (P3, Codex direction) is a session trust profile: `locked` forces
     an isolated backend from the probe and REFUSES (exit 126, never the host)
@@ -752,20 +770,23 @@ def run(command, run_id=None, timeout=None, workspace=None, backend=None, job_id
     job_id = job_id or run_id
 
     if chosen == "docker":
-        argv = _docker_argv(cfg, ws, command, sb["image"])
+        argv = _docker_argv(cfg, ws, command, sb["image"], ro_binds=ro_binds)
         res = _run_tracked(argv, timeout=timeout, job_id=job_id)
         res["backend"] = "docker(%s)" % sb["image"]
         res["sandboxed"] = True
     elif chosen == "bwrap":
-        res = _run_tracked(_bwrap_argv(ws, command), timeout=timeout, job_id=job_id)
+        res = _run_tracked(_bwrap_argv(ws, command, ro_binds=ro_binds),
+                           timeout=timeout, job_id=job_id)
         res["backend"] = "bwrap"
         res["sandboxed"] = True
     elif chosen == "nsjail":
         argv = ["nsjail", "-Mo", "-Q", "--time_limit", str(timeout),
                 "--bindmount_ro", "/usr", "--bindmount_ro", "/bin",
                 "--bindmount_ro", "/lib", "--bindmount_ro", "/lib64",
-                "--bindmount", ws, "/work", "--cwd", "/work",
-                "--", "/bin/sh", "-c", command]
+                "--bindmount", ws, "/work", "--cwd", "/work"]
+        for p in (ro_binds or []):
+            argv += ["--bindmount_ro", p, p]
+        argv += ["--", "/bin/sh", "-c", command]
         res = _run_tracked(argv, timeout=timeout, job_id=job_id)
         res["backend"] = "nsjail"
         res["sandboxed"] = True
