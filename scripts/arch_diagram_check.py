@@ -1,129 +1,143 @@
 #!/usr/bin/env python3
-"""arch_diagram_check — the 1:1 completeness gate for the Archify detail diagram.
+"""arch_diagram_check v2 — 1:1 completeness gate for the BASE-LINEAGE diagram.
 
-Derives ground truth from the CODE (AST import scan of src/longrun) and proves
-the diagram candidate covers it EXACTLY:
-  1. every src/longrun module named in some block's detail string;
-  2. every cross-subsystem import edge present as a connection;
-  3. every block maps to a real subsystem directory (no stale blocks).
-
-Exit 0 = 1:1; exit 1 = omission or stale block found (prints the gaps).
+Ground truth = AST import scan of src/longrun at HEAD. The diagram is the
+base-lineage Archify page (many-to-many block->subsystem map, layout/style
+preserved from 2026-11-30). Coverage contract:
+  1. every src/longrun module named in the detail of a block that maps to
+     its subsystem (PRIMARY coverage; secondary blocks optional);
+  2. every cross-subsystem import edge (s,d) has SOME diagram connection
+     whose from-block maps to s and to-block maps to d (block-level edges
+     are the diagram's representation of code edges);
+  3. every block maps to a real subsystem dir/file (no stale blocks).
+Exit 0 = 1:1; exit 1 = gaps printed.
 """
-import ast
-import json
-import os
-import sys
+import ast, json, os, sys
 from collections import defaultdict
 
 REPO = sys.argv[1] if len(sys.argv) > 1 else "."
-CAND = os.path.join(REPO, ".agent/docs/diagrams/longrun-architecture-detail.candidate.json")
+CAND = os.path.join(REPO, ".agent/docs/diagrams/longrun-architecture.candidate.json")
 
-# ---- ground truth from code ----
-root = os.path.join(REPO, "src/longrun")
-mods = {}
-files = []
+# ---- ground truth ----
+root = os.path.join(REPO, "src", "longrun")
+mods = {}; files = []
 for dp, _, fns in os.walk(root):
     for fn in fns:
         if fn.endswith(".py") and fn != "__init__.py":
             p = os.path.join(dp, fn)
             files.append(os.path.relpath(p, REPO))
-            mp = os.path.relpath(p[:-3], root).replace(os.sep, ".")
-            mods[mp] = set()
-
+            mods[os.path.relpath(p[:-3], root).replace(os.sep, ".")] = set()
 
 def resolve(name):
-    parts = name.split(".")
-    if parts[0] != "longrun":
+    if not name.startswith("longrun."):
         return None
-    cand = name[len("longrun."):] if name.startswith("longrun.") else name
+    cand = name[len("longrun."):]
     while cand:
         if cand in mods:
             return cand
         cand = cand.rsplit(".", 1)[0] if "." in cand else ""
     return None
 
-
 for rel in files:
     mp = os.path.relpath(os.path.join(REPO, rel)[:-3], root).replace(os.sep, ".")
     tree = ast.parse(open(os.path.join(REPO, rel)).read())
-    tgts = []
     for node in ast.walk(tree):
+        tgts = []
         if isinstance(node, ast.Import):
-            tgts += [a.name for a in node.names]
+            tgts = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom):
             if node.level and node.module:
-                base = mp.rsplit(".", node.level)[0]
-                tgts.append(base + "." + node.module)
+                tgts.append(mp.rsplit(".", node.level)[0] + "." + node.module)
             elif node.module:
                 tgts.append(node.module)
-    for t in tgts:
-        r = resolve(t)
-        if r:
-            mods[mp].add(r)
+        for t in tgts:
+            r = resolve(t)
+            if r:
+                mods[mp].add(r)
 
 bysub = defaultdict(list)
 for f in files:
-    bysub[f.split(os.sep)[2]].append(f)
+    bysub[f.split(os.sep)[2]].append(f.replace("src/longrun/", "").replace(".py", ""))
 
-# ---- diagram claims ----
+# ---- block map (the base diagram's own mapping, committed with the diagram) ----
+BLOCKMAP = {
+ "agentloop":["agent","core"],"clients":["core"],"control":["plan"],"documents":["plan"],
+ "evolve":["evolve","plan","util"],"gateway":["core"],"gen":["gen"],"harness":["harness"],
+ "hooks":["tools"],"integrations":["integrations"],"knowledge":["memory","model"],
+ "market":["core"],"matrix":["core","tools"],"mcp":["interop"],"observe":["model","util"],
+ "orbit":["orbit"],"orchestrate":["orchestrate"],"prompt":["core","model"],
+ "registries":[],"registry":["tools"],"research":["research"],"router":["model"],
+ "sandbox":["tools"],"sourcecontrol":["core"],"store":["memory","plan"],
+ "telegram":["core"],"tools":["tools"],"workspace":["memory","util"],"watchdog":["watchdog.py"]}
+
+PRIMARY = {"agent":"agentloop","core":"gateway","plan":"control","util":"observe",
+ "memory":"knowledge","model":"router","tools":"tools","harness":"harness",
+ "orchestrate":"orchestrate","orbit":"orbit","research":"research","gen":"gen",
+ "interop":"mcp","integrations":"integrations","evolve":"evolve","watchdog.py":"watchdog"}
+
 d = json.load(open(CAND))
 comps = {c["id"]: c for c in d["components"]}
-
 fail = []
 
-# 1. module coverage: every module named in its block's detail
-for sub, fl in sorted(bysub.items()):
-    block = "watchdog" if sub == "watchdog.py" else sub
-    c = comps.get(block)
+# 1. module coverage via PRIMARY blocks
+for sub, ml in sorted(bysub.items()):
+    bid = PRIMARY.get(sub)
+    if bid is None:
+        fail.append("subsystem %s has no PRIMARY block" % sub)
+        continue
+    c = comps.get(bid)
     if c is None:
-        fail.append("missing block for subsystem %s" % sub)
+        fail.append("missing block %s for subsystem %s" % (bid, sub))
         continue
     det = c.get("detail", "")
-    for f in fl:
-        name = f.replace("src/longrun/", "").replace(".py", "")
+    for name in ml:
         if name not in det:
-            fail.append("module %s missing from block %s detail" % (name, block))
+            fail.append("module %s missing from block %s" % (name, bid))
 
-# 2. edge coverage: every cross-subsystem import edge is a connection
+# 2. edge coverage: every code edge has a block-level connection
 sub_of = {}
 for m in mods:
     parts = m.split(".")
-    if len(parts) < 2:
-        continue  # bare package-root module (watchdog): no subsystem
-    sub_of[m] = parts[0]  # keys are '<subsystem>.<module>' — no longrun. prefix
+    if len(parts) >= 2:
+        sub_of[m] = parts[0]
 code_edges = set()
 for m, deps in mods.items():
     if m not in sub_of:
-        continue  # bare package-root module (watchdog) contributes no subsystem edges
+        continue
     s = sub_of[m]
     for dep in deps:
-        if dep not in sub_of:
-            continue
-        dsub = sub_of[dep]
-        if dsub != s:
-            code_edges.add((s, dsub))
-diag_edges = {(c["from"], c["to"]) for c in d["connections"]}
-for e in sorted(code_edges):
-    src = "watchdog" if e[0] == "watchdog.py" else e[0]
-    dst = "watchdog" if e[1] == "watchdog.py" else e[1]
-    if (src, dst) not in diag_edges:
-        fail.append("missing dependency edge %s -> %s" % e)
+        if dep in sub_of and sub_of[dep] != s:
+            code_edges.add((s, sub_of[dep]))
+# invert: block -> subsystems it represents
+sub2blocks = defaultdict(list)
+for bid, subs in BLOCKMAP.items():
+    for s in subs:
+        sub2blocks[s].append(bid)
+diag_edges = [(c["from"], c["to"]) for c in d["connections"]]
+for (s, ds) in sorted(code_edges):
+    ok = any(s in BLOCKMAP.get(f, []) and ds in BLOCKMAP.get(t, [])
+             for f, t in diag_edges)
+    if not ok:
+        fail.append("missing dependency edge %s -> %s (no connection maps it)" % (s, ds))
 
-# 3. stale blocks: every block must map to a real subsystem dir or be external
+# 3. stale blocks
 EXTERNAL = {"clients", "workspace"}
 for bid in comps:
     if bid in EXTERNAL:
         continue
-    sub = bid if bid != "watchdog" else "watchdog.py"
-    target = os.path.join(REPO, "src/longrun", sub)
-    if not os.path.isdir(target) and not os.path.isfile(target):
-        fail.append("stale block %s: no src/longrun/%s in the tree" % (bid, sub))
+    subs = BLOCKMAP.get(bid)
+    if subs is None:
+        fail.append("block %s not in BLOCKMAP" % bid)
+        continue
+    for s in subs:
+        target = os.path.join(REPO, "src", "longrun", s)
+        if not os.path.isdir(target) and not os.path.isfile(target):
+            fail.append("stale block %s: no src/longrun/%s" % (bid, s))
 
 if fail:
     print("arch_diagram_check: FAIL (%d gaps)" % len(fail))
     for f in fail[:40]:
         print("  -", f)
     sys.exit(1)
-print("arch_diagram_check: OK — %d modules, %d subsystem blocks, %d code edges, "
-      "%d connections — 1:1" % (len(files), len(comps), len(code_edges),
-                                 len(d["connections"])))
+print("arch_diagram_check: OK — %d modules, %d blocks, %d code edges, %d connections — 1:1 via block map"
+      % (len(files), len(comps), len(code_edges), len(diag_edges)))

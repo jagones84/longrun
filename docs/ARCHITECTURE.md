@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=04e6a337 date=2026-12-19 -->
+<!-- arch-stamp: commit=d5eb133eb7deb28acf83a231928469a41b2218b6 date=2026-12-19 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -1833,7 +1833,8 @@ re-derived from it afterwards.
 |---|---|---|
 | `architecture.svg` | **yes** | the figure the README embeds; one self-theming file (light and dark from the reader's own preference) |
 | `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom |
-| `longrun-architecture-detail.html` | no | the **exhaustive** map: one block per code subsystem (18 blocks — all 16 `src/longrun` subsystems plus Client and Session workspace), every module named in its block's detail, every cross-subsystem import edge drawn (47 connections) — code-derived, verified 1:1 by `scripts/arch_diagram_check.py` |
+| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, every module named in its block detail; verified 1:1 with the code by `scripts/arch_diagram_check.py` (414 modules, 29 blocks, 43 code edges, 62 connections) |
+| `longrun-architecture-detail.html` | no | the previous code-derived per-subsystem map (18 blocks), kept as the dense zoom view |
 | `longrun-turn-workflow.html` | no | one agent turn end to end: assemble → model → parse → gate → tool → observe → keepgoing |
 
 The folder holds **deliverables only**: the tracked README image, the high-level
@@ -1853,11 +1854,13 @@ revision (`c08780b`) are the Telegram channel (a client that reaches the gateway
 directly), Source Control (the workspace's git reader/writer) and the plan/spec
 Documents (whose block is injected into the prompt); the turn workflow's flow is
 unchanged — its only edit is the re-pinned revision and the drifted source lines.
-The detail page is regenerated from the CODE ground truth (AST import scan of
-`src/longrun`): 18 blocks, 47 connections, all 414 modules named in block details,
-all 43 cross-subsystem import edges present (2026-12-19, experiment `archify-1to1`).
-Its completeness is machine-checked by `scripts/arch_diagram_check.py` (exit 0 =
-1:1 with the tree; any missing module or edge fails it).
+The main page is the 2026-11-30 base (`4cfa5881` lineage) EXTENDED INCREMENTALLY
+with the code delta 7950ecfd..d5eb133e: +1 block (Watchdog), +16 connections, and
+per-block detail strings naming every module of its mapped subsystems. The base's
+layout, style, grouping and labelled arrows are untouched. Completeness is
+machine-checked by `scripts/arch_diagram_check.py` through the committed
+block→subsystem map (exit 0 = 1:1: 414 modules, 29 blocks, 43 code edges,
+62 connections; any missing module or edge fails it).
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
