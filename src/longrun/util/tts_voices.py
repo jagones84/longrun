@@ -162,17 +162,20 @@ def list_voices():
         return {
             "ok": True,
             "enabled": enabled,
-            "engine": "sherpa-onnx" if piper_ok else ("xtts" if xtts else ""),
             "engine_installed": bool(have_engine or xtts),
-            # The Coqui XTTS engine, reported beside the packs so the UI and the status
-            # can tell "no engine at all" from "no piper pack, XTTS still speaks".
+            # 2026-12-19: WHICH engine speaks a reply is a POLICY owned by `voice`
+            # (`_reply_engine`, from the `tts_engine` key), not a fact this discovery
+            # module can answer — its old `engine` key said `sherpa-onnx` while Coqui XTTS
+            # was the live voice. It now reports only the packs found, whether Coqui exists,
+            # and whether ANY voice can speak. The speaking engine comes from
+            # `voice.voice_status()` (`.tts.backend`) and `/api/voice/replies/say`.
             "xtts": xtts,
             "voices": voices,
             "reason": ("" if enabled else
                        ("no sherpa-onnx package" if not have_engine else
                         "no voice pack installed (set LONGRUN_TTS_DIR)")),
         }
-    return _safe(_go, {"ok": False, "enabled": False, "engine": "",
+    return _safe(_go, {"ok": False, "enabled": False,
                        "engine_installed": False, "xtts": False, "voices": [],
                        "reason": "voice layer unavailable"})
 

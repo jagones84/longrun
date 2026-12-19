@@ -373,12 +373,13 @@ def _tts_status():
         from longrun.util import tts_voices
         cat = tts_voices.list_voices()
     except Exception:  # noqa: BLE001 — a broken catalogue must not break the status
-        return {"backend": "sherpa-onnx", "model": "", "voices": [],
-                "xtts": False, "available": False}
+        cat = {}
     voices = cat.get("voices") or []
-    # 2026-12-19: the reply engine can also be Coqui XTTS v2, so the backend is whichever
-    # engine can actually speak — the catalogue already folded XTTS into `enabled`.
-    backend = cat.get("engine") or "sherpa-onnx"
+    # 2026-12-19: WHICH engine SPEAKS is a POLICY owned here (`_reply_engine`), NOT a fact
+    # the discovery catalogue can answer. The old code read the catalogue's `engine` key,
+    # which named the piper pack family — so the status said `sherpa-onnx` while `voice_reply`
+    # was answering from Coqui XTTS. One owner, so the status and `/say` cannot disagree.
+    backend = _reply_engine()
     return {"backend": backend,
             "model": (voices[0]["id"] if voices else ""),
             "voices": [v["id"] for v in voices],
