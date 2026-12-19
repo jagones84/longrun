@@ -108,7 +108,8 @@ check("A4 the model is loaded ONCE, not per request",
       worker.count("load_model(") >= 1 and 'reply({"ready": True' in worker)
 check("A5 it prefers the GPU when CUDA is there", "torch.cuda.is_available()" in worker)
 check("A6 a GPU that cannot run the model falls back to CPU",
-      'whisper.load_model(model, device="cpu")' in worker)
+      'whisper.load_model(used, device="cpu")' in worker
+      and 'device, fp16 = "cpu", False' in worker)
 check("A7 the child speaks one JSON object per line",
       "json.dumps" in worker and "sys.stdout.flush()" in worker)
 check("A8 a missing wav is an ERROR, never a hang", "wav not found" in worker)

@@ -269,8 +269,10 @@ SECTIONS = [
                  "the weights it loads (empty = the hardware default: large-v3-turbo "
                  "on a CUDA GPU, small on CPU); `device` is where it runs — `auto` "
                  "checks the GPU's FREE memory first and drops to CPU with the "
-                 "CPU-sized model when the weights do not fit. `reply_voice` is the "
-                 "voice that SPEAKS replies (empty = auto, by the reply's language)."),
+                 "CPU-sized model when the weights do not fit. `tts_engine` picks what "
+                 "SPEAKS replies (`auto` prefers Coqui XTTS v2 when onboarded, else the "
+                 "piper packs); `reply_voice` is the piper pack, and the `xtts_*` keys "
+                 "onboard Coqui XTTS (interpreter, built-in speaker, or a clip to clone)."),
         "fields": [],      # filled per whisper-cache inventory in sections()
     },
     {
@@ -1199,7 +1201,27 @@ def _voicesections():
         _f("reply_voice", "reply voice", "select", options=voice_opts,
            help="The voice that SPEAKS replies when 'speak replies' is on. Empty = "
                 "auto: picks by the reply's language (Italian reply -> an Italian pack). "
-                "Only the packs installed on disk are listed."),
+                "Only the packs installed on disk are listed. Used by the piper engine; "
+                "an explicit pick here also wins over 'auto' engine selection."),
+        # 2026-12-19 (operator: "use coqui"): the reply ENGINE and the Coqui XTTS keys.
+        # `xtts_python` is the interpreter that owns the coqui-tts package (there is no
+        # XTTS CLI, so it cannot be derived) — the honest way to onboard it without
+        # baking a machine path into the repo. An engine that is not installed falls
+        # back to the other one, so these keys can never silence a reply.
+        _f("tts_engine", "reply engine", "select", options=["auto", "xtts", "piper"],
+           help="Which engine SPEAKS replies. auto (default) prefers Coqui XTTS v2 when "
+                "it is onboarded, else the piper pack; piper/xtts force one. An engine "
+                "that is not installed falls back to the other."),
+        _f("xtts_python", "XTTS python (Coqui venv)", "text",
+           help="Path to the python whose environment owns the coqui-tts package "
+                "(…/bin/python). Needed only for the XTTS engine; empty = no Coqui "
+                "here. LONGRUN_XTTS_PY in the service environment overrides this."),
+        _f("xtts_speaker", "XTTS speaker", "text",
+           help="A built-in XTTS speaker name (e.g. Ana Florence). Empty = the model's "
+                "own first speaker. Ignored when a reference clip is set."),
+        _f("xtts_ref_wav", "XTTS reference clip (voice clone)", "text",
+           help="Absolute path to a ~6-second wav to clone. When set, replies speak in "
+                "that voice and win over the built-in speaker. Empty = no cloning."),
     ]
     sec = dict(_FILE_SECTIONS["voice.yaml"])
     sec["fields"] = fields
