@@ -48,8 +48,12 @@ check("A4 no reference to the full-price ref remains in src/ prompts or seeds",
           "src/longrun/agent/architect.py",
           "src/longrun/agent/role_seeds_data/architect.md",
           "src/longrun/gen/surfaces.py")))
-check("A5 the architect seed names the contributor tier",
-      "openrouter:meta/muse-spark-1.3-contributor"
+# 2026-12-20 (operator routing order, evo/arch-loop-fix): the seed's tiers now
+# name the LIVE routing default. The contributor tier this check was written
+# for belonged to the previous roster; a seed still prescribing it would teach
+# the Architect to delegate OFF the routing the operator actually runs.
+check("A5 the architect seed names the live routing tier (Ember 1.1)",
+      "openrouter:meta/muse-ember-1.1"
       in read("src/longrun/agent/role_seeds_data/architect.md"))
 
 # ---- B. the picker highlight indexes MODEL rows only ------------------------

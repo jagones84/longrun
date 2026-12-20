@@ -212,6 +212,10 @@ function composerDraft() {
   return el ? String(el.value || "").trim() : "";
 }
 function sendOrStop() { if (composerBusy() && !composerDraft()) stopRun(); else send(); }
+/* 2026-12-20: sessions whose stop was requested but is not yet effective
+   (see `_watchStopSettled` near stopRun). Declared here, above every painter
+   that reads it, so no call path can meet it uninitialised. */
+const _stopPending = {};
 function refreshSendBtn() {
   const b = $("sendBtn"); if (!b) return;
   const busy = composerBusy();
@@ -241,6 +245,19 @@ function refreshSendBtn() {
            + (qn ? qn + " queued — Enter adds another" : "type to queue or steer")))
     : "send (Enter — Shift+Enter for a newline)";
   b.setAttribute("aria-label", (busy && !draft) ? "stop" : "send");
+  // 2026-12-20: a stop that was REQUESTED but is not yet EFFECTIVE paints as
+  // pending — the abort is cooperative and can take ~20s to unwind a turn,
+  // and a button that looks dead gets pressed again (or reported broken).
+  // `_watchStopSettled` clears the flag when the server itself reports the
+  // session idle in /api/chat/live; until then this paint wins.
+  const stopping = !!_stopPending[sessionId];
+  b.classList.toggle("stopping", stopping);
+  if (stopping) {
+    b.disabled = true;
+    b.textContent = "…";
+    b.title = "stop requested — waiting for the turn to end…";
+    b.setAttribute("aria-label", "stopping");
+  }
 }
 /* JAG-218: a turn that finished while you were NOT looking at that session gets
    a bell marker on its rail row + a toast, so a background job that completes is
@@ -624,6 +641,24 @@ async function _settleStoppedTurn(sid) {
   if (sid === sessionId) endStream();
   flushQueue(sid);
 }
+/* 2026-12-20: Stop was fire-and-forget — the abort is cooperative (honoured
+   at the next step boundary; measured ~20s while a model call is in flight),
+   so the button looked dead and the operator pressed it again, or concluded
+   Stop was broken. The button now carries a PENDING state from the press
+   until the SERVER reports the session idle in /api/chat/live: the feedback
+   ends when the fact does, not when the request was sent. */
+async function _watchStopSettled(sid) {
+  for (let i = 0; i < 50; i++) {
+    await new Promise(r => setTimeout(r, 1200));
+    if (!_stopPending[sid]) return;          // superseded / already settled
+    let active = null;
+    try { active = (((await api("GET", "/api/chat/live")) || {}).active) || []; }
+    catch (e) { continue; }                  // offline: keep waiting, never guess
+    if (active.indexOf(sid) < 0) break;      // the server says the turn is over
+  }
+  delete _stopPending[sid];
+  if (sid === sessionId) refreshSendBtn();
+}
 function stopRun() {
   // JAG-168/271: a chat turn is stopped SERVER-side; the live EventSource stays open so
   // the interruption is rendered, never lost.
@@ -642,6 +677,13 @@ function stopRun() {
   const onScreen = composerBusy();
   if (onScreen) api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
   else api("POST", "/api/chat/abort", { all: true }).catch(() => {});
+  // 2026-12-20: pending feedback for the scoped stop — the abort above is
+  // cooperative and can take ~20s to unwind a turn, so the button stays
+  // pending until the server reports this session idle (_watchStopSettled).
+  if (onScreen) {
+    _stopPending[sessionId] = true; refreshSendBtn();
+    _watchStopSettled(sessionId).catch(() => {});
+  }
   who("ai", (onScreen || ids.length < 2)
             ? "⏹ stop requested…"
             : ("⏹ stop requested — " + ids.length + " running turn(s)"));

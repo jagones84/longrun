@@ -5107,6 +5107,17 @@ class Handler(BaseHTTPRequestHandler):
             sid = path[len("/api/sessions/"):-len("/clear")].strip("/")
             if not valid_sid(sid) or load_session(sid) is None:
                 return self._send(404, {"error": "session not found"})
+            # 2026-12-20 (diagnosis, session architect): a clear issued while a
+            # turn is in flight LOOKS like a resurrection — the wipe lands, then
+            # the running turn writes its own in-memory copy of the transcript
+            # back at its final save and the session "comes back". The rename
+            # branch below protects its live field against this same race
+            # (`live_fields_changed`); a clear cannot be field-merged — the
+            # whole transcript is the field — so it refuses while the turn
+            # runs. Stop the turn first, then clear.
+            if events.turn_active(sid):
+                return self._send(409, {"error": "session has a turn in flight "
+                                                 "— stop it before clearing"})
             clear_session(sid)
             return self._send(200, {"ok": True, "cleared": sid})
         if path.startswith("/api/sessions/") and path.endswith("/rename"):

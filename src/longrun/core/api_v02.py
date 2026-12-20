@@ -4594,8 +4594,13 @@ def _update_policy(body):
         return {"ok": True, "tools": registry.catalog(), "policy": dict(ap)}
     if isinstance(body.get("runtime"), dict):
         cfg.setdefault("runtime", {})
+        # 2026-12-20: `blocked_repeat_cap` joins this whitelist — its Settings
+        # field (rtBlkRep) existed and POSTed the key, but the write was
+        # silently dropped here, so the knob never persisted. Its successful
+        # twin `repeat_success_cap` (rtRepSuc) is persisted from birth.
         for k in ("keepgoing_max", "no_progress_rounds", "max_wall_secs",
-                  "subagent_max_depth", "max_parallel_tools"):
+                  "subagent_max_depth", "max_parallel_tools",
+                  "blocked_repeat_cap", "repeat_success_cap"):
             if k in body["runtime"] and body["runtime"][k] is not None:
                 cfg["runtime"][k] = int(body["runtime"][k])
         # JAG-431r4: `autocontinue` is a BOOL consumed by plan/keepgoing.py but was

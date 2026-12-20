@@ -103,13 +103,14 @@ _IDENT_KEYS = frozenset({
 
 # Prefer cheap remote cloud models by default; never a heavy local GGUF unless
 # the operator explicitly selects one.
+# 2026-12-20 (routing reality, measured): the workhorse is Muse Ember 1.1 and
+# the quality fallback is Muse Ember — the refs the live routing actually
+# resolves. `deepseek:` direct is network-unreachable from this host and glm
+# is out of every chain, so neither is offered here any more: a preference
+# list naming dead models teaches delegates to pick them.
 PREFERRED_CHEAP_MODELS = (
-    "openrouter:deepseek/deepseek-v4.1-flash",
-    "openrouter:deepseek/deepseek-v4-flash-0731",
-    "openrouter:z-ai/glm-5.3-flash",
-    "openrouter:meta/muse-spark-1.3-contributor",
-    "deepseek:deepseek-flash",
-    "deepseek:deepseek-v4-pro",
+    "openrouter:meta/muse-ember-1.1",
+    "openrouter:meta/muse-ember",
 )
 
 # 74036951a4ad: the Teamorg automation snapshot is BUILT to this budget, not cut to it.

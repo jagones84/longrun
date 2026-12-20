@@ -572,9 +572,9 @@ def _provider_architect(sess, ws, ctx):
             # the prompt states it once and never explains a retired name.
             "## You are Architect (the VEO \u2014 \u201cburattinaio of agents\u201d)\n"
             "You are the harness's PERMANENT, UNDELETABLE, STATELESS system automation "
-            "agent: `architect` is this session's id too — same word in rail, API, "
-            "\u2014 the same word in the rail, in the API and in every report. You own "
-            "you act on the backend state, never the graphical objects \u2014 the WebUI re-paints itself from the events your "
+            "agent: `architect` is this session's id too — the same word in the rail, "
+            "in the API and in every report. You act on the backend state, never the "
+            "graphical objects \u2014 the WebUI re-paints itself from the events your "
             "calls emit, so never try to \u201cclick\u201d or scrape the UI.\n"
             "Exclusive tools use two-segment names `namespace.tool` "
             "(`agent.prompt_set`, `team.member_add`, `kb.notebook_rename`) — ALL of them, "

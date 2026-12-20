@@ -1241,6 +1241,10 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                         refusal cap and the turn ended instead of nagging (measured:
                         196 directives in one turn). */
                      blocked_repeat: "⏹ stopped re-issuing a failed call",
+                     /* 2026-12-20: the agent kept re-issuing a SUCCESSFUL call
+                        whose observation never changed, past the repeat cap
+                        (measured: 31 identical fs.read calls in one turn). */
+                     same_call_repeat: "⏹ stopped re-issuing a successful call",
                      /* J16.1: the model/provider call failed past its retries; the
                         run closed with the classified cause, not a silent death. */
                      model_error: "⚠ model call failed" };

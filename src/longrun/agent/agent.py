@@ -480,6 +480,47 @@ def blocked_repeat_cap(cfg=None):
     return BLOCKED_REPEAT_CAP
 
 
+#: Fallback for `repeat_success_cap()`, like `BLOCKED_REPEAT_CAP` is for its sibling.
+REPEAT_SUCCESS_CAP = 3
+
+
+def repeat_success_cap(cfg=None):
+    """How many verbatim re-runs of a SUCCESSFUL call with a byte-identical
+    observation one turn tolerates before it STOPS (`same_call_repeat`).
+
+    Measured 2026-12-20 (session `architect`, turn de10abd9 — the second loop
+    that day): 31 identical `fs.read` calls (`max_bytes=200` on a 557,902-byte
+    file), 30 "YOU ARE STUCK" nudges injected and ignored, operator abort.
+    The JAG-183 hard guard refuses only a FAILED call's re-run, by design: a
+    successful repeat can be legitimate polling. What bounded the successful
+    chain was the soft nudge alone, and a nudge has no ceiling — the failed
+    chain got its ceiling on 2026-12-18 for exactly that reason, and this is
+    its twin. Resolved like its siblings: the turn's `runtime` block ->
+    `LONGRUN_REPEAT_SUCCESS_CAP` -> `config/tools.yaml` -> DEFAULTS -> this
+    constant. It FLOORS at 1: 0 or negative would stop the FIRST repeat and
+    break legitimate re-reads — not a knob an operator should set by accident.
+    A repeat counts only when the observation is identical (`_same_obs_n`),
+    so polling whose result keeps changing resets the counter and can never
+    trip this stop.
+    """
+    def _at_least_one(value):
+        num = int(value)
+        return num if num > 0 else 1
+    try:
+        if isinstance(cfg, dict) and cfg.get("repeat_success_cap") is not None:
+            return _at_least_one(cfg["repeat_success_cap"])
+        env = os.environ.get("LONGRUN_REPEAT_SUCCESS_CAP")
+        if env not in (None, ""):
+            return _at_least_one(env)
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("repeat_success_cap")
+        if got is not None:
+            return _at_least_one(got)
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return REPEAT_SUCCESS_CAP
+
+
 #: I-2: how many times the SAME `(kind, text)` may reach the model in one turn.
 #: Kept as the fallback for `inject_identical_cap()`, like its sibling constant.
 INJECT_IDENTICAL_CAP = 1
@@ -7554,6 +7595,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # the repeat count, so no two copies are byte-identical and the I-2 bound above
     # can never fire on it — the chain needs its own ceiling (same owner: runtime).
     _blocked_repeat_cap = blocked_repeat_cap(_runtime_cfg)
+    # The SUCCESSFUL twin of the ceiling above: a verbatim re-run of a call
+    # that succeeded, with a byte-identical observation, is bounded by the
+    # soft nudge alone — and a nudge has no ceiling (same owner: runtime).
+    _repeat_success_cap = repeat_success_cap(_runtime_cfg)
 
     def _diff_signals(_msg, _used, _stale=0):
         try:
@@ -9533,6 +9578,24 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             else:
                 _tool_repeat = 0
             _last_tool_hash = _call_h
+            # 2026-12-20 (session architect, turn de10abd9): the ceiling the
+            # SOFT nudge never had. A SUCCESSFUL call re-issued verbatim with
+            # a byte-identical observation is progress-free by definition —
+            # the model already holds those exact bytes — yet only the nudge
+            # bounded it, and the nudge was ignored 30 times in one turn.
+            # Past the cap, name the truth once and END the turn, exactly as
+            # the failed-call chain does (2026-12-18). Polling is safe: its
+            # observation changes, `_same_obs` is False and the counter above
+            # has already reset to 0 before this gate is reached.
+            if (not _tool_failed and not _gate_only
+                    and _same_obs_n[_call_h] > _repeat_success_cap):
+                _kg_stop_reason = "same_call_repeat"
+                on_event("chat.error", session=sess["id"],
+                         error="the model re-issued the same successful `%s` call "
+                               "and received the identical observation %d time(s); "
+                               "the turn stopped instead of repeating it again"
+                               % (tool, _same_obs_n[_call_h]))
+                break
             # JAG-431r4b: a gate-only outcome is neutral — do not feed the failure
             # streak (two approval timeouts must not trigger the "YOU ARE STUCK"
             # socratic nudge for a tool that never executed).
