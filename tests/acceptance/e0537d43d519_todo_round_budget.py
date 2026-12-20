@@ -94,7 +94,15 @@ def run_turn(sid, script, keepgoing_max):
     return events
 
 
-WORK = '{"action":"tool","tool":"shell","args":{"command":"echo work"}}'
+# 2026-12-20 (evo/arch-loop-fix): each work call carries its round number.
+# A BYTE-IDENTICAL successful call whose observation also comes back identical
+# is, by the operator's new rule, a loop the harness stops (`same_call_repeat`,
+# runtime.repeat_success_cap) — the filler here must be WORK, not the loop
+# shape, or the turn dies at the cap before the budget under test is spent.
+# Every budget assertion below is unchanged.
+def work(n):
+    return ('{"action":"tool","tool":"shell","args":{"command":"echo work %d"}}'
+            % n)
 
 
 def script(n):
@@ -103,7 +111,7 @@ def script(n):
     rejected answers, so the rounds are never `no_progress`)."""
     if n == 0:
         return PLAN
-    return WORK if n % 2 else WAIT
+    return work(n) if n % 2 else WAIT
 
 
 def texts(events, needle):

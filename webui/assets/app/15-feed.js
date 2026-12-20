@@ -675,12 +675,15 @@ function stopRun() {
   // not point at can die.
   const ids = Object.keys(runningSessions || {});
   const onScreen = composerBusy();
+  if (onScreen) api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
+  else api("POST", "/api/chat/abort", { all: true }).catch(() => {});
+  // 2026-12-20: pending feedback for the scoped stop — the abort above is
+  // cooperative and can take ~20s to unwind a turn, so the button stays
+  // pending until the server reports this session idle (_watchStopSettled).
   if (onScreen) {
-    api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
     _stopPending[sessionId] = true; refreshSendBtn();
     _watchStopSettled(sessionId).catch(() => {});
   }
-  else api("POST", "/api/chat/abort", { all: true }).catch(() => {});
   who("ai", (onScreen || ids.length < 2)
             ? "⏹ stop requested…"
             : ("⏹ stop requested — " + ids.length + " running turn(s)"));

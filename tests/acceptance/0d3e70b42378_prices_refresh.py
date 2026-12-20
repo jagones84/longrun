@@ -152,9 +152,16 @@ _preferred = _lra_source.split("PREFERRED_CHEAP_MODELS = (", 1)[1].split(")", 1)
 with open(os.path.join(REPO, "src", "longrun", "model", "prompt.py"),
           encoding="utf-8") as _f:
     _prompt_source = _f.read()
+# 2026-12-20 (operator routing order, evo/arch-loop-fix): the preference list
+# follows the LIVE routing (the Ember family). "Avoid retired" now also means
+# avoid UNREACHABLE and UNROUTED: `deepseek:` direct is network-unreachable
+# from the DGX and glm is out of every chain, so neither may be offered to a
+# delegate — the two deepseek inclusions below were the previous roster.
 check("A5d architect preference and prompt avoid retired models",
-      "openrouter:deepseek/deepseek-v4.1-flash" in _preferred
-      and "deepseek:deepseek-flash" in _preferred
+      "openrouter:meta/muse-ember-1.1" in _preferred
+      and "openrouter:meta/muse-ember" in _preferred
+      and "deepseek:" not in _preferred
+      and "glm" not in _preferred
       and "deepseek-reasoner" not in _preferred
       and "deepseek-chat" not in _preferred
       and "lra.PREFERRED_CHEAP_MODELS[:4]" in _prompt_source
