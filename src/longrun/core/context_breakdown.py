@@ -52,9 +52,11 @@ lines to files — the same lines the item attribution credits), the web
 entry parsers cover BOTH result formats the backends emit (the numbered
 "1. Title\nURL" wrapper and the search backend's "[wN] Title\n   URL"),
 file keys are canonicalized to the resolved paths discovery lists, and
-rule items are shares of the rendered rules block (the prompt carries
-an INDEX of the rule files, not their full text — crediting a rule item
-with its file's whole text claimed tokens that are not in context).
+rule items are what the rendered rules block carries for each file (a
+project file's inlined body plus its index lines; a global file earns
+only its index lines — its text rides the static prompt sections, so
+crediting every rule item with its file's whole text claimed tokens
+outside the slice).
 Whatever a category carries that no named item explains is appended by
 `reconcile_categories` as ONE `unitemized` remainder item, so
 sum(items) == slice for every itemized category — never a silent gap,
@@ -258,9 +260,8 @@ def enrich_categories(cats, attribution, base, rule_tokens=None):
     `context_items` built; `attribution` comes from `attribute_items`;
     `base` is the context WINDOW every pct is a share of (the same total
     achievable the meter's `pct` uses); `rule_tokens` maps a rule file
-    path to the tokens of its share of the rendered rules block (rules
-    ride the system prompt as an index of the files, not their text, so
-    they are attributed from that block — see `context_items`).
+    path to the tokens of its share of the rendered rules block (its
+    inlined body plus its index lines — see `context_items`).
 
     SYNTHESIS (2026-12-20): attribution is the observation-based truth
     and discovery is mention-based, so discovery can MISS an item the

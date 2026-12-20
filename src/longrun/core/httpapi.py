@@ -1799,11 +1799,12 @@ def context_items(session_id=None):
                     rules_items.append({"label": os.path.basename(p), "path": p})
         rules_tokens = context_engine.count_tokens(_rules.rules_prompt_block())
         # per-item attribution is computed AFTER the token walk, from the
-        # rendered rules text itself (see below): the prompt carries an
-        # INDEX of the rule files, not their full text, so an item's share
-        # is the block lines that name its path. Counting each file's own
-        # text credited items with tokens that are NOT in context
-        # (measured live 2026-12-20: items 3,497 vs slice 2,321).
+        # rendered rules text itself (see below): what the block carries
+        # FOR a file — its inlined body when the block embeds it (project
+        # rules), plus the index lines that name its path. Counting every
+        # file's own text credited the global files with tokens that are
+        # NOT in this slice (measured live 2026-12-20: items 3,497 vs
+        # slice 2,321 — AGENTS.md's text rides the static sections).
     except Exception:  # noqa: BLE001 — the panel must never break
         pass
 
@@ -1911,12 +1912,19 @@ def context_items(session_id=None):
         tok["memory"] = 0
     tok["plan"] = context_engine.count_tokens(state_block(session_id=session_id))
 
-    # Rule items: shares of the SAME rendered text the slice counts — the
-    # prompt section when it rendered, else the block the slice falls
-    # back to. A line is credited to the FIRST rule file it names
-    # (longest path first, so a path that prefixes another cannot steal
-    # its line); the block's shared prose stays unattributed here and
-    # lands in the category's remainder item at reconcile time.
+    # Rule items: what the prompt carries FOR each file, measured on the
+    # SAME rendered text the slice counts — the prompt section when it
+    # rendered, else the block the slice falls back to. Two parts:
+    #   * BODY: a project rule file's text is INLINED verbatim in the
+    #     block, so the span carrying it is credited to that file;
+    #   * INDEX: lines naming rule paths OUTSIDE any credited body (the
+    #     header index, the "- loaded:" line) are credited to the files
+    #     they name — split evenly when one line names two (the live
+    #     "- loaded:" line names Project_rules.md AND Subagent_rules.md;
+    #     first-match crediting dropped the second file entirely).
+    # A global file (AGENTS.md) has no body here — its text rides the
+    # static prompt sections — so it earns only its index lines. The
+    # header prose stays unattributed and lands in the remainder item.
     _rules_src = _secs.get("rules") or ""
     if not _stok("rules"):
         try:
@@ -1925,13 +1933,34 @@ def context_items(session_id=None):
         except Exception:  # noqa: BLE001 — the panel must never break
             _rules_src = ""
     rule_tokens = {}
-    _rpaths = sorted((it["path"] for it in rules_items), key=len, reverse=True)
-    for _line in _rules_src.splitlines():
-        for _p in _rpaths:
-            if _p in _line:
+    _spans = []
+    for _it in rules_items:
+        _p = _it["path"]
+        try:
+            with open(_p, encoding="utf-8", errors="replace") as _f:
+                _text = _f.read().strip()
+        except OSError:
+            _text = ""
+        if _text:
+            _at = _rules_src.find(_text)
+            if _at >= 0:
                 rule_tokens[_p] = (rule_tokens.get(_p, 0)
-                                   + context_engine.count_tokens(_line))
-                break
+                                   + context_engine.count_tokens(_text))
+                _spans.append((_at, _at + len(_text)))
+    _rpaths = sorted((it["path"] for it in rules_items), key=len, reverse=True)
+    _off = 0
+    for _line in _rules_src.splitlines(keepends=True):
+        _start, _off = _off, _off + len(_line)
+        if any(_start < _e and _off > _s for _s, _e in _spans):
+            continue
+        _named = [_p for _p in _rpaths if _p in _line]
+        if not _named:
+            continue
+        _n = context_engine.count_tokens(_line)
+        _share = _n // len(_named)
+        for _p in _named:
+            rule_tokens[_p] = rule_tokens.get(_p, 0) + _share
+        rule_tokens[_named[0]] += _n - _share * len(_named)
 
     from longrun.core import context_breakdown as _ctxbd
     _obs = re.compile(r"^(?:\[harness\]\s+)?Observation for tool\s+([A-Za-z0-9_.\-]+)\s*:")
