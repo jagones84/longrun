@@ -3062,7 +3062,7 @@ def _missing_step_hint(graph):
         return ""
     if not nodes:
         return (' — this session has no plan yet: write the steps first with '
-                '{"action":"todo.write","todos":[{"label":"<step>","deps":[]}]}')
+                '{"action":"todo.write","todos":[{"label":"<step>","deps":[],"why":"<why this step is needed>"}]}')
     open_ids = [str(n.get("id")) for n in nodes
                 if n.get("status") in taskgraph.OPEN_STATUSES]
     ids = open_ids or [str(n.get("id")) for n in nodes]
@@ -5403,7 +5403,7 @@ def _harness_action_openai(tool):
         return None
     props = {"action": {"type": "string", "description": "literal %r" % name}}
     if name == "todo.write":
-        props["todos"] = {"type": "array", "description": "the ordered steps",
+        props["todos"] = {"type": "array", "description": "the ordered steps — EVERY step carries `why`, its one-line justification",
                           "items": {"type": "object", "properties": {
                               "label": {"type": "string"}, "deps": {"type": "array",
                                                                     "items": {"type": "string"}},
@@ -11181,7 +11181,7 @@ AGENT_PROMPT = (
     "current harness state, decide ONE next action. Respond with ONLY a JSON "
     'object: {"thought": "<brief reasoning>", "action": "todo.write|'
     'plan_step|complete_plan_step|add_task|complete_task|subagent|note|finish", '
-    '"todos": [{"label": "...", "deps": []}] (for todo.write), '
+    '"todos": [{"label": "...", "deps": [], "why": "<why this step is needed>"}] (for todo.write), '
     '"title": "<for plan_step/add_task>", "id": "<for '
     'complete_plan_step/complete_task>", "detail": "<optional>", '
     '"goal": "<the subtask>" (for subagent — delegate ONE '
