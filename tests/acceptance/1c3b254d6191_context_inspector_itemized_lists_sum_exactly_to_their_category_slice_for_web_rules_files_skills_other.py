@@ -72,6 +72,19 @@ ATT = os.path.join(TMP, "attach.pdf")
 with open(ATT, "w", encoding="utf-8") as f:
     f.write("fake pdf bytes\n")
 
+# project rule files for the session workspace: the rendered rules block
+# INLINES their bodies and names both on ONE "- loaded:" line.
+RULES_DIR = os.path.join(WS, ".longrun", "rules")
+os.makedirs(RULES_DIR, exist_ok=True)
+PROJA_BODY = "# ProjA heading\n\n" + "Alpha rule body line. " * 40
+PROJB_BODY = "# ProjB heading\n\n" + "Beta rule body line. " * 25
+PROJA = os.path.join(RULES_DIR, "ProjA.md")
+PROJB = os.path.join(RULES_DIR, "ProjB.md")
+with open(PROJA, "w", encoding="utf-8") as f:
+    f.write(PROJA_BODY)
+with open(PROJB, "w", encoding="utf-8") as f:
+    f.write(PROJB_BODY)
+
 OBS_READ_ABS = "Observation for tool fs.read:\n" + "F" * 4000
 OBS_READ_REL = "Observation for tool fs.read:\n" + "G" * 2000
 OBS_WEB_W = ("[harness] Observation for tool web.search:\n"
@@ -211,15 +224,24 @@ check("other: the orphan observation is carried by the remainder item",
 # ---- rules: items are shares of the rendered block, never the file texts ----
 rules_items = [it for it in cats["rules"] if it.get("path")]
 for it in rules_items:
-    try:
-        with open(it["path"], encoding="utf-8", errors="replace") as f:
-            full = CE.count_tokens(f.read())
-    except OSError:
-        full = 0
-    check("rules: item never exceeds its file's full text (%s)"
+    check("rules: item carries tokens and never exceeds its slice (%s)"
           % os.path.basename(it["path"]),
-          0 < it["tokens"] <= full,
-          "item=%s full=%s" % (it["tokens"], full))
+          0 < it["tokens"] <= tok["rules"],
+          "item=%s slice=%s" % (it["tokens"], tok["rules"]))
+# A PROJECT rule file's body is INLINED in the rendered block: its item
+# must carry the body (plus its share of the index lines) — not leave it
+# in the remainder. And the index line naming BOTH files must credit
+# both: first-match crediting gave the whole "- loaded:" line to ProjA
+# and dropped ProjB entirely (live: the same line names Project_rules.md
+# and Subagent_rules.md; both bodies, 1,203 + 885 of the 2,321 slice,
+# sat in the remainder).
+by_path = {it["path"]: it for it in rules_items}
+for pth, body in ((PROJA, PROJA_BODY), (PROJB, PROJB_BODY)):
+    check("rules: inlined project body credited to its file (%s)"
+          % os.path.basename(pth),
+          (by_path.get(pth) or {}).get("tokens", 0) >= CE.count_tokens(body),
+          "item=%s body=%s" % ((by_path.get(pth) or {}).get("tokens"),
+                               CE.count_tokens(body)))
 agents = [it for it in rules_items if it["path"].endswith("AGENTS.md")]
 if agents:
     with open(agents[0]["path"], encoding="utf-8", errors="replace") as f:
