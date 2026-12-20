@@ -195,10 +195,18 @@ LIM = open(os.path.join(REPO, "src", "longrun", "model", "context_limits.py"),
 _ctx = re.search(r"^  chat_close_actions:\s*(\d+)\s*$", CFG, re.M)
 check("C1 config/tools.yaml carries chat_close_actions", bool(_ctx),
       CFG[CFG.find("chat_tool_steps"):][:400] if not _ctx else "")
+import ast as _ast
+_zero_members = set()
+try:
+    for _n in _ast.walk(_ast.parse(LIM)):
+        if isinstance(_n, _ast.Assign) and any(isinstance(tg, _ast.Name) and tg.id == "_ZERO_OK" for tg in _n.targets):
+            _zero_members = {e.value for e in _ast.walk(_n.value) if isinstance(e, _ast.Constant) and isinstance(e.value, str)}
+except Exception:
+    _zero_members = set()
 check("C2 the resolver has a DEFAULT, an env override and 0-is-meaningful",
       '"chat_close_actions": 3,' in LIM
       and '"chat_close_actions": "LONGRUN_CHAT_CLOSE_ACTIONS",' in LIM
-      and '"chat_close_actions",' in LIM)
+      and "chat_close_actions" in _zero_members)
 check("C3 agent.py reads it through the ONE resolver (no literal)",
       "CHAT_CLOSE_ACTIONS = ctx_limits.get(\"chat_close_actions\")" in
       open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),

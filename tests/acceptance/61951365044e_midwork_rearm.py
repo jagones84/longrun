@@ -181,7 +181,8 @@ AG = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
           encoding="utf-8").read()
 check("D1 config/tools.yaml carries chat_midwork_rearms",
       bool(re.search(r"^  chat_midwork_rearms:\s*\d+\s*$", CFG, re.M)))
-_zero_ok = LIM[LIM.index("_ZERO_OK = frozenset"):LIM.index("_ZERO_OK = frozenset") + 400]
+_zi = LIM.index("_ZERO_OK = frozenset")
+_zero_ok = LIM[_zi:LIM.index(")", _zi) + 1]
 check("D2 the resolver has a DEFAULT, an env override and 0-is-meaningful",
       '"chat_midwork_rearms": 3,' in LIM
       and '"chat_midwork_rearms": "LONGRUN_CHAT_MIDWORK_REARMS",' in LIM
