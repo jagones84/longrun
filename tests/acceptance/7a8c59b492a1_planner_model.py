@@ -62,6 +62,15 @@ class _FakeSrv:
 
 real_pick = routing.pick
 real_srv = routing._srv
+# 2026-12-20: this pin tests PLANNER precedence, not the dead-provider
+# guard (that is b2c07941fc30). Its example ref is deepseek:deepseek-flash,
+# whose endpoint is genuinely unreachable from this machine — since
+# routing.provider_dead learned to probe synchronously, the guard would
+# (correctly) drop it here and mask the precedence under test. Reachability
+# is therefore stubbed to "unknown" (the choice is respected).
+from longrun.model import providers as _providers  # noqa: E402
+_providers.reachable = lambda p: None
+_providers.reachable_sync = lambda p, timeout=1.0: None
 try:
     # The role pattern resolves to a LOCAL alias we must NEVER see used again.
     routing.pick = lambda role, preferred=None: "local-qwen-alias"
