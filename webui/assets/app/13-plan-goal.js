@@ -717,7 +717,7 @@ function _renderChatGraph(box, nodes) {
     const n = nodes.find(x => String(x.id) === el.dataset.id);
     el.onclick = () => { if (!n) return; showNodeDetail(n); _scrollToNode(n.id); };
     el.oncontextmenu = (e) => { e.preventDefault(); if (n) _todoCtx(e, n); };
-    if (n) { el.title = _planTitle(n); _longPress(el, () => _todoPeek(n, el)); }
+    if (n) { el.title = _planTitle(n) + " · click to show details and jump the chat to this step"; _longPress(el, () => _todoPeek(n, el)); }
     const rwb = el.querySelector(".task-rw");
     if (rwb && n) rwb.onclick = (e) => { e.stopPropagation(); rewindToTodo(n.id); };
     _wireJobChips(el, n);
@@ -792,7 +792,7 @@ function renderTaskList(host) {
       + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
     b.title = _planTitle(n);
     _longPress(b, () => _todoPeek(n, b));
-    b.onclick = () => { if (b.dataset.lp) { delete b.dataset.lp; return; } _taskGo(n.id); }
+    b.onclick = () => _taskGo(n.id);
     b.oncontextmenu = (e) => {
       try { e.preventDefault(); } catch (_) {}
       _lastPlanNode = n.id; _showInConstellation(n);
@@ -983,7 +983,7 @@ function renderGraph() {
     el.onclick = () => { if (!n) return; showNodeDetail(n); _scrollToNode(n.id); };
     // JAG-424: right-click a todo → a menu to circle it in the Control constellation.
     el.oncontextmenu = (e) => { e.preventDefault(); if (n) _todoCtx(e, n); };
-    if (n) { el.title = _planTitle(n); _longPress(el, () => _todoPeek(n, el)); }
+    if (n) { el.title = _planTitle(n) + " · click to show details and jump the chat to this step"; _longPress(el, () => _todoPeek(n, el)); }
     // JAG-431d: per-todo rewind — undo THIS step and everything done after it.
     const rwb = el.querySelector(".task-rw");
     if (rwb && n) rwb.onclick = (e) => { e.stopPropagation(); rewindToTodo(n.id); };
@@ -1103,6 +1103,11 @@ function _longPress(el, fn) {
   });
   ["pointerup", "pointercancel", "pointerleave"].forEach(ev =>
     el.addEventListener(ev, () => setTimeout(clear, 0)));
+  // the release after a long-press still produces a click — swallow THAT
+  // one (capture phase, once) so peeking never also triggers the row action.
+  el.addEventListener("click", e => {
+    if (el.dataset.lp) { delete el.dataset.lp; e.stopPropagation(); e.preventDefault(); }
+  }, true);
 }
 /* JAG-431r10: Plan ↔ constellation navigation.
    Forward — the "◇ constellation" button (and the todo right-click menu) opens the

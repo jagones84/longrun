@@ -127,8 +127,11 @@ check("B7 api_v02 never overrides an EXPLICIT model with a route hint",
       # JAG-478: the hint moved into ONE resolver (`_routed_agent_model`) that the
       # run loop, the HTTP route and the session recorder all share; an explicit
       # model is still returned FIRST and untouched.
+      # 2026-12-20 (operator): ONE exception, pinned by b2c07941fc30 — an
+      # explicit ref whose provider is KNOWN unreachable (cached probe) falls
+      # through instead of nailing the run to a dead endpoint.
       "model = model or _routed_agent_model(goal)" in av_src
-      and "if explicit:\n        return explicit" in av_src
+      and "if explicit and not _routing.provider_dead(explicit):\n        return explicit" in av_src
       and "_hint.model\n" not in av_src
       and "getattr(_hint, \"model\", \"\")" in av_src)
 
