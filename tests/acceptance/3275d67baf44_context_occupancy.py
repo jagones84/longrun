@@ -87,10 +87,16 @@ check("budget/pct are present and non-negative",
       r["budget_tokens"] >= 0 and r["used_tokens"] >= 0 and r["pct"] >= 0.0,
       "budget=%s used=%s pct=%s" % (r["budget_tokens"], r["used_tokens"], r["pct"]))
 
+# 2026-12-20 (1c3b254d6191): a category may also carry ONE `unitemized`
+# remainder row (the share no named item explains, so the list sums to
+# its slice). It represents no file — path empty by design — so the
+# openable-path rule below applies to the FILE items, not to it.
 check("file items carry a path (openable in the editor)",
-      bool(cats["files"]) and all(x.get("path") for x in cats["files"]), str(cats["files"])[:120])
+      bool(cats["files"]) and all(x.get("path") for x in cats["files"]
+                                  if not x.get("unitemized")), str(cats["files"])[:120])
 check("rule items carry a path",
-      bool(cats["rules"]) and all(x.get("path") for x in cats["rules"]), str(cats["rules"])[:120])
+      bool(cats["rules"]) and all(x.get("path") for x in cats["rules"]
+                                  if not x.get("unitemized")), str(cats["rules"])[:120])
 check("other items carry a count",
       bool(cats["other"]) and all(x.get("count") is not None for x in cats["other"]),
       str(cats["other"])[:120])
