@@ -126,6 +126,26 @@ obs = T.observation(dict(res, tool="fs.read"))
 check("E1 the observation renders the continuation hint",
       "continue with start_line=" in obs, obs[:200])
 
+# ── F · the hint hands back the WHOLE resume call (2026-12-20) ──────────────
+# Measured on session `architect`: the model resumed a truncated read with a
+# TINY explicit max_bytes (200) of its own choosing, then repeated that same
+# call verbatim 31 times. The old hint named only the resume LINE, so a weak
+# reader kept its own bad window and never learned the cheap route existed.
+# The hint now spells the full resume call — start_line AND max_bytes omitted,
+# with the configured default named — so the right call is the written one.
+p = _write(big)
+res = T._fs_read({"path": p, "max_bytes": CAP}, None)
+hint = res.get("hint") or ""
+check("F1 the hint spells the full resume call (max_bytes omitted)",
+      "continue with start_line=%d, max_bytes omitted" % res["next_start_line"] in hint,
+      hint)
+check("F2 the hint names the configured default, not a hardcoded number",
+      ("default %d" % int(T.ctx_limits.get("fs_read_max_bytes"))) in hint, hint)
+r2 = T._fs_read({"path": p, "start_line": res["next_start_line"]}, None)
+check("F3 resuming with ONLY start_line (max_bytes omitted) returns the rest whole",
+      r2.get("truncated") is False and "line 0039\n" in (r2.get("content") or ""),
+      (r2.get("truncated"), (r2.get("content") or "")[-30:]))
+
 print("---")
 ok = len(CHECKS) - len(FAILED)
 print("8cfb173d462b: %d/%d PASS" % (ok, len(CHECKS)))

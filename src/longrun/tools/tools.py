@@ -989,9 +989,20 @@ def _read_continuation(path, content, first_line=1):
     except OSError:
         total = len(content or "")
     nxt = int(first_line) + max(1, str(content or "").count("\n"))
+    # 2026-12-20 (session architect): name the WHOLE resume call, not just the
+    # line. The old hint let a weak reader keep a tiny `max_bytes` of its own
+    # choosing and repeat that same call verbatim (31 identical reads in one
+    # turn); the resume that costs nothing is the one with `max_bytes`
+    # OMITTED, and the default it then gets is the configured one — named
+    # here from the same resolver `_fs_read` uses, never hardcoded.
+    try:
+        _dflt = int(ctx_limits.get("fs_read_max_bytes"))
+    except Exception:  # noqa: BLE001 — a hint is never worth a crash
+        _dflt = 65536
     return {"total_bytes": total, "next_start_line": nxt,
-            "hint": ("showing %d bytes (of %d); continue with start_line=%d"
-                     % (len(content or ""), total, nxt))}
+            "hint": ("showing %d bytes (of %d); continue with start_line=%d, "
+                     "max_bytes omitted — default %d"
+                     % (len(content or ""), total, nxt, _dflt))}
 
 
 def _fs_read(args, run_id):
