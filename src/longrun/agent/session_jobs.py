@@ -153,6 +153,7 @@ def create(sid, aim, subjobs, mode="parallel"):
                 "id": sub_id, "job": jid, "label": s["label"],
                 "aim": str(s.get("aim") or s.get("goal") or s.get("detail") or "").strip(),
                 "role": (str(s.get("role")).strip() or None) if s.get("role") else None,
+                "worktree": (str(s.get("worktree")).strip() or None) if s.get("worktree") else None,
                 "model": s.get("model") or None,
                 "max_steps": _steps(s.get("max_steps")),
                 "deps": [ids[str(d)] for d in (s.get("deps") or [])],
@@ -350,6 +351,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                             model=spec.get("model"),
                             depth=_depth(sid) + 1,
                             role=spec.get("role"),
+                            worktree=spec.get("worktree"),
                             session=sid,
                             on_event=on_event) or {}
                     else:
@@ -358,6 +360,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                                            model=spec.get("model"),
                                            depth=_depth(sid) + 1,
                                            role=spec.get("role"),
+                                           worktree=spec.get("worktree"),
                                            session=sid,
                                            on_event=on_event) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ

@@ -26,6 +26,15 @@ export ROOT
 RUN_TS="$(date -u +%Y-%m-%d_%H%M%SZ)"
 RDIR="$ROOT/tests/results/$RUN_TS"
 mkdir -p "$RDIR/failures"
+# Live-file snapshot guard (autodebug 20261219-1355): a test must never rewrite
+# the operator's live routing.local.yaml or delete Global_rules.md. Hash both
+# at start; a change at end fails the run and names the file.
+_live_hash() { [ -f "$1" ] && md5sum "$1" | cut -d' ' -f1 || echo ABSENT; }
+LIVE_ROUTING="$ROOT/config/routing.local.yaml"
+LIVE_GR="$HOME/.longrun/config/Global_rules.md"
+LIVE_ROUTING_BEFORE="$(_live_hash "$LIVE_ROUTING")"
+LIVE_GR_BEFORE="$(_live_hash "$LIVE_GR")"
+
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sf-battery-XXXXXX")"
 PYC="$TMP/pyc"
@@ -400,4 +409,13 @@ else
 fi
 echo "progress log: $PROGRESS"
 echo "results dir:  $RDIR"
+
+# Live-file guard: fail the run if any test mutated operator-owned live files.
+LIVE_MUTATED=""
+[ "$(_live_hash "$LIVE_ROUTING")" != "$LIVE_ROUTING_BEFORE" ] && LIVE_MUTATED="$LIVE_MUTATED $LIVE_ROUTING"
+[ "$(_live_hash "$LIVE_GR")" != "$LIVE_GR_BEFORE" ] && LIVE_MUTATED="$LIVE_MUTATED $LIVE_GR"
+if [ -n "$LIVE_MUTATED" ]; then
+  echo "=== battery: LIVE FILE MUTATED by a test:$LIVE_MUTATED (autodebug 20261219-1355) ==="
+  fail=$((fail + 1))
+fi
 exit "$fail"

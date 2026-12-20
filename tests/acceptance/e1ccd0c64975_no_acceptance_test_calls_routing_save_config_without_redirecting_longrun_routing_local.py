@@ -23,6 +23,7 @@ set in any of the spellings the repo actually uses (`os.environ[...] = ...`,
 Run: python3 tests/acceptance/e1ccd0c64975_....py
 """
 import ast
+import re
 import os
 import sys
 
@@ -97,13 +98,19 @@ def _sets_redirect(src):
 
 
 def _points_at_checkout(src):
-    """True when the redirect value names the checkout's own live file."""
+    """True when redirect names live file, incl. one var indirection (20261219-1355)."""
+    live=set()
     for line in src.splitlines():
-        code = line.split("#", 1)[0]
-        if "LONGRUN_ROUTING_LOCAL" in code and "config/routing.local.yaml" in code:
-            return True
-        if "LONGRUN_ROUTING_LOCAL" in code and "config\\routing.local.yaml" in code:
-            return True
+        code=line.split("#",1)[0]
+        if "routing.local.yaml" in code and ("config" in code or "REPO" in code):
+            mm=re.match(r"\s*([A-Za-z_]\w*)\s*=",code)
+            if mm: live.add(mm.group(1))
+    for line in src.splitlines():
+        code=line.split("#",1)[0]
+        if "LONGRUN_ROUTING_LOCAL" in code or "LONGRUN_ROUTING_OVERLAY" in code:
+            if "routing.local.yaml" in code and ("config" in code or "REPO" in code): return True
+            rhs=code.split("=",1)[-1]
+            if any(re.search(r"\b"+re.escape(n)+r"\b",rhs) for n in live): return True
     return False
 
 
@@ -144,6 +151,8 @@ check("B4 the guard flags routing.update() too (the second writer entry point)",
       _calls_routing_writer(
           "from longrun.model import routing\n"
           "routing.update({'roles': {'chat': {'model': 'x'}}})\n"))
+
+check("B5 guard flags indirect live redirect via variable", _points_at_checkout("LOCAL = os.path.join(REPO, 'config', 'routing.local.yaml')\nos.environ[\"LONGRUN_ROUTING_LOCAL\"] = LOCAL\n"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
