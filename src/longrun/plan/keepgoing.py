@@ -34,6 +34,13 @@ DEFAULTS = {
     # I-2 identical-injection bound can never suppress one. Past this many refused
     # re-runs of the same FAILED call the turn STOPS instead of nagging further.
     "blocked_repeat_cap": 2,
+    # 2026-12-20 (session architect, turn de10abd9): the SUCCESSFUL twin — a
+    # verbatim re-run of a call that SUCCEEDED, whose observation comes back
+    # byte-identical, past this many repeats stops the turn as
+    # `same_call_repeat`. The soft stuck-nudge had no ceiling (31 identical
+    # fs.read calls, 30 nudges ignored, operator abort). A changing
+    # observation resets the counter, so legitimate polling never trips it.
+    "repeat_success_cap": 3,
     # J16.1: retries of a failed model/provider call before the turn closes with
     # the classified control cause. A provider failure never ends the run abruptly.
     "model_error_retries": 2,

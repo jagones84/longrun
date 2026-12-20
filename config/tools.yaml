@@ -123,6 +123,15 @@ runtime:
   # interpolates the count, so the I-2 identical-injection bound cannot fire on
   # it: measured 2026-12-18 (session 630119551a60) ONE turn emitted 196.
   blocked_repeat_cap: 2
+  # 2026-12-20 (session architect, turn de10abd9): the SUCCESSFUL twin of the
+  # cap above. A verbatim re-run of a call that SUCCEEDED, whose observation
+  # comes back byte-identical, drew only the soft "YOU ARE STUCK" nudge —
+  # which has no ceiling: 31 identical fs.read calls, 30 nudges ignored, and
+  # the operator had to abort the turn by hand. Past this many repeats with
+  # an identical observation the turn STOPS with reason `same_call_repeat`.
+  # Polling is safe by construction: a changing observation resets the
+  # counter, so only a true no-progress loop can ever trip this stop.
+  repeat_success_cap: 3
   # J16.1: how many times a failed model/provider call is retried before the
   # turn closes with the precise control cause. A provider failure is never the
   # abrupt end of a run: every failed round carries its error code and reason.

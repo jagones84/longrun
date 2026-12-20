@@ -29,7 +29,8 @@ END_OTHER = "other"                        # a stop the vocabulary does not know
 _BUDGET_STOPS = ("budget", "goal_budget", "step_budget", "wall", "timeout",
                  "max_steps")
 _USER_STOPS = ("user_stop", "user_abort", "user_pivot")
-_BLOCKED_STOPS = ("blocked", "delegation_failed", "blocked_repeat")
+_BLOCKED_STOPS = ("blocked", "delegation_failed", "blocked_repeat",
+                  "same_call_repeat")
 _STALE_STOPS = ("no_progress", "stalled", "stale", "loop")
 _INCOMPLETE_STOPS = ("incomplete", "open_todos", "goal_incomplete")
 _ERROR_STOPS = ("error", "model_error")
