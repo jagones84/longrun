@@ -774,6 +774,17 @@ def _clear_now(sid):
     sess["messages"] = []
     sess["tool_cards"] = []
     sess["injects"] = []
+    # 2026-12-19 (operator): a cleared session must show an EMPTY context ring, not the
+    # last turn's snapshot — the rail kept 24%/40%/46% for transcripts that no longer
+    # exist until the operator opened each chat. The snapshot describes a transcript
+    # the reset just deleted, so drop it WITH the transcript; the rail's backfill
+    # re-measures the empty transcript and the row honestly carries None until it lands.
+    sess.pop("ctx", None)
+    # and the in-memory backfill for this sid, which measured the PRE-clear
+    # transcript: without this a queued backfill could resurrect the old number.
+    with _CTX_BACKFILL_LOCK:
+        _CTX_BACKFILL.pop(sid, None)
+        _CTX_BACKFILL_TRIED.pop(sid, None)
     # 86a5c67b3845: arm the tombstone BEFORE writing, so every snapshot this process
     # already handed out (the running turn's copy) is stale from here on.
     _CLEARED_AT[sid] = time.time()
