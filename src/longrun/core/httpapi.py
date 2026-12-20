@@ -1756,6 +1756,11 @@ def context_items(session_id=None):
     mentioned in prose, a tool whose observation was compacted away: none
     of them is listed. Recomputed from the retained transcript on every
     call, so a compaction removes dropped content from the lists too.
+
+    EXACT ITEM SUMS (2026-12-20): slices and itemizations are ONE
+    partition (see `core/context_breakdown.py`): for every category with
+    a tab, sum(items) == slice, with any share no named item explains
+    carried by one explicit `unitemized` remainder item per category.
     """
     from longrun.model import context_engine
     sess = load_session(session_id) if session_id else None
@@ -1793,14 +1798,12 @@ def context_items(session_id=None):
                 if p:
                     rules_items.append({"label": os.path.basename(p), "path": p})
         rules_tokens = context_engine.count_tokens(_rules.rules_prompt_block())
-        # per-item attribution: a rule file's own text is what the prompt
-        # carries, so the SAME counter over that text is its item total.
-        for _it in rules_items:
-            try:
-                with open(_it["path"], encoding="utf-8", errors="replace") as _f:
-                    rule_tokens[_it["path"]] = context_engine.count_tokens(_f.read())
-            except OSError:
-                rule_tokens[_it["path"]] = 0
+        # per-item attribution is computed AFTER the token walk, from the
+        # rendered rules text itself (see below): the prompt carries an
+        # INDEX of the rule files, not their full text, so an item's share
+        # is the block lines that name its path. Counting each file's own
+        # text credited items with tokens that are NOT in context
+        # (measured live 2026-12-20: items 3,497 vs slice 2,321).
     except Exception:  # noqa: BLE001 — the panel must never break
         pass
 
@@ -1908,6 +1911,29 @@ def context_items(session_id=None):
         tok["memory"] = 0
     tok["plan"] = context_engine.count_tokens(state_block(session_id=session_id))
 
+    # Rule items: shares of the SAME rendered text the slice counts — the
+    # prompt section when it rendered, else the block the slice falls
+    # back to. A line is credited to the FIRST rule file it names
+    # (longest path first, so a path that prefixes another cannot steal
+    # its line); the block's shared prose stays unattributed here and
+    # lands in the category's remainder item at reconcile time.
+    _rules_src = _secs.get("rules") or ""
+    if not _stok("rules"):
+        try:
+            from longrun.memory import rules as _rmod
+            _rules_src = _rmod.rules_prompt_block()
+        except Exception:  # noqa: BLE001 — the panel must never break
+            _rules_src = ""
+    rule_tokens = {}
+    _rpaths = sorted((it["path"] for it in rules_items), key=len, reverse=True)
+    for _line in _rules_src.splitlines():
+        for _p in _rpaths:
+            if _p in _line:
+                rule_tokens[_p] = (rule_tokens.get(_p, 0)
+                                   + context_engine.count_tokens(_line))
+                break
+
+    from longrun.core import context_breakdown as _ctxbd
     _obs = re.compile(r"^(?:\[harness\]\s+)?Observation for tool\s+([A-Za-z0-9_.\-]+)\s*:")
     _tx_tokens = 0                      # the transcript total, accumulated in this loop
     for m in msgs:
@@ -1932,9 +1958,19 @@ def context_items(session_id=None):
             else:
                 tok["other"] += n
         elif c.startswith(HARNESS_MARK):
-            tok["harness"] += n
+            # ONE partition with the item attribution: bare-URL lines are
+            # web items and attachment preamble lines are file items, so
+            # those lines' tokens sit in the web/files slices — the same
+            # lines `attribute_items` credits (shared `line_carve_tokens`).
+            _u, _a = _ctxbd.line_carve_tokens(c)
+            tok["web"] += _u
+            tok["files"] += _a
+            tok["harness"] += n - _u - _a
         else:
-            tok["conversation"] += n
+            _u, _a = _ctxbd.line_carve_tokens(c)
+            tok["web"] += _u
+            tok["files"] += _a
+            tok["conversation"] += n - _u - _a
 
     budget = used = 0
     pct = 0.0
@@ -1996,13 +2032,24 @@ def context_items(session_id=None):
             "web": _dedupe(web), "files": _dedupe(files), "other": other}
     try:
         cats = _ctxbd.enrich_categories(
-            cats, _ctxbd.attribute_items(msgs), _base_tok,
+            cats, _ctxbd.attribute_items(msgs, ws=_ws, repo=REPO), _base_tok,
             rule_tokens=rule_tokens)
     except Exception:  # noqa: BLE001 — the panel must never break
         pass
     cats = {"skills": cats["skills"][:40], "rules": cats["rules"][:40],
             "web": cats["web"][:40], "files": cats["files"][:60],
             "other": cats["other"][:40]}
+    # EXACT ITEM SUMS (2026-12-20): after the caps, fold whatever each
+    # itemized category carries beyond its listed items into ONE explicit
+    # remainder item, so the lists the tabs render sum EXACTLY to their
+    # slice (a capped-away tail folds into the remainder too).
+    try:
+        cats = _ctxbd.reconcile_categories(
+            cats, {"rules": tok["rules"], "web": tok["web"],
+                   "files": tok["files"], "skills": tok["skills"],
+                   "other": tok["other"]}, _base_tok)
+    except Exception:  # noqa: BLE001 — the panel must never break
+        pass
     # B-6 (8aa7b92ea3b5): the last turn's memory injected/used counts, read from the durable
     # event log, so the Context panel can say "injected but not used" — recall is not
     # use, and a hit count cannot tell the two apart.

@@ -356,7 +356,7 @@ async function loadCtxItems() {
   // the `/context` window, when it is open, is a SECOND home of the same renderer
   if (_ctxHost && document.body.contains(_ctxHost)) renderCtxItems(_ctxHost);
 }
-function _fmtTok(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n); }
+function _fmtTok(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
 /* Per-item token number, right side of every context row (the backend stamps
    tokens + pct on EVERY item — rules, files, skills, web, tool output). */
 function _tokSpan(it) {
@@ -468,6 +468,7 @@ function renderCtxItems(box) {
     const label = esc(it.label || it.path || it.url || "");
     if (it.pending && it.path) return `<button type="button" class="ctxitem" data-open="${esc(it.path)}" title="pending attachment — send a message to add it to context"><span class="ctxkind">att</span> <span>${label}</span><span class="cn">pending</span></button>`;
     if (it.pending) return `<div class="ctxitem" title="pending text — send a message to add it to context"><span class="ctxkind">text</span> <span>${label}</span><span class="cn">pending</span></div>`;
+    if (it.unitemized) return `<div class="ctxitem" title="carried in context but not split by item — with this row, the list sums exactly to the category total"><span class="ctxkind">ctx</span> <span>${label}</span>${_tokSpan(it)}</div>`;
     if (it.url) return `<div class="ctxitemwrap"><a class="ctxitem" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="${esc(it.url)}"><span class="ctxkind">web</span> <span>${label}</span></a>` +
       `${_tokSpan(it)}<button type="button" class="ctxcopy mini" data-url="${_attr(it.url)}" title="copy this URL">⧉</button></div>`;
     if (it.path) return `<button type="button" class="ctxitem" data-open="${esc(it.path)}" title="open in the editor: ${esc(it.path)}"><span class="ctxkind">file</span> <span>${label}</span>${_tokSpan(it)}</button>`;
