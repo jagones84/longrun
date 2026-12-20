@@ -188,7 +188,7 @@ def provider_dead(ref):
         hit = providers.resolve(ref)
         if not hit:
             return False
-        return providers.reachable(hit[0]) is False
+        return providers.reachable_sync(hit[0]) is False
     except Exception:  # noqa: BLE001 — a probe must never break routing
         return False
 

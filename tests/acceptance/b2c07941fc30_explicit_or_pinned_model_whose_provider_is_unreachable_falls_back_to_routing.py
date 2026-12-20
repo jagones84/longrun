@@ -60,6 +60,7 @@ def _fake_reachable(provider):
 
 
 providers.reachable = _fake_reachable
+providers.reachable_sync = _fake_reachable   # the guard probes synchronously; same verdict
 
 
 class _Srv:

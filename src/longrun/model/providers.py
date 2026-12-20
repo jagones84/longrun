@@ -619,6 +619,34 @@ def reachable(provider):
     return hit[1] if hit else None
 
 
+def reachable_sync(provider, timeout=1.0):
+    """Cached reachability, probing SYNCHRONOUSLY once when unknown.
+
+    `reachable` never blocks (it sits on hot paths). Model resolution is
+    NOT hot — it runs once per turn, only for an explicit/pinned ref — and
+    it cannot wait for the background probe: the first turn after a restart
+    would respect a dead override once and pay the failover anyway (the
+    GRAPHICS turn of 2026-12-20 14:47 did exactly that). Returns True/False,
+    or None when there is no endpoint to probe (the router) or offline.
+    """
+    hit = reachable(provider)
+    if hit is not None:
+        return hit
+    key = _endpoint_key(provider)
+    if key is None or _offline():
+        return None
+    try:
+        sock = socket.create_connection(key, timeout=timeout)
+        sock.close()
+        ok = True
+    except OSError:
+        ok = False
+    with _REACH_LOCK:
+        _REACH[key] = (time.monotonic() + _REACH_TTL, ok)
+        _REACH_INFLIGHT.discard(key)
+    return ok
+
+
 def headers(provider):
     h = {"Content-Type": "application/json"}
     key = api_key(provider)
