@@ -1972,6 +1972,16 @@ def context_items(session_id=None):
     # from `core/context_breakdown.py` — the single source of truth.
     from longrun.core import context_breakdown as _ctxbd
     _total_tok = sum(tok.values())
+    # 2026-12-20 (operator: "the breakdown does not add up to the total"):
+    # the panel headline pct is the BREAKDOWN total over the window — the
+    # same numerator the slices sum to — not the meter's last-call count.
+    # The two disagree whenever the transcript moved after the last model
+    # call (the estimator walks the CURRENT transcript; `used` is the last
+    # call's prompt size), and the panel showed both numbers side by side
+    # (10.7% in the breakdown, a different total in the meter row). One
+    # total per surface: slices sum to `tokens_total`, pct is its share.
+    if budget:
+        pct = round(_total_tok / budget * 100, 1)
     # 2026-12-18 (operator): every pct is a share of the TOTAL ACHIEVABLE — the
     # model's context WINDOW (`budget`), the SAME base the meter's own `pct`
     # uses — so the parts sum to the headline "context X%" and no part can read

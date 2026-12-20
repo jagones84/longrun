@@ -938,7 +938,8 @@ def graph_post(run_id, body):
         if action in ("add", "node"):
             node = taskgraph.add_node(g, body.get("label") or body.get("title"),
                                       deps=body.get("deps"), status=body.get("status", "todo"),
-                                      evidence=body.get("evidence"), source=source)
+                                      evidence=body.get("evidence"), source=source,
+                                      why=body.get("why") or body.get("justification"))
             return node, None, 200
         if action in ("cancel", "remove", "delete"):
             return taskgraph.cancel_node(g, body.get("id")), None, 200
@@ -953,6 +954,7 @@ def graph_post(run_id, body):
             return taskgraph.update_node(g, body.get("id"), status=body.get("status"),
                                          label=body.get("label"), deps=body.get("deps"),
                                          reason=body.get("reason"),
+                                         why=body.get("why") or body.get("justification"),
                                          evidence=body.get("evidence"), source=source), None, 200
         if action == "carry":
             # 551a31620401: bring a step stranded in an OLD plan back into the current one
@@ -3207,7 +3209,8 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None, say=Non
                 elif status:
                     _nd = taskgraph.update_node(
                         graph, _nd["id"], status=status, evidence=ev,
-                        reason=step.get("reason"), source="model:update_todos",
+                        reason=step.get("reason"), why=step.get("why"),
+                        source="model:update_todos",
                         sources=(step.get("sources") or step.get("source_refs")))
                 else:
                     # Partial update: proof/links/reason WITHOUT moving the step.
@@ -3218,6 +3221,7 @@ def _apply_chat_todo_updates(sess, act, on_event, node=None, after=None, say=Non
                     _ev_partial = ev or ("sources attached" if _srcs else None)
                     _nd = taskgraph.update_node(
                         graph, _nd["id"], evidence=_ev_partial, reason=step.get("reason"),
+                        why=step.get("why"),
                         label=step.get("label"), source="model:update_todos",
                         sources=_srcs)
             except (KeyError, ValueError) as _e:
@@ -5402,12 +5406,14 @@ def _harness_action_openai(tool):
         props["todos"] = {"type": "array", "description": "the ordered steps",
                           "items": {"type": "object", "properties": {
                               "label": {"type": "string"}, "deps": {"type": "array",
-                                                                    "items": {"type": "string"}}}}}
+                                                                    "items": {"type": "string"}},
+                              "why": {"type": "string", "description": "the step's justification — why it is needed, one line"}}}}
     elif name == "todo.update":
         props["steps"] = {"type": "array", "description": "the steps to move", "items": {
             "type": "object", "properties": {
                 "id": {"type": "string"}, "index": {"type": "integer"},
-                "status": {"type": "string"}, "evidence": {"type": "string"}}}}
+                "status": {"type": "string"}, "evidence": {"type": "string"},
+                "why": {"type": "string", "description": "the step's justification"}}}}
     elif name == "todo.replan":
         props["note"] = {"type": "string"}
     return {"type": "function", "function": {

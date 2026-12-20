@@ -691,6 +691,7 @@ function _planTitle(n) {
   n = n || {};
   const st = n.status || "todo";
   let t = String(n.label || n.title || n.id || "task") + " · " + st + " — " + (PLAN_WHY[st] || "");
+  if (n.why) t += " · why: " + String(n.why);
   if (n.reason) t += " · reason: " + String(n.reason);
   return t;
 }
@@ -716,7 +717,7 @@ function _renderChatGraph(box, nodes) {
     const n = nodes.find(x => String(x.id) === el.dataset.id);
     el.onclick = () => { if (!n) return; showNodeDetail(n); _scrollToNode(n.id); };
     el.oncontextmenu = (e) => { e.preventDefault(); if (n) _todoCtx(e, n); };
-    if (n) el.title = "click to show details and jump the chat to this step";
+    if (n) { el.title = _planTitle(n); _longPress(el, () => _todoPeek(n, el)); }
     const rwb = el.querySelector(".task-rw");
     if (rwb && n) rwb.onclick = (e) => { e.stopPropagation(); rewindToTodo(n.id); };
     _wireJobChips(el, n);
@@ -772,6 +773,7 @@ function renderTaskList(host) {
   const head = document.createElement("div");
   head.className = "tb-head";
   head.textContent = cur ? "now: " + String(cur.label || cur.title || "") : "all tasks done";
+  if (cur) { head.title = _planTitle(cur); _longPress(head, () => _todoPeek(cur, head)); }
   box.appendChild(head);
   nodes.forEach(n => {
     const st = n.status || "todo";
@@ -789,7 +791,8 @@ function renderTaskList(host) {
       + '<span class="tb-lbl">' + esc(String(n.label || n.title || n.id || "task")) + "</span>"
       + (n.id ? '<span class="tb-step">' + esc(String(n.id)) + "</span>" : "");
     b.title = _planTitle(n);
-    b.onclick = () => _taskGo(n.id);
+    _longPress(b, () => _todoPeek(n, b));
+    b.onclick = () => { if (b.dataset.lp) { delete b.dataset.lp; return; } _taskGo(n.id); }
     b.oncontextmenu = (e) => {
       try { e.preventDefault(); } catch (_) {}
       _lastPlanNode = n.id; _showInConstellation(n);
@@ -980,7 +983,7 @@ function renderGraph() {
     el.onclick = () => { if (!n) return; showNodeDetail(n); _scrollToNode(n.id); };
     // JAG-424: right-click a todo → a menu to circle it in the Control constellation.
     el.oncontextmenu = (e) => { e.preventDefault(); if (n) _todoCtx(e, n); };
-    if (n) el.title = "click to show details and jump the chat to this step";
+    if (n) { el.title = _planTitle(n); _longPress(el, () => _todoPeek(n, el)); }
     // JAG-431d: per-todo rewind — undo THIS step and everything done after it.
     const rwb = el.querySelector(".task-rw");
     if (rwb && n) rwb.onclick = (e) => { e.stopPropagation(); rewindToTodo(n.id); };
@@ -1064,6 +1067,42 @@ function _todoCtx(ev, n) {
   _placeMenu(m, ev.clientX, ev.clientY, false);
   m.querySelector("button").onclick = () => { _closeTodoCtx(); _showInConstellation(n); };
   setTimeout(() => document.addEventListener("mousedown", _closeTodoCtx, { once: true }), 0);
+}
+/* 2026-12-20 (operator): the strip truncates every label and a `title`
+   tooltip never fires on a phone. Long-press (500ms, movement cancels) on a
+   todo — strip or RH row — opens this peek card: the FULL label, the step's
+   justification (`why`, written at creation) and any recorded reason.
+   Desktop keeps the hover title (`_planTitle`, same text). */
+function _closeTodoPeek() { const m = document.getElementById("todoPeek"); if (m) m.remove(); }
+function _todoPeek(n, anchor) {
+  _closeTodoPeek(); _closeTodoCtx();
+  n = n || {};
+  const m = document.createElement("div");
+  m.id = "todoPeek"; m.className = "card";
+  m.style.cssText = "position:fixed;z-index:210;padding:10px 12px;max-width:min(420px,92vw);white-space:pre-wrap";
+  const st = n.status || "todo";
+  m.innerHTML = '<div style="color:var(--txt)">' + esc(String(n.label || n.title || n.id || "task")) + "</div>"
+    + '<div style="color:var(--dim);margin-top:4px">' + esc(st) + " — " + esc(PLAN_WHY[st] || "") + "</div>"
+    + (n.why ? '<div style="color:var(--dim);margin-top:4px">why: ' + esc(String(n.why)) + "</div>" : "")
+    + (n.reason ? '<div style="color:var(--dim);margin-top:4px">reason: ' + esc(String(n.reason)) + "</div>" : "");
+  document.body.appendChild(m);
+  const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+  _placeMenu(m, r ? r.left : 60, r ? r.top : 60, false);
+  setTimeout(() => document.addEventListener("mousedown", _closeTodoPeek, { once: true }), 0);
+}
+function _longPress(el, fn) {
+  if (!el || !fn) return;
+  let t = null, x = 0, y = 0;
+  const clear = () => { if (t) { clearTimeout(t); t = null; } };
+  el.addEventListener("pointerdown", e => {
+    x = e.clientX; y = e.clientY; clear();
+    t = setTimeout(() => { t = null; el.dataset.lp = "1"; fn(); }, 500);
+  });
+  el.addEventListener("pointermove", e => {
+    if (Math.abs(e.clientX - x) > 10 || Math.abs(e.clientY - y) > 10) clear();
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev =>
+    el.addEventListener(ev, () => setTimeout(clear, 0)));
 }
 /* JAG-431r10: Plan ↔ constellation navigation.
    Forward — the "◇ constellation" button (and the todo right-click menu) opens the
@@ -1171,6 +1210,8 @@ function showNodeDetail(n) {
       return `<div style="color:var(--dim);margin:4px 0">evidence: ${items.length} item(s) · ${refs} source reference(s)` +
         (claims ? ` · <span style="color:var(--warn)">${claims} claim(s) with no source</span>` : "") + `</div>`;
     })() +
+    `<div style="white-space:pre-wrap;margin:4px 0;color:var(--txt)">${esc(String(n.label || n.title || n.id || "task"))}</div>` +
+    (n.why ? `<div style="color:var(--dim);margin:4px 0">why: ${esc(n.why)}</div>` : "") +
     (n.reason ? `<div style="color:var(--dim);margin:4px 0">reason: ${esc(n.reason)}</div>` : "") +
     `<div style="white-space:pre-wrap;margin:4px 0">${esc(ev)}</div>` +
     // bba0f231393d: the detail panel is where a step is CLOSED, so it must offer the

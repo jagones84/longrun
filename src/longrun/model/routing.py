@@ -170,6 +170,46 @@ def enforce(ref):
     return None
 
 
+def provider_dead(ref):
+    """True only when `ref` resolves to a provider whose endpoint is KNOWN
+    unreachable (the cached TCP probe in `providers.reachable` said False).
+
+    Unknown (probe not finished yet, no base_url, offline) is NOT dead: an
+    explicit operator choice is respected until the probe actually convicts
+    the endpoint. 2026-12-20: a stale explicit/pinned ref to the direct
+    DeepSeek endpoint (network-blackholed from the DGX) nailed whole team
+    sessions to a dead model — every turn paid the failover probe and some
+    died on it — while routing had already moved to a live cheap default.
+    """
+    if not ref or is_dynamic_ref(ref):
+        return False
+    try:
+        from longrun.model import providers
+        hit = providers.resolve(ref)
+        if not hit:
+            return False
+        return providers.reachable(hit[0]) is False
+    except Exception:  # noqa: BLE001 — a probe must never break routing
+        return False
+
+
+def enforce_live(ref):
+    """`enforce` + the dead-provider guard: a ref the operator may use AND
+    whose provider is not known-unreachable. None → callers fall through to
+    the next precedence level (pin → routing default), exactly like an
+    unauthorized ref. Warns once per ref, like `enforce`."""
+    ref = enforce(ref)
+    if ref and provider_dead(ref):
+        if ref not in _WARNED:
+            _WARNED.add(ref)
+            import sys
+            print("Longrun: model %r points at an unreachable provider — "
+                  "using the routed default instead." % (ref,),
+                  file=sys.stderr, flush=True)
+        return None
+    return ref
+
+
 def is_dynamic_ref(ref):
     """True when `ref` is a call-time sentinel, not a `provider:model` ref."""
     return str(ref or "").strip().lower() in _DYNAMIC_REFS
@@ -375,7 +415,7 @@ def turn_model(sess=None, model=None):
     only if the default itself cannot be resolved.
     """
     if model:
-        m = enforce(model)
+        m = enforce_live(model)
         if m:
             return m
         # cf924a25168d: an unauthorized explicit/session pin is not a hard error — the turn
@@ -389,7 +429,7 @@ def turn_model(sess=None, model=None):
         except Exception:  # noqa: BLE001 — a missing store must not break a turn
             pin = None
     if pin:
-        p = enforce(pin)
+        p = enforce_live(pin)
         if p:
             return p
     try:

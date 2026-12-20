@@ -85,11 +85,12 @@ WRITE_TODOS_PROMPT = (
     "re-shown to you on every turn, and you must work through every open step. "
     "Respond with ONLY JSON, one object per line (no prose, no markdown):\n"
     '{"tool":"write_todos"}\n'
-    '{"label":"<imperative step specific to the request>","status":"todo","deps":[]}\n'
+    '{"label":"<imperative step specific to the request>","status":"todo","deps":[],"why":"<why this step is needed, one line>"}\n'
     '{"label":"<next step>","status":"todo","deps":[0]}\n'
     '{"label":"<subtask of step 0>","status":"todo","parent":0}\n'
     "Rules: labels are imperative and mention the actual request (never generic "
-    "placeholders); `deps` holds the 0-based indices of prerequisite steps; "
+    "placeholders); `why` (one line) states WHY the step is needed — its "
+    "justification, shown to the operator next to the step; `deps` holds the 0-based indices of prerequisite steps; "
     "`parent` (optional) makes a step a SUBTASK of another; the first step has "
     "no dependencies. A single JSON object with a `todos` array is also accepted."
 )
@@ -582,8 +583,10 @@ def render_todos(graph, limit=12, compact=False):
                 "superseded": "[~]"}.get(n.get("status"), "[ ]")
         indent = "    " if n.get("parent") else "  "
         extra = ""
+        if n.get("why"):
+            extra = "  (why: %s)" % n.get("why")
         if n.get("status") == "superseded" and n.get("reason"):
-            extra = "  (superseded: %s)" % n.get("reason")
+            extra += "  (superseded: %s)" % n.get("reason")
         lines.append("%s%s %s (%s)%s" % (indent, mark, n.get("label", ""), n.get("id"), extra))
     carry = carry_line(graph) if open_n else ""
     if compact:
@@ -880,7 +883,8 @@ def needs_closeout_proof(node):
 # ------------------------------------------------------------ node mutation --
 
 def add_node(graph, label, deps=None, status="todo", evidence=None, node_id=None,
-             source="model", parent=None, child_run_id=None, requires_proof=False):
+             source="model", parent=None, child_run_id=None, requires_proof=False,
+             why=None):
     """Append a node; emits `graph.node.added`. `done` requires evidence.
 
     JAG-63: `parent` (a node id) turns a node into a SUBTASK of another step,
@@ -923,6 +927,11 @@ def add_node(graph, label, deps=None, status="todo", evidence=None, node_id=None
                 # the todos an agent creates while working a subjob carry its id, so a
                 # subjob "embraces" a subset of that agent's todos.
                 "subjob": graph.get("subjob"),
+                # 2026-12-20 (operator): the step's JUSTIFICATION — why this
+                # step exists — written at creation, shown by the WebUI on
+                # hover/long-press next to the full label. Optional: nodes
+                # created before this field simply carry no why.
+                "why": str(why).strip()[:300] if why else None,
                 "source": source, "child_run_id": child_run_id,
                 "created": round(time.time(), 3), "updated": round(time.time(), 3)}
         graph["nodes"].append(node)
@@ -974,6 +983,8 @@ def update_node(graph, node_id, evidence=None, source=None, sources=None, **fiel
         changes["status"] = st
     if fields.get("label"):
         changes["label"] = str(fields["label"])[:200]
+    if fields.get("why") is not None:
+        changes["why"] = str(fields["why"])[:300]
     if fields.get("deps") is not None:
         changes["deps"] = [str(d) for d in fields["deps"]]
     if fields.get("reason") is not None:
@@ -1213,6 +1224,7 @@ def apply_write_todos(graph, todos, source="model:write_todos", index_map=None, 
             parent = index_map[int(parent)]
         node = add_node(graph, label, deps=deps, status=status, evidence=evidence,
                         source=source, parent=parent,
+                        why=item.get("why") or item.get("justification") or item.get("reason"),
                         requires_proof=bool(item.get("requires_proof")))
         if skip_existing and _k:
             _seen[_k] = node["id"]      # an in-payload duplicate is skipped too

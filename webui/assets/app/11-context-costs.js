@@ -341,10 +341,17 @@ async function loadCtxItems() {
   _ctxTokens = ok ? (r.tokens || {}) : null;
   _ctxBreakdown = ok ? (r.breakdown || []) : null;
   _ctxMemUse = ok ? (r.memory_use || null) : null;
+  // 2026-12-20: ONE total on this surface — `tokens_total`, the sum the
+  // breakdown slices add up to. `used_tokens` is the meter's last-call
+  // count and can differ; showing both made the panel not add up.
   _ctxMeta = ok && r.budget_tokens
-    ? { pct: r.pct, used: r.used_tokens, budget: r.budget_tokens,
+    ? { pct: r.pct, used: (r.tokens_total != null ? r.tokens_total : r.used_tokens),
+        budget: r.budget_tokens,
         cached: r.cached_tokens || 0, cache: r.cache_hit_pct || 0 }
     : null;
+  // the inspector's big % is THIS pct (one decimal) — the meter endpoint
+  // rounds to an integer and the two disagreed on screen (11% vs 10.7%).
+  if (_ctxMeta) { const _ip = $("ctxPct"); if (_ip) _ip.textContent = _ctxMeta.pct + "%"; }
   renderCtxItems();
   // the `/context` window, when it is open, is a SECOND home of the same renderer
   if (_ctxHost && document.body.contains(_ctxHost)) renderCtxItems(_ctxHost);
@@ -409,7 +416,7 @@ function renderCtxItems(box) {
     _ctxCat = nonEmpty.length ? nonEmpty[0][0] : "skills";
   }
   const cacheSpan = (_ctxMeta && _ctxMeta.cache)
-    ? `<span title="prompt tokens served from the provider's prefix (KV) cache on the last call">cache <b>${_ctxMeta.cache}%</b> <span class="cn">${_fmtTok(_ctxMeta.cached)}</span></span>`
+    ? `<span title="prompt tokens served from the provider's prefix (KV) cache on the last call — a share of the USED tokens, not of the window">cache <b>${_ctxMeta.cache}%</b> <span class="cn">of used · ${_fmtTok(_ctxMeta.cached)}</span></span>`
     : "";
   // B-6 (8aa7b92ea3b5): memories injected on the last turn vs how many the answer reused.
   // A state that must be READ to act, so a value with a title — never a bare glyph.
@@ -417,7 +424,7 @@ function renderCtxItems(box) {
     ? `<span title="memories injected into the last turn's context, and how many the answer actually reused (${_ctxMemUse.unused} unused)">memory <b>${_ctxMemUse.used}/${_ctxMemUse.injected}</b> <span class="cn">used</span></span>`
     : "";
   const head = (_ctxMeta || memSpan)
-    ? `<div class="ctxmeter">${_ctxMeta ? `<span>context <b>${_ctxMeta.pct}%</b></span>${cacheSpan}` +
+    ? `<div class="ctxmeter">${_ctxMeta ? `<span>context <b>${_ctxMeta.pct}%</b> <span class="cn">of window</span></span>${cacheSpan}` +
       `<span>${_fmtTok(_ctxMeta.used)} / ${_fmtTok(_ctxMeta.budget)} tok</span>` : ""}${memSpan}</div>`
     : "";
   const bd = _ctxBreakdown || [];
@@ -443,7 +450,7 @@ function renderCtxItems(box) {
       '<span class="bl">' + esc(_shortLabel(x.label)) + '</span>' +
       '<span class="bt"><i style="width:' + Math.max(x.pct, 1) + "%;background:" + x.col + '"></i></span>' +
       '<b>' + x.pct.toFixed(1) + '%</b><span class="cn">' + _fmtTok(x.tokens) + "</span></div>").join("");
-    bdHtml = '<div class="ctxsplit"><div class="ctxdonut">' + _ctxDonut(bd, base, used) + "</div>" +
+    bdHtml = '<div class="ctxbdnote cn">breakdown — slices sum to the total used · % of window</div><div class="ctxsplit"><div class="ctxdonut">' + _ctxDonut(bd, base, used) + "</div>" +
              '<div class="ctxbd">' + bars + "</div></div>";
   }
   const chips = nonEmpty.map(([k, label]) => {
