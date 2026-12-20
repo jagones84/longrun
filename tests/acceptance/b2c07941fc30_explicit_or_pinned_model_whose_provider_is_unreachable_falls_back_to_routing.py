@@ -98,6 +98,15 @@ got = routing.turn_model(sess, DEAD)
 check("turn_model: unknown reachability respects the pin", got == DEAD, got)
 _state["deepseek"] = False
 
+# 5b. the CHAT path itself resolves through turn_model (chat_once used to
+# take the request model raw — the GRAPHICS bypass this pin exists for).
+_src = open(os.path.join(REPO, "src/longrun/agent/agent.py"), encoding="utf-8").read()
+_co = _src[_src.index("def chat_once("):]
+_co = _co[:_co.index("def ", 10)]
+check("chat_once resolves via routing.turn_model before assembling",
+      "routing.turn_model(sess, model)" in _co
+      and _co.index("routing.turn_model(sess, model)") < _co.index("assemble_turn("))
+
 # 6. agent path: explicit/pinned dead refs fall through to the routed model
 api_v02._routed_agent_model = lambda goal: LIVE
 check("agent_model_for: explicit dead falls through",

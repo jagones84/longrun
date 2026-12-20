@@ -7255,6 +7255,18 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             model = _cascade["model"]
     except Exception:  # noqa: BLE001 — a cascade must never block a turn
         _mc, _cascade, _cascade_started = None, {}, time.time()
+    # 2026-12-20: THE one resolution — `chat_once` used to take the request
+    # model RAW (`model or default_model()`), bypassing `routing.turn_model`
+    # entirely, so the composer's explicit ref (and any stale pin riding
+    # with it) went straight to the provider: a session whose browser still
+    # held `deepseek:deepseek-flash` paid a dead-endpoint attempt on every
+    # turn even after routing moved on. Resolve HERE, before the prompt is
+    # assembled: explicit > session pin > routing default, with the
+    # dead-provider guard (`enforce_live`) applied at that one point.
+    try:
+        model = routing.turn_model(sess, model) or model
+    except Exception:  # noqa: BLE001 — resolution must never block a turn
+        pass
     msgs, ctx_stats = assemble_turn(sess, message, tool_ctx, model, _wrap_goal)
     # Rules fingerprint pre-turn: a manual edit to a rules file mid-turn is
     # otherwise invisible until the next turn (assemble_turn runs once).
