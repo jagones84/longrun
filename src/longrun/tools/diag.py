@@ -448,7 +448,7 @@ TOOL_QUERY_STOP = frozenset((
 #: acts is told how to emit them instead of being told they do not exist. The action
 #: names themselves are owned by `agent.HARNESS_ACTION_NAMES` (imported lazily).
 _HARNESS_ACTION_SHAPES = {
-    "todo.write": '{"action":"todo.write","todos":[{"label":"<imperative step>","deps":[]}]}',
+    "todo.write": '{"action":"todo.write","todos":[{"label":"<imperative step>","deps":[],"why":"<why this step is needed, one line>"}]}',
     "todo.update": ('{"action":"todo.update","steps":[{"id":"<node id, e.g. n3>",'
                     '"status":"doing|done|superseded","evidence":"<proof; REQUIRED for done>"}]}'),
     "todo.replan": '{"action":"todo.replan","note":"<why the list changes>"}',
@@ -460,7 +460,8 @@ _HARNESS_ACTION_SHAPES = {
 # so its cap and the core-tool guarantee are unaffected).
 _HARNESS_ACTIONS_SEARCH = {
     "todo.write": ("Write the session TASK LIST (HARNESS ACTION — applied by the agent "
-                   "loop, not a registry tool): todos=[{label,deps}]."),
+                   "loop, not a registry tool): todos=[{label,deps,why}] — every step "
+                   "carries `why`, its one-line justification."),
     "todo.update": ("Move a task-list step to doing|done|superseded with evidence "
                     "(HARNESS ACTION — applied by the agent loop): steps=[{id|index,status,evidence}]."),
     "todo.replan": ("Replan the task list with a note (HARNESS ACTION — applied by the agent loop)."),
