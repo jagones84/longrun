@@ -1354,10 +1354,15 @@ def agent_model_for(goal, explicit=None, session_obj=None):
     `deepseek:deepseek-reasoner` while the run really executed on the local
     role model. A session pinned to X must RUN on X.
     """
-    if explicit:
+    # 2026-12-20: a ref whose provider is KNOWN unreachable (cached probe)
+    # does not win precedence — it falls through to the next level, exactly
+    # like the chat path (`routing.enforce_live`). A stale deepseek pin must
+    # not nail an agent run to a network-blackholed endpoint.
+    from longrun.model import routing as _routing
+    if explicit and not _routing.provider_dead(explicit):
         return explicit
     pinned = str((session_obj or {}).get("model") or "").strip()
-    if pinned:
+    if pinned and not _routing.provider_dead(pinned):
         return pinned
     return _routed_agent_model(goal)
 
