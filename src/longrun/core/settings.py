@@ -1165,6 +1165,19 @@ def _routingsections():
                      help="Only these `provider:model` refs may spend money (empty = "
                           "no restriction; local/unresolved refs never count). "
                           "Enforced where a model is chosen and where a call is sent."))
+    # 2026-12-21: the DECISION role row above (roles.decision.model) selects
+    # the decision-model source; these two fields are its parameters — the
+    # same file, the same writer (routing.save_config), so the panel and
+    # the live file can never hold different values.
+    fields.append(_f("decision.enabled", "decision · enabled", "bool",
+                     help="Master switch for BOTH shadow scorers (tier choice "
+                          "and after-stage support). The scorers only ever "
+                          "log — they never influence a call."))
+    fields.append(_f("decision.jevlike_path", "decision · jevlike path", "text",
+                     wide=True,
+                     help="Local jevlike code clone a `jevlike:<checkpoint>` "
+                          "decision source loads from (Settings ▸ Models "
+                          "carries the same value)."))
     sec = dict(_FILE_SECTIONS["routing.yaml"])
     sec["fields"] = fields
     # 2026-12-16 (operator): the Models panel carries ONE list (the generated

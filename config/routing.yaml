@@ -98,7 +98,27 @@ roles:
     model: openrouter:z-ai/glm-5.3-flash
     fallbacks:
     - deepseek:deepseek-flash
+  # The DECISION role (Jev-like, 2026-12-21): ONE more row in this same
+  # list — the small decision model the harness's SHADOW scorers resolve
+  # through (model/decision_source.py). The value selects the SOURCE:
+  #   jevlike:<checkpoint>   a local jevlike (choice scorer; empty
+  #                          checkpoint = <data home>/tier_shadow/model.pt)
+  #   local:<model>          a local chat model used as judge
+  #   <provider>:<model>     a provider chat model used as judge (paid)
+  #   an embedding ref       (id contains embed/minilm) for support
+  # Empty (the shipped state) = no decision model: the tier shadow is
+  # absent and the after-stage shadow keeps its embedding scorer.
+  decision:
+    model: ""
 default_fallbacks: []
+# Decision-model parameters: `enabled` is the master switch for BOTH
+# shadow scorers (they only ever log); `jevlike_path` is the local
+# jevlike code clone a `jevlike:` source loads from. Settings ▸ Models
+# edits this section and the role above through the same writer, so the
+# page and this file can never hold different values.
+decision:
+  enabled: true
+  jevlike_path: "~/Repositories/third-parties/jevlike"
 # I-2: remember a 429 (quota) per model for `retry_not_before_s` and put that
 # model LAST in the candidate chain until the window expires. Process-local, no
 # state on disk; a single-model chain still returns its model (no dead end).

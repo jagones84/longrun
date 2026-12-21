@@ -1052,7 +1052,8 @@ function resizify(handle, box, key) {
 const ROLE_PICKER_IDS = { summarizer: ["compactionModel", "compactionResult"],
                           architect: ["architectModel", "architectResult"] };
 const ROLE_PICKER_ALIAS = { summarizer: "summarizer · compaction",
-                            architect: "architect · automation" };
+                            architect: "architect · automation",
+                            decision: "decision · Jev-like shadows" };
 function _roleModelSel(role) {
   const ids = ROLE_PICKER_IDS[role];
   return $(ids ? ids[0] : ("roleModel-" + role));
@@ -1249,6 +1250,35 @@ async function loadRouting() {
       await api("POST", "/api/routing", { allowed_models: list });
     });
     cl.appendChild(clIn);
+    // 2026-12-21: the DECISION role row above selects the decision-model
+    // source (jevlike:<checkpoint>, a local/provider model as judge, an
+    // embedding ref; empty = no decision model, shadows absent). These
+    // two rows are its parameters — same list, same writer
+    // (POST /api/routing -> the one live file), so the page and the file
+    // can never hold different values.
+    const dsec = cfg.decision || {};
+    const dc = grow("decision model · enabled",
+      "Master switch for BOTH shadow scorers (difficulty-tier choice at run start, claim-support after the final answer). Shadows only ever LOG — they never influence a call, a model choice or a delivered answer.");
+    const dcIn = document.createElement("input");
+    dcIn.type = "checkbox"; dcIn.checked = dsec.enabled !== false;
+    dcIn.setAttribute("aria-label", "decision model enabled");
+    dcIn.addEventListener("change", async () => {
+      await api("POST", "/api/routing", { decision: { enabled: dcIn.checked, jevlike_path: dsec.jevlike_path || "" } });
+    });
+    const dcLab = document.createElement("span"); dcLab.className = "remaining";
+    dcLab.textContent = " both shadow scorers on/off (the decision role above picks the source)";
+    dc.appendChild(dcIn); dc.appendChild(dcLab);
+    const dj = grow("decision model · jevlike path",
+      "Local jevlike code clone that a jevlike:<checkpoint> decision source loads from. Only used by jevlike sources.");
+    const djIn = document.createElement("input");
+    djIn.className = "inp u-w100 u-p610 u-fs12";
+    djIn.setAttribute("aria-label", "decision model jevlike path");
+    djIn.placeholder = "~/Repositories/third-parties/jevlike";
+    djIn.value = dsec.jevlike_path || "";
+    djIn.addEventListener("change", async () => {
+      await api("POST", "/api/routing", { decision: { enabled: dsec.enabled !== false, jevlike_path: djIn.value.trim() } });
+    });
+    dj.appendChild(djIn);
   } catch (e) { const g = $("roleModelGrid"); if (g) g.textContent = "error: " + e; }
 }
 /* K-4/K-5 (2026-11-02): ONE ✨ control for every editable text surface, driven by the

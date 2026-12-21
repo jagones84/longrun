@@ -27,12 +27,16 @@ SHADOW ONLY, by contract:
   * The module imports nothing from the provider/router call path: it
     cannot spend money even by accident.
 
-Config: the `tier_shadow` section of the routing config
-(`routing.DEFAULT_CONFIG` carries the defaults; the live
-`config/routing.local.yaml` may override): {enabled, checkpoint,
-jevlike_path}. Empty checkpoint = `<data home>/tier_shadow/model.pt`
-(the same DATA_DIR convention as the costs ledger: DATA_DIR/costs).
-Env `LONGRUN_TIER_SHADOW=off` disables outright.
+Config: the DECISION ROLE — `roles.decision.model` of the routing
+config, resolved by `model/decision_source.py` (the one model list;
+Settings ▸ Models edits it). A `jevlike:<checkpoint>` ref makes THIS
+scorer the source (empty checkpoint = `<data home>/tier_shadow/model.pt`,
+the same DATA_DIR convention as the costs ledger; the code clone is
+`decision.jevlike_path`); a chat/embedding ref is served by
+decision_source's choice factory instead. NO decision role = the
+shadow is ABSENT, whatever the code defaults say — the defaults below
+(`routing.DEFAULT_CONFIG`'s `tier_shadow` block) only shape an explicit
+cfg dict. Env `LONGRUN_TIER_SHADOW=off` disables outright.
 """
 from __future__ import annotations
 
@@ -76,18 +80,31 @@ def tier_of_model(ref):
 
 
 def _cfg(cfg=None):
-    """Effective tier_shadow config: explicit cfg -> routing config ->
+    """Effective tier_shadow config: explicit cfg -> DECISION ROLE ->
     defaults. Never raises (a config hiccup disables nothing loudly —
-    it just leaves the defaults, and `observe` still fails open)."""
+    it just leaves the defaults, and `observe` still fails open).
+
+    Live path (no explicit cfg): the config is DERIVED from the resolved
+    decision source (`model/decision_source.resolve`). No source (role
+    unset or `decision.enabled` false) -> the shadow is absent
+    (enabled=False), even though the code defaults say enabled: the
+    role is the live source of truth, the defaults only shape an
+    explicit cfg dict (tests, the training script).
+    """
     out = dict(_DEFAULTS)
     try:
         if isinstance(cfg, dict):
             out.update({k: v for k, v in cfg.items() if v is not None})
             return out
-        from longrun.model import routing
-        live = (routing.load_config() or {}).get("tier_shadow")
-        if isinstance(live, dict):
-            out.update({k: v for k, v in live.items() if v is not None})
+        from longrun.model import decision_source
+        src = decision_source.resolve()
+        if src is None:
+            out["enabled"] = False
+            return out
+        out["_source"] = src
+        if src.get("kind") == "jevlike":
+            out["checkpoint"] = src.get("checkpoint") or ""
+            out["jevlike_path"] = src.get("jevlike_path") or ""
     except Exception:  # noqa: BLE001 — config must never break a run
         pass
     return out
@@ -174,7 +191,14 @@ def observe(goal, model, run_id=None, session=None, cfg=None,
         if not text:
             return None
         if predict_fn is None:
-            predict_fn = _jevlike_predict(cfg)
+            src = cfg.get("_source") if isinstance(cfg, dict) else None
+            if src and src.get("kind") in ("chat", "embedding"):
+                # The decision source is not jevlike: its choice factory
+                # serves the tier choice (judge pick / embedding cosine).
+                from longrun.model import decision_source
+                predict_fn = decision_source.choice_predict(TIERS, src=src)
+            else:
+                predict_fn = _jevlike_predict(cfg)
             if predict_fn is None:
                 return None
         probs = [float(p) for p in predict_fn(text)]
@@ -183,6 +207,7 @@ def observe(goal, model, run_id=None, session=None, cfg=None,
         best = max(range(len(TIERS)), key=lambda i: probs[i])
         actual = tier_of_model(model)
         rec = {"format": FORMAT,
+               "decision_ref": (cfg.get("_source") or {}).get("ref"),
                "run_id": run_id, "session": session,
                "shadow_tier": TIERS[best],
                "probabilities": [round(p, 6) for p in probs],
