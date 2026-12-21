@@ -16,6 +16,9 @@ Contract:
      expected claim supported by the case's own source material;
   C) a deliberately corrupted answer (fabricated claims the source does not
      carry) for the same case scores BELOW the threshold and the case fails.
+  D) a grounded answer that OMITS an expected claim fails too: grounding in
+     the source is not enough, the answer must actually make every
+     expected claim.
 
 Run: python3 tests/acceptance/a2d7865d6dd4_golden_set_for_agent_answers_grounds_reference_answers_at_threshold.py
 """
@@ -93,6 +96,39 @@ check("C2 corrupted case fails and the set verdict is fail",
       bad.get("verdict"))
 check("C3 other cases are untouched by the override",
       all(c.get("passed") for c in bad.get("cases") or [] if c["id"] != first["id"]))
+
+# --- D: a grounded answer that OMITS an expected claim must fail -------------
+# The omitting answer is a strict subset of the reference answer's sentences
+# that still grounds in the source, but drops the sentence(s) carrying at
+# least one expected claim. Grounding alone must not save it: evaluate()
+# also requires every expected claim to be made by the answer itself.
+_omit_case = None
+_omit_answer = None
+for _c in cases:
+    _ref_sents = [s.strip() for s in _c["reference_answer"].replace("!", ".").split(".")
+                  if s.strip()]
+    if len(_ref_sents) < 2 or not _c["expected_claims"]:
+        continue
+    for _drop in range(len(_ref_sents)):
+        _candidate = ". ".join(s for i, s in enumerate(_ref_sents) if i != _drop) + "."
+        _rep = GA.evaluate(doc, answers={_c["id"]: _candidate})
+        _row = {r["id"]: r for r in _rep.get("cases") or []}.get(_c["id"], {})
+        if _row.get("grounded") and _row.get("expected_supported", 0) < _row.get("expected_total", 0):
+            _omit_case, _omit_answer = _c, _candidate
+            break
+    if _omit_case is not None:
+        break
+check("D1 an omitting-answer fixture exists (grounded but claim-dropping)",
+      _omit_case is not None)
+if _omit_case is not None:
+    _rep = GA.evaluate(doc, answers={_omit_case["id"]: _omit_answer})
+    _row = {r["id"]: r for r in _rep.get("cases") or []}.get(_omit_case["id"], {})
+    check("D2 the omitting answer is itself grounded in the source",
+          _row.get("grounded") is True, _row)
+    check("D3 the omitting answer FAILS the case and the set verdict",
+          _row.get("passed") is False and _rep.get("verdict") == "fail", _row)
+    check("D4 the failure is the missing expected claim, named by the counts",
+          _row.get("expected_supported", 0) < _row.get("expected_total", 0), _row)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
