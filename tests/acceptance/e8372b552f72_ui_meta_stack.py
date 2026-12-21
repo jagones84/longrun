@@ -114,11 +114,12 @@ check("A4 the label owns the remaining width and may wrap anywhere",
 check("B1 the plan row groups every id in ONE .tids line",
       'const ids = `<span class="tids">' in UI
       and UI.find('const ids = `<span class="tids">') < UI.find('const meta = `<span class="st'))
-check("B2 the status badge is the FIRST child of .tmeta (ids come after it)",
+check("B2 the status badge is the FIRST child of .tmeta (ids, deps, evidence after it)",
       # The badge later gained a `title` (the "why this state" tooltip), so the pin
-      # asserts the ORDER, not the exact attribute list: badge first, `${ids}` after.
+      # asserts the ORDER, not the exact attribute list: badge first, then
+      # `${ids}`, then the hover-only `${deps}` chip, then `${ev}`.
       'const meta = `<span class="st ${n.status}"' in UI
-      and '>${n.status}</span>${ids}${ev}' in UI)
+      and '>${n.status}</span>${ids}${deps}${ev}' in UI)
 tmeta_css = block(".task .tmeta")
 # 2026-11-29 (operator): the signals moved from a stacked line above the label to a
 # right-aligned strip on the SAME line — the ids still ride beside the badge.

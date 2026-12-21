@@ -1293,17 +1293,18 @@ function taskTree(nodes) {
       ? ` <span class="ev warn" title="${_claims} of ${_evN} close(s) are CLAIMS with no source reference — click the row for the evidence">\u26a0 ${_claims}</span>`
       : (_evN ? ` <span class="ev" title="${_evN} evidence item(s), ${_refs} with a source reference — click the row for the evidence">\u2713 ${_evN}</span>` : "");
 
-    // ROW ANATOMY (2026-11-29, current): ONE line — `.tmain` (checkbox + label + deps)
-    // left, `.tmeta` (status · ids · evidence chip · rewind) right. 670b74bf0bd6 keeps the FULL
+    // ROW ANATOMY (2026-11-29, current; deps moved 2026-12-21): ONE line — `.tmain`
+    // (checkbox + label) left, `.tmeta` (status · ids · deps · evidence chip · rewind)
+    // right, hover/focus-only so deps never wraps onto its own line on a phone. 670b74bf0bd6 keeps the FULL
     // store id on the chip (J17 / J17.4 — a stripped id answered "job not found").
     const ids = `<span class="tids">${_nodeIds(n)}</span>`;
     // ROUND 2026-11-29: label LEFT (full remaining width), machine signals RIGHT on the
     // SAME line — status badge, ids, the ⚠ claim count and the rewind control. The old
     // two-line stack (meta above, label below, ⚠ on a third line) cost ~68px per todo.
-    const meta = `<span class="st ${n.status}" title="${_attr(ST_WHY[n.status] || "")}">${n.status}</span>${ids}${ev}` +
+    const meta = `<span class="st ${n.status}" title="${_attr(ST_WHY[n.status] || "")}">${n.status}</span>${ids}${deps}${ev}` +
       `<button class="task-rw" data-rw="${_attr(n.id)}" title="rewind to just before this todo — undo it and everything done after" aria-label="rewind to before this todo">⏮</button>`;
-    const _hover = `${n.status} — ${ST_WHY[n.status] || ""}` + (n.id ? ` · id ${n.id}` : "") + (_evN ? ` · ${_evN} evidence` : "") + (n.reason ? ` · reason: ${n.reason}` : "");
-    const body = `<span class="tlabel"><span class="tmark" aria-hidden="true">${mark[n.status] || "○"}</span> ${esc(n.label)}</span>${deps}`;
+    const _hover = `${n.status} — ${ST_WHY[n.status] || ""}` + (n.id ? ` · id ${n.id}` : "") + ((n.deps || []).length ? ` · deps ${n.deps.join(", ")}` : "") + (_evN ? ` · ${_evN} evidence · ${_refs} source(s)` + (_claims ? ` · ${_claims} claim(s) no source` : "") : "") + (n.reason ? ` · reason: ${n.reason}` : "");
+    const body = `<span class="tlabel"><span class="tmark" aria-hidden="true">${mark[n.status] || "○"}</span> ${esc(n.label)}</span>`;
     return `<div class="task" data-id="${_attr(n.id)}" data-st="${_attr(n.status || "todo")}" title="${_attr(_hover)}" style="margin-left:${depth * 14}px">` +
       `<span class="tmain">${body}</span><span class="tmeta">${meta}</span></div>`;
   };
