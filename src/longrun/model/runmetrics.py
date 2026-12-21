@@ -199,6 +199,73 @@ def get(key):
         return None
 
 
+def aggregate(records):
+    """Latency + quality over FINISHED ledger records — DERIVED, never stored.
+
+    The observability layer (Instagram-schema gap audit 2026-12-21, row #9)
+    found every piece present but scattered: this ledger owns `duration_s`,
+    `outcome` and `failure_cause` per run, yet no surface aggregated them.
+    This is that aggregate, computed from the records themselves so the
+    number has exactly one owner.
+
+    Honesty rules (the ledger's own): a record still `running` is not a
+    result and is excluded; success is a finished record whose classified
+    cause is None — the `failure_cause` `finish()` wrote, or `classify_cause`
+    applied on the spot to a legacy record that predates the field; latency
+    aggregates only over records carrying a numeric `duration_s`; with no
+    finished records the rate and durations are None, never fake zeros.
+    """
+    finished = []
+    for rec in records or ():
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("outcome") == "running" or rec.get("ended") is None:
+            continue
+        finished.append(rec)
+    durations = []
+    causes = {}
+    successes = 0
+    for rec in finished:
+        cause = rec.get("failure_cause")
+        if "failure_cause" not in rec:
+            cause = classify_cause(rec.get("outcome"), rec.get("stop_reason"),
+                                   rec.get("error"), rec.get("code"))
+        if cause is None:
+            successes += 1
+        else:
+            causes[str(cause)] = causes.get(str(cause), 0) + 1
+        try:
+            durations.append(float(rec["duration_s"]))
+        except (KeyError, TypeError, ValueError):
+            pass
+    durations.sort()
+    n = len(durations)
+    return {
+        "runs": len(finished),
+        "successes": successes,
+        "success_rate": (round(successes / len(finished), 4)
+                         if finished else None),
+        "duration_mean_s": (round(sum(durations) / n, 3) if n else None),
+        "duration_median_s": (round(durations[n // 2], 3) if n % 2 == 1
+                              else round((durations[n // 2 - 1]
+                                          + durations[n // 2]) / 2, 3)
+                              if n else None),
+        "failure_causes": causes,
+    }
+
+
+def observability(limit=50):
+    """`aggregate` over the most recent ledgers on disk. Never raises."""
+    try:
+        names = [n for n in os.listdir(RUNS_DIR) if n.endswith(".json")]
+        names.sort(key=lambda n: os.path.getmtime(os.path.join(RUNS_DIR, n)),
+                   reverse=True)
+        records = [get(n[:-5]) for n in names[:max(1, int(limit))]]
+        return aggregate([r for r in records if isinstance(r, dict)])
+    except Exception:  # noqa: BLE001 — a status block must never break status
+        return aggregate([])
+
+
 def reconcile_stale(before=None, outcome="interrupted",
                     stop_reason="interrupted-by-restart"):
     """Close the records of turns a restart killed (round 92).

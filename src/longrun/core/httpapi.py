@@ -3548,6 +3548,20 @@ def _runs_status():
             "total": len(vals)}
 
 
+def _observability_status():
+    """Aggregate latency + run quality for /api/status (gap audit 2026-12-21,
+    row #9). Derived by the ledger owner (`model/runmetrics.observability`)
+    from the run ledgers themselves — nothing stored here, and a failure to
+    derive degrades to the empty aggregate, never a broken status."""
+    try:
+        from longrun.model import runmetrics
+        return runmetrics.observability()
+    except Exception:  # noqa: BLE001 — status must never break on a derive
+        return {"runs": 0, "successes": 0, "success_rate": None,
+                "duration_mean_s": None, "duration_median_s": None,
+                "failure_causes": {}}
+
+
 def status_payload():
     plan, tasks = load_plan(), load_tasks()
     probe = sandbox.probe()
@@ -3593,6 +3607,7 @@ def status_payload():
         # JAG-431r4: snapshot RUNS under its lock (new_run mutates/pops it) so this
         # unguarded iteration cannot raise "dictionary changed size during iteration".
         "runs": _runs_status(),
+        "observability": _observability_status(),
     }
 
 
