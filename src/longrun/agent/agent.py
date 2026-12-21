@@ -10809,6 +10809,31 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         for _m in msgs[_turn_base:]:
             if isinstance(_m, dict) and _m.get("role") == "assistant":
                 _m["content"] = _cut_mark(_m.get("content"), _cut_texts)
+    # After-stage governance (output guardrail): the turn's FINAL content is
+    # judged claim-by-claim against the hits this turn retrieved
+    # (ctx_stats["memories"]) and the verdict is recorded through
+    # governance.decide(stage="after") on the governance.after event — the
+    # same record shape as a before_tool decision. Enforcement is the
+    # config-driven harness.after_stage mode (default log-only: the answer
+    # below is delivered byte-identical; only block mode, explicitly
+    # configured, may replace it). No hits = a recorded skip; any guardrail
+    # error fails open inside evaluate() and is only recorded here.
+    try:
+        from longrun.harness import after_stage as _after_stage
+        _as_hits = [{"id": _h.get("mid"), "content": _h.get("content")}
+                    for _h in ((ctx_stats or {}).get("memories") or [])
+                    if isinstance(_h, dict) and _h.get("content")]
+        _as_mode = _after_stage.resolve_mode()
+        if _as_mode != "off":
+            def _as_record(_rec, _mode=_as_mode):
+                publish("governance.after", session=sess["id"], **_rec)
+            content, _as_rec = _after_stage.evaluate(
+                content, _as_hits, mode=_as_mode, record=_as_record)
+            if _as_rec is not None and _as_rec.get("decision") == "forbidden" \
+                    and _as_mode == "block":
+                meta = dict(meta or {}, after_stage=_as_rec)
+    except Exception:  # noqa: BLE001 — the guardrail must never break a turn
+        pass
     # JAG-172: PERSIST the agentic history of this turn (tool calls, observations,
     # nudges) into the transcript. Before, only the final assistant reply was
     # stored, so every tool observation was discarded at the turn boundary: the

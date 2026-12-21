@@ -184,6 +184,16 @@ runtime:
   # resumable and the plan budget bounds a model that never complies. Values below
   # 1 floor at 1. `LONGRUN_INVALID_REPLY_CAP` still overrides it (tests).
   invalid_reply_cap: 4
+  # After-stage governance (output guardrail): run the answer-grounding check
+  # on a turn's FINAL answer and record the verdict through
+  # governance.decide(stage="after"). Modes: off (no evaluation) / log-only
+  # (DEFAULT: verdict recorded on the governance.after event, answer delivered
+  # unchanged) / block (a forbidden verdict replaces the answer with a flag
+  # text). A turn with no retrieved hits is a recorded skip, never a block;
+  # any guardrail error fails open. `LONGRUN_AFTER_STAGE_MODE` overrides it
+  # (tests / one-off run). The grounding threshold itself lives in
+  # harness/checks/answer_grounding.py (GROUNDED_THRESHOLD), not here.
+  after_stage_mode: log-only
   # I-2: how many times the harness may inject the SAME (kind, text) into ONE turn.
   # A byte-identical repeat tells the model nothing it does not already have, so
   # this bounds the harness's own bookkeeping (measured 2026-11-01: 189 harness
