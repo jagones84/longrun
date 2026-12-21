@@ -39,6 +39,13 @@ Pinned here:
       `deletedRuns`, a fresh `saved_at` — and a stale re-save of the
       cleared passes against it resurrects nothing.
 
+  (e) behaviour (the REAL load path): the analysis block is extracted
+      out of loadGit itself and run end to end - the operator's real
+      stale blob as the local copy, the real server blob behind the
+      api stub. Sections (b)/(c) drilled _gitLiveHydrate directly and
+      passed while the call site vetoed it (the restored review made
+      the hydrate condition false), so only this section pins the
+      sequence the panel actually executes.
 Run: python3 tests/acceptance/35434e002a95_review_tool_never_persists_panel_state_and_git_live_hydrate_drops_tombstoned_passes_from_a_stale_local_copy.py
 """
 import json
@@ -395,6 +402,153 @@ try:
 except Exception as e:  # a harness failure is a FAIL, never a silent pass
     check("d0 live_clear tombstone harness runs", False,
           "%s: %s" % (type(e).__name__, e))
+
+# ------------------------------------------- (e) the REAL load path (loadGit)
+# 2026-12-21, late: sections (b)/(c) drilled _gitLiveHydrate DIRECTLY and
+# passed while the operator's panel STILL showed the deleted pass - the
+# drills never exercised the call site. In loadGit the analysis block ran
+# `_gitLiveRestore()` and then `if (!GIT_STATE.review && !GIT_STATE.compare)
+# await _gitLiveHydrate(...)`: a restored (stale) review made the condition
+# false, hydrate NEVER ran, the server blob was never fetched and the
+# tombstone filter never applied - on EVERY panel open. This section
+# extracts the ACTUAL analysis block out of loadGit and runs it end to end,
+# so the pin goes red if the conditional veto ever returns.
+LOADGIT = fn_body(GITJS, "async function loadGit()")
+
+
+def _analysis_block(fn):
+    i = fn.find("if (!GIT_STATE.review && !GIT_STATE.compare) {")
+    if i < 0:
+        return ""
+    j = fn.find("{", i)
+    depth = 0
+    for k in range(j, len(fn)):
+        if fn[k] == "{":
+            depth += 1
+        elif fn[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return fn[i:k + 1]
+    return ""
+
+
+BLOCK = _analysis_block(LOADGIT)
+RESTORE = fn_body(GITJS, "function _gitLiveRestore()")
+check("e1 the loadGit analysis block is extracted from the shipped file",
+      bool(BLOCK) and "_gitLiveRestore();" in BLOCK and "_gitLiveHydrate" in BLOCK,
+      BLOCK[:300])
+check("e2 the restored state cannot veto the hydrate (no conditional guard)",
+      "if (!GIT_STATE.review && !GIT_STATE.compare) await _gitLiveHydrate" not in BLOCK
+      and "await _gitLiveHydrate(GIT_STATE.repo);" in BLOCK, BLOCK)
+
+# Fixtures: the operator's REAL stale blob (backup of 2026-12-21, trimmed to
+# the fields the load path reads: head run when 1797420847807, review ok with
+# its 12 findings, saved_at NEWER than the server's - the pick-local branch
+# his phone was on) and the REAL current server blob (review null, runs
+# empty, that same when tombstoned in deletedRuns).
+STALE_FIX = {
+    "review": {"ok": True, "mode": "ai", "model": "openrouter:meta/muse-ember",
+               "overview": "The change consolidates routing to one gitignored live file",
+               "repo": "/home/jagones/Repositories/MyRepos/longrun",
+               "scope": {"range": "5c7038f..a4b9b65"},
+               "findings": [{"n": i} for i in range(1, 13)]},
+    "compare": None,
+    "reviewRuns": [{"when": 1797420847807,
+                    "overview": "The change consolidates routing to one gitignored live file",
+                    "model": "openrouter:meta/muse-ember"}],
+    "plan": None, "readPath": ".gitignore", "reviewView": True,
+    "viewed": {}, "excluded": {}, "instr": "is harmonized in codebase?",
+    "cmpInstr": "", "revModel": "openrouter:meta/muse-ember",
+    "saved_at": 1797891915845,
+}
+SERVER_FIX = {
+    "review": None, "compare": None, "reviewRuns": [], "plan": None,
+    "readPath": "", "reviewView": False, "viewed": {}, "excluded": {},
+    "instr": "", "cmpInstr": "", "revModel": "",
+    "deletedRuns": [1797420847807], "saved_at": 1797891815845,
+}
+
+E_HARNESS = r"""
+const store = {};
+global.localStorage = {
+  getItem: k => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: k => { delete store[k]; },
+};
+let sessionId = "s1";
+let GIT_STATE = null;
+function freshState() {
+  return { repo: "r", open: {}, review: null, compare: null, reviewRuns: [],
+    plan: null, readPath: "", reviewView: false, viewed: {}, excluded: {},
+    revInstr: "", cmpInstr: "", revModel: "" };
+}
+let SRV = null;
+async function api(method, url) { return { ok: true, blob: SRV }; }
+function _gitSession() { return sessionId || ""; }
+function _gitRepo() { return "r"; }
+let _gitLivePrev = "";
+__KEYFN__
+__WHEN__
+__FILTER__
+__APPLY__
+__RESTORE__
+__HYDRATE__
+const STALE = __STALE__;
+const SERVER = __SERVER__;
+(async () => {
+  const out = {};
+  const key = "sf_git_live:s1";
+  // 1. the operator's stale blob as the local copy, the real server blob
+  //    behind the api stub: the REAL loadGit analysis block must end with
+  //    the tombstoned pass GONE from the applied state.
+  store[key] = JSON.stringify(STALE);
+  SRV = SERVER;
+  GIT_STATE = freshState();
+__BLOCK__
+  out.e3review = GIT_STATE.review;
+  out.e3runs = (GIT_STATE.reviewRuns || []).map(r => r.when);
+  const stored1 = JSON.parse(store[key] || "null") || {};
+  out.e3storedReview = stored1.review;
+  out.e3storedRuns = (stored1.reviewRuns || []).map(r => r.when);
+  // 2. passthrough: a NON-tombstoned, newer local review survives the
+  //    very same path (hydrate must not eat live state).
+  const live = JSON.parse(JSON.stringify(STALE));
+  live.reviewRuns[0].when = 1797420847807 + 555;
+  live.saved_at = SERVER.saved_at + 200000;
+  store[key] = JSON.stringify(live);
+  SRV = SERVER;
+  GIT_STATE = freshState();
+__BLOCK__
+  out.e4reviewOk = !!(GIT_STATE.review && GIT_STATE.review.ok);
+  out.e4runs = (GIT_STATE.reviewRuns || []).map(r => r.when);
+  console.log(JSON.stringify(out));
+})().catch(e => { console.log(JSON.stringify({ harnessError: String(e) })); });
+"""
+ejs = (E_HARNESS.replace("__KEYFN__", KEYFN).replace("__WHEN__", WHEN)
+       .replace("__FILTER__", FILTER).replace("__APPLY__", APPLY)
+       .replace("__RESTORE__", RESTORE).replace("__HYDRATE__", HYDRATE)
+       .replace("__BLOCK__", BLOCK)
+       .replace("__STALE__", json.dumps(STALE_FIX))
+       .replace("__SERVER__", json.dumps(SERVER_FIX)))
+with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fh:
+    fh.write(ejs)
+    ejspath = fh.name
+try:
+    eproc = subprocess.run(["node", ejspath], capture_output=True, text=True, timeout=30)
+    eout = json.loads(eproc.stdout.strip().splitlines()[-1]) if eproc.stdout.strip() else {}
+except Exception as e:  # node missing/failing is a FAIL, never a silent pass
+    eout = {}
+    check("e0 load-path node harness runs", False, str(e))
+check("e0 load-path node harness produced output",
+      bool(eout) and "harnessError" not in eout, eout)
+check("e3 load path: tombstoned pass gone from the APPLIED state",
+      eout.get("e3review") is None and eout.get("e3runs") == [], eout)
+check("e4 load path: the filtered state is written back to localStorage",
+      eout.get("e3storedReview") is None and eout.get("e3storedRuns") == [], eout)
+check("e5 load path: a live (non-tombstoned) local review survives",
+      eout.get("e4reviewOk") is True and eout.get("e4runs") == [1797420847807 + 555],
+      eout)
+
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

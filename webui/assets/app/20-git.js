@@ -802,6 +802,11 @@ async function _gitLiveHydrate(repo) {
   const pick = (srv && (!local || (srv.saved_at || 0) > (local.saved_at || 0))) ? srv : local;
   if (!pick) return;
   const live = _gitLiveFilterDeleted(pick, srv);
+  // The pick is authoritative for the analysis: a part the winning blob
+  // does NOT hold (deleted server-side, filtered above) must not survive
+  // from the restore paint — _gitLiveApply only ever sets, never clears.
+  if (!live.review) GIT_STATE.review = null;
+  if (!live.compare) GIT_STATE.compare = null;
   _gitLiveApply(live);
   try { localStorage.setItem(_gitLiveKey(), JSON.stringify(live)); } catch (e) {}
   _gitLivePrev = "";   // let the next render re-establish the signature
@@ -2050,12 +2055,17 @@ async function loadGit() {
   GIT_STATE.sel = sel; GIT_STATE.repo = sel[0] || "";
   try { localStorage.setItem(_gitSelKey(), JSON.stringify(sel)); } catch (e) {}
   try { localStorage.setItem(_gitRepoKey(), GIT_STATE.repo); } catch (e) {}
-  // Bring the ANALYSIS (review + comparison) back — from LOCAL storage instantly, and
-  // from the SERVER when this device never had it (browser closed / another device).
-  // Only when memory is empty, so a background graph refresh never clobbers live state.
+  // Bring the ANALYSIS (review + comparison) back — from LOCAL storage instantly,
+  // then ALWAYS revalidated against the SERVER copy. Only when memory is empty, so
+  // a background graph refresh never clobbers live state. The restore paints the
+  // local copy first (instant), but it never vetoes the hydrate: the server's
+  // record is consulted on every load, so a pass deleted server-side stays
+  // deleted here too (2026-12-21: a hydrate conditioned on the restored state
+  // never ran when the local copy held a review — the deleted 16 Dec pass
+  // rendered on every open while every drill of _gitLiveHydrate passed).
   if (!GIT_STATE.review && !GIT_STATE.compare) {
     _gitLiveRestore();
-    if (!GIT_STATE.review && !GIT_STATE.compare) await _gitLiveHydrate(GIT_STATE.repo);
+    await _gitLiveHydrate(GIT_STATE.repo);
   }
   GIT_STATE.groups = await Promise.all(sel.map(async p => {
     const row = GIT_STATE.repos.find(x => x.path === p) || {};
