@@ -30,8 +30,9 @@ SHADOW ONLY, by contract:
 Config: the `tier_shadow` section of the routing config
 (`routing.DEFAULT_CONFIG` carries the defaults; the live
 `config/routing.local.yaml` may override): {enabled, checkpoint,
-jevlike_path}. Empty checkpoint = `<data home>/data/tier_shadow/
-model.pt`. Env `LONGRUN_TIER_SHADOW=off` disables outright.
+jevlike_path}. Empty checkpoint = `<data home>/tier_shadow/model.pt`
+(the same DATA_DIR convention as the costs ledger: DATA_DIR/costs).
+Env `LONGRUN_TIER_SHADOW=off` disables outright.
 """
 from __future__ import annotations
 
@@ -103,7 +104,7 @@ def _checkpoint_path(cfg):
     if path:
         return os.path.expanduser(path)
     from longrun.util.paths import DATA_DIR
-    return os.path.join(DATA_DIR, "data", "tier_shadow", "model.pt")
+    return os.path.join(DATA_DIR, "tier_shadow", "model.pt")
 
 
 def _jevlike_path(cfg):
