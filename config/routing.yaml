@@ -111,7 +111,7 @@ quota_cooldown: true
 # deterministic estimator in plan/difficulty.py and STARTS the role on the
 # cheapest tier model that fits the rated level (easy/medium/hard). The
 # model cascade stays the reactive fallback from that starting model.
-# A tier entry is a bare ref, {model: ref}, {pattern: roster-alias}, or a
+# A tier entry is a bare ref, {model: ref}, a roster-alias pattern, or a
 # per-role map ({chat: ref, agent: ref} or {roles: {...}}); a generic
 # `model` covers roles the tier does not name. Thresholds under
 # `difficulty:` are forwarded to the estimator — nothing is hardcoded.

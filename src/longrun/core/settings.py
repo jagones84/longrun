@@ -922,6 +922,11 @@ DEDICATED = {
     "routing.yaml": {
         "roles.subagent.model": "Settings ▸ Subagents",
         "roles.subagent.fallbacks": "Settings ▸ Subagents",
+        # 2026-12-21: `difficulty_routing` ships OFF, is documented by the
+        # comment block above the section in config/routing.yaml itself and
+        # is read by model/routing.py; it has NO form on purpose — the raw
+        # editor is Settings ▸ Config. A second form would be a second truth.
+        "difficulty_routing": "config/routing.yaml (documented in the file; raw YAML in Settings ▸ Config)",
     },
     "tools.yaml": {
         "sandbox": "Settings ▸ Tools & approvals",

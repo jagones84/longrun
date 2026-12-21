@@ -549,7 +549,7 @@ def model_chain(role):
 #     that escalates from that starting model on failure evidence.
 #   * PER STEP: a step kind (fast / reasoning / vision) asks this same entry
 #     point for its model, and the request first passes the EXISTING policy
-#     gate (harness/checks/governance.decide) — only a `ready` verdict is
+#     gate (harness/governance.decide) — only a `ready` verdict is
 #     honoured. Vision steps resolve the vision model the existing
 #     model/vision.py path is fed with (a `vision` role pin, else the
 #     knowledge index's `image_caption_model`).
@@ -787,7 +787,7 @@ def route_step(kind, role=None, signals=None, text=None, ontology=None,
     if not isinstance(ont, dict):
         ont = {ROUTE_STEP_ACTION: {}}
     st = state if state is not None else policy.get("state")
-    from longrun.harness.checks import governance as _governance
+    from longrun.harness import governance as _governance
     verdict = _governance.decide(
         {"action": ROUTE_STEP_ACTION, "kind": kind, "role": resolved_role},
         ont, st if isinstance(st, dict) else {}, stage=stage)

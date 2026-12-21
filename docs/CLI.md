@@ -444,15 +444,18 @@ python3 forge.py autodebug          # the card for <data home>/autodebug
 python3 forge.py autodebug --json   # {"format":"longrun-autodebug-register/1","counts":{...},...}
 ```
 
-### Operator audit docs (`harness-audit`, `evals-baseline`)
+### Operator audit docs (`harness-audit`, `evals-baseline`, `golden-answers`)
 
-Two local, report-only operator docs (no server, no token): `harness-audit` (the per-paper
-harness audit record) and `evals-baseline` (the eval-baseline record). Each reads or updates
-one JSON file; the same surface is reachable as read-only `harness` actions.
+Three local, report-only operator docs (no server, no token): `harness-audit` (the per-paper
+harness audit record), `evals-baseline` (the eval-baseline record) and `golden-answers`
+(the golden set for agent answers: reference answers scored through answer grounding).
+Each reads or updates one JSON file; the same surface is reachable as read-only
+`harness` actions.
 
 ```bash
 harness-audit audit FILE.json
 evals-baseline check FILE.json     # or: update FILE.json
+golden-answers load                # or: evaluate FILE.json
 ```
 
 ### Per-paper harness groups (`forge harness`)
