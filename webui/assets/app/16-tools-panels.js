@@ -1763,6 +1763,7 @@ async function loadRuntime() {
   if ($("rtNoProg")) $("rtNoProg").value = r.no_progress_rounds ?? 2;
   if ($("rtBlkRep")) $("rtBlkRep").value = r.blocked_repeat_cap ?? 2;
   if ($("rtRepSuc")) $("rtRepSuc").value = r.repeat_success_cap ?? 3;
+  if ($("rtFailRep")) $("rtFailRep").value = r.failed_repeat_cap ?? 3;
   if ($("rtModelErr")) $("rtModelErr").value = r.model_error_retries ?? 2;
   if ($("rtGoalUnv")) $("rtGoalUnv").value = r.goal_unverified_rounds ?? 4;
   if ($("rtWall")) $("rtWall").value = r.max_wall_secs ?? 7200;
@@ -1777,6 +1778,7 @@ async function saveRuntime() {
     no_progress_rounds: numField("rtNoProg", 2),
     blocked_repeat_cap: numField("rtBlkRep", 2),
     repeat_success_cap: numField("rtRepSuc", 3),
+    failed_repeat_cap: numField("rtFailRep", 3),
     model_error_retries: numField("rtModelErr", 2),
     goal_unverified_rounds: numField("rtGoalUnv", 4),
     max_wall_secs: numField("rtWall", 7200),

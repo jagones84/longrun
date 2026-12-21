@@ -521,6 +521,137 @@ def repeat_success_cap(cfg=None):
     return REPEAT_SUCCESS_CAP
 
 
+#: Fallback for `failed_repeat_cap()`, like `REPEAT_SUCCESS_CAP` is for its sibling.
+FAILED_REPEAT_CAP = 3
+
+
+def failed_repeat_cap(cfg=None):
+    """How many times ONE tool may fail with the SAME error signature in a
+    turn before the harness stops the turn (`failed_repeat`).
+
+    Measured 2026-12-21 (session 76c7c41238a9, ASKME): the model emitted
+    `job.create` 29 times with only an `aim` (each aim text slightly
+    different: "dummy ignore", "dummy ignore routing", …) and no `agents` —
+    the SAME semantic error every time. The JAG-183 guard could never fire:
+    it matches only the immediately-last FAILED call hash, every dummy aim
+    changed the hash, and interleaved successes cleared it. The verbatim
+    chain has its ceiling (`blocked_repeat_cap`) and the successful chain
+    has its (`repeat_success_cap`); this is the third sibling, keyed by
+    (tool, error signature) instead of the call hash, so varying args do
+    not reset it and a different tool or a different error never feeds it.
+    Resolved like its siblings: the turn's `runtime` block ->
+    `LONGRUN_FAILED_REPEAT_CAP` -> `config/tools.yaml` -> DEFAULTS -> this
+    constant. It FLOORS at 1.
+    """
+    def _at_least_one(value):
+        num = int(value)
+        return num if num > 0 else 1
+    try:
+        if isinstance(cfg, dict) and cfg.get("failed_repeat_cap") is not None:
+            return _at_least_one(cfg["failed_repeat_cap"])
+        env = os.environ.get("LONGRUN_FAILED_REPEAT_CAP")
+        if env not in (None, ""):
+            return _at_least_one(env)
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("failed_repeat_cap")
+        if got is not None:
+            return _at_least_one(got)
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return FAILED_REPEAT_CAP
+
+
+def failure_signature(tool, sub, obs):
+    """The error signature a failed call is counted under, per turn.
+
+    The structured failure record wins (`failure.kind/phase/error_type`,
+    e.g. semantic/handler/semantic for a contract refusal); otherwise the
+    first line of the error text, whitespace-collapsed. Args are NOT part
+    of the signature — that is the point: the 2026-12-21 chain varied its
+    args on every retry while the error never changed.
+    """
+    if isinstance(sub, dict):
+        f = sub.get("failure")
+        if isinstance(f, dict) and (f.get("kind") or f.get("error_type")):
+            return "%s|%s/%s/%s" % (tool, f.get("kind") or "",
+                                    f.get("phase") or "",
+                                    f.get("error_type") or "")
+        err = str(sub.get("error") or "")
+    else:
+        err = ""
+    if not err:
+        err = str(obs or "")
+    head = " ".join(err.split("\n", 1)[0].split())[:160]
+    return "%s|%s" % (tool, head)
+
+
+def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
+    """Write the autodebug entry the `failed_repeat` stop promises.
+
+    Protocol: skills/core/autodebug (one concise file per problem, dedup by
+    scanning the register first — an OPEN entry for the same signature gets
+    its occurrences bumped instead of a duplicate file). Best-effort by
+    design: a register write must never break a turn, so every failure here
+    is swallowed.
+    """
+    try:
+        import hashlib
+        import time as _time
+        from longrun.util import paths as _paths
+        reg = os.path.join(str(_paths.HOME_DIR), "autodebug")
+        os.makedirs(reg, exist_ok=True)
+        slug = "failed-repeat-" + hashlib.md5(
+            signature.encode("utf-8")).hexdigest()[:8]
+        now = _time.strftime("%Y-%m-%d %H:%M", _time.localtime())
+        stamp = _time.strftime("%Y%m%d-%H%M", _time.localtime())
+        for name in sorted(os.listdir(reg)):
+            if slug in name and "--FIXED" not in name and "--OBSOLETE" not in name:
+                path = os.path.join(reg, name)
+                with open(path, encoding="utf-8") as fh:
+                    body = fh.read()
+                body = re.sub(r"occurrences: \d+",
+                              "occurrences: %d" % count, body, count=1)
+                body = re.sub(r"last_seen: .*",
+                              "last_seen: %s" % now, body, count=1)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(body)
+                return path
+        path = os.path.join(reg, "%s-%s-%s.md" % (stamp, sess_id, slug))
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(
+                "---\n"
+                "id: %s-%s-%s\n"
+                "found_at: %s\n"
+                "last_seen: %s\n"
+                "session: %s\n"
+                "task_context: turn stopped by the failed_repeat cap\n"
+                "category: harness\n"
+                "severity: medium\n"
+                "status: open\n"
+                "occurrences: %d\n"
+                "---\n"
+                "# Tool `%s` failed %d times with the same error in one turn\n"
+                "## Symptom\n"
+                "The failed_repeat cap stopped a turn: the model kept "
+                "re-issuing a failing call whose error never changed.\n"
+                "## Evidence\n"
+                "signature: %s\n"
+                "## Impact\n"
+                "Turn stopped deterministically instead of burning steps "
+                "on a chain no nudge was fixing.\n"
+                "## Suspected cause\n"
+                "Model-side degradation or a tool contract the model "
+                "cannot satisfy from its context.\n"
+                "## Fix direction\n"
+                "Inspect the session; if the error text misleads, fix the "
+                "tool's error/contract, not the cap.\n"
+                % (stamp, sess_id, slug, now, now, sess_id, count,
+                   tool, count, signature))
+        return path
+    except Exception:  # noqa: BLE001 — registering must never break a turn
+        return None
+
+
 #: I-2: how many times the SAME `(kind, text)` may reach the model in one turn.
 #: Kept as the fallback for `inject_identical_cap()`, like its sibling constant.
 INJECT_IDENTICAL_CAP = 1
@@ -7564,6 +7695,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # the harness instead of finishing).
     _call_obs = {}                 # hash -> the last observation of that call
     _same_obs_n = Counter()        # hash -> how many times the SAME obs repeated
+    _fail_sig_n = Counter()        # (tool, error signature) -> failures this turn
     # Round 168 (harness engineering): writes per FILE this turn (a DIFFERENT
     # edit every time is invisible to `_same_obs_n`), and the wall-clock stages
     # already announced to the model.
@@ -7647,6 +7779,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # that succeeded, with a byte-identical observation, is bounded by the
     # soft nudge alone — and a nudge has no ceiling (same owner: runtime).
     _repeat_success_cap = repeat_success_cap(_runtime_cfg)
+    # The FAILED twin of the two ceilings above: same tool + same error
+    # signature, counted across the whole turn — varying args and
+    # interleaved successes do not reset it (2026-12-21, ASKME).
+    _failed_repeat_cap = failed_repeat_cap(_runtime_cfg)
 
     def _diff_signals(_msg, _used, _stale=0):
         try:
@@ -9644,6 +9780,35 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                "the turn stopped instead of repeating it again"
                                % (tool, _same_obs_n[_call_h]))
                 break
+            # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED chain's
+            # ceiling. The two guards above key on the CALL hash: JAG-183
+            # refuses a verbatim re-run of the last failed call, and
+            # `same_call_repeat` stops a verbatim successful one. A chain
+            # that varies its args on every retry — 29 `job.create` calls
+            # with a different dummy `aim` each, all refused with the SAME
+            # semantic error — changed its hash every time and interleaved
+            # successes cleared the JAG-183 memory, so nothing bounded it;
+            # the turn burned 100 iterations before the SUCCESS cap fired
+            # on an unrelated repeated read. Count failures by (tool, error
+            # signature) across the whole turn instead: past the cap, name
+            # the truth once, register it in autodebug, and END the turn.
+            # A benign exit is the tool's explained ANSWER, not a failure
+            # chain; a gate-only outcome never executed. A DIFFERENT error
+            # from the same tool is a different signature and never feeds
+            # this counter.
+            if _tool_failed and not _gate_only and not _benign_exit:
+                _sig = failure_signature(tool, sub, obs)
+                _fail_sig_n[_sig] += 1
+                if _fail_sig_n[_sig] > _failed_repeat_cap:
+                    _kg_stop_reason = "failed_repeat"
+                    on_event("chat.error", session=sess["id"],
+                             error="the tool `%s` failed %d time(s) with the "
+                                   "same error in this turn (%s); the turn "
+                                   "stopped instead of retrying it again"
+                                   % (tool, _fail_sig_n[_sig], _sig))
+                    _register_failed_repeat_autodebug(
+                        sess["id"], tool, _sig, _fail_sig_n[_sig])
+                    break
             # JAG-431r4b: a gate-only outcome is neutral — do not feed the failure
             # streak (two approval timeouts must not trigger the "YOU ARE STUCK"
             # socratic nudge for a tool that never executed).

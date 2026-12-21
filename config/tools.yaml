@@ -132,6 +132,14 @@ runtime:
   # Polling is safe by construction: a changing observation resets the
   # counter, so only a true no-progress loop can ever trip this stop.
   repeat_success_cap: 3
+  # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED twin of the two caps
+  # above. Same tool + same error signature failing past this many times in
+  # one turn stops the turn (reason: failed_repeat) and writes an autodebug
+  # entry. The verbatim guards key on the call hash, so a chain that varies
+  # its args on every retry (29 job.create calls, different dummy aim, one
+  # semantic error) was bounded by nothing. A different error is a different
+  # signature and never feeds the counter.
+  failed_repeat_cap: 3
   # J16.1: how many times a failed model/provider call is retried before the
   # turn closes with the precise control cause. A provider failure is never the
   # abrupt end of a run: every failed round carries its error code and reason.
