@@ -156,19 +156,32 @@ def _load_predictor(cfg):
         return False
 
 
+def jevlike_probs(text, options, cfg=None):
+    """Probabilities over `options` from the loaded jevlike checkpoint.
+
+    The PUBLIC face of the predictor state above: `decision_source`
+    serves a jevlike decision ref for ANY option set through here, so
+    no other module reaches into `_STATE`/`_load_predictor`. None when
+    the checkpoint is unavailable (fail-open, like everything here).
+    """
+    if not _load_predictor(cfg if isinstance(cfg, dict) else {}):
+        return None
+    import torch
+    from jevlike.data import ChoiceExample
+    batch = _STATE["collator"]([ChoiceExample(str(text), list(options), 0)])
+    batch = {k: v.to(_STATE["device"]) for k, v in batch.items()}
+    with torch.no_grad():
+        probs = _STATE["model"](batch).softmax(-1)[0]
+    return [round(float(p), 6) for p in probs[:len(options)].tolist()]
+
+
 def _jevlike_predict(cfg):
     """A predict_fn(text) -> [p_cheap, p_standard, p_strong] via jevlike."""
     if not _load_predictor(cfg):
         return None
 
     def _predict(text):
-        import torch
-        from jevlike.data import ChoiceExample
-        batch = _STATE["collator"]([ChoiceExample(str(text), TIERS, 0)])
-        batch = {k: v.to(_STATE["device"]) for k, v in batch.items()}
-        with torch.no_grad():
-            probs = _STATE["model"](batch).softmax(-1)[0]
-        return [round(float(p), 6) for p in probs[:len(TIERS)].tolist()]
+        return jevlike_probs(text, TIERS, cfg)
 
     return _predict
 

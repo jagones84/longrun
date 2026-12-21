@@ -125,24 +125,14 @@ def resolve(config=None):
 
 
 def _jevlike_probs(text, options, src):
-    """Probabilities over `options` from the local jevlike checkpoint.
-
-    Reuses tier_shadow's once-loaded predictor state (one checkpoint per
+    """Probabilities over `options` from the local jevlike checkpoint,
+    through tier_shadow's public predictor face (one checkpoint per
     process — the one the decision ref names, or the data-home default).
     """
     from longrun.model import tier_shadow as _ts
     cfg = {"checkpoint": src.get("checkpoint") or "",
            "jevlike_path": src.get("jevlike_path") or ""}
-    if not _ts._load_predictor(cfg):
-        return None
-    import torch
-    from jevlike.data import ChoiceExample
-    batch = _ts._STATE["collator"](
-        [ChoiceExample(str(text), list(options), 0)])
-    batch = {k: v.to(_ts._STATE["device"]) for k, v in batch.items()}
-    with torch.no_grad():
-        probs = _ts._STATE["model"](batch).softmax(-1)[0]
-    return [round(float(p), 6) for p in probs[:len(options)].tolist()]
+    return _ts.jevlike_probs(text, options, cfg)
 
 
 def _judge_choice(text, options, src):
