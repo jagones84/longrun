@@ -46,8 +46,6 @@ factory fails open (None) on any error.
 """
 from __future__ import annotations
 
-import os
-
 #: Defaults for the `decision` section (routing.DEFAULT_CONFIG carries
 #: the same values; this copy is the fail-open floor for a partial cfg).
 _DEFAULTS = {"enabled": True,
