@@ -163,9 +163,16 @@ check("backend: an oversize analysis is REFUSED whole (never truncated)",
       over.get("ok") is False and over.get("too_large") is True, str(over)[:120])
 check("backend: a non-object blob is refused", GA.live_save(WS, ["x"]).get("ok") is False)
 cl = GA.live_clear(WS)
+# Re-pointed 2026-12-21: live_clear no longer deletes the state file — a
+# deletion must survive itself, so the clear leaves a tombstone-only blob
+# (35434e002a95 (d)). The lifecycle invariant is unchanged and still fully
+# asserted: after the ✕ the analysis is GONE (no review, no runs, no
+# compare); what remains is only the guard record that it was cleared.
+_clb = GA.live_load(WS).get("blob") or {}
 check("backend: live_clear drops it (the server side of the ✕)",
       cl.get("ok") is True and cl.get("removed") is True
-      and GA.live_load(WS).get("blob") is None)
+      and _clb.get("review") is None and _clb.get("reviewRuns") == []
+      and _clb.get("compare") is None and _clb.get("deletedRuns") == [])
 
 A._session_ws = lambda sid: (WS, None)
 api_sv = A.git_live_save({"session": "s", "repo": WS, "blob": blob})
@@ -175,8 +182,11 @@ api_ld = A.git_live({"session": "s", "repo": WS})
 check("api: GET /api/git/live reads it back", api_ld.get("ok") is True
       and api_ld.get("blob") == blob, str(api_ld)[:120])
 api_cl = A.git_live_save({"session": "s", "repo": WS, "clear": True})
-check("api: POST clear drops it", api_cl.get("ok") is True
-      and A.git_live({"session": "s", "repo": WS}).get("blob") is None)
+_clb = A.git_live({"session": "s", "repo": WS}).get("blob") or {}
+check("api: POST clear drops it (tombstone-only blob remains)",
+      api_cl.get("ok") is True
+      and _clb.get("review") is None and _clb.get("reviewRuns") == []
+      and _clb.get("compare") is None)
 other = os.path.join(_TMPDATA, "outside")
 os.makedirs(other, exist_ok=True)
 subprocess.run(["git", "init", "-q"], cwd=other, capture_output=True, text=True)

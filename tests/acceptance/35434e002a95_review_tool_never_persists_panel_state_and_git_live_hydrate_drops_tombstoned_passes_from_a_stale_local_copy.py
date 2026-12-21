@@ -29,6 +29,15 @@ Pinned here:
       tombstones -> the pick rides through unchanged;
   (c) source: `_gitLiveHydrate` routes the pick through the tombstone
       filter before applying it and writing it back to localStorage.
+  (d) behaviour (the store itself): `live_clear` must NOT delete the state
+      file — that erases the `deletedRuns` tombstones with the state, and a
+      stale surface hydrating against an EMPTY store has nothing to filter
+      against and resurrects the cleared passes (the door that actually
+      fired on 2026-12-21: the morning clear deleted the file, the phone
+      re-pushed its stale blob). Clear leaves a tombstone-only blob:
+      review null, runs empty, compare null, every ever-held `when` in
+      `deletedRuns`, a fresh `saved_at` — and a stale re-save of the
+      cleared passes against it resurrects nothing.
 
 Run: python3 tests/acceptance/35434e002a95_review_tool_never_persists_panel_state_and_git_live_hydrate_drops_tombstoned_passes_from_a_stale_local_copy.py
 """
@@ -309,6 +318,72 @@ check("b6 tombstone on an older run drops only that run, review kept",
       out.get("s2runs") == [222] and out.get("s2reviewKept") is True, out)
 check("b7 no tombstones: pick rides through unchanged",
       out.get("s3runs") == [111] and out.get("s3reviewKept") is True, out)
+
+# ------------------------------------------------- (d) live_clear tombstones
+try:
+    from longrun.core import git_analysis as GA2
+    DREPO = os.path.join(TMP, "drepo")
+    os.makedirs(DREPO, exist_ok=True)
+    DA = {"when": 111, "overview": "dead-a"}
+    DB = {"when": 222, "overview": "dead-b"}
+
+    def dblob(runs, review, saved_at):
+        return {"review": review, "compare": None, "reviewRuns": runs,
+                "plan": None, "readPath": "", "reviewView": bool(review),
+                "viewed": {}, "excluded": {}, "instr": "", "cmpInstr": "",
+                "revModel": "", "saved_at": saved_at}
+
+    FULL = {"ok": True, "repo": DREPO, "findings": [1, 2, 3]}
+    GA2.live_save(DREPO, dblob([dict(DA), dict(DB)], FULL, 100))
+    GA2.live_delete_run(DREPO, 222)  # one pass deleted first: a tombstone pre-exists
+    r = GA2.live_clear(DREPO)
+    check("d1 live_clear answers ok and reports the removal",
+          r.get("ok") is True and r.get("removed") is True, r)
+    dpath = GA2._live_file(DREPO)
+    check("d2 the state file SURVIVES the clear (tombstone-only blob)",
+          os.path.exists(dpath), dpath)
+    after = GA2.live_load(DREPO).get("blob") or {}
+    check("d3 cleared blob reads fully cleared (review null, runs empty, compare null)",
+          after.get("review") is None and after.get("reviewRuns") == []
+          and after.get("compare") is None, after)
+    check("d4 tombstones cover EVERY run the blob ever held (deleted + cleared)",
+          set(after.get("deletedRuns") or []) >= {111, 222},
+          after.get("deletedRuns"))
+    check("d5 the tombstone blob carries a FRESH saved_at",
+          (after.get("saved_at") or 0) > 100, after.get("saved_at"))
+
+    # Resurrection drill: the stale surface re-saves its full pre-clear blob.
+    GA2.live_save(DREPO, dblob([dict(DA), dict(DB)], FULL, 5000))
+    stored = GA2.live_load(DREPO).get("blob") or {}
+    check("d6 stale re-save after clear resurrects NO run",
+          stored.get("reviewRuns") == [], stored.get("reviewRuns"))
+    check("d7 tombstones survive the stale re-save",
+          set(stored.get("deletedRuns") or []) >= {111, 222},
+          stored.get("deletedRuns"))
+
+    # The clear-signature detection in live_save still works against a
+    # tombstone-only stored blob: a NEW pass lands, a clear save tombstones it.
+    DC = {"when": 333, "overview": "new"}
+    GA2.live_save(DREPO, dblob([dict(DC)], FULL, 6000))
+    w = [x.get("when") for x in
+         (GA2.live_load(DREPO).get("blob") or {}).get("reviewRuns") or []]
+    check("d8 a fresh pass still lands on a tombstone-only store", w == [333], w)
+    GA2.live_save(DREPO, dblob([], None, 7000))
+    stored = GA2.live_load(DREPO).get("blob") or {}
+    check("d9 explicit clear save tombstones the fresh pass too",
+          stored.get("reviewRuns") == []
+          and 333 in (stored.get("deletedRuns") or []), stored)
+
+    # Clear with nothing stored: honest no-op, no file conjured.
+    EREPO = os.path.join(TMP, "erepo")
+    os.makedirs(EREPO, exist_ok=True)
+    r = GA2.live_clear(EREPO)
+    check("d10 clear on an untouched repo is a no-op (no file, removed False)",
+          r.get("ok") is True and r.get("removed") is False
+          and not os.path.exists(GA2._live_file(EREPO)), r)
+except Exception as e:  # a harness failure is a FAIL, never a silent pass
+    check("d0 live_clear tombstone harness runs", False,
+          "%s: %s" % (type(e).__name__, e))
 
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

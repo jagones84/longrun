@@ -1758,6 +1758,10 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
   Every handler resolves the repository from the SESSION workspace (`_git_target`) and
   an explicit `repo=` is FENCED to a root inside it (the commit-message gatherer re-fences
   it too); an agent's `shell.exec` cannot reach `/api/git/*`.
+  The panel's persisted analysis (`git_analysis.live_*`, one `git_live` file per repo)
+  guards deleted review passes with `deletedRuns` tombstones on BOTH sides (server
+  save filter + client hydrate filter), and its clear leaves a tombstone-only blob
+  instead of deleting the file — a deletion must survive itself (ENGINEERING_POLICY).
 - **Orbit** `src/longrun/orbit/` — optional command deck at `/orbit`: org chart,
   constellation, job create/dispatch, team selector, model policy. In the Sessions page the
   deck is hosted as `#panelView`/`#panelFrame` (`/orbit?embed=1&panel=…`). A **single click**
