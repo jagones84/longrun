@@ -570,18 +570,24 @@ def failure_signature(tool, sub, obs):
     of the signature — that is the point: the 2026-12-21 chain varied its
     args on every retry while the error never changed.
     """
+    err = ""
     if isinstance(sub, dict):
-        f = sub.get("failure")
-        if isinstance(f, dict) and (f.get("kind") or f.get("error_type")):
-            return "%s|%s/%s/%s" % (tool, f.get("kind") or "",
-                                    f.get("phase") or "",
-                                    f.get("error_type") or "")
         err = str(sub.get("error") or "")
-    else:
-        err = ""
     if not err:
         err = str(obs or "")
     head = " ".join(err.split("\n", 1)[0].split())[:160]
+    if isinstance(sub, dict):
+        f = sub.get("failure")
+        if isinstance(f, dict) and (f.get("kind") or f.get("error_type")):
+            # The structured record alone is too coarse: its error_type is
+            # just "semantic" for EVERY handler refusal of a tool (measured
+            # live 2026-12-22: a duplicate-refusal and an agents-required
+            # refusal shared one signature). The error headline rides
+            # along so distinct refusals stay distinct signatures, while
+            # the same refusal under different args stays one.
+            return "%s|%s/%s/%s|%s" % (tool, f.get("kind") or "",
+                                       f.get("phase") or "",
+                                       f.get("error_type") or "", head)
     return "%s|%s" % (tool, head)
 
 

@@ -109,6 +109,19 @@ check("B3 a different tool is a different signature", bool(_s4) and _s4 != _s1)
 _s5 = _sig("shell.exec", {}, "boom: something broke\nsecond line") if _sig else ""
 check("B4 the text fallback uses the error's first line only",
       _s5.endswith("boom: something broke") and "second line" not in _s5, _s5)
+_s6 = _sig("job.create", {"failure": {"kind": "semantic", "phase": "handler",
+                                      "error_type": "semantic"},
+                          "error": "at least one worker agent required"}, "") if _sig else None
+_s7 = _sig("job.create", {"failure": {"kind": "semantic", "phase": "handler",
+                                      "error_type": "semantic"},
+                          "error": "duplicate of job J9"}, "") if _sig else None
+check("B5 same structured kind, different error text = different signature",
+      bool(_s6) and bool(_s7) and _s6 != _s7)
+_s8 = _sig("job.create", {"failure": {"kind": "semantic", "phase": "handler",
+                                      "error_type": "semantic"},
+                          "error": "at least one worker agent required"}, "") if _sig else None
+check("B6 same structured kind + same error text = same signature (args vary freely)",
+      bool(_s8) and _s8 == _s6)
 
 # ---- C) the call site STOPS the turn past the ceiling -----------------------
 check("C1 the cap is read once per turn from the runtime block",
