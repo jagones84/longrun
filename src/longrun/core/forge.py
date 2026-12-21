@@ -1460,7 +1460,8 @@ def cmd_governance(args):
     if args.action == "check":
         out = governance.check_ontology(doc.get("ontology") or {})
         _emit(governance, out, lambda o: o["verdict"] == "consistent")
-    out = governance.decide(doc.get("call") or {}, doc.get("ontology") or {}, doc.get("state") or {})
+    out = governance.decide(doc.get("call") or {}, doc.get("ontology") or {}, doc.get("state") or {},
+                            stage=doc.get("stage"))
     _emit(governance, out, lambda o: o["decision"] == "ready")
 
 

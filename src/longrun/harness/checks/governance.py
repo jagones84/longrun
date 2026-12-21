@@ -20,12 +20,34 @@ This module decides over caller-supplied declarations. It does not read a model'
 intent and does not execute anything: a `waiting` answer is a list of obligations
 to satisfy, a `forbidden` answer names the rule that stopped the call.
 
-Pure: ontology + state + call in, decision out.
+Pure: ontology + state + call in, decision out. Every decision also carries
+its guardrail `stage` (see STAGES): this module is the `before_tool` layer by
+default; `before`/`after` stages are carried through, not interpreted here.
 """
 from __future__ import annotations
 
 FORMAT = "longrun-tool-governance/1"
 DECISIONS = ("ready", "waiting", "forbidden")
+
+#: Guardrail stages (frontier taxonomy): `before` gates the input before the
+#: model sees it, `before_tool` gates a call before tool execution — this
+#: module's native layer — and `after` gates the model's output. A decision
+#: carries the stage it was made at; the stage is reported, never interpreted.
+STAGES = ("before", "before_tool", "after")
+DEFAULT_STAGE = "before_tool"
+
+
+def _stage(call, stage):
+    """Resolve and validate the stage: explicit argument, else the call
+    record's `stage`, else DEFAULT_STAGE. An unknown value is rejected with
+    ValueError at this boundary rather than silently defaulted."""
+    value = stage if stage is not None else call.get("stage")
+    if value is None:
+        return DEFAULT_STAGE
+    if value not in STAGES:
+        raise ValueError("unknown guardrail stage %r (expected one of %s)"
+                         % (value, ", ".join(STAGES)))
+    return value
 
 
 def check_ontology(ontology):
@@ -53,15 +75,23 @@ def check_ontology(ontology):
             "verdict": "inconsistent" if problems else "consistent"}
 
 
-def decide(call, ontology, state):
-    """Judge one call against the ontology and the episode state."""
+def decide(call, ontology, state, stage=None):
+    """Judge one call against the ontology and the episode state.
+
+    `stage` (or the call record's own `stage`) names the guardrail stage the
+    decision belongs to and is carried through on the result; it defaults to
+    `before_tool`, this module's layer, so existing tool-gating callers get
+    unchanged verdicts.
+    """
     ont = ontology if isinstance(ontology, dict) else {}
     st = state if isinstance(state, dict) else {}
     call = call if isinstance(call, dict) else {}
+    stage = _stage(call, stage)
     action = call.get("action")
     row = ont.get(action)
     if not isinstance(row, dict):
         return {"format": FORMAT, "decision": "forbidden", "action": action,
+                "stage": stage,
                 "why": "the action is not declared in the ontology",
                 "missing": [], "recoverable": False}
 
@@ -72,6 +102,7 @@ def decide(call, ontology, state):
     for condition in row.get("forbids") or []:
         if condition in flags:
             return {"format": FORMAT, "decision": "forbidden", "action": action,
+                    "stage": stage,
                     "why": "condition %r holds" % condition,
                     "missing": [], "recoverable": False}
 
@@ -80,14 +111,17 @@ def decide(call, ontology, state):
         recoverable = [m for m in missing if m in set(ont.get("recoverable") or [])]
         decision = "waiting" if len(recoverable) == len(missing) else "forbidden"
         return {"format": FORMAT, "decision": decision, "action": action,
+                "stage": stage,
                 "why": "unmet obligations: %s" % ", ".join(missing),
                 "missing": missing, "recoverable": decision == "waiting"}
 
     needs_grant = row.get("grant_required")
     if needs_grant and needs_grant not in granted:
         return {"format": FORMAT, "decision": "forbidden", "action": action,
+                "stage": stage,
                 "why": "the call needs authorization %r, which the episode does not hold" % needs_grant,
                 "missing": [needs_grant], "recoverable": False}
 
     return {"format": FORMAT, "decision": "ready", "action": action,
+            "stage": stage,
             "why": "all obligations satisfied", "missing": [], "recoverable": False}
