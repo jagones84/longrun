@@ -148,19 +148,48 @@ def live_load(repo):
     return {"ok": True, "repo": real, "blob": blob}
 
 def live_clear(repo):
-    """Drop the persisted analysis for `repo` — the server side of the panel's ✕."""
+    """Drop the persisted analysis for `repo` — the server side of the panel's ✕.
+
+    The clear does NOT delete the state file (2026-12-21): it leaves a
+    TOMBSTONE-ONLY blob — `review`/`compare` null, `reviewRuns` empty, and
+    `deletedRuns` carrying every `when` the stored blob ever held (its runs
+    plus the tombstones it already carried), under a fresh `saved_at`.
+    Deleting the file deleted the guard with the state: a stale surface
+    (the phone's localStorage copy) hydrating against an EMPTY store had
+    no tombstones to filter against and re-pushed the cleared passes —
+    measured that night, the 16 Dec pass came back hours after its clear.
+    A deletion must survive the deletion itself. `removed` still reports
+    whether an analysis was stored; with nothing stored the clear is a
+    no-op and no file is conjured.
+    """
     real = os.path.realpath(str(repo or ""))
     if not real or not os.path.isdir(real):
         return {"ok": False, "error": "unknown repository"}
     path = _live_file(real)
-    removed = False
+    if not os.path.exists(path):
+        return {"ok": True, "repo": real, "removed": False}
+    stored = live_load(real).get("blob")
+    tombstones = []
+    if isinstance(stored, dict):
+        runs = stored.get("reviewRuns")
+        tombstones = _merge_tombstones(
+            _tombstone_list(stored),
+            [_run_when(r) for r in runs] if isinstance(runs, list) else [])
+    blob = {"review": None, "compare": None, "reviewRuns": [],
+            "deletedRuns": tombstones,
+            "saved_at": int(time.time() * 1000)}
     try:
-        if os.path.exists(path):
-            os.remove(path)
-            removed = True
+        body = json.dumps({"repo": real, "blob": blob}, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "the analysis is not serialisable"}
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        os.replace(tmp, path)
     except OSError as e:
         return {"ok": False, "error": "cannot clear the analysis: %s" % e}
-    return {"ok": True, "repo": real, "removed": removed}
+    return {"ok": True, "repo": real, "removed": True}
 
 def _live_mutate_runs(repo, fn):
     """Apply `fn` to the persisted blob's stacked AI review passes, atomically.

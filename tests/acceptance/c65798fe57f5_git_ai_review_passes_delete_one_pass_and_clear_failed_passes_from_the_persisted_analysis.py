@@ -103,14 +103,19 @@ check("delete-missing is flagged missing (route maps it to 404)",
       r.get("missing") is True, r)
 
 # 4) The storage functions answer the same way when called directly.
-# Tombstones (cef6eac277ec): a plain re-save of the SAME `when` ids is now
-# filtered as a stale resurrection, so this direct-storage section re-seeds
-# from a fully cleared store (live_clear drops the tombstones with the file).
+# Tombstones (cef6eac277ec): a plain re-save of the SAME `when` ids is
+# filtered as a stale resurrection. This section used to re-seed the deleted
+# ids after live_clear, relying on the clear dropping the tombstones with
+# the file; since 2026-12-21 (35434e002a95 (d)) live_clear PRESERVES the
+# tombstones — a deletion survives itself — so the re-seed uses FRESH ids
+# (555555/666666): the section still tests the storage verbs directly,
+# and the old ids staying dead is exactly the new contract.
 GA.live_clear(TARGET)
-GA.live_save(TARGET, dict(blob, reviewRuns=[dict(OK_RUN), dict(BAD_RUN)]))
+GA.live_save(TARGET, dict(blob, reviewRuns=[dict(OK_RUN, when=555555),
+                                            dict(BAD_RUN, when=666666)]))
 r = GA.live_clear_failed_runs(TARGET)
 check("storage clear-failed removes 1", r.get("ok") is True and r.get("removed") == 1, r)
-r = GA.live_delete_run(TARGET, 111111)
+r = GA.live_delete_run(TARGET, 555555)
 check("storage delete-one removes it", r.get("ok") is True and r.get("removed") == 1, r)
 r = GA.live_delete_run(TARGET, 424242)
 check("storage delete-missing is a miss", r.get("ok") is False and r.get("missing") is True, r)
