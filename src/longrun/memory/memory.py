@@ -124,6 +124,24 @@ def _visible(rec, ws):
     return (not rws) or rws == ws
 
 
+def source_mtime(rec):
+    """mtime of the file a record's `source` names, or None.
+
+    Freshness semantics borrowed from `codeindex.freshness`: compare the RAW
+    float mtime against the record's `ts` — the source moved on after the
+    record was written iff mtime > ts. `source` is freeform provenance (a
+    label like "anchor" is common), so anything that is not an existing file
+    yields None and the record simply carries no mtime. Never raises.
+    """
+    src = (rec or {}).get("source")
+    if not isinstance(src, str) or not src:
+        return None
+    try:
+        return os.path.getmtime(src) if os.path.isfile(src) else None
+    except OSError:
+        return None
+
+
 # ------------------------------------------------------------- core block ----
 # JAG-127f: an always-visible, agent-editable "core memory" block (the Letta /
 # MemGPT pattern): durable facts the model rewrites itself, injected into every
@@ -563,20 +581,26 @@ def embed_batch(texts, vocab=None):
         return None
 
 
-def semantic_query(query_text, kind=None, limit=10, min_score=0.15, workspace=None):
+def semantic_query(query_text, kind=None, limit=10, min_score=0.15, workspace=None,
+                   predicate=None):
     """Semantic similarity search over the vector index.
 
     Returns [(score, record)] sorted by descending score.
+    `predicate` (callable on the record dict) composes with the workspace
+    visibility check: a record it rejects never enters the result, exactly
+    like a record from another workspace.
     """
     if _vector_db is None:
         _rebuild_index()
     if not _vector_db:
         # fallback to keyword query
-        return [(1.0, r) for r in query(query_text, kind, limit, workspace)]
+        return [(1.0, r) for r in query(query_text, kind, limit, workspace)
+                if predicate is None or predicate(r)]
     try:
         import numpy as np
     except ImportError:
-        return [(1.0, r) for r in query(query_text, kind, limit, workspace)]
+        return [(1.0, r) for r in query(query_text, kind, limit, workspace)
+                if predicate is None or predicate(r)]
     ws = _ws_key(workspace)
     results = []
     for k, db in _vector_db.items():
@@ -592,7 +616,8 @@ def semantic_query(query_text, kind=None, limit=10, min_score=0.15, workspace=No
         for i, score in enumerate(scores):
             # M1: the index holds the parsed records, so the scope filter works
             # on the vector path exactly as it does on the keyword path.
-            if score >= min_score and _visible(db["records"][i], ws):
+            if score >= min_score and _visible(db["records"][i], ws) \
+                    and (predicate is None or predicate(db["records"][i])):
                 results.append((float(score), db["records"][i]))
     results.sort(key=lambda x: x[0], reverse=True)
     return results[:limit]
@@ -605,11 +630,28 @@ def write(kind, content, **meta):
     return store(kind, content, **meta)
 
 
-def search(query_text, kind=None, limit=10, semantic=False, workspace=None):
-    """Search memory: keyword ranking, or semantic."""
+def search(query_text, kind=None, limit=10, semantic=False, workspace=None,
+           predicate=None):
+    """Search memory: keyword ranking, or semantic.
+
+    `predicate` (callable on the record dict, or None) is applied by the
+    ranking paths BEFORE any limit/rerank, alongside the workspace filter.
+    A record whose `source` names an existing file gains its `mtime`
+    (see `source_mtime`); other records are returned untouched.
+    """
     if semantic:
-        return semantic_query(query_text, kind, limit, workspace=workspace)
-    return search_keyword(query_text, kind, limit, workspace)
+        hits = semantic_query(query_text, kind, limit, workspace=workspace,
+                              predicate=predicate)
+    else:
+        hits = search_keyword(query_text, kind, limit, workspace,
+                              predicate=predicate)
+    out = []
+    for score, rec in hits:
+        mtime = source_mtime(rec)
+        if mtime is not None:
+            rec = {**rec, "mtime": mtime}
+        out.append((score, rec))
+    return out
 
 
 def _tokens(text):
@@ -618,7 +660,7 @@ def _tokens(text):
         [w for w in re.split(r"\W+", str(text or "").lower()) if len(w) > 2]))
 
 
-def search_keyword(query_text, kind=None, limit=10, workspace=None):
+def search_keyword(query_text, kind=None, limit=10, workspace=None, predicate=None):
     """Rank records by how many query words they contain — recall is never blind.
 
     cf2025b11c29: the keyword path reused `query()`, which is an AND-of-words filter: a
@@ -635,6 +677,8 @@ def search_keyword(query_text, kind=None, limit=10, workspace=None):
     phrase = str(query_text or "").strip().lower()
     scored = []
     for rec in query("", kind, 100000, workspace):
+        if predicate is not None and not predicate(rec):
+            continue  # filtered BEFORE scoring/limit, like the workspace scope
         low = str(rec.get("content") or "").lower()
         hits = sum(1 for w in words if w in low)
         if not hits:

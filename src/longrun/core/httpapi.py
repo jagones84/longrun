@@ -2229,6 +2229,16 @@ def context_usage(session_id=None, message=None, model=None,
     _extra = user_turn_context(session_id=session_id, sess=sess,
                                history=sess.get("messages") or [])
     aug_message = (message or "") + (("\n\n" + _extra) if _extra else "")
+    # Deliberate meter path (Context Assembly one-home): `assemble_turn` owns
+    # turn assembly and `context_engine.build` is its pipeline; this call is
+    # the sanctioned exception, kept instead of `context_engine.preview()`
+    # because the two are NOT equivalent — preview reloads the session,
+    # rebuilds the prompt without the caller's `sections`, applies the skill
+    # slash, sends wire_content history at DEFAULT budget/keep_recent with
+    # the manifest, and pays a real retrieve(); the meter must measure THIS
+    # caller's prompt, message, budget and raw transcript, and reads only
+    # `final_tokens`/`final_messages` from the build. Proof: pin
+    # 84f2ba377969 (docstring, section E).
     # 2026-11-07: NO memory retrieval here. `retrieve_memory=True` made the meter
     # pay the cross-encoder re-rank — a PAID network call, measured 390 ms — whose
     # only product was `compacted_tokens`, and NOTHING reads that field (grep: it is
