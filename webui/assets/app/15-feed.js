@@ -838,6 +838,17 @@ const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "
    and skipped when this tab already streamed that turn to `done`. The delay makes
    the decision independent of which of the two channels (turn SSE vs feed) wins
    the race, since both are published by the same server event. */
+/* The dropdown must follow the session RECORD, not the browser's memory: a
+   turn run from another route (CLI, API, a job) can end on a model this tab
+   never chose, and `chat.done` carries that model. When it differs from the
+   cached one, re-read the server list — the event value itself is never
+   written into the cache, so a pin changed mid-turn (which the server list
+   resolves by its own precedence) still wins. No mismatch, no reload. */
+function _syncModelOnDone(d) {
+  if (!d || !d.session || !d.model) return;
+  if ((_sessModel[d.session] || "") === d.model) return;
+  loadSessions();
+}
 function _rebuildOnFeedDone(sid) {
   if (!sid || sid !== sessionId) return;
   setTimeout(() => {
@@ -937,6 +948,7 @@ function _feedReplay(ev) {
   if (kind === "chat.run") { if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); } return; }
   if (kind === "chat.done") {
     if (d.session) setRunning(d.session, false);
+    _syncModelOnDone(d);
     _rebuildOnFeedDone(d.session);
     return;
   }
@@ -1353,6 +1365,7 @@ function connectFeed() {
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session && d.session === sessionId) _turnEnd(d.duration_s);
     setRunning(d.session, false);   // JAG-323: any session's turn ended -> clear its busy marker
+    _syncModelOnDone(d);
     // G-1: a goal turn may have completed (the plan decides) — re-read the bar.
     if (d.session && d.session === sessionId) { loadGoal(); _loadBgJobs(); }
     // JAG-415: a turn that ended while the user was on ANOTHER session gets the
