@@ -576,6 +576,12 @@ def failure_signature(tool, sub, obs):
     if not err:
         err = str(obs or "")
     head = " ".join(err.split("\n", 1)[0].split())[:160]
+    # Numbers in the headline are almost always the VARYING ARG echoed back
+    # ("job not found: J990" vs "J991" — measured live 2026-12-22 in
+    # muse-failedrepeat-verify3, where eight identical-class failures all
+    # counted separately). Canonicalise digit runs away: the signature is
+    # the error's SHAPE, not its payload.
+    head = re.sub(r"\d+", "#", head)
     if isinstance(sub, dict):
         f = sub.get("failure")
         if isinstance(f, dict) and (f.get("kind") or f.get("error_type")):
