@@ -122,6 +122,10 @@ _s8 = _sig("job.create", {"failure": {"kind": "semantic", "phase": "handler",
                           "error": "at least one worker agent required"}, "") if _sig else None
 check("B6 same structured kind + same error text = same signature (args vary freely)",
       bool(_s8) and _s8 == _s6)
+_s9 = _sig("job.get", {"error": "job not found: J990"}, "") if _sig else None
+_s10 = _sig("job.get", {"error": "job not found: J997"}, "") if _sig else None
+check("B7 an error echoing the varying arg (its id/number) is still ONE signature",
+      bool(_s9) and _s9 == _s10, _s9)
 
 # ---- C) the call site STOPS the turn past the ceiling -----------------------
 check("C1 the cap is read once per turn from the runtime block",
