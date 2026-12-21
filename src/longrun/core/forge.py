@@ -4427,6 +4427,10 @@ def cmd_evalsbaseline(args):
     if args.action == "dimensions":
         _emit(evals_baseline, evals_baseline.dimensions())
         return
+    if args.action == "buckets":
+        doc = _load_doc(args, "evals-baseline buckets FILE.json")
+        _emit(evals_baseline, evals_baseline.bucket_failures(doc.get("record") or doc))
+        return
     doc = _load_doc(args, "evals-baseline check|update FILE.json")
     if args.action == "update":
         base = None
@@ -4449,6 +4453,26 @@ def cmd_evalsbaseline(args):
         return
     _emit(evals_baseline, evals_baseline.compare(baseline, doc.get("record") or doc),
           codes=lambda o: o.get("exit", 2))
+
+
+def cmd_goldenanswers(args):
+    """Golden set for agent answers: reference answers scored through answer_grounding."""
+    from longrun.harness.checks import golden_answers
+    from longrun.util import paths
+    if args.action == "load":
+        try:
+            with open(os.path.join(paths.REPO_ROOT, "eval", "golden_answers.json"),
+                      encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError) as e:
+            _emit(golden_answers, {"format": golden_answers.FORMAT, "ok": False,
+                                   "reason": "config-error: cannot read eval/golden_answers.json: %s" % e})
+            return
+        _emit(golden_answers, golden_answers.load_golden(doc))
+        return
+    doc = _load_doc(args, "golden-answers evaluate FILE.json")
+    _emit(golden_answers, golden_answers.evaluate(doc.get("record") or doc),
+          codes=lambda o: 0 if o.get("verdict") == "pass" else 1)
 
 
 def cmd_museprincipals(args):
@@ -7464,9 +7488,13 @@ def _build_parser():
         p.add_argument("file", nargs="?", help="JSON: {record} or {profile}"); \
         p.set_defaults(fn=cmd_teammate)
     p = sub.add_parser("evals-baseline"); \
-        p.add_argument("action", choices=["dimensions", "check", "update"]); \
+        p.add_argument("action", choices=["dimensions", "check", "update", "buckets"]); \
         p.add_argument("file", nargs="?", help="JSON: {record} or {scores}"); \
         p.set_defaults(fn=cmd_evalsbaseline)
+    p = sub.add_parser("golden-answers"); \
+        p.add_argument("action", choices=["load", "evaluate"]); \
+        p.add_argument("file", nargs="?", help="JSON: {record} or {version, cases}"); \
+        p.set_defaults(fn=cmd_goldenanswers)
     p = sub.add_parser("museprincipals"); \
         p.add_argument("action", choices=["principals", "precedence", "access",
                                           "selection", "privacy_utility", "meeting",
