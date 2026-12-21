@@ -66,6 +66,24 @@ def _merge_tombstones(*lists):
     return out[-DELETED_RUNS_MAX:]
 
 
+def _drop_tombstoned_head(blob, runs, dead):
+    """Null the head pass's full result when its run is tombstoned.
+
+    `review` holds the FULL result of `reviewRuns[0]` (the newest pass);
+    filtering the run but keeping the result would leave the deleted pass
+    on the panel for any caller that saves without hydrating first.
+    Mirrors the client filter (`_gitLiveFilterDeleted` in 20-git.js),
+    reader state included — one definition of "the head pass is gone".
+    """
+    if runs and _run_when(runs[0]) in dead and blob.get("review") is not None:
+        blob["review"] = None
+        blob["plan"] = None
+        blob["readPath"] = ""
+        blob["viewed"] = {}
+        blob["excluded"] = {}
+        blob["reviewView"] = False
+
+
 def live_save(repo, blob):
     """Persist the panel's analysis (review + comparison) for `repo`.
 
@@ -77,7 +95,8 @@ def live_save(repo, blob):
     Tombstone guard (2026-12-16): a whole-blob save from a STALE tab (old
     in-memory/localStorage stack) must not resurrect review passes already
     deleted server-side. The stored and incoming `deletedRuns` tombstones are
-    unioned, incoming `reviewRuns` are filtered against them, and an explicit
+    unioned, incoming `reviewRuns` are filtered against them (a tombstoned
+    head pass loses its full `review` result with its run), and an explicit
     clear (incoming `review` null AND `reviewRuns` empty while the stored blob
     still has runs — the `_gitLiveClear` signature) tombstones every stored
     `when`. Every other field rides through unchanged.
@@ -104,6 +123,7 @@ def live_save(repo, blob):
                 dead = set(tombstones)
                 blob["reviewRuns"] = [r for r in incoming_runs
                                       if _run_when(r) not in dead]
+                _drop_tombstoned_head(blob, incoming_runs, dead)
             blob["deletedRuns"] = tombstones
     elif _tombstone_list(blob):
         blob = dict(blob)
@@ -113,6 +133,7 @@ def live_save(repo, blob):
             dead = set(tombstones)
             blob["reviewRuns"] = [r for r in incoming_runs
                                   if _run_when(r) not in dead]
+            _drop_tombstoned_head(blob, incoming_runs, dead)
         blob["deletedRuns"] = tombstones
     try:
         body = json.dumps({"repo": real, "blob": blob}, ensure_ascii=False)
