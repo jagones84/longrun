@@ -125,7 +125,8 @@ def _src(rel):
 
 _ce = _src(os.path.join("model", "context_engine.py"))
 check("D1 the prompt pull threads the workspace through retrieve/build",
-      "workspace=None):" in _ce and "retrieve(query, workspace=workspace)" in _ce
+      "workspace=None" in _ce and "predicate=None" in _ce
+      and "retrieve(query, workspace=workspace)" in _ce
       and "workspace=sess.get(\"workspace\")" in _ce, "")
 _ag = _src(os.path.join("agent", "agent.py"))
 _n_sites = _ag.count("workspace=(sess or {})")
