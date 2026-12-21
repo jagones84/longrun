@@ -1081,8 +1081,13 @@ function _todoPeek(n, anchor) {
   m.id = "todoPeek"; m.className = "card";
   m.style.cssText = "position:fixed;z-index:210;padding:10px 12px;max-width:min(420px,92vw);white-space:pre-wrap";
   const st = n.status || "todo";
+  const _evN = (n.evidence || []).length;
+  const _refs = (n.evidence || []).reduce((a, e) => a + ((e && e.sources) || []).length, 0);
+  const _claims = (n.evidence || []).filter(e => e && e.claim && !e.superseded).length;
   m.innerHTML = '<div style="color:var(--txt)">' + esc(String(n.label || n.title || n.id || "task")) + "</div>"
     + '<div style="color:var(--dim);margin-top:4px">' + esc(st) + " — " + esc(PLAN_WHY[st] || "") + "</div>"
+    + ((n.deps || []).length ? '<div style="color:var(--dim);margin-top:4px">deps: ' + esc(n.deps.join(", ")) + "</div>" : "")
+    + (_evN ? '<div style="color:var(--dim);margin-top:4px">evidence: ' + _evN + " · " + _refs + " source(s)" + (_claims ? " · " + _claims + " claim(s) no source" : "") + "</div>" : "")
     + (n.why ? '<div style="color:var(--dim);margin-top:4px">why: ' + esc(String(n.why)) + "</div>" : "")
     + (n.reason ? '<div style="color:var(--dim);margin-top:4px">reason: ' + esc(String(n.reason)) + "</div>" : "");
   document.body.appendChild(m);
@@ -1218,7 +1223,7 @@ function showNodeDetail(n) {
     `<div style="white-space:pre-wrap;margin:4px 0;color:var(--txt)">${esc(String(n.label || n.title || n.id || "task"))}</div>` +
     (n.why ? `<div style="color:var(--dim);margin:4px 0">why: ${esc(n.why)}</div>` : "") +
     (n.reason ? `<div style="color:var(--dim);margin:4px 0">reason: ${esc(n.reason)}</div>` : "") +
-    `<div style="white-space:pre-wrap;margin:4px 0">${esc(ev)}</div>` +
+    `<details style="margin:4px 0"><summary class="remaining u-ptr">evidence details</summary><div style="white-space:pre-wrap;margin:4px 0">${esc(ev)}</div></details>` +
     // bba0f231393d: the detail panel is where a step is CLOSED, so it must offer the
     // whole lifecycle — including `superseded` (abandon with a why), which had
     // no control at all while the API silently dropped the reason it requires.
