@@ -197,6 +197,13 @@ runtime:
   # (tests / one-off run). The grounding threshold itself lives in
   # harness/checks/answer_grounding.py (GROUNDED_THRESHOLD), not here.
   after_stage_mode: log-only
+  # Jev shadow pilot (2026-12-21): a small LOCAL decision model (embedding
+  # cosine, harness/after_stage_shadow.py) scores the same claims and its
+  # verdict is logged NEXT TO the grounding verdict on the governance
+  # record. on = shadow runs (log-only by construction: it can never
+  # affect the decision, blocking or delivery); off = no shadow at all.
+  # LONGRUN_AFTER_STAGE_SHADOW overrides (tests / one-off run).
+  after_stage_shadow: "on"  # quoted: bare on/off are YAML booleans
   # I-2: how many times the harness may inject the SAME (kind, text) into ONE turn.
   # A byte-identical repeat tells the model nothing it does not already have, so
   # this bounds the harness's own bookkeeping (measured 2026-11-01: 189 harness
