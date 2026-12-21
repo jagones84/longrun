@@ -357,6 +357,8 @@ try:
     stored = GA2.live_load(DREPO).get("blob") or {}
     check("d6 stale re-save after clear resurrects NO run",
           stored.get("reviewRuns") == [], stored.get("reviewRuns"))
+    check("d6b the tombstoned head pass loses its full review result too",
+          stored.get("review") is None, stored.get("review"))
     check("d7 tombstones survive the stale re-save",
           set(stored.get("deletedRuns") or []) >= {111, 222},
           stored.get("deletedRuns"))
@@ -373,6 +375,15 @@ try:
     check("d9 explicit clear save tombstones the fresh pass too",
           stored.get("reviewRuns") == []
           and 333 in (stored.get("deletedRuns") or []), stored)
+
+    # A tombstone on an OLDER run only: the live head pass keeps its review
+    # (the server mirror of client case b6).
+    GA2.live_save(DREPO, dblob([{"when": 444, "overview": "live-head"},
+                                dict(DA)], FULL, 8000))
+    stored = GA2.live_load(DREPO).get("blob") or {}
+    check("d11 live head pass keeps its review, tombstoned older run dropped",
+          [x.get("when") for x in stored.get("reviewRuns") or []] == [444]
+          and stored.get("review") is not None, stored.get("reviewRuns"))
 
     # Clear with nothing stored: honest no-op, no file conjured.
     EREPO = os.path.join(TMP, "erepo")
