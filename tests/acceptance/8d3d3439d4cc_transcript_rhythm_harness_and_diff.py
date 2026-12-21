@@ -101,7 +101,10 @@ check("B1 the old wire chip is gone (no plug+arrow label, no uppercase pill)",
 check("B2 it reads 'harness' plus a named scope, with the inbox glyph (and no clock)",
       "TOOL_SVG.inbox" in HTML and "function _harnessScope(k)" in HTML
       and 'observation: "Observation"' in HTML
-      and '\'harness<span class="hrole"></span><span class="hsupp"></span></summary>' in HTML)
+      and '\'harness <span class="hrole"></span><span class="hsupp"></span></summary>' in HTML)
+check("B6 the scope never concatenates onto 'harness' (screenshot: harnessEvidence-gate)",
+      '\'harness<span class="hrole">' not in HTML
+      and '\'harness <span class="hrole"></span>' in HTML)
 check("B3 the scope is soft text, not a stamp: lowercase, 10.5px, dim",
       ".hinj .hrole { font-size: 10.5px; letter-spacing: 0; text-transform: none;" in HTML
       and "color: var(--dim); margin-left: 0; }" in HTML)

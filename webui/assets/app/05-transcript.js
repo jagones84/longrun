@@ -389,7 +389,7 @@ function harnessInject(d) {
   det.className = "hinj";
   det.dataset.k = kind + "\u0000" + text;
   det.innerHTML = '<summary><span class="tc-ic" aria-hidden="true">' + TOOL_SVG.inbox + '</span>' +
-    'harness<span class="hrole"></span><span class="hsupp"></span></summary><pre class="hbody"></pre>';
+    'harness <span class="hrole"></span><span class="hsupp"></span></summary><pre class="hbody"></pre>';
   det.querySelector(".hrole").textContent =
     _harnessScope(kind) + " · " + (d.role || (kind === "system" || kind === "compacted history" ? "system" : "user"));
   det.querySelector(".hbody").textContent = text;   // verbatim wire content
