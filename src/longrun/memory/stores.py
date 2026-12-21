@@ -1029,6 +1029,29 @@ def awaiting_decision_of(messages):
             "since": last.get("ts") or 0}
 
 
+def _session_model(s, ctx):
+    """The model this session answers on, from the session record itself.
+
+    ONE derivation for every surface that names a session's model (the
+    `/api/sessions` row, the rail, the composer dropdown): an explicit
+    session pin (`s["model"]`, written by the single writer
+    `set_session_model`) wins; else the runtime snapshot the last completed
+    turn recorded in `ctx` — that snapshot is the ONLY record of the model a
+    CLI/API caller supplied per-turn, because an explicit chat model is not
+    a pin (measured live 2026-12-21: the `muse-ab-nano-*` sessions answered
+    on Mistral 5 Nano with no top-level `model`, and the list served None,
+    so the dropdown fell through to the browser-saved model). A dynamic
+    pin (`@chat`) names no model, so it falls through to the runtime
+    snapshot. A per-call fallback is NOT a session model: it lives in the
+    run events (`model.fallback`) and never lands here.
+    """
+    pin = str(s.get("model") or "").strip()
+    if pin and pin != "@chat":
+        return pin
+    runtime = str((ctx or {}).get("model") or "").strip()
+    return runtime or pin or None
+
+
 def _session_summary_row(s):
     if not isinstance(s, dict) or not s.get("id"):
         return None
@@ -1068,7 +1091,11 @@ def _session_summary_row(s):
         "updated": upd,
         "messages": len(msgs),
         "workspace": s.get("workspace"),
-        "model": s.get("model"),
+        # The session's ANSWERING model (pin, else the runtime snapshot in
+        # `ctx`) — never the pin alone: a CLI/API session launched with an
+        # explicit per-turn model has no pin, and serving None here made the
+        # WebUI dropdown invent a model from the browser's saved choice.
+        "model": _session_model(s, ctx),
         # Metaharness paperclip: the external harness wired into this session,
         # distinct from `model` (the LLM). "" = no external harness attached.
         "harness_path": s.get("harness_path") or "",

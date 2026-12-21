@@ -6,6 +6,21 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **The composer model dropdown now shows the model the session actually answers on,
+  whatever route launched it.** Operator (2026-12-21): *"da qualsiasi CLI o altro la
+  sessione è lanciata, quel menù a tendina deve rispecchiare la verità di chi sta
+  davvero rispondendo"*. A session launched from the CLI/API with an explicit per-turn
+  model carries no top-level `model` pin — the only record is the turn-end runtime
+  snapshot (`ctx.model`) — but `/api/sessions` served the pin alone, so the row said
+  `model: null` and the dropdown fell through to the browser-saved model (live: the
+  `muse-ab-nano-*` sessions answered on Mistral 5 Nano while the menu showed another
+  model). `stores._session_model` is now the ONE derivation behind the row: the
+  explicit session pin when set, else the runtime snapshot; a per-call fallback stays
+  in the run events and never becomes the session model. In the WebUI, a foreign
+  turn's `chat.done` whose model differs from the cached one re-reads the server list
+  (`_syncModelOnDone`), so an already-open page follows the record too. Pin:
+  `6ebbce95cff7` (10 checks).
+
 - **`job.*` is a BASELINE tool, and the context popover carries `reset` (which never eats the message you are typing).**
   Operator (2026-12-19), verbatim: *"I'd like that the job tool namespace is no more achievable only by
   coordinators, but it's a baseline general tool"* and *"in the compaction tab that opens clicking on the
