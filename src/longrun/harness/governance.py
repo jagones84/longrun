@@ -36,6 +36,25 @@ DECISIONS = ("ready", "waiting", "forbidden")
 STAGES = ("before", "before_tool", "after")
 DEFAULT_STAGE = "before_tool"
 
+#: The ONE stage→owner map (gap audit 2026-12-21, rows #8/#24): the stages are
+#: named here but INTERPRETED in three modules, and before this map the only
+#: way to learn which module interprets a stage was to grep every caller —
+#: the `before` stage in particular is carried through this module's records
+#: as data and interpreted only inside the step router's policy gate. This
+#: map is naming/consolidation only: it adds no filter and changes no
+#: decision. Pinned by aa3d56ace414 (keys == STAGES, modules and entry
+#: points exist).
+STAGE_OWNERS = {
+    "before": {"module": "longrun.model.routing", "entry": "route_step",
+               "what": "policy gate on a step's model route, judged before "
+                       "the route is honoured"},
+    "before_tool": {"module": "longrun.harness.governance", "entry": "decide",
+                    "what": "ontology decision on a tool call before it "
+                            "executes (this module's native layer)"},
+    "after": {"module": "longrun.harness.after_stage", "entry": "evaluate",
+              "what": "grounding guardrail on the turn's final answer"},
+}
+
 
 def _stage(call, stage):
     """Resolve the stage: explicit argument, else the call record's `stage`,
