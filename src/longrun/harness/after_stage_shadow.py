@@ -83,7 +83,25 @@ def score(answer, hits, embed_fn=None):
     latency_ms}` — the same claim split and answer-level threshold as
     `answer_grounding.audit()`, so the two verdicts compare claim by
     claim. Raises on any embedder failure; the caller fails open.
+
+    DECISION SOURCE (2026-12-21): the scorer is resolved through the
+    ONE decision role (`roles.decision.model`, model/decision_source.py)
+    like every other shadow. A CHAT decision source serves support
+    itself (per-claim judge verdicts, `_score_judge`). Any other source
+    — an embedding ref, a choice-only jevlike, or no role at all —
+    leaves THIS embedding scorer in place: claim support is an
+    embedding capability, and a choice-only model must not be forced
+    into a verdict it cannot ground. An injected `embed_fn` (tests)
+    always takes the embedding path directly.
     """
+    if embed_fn is None:
+        try:
+            from longrun.model import decision_source
+            judge = decision_source.support_scorer()
+        except Exception:  # noqa: BLE001 — resolution must never break
+            judge = None
+        if judge is not None:
+            return _score_judge(answer, hits, judge)
     started = time.perf_counter()
     embed = embed_fn or _default_embed
     claim_texts = answer_grounding.claims(answer)
@@ -113,6 +131,45 @@ def score(answer, hits, embed_fn=None):
             "grounded": bool(total) and share >= answer_grounding.GROUNDED_THRESHOLD,
             "threshold": answer_grounding.GROUNDED_THRESHOLD,
             "support_threshold": SUPPORT_THRESHOLD,
+            "supported": supported, "total": total,
+            "claims": results,
+            "latency_ms": round((time.perf_counter() - started) * 1000.0, 2)}
+
+
+def _score_judge(answer, hits, judge_fn):
+    """Support record from a CHAT decision source's per-claim verdicts.
+
+    Same record shape as the embedding scorer, so the two verdicts
+    compare claim by claim; `model` names the decision ref and
+    `support_threshold` is None — a judge gives verdicts, not cosines,
+    so there is no per-claim threshold to report. Raises when the judge
+    answers nothing at all: the caller records the failure and delivers
+    the answer untouched (fail-open), rather than silently mixing a
+    second scorer into the measurement.
+    """
+    started = time.perf_counter()
+    claim_texts = answer_grounding.claims(answer)
+    evidence = [_hit_text(h) for h in (hits or ())]
+    verdicts = judge_fn(claim_texts, evidence)
+    if verdicts is None:
+        raise RuntimeError("decision judge produced no support verdicts")
+    src = {}
+    try:
+        from longrun.model import decision_source
+        src = decision_source.resolve() or {}
+    except Exception:  # noqa: BLE001 — the record must not fail on this
+        src = {}
+    results = [{"claim": v.get("claim"), "score": v.get("score"),
+                "supported": bool(v.get("supported")), "best_hit": None}
+               for v in verdicts]
+    total = len(results)
+    supported = sum(1 for r in results if r["supported"])
+    share = round(supported / total, 4) if total else 0.0
+    return {"format": FORMAT, "model": src.get("ref") or "decision-judge",
+            "score": share,
+            "grounded": bool(total) and share >= answer_grounding.GROUNDED_THRESHOLD,
+            "threshold": answer_grounding.GROUNDED_THRESHOLD,
+            "support_threshold": None,
             "supported": supported, "total": total,
             "claims": results,
             "latency_ms": round((time.perf_counter() - started) * 1000.0, 2)}

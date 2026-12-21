@@ -82,17 +82,35 @@ DEFAULT_CONFIG = {
     # it. Roles carry NO default here; config/routing.yaml is the single source of
     # truth (its shipped example is `config/routing.yaml`), and an
     # unconfigured role falls through to `default_model()` (cloud).
-    "roles": {"chat": {}, "agent": {}, "subagent": {}, "summarizer": {}, "architect": {}},
+    "roles": {"chat": {}, "agent": {}, "subagent": {}, "summarizer": {}, "architect": {},
+              # The DECISION role (Jev-like, 2026-12-21): ONE more row in this
+              # same list, no second list. Its `model` names the decision-model
+              # SOURCE the harness's shadow scorers resolve through
+              # (model/decision_source.py): `jevlike:<checkpoint>` for a local
+              # jevlike, `local:<model>` / `<provider>:<model>` for a chat
+              # model used as judge, an embedding ref for the support scorer.
+              # Empty = no decision model: the shadows are absent.
+              "decision": {}},
     "default_fallbacks": [],
+    # Decision-model parameters (the role above selects the SOURCE; this
+    # section carries its switches). ONE home: this file, edited by
+    # Settings ▸ Models through the same writers as every routing key.
+    # `enabled` is the master switch for BOTH shadow scorers;
+    # `jevlike_path` is the local jevlike code clone a `jevlike:` source
+    # loads from. See model/decision_source.py.
+    "decision": {"enabled": True,
+                 "jevlike_path": "~/Repositories/third-parties/jevlike"},
     # Difficulty tiers + per-step selection (see the section below): shipped
     # DISABLED and empty, so an unconfigured install routes exactly as the
     # legacy role routing above. Tiers/kinds/policy live in the live file.
     "difficulty_routing": {"enabled": False, "tiers": {}},
-    # Tier SHADOW (Jev pilot, 2026-12-21): a LOCAL jevlike scorer logs the
-    # difficulty tier it WOULD choose next to the tier actually routed.
-    # Shadow only — it never influences a call. Empty checkpoint resolves
-    # to <data home>/tier_shadow/model.pt; empty jevlike_path to the
-    # operator's local clone. See model/tier_shadow.py.
+    # Tier SHADOW (Jev pilot, 2026-12-21): CODE DEFAULTS ONLY. The live
+    # source of truth is the `decision` role + `decision` section above:
+    # model/tier_shadow.py derives its live config from the role (a
+    # `jevlike:` ref supplies checkpoint + jevlike_path; no role = the
+    # shadow is absent). This block stays so an explicit cfg dict and the
+    # module defaults keep their documented shape. See
+    # model/decision_source.py.
     "tier_shadow": {"enabled": True, "checkpoint": "",
                     "jevlike_path": "~/Repositories/third-parties/jevlike"},
     "step_kinds": {},
@@ -965,7 +983,7 @@ def update(body):
         cfg["allowed_models"] = [str(f) for f in (body["allowed_models"] or [])]
     if "quota_cooldown" in body:
         cfg["quota_cooldown"] = bool(body["quota_cooldown"])
-    for key in ("difficulty_routing", "step_kinds", "step_policy"):
+    for key in ("difficulty_routing", "step_kinds", "step_policy", "decision"):
         if key in body:
             cfg[key] = copy.deepcopy(body[key] or {})
     save_config(cfg)
