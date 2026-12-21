@@ -483,6 +483,18 @@ def ensure_model(alias, timeout=None, on_event=None):
         return {"model": alias, "loaded": False, "action": "failed",
                 "seconds": round(time.time() - t0, 2),
                 "error": "model reported FAILED by the router — refusing to poll"}
+    # Peer models whose router reports NO load state (status "unknown"):
+    # llama-swap lists upstream peers (e.g. Basalt models) in /v1/models
+    # without a status, so the poll below could never observe "loaded" and
+    # POST /models/load is not implemented there (404). Warming such a model
+    # up burned the full MODEL_LOAD_TIMEOUT (900s) before the first token
+    # (live: an Architect turn on basalt/glimmer-basalt stalled, 2026-12-21).
+    # The router autoloads a peer on the chat request itself, so the warm-up
+    # is a pass-through for state-unknown aliases.
+    if m.get("status") == "unknown":
+        return {"model": alias, "loaded": False,
+                "action": "state_unknown_passthrough",
+                "seconds": round(time.time() - t0, 2)}
     _fire(on_event, "model.loading", model=alias,
           detail="loading cold model before first token")
     err = None
@@ -490,6 +502,17 @@ def ensure_model(alias, timeout=None, on_event=None):
         _router_load(_roster_key(alias), timeout=timeout)
     except Exception as e:  # noqa: BLE001
         err = str(e)
+        # A router without the load endpoint (HTTP 404) can never satisfy the
+        # poll either; the chat request autoloads the model. Fail fast
+        # instead of polling until MODEL_LOAD_TIMEOUT.
+        import urllib.error as _ue
+        if isinstance(e, _ue.HTTPError) and e.code == 404:
+            _fire(on_event, "model.load_failed", model=alias, seconds=0.0,
+                  error="router has no /models/load endpoint (404); "
+                        "relying on request autoload")
+            return {"model": alias, "loaded": False,
+                    "action": "load_unsupported",
+                    "seconds": round(time.time() - t0, 2), "error": err}
     # Poll until loaded (the load call may return before the weights are up).
     while time.time() - t0 < timeout:
         if model_loaded(alias)[0]:
