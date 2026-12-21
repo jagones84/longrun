@@ -180,6 +180,19 @@ check("B5 a default session still labels as the declared default",
       and EMBER in (out.get("defaultedTitle") or ""), out)
 
 FEED = open(os.path.join(APP, "15-feed.js"), encoding="utf-8").read()
+from longrun.agent import agents as _agents_mod  # noqa: E402
+
+_agents_mod.REGISTRY.designate("sess-reconcile", model=EMBER)
+_write(_doc("sess-reconcile", None, NANO))
+stores.reconcile_agent_models()
+_rec = {r["id"]: r for r in stores.list_sessions()}["sess-reconcile"]
+check("A5 the boot reconcile never fabricates a pin over the runtime record",
+      _rec["model"] == NANO
+      and (stores.load_session("sess-reconcile") or {}).get("model") is None
+      and (_agents_mod.REGISTRY.get("sess-reconcile") or {}).get("model") == NANO,
+      "row=%s agent=%s" % (_rec["model"],
+                           (_agents_mod.REGISTRY.get("sess-reconcile") or {}).get("model")))
+
 check("C1 a foreign turn's end re-reads the server list when its model "
       "differs from the cached one",
       "function _syncModelOnDone(d)" in FEED

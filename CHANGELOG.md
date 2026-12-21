@@ -19,7 +19,12 @@ All notable changes to Longrun are documented here. The format follows
   in the run events and never becomes the session model. In the WebUI, a foreign
   turn's `chat.done` whose model differs from the cached one re-reads the server list
   (`_syncModelOnDone`), so an already-open page follows the record too. Pin:
-  `6ebbce95cff7` (10 checks). The violated invariant is now written into the spec
+  `6ebbce95cff7` (11 checks). The same hunt found a second writer of the lie: the
+  boot-time `reconcile_agent_models` stamped a registry model that was never an
+  operator choice (a backfill default) into unpinned sessions, fabricating a pin
+  that contradicted the runtime record after every restart (live: `muse-ab-nano-t4`);
+  it now heals the AGENT from the runtime record instead and leaves the session
+  unpinned. The violated invariant is now written into the spec
   itself: `ENGINEERING_POLICY` in `src/longrun/agent/prompts.py` gains the rule
   **"Surfaces mirror runtime truth"** (pinned by `1ea5495ec579`) — a UI surface must
   show the actual runtime state recorded by the run, whatever route created it.
