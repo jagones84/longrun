@@ -79,6 +79,13 @@ def policy(record, state=None, now=None):
     Returns `{"action": "none"|"repair"|"escalate", ...}`. The cooldown resets the
     counter so a one-off failure is repaired, while a repair that keeps breaking the
     boot reaches the cap and escalates instead of looping.
+
+    This is a CONSUMER of the generalized failure autopilot
+    (`core/incident_handler.py`): the bounded-attempt/cooldown/escalation
+    decision is that handler's safe-to-retry gate, specialised here — the
+    repair turn on the preserved tag is transient + idempotent by
+    construction (re-running it duplicates no effect), and the gate's
+    `retry` is spelled `repair` for the watchdog record.
     """
     if not record or not record.get("tag"):
         return {"action": "none", "why": "no failure record"}
@@ -89,22 +96,28 @@ def policy(record, state=None, now=None):
         have_ts = True
     except (TypeError, ValueError):
         last_f, have_ts = 0.0, False
-    # No usable timestamp (or an older-than-cooldown one) ⇒ the counter cannot prove
-    # it belongs to THIS failure: reset it. `last_ts: 0` is a real timestamp here, not
-    # "missing" — a truthiness test used to keep the counter forever.
-    stale = (not have_ts) or (now - last_f) > COOLDOWN_S
-    if stale:
-        st = {}
     n = 0
     try:
         n = int(st.get("attempts") or 0)
     except (TypeError, ValueError):
         n = 0
-    if n >= MAX_ATTEMPTS:
-        return {"action": "escalate", "attempts": n,
+    # No usable timestamp (or an older-than-cooldown one) ⇒ the counter cannot prove
+    # it belongs to THIS failure: the gate resets it. `last_ts: 0` is a real timestamp
+    # here, not "missing" — a truthiness test used to keep the counter forever.
+    from longrun.core import incident_handler
+    handler = incident_handler.IncidentHandler(max_attempts=MAX_ATTEMPTS,
+                                               cooldown_s=COOLDOWN_S)
+    inc = incident_handler.Incident(
+        unit_id=str(record.get("tag")), classification="transient",
+        idempotent=True, attempts=n, retry_budget=MAX_ATTEMPTS,
+        last_ts=last_f if have_ts else None)
+    decision = handler.gate(inc, now=now)
+    if decision.get("action") == "escalate":
+        return {"action": "escalate", "attempts": decision["attempts"],
                 "why": ("automatic self-repair already tried %d time(s) — the "
-                        "OPERATOR must decide" % n)}
-    return {"action": "repair", "attempts": n + 1, "tag": str(record.get("tag"))}
+                        "OPERATOR must decide" % decision["attempts"])}
+    return {"action": "repair", "attempts": decision["attempts"],
+            "tag": str(record.get("tag"))}
 
 
 def operator_note(now=None):
