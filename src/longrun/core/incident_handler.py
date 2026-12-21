@@ -124,7 +124,7 @@ class Incident:
     history: list = field(default_factory=list)
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     created_ts: float = 0.0
-    last_ts: float = None
+    last_ts: float | None = None
 
     def transition(self, state, why="", now=None):
         self.state = state
