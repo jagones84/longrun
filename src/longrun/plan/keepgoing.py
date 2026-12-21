@@ -41,6 +41,13 @@ DEFAULTS = {
     # fs.read calls, 30 nudges ignored, operator abort). A changing
     # observation resets the counter, so legitimate polling never trips it.
     "repeat_success_cap": 3,
+    # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED chain's ceiling —
+    # same tool + same error signature, counted across the whole turn, past
+    # this many failures stops the turn as `failed_repeat`. The verbatim
+    # guards (blocked/success caps) key on the call hash; a chain varying
+    # its args (29 dummy `job.create` calls, one semantic error) changed
+    # its hash every time and was bounded by nothing.
+    "failed_repeat_cap": 3,
     # J16.1: retries of a failed model/provider call before the turn closes with
     # the classified control cause. A provider failure never ends the run abruptly.
     "model_error_retries": 2,

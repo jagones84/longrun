@@ -4605,7 +4605,8 @@ def _update_policy(body):
         # twin `repeat_success_cap` (rtRepSuc) is persisted from birth.
         for k in ("keepgoing_max", "no_progress_rounds", "max_wall_secs",
                   "subagent_max_depth", "max_parallel_tools",
-                  "blocked_repeat_cap", "repeat_success_cap"):
+                  "blocked_repeat_cap", "repeat_success_cap",
+                  "failed_repeat_cap"):
             if k in body["runtime"] and body["runtime"][k] is not None:
                 cfg["runtime"][k] = int(body["runtime"][k])
         # JAG-431r4: `autocontinue` is a BOOL consumed by plan/keepgoing.py but was

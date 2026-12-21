@@ -1245,6 +1245,7 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                         whose observation never changed, past the repeat cap
                         (measured: 31 identical fs.read calls in one turn). */
                      same_call_repeat: "⏹ stopped re-issuing a successful call",
+                     failed_repeat: "⏹ stopped repeating a failing call",
                      /* J16.1: the model/provider call failed past its retries; the
                         run closed with the classified cause, not a silent death. */
                      model_error: "⚠ model call failed" };

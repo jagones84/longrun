@@ -599,6 +599,7 @@ STOP_LABEL = {"goal_reached": "✓ work complete", "no_progress": "⚠ no progre
               "goal_budget": "⏱ goal round budget",
               "blocked_repeat": "⏹ stopped re-issuing a failed call",
               "same_call_repeat": "⏹ stopped re-issuing a successful call",
+              "failed_repeat": "⏹ stopped repeating a failing call",
               "model_error": "⚠ model call failed"}
 
 

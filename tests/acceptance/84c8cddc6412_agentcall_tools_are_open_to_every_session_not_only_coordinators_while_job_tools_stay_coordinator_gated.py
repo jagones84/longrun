@@ -86,9 +86,13 @@ res = LRA.execute("job.create",
 check("B peer-marked job.create from a leaf succeeds, any worker",
       res.get("ok") is True, res.get("error") or res.get("stdout"))
 res2 = LRA.execute("job.create",
-                   {"aim": "peer probe", "agents": [SOLO]},
+                   {"aim": "peer probe (unmarked)", "agents": [SOLO]},
                    run_id="s-worker")
 # 2026-12-19: the unmarked call now passes the same gate (job.* is baseline).
+# 2026-12-22 (02640d43a46b): the second create carries its own aim — an
+# IDENTICAL aim+coordinator+workers create is now refused as a duplicate of
+# the still-created first job (the ASKME J20-J30 dedup). The gate assertion
+# below is unchanged: the unmarked call must still succeed.
 check("B unmarked job.create from a leaf succeeds (baseline tool)",
       res2.get("ok") is True, res2.get("error"))
 

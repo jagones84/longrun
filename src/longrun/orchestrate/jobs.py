@@ -876,6 +876,31 @@ class JobRegistry:
                         "or switch to mode=coordinator." % (coord, where)}
         with _LOCK:
             d = _load()
+            # 2026-12-22 (session 76c7c41238a9, ASKME): dedup. A degraded
+            # turn re-issued the same create and filled the board with
+            # J20-J30 — identical aim + coordinator + workers, all still
+            # "created", never dispatched, zero cost. An identical job that
+            # is still sitting undispatched IS that job: refuse the copy
+            # and name the original, so the caller reuses it (job.get /
+            # job.dispatch) instead of minting another. A job that has run
+            # (runs non-empty) or moved on (done/failed/…) never blocks a
+            # fresh identical create — re-running the same brief later is
+            # legitimate.
+            _want_coord = coordinator or agents[0]
+            for _ex in d["jobs"].values():
+                if (_ex.get("status") == "created"
+                        and not _ex.get("runs")
+                        and (_ex.get("aim") or "") == aim
+                        and (_ex.get("coordinator") or "") == (_want_coord or "")
+                        and sorted(_ex.get("agents") or []) == sorted(agents)):
+                    return {"ok": False,
+                            "error": "duplicate of job %s: an identical job "
+                                     "(same aim, coordinator and workers) is "
+                                     "already created and never dispatched — "
+                                     "reuse %s (job.get / job.dispatch) or "
+                                     "delete it first" % (_ex["id"], _ex["id"]),
+                            "duplicate_of": _ex["id"],
+                            "job": readable_job(_ex)}
             d["seq"] += 1
             jid = "J%d" % d["seq"]
             # clean_deps computed pre-lock (J200 guard); reuse here.
