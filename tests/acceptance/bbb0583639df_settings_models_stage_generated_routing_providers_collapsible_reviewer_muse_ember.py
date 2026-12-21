@@ -69,8 +69,11 @@ def _role_models(text):
 routing_txt = _read("config/routing.yaml")
 models = _role_models(routing_txt)
 EXPECTED_ROLES = ["chat", "agent", "subagent", "summarizer", "team_lead",
-                  "team_member", "architect", "generate", "reviewer", "optimizer"]
-check("A0 routing.yaml still declares the 10 effective roles",
+                  "team_member", "architect", "generate", "reviewer", "optimizer",
+                  # 2026-12-21: the DECISION role (Jev-like shadow scorers,
+                  # model/decision_source.py) is one more row of this list.
+                  "decision"]
+check("A0 routing.yaml still declares the 11 effective roles",
       sorted(models) == sorted(EXPECTED_ROLES), sorted(models))
 rev = models.get("reviewer")
 check("A1 reviewer.model == openrouter:meta/muse-ember",
