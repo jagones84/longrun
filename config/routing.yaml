@@ -103,3 +103,44 @@ default_fallbacks: []
 # model LAST in the candidate chain until the window expires. Process-local, no
 # state on disk; a single-model chain still returns its model (no dead end).
 quota_cooldown: true
+# ─────────────────────────────────────────────────────────────────────────────
+# DIFFICULTY TIERS + PER-STEP SELECTION — SHIPPED OFF
+#
+# Upfront routing (per-concept audit, llm-cost-routing rows 1-2): when
+# `difficulty_routing.enabled` is true, routing rates each request with the
+# deterministic estimator in plan/difficulty.py and STARTS the role on the
+# cheapest tier model that fits the rated level (easy/medium/hard). The
+# model cascade stays the reactive fallback from that starting model.
+# A tier entry is a bare ref, {model: ref}, {pattern: roster-alias}, or a
+# per-role map ({chat: ref, agent: ref} or {roles: {...}}); a generic
+# `model` covers roles the tier does not name. Thresholds under
+# `difficulty:` are forwarded to the estimator — nothing is hardcoded.
+# With the section absent or disabled, routing behaves exactly as the
+# role routing above (the pre-tier behaviour).
+#
+# difficulty_routing:
+#   enabled: true
+#   difficulty: {medium_at: 0.35, hard_at: 0.65}
+#   tiers:
+#     easy:   {model: "deepseek:deepseek-flash"}
+#     medium: {model: "openrouter:z-ai/glm-5.3-flash"}
+#     hard:   {model: "openrouter:z-ai/glm-5.3-flash"}
+# Per-step kinds ask routing for a model inside one run; `step_kinds`
+# remaps a kind to a role (defaults: fast->chat, reasoning->agent,
+# vision->vision) or pins {model: ref}. Before a step route is honoured it
+# passes governance.decide (action `route_step`, stage `before`) with the
+# ontology/state under `step_policy` (or the caller's) — only `ready`
+# routes. Vision steps use the `vision` role pin, else the knowledge
+# index's `image_caption_model` (the model/vision.py path).
+#
+# step_kinds:
+#   fast:      {role: chat}
+#   reasoning: {role: agent}
+#   vision:    {role: vision}
+# step_policy:
+#   ontology: {route_step: {}}
+#   state:    {done: [], grants: [], flags: []}
+difficulty_routing: {enabled: false, tiers: {}}
+step_kinds: {}
+step_policy: {}
+

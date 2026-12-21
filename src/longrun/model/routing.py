@@ -84,6 +84,12 @@ DEFAULT_CONFIG = {
     # unconfigured role falls through to `default_model()` (cloud).
     "roles": {"chat": {}, "agent": {}, "subagent": {}, "summarizer": {}, "architect": {}},
     "default_fallbacks": [],
+    # Difficulty tiers + per-step selection (see the section below): shipped
+    # DISABLED and empty, so an unconfigured install routes exactly as the
+    # legacy role routing above. Tiers/kinds/policy live in the live file.
+    "difficulty_routing": {"enabled": False, "tiers": {}},
+    "step_kinds": {},
+    "step_policy": {},
 }
 
 # JAG-509: a role may FOLLOW the model the chat is using right now instead of a
@@ -515,6 +521,282 @@ def model_chain(role):
     return order_candidates(out)
 
 
+
+
+# --------------------------------- difficulty tiers + per-step selection --
+# Per-concept audit, llm-cost-routing rows 1-2: routing used to choose by ROLE
+# only, plan/difficulty.py rated difficulty but spent it on best-of-N, and the
+# cascade only escalated reactively. This section closes both gaps INSIDE the
+# one owner of model choice:
+#
+#   * UP FRONT: rate the request with the EXISTING estimator
+#     (plan/difficulty.estimate — no second estimator lives here), map the
+#     level through config-driven tiers to the cheapest capable model for
+#     the role, and START there. model_cascade stays the reactive fallback
+#     that escalates from that starting model on failure evidence.
+#   * PER STEP: a step kind (fast / reasoning / vision) asks this same entry
+#     point for its model, and the request first passes the EXISTING policy
+#     gate (harness/checks/governance.decide) — only a `ready` verdict is
+#     honoured. Vision steps resolve the vision model the existing
+#     model/vision.py path is fed with (a `vision` role pin, else the
+#     knowledge index's `image_caption_model`).
+#
+# Config (config/routing.yaml style, in the ONE live routing file):
+#
+#     difficulty_routing:
+#       enabled: true            # absent/false = legacy role behaviour
+#       difficulty: {medium_at: 0.35, hard_at: 0.65}   # estimator thresholds
+#       tiers:
+#         easy:   {model: "provider:cheap"}
+#         medium: {roles: {chat: "provider:mid-chat"}, model: "provider:mid"}
+#         hard:   {pattern: "strong-alias"}   # or a per-role model map
+#     step_kinds:
+#       fast:      {role: chat}
+#       reasoning: {role: agent}
+#       vision:    {role: vision}
+#     step_policy:               # governance ontology/state for route_step
+#       ontology: {route_step: {requires: [], forbids: [], grant_required: null}}
+#       state:    {done: [], grants: [], flags: []}
+#
+# No model name or threshold is hardcoded here: with no `difficulty_routing`
+# section (or `enabled: false`) every entry point below resolves EXACTLY as
+# the legacy role routing did.
+STEP_KIND_ROLES = {"fast": "chat", "reasoning": "agent", "vision": "vision"}
+ROUTE_STEP_ACTION = "route_step"
+
+
+def _cfg_or(config):
+    """The effective config: a caller-supplied mapping, else `load_config()`."""
+    if isinstance(config, dict):
+        return _deep_merge(dict(DEFAULT_CONFIG), config)
+    return load_config()
+
+
+def _allowed_models(cfg):
+    raw = (cfg or {}).get(ALLOWED_KEY) or []
+    return [str(r).strip() for r in raw if str(r or "").strip()]
+
+
+def _model_allowed(ref, cfg):
+    """`model_allowed` against an explicit config (same rules, no reload)."""
+    allowed = _allowed_models(cfg)
+    if not allowed or not ref or is_dynamic_ref(ref):
+        return True
+    if not _is_paid(ref):
+        return True
+    want = str(ref).strip().lower()
+    for a in allowed:
+        na = str(a).strip().lower()
+        if want == na:
+            return True
+        if ":" in na and want == na.split(":", 1)[1]:
+            return True
+    return False
+
+
+def _role_model(cfg, role):
+    entry = ((cfg or {}).get("roles") or {}).get(role) or {}
+    m = entry.get("model") or None
+    return m if (m and _model_allowed(m, cfg)) else None
+
+
+def difficulty_routing_config(config=None):
+    """The normalized `difficulty_routing` section ({} tiers when absent)."""
+    cfg = _cfg_or(config)
+    raw = cfg.get("difficulty_routing")
+    raw = raw if isinstance(raw, dict) else {}
+    tiers = raw.get("tiers")
+    return {"enabled": bool(raw.get("enabled")),
+            "tiers": tiers if isinstance(tiers, dict) else {},
+            "difficulty": raw.get("difficulty") if isinstance(raw.get("difficulty"), dict) else {},
+            "raw": raw}
+
+
+def _signals_for(signals, text):
+    """Estimator signals: the caller's, with `msg_words` derived from `text`."""
+    sig = dict(signals or {})
+    if text is not None and "msg_words" not in sig:
+        sig["msg_words"] = len(str(text).split())
+    return sig
+
+
+def rate_difficulty(signals=None, text=None, config=None):
+    """Rate a request's difficulty with plan/difficulty.estimate (reused).
+
+    Returns the estimator's own dict ({level, score, n, rounds_mult}) plus
+    the signals it rated. Thresholds come from
+    `difficulty_routing.difficulty` in the routing config, forwarded to the
+    estimator — this module never re-derives a score.
+    """
+    from longrun.plan import difficulty as _difficulty
+    dr = difficulty_routing_config(config)
+    override = dict(_difficulty.DEFAULTS)
+    override.update(dr["difficulty"])
+    est = _difficulty.estimate(_signals_for(signals, text), override)
+    out = dict(est)
+    out["signals"] = _signals_for(signals, text)
+    return out
+
+
+def _tier_choice(tiers, level, role):
+    """(model, pattern) a tier names for `role` — either may be None.
+
+    Tier shapes, cheapest first: a bare ref string; {model: ref};
+    {pattern: alias}; a per-role map either flat ({chat: ref, ...}) or
+    nested ({roles: {chat: ref, ...}}), where a per-role value may itself
+    be a {model:/pattern:} mapping. A generic `model` is the tier's
+    fallback for roles the tier does not name specifically.
+    """
+    entry = (tiers or {}).get(level)
+    if isinstance(entry, str):
+        return entry.strip() or None, None
+    if not isinstance(entry, dict):
+        return None, None
+    for container in (entry.get("roles"), entry):
+        if not isinstance(container, dict):
+            continue
+        value = container.get(role)
+        if isinstance(value, str) and value.strip():
+            return value.strip(), None
+        if isinstance(value, dict):
+            if value.get("model"):
+                return str(value["model"]).strip(), None
+            if value.get("pattern"):
+                return None, str(value["pattern"]).strip()
+    if entry.get("model"):
+        return str(entry["model"]).strip(), None
+    if entry.get("pattern"):
+        return None, str(entry["pattern"]).strip()
+    return None, None
+
+
+def _legacy_model(cfg, role, use_global):
+    """Exactly the pre-tier resolution: explicit role model, else roster pick."""
+    m = _role_model(cfg, role)
+    if m:
+        return m
+    entry = ((cfg or {}).get("roles") or {}).get(role) or {}
+    if entry.get("pattern"):
+        alias = _match([entry["pattern"]], _roster())
+        if alias:
+            return alias
+    if use_global:
+        return pick(role)
+    return None
+
+
+def route_for_difficulty(role, signals=None, text=None, config=None):
+    """The STARTING model for `role` on a request rated by difficulty.
+
+    Returns {model, role, level, score, enabled, source}: `source` is
+    "difficulty-tier" when a configured tier named the model, "role" when
+    the legacy role resolution answered (difficulty routing absent or
+    disabled, or the tier names nothing for this role/level). The result
+    is only a starting model — model_cascade may still escalate from it
+    reactively, unchanged.
+    """
+    cfg = _cfg_or(config)
+    dr = difficulty_routing_config(cfg)
+    rating = rate_difficulty(signals, text, config=cfg)
+    base = {"role": role, "level": rating["level"], "score": rating["score"],
+            "enabled": dr["enabled"]}
+    if not dr["enabled"]:
+        return dict(base, model=_legacy_model(cfg, role, config is None),
+                    source="role")
+    model, pattern = _tier_choice(dr["tiers"], rating["level"], role)
+    if model and _model_allowed(model, cfg):
+        return dict(base, model=model, source="difficulty-tier")
+    if pattern:
+        alias = _match([pattern], _roster())
+        if alias and _model_allowed(alias, cfg):
+            return dict(base, model=alias, source="difficulty-tier")
+    return dict(base, model=_legacy_model(cfg, role, config is None),
+                source="role")
+
+
+def model_for_difficulty(role, signals=None, text=None, config=None):
+    """String form of `route_for_difficulty` (None when nothing resolves)."""
+    return route_for_difficulty(role, signals, text, config=config)["model"]
+
+
+def _vision_model(cfg):
+    """The model the existing vision path (model/vision.py) is fed with.
+
+    A `vision` role pin in the routing config wins; otherwise the knowledge
+    index's `image_caption_model` — the ref docio hands to vision.caption.
+    """
+    m = _role_model(cfg, "vision")
+    if m:
+        return m
+    try:
+        from longrun.memory import indexcfg
+        m = str(indexcfg.load_config().get("image_caption_model") or "").strip()
+    except Exception:  # noqa: BLE001 — vision is optional, never a failure
+        m = ""
+    return m if (m and _model_allowed(m, cfg)) else None
+
+
+def route_step(kind, role=None, signals=None, text=None, ontology=None,
+               state=None, config=None, stage="before"):
+    """Per-step model selection, policy-gated, through this one owner.
+
+    `kind` is fast / reasoning / vision (config `step_kinds` may remap a
+    kind to another role or pin its model; the defaults are fast->chat,
+    reasoning->agent, vision->vision). BEFORE any route is honoured the
+    request is judged by governance.decide as action `route_step` at the
+    `before` guardrail stage: the ontology/state come from the caller, else
+    from config `step_policy`, else an empty ontology row (ready). Any
+    non-`ready` verdict BLOCKS the route: model None, blocked True, and the
+    verdict's decision/why are carried on the result. A honoured vision
+    step resolves via `_vision_model` (the model/vision.py path); other
+    kinds resolve through `route_for_difficulty`, so a step also starts on
+    its difficulty tier.
+    """
+    cfg = _cfg_or(config)
+    kind = str(kind or "").strip().lower()
+    kinds = cfg.get("step_kinds")
+    entry = (kinds or {}).get(kind) if isinstance(kinds, dict) else None
+    entry = entry if isinstance(entry, dict) else {}
+    resolved_role = (role or entry.get("role")
+                     or STEP_KIND_ROLES.get(kind) or "chat")
+    rating = rate_difficulty(signals, text, config=cfg)
+    base = {"kind": kind, "role": resolved_role,
+            "level": rating["level"], "score": rating["score"]}
+
+    policy = cfg.get("step_policy")
+    policy = policy if isinstance(policy, dict) else {}
+    ont = ontology if ontology is not None else policy.get("ontology")
+    if not isinstance(ont, dict):
+        ont = {ROUTE_STEP_ACTION: {}}
+    st = state if state is not None else policy.get("state")
+    from longrun.harness.checks import governance as _governance
+    verdict = _governance.decide(
+        {"action": ROUTE_STEP_ACTION, "kind": kind, "role": resolved_role},
+        ont, st if isinstance(st, dict) else {}, stage=stage)
+    base.update({"decision": verdict["decision"], "gate": verdict,
+                 "why": verdict.get("why", "")})
+    if verdict["decision"] != "ready":
+        return dict(base, model=None, blocked=True, source="policy-gate")
+
+    if entry.get("model") and _model_allowed(str(entry["model"]), cfg):
+        return dict(base, model=str(entry["model"]).strip(), blocked=False,
+                    source="step-kind")
+    if kind == "vision":
+        vm = _vision_model(cfg)
+        if vm:
+            return dict(base, model=vm, blocked=False, source="vision")
+    routed = route_for_difficulty(resolved_role, signals, text, config=cfg)
+    return dict(base, model=routed["model"], blocked=False,
+                source=routed["source"])
+
+
+def step_model(kind, role=None, signals=None, text=None, ontology=None,
+               state=None, config=None, stage="before"):
+    """String form of `route_step` (None when the gate blocks the route)."""
+    return route_step(kind, role, signals, text, ontology, state,
+                      config=config, stage=stage)["model"]
+
+
 # ---------------------------------------------------------- I-2 quota cooldown --
 # A provider that answers 429 has a CLOSED window for a while. The turn already
 # fails over (`api_v02` / `stream_with_fallback` walk the chain), but without a
@@ -658,5 +940,8 @@ def update(body):
         cfg["allowed_models"] = [str(f) for f in (body["allowed_models"] or [])]
     if "quota_cooldown" in body:
         cfg["quota_cooldown"] = bool(body["quota_cooldown"])
+    for key in ("difficulty_routing", "step_kinds", "step_policy"):
+        if key in body:
+            cfg[key] = copy.deepcopy(body[key] or {})
     save_config(cfg)
     return status()
