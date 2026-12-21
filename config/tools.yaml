@@ -188,8 +188,11 @@ runtime:
   # on a turn's FINAL answer and record the verdict through
   # governance.decide(stage="after"). Modes: off (no evaluation) / log-only
   # (DEFAULT: verdict recorded on the governance.after event, answer delivered
-  # unchanged) / block (a forbidden verdict replaces the answer with a flag
-  # text). A turn with no retrieved hits is a recorded skip, never a block;
+  # unchanged) / block (a forbidden verdict replaces the PERSISTED/RETURNED
+  # answer with a flag text — only that content: on a streamed turn the
+  # deltas were already shown to the client and cannot be recalled, and the
+  # model-facing transcript keeps the original text). A turn with no
+  # retrieved hits is a recorded skip, never a block;
   # any guardrail error fails open. `LONGRUN_AFTER_STAGE_MODE` overrides it
   # (tests / one-off run). The grounding threshold itself lives in
   # harness/checks/answer_grounding.py (GROUNDED_THRESHOLD), not here.
