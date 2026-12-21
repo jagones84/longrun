@@ -591,30 +591,80 @@ def compact(messages, budget_tokens, keep_recent=DEFAULT_KEEP_RECENT, summarizer
     return msgs, stats
 
 
-def retrieve(query_text, top_k=RETRIEVAL_TOP_K, semantic=True, workspace=None):
+class MemoryStore:
+    """The ONE store facade Context Assembly goes through (search + upsert).
+
+    A thin named owner over `memory.search` (which routes semantic queries to
+    `memory.semantic_query` over the in-memory vector index) and
+    `memory.store`. It adds no
+    behaviour: every method forwards, so existing callers of the memory
+    module keep theirs. Retrieval code names THIS, not the store internals.
+    """
+
+    @staticmethod
+    def search(query_text, kind=None, limit=10, semantic=False, workspace=None,
+               predicate=None):
+        """Forward to `memory.search` (predicate filters before ranking).
+
+        With no predicate the call keeps its EXACT pre-facade shape (five
+        positional args) — callers/tests that stub `memory.search` with that
+        signature must keep working untouched.
+        """
+        from longrun.memory import memory
+        if predicate is None:
+            return memory.search(query_text, kind, limit, semantic, workspace)
+        return memory.search(query_text, kind, limit, semantic, workspace,
+                             predicate=predicate)
+
+    @staticmethod
+    def upsert(kind, content, **meta):
+        """Forward to `memory.store` (append-only write, returns the record)."""
+        from longrun.memory import memory
+        return memory.store(kind, content, **meta)
+
+
+def _hit(score, rec):
+    """The retrieve hit shape for one record.
+
+    A record whose source file exists also carries its `mtime`, and `stale`
+    says whether that file moved on after the record was written
+    (mtime > ts, the codeindex freshness comparison). No source file -> the
+    pre-existing shape, untouched.
+    """
+    hit = {"score": round(score, 3), "kind": rec.get("kind"), "mid": rec.get("mid"),
+           "ts": rec.get("ts"), "content": (rec.get("content") or "")[:300]}
+    mtime = rec.get("mtime")
+    if mtime is not None:
+        hit["mtime"] = mtime
+        ts = rec.get("ts")
+        hit["stale"] = bool(ts is not None and mtime > ts)
+    return hit
+
+
+def retrieve(query_text, top_k=RETRIEVAL_TOP_K, semantic=True, workspace=None,
+             predicate=None):
     """Pull relevant memories for context injection (score >= 0.15).
 
     M1: `workspace` keeps a lesson learned in one project out of the prompt of
     another. `None` injects every record, i.e. the pre-M1 behaviour.
+    `predicate` (callable on the record dict) is an extra metadata filter the
+    store applies BEFORE ranking/rerank; `None` changes nothing.
     """
     try:
-        from longrun.memory import memory
         if not query_text:
             return []
-        hits = memory.search(query_text, None, top_k, semantic, workspace)
-        out = [{"score": round(s, 3), "kind": r.get("kind"), "mid": r.get("mid"),
-                "ts": r.get("ts"), "content": (r.get("content") or "")[:300]}
-               for s, r in hits]
+        hits = MemoryStore.search(query_text, None, top_k, semantic, workspace,
+                                  predicate=predicate)
+        out = [_hit(s, r) for s, r in hits]
         # The vector index is rebuilt periodically; records written since the
         # last rebuild are invisible to it, so merge a keyword pass too.
         if semantic:
             seen = {(h["kind"], h["ts"]) for h in out}
-            for s, r in memory.search(query_text, None, top_k, False, workspace):
+            for s, r in MemoryStore.search(query_text, None, top_k, False,
+                                           workspace, predicate=predicate):
                 key = (r.get("kind"), r.get("ts"))
                 if key not in seen:
-                    out.append({"score": round(s, 3), "kind": r.get("kind"),
-                                "mid": r.get("mid"), "ts": r.get("ts"),
-                                "content": (r.get("content") or "")[:300]})
+                    out.append(_hit(s, r))
         out.sort(key=lambda h: h["score"], reverse=True)
         out = out[:max(top_k * 3, top_k)]   # a candidate pool for the re-ranker
         # SECOND STAGE: the same cross-encoder the knowledge base uses (one
@@ -708,6 +758,11 @@ def build(system_prompt, messages, message=None, budget_tokens=DEFAULT_BUDGET,
           keep_recent=DEFAULT_KEEP_RECENT, retrieve_memory=True, workspace=None,
           manifest=None):
     """Full pipeline: compaction + retrieval. Returns (msgs, stats).
+
+    Context Assembly one-home: `agent.assemble_turn` is the SINGLE owner of
+    turn context assembly; this function is its internal pipeline (plus the
+    deliberate meter path in `core/httpapi.context_usage`, which calls it
+    with `retrieve_memory=False`). Do not assemble a turn anywhere else.
 
     `msgs` is ready to send: [system(s)...] + compacted transcript + [user message].
     `manifest` is the session's tool-card list (Folio L2); only `compact` reads it.

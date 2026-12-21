@@ -5060,6 +5060,13 @@ def user_turn_context(session_id=None, sess=None, history=None):
 def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
     """Assemble the exact message list SENT to the router for one chat turn.
 
+    Context Assembly one-home: THIS is the single owner of turn context
+    assembly. `context_engine.build` is its internal pipeline — never
+    assemble a turn by calling `build` (or `retrieve`) from anywhere else;
+    the one deliberate exception is the context METER in
+    `core/httpapi.context_usage`, which builds with `retrieve_memory=False`
+    only to measure, never to send.
+
     JAG-100: the caller has ALREADY appended the `user` turn to the session
     (JAG-51 contract), so we drop that stored copy and let `context_engine.build`
     append the (possibly autonomous-augmented) message exactly ONCE. Before this
