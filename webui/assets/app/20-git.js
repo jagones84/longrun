@@ -2858,12 +2858,22 @@ function _gitRender() {
     return null;
   })();
   let _gitAnchorSha = GIT_STATE.sha || "", _gitAnchorTop = null;
-  if (_gitScroller && !_gitAnchorSha) {
+  const _gitScrollTop = _gitScroller ? _gitScroller.scrollTop : null;
+  if (_gitScroller) {
+    // Measure the anchor row BEFORE the repaint in every case — the selected
+    // row included (2026-12-21, operator: a graph commit click *"si sposta
+    // visuale sui changes"*). The old code measured a top only when NO commit
+    // was selected, so the click case fell back to scrollIntoView on the
+    // selected row and dragged every scrollable ancestor to the expanded
+    // files block. No view-moving call remains here: when the anchor row is
+    // not on screen, the raw scroll offset is restored instead.
     const _vr = _gitScroller.getBoundingClientRect();
-    const _row = Array.from(p.querySelectorAll(".gitgrow[data-sha]")).find(r => {
-      const b = r.getBoundingClientRect();
-      return b.bottom > _vr.top && b.top < _vr.bottom;
-    });
+    const _row = _gitAnchorSha
+      ? p.querySelector('.gitgrow[data-sha="' + _gitAnchorSha + '"]')
+      : Array.from(p.querySelectorAll(".gitgrow[data-sha]")).find(r => {
+          const b = r.getBoundingClientRect();
+          return b.bottom > _vr.top && b.top < _vr.bottom;
+        });
     if (_row) { _gitAnchorSha = _row.dataset.sha; _gitAnchorTop = _row.getBoundingClientRect().top; }
   }
   p.innerHTML = html;
@@ -2872,8 +2882,8 @@ function _gitRender() {
       ? p.querySelector('.gitgrow[data-sha="' + _gitAnchorSha + '"]') : null;
     if (_hit && _gitAnchorTop != null) {
       _gitScroller.scrollTop += _hit.getBoundingClientRect().top - _gitAnchorTop;
-    } else if (_hit && _hit.scrollIntoView) {
-      _hit.scrollIntoView({ block: "nearest" });
+    } else if (_gitScrollTop != null) {
+      _gitScroller.scrollTop = _gitScrollTop;
     }
   }
   // The AI review's instructions box lives across re-renders: restore its text and keep
