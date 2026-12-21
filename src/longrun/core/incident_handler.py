@@ -211,6 +211,14 @@ class IncidentHandler:
         when `verify` (when given) returns truthy; otherwise the bounded
         loop spends the next attempt, and the cap escalates — recorded on
         the incident either way. Never raises on a failing callback.
+
+        When an existing `incident` is passed, the gate runs on THAT
+        incident's recorded classification/idempotency — the fresh
+        `classification`/`idempotent` arguments do NOT override them
+        (gate semantics unchanged). The fresh `error` is not dropped,
+        though: it is appended to the incident's evidence as an
+        `additional_errors` entry, so a later reader can see the new
+        failure that re-entered the handler.
         """
         now = time.time() if now is None else float(now)
         if idempotent is None:
@@ -227,6 +235,12 @@ class IncidentHandler:
             idempotent=bool(idempotent), now=now)
         if incident is not None:
             self.incidents[inc.id] = inc
+            if error is not None:
+                # Record the fresh failure as evidence (see docstring);
+                # the incident's own classification/idempotency still
+                # govern the gate — nothing here re-decides them.
+                inc.evidence.setdefault("additional_errors", []).append(
+                    {"error": str(error)[:1000], "ts": now})
             if not inc.history:
                 inc.transition("recorded", "failure classified %s"
                                % inc.classification, now=now)

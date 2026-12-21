@@ -14,13 +14,31 @@ Each case: {id, question, source, expected_claims, reference_answer} —
 strings / hit dicts), `expected_claims` are the key claims a correct answer
 must make, and `reference_answer` is the curated correct answer.
 
-Scoring reuses the EXISTING `answer_grounding` check, unchanged: the answer
-under test (the reference answer, or a caller-supplied override per case) is
-audited against the case's source as hits, and each expected claim is audited
-against the same source on its own. A case passes when the answer is
-grounded at `answer_grounding.GROUNDED_THRESHOLD` AND every expected claim
-is supported by the source. No model, no network: the Tier-0 lexical judge
-is the grader, so a second run cannot flip a verdict.
+Scoring reuses the EXISTING `answer_grounding` check, unchanged. A case
+passes only when BOTH hold:
+
+  (a) the answer under test (the reference answer, or a caller-supplied
+      override per case) is grounded in the case's source, audited with
+      the source as hits at `answer_grounding.GROUNDED_THRESHOLD`; AND
+  (b) every expected claim is actually MADE by the answer: each expected
+      claim is audited with the ANSWER itself as the single evidence hit,
+      through the same grounding machinery and the same thresholds — no
+      new threshold is introduced. A grounded answer that merely OMITS an
+      expected claim therefore fails, however well it grounds in the
+      source.
+
+Expected-claim support semantics (explicit): support is FRAGMENT-LEVEL.
+An expected claim containing a decimal point splits into sentence
+fragments (answer_grounding's sentence splitter), and the claim counts as
+made when every fragment is supported. The fragments may be satisfied
+across DIFFERENT hits — for the source audit, across different source
+hits; for the answer audit there is only the one answer hit, so the
+fragments may come from different sentences of the answer. This is the
+decimal-splitting workaround, kept deliberately: it is what lets a claim
+such as "the rate is 0.8" be checked at all.
+
+No model, no network: the Tier-0 lexical judge is the grader, so a second
+run cannot flip a verdict.
 
 Pure: dataset doc in, verdict out.
 """
@@ -96,7 +114,9 @@ def evaluate(doc, answers=None):
     reference answer is the default). Returns {"format", "version",
     "verdict": pass|fail|config-error, "threshold", "cases": [{id, score,
     grounded, passed, expected_supported, expected_total}], "passed",
-    "total"}.
+    "total"}. `expected_supported` counts the expected claims the ANSWER
+    itself makes (condition (b) in the module docstring), not claims the
+    source supports.
     """
     loaded = load_golden(doc)
     if not loaded.get("ok"):
@@ -108,11 +128,16 @@ def evaluate(doc, answers=None):
         hits = _source_hits(case)
         answer = overrides.get(case["id"], case["reference_answer"])
         verdict = answer_grounding.audit({"hits": hits, "answer": answer})
+        # (b) the answer must actually MAKE every expected claim: audit
+        # each claim with the answer itself as the evidence hit.
+        answer_hits = [{"id": "%s-answer" % case["id"], "content": answer}]
         expected_supported = 0
         for claim in case["expected_claims"]:
-            one = answer_grounding.audit({"hits": hits, "answer": claim})
+            one = answer_grounding.audit({"hits": answer_hits, "answer": claim})
             # A claim containing a decimal point splits into sentence
-            # fragments; it is supported when every fragment is supported.
+            # fragments; it is supported when every fragment is supported
+            # (fragment-level support, possibly across different hits —
+            # see the module docstring).
             if one.get("total") and one.get("supported") == one.get("total"):
                 expected_supported += 1
         passed = bool(verdict.get("grounded")) \

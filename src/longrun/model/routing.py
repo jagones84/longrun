@@ -351,19 +351,26 @@ def _match(patterns, roster, loaded_only=True):
     return None
 
 
-def pick(role, preferred=None):
+def pick(role, preferred=None, config=None):
     """Choose the model alias for a role.
 
     Order: explicit `preferred` (if present in the roster) → role pattern
     (loaded first) → role fallbacks → default fallbacks → any loaded model.
     With no configured fallbacks this resolves to the role pattern only.
     Returns None if the roster is empty (caller keeps its own default).
+
+    `config` optionally supplies the routing config dict to resolve
+    against (the live `load_config()` when omitted — the historical
+    behaviour, unchanged); the allow-list check then reads that same
+    config instead of the live one, so the composition is identical.
     """
-    cfg = load_config()
+    cfg = _cfg_or(config) if config is not None else load_config()
+    allowed = (lambda r: _model_allowed(r, cfg)) if config is not None \
+        else model_allowed
     roster = _roster()
     base = None
     if roster:
-        if preferred and model_allowed(preferred):
+        if preferred and allowed(preferred):
             # JAG-462: match the pin CASE-INSENSITIVELY and never return a model the
             # router marked FAILED — `==` missed a pin whose casing differed from the
             # roster alias (silently falling through to the role pattern, i.e. the
@@ -380,29 +387,35 @@ def pick(role, preferred=None):
             chain = [entry.get("pattern")] + list(entry.get("fallbacks") or []) + \
                     list(cfg.get("default_fallbacks") or [])
             # cf924a25168d: a paid model outside `allowed_models` is not a candidate.
-            chain = [c for c in chain if c and model_allowed(c)]
+            chain = [c for c in chain if c and allowed(c)]
             base = _match(chain, roster)
     try:
         from longrun.core import matrix as _mtx
         override = _mtx.call_hook("model", "pick_model", role, base, default=base)
-        if isinstance(override, str) and override.strip() and model_allowed(override.strip()):
+        if isinstance(override, str) and override.strip() and allowed(override.strip()):
             return override.strip()
     except Exception:  # noqa: BLE001
         pass
     return base
 
 
-def role_model(role):
+def role_model(role, config=None):
     """Explicit model ref configured for a role (e.g. roles.summarizer.model).
 
     JAG-160: lets the WebUI pin an EXACT model (a local alias OR a
     ``provider:model`` ref) instead of a substring pattern. Returns None when
     unset, so callers keep the pattern/fallback behaviour of ``pick()``.
+
+    `config` optionally supplies the routing config dict to read (the live
+    `load_config()` when omitted — the historical behaviour, unchanged).
     """
-    entry = (load_config().get("roles") or {}).get(role) or {}
+    cfg = _cfg_or(config) if config is not None else load_config()
+    entry = (cfg.get("roles") or {}).get(role) or {}
     m = entry.get("model") or None
     # cf924a25168d: a paid pin outside `allowed_models` resolves to None, so the caller
     # falls through to the authorized default instead of spending on it.
+    if config is not None:
+        return m if (m and _model_allowed(m, cfg)) else None
     return m if (m and model_allowed(m)) else None
 
 
@@ -671,18 +684,23 @@ def _tier_choice(tiers, level, role):
 
 
 def _legacy_model(cfg, role, use_global):
-    """Exactly the pre-tier resolution: explicit role model, else roster pick."""
-    m = _role_model(cfg, role)
+    """Exactly the pre-tier resolution — delegated, not reimplemented.
+
+    The legacy composition IS `role_model()` then `pick()`: explicit role
+    model (allow-list filtered), else the roster pick over the role
+    pattern, the role fallbacks and the default fallbacks, with the
+    pattern-matrix hook applied and allow-list filtering throughout.
+    Both are called with `cfg` as their config, so a caller-supplied
+    config resolves through the SAME composition the live config does —
+    an earlier hand-rolled copy here skipped the fallbacks, the matrix
+    hook and the allow-list, and is removed. `use_global` is retained for
+    call-site compatibility: with no caller config, `cfg` IS the live
+    config, so the delegation is the global resolution either way.
+    """
+    m = role_model(role, config=cfg)
     if m:
         return m
-    entry = ((cfg or {}).get("roles") or {}).get(role) or {}
-    if entry.get("pattern"):
-        alias = _match([entry["pattern"]], _roster())
-        if alias:
-            return alias
-    if use_global:
-        return pick(role)
-    return None
+    return pick(role, config=cfg)
 
 
 def route_for_difficulty(role, signals=None, text=None, config=None):

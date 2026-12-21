@@ -18,14 +18,26 @@ This module is the runtime half:
     before_tool decision: {format, decision, action, stage, why, missing,
     recoverable} plus the grounding detail and the enforcement mode;
   * ENFORCEMENT is config-driven (`runtime.after_stage_mode` in
-    config/tools.yaml, resolved like the sibling runtime caps in agent.py:
-    explicit cfg -> LONGRUN_AFTER_STAGE_MODE -> tools.yaml -> default):
+    config/tools.yaml; see `resolve_mode` for the exact chain — the live
+    agent.py call site passes no cfg, so in production the chain is
+    LONGRUN_AFTER_STAGE_MODE -> tools.yaml -> default):
 
       off      — no evaluation happens at all;
       log-only — DEFAULT: the verdict is recorded, the answer is delivered
                  byte-identical to the pre-guardrail behaviour;
       block    — only when explicitly configured: a `forbidden` verdict
                  replaces the answer with a flag text naming the verdict.
+
+    What `block` replacement does and does NOT reach (stated exactly, so
+    nobody over-reads it): the replacement applies ONLY to the content
+    this function returns, which is what the caller then persists and
+    returns. On a STREAMED turn the answer's deltas have already been
+    emitted to the client before this stage runs, so the original text
+    has already been shown and cannot be recalled; and the model-facing
+    transcript (the session history the model reads on later turns)
+    keeps the ORIGINAL text — only the persisted/returned content is
+    replaced. Block mode is therefore a record/return-time replacement,
+    not an erasure of what was streamed or of what the model saw.
 
 Safety contract (this guardrail must never break a live turn):
   * a turn with NO retrieved hits is a clean SKIP — recorded as
@@ -63,22 +75,29 @@ ONTOLOGY = {ACTION: {"requires": [OBLIGATION]}, "recoverable": []}
 #: Replacement text when block mode stops an answer. It names the stage and
 #: the governance decision so the operator can see WHY nothing was delivered.
 BLOCKED_TEXT = (
-    "⚠ This answer was blocked by the after-stage guardrail "
-    "(governance decision: forbidden, stage: after): its claims are not "
-    "carried by the evidence retrieved for this turn (%s). "
+    "⚠ The persisted/returned answer was replaced by the after-stage "
+    "guardrail (governance decision: forbidden, stage: after): its claims "
+    "are not carried by the evidence retrieved for this turn (%s). "
+    "If this turn was streamed, the original text was already shown as "
+    "deltas and remains in the model-facing transcript — this flag "
+    "replaces only the stored/returned content. "
     "Ask me to continue and I will re-check the sources before answering."
 )
 
 
 def resolve_mode(cfg=None):
-    """The after-stage enforcement mode, resolved like the runtime caps.
+    """The after-stage enforcement mode.
 
-    Priority: an explicit `cfg` dict (the turn's runtime block) ->
+    Priority: an explicit `cfg` dict, WHEN a caller passes one ->
     `LONGRUN_AFTER_STAGE_MODE` (tests / one-off run) -> the
     `runtime.after_stage_mode` of config/tools.yaml -> DEFAULT_MODE.
-    An unknown value at any level falls back to DEFAULT_MODE (log-only):
-    a typo must never silently become `block`, and never disable the
-    recording either. A config read must never break a turn.
+    The live call site (agent.py) passes NO cfg — `resolve_mode()` — so
+    in production the explicit-cfg step simply does not occur and the
+    effective chain is env -> tools.yaml -> default; the cfg parameter
+    exists for tests and for any future caller that carries a runtime
+    block. An unknown value at any level falls back to DEFAULT_MODE
+    (log-only): a typo must never silently become `block`, and never
+    disable the recording either. A config read must never break a turn.
     """
     try:
         if isinstance(cfg, dict) and cfg.get("after_stage_mode") is not None:
