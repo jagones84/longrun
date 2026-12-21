@@ -24,7 +24,7 @@ DATA (honest labels, no fabrication):
 TRAINING: the operator's local jevlike clone, used as-is via its own
 CLI (`jevlike.train`, tiny byte encoder trained from scratch, CPU).
 No downloads, no paid APIs. Dataset + checkpoint + report land in the
-DATA HOME (`<data home>/data/tier_shadow/`), never in the repo: the
+DATA HOME (`<data home>/tier_shadow/`), never in the repo: the
 dataset contains the operator's own task texts.
 
 EVALUATION (held-out split, stratified, seed-fixed): accuracy vs the
@@ -130,8 +130,8 @@ def _jsonl(path, examples):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--db", default=os.path.join(DATA_DIR, "data", "events.db"))
-    ap.add_argument("--out-dir", default=os.path.join(DATA_DIR, "data", "tier_shadow"))
+    ap.add_argument("--db", default=os.path.join(DATA_DIR, "events.db"))
+    ap.add_argument("--out-dir", default=os.path.join(DATA_DIR, "tier_shadow"))
     ap.add_argument("--jevlike", default=os.path.expanduser("~/Repositories/third-parties/jevlike"))
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--seed", type=int, default=7)

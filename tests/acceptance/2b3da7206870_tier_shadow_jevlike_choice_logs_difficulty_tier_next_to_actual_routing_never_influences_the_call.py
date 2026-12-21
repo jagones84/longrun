@@ -67,6 +67,10 @@ check("T4 standard tier: glm flash",
 check("T5 strong tier: ember family",
       TS.tier_of_model("openrouter:meta/muse-ember-1.1") == "strong"
       and TS.tier_of_model("openrouter:meta/muse-ember") == "strong")
+from longrun.util.paths import DATA_DIR as _DD
+check("T7 default checkpoint is DATA_DIR/tier_shadow/model.pt (no double data/)",
+      TS._checkpoint_path({}) == os.path.join(_DD, "tier_shadow", "model.pt"),
+      TS._checkpoint_path({}))
 check("T6 unknown model has no tier (never guessed)",
       TS.tier_of_model("acme:whatever-9") is None and TS.tier_of_model("") is None
       and TS.tier_of_model(None) is None)
