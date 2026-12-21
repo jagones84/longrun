@@ -50,6 +50,11 @@ def consolidate(lessons):
     Lessons with no text are dropped (they carry no instruction); a lesson the
     caller does not cluster keeps its own key, so it survives verbatim as a
     support-1 guideline — the paper's long tail is the value, not noise.
+
+    An optional `team` (string or None) is carried through unchanged: lessons
+    are grouped per (cluster, team), so one team's lessons never merge into
+    another team's guideline, and the guideline carries `team` only when a
+    lesson named one — team-less output is byte-identical to before.
     """
     rows = [l for l in (lessons or []) if isinstance(l, dict) and str(l.get("text") or "").strip()]
     groups = {}
@@ -57,8 +62,10 @@ def consolidate(lessons):
         key = _cluster_key(lesson)
         if not key:
             continue
-        g = groups.setdefault(key, {"text": str(lesson.get("text")).strip(),
-                                    "support": 0, "sources": [], "polarity": set()})
+        team = str(lesson.get("team") or "").strip() or None
+        g = groups.setdefault((key, team), {"text": str(lesson.get("text")).strip(),
+                                            "team": team,
+                                            "support": 0, "sources": [], "polarity": set()})
         g["support"] += 1
         src = str(lesson.get("source_task") or lesson.get("source") or "").strip()
         if src and src not in g["sources"]:
@@ -67,11 +74,14 @@ def consolidate(lessons):
         if pol in ("success", "failure"):
             g["polarity"].add(pol)
     out = []
-    for key, g in groups.items():
+    for (key, _team), g in groups.items():
         pol = ("both" if len(g["polarity"]) > 1
                else (next(iter(g["polarity"])) if g["polarity"] else "both"))
-        out.append({"key": key, "text": g["text"], "support": g["support"],
-                    "polarity": pol, "sources": list(g["sources"])})
+        row = {"key": key, "text": g["text"], "support": g["support"],
+               "polarity": pol, "sources": list(g["sources"])}
+        if g["team"] is not None:
+            row["team"] = g["team"]
+        out.append(row)
     out.sort(key=lambda r: (-r["support"], r["key"]))
     conserved = sum(r["support"] for r in out)
     return {
