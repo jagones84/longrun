@@ -780,6 +780,11 @@ def _clear_now(sid):
     # the reset just deleted, so drop it WITH the transcript; the rail's backfill
     # re-measures the empty transcript and the row honestly carries None until it lands.
     sess.pop("ctx", None)
+    # 2026-12-21 (autodebug 20261219-1545, the clear-side half): a cleared session
+    # carries NO liveness into the next boot. The `interrupted` stamp described
+    # the transcript this wipe just deleted; left in the document it re-enters
+    # restart-recovery's orphan scan as if a turn had died mid-flight.
+    sess.pop("interrupted", None)
     # and the in-memory backfill for this sid, which measured the PRE-clear
     # transcript: without this a queued backfill could resurrect the old number.
     with _CTX_BACKFILL_LOCK:
@@ -807,6 +812,23 @@ def _clear_now(sid):
         from longrun.agent import subagent as _subagent_mod
         _subagent_mod.purge_parent(sid)
     except Exception:  # noqa: BLE001 — durable children must not outlive the chat
+        pass
+    # 2026-12-21 (autodebug 20261219-1545, the clear-side half): drop the
+    # session's liveness registrations — the inflight record and the durable
+    # turn checkpoint — the same pair orchestrate/jobs.py drops when a job's
+    # session ends. The 2026-12-19 incident was a liveness mark that survived
+    # `session.cleared`: restart-recovery resumed an idle, cleared session and
+    # injected a phantom interruption notice. Best-effort, like every wipe
+    # above: a missing registry must not block the clear.
+    try:
+        from longrun.core import inflight as _inflight_mod
+        _inflight_mod.end(sid)
+    except Exception:  # noqa: BLE001 — bookkeeping must not block the clear
+        pass
+    try:
+        from longrun.core import turnstate as _turnstate_mod
+        _turnstate_mod.drop(sid)
+    except Exception:  # noqa: BLE001 — bookkeeping must not block the clear
         pass
     forget_session_state(sid)
     publish("session.cleared", session=sid)

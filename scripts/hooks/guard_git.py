@@ -25,6 +25,10 @@ BLOCK (exit 2, reason on stdout):
     main checkout — tags/branches/notes/worktrees are minted in a linked
     worktree or via the `evolve` tool, never straight onto the shared tree;
     a forced `tag_create` (moving a tag) is refused from ANY checkout.
+  * the same git writes smuggled inside a `python.run` snippet (autodebug
+    20261219-1352): the command strings a snippet hands to a process spawner
+    (`subprocess.*`, `os.system`, …) are judged by the very same rules — the
+    guard is a boundary, not advice that one backend may skip.
 ALLOW:
   * any READ; the `evolve` tool (it isolates by construction);
   * a command whose target is a LINKED worktree (`git -C <worktree> ...`, a path under
@@ -357,10 +361,84 @@ def _guard_shell(args, main, linked, here):
     return code
 
 
+def _python_command_strings(code):
+    """Shell-command strings a python snippet hands to a process spawner.
+
+    `python.run` never shows the guard a command line — the git invocation
+    hides inside the CODE (`subprocess.run("git commit …")`, `os.system(…)`,
+    the list form `["git", "commit", …]`). The candidates are the string
+    arguments of spawn calls ONLY: a string that is DATA (a print, a comment,
+    a docstring that merely mentions `git merge`) is not a call — the same
+    distinction `_git_ops` draws for shell text (J169.1). Unparsable code
+    yields no candidates: the snippet fails on its own at run time, and the
+    guard fail-opens on what it cannot read, like an unparsable payload.
+    """
+    import ast
+    try:
+        tree = ast.parse(code or "")
+    except SyntaxError:
+        return []
+    _SPAWN = {"run", "call", "check_call", "check_output", "Popen",
+              "system", "popen", "spawnl", "spawnlp", "spawnle",
+              "spawnv", "spawnvp", "spawnve", "execv", "execvp", "execl",
+              "execlp", "execle"}
+    out = []
+
+    def _const(node):
+        try:
+            return ast.literal_eval(node)
+        except Exception:  # noqa: BLE001 — not a literal: not a candidate
+            return None
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        name = fn.attr if isinstance(fn, ast.Attribute) else (
+            fn.id if isinstance(fn, ast.Name) else "")
+        if name not in _SPAWN:
+            continue
+        for arg in list(node.args) + [kw.value for kw in node.keywords]:
+            v = _const(arg)
+            if isinstance(v, str):
+                out.append(v)
+            elif (isinstance(v, (list, tuple)) and v
+                    and all(isinstance(x, str) for x in v)):
+                out.append(" ".join(v))
+    return out
+
+
+def _guard_python(args, main, linked, here):
+    """`python.run` judged by the SAME policy as a shell command (1352).
+
+    The hook matcher covered only `git|shell`, so the identical git write the
+    guard refused in `shell.exec` sailed through inside a python snippet and
+    the guard was advisory, not a boundary. The snippet's implicit target is
+    its `workspace` arg (the chat loop injects the session workspace, exactly
+    like shell), else the caller's own cwd — the same base `_guard_shell`
+    uses. Static reach, stated plainly: a command BUILT at run time
+    (variables, f-strings, `bash -c` wrapping) is as invisible here as it is
+    inside a shell string — the policy is uniform, not omniscient. An
+    internal error in this NEW extraction layer fail-opens (returns 0): the
+    recognised-op path below is the shared, battle-tested one, and a bug in
+    the scanner must not take every `python.run` call down with it.
+    """
+    try:
+        base = args.get("workspace") or args.get("repo") or args.get("cwd") or here
+        code = 0
+        for text in _python_command_strings(str(args.get("code") or "")):
+            for target, sub, seg in _git_ops(text, base=base):
+                code = _decide_op(target or _norm(base), sub, seg,
+                                  main, linked) or code
+        return code
+    except Exception:  # noqa: BLE001 — scanner bug: fail-open, never a crash
+        return 0
+
+
 def main():
     tool = (os.environ.get("LONGRUN_TOOL") or "").strip()
     base = tool.split(".", 1)[0]
-    if base not in ("git", "shell"):
+    if base not in ("git", "shell", "python"):
         return 0
     try:
         args = json.loads(os.environ.get("LONGRUN_ARGS") or "{}")
@@ -372,6 +450,8 @@ def main():
     linked = _linked_worktrees(main_root)
     if base == "git":
         return _guard_git(args, tool, main_root, linked, here)
+    if base == "python":
+        return _guard_python(args, main_root, linked, here)
     return _guard_shell(args, main_root, linked, here)
 
 
