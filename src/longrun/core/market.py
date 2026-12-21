@@ -1193,11 +1193,20 @@ def _install_one(item, cfg, overwrite):
     kind = item["kind"]
     if kind == "skill":
         return _install_skill(item, cfg, overwrite)
-    if kind in ("mcp", "connector"):
+    if kind == "mcp":
         # JAG-80 flip (operator, 2026-12-19): a standalone marketplace install of an
         # MCP server ACTIVATES like a plugin member — enabled, connected, tools
         # hotloaded — instead of landing disabled and invisible to the model.
         return _install_server(item, activate=True)
+    if kind == "connector":
+        # 2026-12-21: connectors stay OPT-IN (pin 9064fade0bec C3). The JAG-80
+        # flip targeted MCP servers; a connector's own layer promises "install
+        # disabled — set the keys, then test and enable" (core/connectors
+        # .install reports enabled=False and that next step), and a connector
+        # enabled before its keys exist would fail on every reload. The two
+        # contracts disagreed and the written record followed the flip while
+        # the report said disabled; the record now matches the report.
+        return _install_server(item, activate=False)
     if kind == "plugin":
         return _install_bundle(item, cfg, overwrite)
     if kind == "matrix":

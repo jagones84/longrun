@@ -145,6 +145,38 @@ check("D2 ok is False because something was refused", out.get("ok") is False, ou
 check("D3 the unique work STILL survived the mixed run",
       read(os.path.join(SHARED, "unique.txt")) == "PRECIOUS UNIQUE WORK\n")
 
+# ---- case 5 (autodebug 20261220-0036): a STAGED entry whose blob already
+# lives on a NAMED branch is restored AND unstaged — the checkout ends clean.
+write(os.path.join(SHARED, "keep.txt"), "trunk version\n")
+git("add", "keep.txt", cwd=SHARED)
+git("commit", "-m", "keep on trunk", cwd=SHARED)
+git("checkout", "-b", "evo/keep", cwd=SHARED)
+write(os.path.join(SHARED, "keep.txt"), "branch version\n")
+git("add", "keep.txt", cwd=SHARED)
+git("commit", "-m", "keep on branch", cwd=SHARED)
+git("checkout", "trunk", cwd=SHARED)
+# the incident shape: the branch's bytes sit STAGED in the trunk index.
+write(os.path.join(SHARED, "keep.txt"), "branch version\n")
+git("add", "keep.txt", cwd=SHARED)
+staged = (git("status", "--porcelain", "--untracked-files=no", "--",
+              "keep.txt", cwd=SHARED).stdout or "").strip()
+check("E1 the fixture carries the staged branch blob", staged.startswith("M"), staged)
+
+out = evolution.restore_trunk("evo/keep")
+check("E2 a staged entry preserved on the named branch is RESTORED",
+      "keep.txt" in (out.get("restored") or []), out)
+check("E3 the path is gone from the index too (no staged blob left vs HEAD)",
+      not (git("status", "--porcelain", "--untracked-files=no", "--",
+               "keep.txt", cwd=SHARED).stdout or "").strip(),
+      (git("status", "--porcelain", "--untracked-files=no", "--",
+           "keep.txt", cwd=SHARED).stdout or ""))
+check("E4 the working copy is back to the trunk version",
+      read(os.path.join(SHARED, "keep.txt")) == "trunk version\n")
+check("E5 the unique file was refused again in the same run (nothing lost)",
+      "unique.txt" in (out.get("refused") or [])
+      and read(os.path.join(SHARED, "unique.txt")) == "PRECIOUS UNIQUE WORK\n",
+      out)
+
 print("---")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

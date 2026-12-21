@@ -36,6 +36,16 @@ _INCOMPLETE_STOPS = ("incomplete", "open_todos", "goal_incomplete")
 _ERROR_STOPS = ("error", "model_error")
 
 
+def is_blocked_stop(stop_reason):
+    """True when a stop reason falls in the BLOCKED bucket (anti-loop caps,
+    delegation failures). ONE predicate for every supervisor: the keepgoing
+    supervisor already honours it, and since 2026-12-21 (autodebug
+    20261220-1405) the closure verifier's CONTINUE path consults it too —
+    a blocking stop outranks an "incomplete work" verdict, because the
+    relaunch re-arms the very cap that just fired."""
+    return end_class(None, stop_reason) == END_BLOCKED
+
+
 def end_class(outcome, stop_reason, goal=None, running=False):
     """The ONE correct-end identifier for a finished (or in-flight) turn."""
     if running:

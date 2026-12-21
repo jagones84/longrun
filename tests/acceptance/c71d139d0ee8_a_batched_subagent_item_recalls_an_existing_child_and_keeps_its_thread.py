@@ -69,7 +69,12 @@ class Fake:
         self.by_id = {}
 
     def spawn(self, goal, parent_run_id=None, max_steps=4, model=None, depth=0,
-              role=None, session=None, on_event=None, seed_history=None):
+              role=None, session=None, on_event=None, seed_history=None,
+              worktree=None):
+        # 2026-12-21: `session_jobs.run` forwards `worktree=` since 635e1cf2
+        # (evo/autodebug-janitor-20261220); the double mirrors the real spawn
+        # signature like `resume` below already did — without it a fresh item
+        # raised TypeError and never spawned (B2/B4 red).
         tid = "sb_%d" % (len(self.by_id) + 1)
         self.spawned.append(goal)
         self.by_id[tid] = goal
