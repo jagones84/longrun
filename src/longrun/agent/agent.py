@@ -4385,12 +4385,17 @@ def _tool_evidence(cards):
     return [x[:EVIDENCE_CHARS] for x in out]
 
 
-def maybe_reflect(sess, message, answer, used_tools, model=None, evidence=None):
+def maybe_reflect(sess, message, answer, used_tools, model=None, evidence=None,
+                  team=None):
     """Distill one short reusable lesson after a tool-using turn.
 
     `evidence` (E-4) is `_tool_evidence()` of THIS turn's cards. When it is empty
     the prompt is byte-identical to the pre-E-4 one, so a turn with no cards
     behaves exactly as before. Returns the stored lesson string, or None.
+
+    `team` is optional attribution metadata: when a non-empty string is given
+    it is stored unchanged on the lesson record; when absent (None) the record
+    is written exactly as before.
     """
     if not used_tools:
         return None
@@ -4423,7 +4428,8 @@ def maybe_reflect(sess, message, answer, used_tools, model=None, evidence=None):
         memory.store("agent.note", lesson, session=sess["id"], source="reflect",
                      origin="reflect",  # JAG-447: provenance for segregation
                      trigger="experience",  # round 158: experience-to-procedure
-                     workspace=(sess or {}).get("workspace") or "")
+                     workspace=(sess or {}).get("workspace") or "",
+                     **({"team": str(team).strip()} if str(team or "").strip() else {}))
         _REFLECT_LATEST[sess["id"]] = now
         return lesson
     except Exception:  # noqa: BLE001 — reflection must never break a turn
