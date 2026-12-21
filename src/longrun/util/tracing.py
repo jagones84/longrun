@@ -258,6 +258,16 @@ class RunTrace:
                 "INSERT INTO runs(id, kind, goal, model, ts) VALUES(?,?,?,?,?)",
                 (self.id, kind, self.goal, model, self.ts))
             db().commit()
+        # Tier SHADOW (Jev pilot, 2026-12-21): log the difficulty tier a
+        # local jevlike scorer WOULD choose for this run, next to the
+        # model actually routed. Shadow only, fail-open inside observe();
+        # the return value is deliberately ignored.
+        try:
+            from longrun.model import tier_shadow as _tier_shadow
+            _tier_shadow.observe(self.goal, self.model, run_id=self.id,
+                                 session=session)
+        except Exception:  # noqa: BLE001 — the shadow must never break a run
+            pass
         self.otel = otel_tracing.init_provider()
         self._otel_root = None
         self._otel_ctx = None
