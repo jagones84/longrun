@@ -302,13 +302,17 @@ def _render_md(rec):
 
 # ------------------------------------------------------------------ query ----
 
-def query(term=None, kind=None, limit=20, workspace=None):
+def query(term=None, kind=None, limit=20, workspace=None, predicate=None):
     """Search memory by keyword (substring/regex) and/or kind.
 
     Returns up to `limit` records sorted by recency (newest first).
     M1: `workspace` keeps a lesson written for one project out of another. It is
     the ONE place the filter is implemented — `search_keyword` reaches it, so the
     whole keyword family inherits it.
+    `predicate` (callable on the record dict) filters in the same loop, BEFORE
+    the recency sort and the `limit` truncation — a rejected record can never
+    occupy a limit slot (review finding 2026-12-21: the semantic fallback used
+    to post-filter after `query()` had already truncated, losing old matches).
     """
     out = []
     kinds = [kind] if kind else list(MEMORY_FIELDS.keys()) + ["other"]
@@ -328,6 +332,8 @@ def query(term=None, kind=None, limit=20, workspace=None):
             continue
         for rec in _parse_md_file(p):
             if not _visible(rec, ws):
+                continue
+            if predicate is not None and not predicate(rec):
                 continue
             if term and not _match(rec.get("content", ""), term):
                 continue
@@ -593,14 +599,14 @@ def semantic_query(query_text, kind=None, limit=10, min_score=0.15, workspace=No
     if _vector_db is None:
         _rebuild_index()
     if not _vector_db:
-        # fallback to keyword query
-        return [(1.0, r) for r in query(query_text, kind, limit, workspace)
-                if predicate is None or predicate(r)]
+        # fallback to keyword query (predicate applied inside query(), before limit)
+        return [(1.0, r) for r in query(query_text, kind, limit, workspace,
+                                        predicate=predicate)]
     try:
         import numpy as np
     except ImportError:
-        return [(1.0, r) for r in query(query_text, kind, limit, workspace)
-                if predicate is None or predicate(r)]
+        return [(1.0, r) for r in query(query_text, kind, limit, workspace,
+                                        predicate=predicate)]
     ws = _ws_key(workspace)
     results = []
     for k, db in _vector_db.items():

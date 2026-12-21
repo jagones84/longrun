@@ -38,16 +38,19 @@ DEFAULT_STAGE = "before_tool"
 
 
 def _stage(call, stage):
-    """Resolve and validate the stage: explicit argument, else the call
-    record's `stage`, else DEFAULT_STAGE. An unknown value is rejected with
-    ValueError at this boundary rather than silently defaulted."""
-    value = stage if stage is not None else call.get("stage")
-    if value is None:
-        return DEFAULT_STAGE
-    if value not in STAGES:
-        raise ValueError("unknown guardrail stage %r (expected one of %s)"
-                         % (value, ", ".join(STAGES)))
-    return value
+    """Resolve the stage: explicit argument, else the call record's `stage`,
+    else DEFAULT_STAGE. An unknown EXPLICIT argument is rejected with
+    ValueError at this boundary rather than silently defaulted. A stage
+    carried in the call record is data, not an explicit API call (the
+    production caller passes doc data uncaught), so an unknown record value
+    is ignored and falls back to DEFAULT_STAGE instead of crashing."""
+    if stage is not None:
+        if stage not in STAGES:
+            raise ValueError("unknown guardrail stage %r (expected one of %s)"
+                             % (stage, ", ".join(STAGES)))
+        return stage
+    value = call.get("stage")
+    return value if value in STAGES else DEFAULT_STAGE
 
 
 def check_ontology(ontology):

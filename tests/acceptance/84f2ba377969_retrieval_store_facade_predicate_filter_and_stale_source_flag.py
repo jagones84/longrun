@@ -91,6 +91,30 @@ check("B3 retrieve(predicate=) never surfaces the filtered top hit",
 check("B4 retrieve(predicate=) still returns the kept hit",
       any("KEEPMARK" in h.get("content", "") for h in rhits), rhits)
 
+# ---- B+. semantic FALLBACK: predicate must apply BEFORE the limit ------------
+# Review finding 2026-12-21: semantic_query's fallback branches applied the
+# predicate AFTER query() had already truncated to `limit`, so an old record
+# that is the ONLY predicate match was silently lost when newer non-matching
+# records filled the limit window. Reproducer: SEMFBKEEP is the OLDEST of the
+# `commonmark` records; two newer fillers occupy limit=2.
+memory.store("agent.note", "SEMFBKEEP commonmark oldest kept lesson", origin="agent")
+time.sleep(0.02)   # ts is rounded to ms: space the stores so recency order is real
+memory.store("agent.note", "SEMFBFILL commonmark newer filler one", origin="agent")
+time.sleep(0.02)
+memory.store("agent.note", "SEMFBFILL commonmark newer filler two", origin="agent")
+keep_only = lambda r: "SEMFBKEEP" in (r.get("content") or "")  # noqa: E731
+_saved_db = memory._vector_db
+memory._vector_db = {}   # empty index -> semantic_query takes the fallback branch
+try:
+    fb = memory.semantic_query("commonmark", kind="agent.note", limit=2,
+                               predicate=keep_only)
+finally:
+    memory._vector_db = _saved_db
+check("B5 semantic fallback applies predicate before limit: oldest kept record returned",
+      len(fb) == 1 and "SEMFBKEEP" in fb[0][1].get("content", ""), fb)
+check("B6 semantic fallback returns no non-matching filler",
+      all("SEMFBFILL" not in r.get("content", "") for _s, r in fb), fb)
+
 # ---- C. stale-source flag -----------------------------------------------------
 now = time.time()
 fresh_src = os.path.join(TMP, "fresh_source.txt")
@@ -120,6 +144,18 @@ check("C3 hit from a newer source file is stale=True",
 check("C4 hit with no source file carries no mtime/stale keys",
       "mtime" not in by_mark.get("FACADE_RO", {}) and "stale" not in by_mark.get("FACADE_RO", {}),
       by_mark.get("FACADE_RO"))
+
+# Review finding 2026-12-21: a non-numeric stored `mtime` (freeform meta is
+# stringified by store()) made _hit raise TypeError (`str > float`), and
+# retrieve()'s blanket except turned that into a silent [] for the whole query.
+memory.store("agent.note", "STRMTIME walnut stringmtime lesson", origin="agent",
+             mtime="not-a-number")
+shits = context_engine.retrieve("stringmtime", semantic=False, top_k=10)
+s_by_mark = {h["content"][:8]: h for h in shits}
+check("C5 string-mtime record (missing source) is returned by retrieve, no exception",
+      "STRMTIME" in s_by_mark, shits)
+check("C6 string-mtime hit carries stale=False",
+      s_by_mark.get("STRMTIME", {}).get("stale") is False, s_by_mark.get("STRMTIME"))
 
 # ---- D. default behaviour unchanged -------------------------------------------
 dhits = context_engine.retrieve("zebra quokka")

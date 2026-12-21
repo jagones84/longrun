@@ -78,16 +78,33 @@ check("stage vocabulary is exactly before/before_tool/after",
       tuple(getattr(GV, "STAGES", ())) == ("before", "before_tool", "after"),
       getattr(GV, "STAGES", None))
 
-# Invalid stage is rejected at the boundary (ValueError), never silently defaulted.
+# Invalid EXPLICIT stage is rejected at the boundary (ValueError), never
+# silently defaulted. (Review finding 2026-12-21 re-pointed the record-carried
+# case below: a stage carried in the call RECORD is data, not an explicit API
+# call — the only production caller passes doc data uncaught, so an unknown
+# record stage must be ignored, not crash the decision.)
 for bad_call in (
         lambda: GV.decide({"action": "read_file"}, ONT, {"done": []}, stage="during"),
-        lambda: GV.decide({"action": "read_file", "stage": "middle"}, ONT, {"done": []}),
         lambda: GV.decide({"action": "read_file"}, ONT, {"done": []}, stage="")):
     try:
         bad_call()
-        check("invalid stage rejected", False, "no ValueError raised")
+        check("invalid explicit stage rejected", False, "no ValueError raised")
     except ValueError:
-        check("invalid stage rejected", True)
+        check("invalid explicit stage rejected", True)
+
+# Record-carried unknown stage: ignored, falls back to DEFAULT_STAGE, no crash.
+legacy = GV.decide({"action": "read_file", "stage": "chat"}, ONT, {"done": []})
+check("record-carried stage='chat' ignored -> default stage, no crash",
+      legacy.get("stage") == "before_tool" and legacy["decision"] == "ready", legacy)
+
+# Grant-required return path carries the stage (previously untested branch):
+# obligations met, but the required grant is not held -> forbidden + stage.
+grant_blocked = GV.decide({"action": "send_mail"}, ONT,
+                          {"done": ["draft-reviewed"], "grants": []}, stage="after")
+check("grant-required path is forbidden and carries the stage",
+      grant_blocked["decision"] == "forbidden"
+      and grant_blocked.get("stage") == "after"
+      and grant_blocked.get("missing") == ["human-send"], grant_blocked)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
