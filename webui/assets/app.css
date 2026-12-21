@@ -6071,3 +6071,25 @@
 .costroles .costrole .runhd {
   cursor: default;
 }
+
+/* ---- Plan/task list density + strip meta out of flow ----
+   2026-12-21 (operator, phone screenshots: *"perché sono così distanti le
+   righe nel pannello plan? compattale"*). Measured at a 363px viewport: one
+   Plan row was 64-68px tall. The label was NOT the problem — the hover-only
+   `.tmeta` strip (status badge · ids · 24px rewind, `opacity: 0` until
+   hover) still took LAYOUT space: ~84px of width stolen from the label
+   (one extra wrapped line) plus a wrapped phantom line of its own under
+   the label. An invisible strip must not set the row's height: in the two
+   plan-list surfaces (the Inspector Plan panel and the composer strip's
+   dropup, which share the ONE `.task` renderer) the strip becomes an
+   absolute overlay at the row's top-right — it still appears on
+   hover/focus-within (base rule keeps opacity 0 -> 1), it just costs no
+   vertical space while invisible. The strip's own compact rows (.tb-row)
+   tighten in the same block: one rule set, both surfaces. */
+#inspector .task, .cs-body .task { position: relative; line-height: 1.3;
+  padding: 2px 6px; margin-bottom: 0; }
+#inspector .task .tmeta, .cs-body .task .tmeta { position: absolute;
+  top: 1px; right: 4px; margin-left: 0; padding: 0 2px;
+  background: var(--panel2); border-radius: 6px; }
+.cs-body .tb-row { min-height: 22px; padding: 1px 6px; line-height: 1.3; }
+.cs-body .tb-head { padding-bottom: 3px; }
