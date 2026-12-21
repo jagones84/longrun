@@ -14,7 +14,7 @@ from its single owner — never a local literal.
 """
 from __future__ import annotations
 
-from longrun.harness.checks import answer_grounding
+from longrun.harness import answer_grounding
 
 #: Same format string the baseline gate emits with: these verdicts are
 #: part of the evals-baseline report family.

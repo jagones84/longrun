@@ -44,7 +44,7 @@ Pure: dataset doc in, verdict out.
 """
 from __future__ import annotations
 
-from longrun.harness.checks import answer_grounding
+from longrun.harness import answer_grounding
 
 FORMAT = "longrun-golden-answers/1"
 

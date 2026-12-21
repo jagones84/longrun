@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import os
 
-from longrun.harness.checks import answer_grounding, governance
+from longrun.harness import answer_grounding, governance
 
 #: Enforcement modes for the after stage, in increasing strength.
 MODES = ("off", "log-only", "block")

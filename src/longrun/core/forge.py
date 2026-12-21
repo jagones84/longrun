@@ -43,6 +43,7 @@ Usage:
   python3 forge.py promptaudit [FILE.json]         # prompt anti-pattern audit (report-only)
   python3 forge.py autodebug [PATH] [--json]       # the autodebug register (read-only, local)
   python3 forge.py evals-baseline check|update FILE.json   # the eval-baseline doc
+  python3 forge.py golden-answers load | golden-answers evaluate FILE.json   # the golden-answer set
   python3 forge.py approvals audit [FILE.json]   # no FILE: the live approval store
   python3 forge.py routing show | routing update '{"chat":"qwen"}'
   python3 forge.py eval tasks | eval run [--task ID] [--model ALIAS] [--max-steps N] [--no-save]
