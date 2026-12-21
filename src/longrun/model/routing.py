@@ -88,6 +88,13 @@ DEFAULT_CONFIG = {
     # DISABLED and empty, so an unconfigured install routes exactly as the
     # legacy role routing above. Tiers/kinds/policy live in the live file.
     "difficulty_routing": {"enabled": False, "tiers": {}},
+    # Tier SHADOW (Jev pilot, 2026-12-21): a LOCAL jevlike scorer logs the
+    # difficulty tier it WOULD choose next to the tier actually routed.
+    # Shadow only — it never influences a call. Empty checkpoint resolves
+    # to <data home>/data/tier_shadow/model.pt; empty jevlike_path to the
+    # operator's local clone. See model/tier_shadow.py.
+    "tier_shadow": {"enabled": True, "checkpoint": "",
+                    "jevlike_path": "~/Repositories/third-parties/jevlike"},
     "step_kinds": {},
     "step_policy": {},
 }
