@@ -19,7 +19,10 @@ All notable changes to Longrun are documented here. The format follows
   in the run events and never becomes the session model. In the WebUI, a foreign
   turn's `chat.done` whose model differs from the cached one re-reads the server list
   (`_syncModelOnDone`), so an already-open page follows the record too. Pin:
-  `6ebbce95cff7` (10 checks).
+  `6ebbce95cff7` (10 checks). The violated invariant is now written into the spec
+  itself: `ENGINEERING_POLICY` in `src/longrun/agent/prompts.py` gains the rule
+  **"Surfaces mirror runtime truth"** (pinned by `1ea5495ec579`) — a UI surface must
+  show the actual runtime state recorded by the run, whatever route created it.
 
 - **`job.*` is a BASELINE tool, and the context popover carries `reset` (which never eats the message you are typing).**
   Operator (2026-12-19), verbatim: *"I'd like that the job tool namespace is no more achievable only by
