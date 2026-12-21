@@ -752,8 +752,45 @@ function _gitLiveApply(o) {
 function _gitLiveRestore() {
   try { _gitLiveApply(JSON.parse(localStorage.getItem(_gitLiveKey()) || "null")); } catch (e) {}
 }
+/* The `when` key of one stacked AI review pass — the SAME identity the server
+   tombstones by (`git_analysis._run_when`: the int of `when`, -2 when the value
+   is unusable). One key, both sides of the wire, or the two filters disagree. */
+function _gitRunWhen(r) {
+  const w = Number(r && r.when);
+  return Number.isFinite(w) ? Math.trunc(w) : -2;
+}
+/* Drop, from a candidate live blob, every AI review pass the SERVER has deleted
+   (`deletedRuns` tombstones, keyed by `when` — the mirror of the filter
+   `live_save` applies server-side). 2026-12-21 (operator: the 16 Dec pass,
+   deleted server-side in the morning, was back on his phone at 22:26 — *"sono
+   sempre a dodici finding"*): the restore below picks the NEWER copy, and a
+   stale localStorage stack is often the newer one, so the pick itself must be
+   filtered or the deleted pass renders again and the next save re-pushes it.
+   The head run (reviewRuns[0]) is the pass whose full result `review` holds —
+   `gitReviewAI` writes the two together — so a tombstoned head takes `review`
+   and its reader state with it, exactly what `_gitLiveClear("review")` drops.
+   No server tombstones (or no server copy): the blob rides through unchanged. */
+function _gitLiveFilterDeleted(o, srv) {
+  if (!o || !srv || !Array.isArray(srv.deletedRuns) || !srv.deletedRuns.length) return o;
+  const dead = new Set(srv.deletedRuns.map(w => {
+    const n = Number(w);
+    return Number.isFinite(n) ? Math.trunc(n) : -2;
+  }));
+  const runs = Array.isArray(o.reviewRuns) ? o.reviewRuns : [];
+  const kept = runs.filter(r => !dead.has(_gitRunWhen(r)));
+  if (kept.length === runs.length) return o;
+  const out = Object.assign({}, o, { reviewRuns: kept });
+  if (out.review && runs.length && dead.has(_gitRunWhen(runs[0]))) {
+    out.review = null; out.plan = null; out.readPath = "";
+    out.viewed = {}; out.excluded = {}; out.reviewView = false;
+  }
+  return out;
+}
 /* The full restore: take the NEWER of the localStorage copy and the SERVER copy, so a
-   device that never saw this analysis (or a browser that was closed) still gets it back. */
+   device that never saw this analysis (or a browser that was closed) still gets it back.
+   The pick is filtered through the server tombstones before it is applied or
+   written back (`_gitLiveFilterDeleted`), so a pass deleted server-side never
+   renders again from a stale local copy. */
 async function _gitLiveHydrate(repo) {
   let local = null, srv = null;
   try { local = JSON.parse(localStorage.getItem(_gitLiveKey()) || "null"); } catch (e) {}
@@ -764,8 +801,9 @@ async function _gitLiveHydrate(repo) {
   } catch (e) {}
   const pick = (srv && (!local || (srv.saved_at || 0) > (local.saved_at || 0))) ? srv : local;
   if (!pick) return;
-  _gitLiveApply(pick);
-  try { localStorage.setItem(_gitLiveKey(), JSON.stringify(pick)); } catch (e) {}
+  const live = _gitLiveFilterDeleted(pick, srv);
+  _gitLiveApply(live);
+  try { localStorage.setItem(_gitLiveKey(), JSON.stringify(live)); } catch (e) {}
   _gitLivePrev = "";   // let the next render re-establish the signature
 }
 /* Clear ONE part (or all) of the persisted analysis — only the explicit ✕ controls
