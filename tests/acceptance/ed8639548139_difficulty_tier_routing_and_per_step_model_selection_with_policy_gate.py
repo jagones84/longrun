@@ -129,6 +129,30 @@ routing.save_config(FIXTURE)
 check("C saved fixture config routes by difficulty without code changes",
       routing.model_for_difficulty("chat", EASY) == "fake:cheap")
 
+# --- C2: the disabled/absent path IS the legacy composition (pick) -----------
+# With a caller-supplied config the legacy path must honour role fallbacks,
+# default_fallbacks and the role pattern exactly as pick() does — not a
+# hand-rolled subset that only knows the explicit model and the pattern.
+routing._roster = lambda: [{"alias": "qwen-big", "loaded": True, "failed": False}]
+pat_only = {"roles": {"chat": {"pattern": "qwen"}}, "default_fallbacks": []}
+check("C2 legacy path resolves a bare role pattern like pick()",
+      routing.model_for_difficulty("chat", HARD, config=pat_only)
+      == routing.pick("chat", config=pat_only) == "qwen-big")
+role_fb = {"roles": {"chat": {"pattern": "no-such-model", "fallbacks": ["qwen"]}},
+           "default_fallbacks": []}
+check("C2 legacy path honours ROLE fallbacks like pick()",
+      routing.model_for_difficulty("chat", HARD, config=role_fb)
+      == routing.pick("chat", config=role_fb) == "qwen-big")
+default_fb = {"roles": {"chat": {"pattern": "no-such-model"}},
+              "default_fallbacks": ["qwen"]}
+check("C2 legacy path honours DEFAULT fallbacks like pick()",
+      routing.model_for_difficulty("chat", HARD, config=default_fb)
+      == routing.pick("chat", config=default_fb) == "qwen-big")
+disabled_fb = dict(role_fb, difficulty_routing={"enabled": False, "tiers": {}})
+check("C2 disabled difficulty routing honours fallbacks too",
+      routing.model_for_difficulty("chat", HARD, config=disabled_fb) == "qwen-big")
+routing._roster = lambda: []
+
 # --- D: per-step selection through the same owner ----------------------------
 s = routing.route_step("fast", signals=EASY, config=FIXTURE)
 check("D fast step routes as the chat role on the easy tier",
