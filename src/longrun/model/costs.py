@@ -654,11 +654,16 @@ def record(session, model, usage, run=None, status="completed", error=None,
     return rec
 
 
-def summary(session, tail=60):
-    """Session totals + the most recent calls (newest first)."""
+def summary(session, tail=60, end=None):
+    """Session totals + the most recent calls (newest first).
+
+    `end` optionally pins the session's lifecycle outcome for the
+    `cost_per_success` block; absent, that block derives it live.
+    """
     led = _load(session)
     s = summarise(led)
     s["session"] = session
+    s["cost_per_success"] = cost_per_success(session, end=end, led=led)
     s["recent"] = list(reversed(led[-max(1, int(tail or 60)):]))
     s["priced"] = bool(_prices_table())
     return s
@@ -695,6 +700,73 @@ def for_run(session, run_id):
             "cached": cached, "cache_write": cache_write,
             "usd": round(usd, 6) if priced else None,
             "priced_calls": priced, "unknown_calls": unknown}
+
+
+def per_success(led, ends):
+    """Cost per successful task over EXISTING records (audit: llm-cost-routing).
+
+    `led` is a cost ledger (rows as `record` wrote them, the shape
+    `summarise` takes); `ends` carries ONE lifecycle end identifier per
+    task/run over the same spend — a plain string, or a lifecycle snapshot
+    dict with an `end` key. A task succeeds ONLY when its end is
+    `lifecycle.END_GOAL_REACHED` (the goal verified by the independent
+    check). Every priced row counts in the numerator, including the spend
+    of failed and budget-ended tasks; only successes count in the
+    denominator.
+
+    Honesty rules, the ledger's own: unpriced rows are `unknown`, never a
+    fake zero spend; with no priced row `total_usd` is None; with zero
+    successes (or no priced spend) `cost_per_success_usd` is None — never
+    0.0, never a ZeroDivision.
+    """
+    from longrun.memory.lifecycle import END_GOAL_REACHED
+
+    rows = [c for c in (led or []) if isinstance(c, dict)]
+    outcomes = list(ends or [])
+
+    def _end(e):
+        if isinstance(e, dict):
+            e = e.get("end")
+        return str(e or "").strip().lower()
+
+    successes = sum(1 for e in outcomes if _end(e) == END_GOAL_REACHED)
+    tot = 0.0
+    priced = unknown = 0
+    for c in rows:
+        if c.get("usd") is None:
+            unknown += 1
+        else:
+            priced += 1
+            tot += float(c["usd"])
+    total = round(tot, 6) if priced else None
+    return {"calls": len(rows), "priced_calls": priced,
+            "unknown_calls": unknown, "total_usd": total,
+            "tasks": len(outcomes), "successes": successes,
+            "cost_per_success_usd": (round(total / successes, 6)
+                                     if total is not None and successes
+                                     else None)}
+
+
+def cost_per_success(session, end=None, led=None):
+    """ONE session's cost-per-success block (see `per_success`).
+
+    The session is ONE task: its outcome is the explicit `end` when given,
+    else the session's LIVE lifecycle end (`lifecycle.live_end`, derived
+    from the run ledger the session already owns). A session with NO cost
+    records is excluded cleanly: it reports zero successes and a None cost
+    per success, however it ended — spend that was never recorded cannot
+    make a success look cheap.
+    """
+    rows = _load(session) if led is None else led
+    if not rows:
+        return per_success([], [])
+    if end is None:
+        try:
+            from longrun.memory import lifecycle as _life
+            end = _life.live_end(session)
+        except Exception:  # noqa: BLE001 — a cost read must never raise on a probe
+            end = None
+    return per_success(rows, [end])
 
 
 def local_midnight(now=None):

@@ -46,6 +46,7 @@ def execute(args, run_id=None, subtool=None):
 
     # Aggregate across all session cost ledgers in COSTS_DIR
     all_entries = []
+    ends = []
     sessions_count = 0
     if os.path.isdir(costs.COSTS_DIR):
         cutoff = time.time() - costs.retention_days() * 86400
@@ -57,6 +58,7 @@ def execute(args, run_id=None, subtool=None):
                 continue
             sessions_count += 1
             sess_name = fn[:-5]
+            _before = len(all_entries)
             for c in d:
                 if not isinstance(c, dict):
                     continue
@@ -68,6 +70,14 @@ def execute(args, run_id=None, subtool=None):
                     row = dict(c)
                     row.setdefault("session", sess_name)
                     all_entries.append(row)
+            # One lifecycle end per session WITH cost records (a session
+            # without records is excluded from cost-per-success, cleanly).
+            if len(all_entries) > _before:
+                try:
+                    from longrun.memory import lifecycle as _life
+                    ends.append(_life.live_end(sess_name))
+                except Exception:  # noqa: BLE001
+                    ends.append(None)
 
     all_entries.sort(key=lambda r: float(r.get("ts") or 0))
     agg = costs.summarise(all_entries)
@@ -77,6 +87,7 @@ def execute(args, run_id=None, subtool=None):
         emb = {}
     agg.update({
         "ok": True,
+        "cost_per_success": costs.per_success(all_entries, ends),
         "sessions_counted": sessions_count,
         "recent": list(reversed(all_entries[-tail:])),
         "embedding": emb,
