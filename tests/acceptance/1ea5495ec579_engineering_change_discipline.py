@@ -78,7 +78,8 @@ for _needle, _label in (
         ("do only what was asked", "do only what was asked"),
         ("no speculative abstraction", "no speculative abstraction"),
         ("no dead defensiveness", "no dead defensiveness"),
-        ("match the house style", "match the house style")):
+        ("match the house style", "match the house style"),
+        ("surfaces mirror runtime truth", "surfaces mirror runtime truth")):
     check("D %s" % _label, _needle in _LOW, _needle)
 check("D7 states the intent plainly (the smallest diff)",
       "smallest diff" in _LOW)
