@@ -1519,6 +1519,21 @@ def reconcile_agent_models():
         sm = sess.get("model") or ""
         if am == sm:
             continue
+        rt = (sess.get("ctx") or {}).get("model") or ""
+        if am and not sm and rt and am != rt:
+            # 2026-12-21 (dropdown truth): the session was never pinned, so a
+            # registry model that is not an operator choice (a backfill
+            # default) must NOT be stamped over it below: that fabricates a
+            # pin contradicting the runtime record of who actually answered
+            # (ctx.model). The runtime record wins — heal the AGENT from it
+            # and leave the session unpinned, so the served model stays the
+            # runtime one.
+            try:
+                agents_mod.REGISTRY.designate(sid, model=rt)
+                fixed += 1
+            except Exception:  # noqa: BLE001
+                pass
+            continue
         if am:
             sess["model"] = str(am)[:120]
             save_session(sess)
