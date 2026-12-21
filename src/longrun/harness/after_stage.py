@@ -49,6 +49,17 @@ Safety contract (this guardrail must never break a live turn):
 
 The grounding threshold is answer_grounding.GROUNDED_THRESHOLD, reused —
 never re-declared here.
+
+SHADOW (Jev pilot, 2026-12-21, operator-approved, shadow-only): when
+`runtime.after_stage_shadow` is on (the default), the SAME claims are also
+scored by a small LOCAL decision model (`harness/after_stage_shadow.py`:
+embedding cosine per claim against the hits, on the MiniLM embedder the
+memory already loads — no network, no API spend, no downloads) and the
+shadow verdict is attached to the record as `rec["shadow"]`, next to the
+grounding verdict, so agreement can be measured. The shadow NEVER feeds
+the decision, the blocking or the delivered answer — in every mode,
+including `block` — and any shadow failure is recorded on the record and
+otherwise ignored (fail-open, like the rest of this stage).
 """
 from __future__ import annotations
 
@@ -117,6 +128,42 @@ def resolve_mode(cfg=None):
     return DEFAULT_MODE
 
 
+#: Shadow modes: the scorer only ever logs, so the vocabulary is binary.
+SHADOW_MODES = ("off", "on")
+DEFAULT_SHADOW = "on"
+
+
+def resolve_shadow(cfg=None):
+    """Whether the shadow scorer runs. Mirrors `resolve_mode`'s chain:
+    explicit `cfg` dict (`after_stage_shadow`) -> env
+    `LONGRUN_AFTER_STAGE_SHADOW` -> `runtime.after_stage_shadow` of
+    config/tools.yaml -> DEFAULT_SHADOW ("on": like log-only, the pilot
+    default is to record). An unknown value falls back to "on" — the
+    shadow cannot affect delivery, so a typo may never silently disable
+    the measurement either."""
+    try:
+        if isinstance(cfg, dict) and cfg.get("after_stage_shadow") is not None:
+            got0 = cfg["after_stage_shadow"]
+            if isinstance(got0, bool):
+                return "on" if got0 else "off"
+            value = str(got0).strip().lower()
+            return value if value in SHADOW_MODES else DEFAULT_SHADOW
+        env = os.environ.get("LONGRUN_AFTER_STAGE_SHADOW")
+        if env not in (None, ""):
+            value = str(env).strip().lower()
+            return value if value in SHADOW_MODES else DEFAULT_SHADOW
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("after_stage_shadow")
+        if got is not None:
+            if isinstance(got, bool):  # a bare YAML on/off arrives as a bool
+                return "on" if got else "off"
+            value = str(got).strip().lower()
+            return value if value in SHADOW_MODES else DEFAULT_SHADOW
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return DEFAULT_SHADOW
+
+
 def _emit(record, rec):
     """Hand `rec` to the record callback; a recorder must never break a turn."""
     if record is None:
@@ -128,7 +175,7 @@ def _emit(record, rec):
 
 
 def evaluate(answer, hits, mode=None, cfg=None, audit_fn=None, decide_fn=None,
-             record=None):
+             record=None, shadow_fn=None):
     """Run the after stage over one final answer. Returns (delivered, record).
 
     `answer` is the turn's final text; `hits` are the retrieved hits already
@@ -170,6 +217,20 @@ def evaluate(answer, hits, mode=None, cfg=None, audit_fn=None, decide_fn=None,
             "supported": audit.get("supported"),
             "total": audit.get("total"),
         }
+        # SHADOW: score the same claims with the local decision model and
+        # attach the verdict NEXT TO the grounding one. Nested fail-open:
+        # a shadow failure is recorded on the record and can never reach
+        # the decision, the blocking or the delivered answer.
+        if resolve_shadow(cfg) == "on":
+            try:
+                if shadow_fn is None:
+                    from longrun.harness import after_stage_shadow
+                    shadow_fn = after_stage_shadow.score
+                rec["shadow"] = shadow_fn(answer, list(hits))
+            except Exception as exc:  # noqa: BLE001 — shadow is fail-open
+                rec["shadow"] = {
+                    "format": "longrun-after-stage-shadow/1",
+                    "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])}
     except Exception as exc:  # noqa: BLE001 — fail OPEN, by contract above
         rec = {"format": governance.FORMAT, "decision": "error",
                "action": ACTION, "stage": "after",
