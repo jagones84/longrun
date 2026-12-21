@@ -628,16 +628,27 @@ def _hit(score, rec):
 
     A record whose source file exists also carries its `mtime`, and `stale`
     says whether that file moved on after the record was written
-    (mtime > ts, the codeindex freshness comparison). No source file -> the
-    pre-existing shape, untouched.
+    (mtime > ts + 1e-6, the codeindex freshness comparison). No source file ->
+    the pre-existing shape, untouched. A non-numeric stored `mtime` (freeform
+    meta is stringified on write) is treated as None for the comparison:
+    `stale=False`, never a TypeError — retrieve()'s blanket except would
+    otherwise turn one bad record into a silent [] for the whole query.
     """
     hit = {"score": round(score, 3), "kind": rec.get("kind"), "mid": rec.get("mid"),
            "ts": rec.get("ts"), "content": (rec.get("content") or "")[:300]}
-    mtime = rec.get("mtime")
-    if mtime is not None:
-        hit["mtime"] = mtime
-        ts = rec.get("ts")
-        hit["stale"] = bool(ts is not None and mtime > ts)
+    raw_mtime = rec.get("mtime")
+    if raw_mtime is not None:
+        hit["mtime"] = raw_mtime
+        try:
+            mtime = float(raw_mtime)
+        except (TypeError, ValueError):
+            mtime = None
+        try:
+            ts = float(rec.get("ts"))
+        except (TypeError, ValueError):
+            ts = None
+        hit["stale"] = bool(mtime is not None and ts is not None
+                            and mtime > ts + 1e-6)
     return hit
 
 

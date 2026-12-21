@@ -138,5 +138,20 @@ try:
 finally:
     A.router_stream = _orig
 
+# --- E. consolidate sort: equal support/key ties break by team ---------------
+# Review finding 2026-12-21: the sort had no team tie-break, so the order of
+# same-key/same-support guidelines depended on input order. Beta is fed FIRST;
+# canonical output must still order alpha before beta, dropping no lesson.
+cons_tie = guideline_budget.consolidate(
+    [{"text": "tie lesson canonical order", "outcome": "success",
+      "source_task": "tb", "team": "beta"},
+     {"text": "tie lesson canonical order", "outcome": "success",
+      "source_task": "ta", "team": "alpha"}])
+check("E1 consolidate tie-breaks equal support/key by team (canonical order)",
+      [r.get("team") for r in cons_tie["guidelines"]] == ["alpha", "beta"],
+      cons_tie.get("guidelines"))
+check("E2 tie case drops no lesson",
+      cons_tie["lossless"] and cons_tie["conserved"] == 2, cons_tie)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

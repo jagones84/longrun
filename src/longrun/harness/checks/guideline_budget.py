@@ -82,7 +82,9 @@ def consolidate(lessons):
         if g["team"] is not None:
             row["team"] = g["team"]
         out.append(row)
-    out.sort(key=lambda r: (-r["support"], r["key"]))
+    # Team breaks support/key ties so the order is canonical across teams and
+    # input orders; team-less rows all key on "" so their order is unchanged.
+    out.sort(key=lambda r: (-r["support"], r["key"], r.get("team") or ""))
     conserved = sum(r["support"] for r in out)
     return {
         "format": FORMAT,
