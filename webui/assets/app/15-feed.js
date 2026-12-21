@@ -41,7 +41,7 @@ import { esc, loadIndexCfg } from './19-knowledge-docs.js';
 import { _artIfOpen, loadEdits, refreshEdits, _gitMergeRefresh } from './20-git.js';
 import { linkifyAll } from './21-diff-markdown.js';
 import { loadMemories } from './22-terminal-memory.js';
-import { _settleHandles, revealActiveSession } from './23-layout-boot.js';
+import { _closeSessionsChrome, _settleHandles, revealActiveSession } from './23-layout-boot.js';
 
 let turnSSE = {};                // sessionId -> EventSource of a running chat turn
 let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
@@ -1651,6 +1651,15 @@ function _closeDrawers() {
   const bd = $("backdrop"); if (bd) bd.classList.remove("show");
 }
 function openTab(name) {
+  // 2026-12-21 (operator, phone screenshots): a panel opened from the strip
+  // above the message box (tasks/files/queue/background/goal) stayed painted
+  // over the next sheet — the borrowed #csBody is an absolute dropup (z70)
+  // inside the chat column, so the inspector drawer slid under it and the
+  // panel could only be closed by returning to chat and re-tapping its icon.
+  // A sheet switch IS a page switch: drop the sessions chrome through the ONE
+  // existing closer (the same helper showControl/showMarket/showArtifacts
+  // use), so the panel is CLOSED (borrowed node returned home), not hidden.
+  try { _closeSessionsChrome(); } catch (_) {}
   const btn = document.querySelector('#tabbar button[data-tab="' + name + '"]');
   const wasActive = !!btn && btn.classList.contains("active");
   _closeDrawers();
