@@ -376,6 +376,34 @@ def _continue_turnstate(sid, state):
             pass
 
 
+def _unkept_promise(sess):
+    """True when the transcript tail is the orphan sweep's OWN unkept promise.
+
+    `reconcile_orphan_turns` closes a half-done turn with the notice "the
+    harness resumes it automatically when it can" as the LAST message. That
+    notice is a promise this function exists to keep (2026-12-18 incident,
+    pin 85a6a40346a7): a session still carrying it was never continued, so
+    its stamp is not a leftover to expire — whatever the stamp's age. The
+    resurrected sessions of 2026-12-20 did NOT end on the notice (their
+    tails were continuation markers or finished answers), so the staleness
+    bound below still drops those (pin 93c81b7537a6 C/F).
+    """
+    msgs = (sess or {}).get("messages") or []
+    if not msgs:
+        return False
+    last = msgs[-1] or {}
+    if last.get("role") != "assistant":
+        return False
+    meta = last.get("meta") or {}
+    notice = bool(meta.get("interrupted")
+                  or meta.get("error_detail") == "interrupted-by-restart"
+                  or "resumes it automatically" in str(last.get("content") or ""))
+    if not notice:
+        return False
+    # The promise only exists where a user turn was left half-done.
+    return any((m or {}).get("role") == "user" for m in msgs[:-1])
+
+
 def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             deliver=None, clear_after=True):
     """Resume the turns a restart interrupted.
@@ -572,7 +600,8 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         except (TypeError, ValueError):
             _stamp_at = 0.0
         if (info.get("ts") is None and _stamp_at
-                and _stamp_at < _stale_before):
+                and _stamp_at < _stale_before
+                and not _unkept_promise(sess)):
             try:
                 sess.pop("interrupted", None)
                 from longrun.memory import stores as _st2

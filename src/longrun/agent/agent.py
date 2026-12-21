@@ -5756,6 +5756,23 @@ def _turn_verify_verdict(answer, request_text, sess):
         return None
 
 
+def _blocked_stop(reason):
+    """2026-12-21 (autodebug 20261220-1405): a BLOCKING stop outranks the
+    closure verifier. A turn stopped by an anti-loop cap (`same_call_repeat`,
+    `blocked_repeat`) or a delegation failure must CLOSE with that reason:
+    the verifier's CONTINUE relaunches a fresh invocation whose counters
+    re-arm from zero, so the cap fires again and the cycle repeats — the
+    exact burn the cap exists to prevent. The keepgoing supervisor already
+    honours `lifecycle.is_blocked_stop`; the plain-chat end-game now does
+    too, at both of its relaunch doors (the bounce below and the forced
+    close). Never raises: an unreadable reason is not a blocking stop."""
+    try:
+        from longrun.memory import lifecycle as _lc
+        return _lc.is_blocked_stop(reason)
+    except Exception:  # noqa: BLE001 — the guard must never break a turn
+        return False
+
+
 def _turn_verify_bounce(answer, request_text, sess, used):
     """The INDEPENDENT post-turn verifier (operator 2026-11-20).
 
@@ -10336,8 +10353,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # 2026-11-20 (operator): before the turn closes, an INDEPENDENT verifier
         # reads the agent's own FINAL message against the request and its plan. If
         # it is incomplete, give the agent ONE more bounded round (`turn_verify`).
-        _tv_bounce = _turn_verify_bounce(answer, _request_thread_text, sess,
-                                         _turn_verify_used)
+        # 2026-12-21 (autodebug 20261220-1405): no verifier bounce after a
+        # BLOCKING stop — the turn closes with its stop reason instead.
+        _tv_bounce = None
+        if not _blocked_stop(_kg_stop_reason):
+            _tv_bounce = _turn_verify_bounce(answer, _request_thread_text, sess,
+                                             _turn_verify_used)
         if _tv_bounce:
             _turn_verify_used += 1
             msgs.append({"role": "assistant", "content": answer})
@@ -10352,7 +10373,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _mid_work = False
     _last_work_tool = ""
     if (not final_answer and not _hitl and not is_aborted(sess["id"])
-            and not (goal_mode and _kg_stop_reason)):
+            and not (goal_mode and _kg_stop_reason)
+            # 2026-12-21 (autodebug 20261220-1405): the forced close is the
+            # verifier's second relaunch door (its verdict re-arms work
+            # rounds below) — after a BLOCKING stop the turn closes with
+            # the gate's own error, exactly like a user abort does.
+            and not _blocked_stop(_kg_stop_reason)):
         # JAG-78b: the loop ran out of tool steps without a prose answer — force
         # one, but BUFFER it. Streaming it live leaked raw tool-call JSON into
         # the user's chat bubble when the model kept acting instead of answering

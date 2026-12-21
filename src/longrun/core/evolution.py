@@ -2086,10 +2086,13 @@ def restore_trunk(branch=None):
     with `would be overwritten by merge`, which the caller was told was a CONFLICT. This
     is the missing recovery path, and it is deliberately conservative:
 
-      * a dirty path is restored ONLY when its WORKING copy is byte-identical to that
+      * a dirty path is restored ONLY when its content is byte-identical to that
         path in `branch` (default: the current integration branch) — proven with
-        `git diff --quiet <branch> -- <path>`, which is empty exactly when the working
-        file equals the branch's blob;
+        `git diff --quiet <branch> -- <path>` for the working copy, or, for a
+        staged-only entry, `git diff --cached --quiet <branch> -- <path>` with
+        the working copy equal to the index; the restore lands on HEAD (index
+        AND working copy), so a path preserved on another branch does not stay
+        staged against HEAD (autodebug 20261220-0036);
       * a path with UNIQUE edits differs from the branch, so it is REFUSED and reported
         with the files named — the operator/agent must commit it, never lose it;
       * untracked files are not touched at all (no `status` row without `--untracked`),
@@ -2112,12 +2115,29 @@ def restore_trunk(branch=None):
                 "stdout": "nothing to restore: the integration checkout is clean"}
     restored, refused = [], []
     for p in dirty:
-        # Byte-identical to the NAMED branch? `diff --quiet` answers with its exit code.
+        # Preserved on the NAMED branch? Either diff answers: the working
+        # copy (`diff --quiet`) or the INDEX (`diff --cached --quiet`)
+        # byte-identical to `base` means the content survives on that
+        # branch, so dropping the local copy loses nothing. 2026-12-21
+        # (autodebug 20261220-0036): the old code only looked at the working
+        # copy and restored FROM `base` — for a staged entry restored from
+        # another branch, the index kept that branch's blob staged against
+        # HEAD, the checkout stayed DIRTY and evolve.merge deadlocked.
+        # Restoring from HEAD resets index AND working copy, so the
+        # checkout is really clean afterwards; preservation was already
+        # proven against `base` before anything is dropped.
         same = _git(["diff", "--quiet", base, "--", p])["ok"]
+        if not same:
+            # Staged-only shape: the INDEX blob equals `base` AND the working
+            # copy equals the index (nothing unstaged on top). Both halves are
+            # required — index==base alone is true of every unstaged file,
+            # whose unique WORKING edits must still be refused.
+            same = (_git(["diff", "--cached", "--quiet", base, "--", p])["ok"]
+                    and _git(["diff", "--quiet", "--", p])["ok"])
         if not same:
             refused.append(p)
             continue
-        r = _git(["checkout", base, "--", p])
+        r = _git(["checkout", "HEAD", "--", p])
         (restored if r["ok"] else refused).append(p)
     out = {"ok": not refused, "branch": base, "restored": restored,
            "refused": refused, "dirty": dirty}

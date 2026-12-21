@@ -114,9 +114,12 @@ class FakeWorkers:
         self.by_id = {}
 
     def spawn(self, goal, parent_run_id=None, max_steps=4, model=None, depth=0,
-              role=None, session=None, on_event=None):
+              role=None, session=None, on_event=None, worktree=None):
         # JAG-662: `session_jobs.run` now forwards the caller's emitter, so the double
         # must mirror the REAL `subagent.spawn` signature (which accepts on_event).
+        # 2026-12-21 (audit of evo/autodebug-janitor-20261220): run() also forwards
+        # `worktree=` since 635e1cf2 — the double accepts it for the same reason;
+        # without it every spawn raised TypeError and C1 saw zero starts.
         # Ignored here: this test pins ordering and dependency input, not the frames.
         tid = "sb_%d" % (len(self.by_id) + 1)
         with self.lock:
