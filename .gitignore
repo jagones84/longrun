@@ -65,6 +65,13 @@ trash/
 # `.agent-measure.py` reached a commit by accident (`c28f143f`).
 /.agent-*.py
 
+# `python.run` staging scripts (`_repl_<hex>.py`): the REPL stages the snippet
+# in the session workspace and removes it in a `finally` — a process killed
+# mid-run leaves one behind in the repo root (autodebug 20261219-1245). It is
+# scratch, never source: ignored at the root so a leftover can neither dirty
+# `git status` nor ride an accidental commit.
+/_repl_*.py
+
 # Agent-produced audit/test deliverables (`reports/…`) are the output of ONE run,
 # exactly like `trash/` — never a shipped artifact. `88f774c` tracked four such
 # files by accident; 79662b137ec0 removed them from the index and they stay on disk only

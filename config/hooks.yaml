@@ -51,7 +51,11 @@ hooks:
   # block_on_fail turns any non-zero exit into a BLOCK; the opt-out is removing
   # this line, not hoping the guard stays healthy.
   - event: PreToolUse
-    matcher: '^(git|shell)(\..+)?$'
+    matcher: '^(git|shell|python)(\..+)?$'
     command: "python3 scripts/hooks/guard_git.py"
+  # 2026-12-21 (autodebug 20261219-1352): the matcher also covers `python` —
+  # the guard judges the git writes a `python.run` snippet hands to a process
+  # spawner by the same rules, so the boundary no longer depends on the
+  # backend an agent happened to pick.
     timeout_secs: 10
     block_on_fail: true
