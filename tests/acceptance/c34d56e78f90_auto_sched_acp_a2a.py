@@ -58,5 +58,38 @@ check("5c unknown method still -32601",
       acp.handle_acp_message({"jsonrpc": "2.0", "id": 6, "method": "nope",
                               "params": {}}).get("error", {}).get("code") == -32601)
 
+# ---- 6. A2A truth: the surface claims only what the ledger holds -----------
+# Frontier wide cycle 2026-12-22: on the old body, a2a/status answered
+# "working" for ANY task_id (including never-sent ones) and a2a/send called
+# a job_create that does not exist, failing silently on every send.
+import tempfile  # noqa: E402
+
+os.environ["LONGRUN_DATA_DIR"] = tempfile.mkdtemp(prefix="c34-a2a-")
+sent = acp.handle_acp_message({"jsonrpc": "2.0", "id": 7, "method": "a2a/send",
+                               "params": {"goal": "ledger probe goal",
+                                          "task_id": "task-c34-probe"}})
+check("6a a2a/send records the task as submitted, no job claimed",
+      sent.get("result", {}).get("status") == "submitted"
+      and "job_id" not in sent.get("result", {}), sent)
+st = acp.handle_acp_message({"jsonrpc": "2.0", "id": 8, "method": "a2a/status",
+                             "params": {"task_id": "task-c34-probe"}})
+check("6b a2a/status reads the ledger back",
+      st.get("result", {}).get("status") == "submitted"
+      and st.get("result", {}).get("goal") == "ledger probe goal", st)
+ghost = acp.handle_acp_message({"jsonrpc": "2.0", "id": 9, "method": "a2a/status",
+                                "params": {"task_id": "task-never-sent"}})
+check("6c a2a/status for an unknown task is an error, not 'working'",
+      ghost.get("error", {}).get("code") == -32602, ghost)
+cx = acp.handle_acp_message({"jsonrpc": "2.0", "id": 10, "method": "a2a/cancel",
+                             "params": {"task_id": "task-c34-probe",
+                                        "reason": "probe done"}})
+check("6d a2a/cancel updates the ledger",
+      cx.get("result", {}).get("status") == "cancelled"
+      and cx.get("result", {}).get("ledger") is True, cx)
+st2 = acp.handle_acp_message({"jsonrpc": "2.0", "id": 11, "method": "a2a/status",
+                              "params": {"task_id": "task-c34-probe"}})
+check("6e status after cancel is cancelled",
+      st2.get("result", {}).get("status") == "cancelled", st2)
+
 print("TOTAL %d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

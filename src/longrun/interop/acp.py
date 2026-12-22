@@ -195,6 +195,40 @@ def _srv():
     return server
 
 
+def _a2a_ledger_path():
+    """The A2A task ledger: one JSON file in the data home.
+
+    Resolved at call time so tests can point `LONGRUN_DATA_DIR` at a temp
+    home. The ledger is the ONLY state the a2a/* surface may claim.
+    """
+    import os
+    base = os.environ.get("LONGRUN_DATA_DIR")
+    if not base:
+        try:
+            from longrun.util.paths import DATA_DIR
+            base = DATA_DIR
+        except Exception:  # noqa: BLE001 — a caller without the app
+            base = "."
+    return os.path.join(base, "acp_a2a_tasks.json")
+
+
+def _a2a_ledger_load():
+    try:
+        with open(_a2a_ledger_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:  # noqa: BLE001 — no ledger yet = no tasks
+        return {}
+
+
+def _a2a_ledger_save(ledger):
+    try:
+        from longrun.util.fswrite import write_text
+        write_text(_a2a_ledger_path(), json.dumps(ledger, indent=1))
+    except Exception:  # noqa: BLE001 — the reply is already built
+        pass
+
+
 def handle_acp_message(msg):
     """Handle one ACP JSON-RPC message.
 
@@ -344,7 +378,7 @@ def handle_acp_message(msg):
                                 "note": "portable history: replay these run records "
                                         "into the next agent; no silent cross-agent loss"})
 
-    # --- A2A delegated tasks (a2a/1, mapped onto jobs/runs) ---
+    # --- A2A delegated tasks (a2a/1, recorded in the task ledger) ---
     if method == "a2a/send":
         goal = str(params.get("goal") or "").strip()
         if not goal:
@@ -359,19 +393,24 @@ def handle_acp_message(msg):
                     _ch.trace_id_from_seed(task_id) if trace_id is None else trace_id)
             except Exception:
                 traceparent = None
-        try:
-            job_id = None
-            from longrun.core import api_v02 as _api
-            job = _api.job_create(goal, str(params.get("assignee") or ""))
-            if isinstance(job, dict) and job.get("id"):
-                job_id = job["id"]
-        except Exception:
-            job_id = None
+        # Truthful surface (frontier wide cycle 2026-12-22): the previous
+        # body called `api_v02.job_create`, which does not exist — the call
+        # failed silently inside try/except on EVERY send, no job was ever
+        # created, yet the reply claimed a state. Now the task is recorded
+        # in the persistent ledger and the reply claims only what the ledger
+        # holds: `submitted` (accepted, NOT dispatched — dispatching a peer's
+        # task into the job system is an operator authority decision).
+        rec = {"task_id": task_id, "goal": goal, "status": "submitted",
+               "ts": time.time(),
+               "assignee": str(params.get("assignee") or "")}
+        ledger = _a2a_ledger_load()
+        ledger[task_id] = rec
+        _a2a_ledger_save(ledger)
         out = {"format": "longrun-a2a-task/1", "task_id": task_id,
-               "goal": goal, "status": "working" if job_id else "submitted",
-               "ts": time.time()}
-        if job_id:
-            out["job_id"] = job_id
+               "goal": goal, "status": "submitted",
+               "ts": rec["ts"],
+               "note": "recorded in the A2A task ledger; not dispatched to "
+                       "a job (no job was created)"}
         if trace_id is not None:
             out["trace_id"] = str(trace_id)
         if traceparent is not None:
@@ -388,26 +427,38 @@ def handle_acp_message(msg):
         task_id = str(params.get("task_id") or "").strip()
         if not task_id:
             return _acp_error(msg_id, -32602, "task_id required")
-        return _acp_ok(msg_id, {"format": "longrun-a2a-task/1",
-                                "task_id": task_id, "status": "working",
-                                "note": "query jobs/runs ledger for terminal state"})
+        # The ledger is the only state this surface may claim: the previous
+        # body answered "working" for ANY task_id, including ones that never
+        # existed. Unknown id is an error, not a state.
+        rec = _a2a_ledger_load().get(task_id)
+        if not rec:
+            return _acp_error(msg_id, -32602,
+                              "unknown task_id: %s" % task_id)
+        out = {"format": "longrun-a2a-task/1", "task_id": task_id,
+               "goal": rec.get("goal"), "status": rec.get("status"),
+               "ts": rec.get("ts")}
+        if rec.get("reason"):
+            out["reason"] = rec["reason"]
+        return _acp_ok(msg_id, out)
 
     if method == "a2a/cancel":
         task_id = str(params.get("task_id") or "").strip()
         if not task_id:
             return _acp_error(msg_id, -32602, "task_id required")
         reason = str(params.get("reason") or "cancelled by peer")
-        try:
-            from longrun.core import api_v02 as _api2
-            cancelled = _api2.job_cancel(task_id, reason) if hasattr(_api2, "job_cancel") else None
-        except Exception:
-            cancelled = None
+        ledger = _a2a_ledger_load()
+        rec = ledger.get(task_id)
+        if not rec:
+            return _acp_error(msg_id, -32602,
+                              "unknown task_id: %s" % task_id)
+        rec["status"] = "cancelled"
+        rec["reason"] = reason
+        rec["ts"] = time.time()
+        ledger[task_id] = rec
+        _a2a_ledger_save(ledger)
         out = {"format": "longrun-a2a-task/1", "task_id": task_id,
-               "status": "cancelled", "reason": reason, "ts": time.time()}
-        if isinstance(cancelled, dict) and cancelled:
-            out["ledger"] = True
-        else:
-            out["note"] = "no live job held this task id; recorded as cancelled"
+               "status": "cancelled", "reason": reason, "ts": rec["ts"],
+               "ledger": True}
         return _acp_ok(msg_id, out)
 
     if method in ("agent-card", "a2a/card"):
