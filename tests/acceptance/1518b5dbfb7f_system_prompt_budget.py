@@ -193,7 +193,12 @@ def check(name, ok, detail=""):
 # core skill (spec point 13, always:true, injected in full, ~2.5k) plus the
 # autodebug triage line on inefficiency reporting (spec point 2). Kept EQUAL
 # to 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
-BUDGET = 62000
+# 2026-12-22 (frontier wide cycle): 62000 -> 63500 — MEASURED sections=62,279 /
+# assembled=63,001. The growth is INTENDED: the nightly mid-turn compaction
+# debounce body plus the door-provenance invariant the operator's bug->spec
+# rule ordered into ENGINEERING_POLICY (frontier cycle R2). Kept EQUAL to
+# 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
+BUDGET = 63500
 
 
 def render(sec, sess, ws):

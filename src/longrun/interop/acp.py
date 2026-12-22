@@ -449,8 +449,14 @@ def handle_acp_message(msg):
         ledger = _a2a_ledger_load()
         rec = ledger.get(task_id)
         if not rec:
-            return _acp_error(msg_id, -32602,
-                              "unknown task_id: %s" % task_id)
+            # Cancel is a record, not a lookup (pin 3a555641a52d): a cancel
+            # for a task this surface never saw still lands as a tombstone,
+            # so the ledger holds the cancellation truthfully instead of
+            # erroring. Status of an unknown id stays an error — a state
+            # claim — while a cancel is an act the peer performed.
+            rec = {"task_id": task_id, "goal": "", "status": "cancelled",
+                   "ts": time.time(),
+                   "note": "cancel recorded without a prior send record"}
         rec["status"] = "cancelled"
         rec["reason"] = reason
         rec["ts"] = time.time()
