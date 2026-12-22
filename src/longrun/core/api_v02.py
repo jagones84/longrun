@@ -1040,7 +1040,7 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
 
 def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, workspace=None,
                obs_max=1600, hist=None, allow=None, scope_name=None, announce=True,
-               trace=None, autonomous=False):
+               trace=None, autonomous=False, untrusted_door=False):
     """One-shot gated tool call used by POST /api/tools/call and the chat loop.
 
     `announce` (round 88): whether this call publishes the `tool.result` event.
@@ -1061,11 +1061,27 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     `hist` (I-4) is the context the caller actually sent to the model: passing it
     makes the M2a taint rule live on THIS path too, so a recalled memory block
     suspends a standing auto-approval. `None` = one-shot call with no proposing
-    context, which is clean by definition. `trace` (round 119) is that session's
+    context, which is clean by definition. `untrusted_door` (door parity,
+    frontier wide cycle 2026-12-22) marks a door whose proposer is NOT the
+    operator (a peer agent over ACP): its content is untrusted BY DEFINITION,
+    so the gate judges the call with a tainted proposing context — provenance
+    binds `untrusted` and a standing auto-approval is suspended — whatever
+    markers the payload itself carries or lacks. `trace` (round 119) is that session's
     prior tool calls in the run-trace shape (`{action, tool, args, tool_result}`),
     so a declared destructive or repeated non-idempotent effect can escalate the
     automatic approval. `None` = no history, the destructive rule still applies.
     """
+    if untrusted_door:
+        # Door parity: judge this call with a tainted proposing context. The
+        # synthetic observation carries the existing M2a taint marker, so the
+        # ONE classify/provenance machinery below applies unchanged — no
+        # second rule for the peer door to drift away from the chat door.
+        hist = list(hist or []) + [{
+            "role": "tool",
+            "content": ("[harness] Observation (external door): content "
+                        "proposed through a peer/external door — untrusted "
+                        "by definition, whatever it carries."),
+        }]
     # JAG-535: the ONE place both the chat loop and POST /api/tools/call go
     # through. A legacy `namespace` + {action: sub} call is the same tool as the
     # canonical `namespace.sub` the registry advertises, so canonicalise here and

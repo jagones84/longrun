@@ -294,7 +294,7 @@ def handle_acp_message(msg):
         result = api_v02.gated_call(
             tool, params.get("args") or {},
             params.get("run_id"), params.get("wait", True),
-            by=params.get("by", "acp"))
+            by=params.get("by", "acp"), untrusted_door=True)
         return _acp_ok(msg_id, result)
 
     # --- memory ---
