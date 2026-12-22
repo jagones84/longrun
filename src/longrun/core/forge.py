@@ -4472,7 +4472,23 @@ def cmd_goldenanswers(args):
         _emit(golden_answers, golden_answers.load_golden(doc))
         return
     doc = _load_doc(args, "golden-answers evaluate FILE.json")
-    _emit(golden_answers, golden_answers.evaluate(doc.get("record") or doc),
+    answers = None
+    answers_path = getattr(args, "answers", None)
+    if answers_path:
+        try:
+            with open(answers_path, encoding="utf-8") as fh:
+                answers = json.load(fh)
+        except (OSError, ValueError) as e:
+            _emit(golden_answers, {"format": golden_answers.FORMAT, "verdict": "config-error",
+                                   "reason": "config-error: cannot read --answers file: %s" % e},
+                  codes=lambda o: 2)
+            return
+        if not isinstance(answers, dict):
+            _emit(golden_answers, {"format": golden_answers.FORMAT, "verdict": "config-error",
+                                   "reason": "config-error: --answers file must be a JSON object {case_id: answer}"},
+                  codes=lambda o: 2)
+            return
+    _emit(golden_answers, golden_answers.evaluate(doc.get("record") or doc, answers=answers),
           codes=lambda o: 0 if o.get("verdict") == "pass" else 1)
 
 
@@ -7495,6 +7511,8 @@ def _build_parser():
     p = sub.add_parser("golden-answers"); \
         p.add_argument("action", choices=["load", "evaluate"]); \
         p.add_argument("file", nargs="?", help="JSON: {record} or {version, cases}"); \
+        p.add_argument("--answers", metavar="FILE.json", default=None, \
+                       help="evaluate only: JSON object {case_id: answer} overriding the reference answers"); \
         p.set_defaults(fn=cmd_goldenanswers)
     p = sub.add_parser("museprincipals"); \
         p.add_argument("action", choices=["principals", "precedence", "access",
