@@ -6146,6 +6146,32 @@ def _delegated_review_text(state):
 _EFFORT_ARTEFACT = re.compile(r"`[^`\n]+`|\b[\w./-]+\.(?:json|csv|md|py|txt|xlsx|pdf|html|yaml|yml)\b", re.I)
 
 
+# 2026-12-22 sweep [w3]: bound CONSECUTIVE ineffective mid-turn folds per turn.
+# When the keep-recent floor prevents shrinking, re-invoking the summariser on
+# every model call burns critical-path tokens without progress; an effective
+# fold resets the counter, so healthy long turns keep unlimited compactions.
+_MIDTURN_COMPACT_MAX_INEFFECTIVE = 3
+
+
+def _midturn_compact_ineffective(stats):
+    """True when a fold did not shrink the effective prompt (or failed)."""
+    try:
+        if not stats or not int(stats.get("compacted") or 0):
+            return True
+        if "shrank" in stats:
+            return not bool(stats.get("shrank"))
+        before = stats.get("prompt_tokens_before")
+        after = stats.get("prompt_tokens_after")
+        if before is None or after is None:
+            before = stats.get("input_tokens", stats.get("tokens_before"))
+            after = stats.get("tokens_after")
+        if before is None or after is None:
+            return True
+        return not int(after) < int(before)
+    except Exception:  # noqa: BLE001 — a check must never break a turn
+        return True
+
+
 def _midturn_compact(sess, prompt_tokens, window_tokens=None):
     """Fold a turn's INHERITED transcript because it began over the trigger.
 
@@ -8102,7 +8128,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         here and adopt it, exactly as the manual `context.compact` path does
         (`_sync_compacted_turn` below).
         """
-        nonlocal msgs, _turn_base, ctx_stats
+        nonlocal msgs, _turn_base, ctx_stats, _midturn_ineffective
         try:
             _budget = context_budget(model)
             if not _budget:
@@ -8171,13 +8197,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # The drop loop only bought what THIS turn added; the inherited
             # transcript is untouched by it. Compact it for real now, and only
             # report an overflow when even that leaves the prompt over the limit.
-            if _used() > _limit and not is_aborted(sess["id"]):
+            if _used() > _limit and not is_aborted(sess["id"]) and _midturn_ineffective < _MIDTURN_COMPACT_MAX_INEFFECTIVE:
                 try:
                     # 2026-12-13: the basis is `min(prompt, window)` — `target_pct`
                     # is a share of the prompt BEFORE compaction (was the window),
                     # capped at the window so an over-limit prompt still shrinks.
                     # See `_midturn_compact`.
                     _cstats = _midturn_compact(sess, min(_used(), _budget), _budget)
+                    if _midturn_compact_ineffective(_cstats):
+                        _midturn_ineffective += 1
+                    else:
+                        _midturn_ineffective = 0
                     if int((_cstats or {}).get("compacted") or 0):
                         msgs, _turn_base, _new_ctx = _sync_compacted_turn(
                             sess, msgs, _turn_base, message, tool_ctx, model,
@@ -8319,6 +8349,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # turns the closure verdict from "check it yourself" into "you missed THIS".
     _review_known = ""
     _goal_close_used = False  # JAG-504: one goal-closure round per /goal turn
+    _midturn_ineffective = 0  # consecutive ineffective mid-turn folds this turn
     _empty_streak = 0         # bounded retries for an EMPTY model message (max 2)
     # 2026-11-16: the streak alone was NOT a bound. A CONTINUE park resets it, and
     # any non-empty-but-useless reply resets it too, so one turn produced SEVEN
