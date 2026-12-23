@@ -104,12 +104,13 @@ check("1b clear_abort drops the flag", steering.is_aborted("s1") is False)
 co = _fn(AG, "def chat_once(")
 check("2a chat_once no longer clears a pending abort (it ran after the planner)",
       "clear_abort(" not in co, [l for l in co.splitlines() if "clear_abort" in l][:1])
-check("2b the stream turn clears the abort at turn start",
-      'clear_abort(sess["id"])' in HTTP)
+check("2b the stream turn clears the STALE abort at turn start",
+      'clear_stale_abort(sess["id"], time.time())' in HTTP)
 check("2c the sync /api/chat turn clears it at turn start too",
-      HTTP.count('clear_abort(sess["id"])') >= 2, HTTP.count('clear_abort(sess["id"])'))
+      HTTP.count('clear_stale_abort(sess["id"], time.time())') >= 2,
+      HTTP.count('clear_stale_abort(sess["id"], time.time())'))
 check("2d the in-process MCP chat clears it at turn start",
-      'clear_abort(sess["id"])' in V02)
+      'clear_stale_abort(sess["id"], time.time())' in V02)
 check("2e the planner call is abortable (a Stop kills it, not waits for it)",
       'cancel=(lambda: is_aborted(sess["id"]) or (' in HTTP
       and "_goal_mode and _goal_started is not None" in HTTP

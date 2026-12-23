@@ -74,7 +74,8 @@ from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
 # reach the transcript even while the running turn is blocked).
-from longrun.util.steering import (clear_abort, is_aborted, new_steer_id as _new_steer_id,
+from longrun.util.steering import (clear_abort, clear_stale_abort, is_aborted,
+                                   new_steer_id as _new_steer_id,
                                    push_abort, push_steer)
 
 
@@ -918,12 +919,12 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         _inflight.begin(sess["id"], _turn_tok)
     except Exception:  # noqa: BLE001 — bookkeeping must not break a turn
         pass
-    # JAG-431q: drop any stale abort LEFT OVER from a previous turn AT TURN START —
-    # before the planner/graph/answer emit their own model calls. It used to be cleared
-    # inside `chat_once`, i.e. AFTER the planner had already run: a Stop pressed during
-    # that window (the UI shows the turn as running from the very first moment) was
-    # silently wiped and the whole turn ran anyway ("Stop does nothing").
-    clear_abort(sess["id"])
+    # JAG-431q / W1: drop any abort LEFT OVER from a previous turn AT TURN START —
+    # before the planner/graph/answer emit their own model calls — but KEEP a Stop
+    # the operator pressed DURING this turn (a Stop in the planner window used to be
+    # wiped here and the whole turn ran anyway: "Stop does nothing"). Only an abort
+    # stamped BEFORE `_turn_started` is stale.
+    clear_stale_abort(sess["id"], time.time())
 
     def _delta(channel, text):
         # 2026-11-01: publish FIRST (it returns the durable event) and announce it
@@ -4839,10 +4840,10 @@ class Handler(BaseHTTPRequestHandler):
                 _fresh = load_session(sess["id"])
                 if _fresh:
                     sess = _fresh
-                # JAG-431q: clear a stale abort from a PREVIOUS turn here — at the very
-                # start of this turn, before compaction/planner/answer model calls — so a
-                # Stop pressed during any of them is honoured (see the stream path).
-                clear_abort(sess["id"])
+                # JAG-431q / W1: clear a stale abort from a PREVIOUS turn here — at the
+                # very start of this turn — but KEEP a Stop pressed during THIS turn
+                # (the planner/compaction/answer window; see the stream path).
+                clear_stale_abort(sess["id"], time.time())
                 # JAG-157: explicit model wins, else the session's own model.
                 sess = prepare_session_for_turn(sess, body.get("model") or sess.get("model"))  # JAG-70: auto-compact at the policy trigger
                 mark = session_mark(sess)  # JAG-51: boundary of this request
