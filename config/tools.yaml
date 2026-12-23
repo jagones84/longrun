@@ -601,8 +601,9 @@ budget:
   # Daily MONEY hard stop, PER AGENT (its session's priced ledger since local
   # midnight). 0 = off (today's behaviour). When an agent's spend reaches the cap
   # the harness runs no further turn/run for it until the next day: the headless
-  # v2 loop stops with termination="budget", and a job/routine turn is refused
-  # (the job fails loudly). Ported from Paperclip's per-agent budget hard stop.
+  # v2 loop stops with termination="budget", a job/routine turn is refused
+  # (the job fails loudly), and an INTERACTIVE chat turn is refused the same way
+  # (`agent.chat_once`). Ported from Paperclip's per-agent budget hard stop.
   max_usd_per_day: 0
   # Warn fraction (0-1): emitted as `agent.budget_warning` when spend crosses
   # this share of the cap, before the stop fires.
