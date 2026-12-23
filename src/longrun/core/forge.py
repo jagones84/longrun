@@ -947,8 +947,16 @@ def cmd_runs(args):
 
 
 def cmd_control(args):
-    out = req(*_route("control"), {"runId": args.value2, "action": args.value})
-    print(json.dumps({k: out.get(k) for k in ("id", "status", "goal")}, indent=2))
+    payload = {"runId": args.value2, "action": args.value}
+    # W5: `control steer RUN --message "…"` addresses the run's own typed inbox
+    # (a run — even a session-less subagent — is steerable from the caller).
+    if args.value == "steer":
+        payload["message"] = getattr(args, "message", "") or ""
+        payload["kind"] = getattr(args, "kind", "steer_add") or "steer_add"
+    out = req(*_route("control"), payload)
+    print(json.dumps({k: out.get(k) for k in ("id", "status", "goal", "ok",
+                                              "run_id", "kind", "queue_depth")},
+                     indent=2))
 
 
 def cmd_memory(args):
@@ -6851,8 +6859,10 @@ def _build_parser():
     p = sub.add_parser("runs"); \
         p.add_argument("action", choices=["ls", "show", "trace", "summary", "node"]); \
         p.add_argument("value", nargs="?"); p.add_argument("value2", nargs="?"); p.set_defaults(fn=cmd_runs)
-    p = sub.add_parser("control"); p.add_argument("action", choices=["pause", "resume", "abort"]); \
-        p.add_argument("run"); p.set_defaults(fn=cmd_control)
+    p = sub.add_parser("control"); p.add_argument("action", choices=["pause", "resume", "abort", "steer"]); \
+        p.add_argument("run"); p.add_argument("--message", default=""); \
+        p.add_argument("--kind", default="steer_add", choices=["steer_add", "steer_redirect"]); \
+        p.set_defaults(fn=cmd_control)
     sub.add_parser("sandbox").set_defaults(fn=cmd_sandbox)
     p = sub.add_parser("mcp"); p.add_argument("action", nargs="?", default="tools", choices=["tools", "search", "code", "ls", "add", "remove", "reload", "local-file"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--json"); p.set_defaults(fn=cmd_mcp)

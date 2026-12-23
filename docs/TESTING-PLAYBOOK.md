@@ -277,3 +277,41 @@ read-only tool) — the battery was green the whole time.
 
 **Never** finish before: the battery is 100% green on the fix, the app has been restarted on
 that tree, and the operator can WATCH the fixed behaviour in the WebUI.
+
+## 9. The single live session test (S1–S7) — the session/orchestrator protocol
+
+**When:** after ANY change to session messaging, steering, jobs, the scheduler or peer
+(`agentcall`) calls, BEFORE claiming it done. Pins and the battery are the PREREQUISITE for this
+run, never its substitute: they prove the code runs; this proves the BEHAVIOUR on the real API
+surface.
+
+**Setup.** One dedicated FRESH session, `livetest-<YYYYMMDD-HHMM>`, never an operator session;
+the cheapest routed model; deterministic tasks with known markers (`LT-<run>-<scenario>`). Drive
+and observe from OUTSIDE the session (`/api/chat/live`, `/api/chat/steer`, `/api/chat/abort`,
+`sessions.peek`) — the session under test never grades itself. Restart on the merged tree first
+(`/api/diagnostics` 0/0/0/0).
+
+**The scenarios (in order; each with a deliberate ~20 s slow step so a steer lands mid-turn, not
+before or after it):**
+
+| # | Scenario | Pass |
+| --- | --- | --- |
+| S1 | a message sent mid-turn does NOT abort it | the same run finishes A+B, zero abort |
+| S2 | a `steer_redirect` during a slow step does not interrupt the step and applies at the NEXT step | the step completes; the redirect takes effect next; never retro-applied |
+| S3 | only an explicit `stop` aborts | after a steer the turn is still running; after the abort it closes ≤10 s |
+| S4 | a detached job leaves the session free and returns as a typed `handoff` the next turn integrates | session free during the job; the handoff arrives as an event, never a fake user bubble |
+| S5 | an `agentcall` peer is readable, steerable and stoppable by its caller WHILE running | the read returns the real state; the steer changes the marker; the stop lands ≤10 s — all from the caller |
+| S6 | a routine fires a fresh run and hands off to its origin session without interrupting it | a separate run; the origin is not interrupted; the handoff is delivered (if fired manually instead of by clock, report the clock path as unproven) |
+| S7 | the repeat-success guard steers a repeated call without killing the turn (regression) | the turn survives the repetition |
+
+**Verdict table — one row per changed item, never a global "done":** DONE (worked and was seen
+in this run) / VERIFIED (live evidence: run_id, marker, timestamp) / REMAINS (skipped or
+ambiguous — stated as such, never "probably ok").
+
+**Stall rule.** Check progress on the live stream every 30 s; two consecutive checks with no new
+events and no tool running → `POST /api/chat/abort`, read the partial state, mark the scenario
+FAILED (stall), move on. Never re-send inside a blocked turn; a timeout is a FAIL, not a retry.
+
+**Bounds.** ≤15 min wall-clock, ≤6 mother-session turns. Keep the `livetest-…` session afterwards
+(never clear it); open an autodebug entry for every FAIL. The test is valid for the commit it ran
+on.
