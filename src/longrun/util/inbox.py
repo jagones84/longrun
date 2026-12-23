@@ -53,12 +53,20 @@ def report(mode, *, session="", job="", message_id=""):
         return "Delivery: %s." % (mode or "turn")
 
 
-def deliver(sess_id, text, from_session=None):
+def deliver(sess_id, text, from_session=None, kind=None, sender=None, payload=None):
     """Hand ``text`` to ``sess_id``: queue it if the session is busy, else start a turn.
 
     Returns ``{"ok", "mode": "steer"|"turn"|"", "session", "messages",
     "queue_depth"|"job", "error"}``. ``messages`` is the session's message count
     BEFORE the delivery, so a caller can read back exactly this reply.
+
+    W3 ``kind``: a NON-steer typed event (today the job ``handoff``). Its record
+    is the SessionInbox event, delivered exactly ONCE — BUSY appends a ``pending``
+    event the loop drains and renders per kind (a ``handoff`` is an OBSERVATION,
+    never a user bubble); IDLE starts a real turn AND leaves an ``applied`` record
+    bound to the same text so the typed ledger shows the completion without the
+    loop re-injecting it. ``kind=None``/``"user_msg"``/a steer kind keeps the
+    original two-branch rule unchanged.
     """
     sid = str(sess_id or "").strip()
     body = str(text or "").strip()
@@ -81,6 +89,8 @@ def deliver(sess_id, text, from_session=None):
                 "code": "not_found", "subject": sid,
                 "error": "no such session: %s" % sid}
     before = len(sess.get("messages") or [])
+    if _typed_event(kind):
+        return _deliver_typed(sid, body, before, str(kind), sender, payload)
     if _busy(sid) or _recent_turn(sid):
         return _queue(sid, body, before)
     res = _turn(sid, body, before)
@@ -90,6 +100,39 @@ def deliver(sess_id, text, from_session=None):
         return _queue(sid, body, before)
     if res.get("ok"):
         _mark_turn(sid)
+    return res
+
+
+def _typed_event(kind):
+    """True for a non-steer, non-user typed event (today: a job ``handoff``)."""
+    k = str(kind or "").strip()
+    if not k or k == "user_msg":
+        return False
+    try:
+        from longrun.util import session_inbox as _sib
+        return k in _sib.KINDS and k not in _sib.STEER_KINDS
+    except Exception:  # noqa: BLE001 — an unreadable store is not a typed event
+        return False
+
+
+def _deliver_typed(sid, body, before, kind, sender, payload):
+    """ONE typed SessionInbox event, delivered by the busy/idle rule (W3)."""
+    from longrun.util import session_inbox as _sib
+    if _busy(sid) or _recent_turn(sid):
+        _sib.append(sid, kind, text=body, sender=sender, payload=payload)
+        return {"ok": True, "mode": kind, "session": sid, "messages": before,
+                "queue_depth": _sib.depth(sid).get("pending")}
+    res = _turn(sid, body, before)
+    if res.get("mode") == "busy":
+        _sib.append(sid, kind, text=body, sender=sender, payload=payload)
+        return {"ok": True, "mode": kind, "session": sid, "messages": before,
+                "queue_depth": _sib.depth(sid).get("pending")}
+    if res.get("ok"):
+        _mark_turn(sid)
+        # Record-only: the turn already carries the words; an APPLIED event is
+        # never drained again, so the loop cannot double-inject it.
+        _sib.append(sid, kind, text=body, sender=sender, payload=payload,
+                    state="applied")
     return res
 
 
