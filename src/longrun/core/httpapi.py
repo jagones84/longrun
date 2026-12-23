@@ -109,6 +109,14 @@ def watch_client(conn, sess_id, stop, poll=2.0):
     calling the model for another 3+ minutes — paid work whose answer could never
     be delivered. `stop` is set by the turn's own `finally`, so the watcher never
     outlives it. Never raises: a watcher must not be able to kill a turn.
+
+    Orchestrator `stop` protocol (Q1, W2): this is the ONE deliberate exception
+    to "a disconnect is never a stop". A synchronous `POST /api/chat` has exactly
+    one reader — the request that opened it — so when that reader is gone the
+    turn has nowhere to deliver; the CLI's whole usage pattern is built on this
+    lifeline. A steer (`/api/chat/steer`, any kind) never reaches here and never
+    aborts. The detached doors (`/api/chat/start`, `/api/chat/stream`) have their
+    own lifetime and are NOT watched.
     """
     try:
         while not stop.wait(poll):
@@ -4387,6 +4395,19 @@ class Handler(BaseHTTPRequestHandler):
             snap = events.active_snapshot()
             turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
                      for sid, info in snap.items()}
+            # W2: the typed inbox depth per RUNNING session — a running turn with a
+            # backlog reads differently from a busy-but-current one, and a steer a
+            # client just sent must be visible as queued work, not only as a claim.
+            # Bounded to the active set (a handful), so the poll stays cheap.
+            inbox = {}
+            try:
+                from longrun.util import session_inbox as _sib
+                for _sid in snap:
+                    _d = _sib.depth(_sid)
+                    if _d.get("pending") or _d.get("applied"):
+                        inbox[_sid] = _d
+            except Exception:  # noqa: BLE001 — liveness must never fail on the extra field
+                inbox = {}
             # 2026-12-19: `awaiting` — sessions parked on a `human.ask`, derived
             # from the same summary rows /api/sessions serves. A parked session
             # has NO active turn, so without this map it was indistinguishable
@@ -4403,6 +4424,7 @@ class Handler(BaseHTTPRequestHandler):
                 awaiting = {}
             return self._send(200, {"active": list(snap.keys()),
                                     "turns": turns,
+                                    "inbox": inbox,
                                     "awaiting": awaiting})
         if path == "/api/chat/attach":
             # JAG-181: resume following a still-running turn for `session`.
@@ -4965,8 +4987,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/chat/steer":
             # JAG-127b: drop a steering message into a RUNNING turn's loop (see
             # push_steer/drain_steer). No new turn, no new SSE.
+            # W2: `kind` is the typed verb — `steer_add` (append, default) or
+            # `steer_redirect` (the WebUI's ⇢ steer: REPLACE the current directive
+            # at the next step). Both are boundary injections that never abort the
+            # turn; only `POST /api/chat/abort` (the `stop` door) may stop it.
             sid = body.get("session") or qs.get("session")
             text = body.get("message") or qs.get("message", "")
+            _kind = str(body.get("kind") or qs.get("kind") or "steer_add")
+            if _kind not in ("steer_add", "steer_redirect"):
+                _kind = "steer_add"
             if not sid or not text:
                 return self._send(400, {"error": "session and message required"})
             # 2026-12-09 (operator, live: "i steered but get no response"). A steer
@@ -4997,14 +5026,16 @@ class Handler(BaseHTTPRequestHandler):
             # (a real user message, never `internal`), then announce it. The id is
             # minted here and handed to `push_steer` so it is recorded ONCE.
             steer_id = _new_steer_id()
-            depth = push_steer(sid, text, steer_id=steer_id)
+            depth = push_steer(sid, text, steer_id=steer_id, kind=_kind)
             _sess = _open_session(sid)
             if _sess is None:
                 return self._send(404, {"error": "session was deleted"})
             save_session(_sess)
-            publish("chat.steer", session=sid, text=text, queued=depth, id=steer_id)
+            publish("chat.steer", session=sid, text=text, queued=depth, id=steer_id,
+                    kind=_kind)
             publish("chat.user", session=sid, text=text, steer=True, id=steer_id)
-            return self._send(200, {"ok": True, "queued": depth, "id": steer_id})
+            return self._send(200, {"ok": True, "queued": depth, "id": steer_id,
+                                    "kind": _kind})
         if path == "/api/chat/abort":
             # JAG-129A: stops the in-flight turn (the agent must not continue).
             # JAG-431q: `all` aborts EVERY registered running turn — the UI's Stop is a

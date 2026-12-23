@@ -135,11 +135,12 @@ class ComposerStopSend(unittest.TestCase):
         self.assertEqual((got["stopped"], got["sent"]), (0, 1))
 
     def test_busy_with_a_draft_sends_in_steer_mode(self):
-        # INTENT CHANGE 2026-12-09 (operator: steer interrupts and takes over):
-        # the tooltip promises interruption, not injection into the running turn.
+        # INTENT CHANGE 2026-12-23 (W2 orchestrator protocol): a steer is a
+        # boundary injection, never an interrupt — the tooltip says so.
         got = state(True, "steer me", "steer")
         self.assertEqual(got["text"], "↑")
-        self.assertIn("interrupt the running turn", got["title"])
+        self.assertIn("no interruption", got["title"])
+        self.assertNotIn("interrupt the running turn", got["title"])
         self.assertEqual((got["stopped"], got["sent"]), (0, 1))
 
     def test_the_toolbar_has_ONE_button_and_esc_is_the_stop(self):

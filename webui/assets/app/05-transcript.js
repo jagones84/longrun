@@ -580,15 +580,20 @@ function _qSave(sid) {
   } catch (e) { /* quota / private mode: the in-memory queue still works */ }
 }
 function enqueueMsg(m) { _q().push(m); _qSave(); renderQueue(); }
-/* steer INTERRUPTS the running turn and takes over; queue (enqueueMsg) waits for
-   the natural turn end. The message jumps to the FRONT of this session's queue
-   and the turn is aborted — the abort's `done` runs the same flush every turn
-   end runs, so the new request starts as the next turn with no race and nothing
-   ever lost (offline/abort-failed: it simply waits in the queue). */
+/* W2 (orchestrator protocol): a steer is a BOUNDARY INJECTION, never an
+   interrupt. It is POSTed as a typed `steer_redirect` to the RUNNING turn, which
+   the server applies at the next step boundary — the step in flight is never
+   killed. To an IDLE session the server starts a real turn with it. The message
+   does NOT enter the client outbox: it is already delivered, so it must not also
+   flush as a second turn. On a transport failure it falls back to the durable
+   queue so the operator's words are never lost. Only the Stop control (■ / Esc)
+   aborts a turn. */
 function steerNow(m) {
   const it = _qNorm(m);
-  const q = _q(); q.unshift(it); _qSave(); renderQueue();
-  api("POST", "/api/chat/abort", { session: sessionId }).catch(() => {});
+  api("POST", "/api/chat/steer",
+      { session: sessionId, message: it.raw, kind: "steer_redirect" })
+    .then(r => { if (r && r.error) enqueueMsg(it); })
+    .catch(() => { enqueueMsg(it); });
   return it;
 }
 /* JAG-364: a queued message is now {raw,text,atts} — `raw` is what the model gets
@@ -643,7 +648,7 @@ function renderQueue() {
     ed.title = "edit this queued message — it returns to the message box (with its attachments), no second editor";
     ed.onclick = () => editQueued(i);
     const st = document.createElement("button"); st.className = "ghost"; st.textContent = "⇢";
-    st.title = "interrupt the running turn — this message goes next";
+    st.title = "steer into the running turn — applied at the next step, no interruption · Esc stops the turn";
     st.onclick = () => steerQueued(i);
     const x = document.createElement("button"); x.className = "ghost"; x.textContent = "×";
     x.title = "remove from queue";
