@@ -2354,6 +2354,61 @@ def _skill_hints(text, limit=3):
         return []
 
 
+def _is_not_found_result(sub):
+    """True when a tool result says the addressed object does not exist.
+
+    The canonical envelope is architect._not_found: {ok: False, exit_code: 1,
+    code: "not_found", subject: <id>, error: "<noun> not found: <id>"} — but
+    the shape reaching the note site may also be a nested failure dict or a
+    plain "not found" error, so all three are tolerated. A not_found is NOT
+    an argument problem: the call was well-formed, the id is simply absent.
+    """
+    if not isinstance(sub, dict):
+        return False
+    if sub.get("code") == "not_found":
+        return True
+    failure = sub.get("failure")
+    if isinstance(failure, dict):
+        if failure.get("code") == "not_found":
+            return True
+        if "not found" in str(failure.get("message") or "").lower():
+            return True
+    return "not found" in str(sub.get("error") or "").lower()
+
+
+_NOT_FOUND_LIST_TOOLS = (
+    (("job.get", "job.list"), "job.list"),
+    (("sessions.read", "sessions.lifecycle", "sessions.peek"), "sessions.list"),
+    (("agent.get",), "agent.list"),
+)
+
+
+def _not_found_note(tool, sub, obs):
+    """The note for a not_found result: list existing objects, never guess ids.
+
+    Measured 2026-12-22 (session muse-f): job.get on a nonexistent id carried
+    CORRECT arguments, yet the generic "fix the arguments and call the tool
+    again" note sent the model probing J990 -> J996 -> J997. The object does
+    not exist, so retrying with another guessed/incremented id cannot work;
+    the one useful move is to LIST what does exist (or answer directly when
+    the id was only a probe).
+    """
+    subject = sub.get("subject") if isinstance(sub, dict) else None
+    list_tool = "the matching list tool"
+    for prefixes, name in _NOT_FOUND_LIST_TOOLS:
+        if any(tool == p or tool.startswith(p.split(".")[0] + ".")
+               for p in prefixes):
+            list_tool = name
+            break
+    who = ("id %s" % subject) if subject else "that id"
+    return ("Tool %s answered not_found: %s does not exist — this is NOT an "
+            "argument error, and do NOT retry with a guessed or incremented id "
+            "(the next number will not exist either). Instead LIST the objects "
+            "that do exist first (%s), then use a real id from that list. If "
+            "the id was only a probe, say so in your answer directly instead "
+            "of calling again.\n\n%s" % (tool, who, list_tool, obs))
+
+
 def _stuck_note(tool, obs, fail_streak, repeats, hints):
     """JAG-178: a socratic "you are stuck" nudge. The harness does NOT solve the
     problem — it makes the model ask the RIGHT questions (syntax? skill? another
@@ -9925,6 +9980,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         "what they must change (the ▶ on the plan bar, an approval, "
                         "or the policy/config). Then continue with anything else "
                         "that helps, or answer with what you have.\n\n%s" % obs)
+            elif _tool_failed and not _gate_only and _is_not_found_result(sub):
+                # not_found: the arguments were CORRECT, the object is absent.
+                # The generic "fix the arguments and call again" note sent the
+                # model probing J990 -> J996 -> J997 (muse-f, 2026-12-22).
+                # Name the truth and the one useful move: LIST what exists.
+                # _tool_failed and the streak above are untouched, so the
+                # failed_repeat cap still stops a chain.
+                note = _not_found_note(tool, sub, obs)
             elif len(obs) <= _obs_limit and (
                     _fail_streak >= 2 or _tool_repeat >= 1 or _same_obs_n[_call_h] >= 1):
                 note = _stuck_note(tool, obs, _fail_streak,
