@@ -101,7 +101,8 @@ check("tick fires a due routine", any(x.get("state") == "dispatched" for x in fi
 _deadline = time.time() + 3.0
 while time.time() < _deadline and not calls:
     time.sleep(0.02)
-check("the routine ran the agent's goal", bool(calls) and calls[0] == ("sess-x", "keep the lights on"))
+check("W4 the routine ran its aim in a DETACHED session, not the agent's",
+      bool(calls) and calls[0] == ("routine-R1", "keep the lights on"), str(calls[:1]))
 check("the routine advanced last_run + runs count",
       (R.get("R1")["runs"] >= 1) and R.get("R1")["last_run"] is not None)
 
@@ -177,6 +178,14 @@ def _hold_turn():
 
 
 _th = threading.Thread(target=_hold_turn, daemon=True)
+# W4 (orchestrator protocol, point 4): a busy AGENT session no longer skips a due
+# routine — the fire runs in its OWN detached session and hands the result back as
+# a typed `handoff`. Stub the detached run + the delivery so the tick is
+# deterministic and offline (left in place for the rest of this pin: the fire runs
+# on a daemon thread and must never reach the real, model-calling path here).
+from longrun.util import inbox as _inbox  # noqa: E402
+routines.run_agent = lambda *_a, **_k: "routine stub reply"
+_inbox.deliver = lambda *_a, **_k: {"ok": True, "mode": "handoff"}
 _th.start()
 _hold_ready.wait(2.0)
 try:
@@ -184,11 +193,11 @@ try:
 finally:
     _let_go.set()
     _th.join(2.0)
-check("v1452 a due routine is SKIPPED while its agent's session is busy",
-      any(x.get("routine") == "R3" and x.get("state") == "busy-skip" for x in busy_fired)
-      and not any(x.get("routine") == "R3" and x.get("state") == "dispatched" for x in busy_fired))
-check("v1452 the skipped cycle is rescheduled, not counted as a run",
-      (R.get("R3") or {}).get("skips", 0) == 1 and (R.get("R3") or {}).get("runs", 0) == 0)
+check("W4 a due routine is STILL DISPATCHED while its agent's session is busy (point 4)",
+      any(x.get("routine") == "R3" and x.get("state") == "dispatched" for x in busy_fired)
+      and not any(x.get("routine") == "R3" and x.get("state") == "busy-skip" for x in busy_fired))
+check("W4 the fired cycle counts as a RUN, never a session-busy skip",
+      (R.get("R3") or {}).get("runs", 0) == 1 and (R.get("R3") or {}).get("skips", 0) == 0)
 R.delete("R3")
 
 # --- v1453: a CRON cadence is an alternative to every_seconds ----------------
@@ -244,14 +253,18 @@ R.delete(_rc)
 # --- v1454: fire ONE routine on demand (the API trigger) --------------------
 _rn = R.create(worker, "run-now-probe", 300)["routine"]["id"]
 calls.clear()
+# W4: the busy-probe section above installed a plain stub (its fire runs on a
+# daemon thread); re-install the CALL-CAPTURING stub so run_now's detached run is
+# observable again.
+routines.run_agent = lambda sid, goal, model=None: calls.append((sid, goal)) or "ok"
 _hit = R.run_now(_rn)
 _dl = time.time() + 3.0
 while time.time() < _dl and not calls:
     time.sleep(0.02)
 check("v1454 run_now dispatches the routine",
       _hit.get("ok") and _hit.get("state") == "dispatched", str(_hit))
-check("v1454 the on-demand run started the agent's aim",
-      bool(calls) and calls[-1] == ("sess-x", "run-now-probe"), str(calls[-1:] or None))
+check("W4 the on-demand run started the routine's aim in a DETACHED session",
+      bool(calls) and calls[-1] == ("routine-%s" % _rn, "run-now-probe"), str(calls[-1:] or None))
 check("v1454 the manual run counts and advances the slot",
       (R.get(_rn) or {}).get("runs", 0) >= 1 and (R.get(_rn) or {}).get("next_run", 0) > time.time())
 check("v1454 run_now refuses an unknown routine", R.run_now("R404").get("ok") is False)
