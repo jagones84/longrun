@@ -146,9 +146,11 @@ busy["on"] = False
 
 # ---- C) a terminal job notifies its assigner --------------------------------
 deliveries = []
-inbox.deliver = lambda sid, text, from_session=None: (deliveries.append((sid, text)) or
-                                                      {"ok": True, "mode": "turn",
-                                                       "session": sid, "messages": 0})
+# W3: `_notify` now delivers a TYPED `handoff` event (kind + sender + payload), so
+# the fake accepts the extra kwargs and records the kind it was told.
+inbox.deliver = lambda sid, text, from_session=None, **kw: (
+    deliveries.append((sid, text, kw.get("kind"))) or
+    {"ok": True, "mode": "turn", "session": sid, "messages": 0})
 
 
 def _make_job(**kw):
@@ -165,6 +167,8 @@ J.JOBS._update(jid, lambda j: j.update({"status": "done", "runs": {worker_id: {
 J.JOBS._notify(jid)
 check("C2 a finished job delivers exactly ONE notice to the assigner",
       len(deliveries) == 1 and deliveries[0][0] == "sess_owner", deliveries)
+check("C2b the completion is delivered as the TYPED `handoff` event (W3)",
+      len(deliveries) == 1 and deliveries[0][2] == "handoff", deliveries)
 text = deliveries[0][1] if deliveries else ""
 check("C3 the notice names the job, its status and the worker's result",
       jid in text and "done" in text and "the parser is done" in text, text[:200])

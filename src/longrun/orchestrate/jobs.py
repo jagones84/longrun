@@ -2021,7 +2021,16 @@ class JobRegistry:
                              "error": "agent %s has no session" % target}
                 else:
                     from longrun.util import inbox as inbox_mod
-                    res = inbox_mod.deliver(sid, self._notice_text(job))
+                    # W3 (orchestrator protocol): the completion is a TYPED
+                    # `handoff` event in the origin session's inbox, not prose.
+                    # BUSY -> a pending event the loop drains and renders as an
+                    # OBSERVATION (never a fake user bubble); IDLE -> a real turn
+                    # plus an applied record. The job id travels WITH the event so
+                    # the handoff is answerable against the job record.
+                    res = inbox_mod.deliver(
+                        sid, self._notice_text(job), kind="handoff",
+                        sender={"type": "job", "id": str(jid)},
+                        payload={"job": str(jid), "status": job.get("status")})
                     state = {"at": round(time.time(), 3),
                              "ok": bool(res.get("ok")),
                              "mode": str(res.get("mode") or ""),
