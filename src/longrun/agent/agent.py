@@ -2454,6 +2454,44 @@ def _repeat_block_note(tool, err, repeats, hints):
     ])
 
 
+#: Model-facing pointer to the right session-inspection surface, used when a
+#: `sessions.*` call is refused for repeating. One home: the naming of the
+#: sessions verbs (peek/lifecycle/read/list) lives here.
+_SESSIONS_SURFACE_HINT = ("read a session's TODOs/thread with `sessions.peek` "
+                          "(session=<id>), its running/idle + goal verdict with "
+                          "`sessions.lifecycle`, or the full transcript with "
+                          "`sessions.read`")
+
+
+def _repeat_success_block_note(tool, repeats, hints):
+    """The SUCCESSFUL twin of `_repeat_block_note` (2026-12-23).
+
+    A verbatim call whose observation already came back byte-identical
+    `repeat_success_cap` times cannot carry a new fact: the model holds those
+    exact bytes. The old handling KILLED the whole turn (`same_call_repeat`), so
+    a model that had merely chosen the WRONG surface lost the turn AND the goal
+    (session `architect`, the A10 peek loop: 4 identical `sessions.list` calls
+    for a request whose answer is `sessions.peek`, 8 steps, 1.08M tok, the todos
+    never read). Block THIS call and steer to a DIFFERENT route; the turn
+    continues, and it stops only if the steer is ignored past the cap.
+    """
+    if str(tool or "").startswith("sessions."):
+        route = " — to " + _SESSIONS_SURFACE_HINT
+    else:
+        route = " that actually addresses the question"
+    return "\n".join([
+        "SYSTEM (harness) — CALL BLOCKED (repeat #%d). It was NOT executed." % repeats,
+        "You already called `%s` and got the IDENTICAL observation — re-running it "
+        "cannot return anything new." % tool,
+        "Do NOT repeat it. Do ONE of these NOW:",
+        "  1) a DIFFERENT call%s;" % route,
+        "  2) READ the skill that covers this%s;"
+        % ((" — e.g. " + ", ".join(hints)) if hints else " (check your system prompt)"),
+        "  3) if it is truly blocked, answer the user with ONE precise question.",
+        "Do NOT repeat the same call.",
+    ])
+
+
 def _plan_only_refusal(tool):
     """JAG-344: directive when a PLAN-ONLY turn tries to run a MUTATING tool.
 
@@ -9603,6 +9641,31 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _skill_hints(tool + " " + (_last_failed_err or ""))),
                     "nudge")
                 continue
+            # 2026-12-23 (session `architect`, the A10 peek loop): the SUCCESSFUL
+            # twin of JAG-183. A verbatim call whose observation already came back
+            # byte-identical `_repeat_success_cap` times can carry no new fact — the
+            # model holds those exact bytes. The OLD handling KILLED the whole turn
+            # (`same_call_repeat`), so a model that had merely used the WRONG surface
+            # lost the turn AND the goal: it asked `sessions.list` for a session's
+            # todos (the answer lives in `sessions.peek`) 4 times, and 8 steps /
+            # 1.08M tok later the todos were still unread. BLOCK this call and steer
+            # to a DIFFERENT route — the turn continues and can recover. The SAME
+            # `_blocked_repeat` ceiling still bounds the chain: a model that ignores
+            # the steer past the cap stops as `same_call_repeat`, exactly as before.
+            elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:
+                _blocked_repeat += 1
+                if _blocked_repeat > _blocked_repeat_cap:
+                    _kg_stop_reason = "same_call_repeat"
+                    on_event("chat.error", session=sess["id"],
+                             error="the model re-issued the same successful `%s` call "
+                                   "and received the identical observation %d time(s); "
+                                   "the turn stopped instead of repeating it again"
+                                   % (tool, _same_obs_n[_call_h]))
+                    break
+                msgs.append({"role": "assistant", "content": answer})
+                _inject(_repeat_success_block_note(
+                    tool, _same_obs_n[_call_h], _skill_hints(tool)), "nudge")
+                continue
             work_steps += 1
             _total_work_steps += 1
             # Round 164 (arXiv:2611.25599 §2.1): a label travels with the file. An
@@ -9860,24 +9923,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             else:
                 _tool_repeat = 0
             _last_tool_hash = _call_h
-            # 2026-12-20 (session architect, turn de10abd9): the ceiling the
-            # SOFT nudge never had. A SUCCESSFUL call re-issued verbatim with
-            # a byte-identical observation is progress-free by definition —
-            # the model already holds those exact bytes — yet only the nudge
-            # bounded it, and the nudge was ignored 30 times in one turn.
-            # Past the cap, name the truth once and END the turn, exactly as
-            # the failed-call chain does (2026-12-18). Polling is safe: its
-            # observation changes, `_same_obs` is False and the counter above
-            # has already reset to 0 before this gate is reached.
-            if (not _tool_failed and not _gate_only
-                    and _same_obs_n[_call_h] > _repeat_success_cap):
-                _kg_stop_reason = "same_call_repeat"
-                on_event("chat.error", session=sess["id"],
-                         error="the model re-issued the same successful `%s` call "
-                               "and received the identical observation %d time(s); "
-                               "the turn stopped instead of repeating it again"
-                               % (tool, _same_obs_n[_call_h]))
-                break
+            # 2026-12-23: the SUCCESSFUL repeat ceiling moved BEFORE dispatch (see
+            # the `_same_obs_n.get(_call_h)` branch beside JAG-183 above): a call
+            # whose observation already repeated past `_repeat_success_cap` is now
+            # BLOCKED and steered instead of ending the turn here.
             # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED chain's
             # ceiling. The two guards above key on the CALL hash: JAG-183
             # refuses a verbatim re-run of the last failed call, and

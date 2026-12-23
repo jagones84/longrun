@@ -4680,7 +4680,18 @@ _NATIVE_PRIORITY = (
     "grep.search", "glob.list", "web.search", "web.fetch",
     "web.deep_search",
     "memory.recall", "memory.core", "skills.search", "skills.read",
-    "sessions.list", "sessions.read", "sessions.send", "job.create", "job.get",
+    # 2026-12-23 (session `architect`, the A10 peek loop): `sessions.peek` and
+    # `sessions.lifecycle` were advertised in `_SUBTOOL_GUIDANCE` and reachable
+    # on the text path, but NOT offered natively — so a model that emits native
+    # `tool_calls` (this one did: `"_native": true`) had no schema for the
+    # surface its own prose kept naming ("Leggo la sessione A10 con peek …") and
+    # fell back to `sessions.list`, which never carries todos. It repeated that
+    # verbatim call 4 times, got the byte-identical list each time, and the
+    # repeat-success cap killed the whole turn (8 steps, 1.08M tok, todos never
+    # read). The fix has TWO arms: make the right surface reachable (here), and
+    # make the cap steer instead of stopping (agent.py). Both are needed.
+    "sessions.list", "sessions.read", "sessions.peek", "sessions.lifecycle",
+    "sessions.send", "job.create", "job.get",
     "agent.list", "agent.get", "human.ask",
 )
 

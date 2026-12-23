@@ -6,6 +6,21 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **A repeated SUCCESSFUL tool call is now BLOCKED and STEERED, not a turn-killer, and
+  `sessions.peek`/`sessions.lifecycle` ride natively.** Operator report (2026-12-23):
+  session `architect` was asked for session A10's night-round TODOs; its prose said
+  "Leggo la sessione A10 con peek …" four times but every emitted call was the SAME
+  `sessions.list {query:"A10"}` — a one-line row with no todos. The call SUCCEEDED, its
+  observation came back byte-identical each time, and the `same_call_repeat` cap ended
+  the whole turn: 8 steps, 1,081,920 tokens, the todos never read. Two root causes, fixed
+  together: (1) `sessions.peek`/`sessions.lifecycle` were documented and text-reachable
+  but absent from `_NATIVE_PRIORITY`, so a native-calling model had no schema for the
+  surface its own prose named — they are now in the list and `llm.native_tools_max` is
+  23→25 so nothing is dropped; (2) the successful-repeat guard now BLOCKS the offending
+  call and injects a route-steering note (naming `sessions.peek` for a `sessions.*` miss),
+  exactly like the JAG-183 failed-call twin — the turn continues and stops as
+  `same_call_repeat` only after the model ignores the steer past `blocked_repeat_cap`.
+  Pins: `7be210ec6338` (23 checks, supersedes `2b56da1ff148`) and `ba49904b6d64` (9 checks).
 - **The composer model dropdown now shows the model the session actually answers on,
   whatever route launched it.** Operator (2026-12-21): *"da qualsiasi CLI o altro la
   sessione è lanciata, quel menù a tendina deve rispecchiare la verità di chi sta

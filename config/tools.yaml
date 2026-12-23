@@ -708,11 +708,16 @@ llm:
   native_tools: true
   # 2026-12-06 (operator: "there is the Tools discovery... throw the tools in,
   # except the really main superheroes"): the request carries the
-  # 23 CORE schemas (_NATIVE_PRIORITY in tools/registry.py) — fs/shell/python/
-  # search/web/memory/skills/sessions/job/agent/human.ask. Everything else stays
+  # 25 CORE schemas (_NATIVE_PRIORITY in tools/registry.py) — fs/shell/python/
+  # search/web/memory/skills/sessions (incl. `sessions.peek` and
+  # `sessions.lifecycle`)/job/agent/human.ask. Everything else stays
   # ENABLED and reachable on the discovery path (`self.tools {query}` names it,
   # the JSON envelope calls it); only the per-request schema bulk is capped.
-  native_tools_max: 23
+  # 2026-12-23: raised 23 -> 25 so `sessions.peek`/`sessions.lifecycle` ride
+  # natively — a native-calling model could not reach the peek surface its own
+  # prose named and looped on `sessions.list` until the repeat cap killed the
+  # turn (session `architect`, the A10 peek loop).
+  native_tools_max: 25
 
 # ---- tool registry -----------------------------------------------------------
 tools:
