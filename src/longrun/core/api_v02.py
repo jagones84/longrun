@@ -220,12 +220,17 @@ def run_inbox_depth(st):
     """The typed inbox depth of a run's own address (point-5 observability)."""
     try:
         from longrun.util import session_inbox as _sib
-        return _sib.depth(_run_inbox_id(st))
+        return _sib.depth(run_inbox_id(st))
     except Exception:  # noqa: BLE001 — observability must never break a run
         return {}
 
 
-def _run_inbox_id(st):
+def run_inbox_id(st):
+    """The run's typed-inbox address (`run:<id>`). PUBLIC: the handoff path in
+    `agent.subagent` names a run's inbox too, so a caller reaches it through this
+    public name — a cross-module private reach is an encapsulation defect the
+    guardrail ratchet counts.
+    """
     return str(getattr(st, "inbox_id", None) or ("run:" + str(getattr(st, "id", ""))))
 
 
@@ -247,9 +252,9 @@ def push_run_steer(rid, text, kind="steer_add"):
     if k not in ("steer_add", "steer_redirect"):
         k = "steer_add"
     from longrun.util import session_inbox as _sib
-    _sib.append(_run_inbox_id(st), k, text=txt)
+    _sib.append(run_inbox_id(st), k, text=txt)
     return {"ok": True, "run_id": st.id, "kind": k,
-            "queue_depth": _sib.depth(_run_inbox_id(st)).get("pending")}
+            "queue_depth": _sib.depth(run_inbox_id(st)).get("pending")}
 
 
 def run_steer(rid, text, kind="steer_add"):
@@ -268,7 +273,7 @@ def _drain_run_inbox(st):
         from longrun.util import session_inbox as _sib
         return [(str(e.get("kind") or "steer_add"), str(e.get("text") or ""),
                  str((e.get("sender") or {}).get("id") or ""))
-                for e in _sib.drain(_run_inbox_id(st),
+                for e in _sib.drain(run_inbox_id(st),
                                     kinds=("steer_add", "steer_redirect", "handoff"))]
     except Exception:  # noqa: BLE001 — a drain hiccup must not kill a run
         return []
@@ -2060,9 +2065,9 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 # that calls the model endpoint itself (a smoke test curling :8080)
                 # forces a model swap and the NEXT harness call can get a 500. One
                 # short retry turns that into a hiccup instead of a failed task.
-                answer, think, last_err = "", "", None
+                answer, think, last_err, last_reason = "", "", None, ""
                 for _attempt in range(2):
-                    for cand in candidates:
+                    for _ci, cand in enumerate(candidates):
                         try:
                             # M6: a fresh usage dict per attempt; every successful
                             # hop (including failover hops) is accounted below.
@@ -2086,8 +2091,13 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                                     pass
                             _account_call(st, _call_usage, session=session)
                             if cand != model:
+                                # 2026-12-23: carry the SAME scrubbed reason the chat
+                                # path puts on its failover events (server.fail_reason),
+                                # so a run/job/subagent failover is as diagnosable as a
+                                # chat one (the chat path fixed this in 2026-12-03; the
+                                # run loop still recorded no reason at all).
                                 on_event("model.fallback", run=st.id, from_model=model,
-                                         to_model=cand)
+                                         to_model=cand, reason=last_reason or None)
                                 # promote the working model so later iterations try it
                                 # first instead of re-hitting the broken primary.
                                 model = cand
@@ -2096,17 +2106,20 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                             break
                         except Exception as _e:  # noqa: BLE001
                             last_err = _e
+                            last_reason = srv.fail_reason(_e)
                             # DR-R: a hop that already reported tokens before it
                             # died (5xx mid-stream, dropped connection, router
                             # swap) was PAID for. Accounting it only on success
                             # made every failover under-report the run's cost.
                             _account_call(st, _call_usage, session=session)
                             on_event("model.failover", run=st.id, failed=cand,
-                                     next_model=None)
+                                     next_model=(candidates[_ci + 1]
+                                                 if _ci + 1 < len(candidates) else None),
+                                     error=last_reason)
                     else:
                         if _attempt == 0 and _transient_model_error(last_err):
                             on_event("model.retry", run=st.id,
-                                     error=str(last_err)[:200])
+                                     error=last_reason or str(last_err)[:200])
                             time.sleep(2.0)
                             continue
                         raise last_err if last_err else RuntimeError("no model available")

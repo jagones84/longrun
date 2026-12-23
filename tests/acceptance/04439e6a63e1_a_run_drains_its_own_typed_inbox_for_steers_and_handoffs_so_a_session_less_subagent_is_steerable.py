@@ -110,7 +110,7 @@ check("E3 subagent.steer targets the RUN, no session required",
       "_api.run_steer(rid," in SUB and "no session bound" not in SUB)
 check("E4 a finished child hands off to the PARENT run's inbox",
       '"handoff"' in SUB and "run_get(parent_run_id)" in SUB
-      and "_run_inbox_id(_pst)" in SUB)
+      and "run_inbox_id(_pst)" in SUB)
 
 # ---- F: A2A is OUT of the protocol by construction (decision) -----------------
 ACP = _read("src/longrun/interop/acp.py")

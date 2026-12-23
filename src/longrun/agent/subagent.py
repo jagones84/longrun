@@ -1239,7 +1239,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                     from longrun.util import session_inbox as _sib
                     _ok, _err = _verdict(entry.get("result"))
                     _sib.append(
-                        api_v02._run_inbox_id(_pst), "handoff",
+                        api_v02.run_inbox_id(_pst), "handoff",
                         text="[subagent %s] %s — %s" % (
                             sid, str(goal)[:120],
                             "done" if _ok else ("failed: %s" % _err)),
