@@ -387,12 +387,32 @@ function harnessInject(d) {
   }
   const det = document.createElement("details");
   det.className = "hinj";
+  det.dataset.chipKind = kind;   // tags the chip's kind for the latest-only rule below
   det.dataset.k = kind + "\u0000" + text;
   det.innerHTML = '<summary><span class="tc-ic" aria-hidden="true">' + TOOL_SVG.inbox + '</span>' +
     'harness <span class="hrole"></span><span class="hsupp"></span></summary><pre class="hbody"></pre>';
   det.querySelector(".hrole").textContent =
     _harnessScope(kind) + " · " + (d.role || (kind === "system" || kind === "compacted history" ? "system" : "user"));
   det.querySelector(".hbody").textContent = text;   // verbatim wire content
+  // 2026-12-23 (operator: "why two harness messages?"): the SYSTEM-prompt chip is
+  // LATEST-ONLY, exactly like the persisted record (`publish_system_prompt` drops
+  // every prior `system` inject). A new chip REPLACES the previous one, so the live
+  // transcript shows the ONE current prompt — the same picture a reload rebuilds.
+  // Without this the two chips ACCUMULATED: the prompt's `## Runtime (model and
+  // provider)` line changes when the answering model does, a fresh `system` inject
+  // fires, and the older chip stayed on screen — two identical-looking
+  // `harness System · system` rows the operator reads as a duplicate.
+  if (kind === "system") {
+    const _prev = [...($("log") ? $("log").querySelectorAll('details.hinj[data-chip-kind="system"]') : [])];
+    _prev.forEach(old => {
+      const seq = old.closest("details.seqgroup");
+      old.remove();
+      // a batch emptied by the replace must not linger as an empty fold (same rule
+      // `harnessDrop` applies below).
+      if (seq && !seq.querySelector(".seq-kids").children.length) seq.remove();
+      else if (seq) _seqPaint(seq);
+    });
+  }
   // JAG-431r7: render EVERY harness injection CHRONOLOGICALLY via _logAppend, so it
   // lands inside the current turn's group (Turn.N / task section) in stream order.
   _logAppend(det);

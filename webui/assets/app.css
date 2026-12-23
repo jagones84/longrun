@@ -1567,6 +1567,13 @@
   .tgroup > summary .tally { flex: 0 0 auto; color: var(--dim); font-weight: 400; }
   .tgroup > summary .twork:empty, .tgroup > summary .tally:empty { display: none; }
   .tgroup.frozen > summary .twork { opacity: .75; }
+  /* 2026-12-23 (operator: "why rewind sign overwrite turn time?"): the ⏮ is an
+     absolute SIBLING at the group's top-right (`right: 6px`), and the label's
+     `flex: 1 1 auto` pushes `.twork` (the "Worked for Xs" clock) and `.tally` —
+     plus the open `.tgsum` row — under exactly that corner, so the button painted
+     OVER the timer. Reserve the corner on the summary of the turns that actually
+     carry the control, so the timer and the justification stop before the button. */
+  .tgroup:has(> .tgroup-rw:not([hidden])) > summary { padding-right: 34px; }
   /* 2026-12-14 (operator: TRAE-style nesting): a sequential batch of tool calls
      + harness rows between two prose rows. Same fold rhythm as a turn: one
      summary row when folded, cards indented when open. */
