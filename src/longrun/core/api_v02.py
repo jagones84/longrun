@@ -220,12 +220,17 @@ def run_inbox_depth(st):
     """The typed inbox depth of a run's own address (point-5 observability)."""
     try:
         from longrun.util import session_inbox as _sib
-        return _sib.depth(_run_inbox_id(st))
+        return _sib.depth(run_inbox_id(st))
     except Exception:  # noqa: BLE001 — observability must never break a run
         return {}
 
 
-def _run_inbox_id(st):
+def run_inbox_id(st):
+    """The run's typed-inbox address (`run:<id>`). PUBLIC: the handoff path in
+    `agent.subagent` names a run's inbox too, so a caller reaches it through this
+    public name — a cross-module private reach is an encapsulation defect the
+    guardrail ratchet counts.
+    """
     return str(getattr(st, "inbox_id", None) or ("run:" + str(getattr(st, "id", ""))))
 
 
@@ -247,9 +252,9 @@ def push_run_steer(rid, text, kind="steer_add"):
     if k not in ("steer_add", "steer_redirect"):
         k = "steer_add"
     from longrun.util import session_inbox as _sib
-    _sib.append(_run_inbox_id(st), k, text=txt)
+    _sib.append(run_inbox_id(st), k, text=txt)
     return {"ok": True, "run_id": st.id, "kind": k,
-            "queue_depth": _sib.depth(_run_inbox_id(st)).get("pending")}
+            "queue_depth": _sib.depth(run_inbox_id(st)).get("pending")}
 
 
 def run_steer(rid, text, kind="steer_add"):
@@ -268,7 +273,7 @@ def _drain_run_inbox(st):
         from longrun.util import session_inbox as _sib
         return [(str(e.get("kind") or "steer_add"), str(e.get("text") or ""),
                  str((e.get("sender") or {}).get("id") or ""))
-                for e in _sib.drain(_run_inbox_id(st),
+                for e in _sib.drain(run_inbox_id(st),
                                     kinds=("steer_add", "steer_redirect", "handoff"))]
     except Exception:  # noqa: BLE001 — a drain hiccup must not kill a run
         return []
