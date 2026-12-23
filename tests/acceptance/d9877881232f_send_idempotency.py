@@ -109,7 +109,7 @@ try:
     # the real dict, so the peer read as idle.
     events._ACTIVE_CHAT.clear()
     orbit_api.dispatch_message = fake_dispatch
-    steering.STEER_INBOX.clear()
+    steering.forget_steers(PEER)   # W0: the typed store, not the old dict
     # 2026-12-13: the 2026-12-09 recency window (`inbox._recent_turn`, 3 s) QUEUES a
     # second delivery to the same session instead of turning it — an anti-flicker
     # guard for the N job notices that land together (it has its own coverage). This
@@ -140,7 +140,7 @@ try:
     # C: running peer -> one steer slot, then nothing
     events._ACTIVE_CHAT.clear()
     events._ACTIVE_CHAT[PEER] = {"tok": object()}
-    steering.STEER_INBOX.clear()
+    steering.forget_steers(PEER)
     r3 = tools._sessions({"action": "send", "session": PEER, "message": "steer me",
                           "idempotency_key": "K2"}, ME)
     _inbox1 = len(steering.drain_steer(PEER))
@@ -200,7 +200,7 @@ finally:
     events._ACTIVE_CHAT = _orig_active
     orbit_api.dispatch_message = _orig_dispatch
     inbox._recent_turn = _orig_recent
-    steering.STEER_INBOX.clear()
+    steering.forget_steers(PEER)
     with tools._SESSION_SENDS_LOCK:
         for _mid in (r1, r2, r3, r4, r5, r6, r8, r9, r_nokey1, r_nokey2):
             tools._SESSION_SENDS.pop((_mid or {}).get("message_id"), None)

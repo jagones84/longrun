@@ -5,8 +5,10 @@ The disk side of a session delete was already handled (JAG-179). These maps are
 keyed by session id and had NO pruning, so they grew across every create / chat /
 delete cycle:
 
-  * `STEER_INBOX` — `drain_steer` re-inserted an EMPTY list on every loop, leaving
-    a permanent entry for every session that ever ran a turn;
+  * `STEER_INBOX` — the OLD in-memory steer queue re-inserted an EMPTY list on
+    every loop, leaving a permanent entry for every session that ever ran a turn
+    (W0 replaced it with the typed durable `util.session_inbox`: drain leaves no
+    pending entry, and delete removes the ledger);
   * `_REAL_PROMPT_TOKENS` / `_REAL_CACHED_TOKENS` — the measured ctx cache;
   * `_TURN_LOCKS` — one lock per session, never released;
   * `ABORT_INBOX` — a delete of an IDLE session left its abort flag forever.
@@ -43,22 +45,22 @@ from longrun.util import tracing as TR  # noqa: E402
 
 SID = "v302leak"
 
-# --- steer inbox does not accumulate empty entries --------------------------
+# --- steer inbox does not accumulate entries (W0: the typed durable store) ---
 steer.push_steer(SID, "hello")
 check("steer queued", steer.has_steer(SID) is True)
 check("drain returns the queued text", steer.drain_steer(SID) == ["hello"])
-check("drain leaves NO empty entry behind", SID not in steer.STEER_INBOX)
+check("drain leaves NO pending entry behind", steer.pending_count(SID) == 0)
 check("drain on an empty session returns []", steer.drain_steer(SID) == [])
-check("drain on an empty session creates no key", SID not in steer.STEER_INBOX)
+check("drain on an empty session leaves no pending", steer.pending_count(SID) == 0)
 
 # --- forget_session_runtime drops every per-session entry -------------------
-steer.STEER_INBOX[SID] = ["x"]
+steer.push_steer(SID, "x")
 steer.ABORT_INBOX.add(SID)
 TR.set_real_tokens(SID, prompt=111)
 TR.set_real_tokens(SID, cached=22)
 events._TURN_LOCKS[SID] = object()
 srv.forget_session_state(SID)
-check("steer entry cleared", SID not in steer.STEER_INBOX)
+check("steer entry cleared", steer.pending_count(SID) == 0 and steer.live_steers(SID) == [])
 check("abort flag cleared when the session is idle", SID not in steer.ABORT_INBOX)
 check("ctx cache cleared",
       TR.real_prompt_tokens(SID) is None and TR.real_cached_tokens(SID) == 0)
@@ -83,8 +85,8 @@ steer.clear_abort(SID2)
 # ------------------------------------------------------------- source locks
 s = read("src", "longrun", "core/server.py") + read("src", "longrun", "core/httpapi.py")
 st = read("src", "longrun", "util/steering.py")
-check("drain_steer pops its key (no empty re-insert)",
-      "return STEER_INBOX.pop(sess_id, [])" in st)
+check("steering delegates to the typed SessionInbox (no in-memory queue map)",
+      "from longrun.util import session_inbox" in st)
 check("delete path forgets the session runtime", "forget_session_state(sid)" in s)
 check("runtime cleanup delegates the ctx cache to the tracing owner",
       "forget_real_tokens(sid)" in read("src", "longrun", "memory/stores.py"))

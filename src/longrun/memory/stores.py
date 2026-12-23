@@ -645,6 +645,11 @@ def purge_session_artifacts(sid):
     except Exception:  # noqa: BLE001
         pass
     try:
+        from longrun.util import session_inbox
+        bases.append(session_inbox.path_for(sid))   # orchestrator W0: the typed inbox ledger
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         from longrun.memory import checkpoints
         checkpoints.purge_session(sid)          # JAG-413: drop session checkpoints
     except Exception:  # noqa: BLE001
