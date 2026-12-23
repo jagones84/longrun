@@ -17,6 +17,7 @@ scoping and the typed ``stop`` event land in W1/W2 (the ``stop`` kind exists in
 the store schema). Stdlib only.
 """
 import threading
+import time
 import uuid
 
 from longrun.util import session_inbox as _ib
@@ -141,10 +142,13 @@ def forget_steers(sess_id):
 # a session delete, a Telegram /stop and a delegated stop all rendered
 # "Interrupted by the user". The cause travels WITH the flag now.
 #
-# W0 keeps this an in-process, session-keyed flag (semantics unchanged). The
-# typed `stop` event and turn/run scoping land in W1/W2.
+# W0 keeps this an in-process, session-keyed flag (semantics unchanged). W1 adds
+# a TIMESTAMP so the turn-start clear can tell a STALE abort (a previous turn's
+# Stop) from a FRESH one (the operator pressed Stop during THIS turn's planner
+# window) — the race the old unconditional clear lost.
 ABORT_INBOX = set()
 ABORT_REASON = {}
+ABORT_TS = {}
 _abort_lock = threading.Lock()
 
 
@@ -154,6 +158,7 @@ def push_abort(sess_id, reason=""):
         return False
     with _abort_lock:
         ABORT_INBOX.add(sess_id)
+        ABORT_TS[sess_id] = time.time()
         if reason:
             ABORT_REASON[sess_id] = str(reason)
     return True
@@ -176,3 +181,24 @@ def clear_abort(sess_id):
     with _abort_lock:
         ABORT_INBOX.discard(sess_id)
         ABORT_REASON.pop(sess_id, None)
+        ABORT_TS.pop(sess_id, None)
+
+
+def clear_stale_abort(sess_id, since):
+    """Turn-start clear that KEEPS a Stop pressed DURING this turn (W1).
+
+    JAG-431q cleared the abort unconditionally at turn start, so a Stop pressed
+    while the turn was still in the planner window (the UI already shows it
+    running) was silently wiped and the whole turn ran anyway. `since` is the
+    moment THIS turn began: an abort stamped at or after it is the operator's
+    live Stop and is KEPT; only an abort from BEFORE it (a previous turn) is
+    cleared. Returns True when it cleared, False when it kept a fresh Stop.
+    """
+    with _abort_lock:
+        ts = ABORT_TS.get(sess_id) or 0.0
+        if ts and ts >= float(since):
+            return False
+        ABORT_INBOX.discard(sess_id)
+        ABORT_REASON.pop(sess_id, None)
+        ABORT_TS.pop(sess_id, None)
+        return True

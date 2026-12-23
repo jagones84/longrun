@@ -41,7 +41,7 @@ from longrun.model.rllm import model_supports_vision
 # AUTOCOMPACT_PCT` — it is a PEP-562 lazy attribute backed by config/compaction.yaml,
 # and binding it at import time would freeze the threshold for the process lifetime.
 from longrun.model import rllm as _rllm
-from longrun.util.steering import is_aborted, drain_steer, has_steer, abort_reason
+from longrun.util.steering import is_aborted, has_steer, abort_reason
 from longrun.util.fswrite import write_json
 from longrun.memory.stores import (FINISH_SUMMARY_KEYS as _FINISH_SUMMARY_KEYS,
                      trunc, chat_workspace, store_path, tool_event,
@@ -2490,6 +2490,43 @@ def _repeat_success_block_note(tool, repeats, hints):
         "  3) if it is truly blocked, answer the user with ONE precise question.",
         "Do NOT repeat the same call.",
     ])
+
+
+def _drain_inbound(sess, msgs, inject, on_event):
+    """W1 — drain the typed SessionInbox at a STEP boundary and render by kind.
+
+    ONE owner for "what an inbound event does to the loop": `user_msg`/`steer_add`
+    is a steering user turn, `steer_redirect` REPLACES the directive, `handoff` is
+    an observation (never a user bubble), `stop` arms the abort (+its reason).
+    Steering is applied ONLY here — at a boundary between steps, never mid-tool.
+    Returns the number of events applied.
+    """
+    from longrun.util import session_inbox as _ib
+    from longrun.util import steering as _st
+    sid = sess["id"]
+    n = 0
+    for ev in _ib.drain(sid, kinds=("user_msg", "steer_add", "steer_redirect",
+                                    "handoff", "stop")):
+        kind = str(ev.get("kind") or "")
+        txt = str(ev.get("text") or "")
+        n += 1
+        if kind == "stop":
+            _st.push_abort(sid, str((ev.get("payload") or {}).get("reason") or "stop"))
+            continue
+        if kind == "handoff":
+            inject("[handoff from %s] %s" % (
+                str((ev.get("sender") or {}).get("id") or "a detached task"), txt),
+                "observation")
+            continue
+        if kind == "steer_redirect":
+            msgs.append({"role": "user", "_steer_ctx": True, "content":
+                         "[user redirect — REPLACE your current plan with this] " + txt})
+            on_event("chat.steer", session=sid, text=txt, applied=True, redirect=True)
+            continue
+        msgs.append({"role": "user", "_steer_ctx": True, "content":
+                     "[user steering — take it into account now] " + txt})
+        on_event("chat.steer", session=sid, text=txt, applied=True)
+    return n
 
 
 def _plan_only_refusal(tool):
@@ -8722,10 +8759,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _inject(_cont, "continue")
             continue
         # JAG-127b: inject any steering message typed while this turn was running.
-        for _s in drain_steer(sess["id"]):
-            msgs.append({"role": "user", "_steer_ctx": True, "content":
-                         "[user steering — take it into account now] " + _s})
-            on_event("chat.steer", session=sess["id"], text=_s, applied=True)
+        _drain_inbound(sess, msgs, _inject, on_event)
         # D-10 (operator, 2026-11-05: "Yes. [a finished job should announce
         # itself]"): a detached job that ended while this turn was alive reaches
         # the model HERE, as an observation — no `status` poll, no forgotten
@@ -10539,10 +10573,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 else:
                     _kg_charged += 1
                 _kg_prev = _cur
-                for _s in drain_steer(sess["id"]):
-                    msgs.append({"role": "user", "_steer_ctx": True, "content":
-                                 "[user steering — take it into account now] " + _s})
-                    on_event("chat.steer", session=sess["id"], text=_s, applied=True)
+                _drain_inbound(sess, msgs, _inject, on_event)
                 on_event("plan.continuing", session=sess["id"], round=_kg_rounds,
                          open=len(_open), total=len(_nodes), difficulty=_diff_level)
                 # Rules fingerprint at the close-path keepgoing boundary.
