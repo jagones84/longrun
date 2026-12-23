@@ -23,18 +23,26 @@ import uuid
 from longrun.util import session_inbox as _ib
 
 
-def push_steer(sess_id, text, steer_id=None):
+def push_steer(sess_id, text, steer_id=None, kind="steer_add"):
     """Queue a steering message for a running session. Returns the new depth.
 
     JAG-796: one typed event is BOTH the queue entry the loop drains and the
     durable record the transcript fold shows. A caller that needs the id up front
     (the HTTP endpoint echoes it) passes ``steer_id``; the append is idempotent
     on it, so the steer is recorded exactly ONCE.
+
+    W2: ``kind`` is the typed verb — ``steer_add`` (append a directive, the
+    default) or ``steer_redirect`` (REPLACE the running turn's current directive
+    at the next step). Both are drained by ``drain_steer``/``take_stranded``;
+    the loop renders them differently (see ``agent._drain_inbound``). An unknown
+    kind falls back to ``steer_add`` so a bad parameter can never wedge a turn.
     """
     text = str(text or "").strip()
     if not sess_id or not text:
         return 0
-    _ib.append(sess_id, "steer_add", text=text, event_id=steer_id)
+    if kind not in _ib.STEER_KINDS:
+        kind = "steer_add"
+    _ib.append(sess_id, kind, text=text, event_id=steer_id)
     return pending_count(sess_id)
 
 

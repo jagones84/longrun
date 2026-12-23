@@ -176,7 +176,7 @@ check("C3 the fold drops the prefixed copy (no duplicate of the operator's words
 HTTP = src("src", "longrun", "core", "httpapi.py")
 check("D1 /api/chat/steer mints the id and queues the steer with it",
       "steer_id = _new_steer_id()" in HTTP
-      and "push_steer(sid, text, steer_id=steer_id)" in HTTP)
+      and "push_steer(sid, text, steer_id=steer_id, kind=_kind)" in HTTP)
 check("D2 ... and saves the session NOW (not at turn end)", "save_session(_sess)" in HTTP)
 check("D3 ... and announces it as a real user message",
       'publish("chat.user", session=sid, text=text, steer=True' in HTTP)

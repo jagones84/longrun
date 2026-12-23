@@ -385,15 +385,15 @@ async function send(text, display, atts) {
         && (localStorage.getItem("sf_qmode") || "queue") === "steer") {
       _pendingUserAdd(sessionId, (_splitAttBlock(_rawMsg).rest || "").trim());
       who("user", "🎯 steer: " + raw + _attNote);
-      // steer INTERRUPTS the working turn and switches to this request: front of
-      // the queue + abort; the abort's `done` starts it as the next turn. The old
-      // inject-into-the-turn POST is gone — queue (below) is what waits.
+      // W2: steer is a BOUNDARY INJECTION, not an interrupt — steerNow POSTs a
+      // typed `steer_redirect` to the running turn (applied at the next step, the
+      // step in flight untouched). Queue (below) is what waits for turn end.
       steerNow({ raw: _rawMsg, text: raw, atts: _attSnap });
       // 2026-12-09 (operator: a sent steer/queued message must leave the box —
       // the bubble + the queue strip already show it): release the composer the
-      // moment the message is handed off. The durable queue (steerNow unshifts
-      // into it) is the copy that survives; the draft is dropped so it can
-      // never put the text back (the 2026-12-08 severe flush bug).
+      // moment the message is handed off. The steer bubble + the server-side
+      // typed inbox event are the surviving copies; the draft is dropped so it
+      // can never put the text back (the 2026-12-08 severe flush bug).
       inp.value = ""; if (inp.style) inp.style.height = ""; _renderCmdChips();
       _draftClear(sessionId);
     } else {
