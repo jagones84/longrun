@@ -93,7 +93,13 @@ GUI = _read_spa(REPO)
 check("A1 the canonical reply has one announcer", hasattr(A, "_emit_final_reply"))
 _call = AGENT.index("_emit_final_reply(on_event, sess, content, _hitl")
 _append = AGENT.index('reply = append_message(sess, "assistant", content')
-check("A2 ... called ONCE, right after the reply is stored", AGENT.count("_emit_final_reply(") == 2
+# 2026-12-23 (W5 budget cap): `chat_once` gained a SECOND, legitimate call to the
+# SAME announcer — the daily money cap refuses the turn and announces its
+# synthesised refusal reply. The CANONICAL reply (the model's stored answer) is
+# still announced exactly once, right after it is stored. Pin THAT, not the
+# global call count.
+check("A2 ... the CANONICAL reply is announced once, right after it is stored",
+      AGENT.count("_emit_final_reply(on_event, sess, content, _hitl") == 1
       and _call > _append)
 check("A3 it names the event `chat.final`", 'on_event("chat.final"' in AGENT)
 

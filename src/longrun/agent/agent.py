@@ -7559,6 +7559,38 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         on_event = publish
     goal_mode = bool(goal_mode and not plan_only)
     _wrap_goal, autonomous = _turn_flags(autonomous, goal_mode, plan_only, headless)
+    # Daily MONEY hard stop (config `budget.max_usd_per_day`, Paperclip-class): the
+    # documented contract is that a session at its cap "runs no further turn/run for
+    # it until the next day". `orchestrate/jobs.py` and the v2 run loop enforced it;
+    # the INTERACTIVE chat turn did NOT, so a runaway chat loop could blow past the
+    # operator's cap. Same gate, same event, same message as those two paths. A
+    # STRICT no-op when no cap is set (the shipped default `max_usd_per_day: 0`) —
+    # `usd_gate` returns `{over: False}` before reading any ledger, so the legacy
+    # turn is byte-for-byte unchanged.
+    try:
+        from longrun.core import api_v02 as _av02_cap
+        _cap = _av02_cap.usd_gate(sess.get("id"))
+    except Exception:  # noqa: BLE001 — a broken gate must never block a turn
+        _cap = {"over": False}
+    if _cap.get("over"):
+        _capmsg = _av02_cap.usd_budget_message(_cap)
+        publish("agent.budget_capped", session=sess["id"], spent=_cap.get("spent"),
+                budget=_cap.get("cap"), window="day", message=_capmsg)
+        _caprow = append_message(sess, "assistant", _capmsg,
+                                 meta={"error": True, "budget_capped": True})
+        _emit_final_reply(
+            on_event, sess, _capmsg, None, node=None,
+            ts=(_caprow or {}).get("ts") if isinstance(_caprow, dict) else None)
+        try:
+            from longrun.model import runmetrics as _rm_cap
+            _rm_cap.finish(sess["id"], outcome="budget", stop_reason="budget",
+                           model=model or sess.get("model"), error=_capmsg)
+        except Exception:  # noqa: BLE001 — metrics must never break the refusal
+            pass
+        publish("chat.done", session=sess["id"],
+                message_id=len(sess.get("messages") or []), model=model,
+                think_chars=0, error=True, duration_s=0)
+        return _capmsg, model
     # JAG-58b: the chat IS the agent — same tool registry as the agent loop, so
     # the model can call tools inline before it answers. Falls back to plain chat
     # if the tool registry is unavailable.
