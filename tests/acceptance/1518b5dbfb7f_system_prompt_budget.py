@@ -198,13 +198,15 @@ def check(name, ok, detail=""):
 # debounce body plus the door-provenance invariant the operator's bug->spec
 # rule ordered into ENGINEERING_POLICY (frontier cycle R2). Kept EQUAL to
 # 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
-# 2026-12-23 (orchestrator W0): 63500 -> 64500 — MEASURED sections/assembled
-# grew by the operator-ordered orchestrator invariants in ENGINEERING_POLICY
-# (a message is never a stop / a steer is not an abort; every delivered unit is
-# a TYPED inbox event; every agent kind is caller-controllable while running).
-# Intended always-on content, zero repeated long lines. Kept EQUAL to
-# 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
-BUDGET = 64500
+# 2026-12-23 (orchestrator W0): 63500 -> 66000 — the operator-ordered orchestrator
+# invariants in ENGINEERING_POLICY (a message is never a stop / a steer is not an
+# abort; every delivered unit is a TYPED inbox event; every agent kind is
+# caller-controllable while running) are INTENDED always-on content. The bound is
+# the MAINTAINER-checkout rendering (MEASURED assembled=64,825 here; a fresh clone
+# without `.agent`/`.trae` renders ~64,012 and passes anyway) plus margin for the
+# dev-memory docs the `rules-policy` block lists. Zero repeated long lines. Kept
+# EQUAL to 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
+BUDGET = 66000
 
 
 def render(sec, sess, ws):
