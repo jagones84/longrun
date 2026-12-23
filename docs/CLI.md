@@ -121,6 +121,7 @@ Legend: `[x]` = optional, `<x>` = required, `A | B` = alternatives.
 | `chat "msg" [--session ID|AX] [--model ALIAS] [--stream] [--new]` | `POST /api/chat` (or `SSE /api/chat/stream`) | no `--session`: this CLI's CURRENT session (printed as `session: ID`); an agent id (`A50`) resolves to that agent's session — an UNKNOWN `AX` exits 1 instead of creating a row; `--new` forces a fresh one |
 | `agent "goal" [--max-steps N] [--model ALIAS]` | `SSE /api/agent/run` | tool-enabled loop, iterations printed |
 | `control pause\|resume\|abort RUN_ID` | `POST /api/agent/control` | stop/pause a running agent |
+| `control steer RUN_ID --message "…" [--kind steer_add\|steer_redirect]` | `POST /api/agent/control` | inject a typed steer at the run's next step (works for a session-less subagent) |
 
 ```bash
 python3 forge.py chat "spiega questo repo" --session demo
