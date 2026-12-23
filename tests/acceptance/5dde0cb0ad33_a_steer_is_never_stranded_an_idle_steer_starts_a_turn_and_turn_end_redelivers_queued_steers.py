@@ -65,8 +65,10 @@ import longrun.core.httpapi as H                   # noqa: E402
 
 
 def _reset():
-    st.STEER_INBOX.clear()
-    st.STEER_LOG.clear()
+    # W0: the two in-memory dicts are gone; the typed durable SessionInbox is the
+    # ONE store, so a reset forgets the sessions this pin uses.
+    for _sid in ("s1", "s2", "s3", "s4", "s5", "s6"):
+        st.forget_steers(_sid)
 
 
 # ---- A. steering helpers -----------------------------------------------------
@@ -77,11 +79,11 @@ check("A1 take_stranded pops the inbox and returns the texts",
       st.take_stranded("s1") == ["hello", "hello"]
       and not st.has_steer("s1"))
 check("A2 the durable log is untouched by take_stranded (loss-safe)",
-      len(st.STEER_LOG.get("s1") or []) == 2)
+      len(st.live_steers("s1")) == 2)
 st.drop_log_texts("s1", ["hello"])
-check("A3 drop_log_texts drops ONE entry per text", len(st.STEER_LOG.get("s1") or []) == 1)
+check("A3 drop_log_texts drops ONE entry per text", len(st.live_steers("s1")) == 1)
 st.drop_log_texts("s1", ["hello"])
-check("A4 dropping the last text clears the log", st.STEER_LOG.get("s1") in (None, []))
+check("A4 dropping the last text clears the log", st.live_steers("s1") == [])
 
 # ---- B. the turn-end supervisor ---------------------------------------------
 _reset()
@@ -94,7 +96,7 @@ H._redeliver_stranded_steers({"id": "s2"})
 check("B1 stranded steers are delivered as ONE turn",
       _calls == [("s2", "stop the workers")], _calls)
 check("B2 the inbox AND the durable log are cleared after success",
-      not st.has_steer("s2") and st.STEER_LOG.get("s2") in (None, []))
+      not st.has_steer("s2") and st.live_steers("s2") == [])
 
 _reset()
 st.push_steer("s3", "x")

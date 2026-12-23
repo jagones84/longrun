@@ -55,8 +55,7 @@ from longrun.core import inflight                # noqa: E402
 from longrun.tools import tools as T             # noqa: E402
 
 # ---- A. the count -----------------------------------------------------------
-st.STEER_INBOX.clear()
-st.STEER_LOG.clear()
+st.forget_steers("s1")   # W0: the store, not the old in-memory dicts
 check("A1 a clean session reports 0 pending", st.pending_count("s1") == 0)
 st.push_steer("s1", "stop the workers")
 st.push_steer("s1", "another is taking care")
@@ -81,7 +80,7 @@ inflight.snapshot = lambda: {"s1": {"ts": 1}}
 check("B3 a running turn wins the state word",
       T._harness_status("s1").get("state") == "running")
 
-st.STEER_INBOX.clear()
+st.forget_steers("s1")
 inflight.snapshot = lambda: {}
 out3 = T._harness_status("s1")
 check("B4 idle with nothing queued => clean 'idle'",

@@ -205,7 +205,7 @@ check("F2 internal messages are still skipped for everything else",
 # --- G: no runtime leak (0ea25e6e0566 stays true) -----------------------------------
 steer.forget_steers(SID)
 check("G1 forget_steers drops the record (delete path)",
-      steer.live_steers(SID) == [] and SID not in steer.STEER_LOG)
+      steer.live_steers(SID) == [])
 check("G2 the delete path forgets the steer log",
       "forget_steers(sid)" in src("src", "longrun", "memory", "stores.py"))
 

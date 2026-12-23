@@ -194,7 +194,8 @@ try:
     events._ACTIVE_CHAT["peer-run"] = {"ev0": 0, "ts": 0, "tok": object()}
     orbit_api.dispatch_message = _fake_dispatch
     orbit_api.job_status = _fake_job_status
-    steering.STEER_INBOX.clear()
+    for _sid in ("peer-run", "peer-idle", "peer-poll"):
+        steering.forget_steers(_sid)   # W0: the typed store, not the old dict
     r_send_run = tools._sessions(
         {"action": "send", "session": "peer-run", "message": "status?"}, "me-1")
     r_send_idle = tools._sessions(
@@ -234,7 +235,8 @@ finally:
         delattr(orbit_api, "job_status")
     else:
         orbit_api.job_status = _orig_job_status
-    steering.STEER_INBOX.clear()
+    for _sid in ("peer-run", "peer-idle", "peer-poll"):
+        steering.forget_steers(_sid)   # W0: the typed store, not the old dict
     with tools._SESSION_SENDS_LOCK:
         for _mid in (r_send_run.get("message_id"), r_send_idle.get("message_id"),
                      r_send_poll.get("message_id")):
