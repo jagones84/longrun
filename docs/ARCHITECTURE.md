@@ -1,10 +1,6 @@
 # Longrun Architecture
 
-<<<<<<< HEAD
-<!-- arch-stamp: commit=1f4d304c date=2026-12-23 -->
-=======
-<!-- arch-stamp: commit=5b67df65 date=2026-12-23 -->
->>>>>>> Experimental-Refactor
+<!-- arch-stamp: commit=eea41ddc date=2026-12-23 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
