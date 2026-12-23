@@ -10,7 +10,11 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
-[![tests](https://img.shields.io/badge/battery-1863%2F1863%20tests-blue.svg)](#tests)
+<<<<<<< HEAD
+[![tests](https://img.shields.io/badge/battery-1865%2F1865%20tests-blue.svg)](#tests)
+=======
+[![tests](https://img.shields.io/badge/battery-1865%2F1865%20tests-blue.svg)](#tests)
+>>>>>>> Experimental-Refactor
 
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
@@ -603,7 +607,11 @@ The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1863/1863 tests
+<<<<<<< HEAD
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1865/1865 tests
+=======
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1865/1865 tests
+>>>>>>> Experimental-Refactor
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
