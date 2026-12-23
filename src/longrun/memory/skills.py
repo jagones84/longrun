@@ -1033,12 +1033,29 @@ def matching_skills_block(message, limit=3, floor=None):
     except Exception:  # noqa: BLE001 — a prompt block must never break a turn
         return ""
     _floor = _score_floor() if floor is None else float(floor)
+    # The floor is calibrated on the LEXICAL rank (raw score: 12 separates a
+    # genuine 15-36 from the 4.9-6.2 noise tail, see `_score_floor`). The HYBRID
+    # path returns a normalized blend (<=1.0), so comparing THAT to the lexical
+    # floor silenced EVERY row once the semantic backend was warm — which is the
+    # live service, where `memory.warm_async` loads the embedder at boot and
+    # `semantic.ready()` is True. A hybrid row is noise only when BOTH floors
+    # fail: its lexical score is under the floor AND its cosine is under the
+    # semantic gate the search already applies for a semantic-only row.
+    try:
+        from longrun.memory import semantic as _sem
+        _min_cos = float(_sem.min_cos())
+    except Exception:  # noqa: BLE001 — a missing gate leaves the lexical floor
+        _min_cos = None
     rows = []
     for h in hits:
         if not h.get("name") or not h.get("score") or h.get("category") == "core":
             continue
-        if float(h.get("score") or 0.0) < _floor:
-            break   # ranked best-first: past the floor the rest is noise
+        _lex = float(h.get("lexical", h.get("score") or 0.0))
+        _cos = h.get("semantic")
+        _clears = _lex >= _floor or (
+            _cos is not None and _min_cos is not None and float(_cos) >= _min_cos)
+        if not _clears:
+            continue   # clears neither scale's floor: not a real match
         desc = " ".join(str(h.get("description") or h.get("title") or "").split())
         rows.append("- `%s` — %s" % (h["name"], desc[:180]))
         if len(rows) >= limit:
@@ -1190,7 +1207,12 @@ def search_skills(query, limit=10, semantic=None):
         merged.sort(key=lambda x: (-x[0], -x[1], x[2]["name"]))
         return [{"name": s["name"], "category": s["category"],
                  "title": s.get("title"), "description": s.get("description"),
-                 "score": sc, "semantic": cos}
+                 "score": sc, "semantic": cos,
+                 # The RAW lexical score this row had (0.0 = it entered on
+                 # semantics alone) — the scale `skills.trigger_floor` gates.
+                 # Without it a caller can only see the normalized blend and
+                 # would floor the wrong number.
+                 "lexical": round(lex.get(s["name"], 0.0), 3)}
                 for sc, cos, s in merged[:max(1, int(limit))]]
     out = []
     for score, s in scored[:max(1, int(limit))]:

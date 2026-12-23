@@ -5358,6 +5358,12 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
         tool_ctx = _server().chat_tool_context()
     sys = _server().chat_system_prompt(sess, tool_ctx, model=model)
     eff_message = apply_skill_slash(message)
+    # The retrieval query is the user's OWN request — captured BEFORE the harness
+    # blocks (skills, memory index, task list, meter) and the autonomous wrapper
+    # are appended below. Ranking memories against the augmented message made
+    # recall run against the memory index itself (2026-12-23). `build` ranks on
+    # `query`, sends `message`.
+    _query = eff_message
     if autonomous:
         eff_message = (
             "AUTONOMOUS GOAL MODE — accomplish the goal below end to end without "
@@ -5389,7 +5395,7 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
         msgs, ctx_stats = context_engine.build(
             sys, transcript, eff_message, budget_tokens=context_budget(model),
             workspace=(sess or {}).get("workspace"),
-            manifest=(sess or {}).get("tool_cards"))
+            manifest=(sess or {}).get("tool_cards"), query=_query)
         msgs = _inject_vision_blocks(msgs, model)
     except Exception:  # noqa: BLE001 — never block a turn on the context engine
         msgs = [{"role": "system", "content": sys}]
