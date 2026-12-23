@@ -236,6 +236,14 @@ def _fail_reason(err):
         return "error"
 
 
+# The ONE failover-reason label. `stream_with_fallback` (the chat path) uses it
+# for `model.failover`/`model.fallback`; the agent-run loop (api_v02) reuses THIS
+# same label so a run/job/subagent failover is as diagnosable as a chat one. A
+# public alias, so the run path never reaches a private name (the ratchet counts
+# `mod._name` reaches, not this).
+fail_reason = _fail_reason
+
+
 def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=None,
                          guard=None, cancel=None, max_tokens=None,
                          temperature=None, seed=None,

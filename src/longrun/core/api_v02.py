@@ -2065,9 +2065,9 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                 # that calls the model endpoint itself (a smoke test curling :8080)
                 # forces a model swap and the NEXT harness call can get a 500. One
                 # short retry turns that into a hiccup instead of a failed task.
-                answer, think, last_err = "", "", None
+                answer, think, last_err, last_reason = "", "", None, ""
                 for _attempt in range(2):
-                    for cand in candidates:
+                    for _ci, cand in enumerate(candidates):
                         try:
                             # M6: a fresh usage dict per attempt; every successful
                             # hop (including failover hops) is accounted below.
@@ -2091,8 +2091,13 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                                     pass
                             _account_call(st, _call_usage, session=session)
                             if cand != model:
+                                # 2026-12-23: carry the SAME scrubbed reason the chat
+                                # path puts on its failover events (server.fail_reason),
+                                # so a run/job/subagent failover is as diagnosable as a
+                                # chat one (the chat path fixed this in 2026-12-03; the
+                                # run loop still recorded no reason at all).
                                 on_event("model.fallback", run=st.id, from_model=model,
-                                         to_model=cand)
+                                         to_model=cand, reason=last_reason or None)
                                 # promote the working model so later iterations try it
                                 # first instead of re-hitting the broken primary.
                                 model = cand
@@ -2101,17 +2106,20 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                             break
                         except Exception as _e:  # noqa: BLE001
                             last_err = _e
+                            last_reason = srv.fail_reason(_e)
                             # DR-R: a hop that already reported tokens before it
                             # died (5xx mid-stream, dropped connection, router
                             # swap) was PAID for. Accounting it only on success
                             # made every failover under-report the run's cost.
                             _account_call(st, _call_usage, session=session)
                             on_event("model.failover", run=st.id, failed=cand,
-                                     next_model=None)
+                                     next_model=(candidates[_ci + 1]
+                                                 if _ci + 1 < len(candidates) else None),
+                                     error=last_reason)
                     else:
                         if _attempt == 0 and _transient_model_error(last_err):
                             on_event("model.retry", run=st.id,
-                                     error=str(last_err)[:200])
+                                     error=last_reason or str(last_err)[:200])
                             time.sleep(2.0)
                             continue
                         raise last_err if last_err else RuntimeError("no model available")
