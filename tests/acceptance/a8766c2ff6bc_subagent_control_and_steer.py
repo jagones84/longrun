@@ -53,6 +53,7 @@ def check(name, ok, detail=""):
 _real_load = subagent.load_record
 _real_control = api_v02.run_control
 _real_push = steering.push_steer
+_real_steer = api_v02.run_steer
 
 
 def _patch(record=None, run_control=None):
@@ -110,30 +111,29 @@ check("D1 control on a dead run is not ok", res.get("ok") is False, res)
 check("D2 the error mentions 'not live'",
       "not live" in str(res.get("error", "")), res.get("error"))
 
-# ── E · no session means no delivery channel ────────────────────────────────
+# ── E · W5: a steer is RUN-addressed — NO session is required ───────────────
 STEERED = []
-steering.push_steer = lambda sess_id, text, steer_id=None: STEERED.append(
-    (sess_id, text))
+api_v02.run_steer = lambda rid, text, kind="steer_add": (
+    STEERED.append((rid, text)) or {"ok": True, "run_id": rid})
 _patch(record={"id": "sub_x", "run_id": "run_abc"})
 res = subagent.steer("sub_x", "hi")
-check("E1 steer without a session is not ok", res.get("ok") is False, res)
-check("E2 the error mentions 'no session'",
-      "no session" in str(res.get("error", "")), res.get("error"))
-check("E3 nothing was pushed", STEERED == [], STEERED)
+check("W5 steer with NO session is ok (run-addressed)", res.get("ok") is True, res)
+check("W5 the steer reached the child's RUN", STEERED == [("run_abc", "hi")], STEERED)
+check("W5 the run id + subagent id are echoed",
+      res.get("run_id") == "run_abc" and res.get("subagent_id") == "sub_x", res)
 
-# ── F · a bound session receives the steer ──────────────────────────────────
+# ── F · a bound session is irrelevant — the steer still targets the RUN ─────
+STEERED.clear()
 _patch(record={"id": "sub_x", "run_id": "run_abc", "session": "sess_42"})
 res = subagent.steer("sub_x", "hi")
-check("F1 steer with a session is ok", res.get("ok") is True, res)
-check("F2 push_steer got exactly that session and text",
-      STEERED == [("sess_42", "hi")], STEERED)
-check("F3 the session is echoed in the answer",
-      res.get("session") == "sess_42", res.get("session"))
+check("W5 steer with a session STILL targets the RUN (not the session)",
+      res.get("ok") is True and STEERED == [("run_abc", "hi")], STEERED)
 
 # ── restore every seam (this file may be imported by another harness) ───────
 subagent.load_record = _real_load
 api_v02.run_control = _real_control
 steering.push_steer = _real_push
+api_v02.run_steer = _real_steer
 
 print("\n%d checks, %d failed" % (len(CHECKS), len(FAILED)))
 if FAILED:

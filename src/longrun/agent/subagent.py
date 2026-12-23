@@ -1229,6 +1229,24 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "ended": round(time.time(), 3), **_shrink(entry.get("result")),
                 "authority": authority["decision"], "chain": st.delegation["chain"],
             })
+            # W5 (point 5): a parent that never COLLECTS must still learn the child
+            # finished — the completion becomes a typed `handoff` in the PARENT
+            # RUN's inbox (the parent drains it at its next step boundary as an
+            # OBSERVATION). Best-effort: a gone/live-less parent is not an error.
+            try:
+                _pst = api_v02.run_get(parent_run_id) if parent_run_id else None
+                if _pst is not None:
+                    from longrun.util import session_inbox as _sib
+                    _ok, _err = _verdict(entry.get("result"))
+                    _sib.append(
+                        api_v02._run_inbox_id(_pst), "handoff",
+                        text="[subagent %s] %s — %s" % (
+                            sid, str(goal)[:120],
+                            "done" if _ok else ("failed: %s" % _err)),
+                        sender={"type": "subagent", "id": str(sid)},
+                        payload={"subagent": str(sid), "run_id": st.id})
+            except Exception:  # noqa: BLE001 — a handoff must never fail the child
+                pass
             entry["done"].set()
         # 2026-12-14 (operator: a batch child cut by the anti-spin guard showed the
         # chip `FAILED: … ERROR`, not the real cause): the done frame carried only the
@@ -1475,25 +1493,23 @@ def control(subagent_id, action):
 
 
 def steer(subagent_id, text):
-    """Redirect ONE live subagent with a message it reads at its next step.
+    """Redirect ONE live subagent at its next step — via the RUN's inbox.
 
-    A steer is delivered through the SESSION the run is bound to, so a
-    subagent with no session cannot be steered: say so plainly instead of
-    pretending the message was delivered.
+    W5 (orchestrator protocol, point 5): the steer is addressed to the child's
+    RUN, not to a bound session, so a session-LESS subagent IS steerable (the
+    pre-W5 version refused such a child). The run drains its inbox at every step
+    boundary (`api_v02._drain_run_inbox`).
     """
     rec = load_record(subagent_id) or {}
     rid = rec.get("run_id")
     if not rid:
         return {"ok": False, "subagent_id": subagent_id,
                 "error": "unknown subagent id"}
-    sess = rec.get("session")
-    if not sess:
-        return {"ok": False, "subagent_id": subagent_id, "run_id": rid,
-                "error": "no session bound to this subagent"}
-    from longrun.util import steering as _steering
-    _steering.push_steer(str(sess), str(text or ""))
-    return {"ok": True, "subagent_id": subagent_id, "run_id": rid,
-            "session": str(sess)}
+    from longrun.core import api_v02 as _api
+    res = _api.run_steer(rid, str(text or ""))
+    out = dict(res or {})
+    out["subagent_id"] = subagent_id
+    return out
 
 
 def authority_parent(run_id):

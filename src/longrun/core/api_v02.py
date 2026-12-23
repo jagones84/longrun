@@ -26,7 +26,7 @@ Routes owned here:
   POST /api/agent/run             JSON agent run (goal, max_steps, script?)
   GET  /api/agent/runs            list agent runs + HITL status
   GET  /api/agent/runs/<id>       one run (trace)
-  POST /api/agent/control         {runId, action: pause|resume|abort}
+  POST /api/agent/control         {runId, action: pause|resume|abort|steer}
   POST /mcp                       MCP JSON-RPC 2.0 (tools/list, tools/call, …)
 """
 
@@ -150,6 +150,10 @@ class RunState:
         # A1: the caller-supplied acceptance verdict ({command, exit_code, ok,
         # output}) — None when the request named no check.
         self.acceptance = None
+        # W5 (orchestrator protocol, point 5): the inbox THIS run drains for
+        # steers. It is keyed by the run's OWN id, so a session-less subagent is
+        # steerable too — the run address is enough.
+        self.inbox_id = "run:" + str(rid)
 
     def public(self):
         return {"id": self.id, "goal": self.goal, "model": self.model,
@@ -159,6 +163,7 @@ class RunState:
                 "created": self.created, "summary": self.summary,
                 "steps": len(self.trace), "trace": self.trace,
                 "acceptance": self.acceptance,
+                "inbox": run_inbox_depth(self),
                 "scripted": self.script is not None}
 
 
@@ -211,6 +216,64 @@ def run_control(rid, action):
     return st
 
 
+def run_inbox_depth(st):
+    """The typed inbox depth of a run's own address (point-5 observability)."""
+    try:
+        from longrun.util import session_inbox as _sib
+        return _sib.depth(_run_inbox_id(st))
+    except Exception:  # noqa: BLE001 — observability must never break a run
+        return {}
+
+
+def _run_inbox_id(st):
+    return str(getattr(st, "inbox_id", None) or ("run:" + str(getattr(st, "id", ""))))
+
+
+def push_run_steer(rid, text, kind="steer_add"):
+    """Steer ONE run (even a session-less subagent) — a typed boundary injection.
+
+    W5 (orchestrator protocol, point 5): the run ADDRESS is enough; no bound
+    session is required. The run drains its inbox at every step boundary
+    (`_drain_run_inbox`), so the message lands at the next step, never mid-tool.
+    """
+    st = run_get(rid)
+    if st is None:
+        return {"ok": False, "run_id": str(rid or ""),
+                "error": "run not live (finished or gone)"}
+    txt = str(text or "").strip()
+    if not txt:
+        return {"ok": False, "run_id": st.id, "error": "message required"}
+    k = str(kind or "steer_add")
+    if k not in ("steer_add", "steer_redirect"):
+        k = "steer_add"
+    from longrun.util import session_inbox as _sib
+    _sib.append(_run_inbox_id(st), k, text=txt)
+    return {"ok": True, "run_id": st.id, "kind": k,
+            "queue_depth": _sib.depth(_run_inbox_id(st)).get("pending")}
+
+
+def run_steer(rid, text, kind="steer_add"):
+    """Public alias for the HTTP control route and `subagent.steer`."""
+    return push_run_steer(rid, text, kind)
+
+
+def _drain_run_inbox(st):
+    """Take the run's pending inbox items at a step boundary.
+
+    Returns ``[(kind, text, sender_id)]``. Steers apply to the next step; a
+    ``handoff`` (a child that finished) is injected as an OBSERVATION, never a
+    user bubble.
+    """
+    try:
+        from longrun.util import session_inbox as _sib
+        return [(str(e.get("kind") or "steer_add"), str(e.get("text") or ""),
+                 str((e.get("sender") or {}).get("id") or ""))
+                for e in _sib.drain(_run_inbox_id(st),
+                                    kinds=("steer_add", "steer_redirect", "handoff"))]
+    except Exception:  # noqa: BLE001 — a drain hiccup must not kill a run
+        return []
+
+
 def abort_all_runs(only_session=None):
     """Operator Stop: abort every LIVE run, not only the streaming chat turn.
 
@@ -218,12 +281,26 @@ def abort_all_runs(only_session=None):
     decoding, because it only looks at `RunState.abort` and only
     `/api/agent/control` raised that. Idempotent — a terminal run is skipped, so
     a double click is harmless. Returns the ids that were aborted.
+
+    W5: a session-scoped Stop reaches the session's WHOLE run TREE, not only runs
+    whose `.session` matches — a session-less subagent that DESCENDS from a run of
+    that session is reachable by walking `parent_run_id`.
     """
+    allowed = None
+    if only_session:
+        allowed = {rid for rid, st in RUNS.items() if st.session == only_session}
+        changed = True
+        while changed:
+            changed = False
+            for rid, st in RUNS.items():
+                if rid not in allowed and st.parent_run_id in allowed:
+                    allowed.add(rid)
+                    changed = True
     aborted = []
     for rid, st in list(RUNS.items()):
         if st.status in ("done", "aborted", "error") or st.cancel_ev.is_set():
             continue
-        if only_session and st.session != only_session:
+        if allowed is not None and rid not in allowed:
             continue
         if run_control(rid, "abort") is not None:
             aborted.append(rid)
@@ -1901,6 +1978,22 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         # working steps plus a single extra round that may only close the run.
         for i in range(max_steps + 1):
             checkpoint(st)
+            # W5 (point 5): drain the run-scoped inbox at this step boundary — a
+            # steer addressed to THIS run (even a session-less subagent) applies
+            # to the next step; a `handoff` from a finished child is an
+            # OBSERVATION. A redirect REPLACES the current directive; an append
+            # adds to it. Never mid-tool: this is the boundary.
+            for _k, _t, _from in _drain_run_inbox(st):
+                if _k == "handoff":
+                    hist.append({"role": "user", "content":
+                                 "[handoff from %s] %s" % (_from or "a detached task", _t)})
+                elif _k == "steer_redirect":
+                    hist.append({"role": "user", "content":
+                                 "[user redirect — REPLACE your current plan with this] " + _t})
+                else:
+                    hist.append({"role": "user", "content":
+                                 "[user steering — take it into account now] " + _t})
+                on_event("agent.steer", run=st.id, kind=_k, text=_t, applied=True)
             if script is not None:
                 # 8606f9f5ef99: a script that FILLED the budget must still
                 # truncate (80efa0825f34 goal B), so the synthetic finish is
@@ -3863,6 +3956,12 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, rec)
         if path == "/api/agent/control":
             rid, action = body.get("runId") or body.get("run_id"), body.get("action")
+            # W5 (point 5): a `steer` action addresses the RUN's own inbox, so a
+            # run — even a session-less subagent — is steerable from the caller.
+            if str(action or "") == "steer":
+                res = push_run_steer(rid, str(body.get("message") or ""),
+                                     str(body.get("kind") or "steer_add"))
+                return _r(handler, 200 if res.get("ok") else 404, res)
             st = run_control(rid, action)
             if not st:
                 return _r(handler, 404, {"error": "run not found or bad action"})
