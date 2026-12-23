@@ -767,7 +767,7 @@ def wire_content(msg):
 
 def build(system_prompt, messages, message=None, budget_tokens=DEFAULT_BUDGET,
           keep_recent=DEFAULT_KEEP_RECENT, retrieve_memory=True, workspace=None,
-          manifest=None):
+          manifest=None, query=None):
     """Full pipeline: compaction + retrieval. Returns (msgs, stats).
 
     Context Assembly one-home: `agent.assemble_turn` is the SINGLE owner of
@@ -777,8 +777,15 @@ def build(system_prompt, messages, message=None, budget_tokens=DEFAULT_BUDGET,
 
     `msgs` is ready to send: [system(s)...] + compacted transcript + [user message].
     `manifest` is the session's tool-card list (Folio L2); only `compact` reads it.
+
+    `query` (2026-12-23): the text retrieval ranks memories against; it defaults
+    to `message`. `assemble_turn` passes the user's OWN request, because it builds
+    the SENT message by appending per-turn blocks (matched skills, the memory
+    index, the live task list, the meter) — ranking memories against that
+    augmented text is circular (the selected index re-enters the query) and noisy.
     """
-    query = message or (messages[-1].get("content") if messages else "")
+    query = query if query is not None else (
+        message or (messages[-1].get("content") if messages else ""))
     stats = {"budget_tokens": budget_tokens, "keep_recent": keep_recent,
              "retrieval_query": (query or "")[:120]}
     # JAG-99: the system prompt is sent uncompacted and dominates small budgets;
