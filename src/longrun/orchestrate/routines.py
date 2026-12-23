@@ -174,12 +174,18 @@ def _save(d):
 
 
 def run_agent(session_id, aim, model=None, plan_only=False):
-    """Run the aim as one real turn on the agent's session (jobs shares this path).
+    """Run the aim as one real turn on the GIVEN session; return its prose reply.
+
+    W4: routines call this with a DETACHED per-routine session (`routine-<rid>`),
+    never the agent's own session — so a busy agent never blocks a fire, and the
+    result returns as a typed `handoff` (see ``RoutineRegistry._fire``). Jobs
+    share this path on their worker sessions.
 
     2026-12-02: ``plan_only=True`` runs an ADVISORY turn — dispatch, subagents and
-    mutating tools are refused by the harness (``agent.PLAN_ONLY_TOOLS``). The
-    webhook ``triage`` inlet uses it so an external event can be JUDGED and
-    RECOMMENDED on, never executed.
+    mutating tools are refused by the harness (``agent.PLAN_ONLY_TOOLS``). It has
+    ONE caller: the webhook ``triage`` inlet (``core/webhooks.py``), EXEMPT from
+    point 4 by design — an external event must be JUDGED and RECOMMENDED on the
+    agent's OWN session (an in-session advisory), never run detached.
     """
     from longrun.orchestrate import jobs as jobs_mod
     return jobs_mod.JOBS._run_agent(session_id, aim, model=model, plan_only=plan_only)
@@ -436,23 +442,16 @@ class RoutineRegistry:
         except Exception:  # noqa: BLE001 — a roster must not block the heartbeat
             return None
 
-    @staticmethod
-    def _busy(sid):
-        try:
-            from longrun.core import events
-            return bool(events.turn_active(sid))
-        except Exception:  # noqa: BLE001 — a liveness probe must not break the tick
-            return False
-
     def tick(self, now=None):
         """Fire every due routine (each in its own thread). Returns a dispatch log.
 
-        v1452 (Paperclip-parity concurrency policy): a due routine whose turn is
-        STILL in flight, or whose agent session is BUSY with any other turn, is
-        SKIPPED and rescheduled for its next cycle. The session turn lock is a
-        BLOCKING acquire, so firing anyway would queue the wake BEHIND the running
-        turn and — at a cadence shorter than the turn — stack identical turns
-        (runaway spend; a session that never looks idle). SKIP, not catch-up.
+        W4 (orchestrator protocol): a due routine is ALWAYS dispatched — it runs
+        in its OWN detached session, so an agent session busy with the operator
+        never blocks it. The old "busy session -> skip and reschedule" branch is
+        DELETED: its whole purpose was dodging the in-session collision that no
+        longer exists, and a skipped-because-busy routine silently dropped a
+        cycle. The only skip left is SELF-overlap: this routine is already in
+        flight, so its next slot waits (never two identical runs at once).
         """
         now = time.time() if now is None else now
         out = []
@@ -460,7 +459,7 @@ class RoutineRegistry:
             rid = r["id"]
             with _INFLIGHT_LOCK:
                 already = rid in _INFLIGHT
-            if already or self._busy(self._session_of(r.get("agent"))):
+            if already:
                 self._reschedule(rid, time.time())
                 out.append({"routine": rid, "agent": r["agent"], "state": "busy-skip"})
                 continue
@@ -481,12 +480,34 @@ class RoutineRegistry:
         return out
 
     def _fire(self, r):
+        """Run the routine in a FRESH, detached session, then hand the result off.
+
+        W4 (orchestrator protocol, point 4): a routine never runs INSIDE its
+        agent's own session — that session may be busy with the operator's turn,
+        and today's version queued the routine behind it (or skipped it). The fire
+        now runs on a dedicated per-routine session (`routine-<rid>`, created on
+        first use) so the origin session stays free; on completion the reply is
+        delivered to the origin session as a typed `handoff` event (busy ->
+        observation, idle -> turn + applied record; see `util.inbox.deliver`).
+        """
+        rid = str(r.get("id") or "")
         try:
             from longrun.agent import agents as agents_mod
             a = agents_mod.REGISTRY.resolve(r["agent"]) or {}
-            sid = a.get("session")
-            if sid:
-                run_agent(sid, aim_of(r), model=r.get("model"))
+            origin = a.get("session")
+            aim = aim_of(r)
+            if not aim:
+                _report(False, "routine %s: no aim" % rid)
+                return
+            run_sid = "routine-%s" % rid
+            reply = run_agent(run_sid, aim, model=r.get("model")) or ""
+            if origin:
+                from longrun.util import inbox as inbox_mod
+                body = ("[routine %s] %s" % (rid, reply.strip())
+                        if reply.strip() else "[routine %s] (no reply)" % rid)
+                inbox_mod.deliver(origin, body, kind="handoff",
+                                  sender={"type": "routine", "id": rid},
+                                  payload={"routine": rid})
             _report(True)
         except Exception as exc:  # noqa: BLE001 — a routine must not kill the tick
             _report(False, "routine %s: %s" % (r.get("id"), exc))
@@ -500,8 +521,10 @@ class RoutineRegistry:
         A routine was wake-on-cadence only; the operator (or a script) had no way
         to say "run it now" — the third trigger Paperclip's routines carry beside
         cron and webhook. It goes through the SAME guards as a scheduled fire: the
-        agent's daily budget and the session turn lock, so a manual trigger can
-        never stack turns or spend past the cap. Returns a small log; the actual
+        agent's daily budget, and SELF-overlap (never two identical runs at once).
+        A busy agent session is NOT a guard any more (W4): the routine runs in its
+        own detached session and hands the result back, so a manual trigger can
+        never stack turns on the agent's session. Returns a small log; the actual
         turn runs on a daemon thread.
         """
         rid = str(rid or "")
@@ -527,9 +550,9 @@ class RoutineRegistry:
             pass
         with _INFLIGHT_LOCK:
             running = rid in _INFLIGHT
-        if running or self._busy(sid):
+        if running:
             return {"ok": False, "state": "busy-skip",
-                    "error": "the routine is already running or the session is busy"}
+                    "error": "the routine is already running"}
         with _INFLIGHT_LOCK:
             _INFLIGHT.add(rid)
         self._mark(rid, time.time())     # a real run: counts, and advances the slot
