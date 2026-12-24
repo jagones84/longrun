@@ -4949,7 +4949,7 @@ from longrun.core.slash import RESERVED as _SLASH_RESERVED  # noqa: E402
 _UI_SLASH_TOKENS = set(_SLASH_RESERVED)
 
 
-def apply_skill_slash(message):
+def apply_skill_slash(message, unresolved=None):
     """JAG-109: `/<name>` → injects each REAL skill's SKILL.md into the prompt.
 
     It does not modify the saved history (stays `/name rest`); the injection is
@@ -4964,6 +4964,13 @@ def apply_skill_slash(message):
     Custom /commands (data/commands.yaml) expand the same way: the token is
     consumed and the stored prompt is prepended as a COMMAND ACTIVATION block,
     so the composer macro and the agent see the same prose.
+
+    `unresolved` (optional) is the pattern-2 fallback TRACE hook. When a LEADING
+    `/<token>` resolves to no UI command, plugin, user command or skill, the
+    token is appended to this caller-supplied list so the caller can RECORD the
+    miss (a named branch + a durable trace). The message itself is returned
+    UNCHANGED — an unknown token is still plain prose, never a repair, and a
+    mid-message `/path` (which is not a command attempt) is never reported.
     """
     if not message or "/" not in message:
         return message
@@ -4976,6 +4983,15 @@ def apply_skill_slash(message):
     def _resolve(m):
         token = m.group(2)
         low = token.lower()
+        # `(^|\s)` captures "" for a token that OPENS the message, the whitespace
+        # otherwise — only an opening token is an attempted command invocation.
+        leading = m.group(1) == ""
+
+        def _miss():
+            if leading and unresolved is not None:
+                unresolved.append(token)
+            return m.group(0)
+
         if low in _UI_SLASH_TOKENS:
             return m.group(0)              # a UI command, not a skill
         if low.startswith("plugin:"):
@@ -4986,7 +5002,7 @@ def apply_skill_slash(message):
             except Exception:  # noqa: BLE001 — an unknown plugin is prose
                 block = ""
             if not block:
-                return m.group(0)
+                return _miss()
             key = "plugin:" + name.lower()
             if key not in plug_blocks:
                 plug_blocks.add(key)
@@ -5016,7 +5032,7 @@ def apply_skill_slash(message):
         except Exception:  # noqa: BLE001
             return m.group(0)
         if not sk:
-            return m.group(0)              # unknown token = prose
+            return _miss()                 # unknown token = prose (recorded when leading)
         key = str(sk.get("name") or token).lower()
         if key not in seen:
             seen.add(key)
@@ -5357,7 +5373,21 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
     if tool_ctx is None:
         tool_ctx = _server().chat_tool_context()
     sys = _server().chat_system_prompt(sess, tool_ctx, model=model)
-    eff_message = apply_skill_slash(message)
+    # 2026-12-25 (ReVERIFY-REGANTI, pattern 2): a LEADING '/token' that matches no
+    # UI command, plugin, user command or skill used to fall into the generic loop
+    # with NO trace. `apply_skill_slash` still leaves it as prose (the message is
+    # never repaired), but it now REPORTS the miss here and it is RECORDED once per
+    # turn as a durable `route.unmatched` event — the explicit fallback/escalation
+    # path is the log, queryable after the fact.
+    _unresolved = []
+    eff_message = apply_skill_slash(message, unresolved=_unresolved)
+    if _unresolved:
+        try:
+            from longrun.core import events as _events
+            _events.publish("route.unmatched", session=(sess or {}).get("id"),
+                            token=_unresolved[0])
+        except Exception:  # noqa: BLE001 — a trace must never break a turn
+            pass
     # The retrieval query is the user's OWN request — captured BEFORE the harness
     # blocks (skills, memory index, task list, meter) and the autonomous wrapper
     # are appended below. Ranking memories against the augmented message made
