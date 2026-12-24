@@ -444,6 +444,38 @@ def role_model(role, config=None):
     return m if (m and model_allowed(m)) else None
 
 
+#: Bounds a role's configured sampling temperature. Outside this range is
+#: refused (-> None), so a malformed config degrades to the fixed default
+#: instead of a provider 400 on every turn.
+TEMPERATURE_MIN = 0.0
+TEMPERATURE_MAX = 2.0
+
+
+def role_temperature(role, config=None):
+    """Sampling temperature configured for a role, or None (caller keeps 0.7).
+
+    Reads `roles.<role>.temperature` — the SAME per-role entry that already
+    carries `model`/`pattern`/`fallbacks` (no second list). Returns None when
+    the role is unset, or the value is empty, non-numeric or outside
+    [TEMPERATURE_MIN, TEMPERATURE_MAX], so an unconfigured install samples
+    EXACTLY as before (`completion_body` then falls back to its fixed 0.7).
+    Never raises: a malformed config must not break a live turn.
+
+    `config` optionally supplies the routing config dict (the live
+    `load_config()` when omitted — the historical behaviour, unchanged).
+    """
+    cfg = _cfg_or(config) if config is not None else load_config()
+    entry = (cfg.get("roles") or {}).get(role) or {}
+    raw = entry.get("temperature")
+    if raw is None or raw == "":
+        return None
+    try:
+        t = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return t if TEMPERATURE_MIN <= t <= TEMPERATURE_MAX else None
+
+
 def turn_model(sess=None, model=None):
     """The ONE model a turn runs on — and therefore the model its planner runs on.
 
@@ -951,6 +983,9 @@ def status():
             # architect, reviewer…) read `selected: null` on /api/routing.
             "selected": role_model(role) or pick(role),
             "chain": fallback_chain(role),
+            # The sampling temperature that actually runs for this role (None =
+            # the fixed 0.7 default), so the operator sees the live value.
+            "temperature": role_temperature(role, config=cfg),
         }
     return {"config": cfg, "roster": roster, "roles": roles,
             "config_path": (_local_path() if os.path.isfile(_local_path())
@@ -977,6 +1012,15 @@ def update(body):
             cur["pattern"] = str(entry["pattern"])
         if "fallbacks" in entry:
             cur["fallbacks"] = [str(f) for f in entry["fallbacks"]]
+        if "temperature" in entry:
+            # Optional per-role sampling temperature; "" clears it (role falls
+            # back to the fixed 0.7). A non-numeric value clears rather than
+            # persisting garbage.
+            raw = entry.get("temperature")
+            try:
+                cur["temperature"] = "" if raw in (None, "") else float(raw)
+            except (TypeError, ValueError):
+                cur["temperature"] = ""
     if "default_fallbacks" in body:
         cfg["default_fallbacks"] = [str(f) for f in body["default_fallbacks"]]
     if "allowed_models" in body:
