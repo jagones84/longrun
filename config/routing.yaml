@@ -22,6 +22,12 @@
 allowed_models: []
 
 roles:
+  # Each role may carry an OPTIONAL `temperature:` (0.0–2.0) beside its `model`
+  # and `fallbacks`. It is the sampling temperature the answering call runs at;
+  # when absent the transport keeps its fixed 0.7. Lower it (e.g. 0.2, or 0.0)
+  # for a deterministic role — the cheapest anti-hallucination lever. A caller
+  # that sets its own temperature (best-of-N fan-out) is never overridden.
+  #
   # 2026-12-05 (operator): the ORCHESTRATION tier is not the cheapest tier, but a chat
   # turn must not START on the strong model either. A live audit turn on
   # `deepseek-flash` spent its whole budget in a flat tool loop, wrote no plan and
