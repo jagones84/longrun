@@ -7892,6 +7892,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # success. The existing closure gate reads only the LAST call.
     _open_failures = {}
     _blocked_repeat = 0
+    # 2026-12-24: the SUCCESSFUL-repeat chain has its OWN blocked counter.
+    # Sharing `_blocked_repeat` let prior failed blocks pre-spend the cap, so
+    # the first successful steer could kill a recoverable turn.
+    _blocked_success_repeat = 0
     # 2026-11-17: identical calls ANYWHERE in the turn, not only consecutive ones.
     # The consecutive-only counter (`_tool_repeat`, JAG-178) let session `architect`
     # read the same `workspace.json` 5 times across batches before the nudge fired
@@ -9722,12 +9726,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # lost the turn AND the goal: it asked `sessions.list` for a session's
             # todos (the answer lives in `sessions.peek`) 4 times, and 8 steps /
             # 1.08M tok later the todos were still unread. BLOCK this call and steer
-            # to a DIFFERENT route — the turn continues and can recover. The SAME
-            # `_blocked_repeat` ceiling still bounds the chain: a model that ignores
-            # the steer past the cap stops as `same_call_repeat`, exactly as before.
+            # to a DIFFERENT route — the turn continues and can recover. Its OWN
+            # `_blocked_success_repeat` counter (same cap value) bounds the chain:
+            # failed-chain blocks must not pre-spend it, so a model that ignores
+            # the steer past the cap stops as `same_call_repeat` only after its
+            # own steers were ignored (operator rule, 2026-12-24).
             elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:
-                _blocked_repeat += 1
-                if _blocked_repeat > _blocked_repeat_cap:
+                _blocked_success_repeat += 1
+                if _blocked_success_repeat > _blocked_repeat_cap:
                     _kg_stop_reason = "same_call_repeat"
                     on_event("chat.error", session=sess["id"],
                              error="the model re-issued the same successful `%s` call "
@@ -9991,6 +9997,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _same_obs = _call_obs.get(_call_h) == obs
             _call_obs[_call_h] = obs
             _same_obs_n[_call_h] = (_same_obs_n[_call_h] + 1) if _same_obs else 0
+            if not _same_obs:
+                _blocked_success_repeat = 0  # progress: no stale successful blocks
             if _call_h == _last_tool_hash and _same_obs:
                 _tool_repeat += 1
             else:
