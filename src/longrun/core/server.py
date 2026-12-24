@@ -267,6 +267,11 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     uses both to fail over a reasoning-only model instead of nudging it again.
     """
     primary = model or routing.pick(role)
+    # Per-role sampling temperature: resolved ONLY when the caller passed none, so
+    # a caller that sets its own (best-of-N fan-out) is never overridden. An
+    # unconfigured role stays None and `completion_body` keeps its fixed 0.7.
+    if temperature is None:
+        temperature = routing.role_temperature(role)
     if not primary:
         primary = default_model()
     # 46619e60cfbc: gated semantic answer cache (OFF by default via `answer_cache.enabled`).
