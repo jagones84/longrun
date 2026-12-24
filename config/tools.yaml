@@ -212,6 +212,13 @@ runtime:
   # affect the decision, blocking or delivery); off = no shadow at all.
   # LONGRUN_AFTER_STAGE_SHADOW overrides (tests / one-off run).
   after_stage_shadow: "on"  # quoted: bare on/off are YAML booleans
+  # Monitoring Layer (2026-12-25): whole-conversation health observer. At the end
+  # of every turn the harness judges the turn's [{tool, status}] gate outcomes
+  # (harness/conversation_health.judge) and, on a loop or repeated refusals,
+  # publishes one `conversation.health` event. log-only never edits the answer,
+  # never stops the turn and never blocks — it is pure telemetry; off disables it.
+  # LONGRUN_CONVERSATION_HEALTH overrides (tests / one-off run).
+  conversation_health_mode: log-only
   # I-2: how many times the harness may inject the SAME (kind, text) into ONE turn.
   # A byte-identical repeat tells the model nothing it does not already have, so
   # this bounds the harness's own bookkeeping (measured 2026-11-01: 189 harness

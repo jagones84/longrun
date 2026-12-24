@@ -480,6 +480,53 @@ def blocked_repeat_cap(cfg=None):
     return BLOCKED_REPEAT_CAP
 
 
+#: Conversation-health observer modes (Monitoring Layer). Mirrors the after-stage
+#: chain: explicit cfg -> `LONGRUN_CONVERSATION_HEALTH` -> `conversation_health_mode`
+#: of config/tools.yaml -> this default. `log-only` records one `conversation.health`
+#: event when a turn loops or the operator keeps refusing; it never edits the answer
+#: and never stops the turn. `off` disables the observer entirely.
+CONVERSATION_HEALTH_MODES = ("off", "log-only")
+CONVERSATION_HEALTH_DEFAULT = "log-only"
+
+
+def conversation_health_mode(cfg=None):
+    """Resolve the whole-conversation health observer mode (see the constant)."""
+    try:
+        if isinstance(cfg, dict) and cfg.get("conversation_health_mode") is not None:
+            value = str(cfg["conversation_health_mode"]).strip().lower()
+            return value if value in CONVERSATION_HEALTH_MODES else CONVERSATION_HEALTH_DEFAULT
+        env = os.environ.get("LONGRUN_CONVERSATION_HEALTH")
+        if env not in (None, ""):
+            value = str(env).strip().lower()
+            return value if value in CONVERSATION_HEALTH_MODES else CONVERSATION_HEALTH_DEFAULT
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("conversation_health_mode")
+        if got is not None:
+            value = str(got).strip().lower()
+            return value if value in CONVERSATION_HEALTH_MODES else CONVERSATION_HEALTH_DEFAULT
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return CONVERSATION_HEALTH_DEFAULT
+
+
+def conversation_health_report(events, mode=None):
+    """The Monitoring-Layer verdict for one turn, or None when off/quiet. Pure.
+
+    `events` is this turn's [{tool, status}] (status: ok|error|denied|blocked|
+    pending|expired). Returns `conversation_health.judge`'s verdict ONLY when it
+    flags a loop or frustration, else None. No I/O, so the wiring is testable —
+    the caller publishes whatever this returns as a `conversation.health` event.
+    """
+    mode = mode if mode in CONVERSATION_HEALTH_MODES else conversation_health_mode()
+    if mode == "off" or not events:
+        return None
+    from longrun.harness import conversation_health as _ch
+    verdict = _ch.judge(events)
+    if verdict.get("loop") or verdict.get("frustration"):
+        return verdict
+    return None
+
+
 #: Fallback for `repeat_success_cap()`, like `BLOCKED_REPEAT_CAP` is for its sibling.
 REPEAT_SUCCESS_CAP = 3
 
@@ -7907,6 +7954,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # Round 164 (arXiv:2611.25760): the turn's own tool record, so the final text
     # can be audited against what actually ran. Bounded: only the last 200 calls.
     _turn_trace = []
+    # Monitoring Layer: this turn's [{tool, status}] gate outcomes, the input to
+    # the end-of-turn whole-conversation health verdict. Bounded like `_turn_trace`.
+    _turn_health_events = []
     _effect_blocks = 0
     # Round 167 (arXiv:2611.25896): one "the recorded check passed" signal per
     # turn, so the continue-nudge stops pushing more exploration after the work
@@ -9875,6 +9925,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # arguments and call again" — the one thing a policy will refuse
                 # every time (measured 2026-11-17: fs.write in plan mode).
                 _gate_only = status in ("pending", "expired", "denied", "blocked")
+                # Monitoring Layer: record this call's gate outcome for the
+                # end-of-turn whole-conversation verdict (loop / frustration).
+                if len(_turn_health_events) < 200:
+                    _turn_health_events.append(
+                        {"tool": tool,
+                         "status": "ok" if status == "executed" else str(status or "error")})
                 # F-1 (2026-11-04): a BLOCKED call carries its reason in `reason`,
                 # and a hard rule creates no approval — the sentence below is the
                 # only place the model and the operator can learn WHY.
@@ -9990,6 +10046,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 if len(_turn_trace) < 200:
                     _turn_trace.append({"tool": tool, "args": args, "ok": False,
                                         "output": str(e)[:1000], "exit_code": None})
+                if len(_turn_health_events) < 200:
+                    _turn_health_events.append({"tool": tool, "status": "error"})
                 persist_tool_card(sess, tool, False, args=args, error=str(e)[:200],
                                   backend="harness", node=_cur_node(),
                                   think=_think_buf["t"].strip(), after=_after())
@@ -11364,6 +11422,23 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 persist_inject(sess, "report.audit", _note,
                                after=len(sess.get("messages", [])))
     except Exception:  # noqa: BLE001 — the audit must never break a turn
+        pass
+    # Monitoring Layer (diagram: whole-conversation health): judge THIS turn's
+    # tool/approval outcomes for a loop or friction and, when the observer is on,
+    # record one `conversation.health` event. It never edits the answer, never
+    # stops the turn and never blocks — the mode (config/tools.yaml
+    # `conversation_health_mode`, default log-only) only decides whether the
+    # verdict is published. Fail-open: an observer must never break a turn.
+    try:
+        _ch_verdict = conversation_health_report(_turn_health_events)
+        if _ch_verdict:
+            publish("conversation.health", session=sess["id"],
+                    loop=_ch_verdict.get("loop"),
+                    frustration=_ch_verdict.get("frustration"),
+                    abort_rate=_ch_verdict.get("abort_rate"),
+                    worst_run=_ch_verdict.get("worst_run"),
+                    n=_ch_verdict.get("n"))
+    except Exception:  # noqa: BLE001 — a health observer must never break a turn
         pass
     # B-6 (8aa7b92ea3b5): did the answer USE the memories the context engine injected?
     # Observability only — it never changes what was injected, and it is the only
