@@ -100,6 +100,24 @@ The rename to `--FIXED-` requires the file to ALSO carry ONE of:
 A fix with no guard is a repair, not a correction: the same problem returns
 and the register fills with repeats. When in doubt, write the pin.
 
+### A fix is NOT admitted without a falsifiable prediction (AHE gate, 2026-12-25)
+
+Every fix closed on/after 2026-12-25 ALSO carries, in the frontmatter:
+
+- `prediction_fixes: <entry id>; <entry id>` — the problems this fix expects
+  to STAY gone (normally its own id), and/or
+- `prediction_risks: <entry id>; ...` — entries it expects NOT to open/cause;
+
+or `prediction_exempt: <concrete reason>` when a prediction genuinely cannot
+be stated. `forge.py autodebug --strict` refuses the round while a post-gate
+`--FIXED` entry carries none of these (fixes closed before the gate day are
+grandfathered). The NEXT round judges the prediction from the register
+itself — a repeat of the entry refutes it, a later quiet round verifies it —
+and stamps `prediction_outcome: verified|refuted` on the entry, exactly as
+`forge.py autodebug` computes it. The fixer's own claim never counts. The
+same rule binds the optimizer's proposals (registry, skill, prompt):
+`improve.decide` refuses approval without `experiment.prediction`.
+
 ## Triage — the janitor session closes the loop
 
 Registering is not improving: an unread register is a dead register. A

@@ -37,7 +37,7 @@ def check(name, ok, detail=""):
 
 
 def entry(name, *, status="open", severity="low", occurrences=1, category="tool",
-          found="2026-12-25 07:15", pin=None, exempt=None, closed_at=None):
+          found="2026-12-25 07:15", pin=None, exempt=None, closed_at=None, pred_exempt=None):
     """One register file, shaped like the skill's template (pure text, no writer)."""
     fm = ["---", "id: " + os.path.splitext(name)[0], "found_at: " + found,
           "last_seen: " + found, "session: s1 (test)", "task_context: test",
@@ -47,6 +47,8 @@ def entry(name, *, status="open", severity="low", occurrences=1, category="tool"
         fm.append("fixed_at: " + closed_at)
     if pin:
         fm.append("pin: " + pin)
+    if pred_exempt:
+        fm.append("prediction_exempt: " + pred_exempt)
     lines = fm + ["---", "# a problem", "## Symptom", "a problem",
                   "## Suspected cause", "the wrapper never validates its argument"]
     if exempt:
@@ -70,9 +72,11 @@ def clear():
 # ---- A: a register that carries an UNGUARDED --FIXED entry --------------------
 entry("20261224-1000-s1-guarded-pin--FIXED-20261225.md", status="fixed",
       found="2026-12-24 10:00", closed_at="2026-12-25 09:00",
-      pin="tests/acceptance/4d4c124423b1_autodebug.py")
+      pin="tests/acceptance/4d4c124423b1_autodebug.py",
+      pred_exempt="register fixture: no runtime behaviour to predict")
 entry("20261224-1100-s1-guarded-exempt--FIXED-20261225.md", status="fixed",
-      found="2026-12-24 11:00", closed_at="2026-12-25 09:00", exempt="one-off env fault")
+      found="2026-12-24 11:00", closed_at="2026-12-25 09:00", exempt="one-off env fault",
+      pred_exempt="one-off env fault: nothing to predict")
 entry("20261224-1200-s1-UNGUARDED--FIXED-20261225.md", status="fixed",
       found="2026-12-24 12:00", closed_at="2026-12-25 09:00")
 
@@ -93,9 +97,11 @@ check("A4 --json still carries the unguarded count under --strict",
 clear()
 entry("20261224-1000-s1-guarded-pin--FIXED-20261225.md", status="fixed",
       found="2026-12-24 10:00", closed_at="2026-12-25 09:00",
-      pin="tests/acceptance/4d4c124423b1_autodebug.py")
+      pin="tests/acceptance/4d4c124423b1_autodebug.py",
+      pred_exempt="register fixture: no runtime behaviour to predict")
 entry("20261224-1100-s1-guarded-exempt--FIXED-20261225.md", status="fixed",
-      found="2026-12-24 11:00", closed_at="2026-12-25 09:00", exempt="one-off env fault")
+      found="2026-12-24 11:00", closed_at="2026-12-25 09:00", exempt="one-off env fault",
+      pred_exempt="one-off env fault: nothing to predict")
 clean = run("autodebug", REG, "--strict")
 check("B1 --strict exits 0 when every --FIXED entry carries a pin or pin_exempt",
       clean.returncode == 0, (clean.stdout or "")[-300:])

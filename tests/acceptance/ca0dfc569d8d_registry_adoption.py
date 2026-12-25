@@ -76,7 +76,9 @@ check("B4 the live row is unchanged",
 
 # ---- C) an APPROVED proposal changes exactly ONE row -----------------------
 p2 = improve.propose("registry", "shell.auto_approve += echo", reason="t",
-                     origin="optimizer", delta=DELTA)
+                     origin="optimizer", delta=DELTA,
+                     experiment={"prediction": {"fixes": ["repeated friction"],
+                                                "risks": ["shell.exec regression"]}})
 app = improve.decide(p2["id"], "approve")
 check("C1 approve is accepted", app.get("ok") is True, app)
 check("C2 the base file is STILL byte-identical", digest(BASE) == base_digest)
@@ -100,7 +102,9 @@ check("D1 the merged registry carries the new value", _PROBE in merged, merged)
 
 # ---- E) an INVALID delta is refused at apply time --------------------------
 p3 = improve.propose("registry", "bogus", reason="t", origin="optimizer",
-                     delta={"target": "not.a.tool", "field": "approval", "value": "auto"})
+                     delta={"target": "not.a.tool", "field": "approval", "value": "auto"},
+                     experiment={"prediction": {"fixes": ["repeated friction"],
+                                                "risks": []}})
 ref = improve.decide(p3["id"], "approve")
 check("E1 an unknown target is refused", ref.get("ok") is False, ref)
 check("E2 the refusal names the reason", "not a known tool row" in str(ref.get("error", "")),

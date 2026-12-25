@@ -20,6 +20,11 @@ never renames, never deletes) and returns the round model:
   * `report(entries)` — counts, the ordered open queue, the repeats, the
     protocol violations (a closed entry with NO `pin`/`pin_exempt`) and the
     per-day round series.
+  * `prediction_outcomes(entries)` — the AHE gate's closing half (2026-12-25):
+    every fix closed on/after `PREDICTION_GATE_DAY` must carry a falsifiable
+    prediction, and each prediction is judged on the rounds after its fix —
+    a repeat refutes it, a later quiet round verifies it, no later round
+    leaves it `pending`.
   * `render(report)` — the plain-text card the janitor's round and the operator read.
 
 Pure: register text in, findings out. The CLI adapter (`core/forge.py`) owns the
@@ -43,6 +48,11 @@ REPEAT_MIN = 0.5
 # A trend needs at least this many days with activity, else `not-enough-data`
 # (the same floor `skills_miner.impact` uses: n=1 ranks nothing).
 TREND_MIN_DAYS = 3
+# The AHE prediction gate's first day (2026-12-25, arXiv:2604.25850): a fix
+# closed BEFORE this day predates the prediction requirement and is
+# grandfathered; a fix closed on/after it must carry a falsifiable prediction
+# (`prediction_fixes:`/`prediction_risks:`) or a concrete `prediction_exempt:`.
+PREDICTION_GATE_DAY = "20261225"
 
 _WORD = re.compile(r"[a-z0-9_]+")
 _STOP = frozenset((
@@ -120,6 +130,11 @@ def parse(text, name=""):
     # looked only at the body called a compliant fix unguarded.
     pin = re.search(r"^pin:\s*(\S.*)$", str(text or ""), re.M)
     exempt = re.search(r"^pin_exempt:\s*(\S.*)$", str(text or ""), re.M)
+    pred_exempt = re.search(r"^prediction_exempt:\s*(\S.*)$", str(text or ""), re.M)
+    pred_fixes = [s.strip() for s in
+                  str(fm.get("prediction_fixes") or "").split(";") if s.strip()]
+    pred_risks = [s.strip() for s in
+                  str(fm.get("prediction_risks") or "").split(";") if s.strip()]
     state, closed_day = str(fm.get("status") or "").strip().lower(), ""
     if _FIXED in str(name):
         state, closed_day = "fixed", str(name).split(_FIXED, 1)[1][:8]
@@ -146,6 +161,10 @@ def parse(text, name=""):
         "symptom": symptom,
         "pin": pin.group(1).strip() if pin else "",
         "pin_exempt": exempt.group(1).strip() if exempt else "",
+        "prediction_fixes": pred_fixes,
+        "prediction_risks": pred_risks,
+        "prediction_exempt": pred_exempt.group(1).strip() if pred_exempt else "",
+        "prediction_outcome": str(fm.get("prediction_outcome") or ""),
         "words": _words(symptom, sec.get("suspected cause", ""), fm.get("category") or ""),
     }
 
@@ -238,13 +257,65 @@ def repeats(entries, threshold=REPEAT_MIN):
     return declared, suspected
 
 
+def prediction_outcomes(entries):
+    """Each landed prediction, judged on the rounds AFTER its fix (AHE).
+
+    The register itself is the recorded trajectory: a predicted fix is
+    REFUTED when the problem came back (a declared or suspected repeat of the
+    fixed entry), a predicted risk is REFUTED when an entry with that id was
+    opened after the fix closed, and the prediction is VERIFIED when at least
+    one later round exists and neither happened. With NO later round the
+    outcome is `pending` — zero observation verifies nothing. The verdict is
+    computed by `harness_evolution.verify_prediction`, never by the fixer's
+    own claim; the janitor stamps it back as `prediction_outcome:` and a
+    stamp that disagrees with this computation is a finding, not a fact.
+    """
+    from longrun.harness.checks import harness_evolution
+    entries = list(entries or ())
+    declared, suspected = repeats(entries)
+    came_back = {(r.get("repeat_of") or {}).get("id") for r in declared + suspected}
+    days = sorted({_day(e.get("found_at")) for e in entries if _day(e.get("found_at"))}
+                  | {_closed_day(e) for e in entries if _closed_day(e)})
+    out = []
+    for e in entries:
+        if e.get("state") != "fixed":
+            continue
+        fixes = e.get("prediction_fixes") or []
+        risks = e.get("prediction_risks") or []
+        if not fixes and not risks:
+            continue
+        closed = _closed_day(e)
+        later = [d for d in days if closed and d > closed]
+        if not later:
+            out.append({"id": e.get("id"), "outcome": "pending",
+                        "recorded": e.get("prediction_outcome") or "",
+                        "why": "no round after the fix yet"})
+            continue
+        seen = [f for f in fixes if f in came_back]
+        regressed = [r for r in risks
+                     if any(o.get("id") == r and _day(o.get("found_at")) > closed
+                            for o in entries)]
+        verdict = harness_evolution.verify_prediction(
+            {"prediction": {"fixes": fixes, "risks": risks},
+             "trial": {"recorded_trajectory": {"failures_seen": seen,
+                                               "regressions": regressed}}})
+        out.append({"id": e.get("id"), "outcome": verdict.get("outcome"),
+                    "recorded": e.get("prediction_outcome") or "",
+                    "refuted": verdict.get("refuted") or []})
+    return out
+
+
 def _row(entry):
     """The fields a reader acts on (the renderer's shape, not the whole entry)."""
     return {"id": entry.get("id"), "name": entry.get("name"), "state": entry.get("state"),
             "category": entry.get("category"), "severity": entry.get("severity") or "?",
             "occurrences": entry.get("occurrences"), "found_at": entry.get("found_at"),
             "symptom": entry.get("symptom"), "pin": entry.get("pin"),
-            "pin_exempt": entry.get("pin_exempt"), "session": entry.get("session")}
+            "pin_exempt": entry.get("pin_exempt"), "session": entry.get("session"),
+            "prediction_outcome": entry.get("prediction_outcome") or "",
+            "has_prediction": bool(entry.get("prediction_fixes")
+                                   or entry.get("prediction_risks")
+                                   or entry.get("prediction_exempt"))}
 
 
 def report(entries, trend_min_days=TREND_MIN_DAYS):
@@ -257,6 +328,19 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
     # an `--OBSOLETE-` entry needs its reason, never a pin.
     unguarded = [e for e in closed
                  if e.get("state") == "fixed" and not e.get("pin") and not e.get("pin_exempt")]
+    # The AHE prediction gate (2026-12-25): a fix closed on/after the gate day
+    # with no prediction and no exemption was admitted on the fixer's word
+    # alone. Fixes closed before the gate day are grandfathered — the
+    # requirement did not exist when they landed.
+    unpredicted = [e for e in closed
+                   if e.get("state") == "fixed"
+                   and _closed_day(e) >= PREDICTION_GATE_DAY
+                   and not (e.get("prediction_fixes") or e.get("prediction_risks"))
+                   and not e.get("prediction_exempt")]
+    outcomes = prediction_outcomes(entries)
+    unverified = [o for o in outcomes
+                  if o.get("outcome") in ("verified", "refuted")
+                  and o.get("recorded") != o.get("outcome")]
 
     # A round is every day with activity: an entry FOUND that day or an entry it
     # CLOSED (a close-only day is a round too, and the trend's halves must see it).
@@ -293,6 +377,18 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
                          "ids": [e.get("id") for e in unguarded],
                          "why": "a --FIXED/--OBSOLETE entry with no pin: pin_exempt: or the "
                                 "same problem returns unnoticed"})
+    if unpredicted:
+        findings.append({"kind": "unpredicted-fix", "n": len(unpredicted),
+                         "ids": [e.get("id") for e in unpredicted],
+                         "why": "a fix closed on/after the prediction gate day with no "
+                                "prediction_fixes:/prediction_risks: (or prediction_exempt:) — "
+                                "a self-edit with no falsifiable prediction is not admitted"})
+    for o in unverified:
+        findings.append({"kind": "prediction-unverified", "id": o.get("id"),
+                         "outcome": o.get("outcome"), "recorded": o.get("recorded"),
+                         "why": "a later round judged this prediction %s but the entry "
+                                "does not record it — the janitor stamps "
+                                "prediction_outcome: from this read" % o.get("outcome")})
     for row in declared:
         findings.append({"kind": "reopened", "id": row["entry"].get("id"),
                          "repeat_of": row["repeat_of"].get("id"), "closed_on": row["closed_on"],
@@ -306,7 +402,7 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
         "counts": {"total": len(entries), "open": len(open_entries),
                    "fixed": sum(1 for e in closed if e.get("state") == "fixed"),
                    "obsolete": sum(1 for e in closed if e.get("state") == "obsolete"),
-                   "unguarded": len(unguarded)},
+                   "unguarded": len(unguarded), "unpredicted": len(unpredicted)},
         "open": [_row(e) for e in open_entries],
         # Categories of the OPEN queue, counted: an `effectiveness`/`timing`
         # entry is an inefficiency, not a failure — parsed since day one but
@@ -316,6 +412,7 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
                              for c in sorted({e.get("category") or "other"
                                               for e in open_entries})},
         "closed": [_row(e) for e in closed],
+        "predictions": outcomes,
         "repeats": {"declared": [{"id": r["entry"].get("id"), "repeat_of": r["repeat_of"].get("id"),
                                   "closed_on": r["closed_on"], "seen_on": r["seen_on"]}
                                  for r in declared],
@@ -331,9 +428,9 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
 def render(rep):
     """The plain-text card: what is open, what came back, and whether the loop is winning."""
     counts = rep.get("counts") or {}
-    lines = ["autodebug register — open %d | fixed %d | obsolete %d | unguarded %d"
+    lines = ["autodebug register — open %d | fixed %d | obsolete %d | unguarded %d | unpredicted %d"
              % (counts.get("open", 0), counts.get("fixed", 0), counts.get("obsolete", 0),
-                counts.get("unguarded", 0)),
+                counts.get("unguarded", 0), counts.get("unpredicted", 0)),
              "priority (severity x occurrences, highest first):"]
     if rep.get("open"):
         for r in rep["open"]:
@@ -363,6 +460,10 @@ def render(rep):
             guard = ("NO PIN — protocol violated" if r.get("state") == "fixed"
                      else "no guard required for an obsolete entry")
         lines.append("closed [%s] %s — %s" % (r.get("state"), r.get("name"), guard))
+    for o in rep.get("predictions") or []:
+        lines.append("  prediction %s: %s%s" % (
+            o.get("id"), o.get("outcome"),
+            (" (recorded: %s)" % o["recorded"]) if o.get("recorded") else ""))
     for r in rep.get("rounds") or []:
         lines.append("round %s: opened %d closed %d repeats %d"
                      % (r.get("day"), r.get("opened"), r.get("closed"), r.get("repeats")))
