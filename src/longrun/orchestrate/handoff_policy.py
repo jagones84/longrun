@@ -68,7 +68,7 @@ def allowed(sender=None, recipient=None, topology=None):
                     _lane = [_lane]
                 try:
                     lanes += list(_lane)
-                except Exception:
+                except Exception:  # noqa: BLE001 — a non-iterable lane means no lane
                     pass
         if not matched and "*" in topo:
             # "*" is a fallback lane only: an explicit lane, when present,
@@ -79,7 +79,7 @@ def allowed(sender=None, recipient=None, topology=None):
                 _lane = [_lane]
             try:
                 lanes += list(_lane)
-            except Exception:
+            except Exception:  # noqa: BLE001 — a non-iterable lane means no lane
                 pass
         if not matched:
             return {"format": FORMAT, "ok": False,
