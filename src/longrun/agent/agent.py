@@ -2550,6 +2550,21 @@ def _obs_identity(obs):
     return " ".join(text.split())
 
 
+def _read_content_lines(obs):
+    """Content lines of an fs.read observation, for overlap counting.
+
+    A varying-window re-read (max_bytes/start_line/end_line changed) returns
+    lines already seen for that path under a new call hash and a new exact
+    observation, so neither the call-hash guard nor the exact normalized-obs
+    guard ever accumulates (2026-12-25 Architect turn: 19 rounds, 1.04M tok).
+    Lines are the unit: a growing prefix shares its lines verbatim, disjoint
+    paging shares none. Literal backslash-n sequences are unescaped first so
+    a JSON-encoded observation splits the same way.
+    """
+    text = str(obs or "").replace(chr(92) + "n", chr(10))
+    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+
 def _repeat_success_block_note(tool, repeats, hints):
     """The SUCCESSFUL twin of `_repeat_block_note` (2026-12-23).
 
@@ -8103,6 +8118,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # carry the same fact under a different call hash every round).
     _read_norm_obs = {}            # path -> (normalized obs, repeat count)
     _read_norm_n = Counter()       # path -> repeats of the same normalized obs
+    # Per-PATH overlap repeats (2026-12-25): a read whose lines mostly repeat
+    # lines already seen for that path counts even when max_bytes/window (call
+    # hash) and the exact observation both change. Reset only by an edit to
+    # that path or by a read bringing mostly NEW lines — never by unrelated
+    # progress, which is what erased the chain before.
+    _read_seen_lines = {}          # path -> set of content lines already returned
+    _read_overlap_n = Counter()    # path -> repeats of mostly-seen content
+    _blocked_by_path = {}          # path -> blocked repeats (own chain, per path)
 
     _fail_sig_n = Counter()        # (tool, error signature) -> failures this turn
     # Round 168 (harness engineering): writes per FILE this turn (a DIFFERENT
@@ -9973,19 +9996,22 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # round has a new call hash every time, so the branch above never
             # sees it — but the per-path normalized-observation count does.
             # Separate counters: this branch never writes `_same_obs_n`.
-            elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and _read_norm_n.get(str(args.get("path")), 0) >= _repeat_success_cap:
+            elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and (_read_norm_n.get(str(args.get("path")), 0) >= _repeat_success_cap or _read_overlap_n.get(str(args.get("path")), 0) >= _repeat_success_cap):
+                _rp_block = str(args.get("path"))
+                _blocked_by_path[_rp_block] = _blocked_by_path.get(_rp_block, 0) + 1
                 _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
-                if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
+                _rep_n = max(_read_norm_n.get(_rp_block, 0), _read_overlap_n.get(_rp_block, 0))
+                if _blocked_by_path[_rp_block] > _blocked_repeat_cap:
                     _kg_stop_reason = "same_call_repeat"
                     on_event("chat.error", session=sess["id"],
                              error="the model re-issued the same successful `%s` call "
                                    "and received the identical observation %d time(s); "
                                    "the turn stopped instead of repeating it again"
-                                   % (tool, _read_norm_n.get(str(args.get("path")), 0)))
+                                   % (tool, _rep_n))
                     break
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_repeat_success_block_note(
-                    tool, _read_norm_n.get(str(args.get("path")), 0), _skill_hints(tool)), "nudge")
+                    tool, _rep_n, _skill_hints(tool)), "nudge")
                 continue
             work_steps += 1
             _total_work_steps += 1
@@ -10268,6 +10294,22 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                             _blocked_by_hash.pop(_h, None)
                 _read_norm_obs[_rp] = (_rn, _prc + 1 if _rn == _prn else 0)
                 _read_norm_n[_rp] = _read_norm_obs[_rp][1]
+                _lines = _read_content_lines(obs)
+                _seen = _read_seen_lines.setdefault(_rp, set())
+                _overlap = (sum(1 for _ln in _lines if _ln in _seen) / len(_lines)) if _lines else 0.0
+                if _seen and _overlap >= 0.5:
+                    _read_overlap_n[_rp] += 1
+                else:
+                    _read_overlap_n[_rp] = 0
+                    _blocked_by_path.pop(_rp, None)
+                _seen.update(_lines)
+            if tool in ("fs.edit", "fs.write") and isinstance(args, dict) and args.get("path"):
+                _wp = str(args.get("path"))
+                _read_seen_lines.pop(_wp, None)
+                _read_overlap_n.pop(_wp, None)
+                _blocked_by_path.pop(_wp, None)
+                _read_norm_obs.pop(_wp, None)
+                _read_norm_n.pop(_wp, None)
             # 2026-12-23: the SUCCESSFUL repeat ceiling moved BEFORE dispatch (see
             # the `_same_obs_n.get(_call_h)` branch beside JAG-183 above): a call
             # whose observation already repeated past `_repeat_success_cap` is now
