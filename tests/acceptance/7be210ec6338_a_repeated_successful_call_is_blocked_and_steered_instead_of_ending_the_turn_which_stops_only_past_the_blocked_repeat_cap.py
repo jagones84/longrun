@@ -81,7 +81,7 @@ check("A5 the env override is honoured",
 # ---- B) the ceiling BLOCKS + STEERS before dispatch (non-fatal) -------------
 check("B1 the cap is read once per turn from the runtime block",
       "_repeat_success_cap = repeat_success_cap(_runtime_cfg)" in SRC)
-_GATE = "elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:"
+_GATE = "elif _same_obs_n.get(_call_h, 0) >= (1 if tool in _repeat_receipt else _repeat_success_cap):"  # 2026-12-25: receipt lane — idempotent writes enter at one identical re-issue (b58f05b89f3a)
 check("B2 a pre-dispatch branch refuses the would-repeat successful call", _GATE in SRC)
 _seg = SRC[SRC.index(_GATE):] if _GATE in SRC else ""
 check("B3 the refusal CONTINUEs the turn instead of ending it (steer, not stop)",

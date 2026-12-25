@@ -166,7 +166,7 @@ check("C3 the turn stops blocked_repeat past the failed cap (unchanged)",
 # ---- D: source shape — separate counters, failed branch untouched ----------
 with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8") as f:
     SRC = f.read()
-_GATE = "elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:"
+_GATE = "elif _same_obs_n.get(_call_h, 0) >= (1 if tool in _repeat_receipt else _repeat_success_cap):"  # 2026-12-25: receipt lane — idempotent writes enter at one identical re-issue (b58f05b89f3a)
 seg = SRC[SRC.index(_GATE):] if _GATE in SRC else ""
 seg = seg[:seg.index("work_steps += 1")] if "work_steps += 1" in seg else seg
 check("D1 the successful branch has its OWN per-hash counter (separate from the failed chain)",
