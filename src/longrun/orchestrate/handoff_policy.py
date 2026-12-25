@@ -21,9 +21,14 @@ forwards caller-chosen free text. This module is the deterministic policy half:
   primitive types) before the orchestrator advances.
 - `scoped_forward(payload, fields)`: scoped context passing — project only
   the verified fields the next worker needs.
+- `admit(sender, recipient, payload, trail, policy)`: ONE verdict composing the
+  four, each check running ONLY when its policy is declared. This is the entry
+  the live handoff path calls, so the four decisions are enforced instead of
+  merely available.
 
 Pure: dicts/lists in, verdict dicts out; never raises, never touches the store.
-`orchestrate/jobs.py` owns persistence; this module owns the decision.
+`orchestrate/jobs.py` owns persistence AND the config reader
+(`handoff_policy_config`); this module owns the decision.
 """
 
 from __future__ import annotations
@@ -165,3 +170,56 @@ def scoped_forward(payload=None, fields=None):
         keep = []
     out = {k: data[k] for k in keep if k in data}
     return {"format": FORMAT, "fields": out, "dropped": len(data) - len(out)}
+
+
+def admit(sender=None, recipient=None, payload=None, trail=None, policy=None):
+    """ONE admission verdict for a live handoff, composing the four checks. Pure.
+
+    A check runs ONLY when its policy is DECLARED; an undeclared field is
+    skipped, so an empty/None ``policy`` admits unchanged. That keeps the
+    shipped default behaviour until the operator declares a rule — wiring the
+    policy must never alter today's deliveries.
+
+    ``policy``: {"topology": {sender:[recipients]}, "max_hops": int,
+    "schema": {"required":[...], "properties":{...}}, "fields": [names]}.
+    Returns ``{"format", "ok", "reason", "checks", "payload"}`` where ``payload``
+    is the (possibly scoped) dict the caller forwards. Never raises: an internal
+    error ADMITS, because a guard bug must not drop a handoff.
+    """
+    safe = dict(payload) if isinstance(payload, dict) else {}
+    try:
+        pol = dict(policy or {})
+    except Exception:
+        pol = {}
+    out = {"format": FORMAT, "ok": True, "reason": "", "checks": {}, "payload": safe}
+    try:
+        topo = pol.get("topology") or {}
+        if topo:
+            r = allowed(sender, recipient, topo)
+            out["checks"]["edge"] = r
+            if not r.get("ok"):
+                out["ok"] = False
+                out["reason"] = r.get("reason") or "edge denied"
+        cap = pol.get("max_hops") or 0
+        if cap:
+            r = budget_ok(trail, cap)
+            out["checks"]["budget"] = r
+            if not r.get("ok"):
+                out["ok"] = False
+                out["reason"] = r.get("reason") or "hop budget exhausted"
+        schema = pol.get("schema") or {}
+        if schema:
+            r = validate_payload(payload, schema)
+            out["checks"]["payload"] = r
+            if not r.get("ok"):
+                out["ok"] = False
+                out["reason"] = r.get("reason") or "invalid payload"
+        fields = pol.get("fields") or []
+        if fields:
+            r = scoped_forward(payload, fields)
+            out["checks"]["scoped"] = {"ok": True, "dropped": r.get("dropped")}
+            out["payload"] = r.get("fields") or {}
+    except Exception:  # noqa: BLE001 — a guard bug admits, never drops a handoff
+        return {"format": FORMAT, "ok": True, "reason": "policy error — admitted",
+                "checks": {}, "payload": safe}
+    return out

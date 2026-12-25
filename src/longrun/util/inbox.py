@@ -115,9 +115,42 @@ def _typed_event(kind):
         return False
 
 
+def _admit_handoff(recipient, sender, payload):
+    """Handoff admission (topology / hop budget / typed I/O / scoped forwarding).
+
+    The ONE seam every typed ``handoff`` (a job completion, a routine result)
+    crosses, so the policy in `orchestrate/handoff_policy` is enforced HERE
+    rather than merely available: a declared rule can refuse the edge, demand a
+    typed payload, or project the payload down to verified fields. The policy is
+    DECLARED in config (`jobs.handoff`); the shipped default is permissive, so an
+    undeclared deployment delivers exactly as before. Never raises — an unreadable
+    policy ADMITS, because a guard bug must not drop a handoff.
+    """
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        from longrun.orchestrate import handoff_policy as _hp
+        snd = ""
+        if isinstance(sender, dict):
+            snd = str(sender.get("type") or sender.get("id") or "")
+        elif sender:
+            snd = str(sender)
+        return _hp.admit(sender=snd, recipient=recipient,
+                         payload=payload if isinstance(payload, dict) else {},
+                         policy=_jobs.handoff_policy_config())
+    except Exception:  # noqa: BLE001 — a guard bug admits, never drops a handoff
+        return {"ok": True, "payload": payload}
+
+
 def _deliver_typed(sid, body, before, kind, sender, payload):
     """ONE typed SessionInbox event, delivered by the busy/idle rule (W3)."""
     from longrun.util import session_inbox as _sib
+    if str(kind) == "handoff":
+        adm = _admit_handoff(sid, sender, payload)
+        if not adm.get("ok"):
+            return {"ok": False, "mode": str(kind), "session": sid,
+                    "messages": before,
+                    "error": "handoff denied: %s" % (adm.get("reason") or "policy")}
+        payload = adm.get("payload", payload)
     if _busy(sid) or _recent_turn(sid):
         _sib.append(sid, kind, text=body, sender=sender, payload=payload)
         return {"ok": True, "mode": kind, "session": sid, "messages": before,

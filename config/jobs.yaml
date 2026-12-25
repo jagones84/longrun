@@ -28,3 +28,27 @@ jobs:
   # instant ITS OWN dependencies finish — this only bounds how many are in flight
   # together.
   max_parallel_subjobs: 4
+
+  # Handoff admission policy — read by `orchestrate/jobs.py::handoff_policy_config()`
+  # and enforced by `orchestrate/handoff_policy.py` on the live handoff path
+  # (job/routine completion -> origin session, and the escalation receipts).
+  # Every field is PERMISSIVE by default, so the policy only acts once you
+  # declare a rule — leave a field out (or empty) to keep today's behaviour.
+  handoff:
+    # Hop budget: the subjob's own handoff trail may not reach this many
+    # handoffs before a further escalation is refused (a bouncing chain is
+    # stopped instead of draining the budget). 0 = no cap.
+    max_hops: 0
+
+    # Directed edges: {sender-type: [allowed recipient sessions]}. An empty map
+    # means edges are not enforced. Today's senders are `job` and `routine`.
+    topology: {}
+
+    # Typed I/O: {"required": [names], "properties": {name: {"type": ...}}} —
+    # a handoff payload missing a required field (or with a mistyped one) is
+    # refused. An empty map means no shape check.
+    schema: {}
+
+    # Scoped forwarding: project the outgoing payload down to exactly these
+    # field names before it is stored. An empty list forwards it as-is.
+    fields: []

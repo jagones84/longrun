@@ -107,6 +107,53 @@ def config():
     return out
 
 
+# Handoff admission policy (config/jobs.yaml `jobs.handoff`). Shipped defaults are
+# PERMISSIVE on purpose: wiring `orchestrate/handoff_policy` into the live path
+# must not alter a single delivery until the operator DECLARES a rule.
+_HANDOFF_DEFAULTS = {
+    "max_hops": 0,     # 0 = no cap (a hop budget only bites once declared)
+    "topology": {},    # {} = edges undeclared -> not enforced
+    "schema": {},      # {} = no typed-I/O check
+    "fields": [],      # [] = forward the payload as-is (no projection)
+}
+
+
+def handoff_policy_config():
+    """The handoff admission policy: shipped `config/jobs.yaml` + the overlay.
+
+    Reads the `jobs.handoff` block from the SAME two files `config()` reads.
+    Absent / malformed = shipped defaults, which are permissive (no topology, no
+    hop cap, no schema, no field projection), so the policy only acts once the
+    operator declares a rule. Never raises — a broken file keeps the default.
+    """
+    out = {"max_hops": _HANDOFF_DEFAULTS["max_hops"], "topology": {},
+           "schema": {}, "fields": []}
+    for path in (JOBS_YAML, JOBS_OVERLAY):
+        try:
+            import yaml
+            with open(path, "r", encoding="utf-8") as f:
+                hb = (((yaml.safe_load(f) or {}).get("jobs") or {})
+                      .get("handoff") or {})
+            if not isinstance(hb, dict):
+                continue
+            if hb.get("max_hops") is not None:
+                out["max_hops"] = int(hb["max_hops"])
+            if isinstance(hb.get("topology"), dict):
+                out["topology"] = {str(k): [str(x) for x in (v or [])]
+                                   for k, v in hb["topology"].items()}
+            if isinstance(hb.get("schema"), dict):
+                out["schema"] = hb["schema"]
+            if isinstance(hb.get("fields"), list):
+                out["fields"] = [str(x) for x in hb["fields"]]
+        except Exception:  # noqa: BLE001 — a broken file must never block a handoff
+            continue
+    try:
+        out["max_hops"] = max(0, int(out["max_hops"]))
+    except (TypeError, ValueError):
+        out["max_hops"] = 0
+    return out
+
+
 def org_agents(ref, depth=None):
     """The TEAM of a job given to `ref`: its ORG SUBTREE (who reports to whom).
 
@@ -251,8 +298,21 @@ def record_handoff(jid, sub_id, to_sid, text, kind):
     `handoffs` list in the shared job store; `after` is the target session's
     message count at delivery, the boundary `handoff_state` measures against.
     Returns the receipt, or None when anything fails (the run continues).
+
+    Hop budget: when the operator declares `jobs.handoff.max_hops`, the
+    subjob's OWN `handoffs` list is the trail (`handoff_policy.budget_ok`), so a
+    bouncing escalation is refused once the chain hits the cap. Default 0 = no
+    cap, so today's behaviour is unchanged until a rule is declared.
     """
     try:
+        pol = handoff_policy_config()
+        if pol.get("max_hops"):
+            from longrun.orchestrate import handoff_policy as _hp
+            job = JOBS.get(jid) or {}
+            sub = ((job.get("subjobs") or {}).get(sub_id)) or {}
+            if not _hp.budget_ok(sub.get("handoffs") or [],
+                                 pol["max_hops"]).get("ok"):
+                return None
         srv = _srv()
         sess = srv.get_or_create_session(to_sid)
         before = len((sess or {}).get("messages", []))
