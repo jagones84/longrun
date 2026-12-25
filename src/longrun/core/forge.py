@@ -1226,6 +1226,14 @@ def cmd_autodebug(args):
     severity x occurrences, the closed history, the REPEATS seen after a fix
     closed an entry, the unguarded fixes) so the round and the operator read ONE
     model. READ-ONLY: it never writes, renames or deletes a register file.
+
+    `--strict` is the ROUND'S OWN GATE (2026-12-25): the close protocol demands
+    every `--FIXED-` rename ALSO carry `pin:` or `pin_exempt:` (the skill's "a fix
+    is not complete without a permanent guard"), yet nothing enforced it — three
+    fixes closed with the guard written only in prose were read as unguarded.
+    Default stays report-only (exit 0); with `--strict` a non-zero count of
+    unguarded fixes exits 1, so the janitor runs it before closing its round and
+    cannot call the round green while a fix has no guard.
     """
     from longrun.harness.checks import autodebug_register as _reg
     from longrun.util import paths
@@ -1241,6 +1249,12 @@ def cmd_autodebug(args):
         print(_reg.render(rep))
         for bad in out["unreadable"]:
             print("unreadable: %s (%s)" % (bad.get("name") or "-", bad.get("error")))
+    bad_fixes = int(rep["counts"]["unguarded"])
+    if getattr(args, "strict", False) and bad_fixes:
+        print("strict: %d --FIXED entry(ies) carry no pin:/pin_exempt: — a fix with no "
+              "guard is a repair, not a correction (close protocol)"
+              % bad_fixes, file=sys.stderr)
+        sys.exit(1)
 
 
 def cmd_harnesscov(args):
@@ -7931,6 +7945,8 @@ def _build_parser():
                             "unguarded fixes (read-only, local)")
     p.add_argument("path", nargs="?", help="the register directory (default: <data home>/autodebug)")
     p.add_argument("--json", action="store_true", help="the raw report instead of the card")
+    p.add_argument("--strict", action="store_true",
+                   help="exit 1 when a --FIXED entry carries no pin:/pin_exempt: (the round's gate)")
     p.set_defaults(fn=cmd_autodebug)
     p = sub.add_parser("regret",
                        help="directional regret: a newly-broken criterion vs a still-unsolved one")
