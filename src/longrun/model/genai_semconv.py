@@ -22,9 +22,13 @@ semconv. This module is the pure mapping half: Longrun span -> semconv name +
 attributes + metric records. The exporter owns emission; this module owns the
 decision. Pure: dicts in, dicts out; never raises.
 
-Status (2026-12-16): pending-integration — no live caller yet; model/otel_tracing.py (the exporter)
-owns the live path. Wiring is a separate evolve; this module is the
-tested pure half, landed deliberately ahead of it.
+Status (2026-12-25): wired — `util/tracing.py` `RunTrace` now calls this
+module: `RunTrace.semconv()` maps the run's span name + attributes, the root
+OTel span records `gen_ai.usage.input_tokens/output_tokens`, and
+`get_run_trace()` exposes an additive `genai` key. The wiring is additive and
+fail-open, so a missing/partial OTel SDK never breaks a trace.
+`model/otel_tracing.py` still owns emission; this module owns the mapping
+decision.
 """
 
 from __future__ import annotations
