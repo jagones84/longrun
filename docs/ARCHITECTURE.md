@@ -614,7 +614,11 @@ OPEN queue already ordered by severity × occurrences, the REPEATS (a declared `
 a class-key overlap named `suspected` — a pointer, never a claim), the `--FIXED` entries that
 carry no guard, the per-day rounds (opened / closed / repeats) and a trend verdict that stays
 `not-enough-data` below three days of activity, so "better each round" is a number instead of
-an assertion.
+an assertion. Since 2026-12-25 the SAME read is the round's own GATE: `forge.py autodebug
+--strict` exits `1` while a `--FIXED` entry carries no `pin:`/`pin_exempt:` — the read that
+NAMED the unguarded fixes now FAILS the round on them (2026-12-25: 3 historical `--FIXED`
+entries had their pins only in prose, so the gate was green-by-default; the `pin:` field is
+now mandatory and those entries were conformed).
 
 ### The spec 0–18 programme (2026-12-19)
 

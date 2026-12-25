@@ -2671,6 +2671,78 @@ def _read_content_lines(obs):
     return [ln.strip() for ln in text.splitlines() if ln.strip()]
 
 
+def _norm_path_key(raw_path, sess=None):
+    """Canonical key for the per-path repeat counters (J48.1 finding 2).
+
+    Counters used to key on raw str(args["path"]), so ./src/x.py and
+    src/x.py were different paths and alternating spellings evaded the
+    guard. Resolve like the fs tools (registry.resolve_path against the
+    session workspace, then the repo); fall back to a normalised join.
+    """
+    raw = str(raw_path or "")
+    try:
+        base = chat_workspace(sess) if sess else None
+    except Exception:  # noqa: BLE001
+        base = None
+    try:
+        from longrun.tools.registry import resolve_path
+        for _b in (base or None, None):
+            _p, _err = resolve_path(raw, base=_b)
+            if _p and not _err:
+                return _p
+    except Exception:  # noqa: BLE001
+        pass
+    joined = raw if os.path.isabs(raw) else os.path.join(str(base or ""), raw)
+    return os.path.normpath(joined)
+
+
+def _read_overlap_frac(lines, seen):
+    """Fraction of a read's significant lines already seen for its path.
+
+    Only lines >=8 chars count and >=3 distinct are required (J48.1 LOW):
+    short repetitive lines must not trip the guard on shape alone.
+    """
+    sig = [ln for ln in (lines or []) if len(ln) >= 8]
+    if len(set(sig)) < 3 or not seen:
+        return 0.0
+    return sum(1 for ln in sig if ln in seen) / len(sig)
+
+
+def _mutated_path_keys(tool, args, sess=None, tracked=()):
+    """Normalised paths a call MUTATES (J48.1 finding 3).
+
+    fs.edit/fs.write name their path. shell.exec/python.run edits used to
+    leave per-path read state stale. For shell/python, scan string args
+    for tracked paths; only tracked paths reset.
+    """
+    keys = set()
+    t = str(tool or "")
+    if not isinstance(args, dict):
+        return keys
+    if t in ("fs.edit", "fs.write"):
+        if args.get("path"):
+            keys.add(_norm_path_key(args["path"], sess))
+        return keys
+    if t in ("shell.exec", "shell", "python.run", "python"):
+        tracked = set(tracked or ())
+        if not tracked:
+            return keys
+        texts = [str(v) for v in args.values() if isinstance(v, str)]
+        for _tk in tracked:
+            if any(_tk in _txt for _txt in texts):
+                keys.add(_tk)
+        if len(keys) < len(tracked):
+            for _txt in texts:
+                for _tok in re.split(r"[\s'\";|&<>()\[\]{},]+", _txt):
+                    _tok = _tok.strip("`")
+                    if _tok and ("/" in _tok or _tok.endswith(".py")):
+                        _nk = _norm_path_key(_tok, sess)
+                        if _nk in tracked:
+                            keys.add(_nk)
+        return keys
+    return keys
+
+
 def _repeat_success_block_note(tool, repeats, hints):
     """The SUCCESSFUL twin of `_repeat_block_note` (2026-12-23).
 
@@ -4563,6 +4635,48 @@ def _claim_step(sess, on_event=None):
     return node.get("id")
 
 
+def _batch_record_read(repeat_guard, raw_tool, args, sess, obs):
+    """Record a successful batch item in the per-path read state (J48.1).
+
+    Mirrors the single-lane post-dispatch update: exact-norm repeats, the
+    seen-lines overlap counter, and the reset when a mutating call names a
+    tracked path (fs.edit/fs.write or a shell/python edit). Called under
+    the guard lock by `_apply_chat_batch`.
+    """
+    if raw_tool == "fs.read" and isinstance(args, dict) and args.get("path"):
+        _rp = _norm_path_key(args.get("path"), sess)
+        repeat_guard["read_last_obs"][_rp] = obs
+        if repeat_guard["reserved_read"].get(_rp):
+            repeat_guard["reserved_read"][_rp] -= 1
+        _rn = _obs_identity(obs)
+        _prn, _prc = repeat_guard["read_norm_obs"].get(_rp, (None, 0))
+        if _prn is not None and _rn != _prn:
+            for _h, _p in list(repeat_guard["hash_path"].items()):
+                if _p == _rp:
+                    repeat_guard["blocked_by_hash"].pop(_h, None)
+        repeat_guard["read_norm_obs"][_rp] = (_rn, _prc + 1 if _rn == _prn else 0)
+        repeat_guard["read_norm_n"][_rp] = repeat_guard["read_norm_obs"][_rp][1]
+        _lines = _read_content_lines(obs)
+        _seen = repeat_guard.setdefault("read_seen_lines", {}).setdefault(_rp, set())
+        if _read_overlap_frac(_lines, _seen) >= 0.5:
+            _ov = repeat_guard.setdefault("read_overlap_n", {})
+            _ov[_rp] = _ov.get(_rp, 0) + 1
+        else:
+            repeat_guard.setdefault("read_overlap_n", {})[_rp] = 0
+            repeat_guard.setdefault("blocked_by_path", {}).pop(_rp, None)
+        _seen.update(_lines)
+    _tracked = (set(repeat_guard.get("read_seen_lines", {}))
+                | set(repeat_guard.get("read_norm_n", {})))
+    for _wp in _mutated_path_keys(raw_tool, args, sess, _tracked):
+        repeat_guard.get("read_seen_lines", {}).pop(_wp, None)
+        repeat_guard.get("read_overlap_n", {}).pop(_wp, None)
+        repeat_guard.setdefault("blocked_by_path", {}).pop(_wp, None)
+        repeat_guard.get("read_norm_obs", {}).pop(_wp, None)
+        repeat_guard.get("read_norm_n", {}).pop(_wp, None)
+        repeat_guard["chain_prog"].pop("readpath:" + _wp, None)
+        repeat_guard["blocked_prog"].pop("readpath:" + _wp, None)
+
+
 def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=None,
                       state=None, autonomous=False, say=None, repeat_guard=None):
     """Run the calls of a `batch` action (JAG-533).
@@ -4672,7 +4786,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                 # released when the item records its observation below.
                 _is_read = (_raw_tool == "fs.read" and isinstance(args, dict)
                             and bool(args.get("path")))
-                _rp = str(args.get("path")) if _is_read else None
+                _rp = _norm_path_key(args.get("path"), sess) if _is_read else None
                 _ro = _raw_tool in (repeat_guard.get("readonly") or ())
                 _cached_obs = None
                 with repeat_guard["lock"]:
@@ -4681,6 +4795,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                             + repeat_guard["reserved"].get(_bh, 0))
                     if _is_read:
                         _eff = max(_eff, repeat_guard["read_norm_n"].get(_rp, 0)
+                                   + repeat_guard["reserved_read"].get(_rp, 0),
+                                   repeat_guard.get("read_overlap_n", {}).get(_rp, 0)
                                    + repeat_guard["reserved_read"].get(_rp, 0))
                         repeat_guard["hash_path"][_bh] = _rp
                     _probe = False
@@ -4697,9 +4813,26 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                             repeat_guard["blocked_prog"][_bh] = frozenset(
                                 repeat_guard["progress_hashes"])
                             _probe = True
+                        if _is_read:
+                            _rkey = "readpath:" + _rp
+                            _rsnap = repeat_guard["blocked_prog"].get(_rkey)
+                            if _rsnap is None:
+                                repeat_guard["blocked_prog"][_rkey] = frozenset(
+                                    repeat_guard["progress_hashes"])
+                            elif len(repeat_guard["progress_hashes"] - _rsnap) >= repeat_guard["probe_progress"]:
+                                repeat_guard["blocked_prog"][_rkey] = frozenset(
+                                    repeat_guard["progress_hashes"])
+                                _probe = True
                     if _eff >= repeat_guard["cap"] and not _probe:
                         repeat_guard["blocked_by_hash"][_bh] = (
                             repeat_guard["blocked_by_hash"].get(_bh, 0) + 1)
+                        if _is_read:
+                            _bp = repeat_guard.setdefault("blocked_by_path", {})
+                            _bp[_rp] = _bp.get(_rp, 0) + 1
+                            _rkey = "readpath:" + _rp
+                            if _rkey not in repeat_guard["chain_prog"]:
+                                repeat_guard["chain_prog"][_rkey] = frozenset(
+                                    repeat_guard["progress_hashes"])
                         _blocked_now = True
                         if _ro:
                             _cached_obs = repeat_guard["call_obs"].get(_bh)
@@ -4786,19 +4919,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     repeat_guard["progress_hashes"].add(_bh)
                     repeat_guard["chain_prog"].pop(_bh, None)
                     repeat_guard["blocked_prog"].pop(_bh, None)
-                if _raw_tool == "fs.read" and isinstance(args, dict) and args.get("path"):
-                    _rp = str(args.get("path"))
-                    repeat_guard["read_last_obs"][_rp] = obs
-                    if repeat_guard["reserved_read"].get(_rp):
-                        repeat_guard["reserved_read"][_rp] -= 1
-                    _rn = _obs_identity(obs)
-                    _prn, _prc = repeat_guard["read_norm_obs"].get(_rp, (None, 0))
-                    if _prn is not None and _rn != _prn:
-                        for _h, _p in list(repeat_guard["hash_path"].items()):
-                            if _p == _rp:
-                                repeat_guard["blocked_by_hash"].pop(_h, None)
-                    repeat_guard["read_norm_obs"][_rp] = (_rn, _prc + 1 if _rn == _prn else 0)
-                    repeat_guard["read_norm_n"][_rp] = repeat_guard["read_norm_obs"][_rp][1]
+                _batch_record_read(repeat_guard, _raw_tool, args, sess, obs)
         return {"tool": tool, "ok": ok, "obs": obs}
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
@@ -10004,6 +10125,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "progress_hashes": _progress_hashes,
                     "chain_prog": _chain_prog, "blocked_prog": _blocked_prog,
                     "hash_tool": _hash_tool, "read_last_obs": _read_last_obs,
+                    "read_seen_lines": _read_seen_lines,
+                    "read_overlap_n": _read_overlap_n,
+                    "blocked_by_path": _blocked_by_path,
+                    "blocked_repeat_cap": _blocked_repeat_cap,
                     "readonly": _repeat_readonly,
                     "probe_progress": _repeat_probe_progress,
                 }
@@ -10042,6 +10167,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         continue
                     _batch_stop = True
                     break
+                if not _batch_stop:
+                    for _bp_path, _bp_n in list(_blocked_by_path.items()):
+                        if _bp_n <= _blocked_repeat_cap:
+                            continue
+                        _bp_key = "readpath:" + _bp_path
+                        if _bp_key not in _chain_prog:
+                            _chain_prog[_bp_key] = frozenset(_progress_hashes)
+                        if len(_progress_hashes - _chain_prog[_bp_key]) >= _repeat_progress_window:
+                            _blocked_by_path[_bp_path] = 0
+                            _chain_prog[_bp_key] = frozenset(_progress_hashes)
+                            continue
+                        _batch_stop = True
+                        break
                 if _batch_stop:
                     _inject(obs, "observation")
                     _kg_stop_reason = "same_call_repeat"
@@ -10153,7 +10291,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _probe_ok = True
             _read_probe_ok = False
             if tool == "fs.read" and isinstance(args, dict) and args.get("path"):
-                _rp_key = "readpath:" + str(args.get("path"))
+                _rp_key = "readpath:" + _norm_path_key(args.get("path"), sess)
                 if _rp_key in _blocked_prog and len(_progress_hashes - _blocked_prog[_rp_key]) >= _repeat_probe_progress:
                     _blocked_prog[_rp_key] = frozenset(_progress_hashes)
                     _read_probe_ok = True
@@ -10236,9 +10374,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # round has a new call hash every time, so the branch above never
             # sees it — but the per-path normalized-observation count does.
             # Separate counters: this branch never writes `_same_obs_n`.
-            elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and (_read_norm_n.get(str(args.get("path")), 0) >= _repeat_success_cap or _read_overlap_n.get(str(args.get("path")), 0) >= _repeat_success_cap):
+            elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and (_read_norm_n.get(_norm_path_key(args.get("path"), sess), 0) >= _repeat_success_cap or _read_overlap_n.get(_norm_path_key(args.get("path"), sess), 0) >= _repeat_success_cap):
                 if not _read_probe_ok:
-                    _rp_block = str(args.get("path"))
+                    _rp_block = _norm_path_key(args.get("path"), sess)
                     _rp_key = "readpath:" + _rp_block
                     if _rp_key not in _chain_prog:
                         _chain_prog[_rp_key] = frozenset(_progress_hashes)
@@ -10548,7 +10686,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _tool_repeat = 0
             _last_tool_hash = _call_h
             if tool == "fs.read" and isinstance(args, dict) and args.get("path"):
-                _rp = str(args.get("path"))
+                _rp = _norm_path_key(args.get("path"), sess)
                 _hash_path[_call_h] = _rp
                 _read_last_obs[_rp] = obs
                 _rn = _obs_identity(obs)
@@ -10561,15 +10699,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _read_norm_n[_rp] = _read_norm_obs[_rp][1]
                 _lines = _read_content_lines(obs)
                 _seen = _read_seen_lines.setdefault(_rp, set())
-                _overlap = (sum(1 for _ln in _lines if _ln in _seen) / len(_lines)) if _lines else 0.0
-                if _seen and _overlap >= 0.5:
+                _overlap = _read_overlap_frac(_lines, _seen)
+                if _overlap >= 0.5:
                     _read_overlap_n[_rp] += 1
                 else:
                     _read_overlap_n[_rp] = 0
                     _blocked_by_path.pop(_rp, None)
                 _seen.update(_lines)
-            if tool in ("fs.edit", "fs.write") and isinstance(args, dict) and args.get("path"):
-                _wp = str(args.get("path"))
+            _tracked_paths = set(_read_seen_lines) | set(_read_norm_n)
+            for _wp in _mutated_path_keys(tool, args, sess, _tracked_paths):
                 _chain_prog.pop("readpath:" + _wp, None)
                 _blocked_prog.pop("readpath:" + _wp, None)
                 _read_seen_lines.pop(_wp, None)

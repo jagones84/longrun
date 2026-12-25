@@ -437,12 +437,16 @@ step 1):
   `not-enough-data` below 3 days of activity, so "better each round" is a number.
 
 `path` overrides the directory; `--json` prints the raw report (`counts`, `open`, `closed`,
-`repeats`, `rounds`, `trend`, `findings`). Reports exit `0` — it never writes, renames or
-deletes a register file.
+`repeats`, `rounds`, `trend`, `findings`); `--strict` turns the read into the round's OWN
+gate — it exits `1` while any `--FIXED` entry carries no `pin:`/`pin_exempt:`, so no unguarded
+fix can pass the janitor's round (2026-12-25: the read already NAMED the unguarded fixes, but
+nothing forced the round to fail on them). Otherwise reports exit `0` — it never writes,
+renames or deletes a register file.
 
 ```bash
 python3 forge.py autodebug          # the card for <data home>/autodebug
 python3 forge.py autodebug --json   # {"format":"longrun-autodebug-register/1","counts":{...},...}
+python3 forge.py autodebug --strict # exit 1 if any --FIXED entry is unguarded (the round's gate)
 ```
 
 ### Operator audit docs (`harness-audit`, `evals-baseline`, `golden-answers`)
