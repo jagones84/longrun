@@ -3195,6 +3195,18 @@
     margin: 0 0 5px; border-radius: 7px; background: var(--hover);
     border: 1px solid var(--acc); position: sticky; top: 0; z-index: 2; }
   .gitsc .gitmsel-n { font-size: 11px; font-weight: 600; color: var(--txt); }
+  /* 2026-12-25 (operator, phone screenshot of the commit-selection toolbar:
+     "poor graphical quality"): the bar had no `flex-wrap`, so its six items were
+     crushed onto ONE row and the TEXT broke instead of the row — "1 commit
+     selected" read three lines, the ✨ AI Review and model buttons two, and
+     `Review` clipped once the panel fell under ~340px (measured on the render: at
+     356px the label and the AI button read 3 lines; at 300px `Review` overflowed
+     its box by 27px). The bar now WRAPS whole controls, a control's copy never
+     breaks mid-word, and the icon buttons keep their size instead of being
+     crushed. No-op while the bar still fits (one row, unchanged height). */
+  .gitsc .gitmsel { flex-wrap: wrap; row-gap: 4px; }
+  .gitsc .gitmsel:not(.gitmsel-hint) > * { white-space: nowrap; }
+  .gitsc .gitmsel .gita { flex: 0 0 auto; }
   /* 2026-12-04: the SAME row with nothing selected — a quiet dashed hint that teaches
      the ctrl/shift-click gesture, so the review surface is never invisible. */
   .gitsc .gitmsel-hint { background: transparent; border: 1px dashed var(--line);
@@ -3808,6 +3820,21 @@
        Tightening the box gap could not fix it. The WIP label hugs its own text; only
        a real commit SUBJECT may flex. */
     .gitsc .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; min-width: 0; }
+    /* 2026-12-25 (operator, same phone screenshot: the WIP card read `WIP e…` — the
+       branch name gone — while the two SECONDARY chips stayed whole and the card ran
+       past the panel's right edge): every chip had the same shrink weight, but the
+       owner chip could not shrink at all (`min-width: auto` ⇒ min-content), so the
+       branch — the one thing the card exists to name — collapsed to its ellipsis
+       while the owner + lifecycle chips pushed the box out of the row. Measured on
+       the render (208px panel, the operator's zoom): the branch chip read 24px of a
+       112px name and the row overflowed its box by 30–50px. Priority is now explicit:
+       the owner and lifecycle chips yield FIRST (shrink 100) and ellipsize — their
+       `title` keeps the whole label — instead of overflowing, so the branch keeps the
+       width and nothing escapes the card. No chip is hidden, and a row wide enough to
+       fit them all never shrinks, so the desktop layout is unchanged. */
+    .gitsc .git-graph > .gitgrow.gitwc .gitwc-owner { flex: 0 100 auto; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; }
+    .gitsc .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 100 auto; }
     /* 2026-12-09 (operator, phone screenshot: *"non va bene lo spacing dei nomi dopo
        WIP"*): a phone has ~360px of card, not 900 — the 5px group margin of the desktop
        rule plus the owner chip's own border/padding ran `N changed` and the owner past
