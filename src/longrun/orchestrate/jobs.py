@@ -91,6 +91,7 @@ _JOBS_DEFAULTS = {
 def config():
     """The team-job policy: shipped `config/jobs.yaml` + the operator overlay."""
     out = dict(_JOBS_DEFAULTS)
+    _handoff = {"max_hops": 0, "fields": []}
     for path in (JOBS_YAML, JOBS_OVERLAY):
         try:
             import yaml
@@ -99,8 +100,15 @@ def config():
             for k in out:
                 if blk.get(k) is not None:
                     out[k] = int(blk[k])
+            _hb = blk.get("handoff") or {}
+            if isinstance(_hb, dict):
+                if _hb.get("max_hops") is not None:
+                    _handoff["max_hops"] = max(0, int(_hb["max_hops"]))
+                if isinstance(_hb.get("fields"), list):
+                    _handoff["fields"] = [str(x) for x in _hb["fields"]]
         except Exception:  # noqa: BLE001 — a broken file must never block a job
             continue
+    out["handoff"] = _handoff
     out["subjob_depth"] = max(1, min(int(out["subjob_depth"]), 6))
     out["max_subjobs"] = max(1, min(int(out["max_subjobs"]), 512))
     out["max_parallel_subjobs"] = max(0, min(int(out["max_parallel_subjobs"]), 512))
@@ -139,8 +147,11 @@ def handoff_policy_config():
             if hb.get("max_hops") is not None:
                 out["max_hops"] = int(hb["max_hops"])
             if isinstance(hb.get("topology"), dict):
-                out["topology"] = {str(k): [str(x) for x in (v or [])]
-                                   for k, v in hb["topology"].items()}
+                _topo = {}
+                for _k, _v in hb["topology"].items():
+                    _lane = [_v] if isinstance(_v, str) else list(_v or [])
+                    _topo[str(_k)] = [str(x) for x in _lane]
+                out["topology"] = _topo
             if isinstance(hb.get("schema"), dict):
                 out["schema"] = hb["schema"]
             if isinstance(hb.get("fields"), list):

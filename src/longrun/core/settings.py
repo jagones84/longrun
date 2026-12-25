@@ -432,6 +432,15 @@ SECTIONS = [
                help="How many workers of ONE job run AT ONCE. 0 = unlimited (every "
                     "worker whose deps are done starts immediately). Lower it (e.g. 4) "
                     "when a wide job thrashes the router on a single-GPU host."),
+            _f("handoff.max_hops", "handoff hop cap", "int", min=0, max=100000,
+               help="Hard cap on handoff hops per trail (jobs.handoff.max_hops). "
+                    "0 = no cap — the shipped default, so nothing is refused "
+                    "until you declare a cap. Read live on every handoff."),
+            _sl("handoff.fields", "handoff forwarded fields",
+                help="Payload fields a handoff may forward (jobs.handoff.fields), "
+                     "comma-separated. Empty = forward as-is. A surviving "
+                     "projected `text` governs the stored body. Topology/schema "
+                     "stay YAML-only by design (documents, not form scalars)."),
         ],
     },
     {
@@ -740,6 +749,17 @@ SECTIONS = [
             _i("limits.skill_max_files", "skill files", 1, 100000),
             _fl("limits.graph_orphan_days", "graph orphan days", 0, 3650),
             _i("limits.job_retries", "job retries", 0, 20),
+            _f("limits.handoff_max_hops", "handoff hop cap (fallback)", "int",
+               min=0, max=100000,
+               help="Pure-function fallback for handoff_policy.budget_ok when a "
+                    "caller passes no cap. The LIVE handoff cap is "
+                    "jobs.handoff.max_hops (Team jobs card); this never overrides "
+                    "it. 0 = no cap."),
+            _f("limits.session_inbox_max_events", "session inbox events kept", "int",
+               min=0, max=1000000,
+               help="Per-session SessionInbox ledger cap: oldest consumed events "
+                    "are trimmed past it (pending/applied never trimmed). "
+                    "0 = unbounded. Read live on every append."),
             _i("limits.team_local_slots", "local team slots", 1, 64),
             _b("limits.require_heldout", "require a held-out check"),
             _b("limits.tls_enabled", "TLS"),
@@ -1449,7 +1469,12 @@ def _save(name, clean):
     elif name == "jobs.yaml":
         # 1ff7d486083f: team-job policy lives in a gitignored overlay; jobs.config()
         # merges the shipped file with it on every read (hot, no restart).
-        _write_overlay(JOBS_OVERLAY, {"jobs": clean})
+        # Dotted form paths (handoff.max_hops) nest via set_path so the overlay
+        # lands as jobs.handoff.max_hops, the shape handoff_policy_config reads.
+        _doc = {}
+        for _p, _v in clean.items():
+            set_path(_doc, _p, _v)
+        _write_overlay(JOBS_OVERLAY, {"jobs": _doc})
     elif name == "scheduler.yaml":
         # gap P3: sparse overlay beside the shipped file (its comments stay),
         # merged so one save never drops another key, then the scheduler

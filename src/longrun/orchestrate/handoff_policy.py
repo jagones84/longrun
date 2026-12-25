@@ -93,18 +93,33 @@ def allowed(sender=None, recipient=None, topology=None):
         return {"format": FORMAT, "ok": False, "reason": "malformed input"}
 
 
-def budget_ok(trail=None, max_hops=8):
+def _fallback_hops():
+    """The configured fallback hop cap (`limits.handoff_max_hops`, 0 = no cap).
+
+    Read live through context_limits; a broken config means no cap, never a
+    literal. The live handoff path declares its own cap in
+    `jobs.handoff.max_hops` — this only serves callers that pass none.
+    """
+    try:
+        from longrun.model import context_limits as _cl
+        return _cl.limit("handoff_max_hops")
+    except Exception:  # noqa: BLE001 — a broken config means no cap
+        return 0
+
+
+def budget_ok(trail=None, max_hops=None):
     """Enforce a hard handoff-hop budget over the trail. Pure.
 
     `trail`: ordered list of handoff receipts/edges so far. Denies when
     len(trail) >= max_hops — the supervisor/verifier bounce guard (Dec-2026:
     uncapped retries silently drain budgets and stall queues).
+    `max_hops=None` reads the configured fallback (`limits.handoff_max_hops`).
     `max_hops <= 0` means "no cap" (Longrun 0-means-no-cap convention).
     """
     try:
-        cap = int(max_hops)
+        cap = int(max_hops) if max_hops is not None else _fallback_hops()
     except (TypeError, ValueError):
-        cap = 8
+        cap = _fallback_hops()
     try:
         depth = len(list(trail or []))
     except Exception:

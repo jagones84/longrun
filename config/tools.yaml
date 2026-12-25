@@ -472,6 +472,16 @@ limits:
   skill_max_files: 500
   graph_orphan_days: 14.0
   job_retries: 1                  # 0 = never retry a job
+  # --- handoff policy / session inbox --------------------------------------
+  # Pure-function fallback hop cap for handoff_policy.budget_ok when a caller
+  # passes no max_hops. The LIVE handoff path declares its cap in
+  # config/jobs.yaml `jobs.handoff.max_hops` (Settings ▸ Team jobs); this value
+  # never overrides it. 0 = no cap.
+  handoff_max_hops: 0
+  # Per-session SessionInbox ledger cap (util/session_inbox): oldest consumed
+  # events are trimmed past it; pending/applied are never trimmed. 0 = unbounded.
+  # Read live on every append — a Settings save applies with no restart.
+  session_inbox_max_events: 500
   team_local_slots: 1             # 0 = no local slot held for the team
   require_heldout: true           # refuse a run without a held-out check
   tls_enabled: true               # serve over TLS unless LONGRUN_TLS=0
