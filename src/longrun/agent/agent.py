@@ -676,6 +676,46 @@ def repeat_readonly_tools(cfg=None):
     return tools
 
 
+#: Tools whose successful verbatim repeat is IDEMPOTENT by construction: the
+#: re-issue, when nothing changed, returns the SAME outcome (a no-op receipt)
+#: instead of duplicating an effect. For these, ONE identical-observation
+#: re-issue already proves the outcome is stable, so further verbatim
+#: repeats are answered from the RECORDED RECEIPT (the observation the call
+#: already returned) instead of being re-executed — the write twin of the
+#: read-only cache above. Receipt answers feed the SAME blocked chain and
+#: progress gate as any refusal: with progress around them the chain is
+#: forgiven, in a no-progress turn the stop still fires. Operators may ADD
+#: names via the `repeat_receipt_tools` config list; a wrong entry here can
+#: only turn a re-execution into a receipt answer for a call whose outcome
+#: was already proven identical once — never into a lost write, because the
+#: first re-issue DID execute.
+#: 2026-12-25 (session architect, 12:54): `evolve.commit` on a clean
+#: worktree returned the bare noop receipt `{"noop": true, "commit":
+#: "341262ef"}` and was RE-EXECUTED verbatim 4 times while the model
+#: announced the merge it could not emit natively; the turn died
+#: `same_call_repeat` having never merged.
+REPEAT_RECEIPT_TOOLS = frozenset({
+    "evolve.commit",
+})
+
+
+def repeat_receipt_tools(cfg=None):
+    """The idempotent-write set for the successful-repeat guard (see above)."""
+    tools = set(REPEAT_RECEIPT_TOOLS)
+    try:
+        extra = None
+        if isinstance(cfg, dict):
+            extra = cfg.get("repeat_receipt_tools")
+        if extra is None:
+            from longrun.plan import keepgoing as _kgcfg
+            extra = (_kgcfg.cfg() or {}).get("repeat_receipt_tools")
+        if isinstance(extra, (list, tuple)):
+            tools.update(str(t) for t in extra if str(t).strip())
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return tools
+
+
 #: Fallback for `failed_repeat_cap()`, like `REPEAT_SUCCESS_CAP` is for its sibling.
 FAILED_REPEAT_CAP = 3
 
@@ -2790,6 +2830,28 @@ def _repeat_cached_note(tool, repeats, cached, hints):
     return note
 
 
+def _repeat_receipt_note(tool, repeats, recorded, hints):
+    """Block note for an IDEMPOTENT-WRITE repeat, with the recorded receipt.
+
+    Same first line as `_repeat_success_block_note` (pins and renderers key
+    on it), then the steer, then the observation the call ALREADY returned:
+    the write succeeded once with exactly this outcome and a verbatim
+    re-issue proved it stable (identical observation), so the call is NOT
+    executed again — the recorded receipt below IS its result. The model
+    loses nothing and gains the one thing the 2026-12-25 12:54 Architect
+    loop lacked: its own successful outcome restated as final, so the NEXT
+    step (which the receipt itself names, for tools that carry one) is the
+    only productive move left.
+    """
+    note = _repeat_success_block_note(tool, repeats, hints)
+    body = str(recorded or "").strip()
+    if body:
+        note += ("\nThe observation below is the RECORDED RECEIPT of your "
+                 "earlier identical call — it already succeeded with exactly "
+                 "this result and was NOT re-run:\n" + body[:8000])
+    return note
+
+
 def _drain_inbound(sess, msgs, inject, on_event):
     """W1 — drain the typed SessionInbox at a STEP boundary and render by kind.
 
@@ -4788,6 +4850,9 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                             and bool(args.get("path")))
                 _rp = _norm_path_key(args.get("path"), sess) if _is_read else None
                 _ro = _raw_tool in (repeat_guard.get("readonly") or ())
+                # 2026-12-25 (receipt lane, batch twin of the single lane).
+                _rcpt = _raw_tool in (repeat_guard.get("receipt") or ())
+                _cap_h = 1 if _rcpt else repeat_guard["cap"]
                 _cached_obs = None
                 with repeat_guard["lock"]:
                     repeat_guard["hash_tool"][_bh] = _raw_tool
@@ -4800,7 +4865,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                    + repeat_guard["reserved_read"].get(_rp, 0))
                         repeat_guard["hash_path"][_bh] = _rp
                     _probe = False
-                    if _eff >= repeat_guard["cap"]:
+                    if _eff >= _cap_h:
                         # 2026-12-25 (progress gate): snapshot the fact set
                         # at the first refusal; a READ-ONLY call earns one
                         # probe re-execution per `probe_progress` DISTINCT
@@ -4823,9 +4888,17 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                 repeat_guard["blocked_prog"][_rkey] = frozenset(
                                     repeat_guard["progress_hashes"])
                                 _probe = True
-                    if _eff >= repeat_guard["cap"] and not _probe:
+                    if _eff >= _cap_h and not _probe:
                         repeat_guard["blocked_by_hash"][_bh] = (
                             repeat_guard["blocked_by_hash"].get(_bh, 0) + 1)
+                        # 2026-12-25: snapshot facts at FIRST refusal of
+                        # this hash (the read key below already did; the
+                        # post-batch gate otherwise snapshots at first
+                        # EXCEED, diff always 0, and stops progressing
+                        # batch turns — see b58f05b89f3a B1).
+                        if _bh not in repeat_guard["chain_prog"]:
+                            repeat_guard["chain_prog"][_bh] = frozenset(
+                                repeat_guard["progress_hashes"])
                         if _is_read:
                             _bp = repeat_guard.setdefault("blocked_by_path", {})
                             _bp[_rp] = _bp.get(_rp, 0) + 1
@@ -4838,6 +4911,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                             _cached_obs = repeat_guard["call_obs"].get(_bh)
                             if _cached_obs is None and _is_read:
                                 _cached_obs = repeat_guard["read_last_obs"].get(_rp)
+                        elif _rcpt:
+                            _cached_obs = repeat_guard["call_obs"].get(_bh)
                     else:
                         repeat_guard["reserved"][_bh] = (
                             repeat_guard["reserved"].get(_bh, 0) + 1)
@@ -4849,6 +4924,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     if _ro:
                         return {"tool": tool, "ok": False, "blocked": True,
                                 "obs": _repeat_cached_note(
+                                    tool, _eff, _cached_obs, _skill_hints(tool))}
+                    if _rcpt:
+                        return {"tool": tool, "ok": False, "blocked": True,
+                                "obs": _repeat_receipt_note(
                                     tool, _eff, _cached_obs, _skill_hints(tool))}
                     return {"tool": tool, "ok": False, "blocked": True,
                             "obs": _repeat_success_block_note(
@@ -8510,6 +8589,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _repeat_progress_window = repeat_progress_window(_runtime_cfg)
     _repeat_probe_progress = repeat_probe_progress(_runtime_cfg)
     _repeat_readonly = repeat_readonly_tools(_runtime_cfg)
+    _repeat_receipt = repeat_receipt_tools(_runtime_cfg)
     # The FAILED twin of the two ceilings above: same tool + same error
     # signature, counted across the whole turn — varying args and
     # interleaved successes do not reset it (2026-12-21, ASKME).
@@ -10129,7 +10209,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "read_overlap_n": _read_overlap_n,
                     "blocked_by_path": _blocked_by_path,
                     "blocked_repeat_cap": _blocked_repeat_cap,
-                    "readonly": _repeat_readonly,
+                    "readonly": _repeat_readonly, "receipt": _repeat_receipt,
                     "probe_progress": _repeat_probe_progress,
                 }
                 try:
@@ -10336,7 +10416,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # (agent.py:9843) and the fs.read per-path lane (agent.py:10002), so
             # "progress on one call never resets another call's blocked count,
             # in either lane" (agent.py:8104).
-            elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:
+            # 2026-12-25 (receipt lane): an IDEMPOTENT write (`_repeat_receipt`,
+            # e.g. `evolve.commit`) enters this branch after ONE identical
+            # re-issue (`_same_obs_n >= 1`) instead of the generic cap — the
+            # re-issue executed and returned the identical outcome, which
+            # proves re-running can only reproduce it. From here the call is
+            # NOT executed again; it is answered from the recorded receipt
+            # (see `_repeat_receipt_note`) while feeding the same blocked
+            # chain + progress gate as any other refusal.
+            elif _same_obs_n.get(_call_h, 0) >= (1 if tool in _repeat_receipt else _repeat_success_cap):
                 if not _probe_ok:
                     if _call_h not in _chain_prog:
                         _chain_prog[_call_h] = frozenset(_progress_hashes)
@@ -10364,6 +10452,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     msgs.append({"role": "assistant", "content": answer})
                     if tool in _repeat_readonly:
                         _inject(_repeat_cached_note(
+                            tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
+                            _skill_hints(tool)), "nudge")
+                    elif tool in _repeat_receipt:
+                        _inject(_repeat_receipt_note(
                             tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
                             _skill_hints(tool)), "nudge")
                     else:

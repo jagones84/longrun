@@ -944,13 +944,36 @@ def commit(name, summary, changes=None, why="", agent=""):
     st = _git(["status", "--porcelain"], path)
     if st["ok"] and not (st["out"] or "").strip():
         head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
+        # 2026-12-25 (session architect, 12:54): a BARE noop receipt drove a
+        # fatal loop — it said "no staged change" and nothing else, so the
+        # model re-issued `evolve.commit` verbatim 4 times (announcing
+        # `evolve.merge` in prose) until the repeat guard stopped the turn.
+        # A no-op/already-done result must MIRROR THE STATE and name the
+        # NEXT HANDLE: what is already committed, whether it already
+        # landed, and the exact call that continues the flow.
+        mb = str(_cfg().get("merge_branch") or "")
+        merged = bool(mb) and _git(
+            ["merge-base", "--is-ancestor", branch, mb], path)["ok"]
+        if merged:
+            nxt = ("nothing — %s is already merged into %s" % (branch, mb))
+            out = ("no staged change — experiment %r is already committed at "
+                   "%s on %s and already merged into %s; nothing left to do"
+                   % (n, head, branch, mb))
+        else:
+            nxt = "evolve.merge {name: %s}" % n
+            out = ("no staged change — experiment %r is already committed at "
+                   "%s on %s, NOT yet merged into %s; next step: %s"
+                   % (n, head, branch, mb or "(unconfigured)", nxt))
         return {"ok": True, "name": n, "commit": head, "noop": True,
-                "subject": "evo(%s): %s" % (n, subj), "stdout": "no staged change"}
+                "branch": branch, "merged_into": mb if merged else None,
+                "next": nxt,
+                "subject": "evo(%s): %s" % (n, subj), "stdout": out}
     p = _git(["commit", "-m", msg], path)
     if not p["ok"]:
         return {"ok": False, "error": p["err"] or "git commit failed"}
     head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
     return {"ok": True, "name": n, "commit": head, "subject": "evo(%s): %s" % (n, subj),
+            "branch": branch, "next": "evolve.merge {name: %s}" % n,
             "message": msg, "stdout": "committed %s (%s)" % (head, "evo(%s)" % n)}
 
 

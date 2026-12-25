@@ -4697,6 +4697,15 @@ _NATIVE_PRIORITY = (
     # reached for the salient native job.create instead, failed twice, and
     # died failed_repeat before committing. Advertised means reachable.
     "evolve.create", "evolve.commit",
+    # 2026-12-25 (session architect, 12:54): the flow does not END at the
+    # commit — `evolve.merge` is the step the commit exists for, and it was
+    # left off this list (and cut by the cap). The model announced
+    # "merging via evolve.merge" three times in prose while its native
+    # emissions kept landing on `evolve.commit`, whose noop receipt it
+    # re-issued verbatim until the repeat guard stopped the turn. A flow
+    # family rides natively WHOLE: create -> commit -> review -> merge,
+    # with `evolve.status` (the read that names the state) beside them.
+    "evolve.review", "evolve.merge", "evolve.status",
     "agent.list", "agent.get", "human.ask",
 )
 

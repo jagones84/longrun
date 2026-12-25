@@ -142,6 +142,15 @@ runtime:
   # re-execution per this many new facts (repeat_probe_progress).
   repeat_progress_window: 3
   repeat_probe_progress: 3
+  # 2026-12-25 (session architect, the 12:54 evolve.commit loop): tools whose
+  # verbatim re-issue, once it has returned the IDENTICAL observation once,
+  # is answered from the RECORDED RECEIPT instead of being re-executed — an
+  # idempotent write's second identical outcome proves re-running it can
+  # only reproduce the same receipt. The receipt answer still feeds the
+  # blocked chain + progress gate, so a no-progress loop still stops; a
+  # progressing turn is forgiven exactly as for any other chain.
+  repeat_receipt_tools:
+    - evolve.commit
   # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED twin of the two caps
   # above. Same tool + same error signature failing past this many times in
   # one turn stops the turn (reason: failed_repeat) and writes an autodebug
@@ -739,7 +748,13 @@ llm:
   # natively — a native model needing the worktree commit reached for the
   # salient native `job.create` instead, failed twice, and died
   # `failed_repeat` before committing (session refactor-engineer).
-  native_tools_max: 27
+  # 2026-12-25 (later, session architect 12:54): raised 27 -> 30 — the
+  # evolve FLOW rides whole or not at all. create/commit were native but
+  # `evolve.merge` (the very next step) was not: the model announced the
+  # merge in prose and kept emitting native `evolve.commit` (identical
+  # noop receipt, 4 executions) until `same_call_repeat` killed the turn.
+  # A flow family split by the cap is a named-but-not-offered surface.
+  native_tools_max: 30
 
 # ---- tool registry -----------------------------------------------------------
 tools:
