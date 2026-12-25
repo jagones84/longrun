@@ -570,6 +570,112 @@ def repeat_success_cap(cfg=None):
     return REPEAT_SUCCESS_CAP
 
 
+#: Fallback for `repeat_progress_window()`, like `REPEAT_SUCCESS_CAP`.
+REPEAT_PROGRESS_WINDOW = 3
+
+
+def repeat_progress_window(cfg=None):
+    """How many DISTINCT progressing calls (a call whose observation is a
+    NEW fact for its hash) a turn must produce since a repeated call's blocked
+    chain began before that chain is forgiven instead of stopping the turn.
+
+    The logical flaw this closes (2026-12-25, session `architect`): the
+    successful-repeat stop judged ONE call in isolation — same call, identical
+    masked observation, past the caps → turn dead — while the TURN around it
+    was producing new facts (git inspection, reads, delegation attempts) and
+    the repeated call was a coordinator's status check (`agent.list` blocked
+    8x in saved sessions 2026-12-22..25, the 10:45 turn stopped mid-delegation
+    at round 12). Repetition is a loop only when NOTHING progresses: a stop
+    now requires the blocked chain past `blocked_repeat_cap` AND fewer than
+    this many distinct new-fact calls since the chain began. A single
+    progressing sibling re-polled (its hash enters the fact set once) can
+    never reach the window, so the interleaved-evasion pins (0e22, d093)
+    keep their stop. Resolved like its siblings: runtime block ->
+    `LONGRUN_REPEAT_PROGRESS_WINDOW` -> config/tools.yaml -> DEFAULTS ->
+    this constant. FLOORS at 1.
+    """
+    def _at_least_one(value):
+        num = int(value)
+        return num if num > 0 else 1
+    try:
+        if isinstance(cfg, dict) and cfg.get("repeat_progress_window") is not None:
+            return _at_least_one(cfg["repeat_progress_window"])
+        env = os.environ.get("LONGRUN_REPEAT_PROGRESS_WINDOW")
+        if env not in (None, ""):
+            return _at_least_one(env)
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("repeat_progress_window")
+        if got is not None:
+            return _at_least_one(got)
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return REPEAT_PROGRESS_WINDOW
+
+
+#: Fallback for `repeat_probe_progress()`, like `REPEAT_SUCCESS_CAP`.
+REPEAT_PROBE_PROGRESS = 3
+
+
+def repeat_probe_progress(cfg=None):
+    """How many DISTINCT new-fact calls a turn must produce since a
+    read-only call was first refused before ONE probe re-execution of it is
+    allowed. A refused status/list/read call freezes the model's view of a
+    world that changes OUTSIDE the turn (an agent finishes, a file is edited
+    by a sibling): without a probe the guard could never learn the state
+    changed. One probe per this many new facts bounds the cost; an identical
+    probe observation re-arms the wait, a changed one resets the chain (the
+    ordinary progress path). Resolved like its siblings: runtime block ->
+    `LONGRUN_REPEAT_PROBE_PROGRESS` -> config/tools.yaml -> DEFAULTS ->
+    this constant. FLOORS at 1.
+    """
+    def _at_least_one(value):
+        num = int(value)
+        return num if num > 0 else 1
+    try:
+        if isinstance(cfg, dict) and cfg.get("repeat_probe_progress") is not None:
+            return _at_least_one(cfg["repeat_probe_progress"])
+        env = os.environ.get("LONGRUN_REPEAT_PROBE_PROGRESS")
+        if env not in (None, ""):
+            return _at_least_one(env)
+        from longrun.plan import keepgoing as _kgcfg
+        got = (_kgcfg.cfg() or {}).get("repeat_probe_progress")
+        if got is not None:
+            return _at_least_one(got)
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return REPEAT_PROBE_PROGRESS
+
+
+#: Tools whose verbatim repeat can never duplicate a side effect. A refused
+#: re-issue of one of these is answered with the CACHED observation (the
+#: model already holds those bytes) plus the steer, and a probe re-execution
+#: is re-admitted after `repeat_probe_progress` new facts. Operators may
+#: ADD names via the `repeat_readonly_tools` config list; the default set
+#: is code because a wrong entry here only weakens a steer, never a write.
+REPEAT_READONLY_TOOLS = frozenset({
+    "fs.read", "agent.list", "agent.get", "sessions.list", "sessions.peek",
+    "job.list", "job.get", "memory.search", "memory.read", "skills.list",
+    "skills.read", "self.status",
+})
+
+
+def repeat_readonly_tools(cfg=None):
+    """The read-only tool set for the successful-repeat guard (see above)."""
+    tools = set(REPEAT_READONLY_TOOLS)
+    try:
+        extra = None
+        if isinstance(cfg, dict):
+            extra = cfg.get("repeat_readonly_tools")
+        if extra is None:
+            from longrun.plan import keepgoing as _kgcfg
+            extra = (_kgcfg.cfg() or {}).get("repeat_readonly_tools")
+        if isinstance(extra, (list, tuple)):
+            tools.update(str(t) for t in extra if str(t).strip())
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return tools
+
+
 #: Fallback for `failed_repeat_cap()`, like `REPEAT_SUCCESS_CAP` is for its sibling.
 FAILED_REPEAT_CAP = 3
 
@@ -2594,6 +2700,24 @@ def _repeat_success_block_note(tool, repeats, hints):
     ])
 
 
+def _repeat_cached_note(tool, repeats, cached, hints):
+    """Block note for a READ-ONLY repeat, with the cached observation.
+
+    Same first line as `_repeat_success_block_note` (pins and renderers key
+    on it), then the steer, then the observation the call returned last time:
+    for a read-only call the model loses nothing by not re-executing — it
+    holds these exact bytes — and the turn is never stopped for re-asking.
+    The cached body is capped: its point is a reminder, not a re-read.
+    """
+    note = _repeat_success_block_note(tool, repeats, hints)
+    body = str(cached or "").strip()
+    if body:
+        note += ("\nThe observation below is CACHED from your last identical "
+                 "call — it is byte-identical to what you already hold:\n"
+                 + body[:8000])
+    return note
+
+
 def _drain_inbound(sess, msgs, inject, on_event):
     """W1 — drain the typed SessionInbox at a STEP boundary and render by kind.
 
@@ -4549,17 +4673,38 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                 _is_read = (_raw_tool == "fs.read" and isinstance(args, dict)
                             and bool(args.get("path")))
                 _rp = str(args.get("path")) if _is_read else None
+                _ro = _raw_tool in (repeat_guard.get("readonly") or ())
+                _cached_obs = None
                 with repeat_guard["lock"]:
+                    repeat_guard["hash_tool"][_bh] = _raw_tool
                     _eff = (repeat_guard["same_obs_n"].get(_bh, 0)
                             + repeat_guard["reserved"].get(_bh, 0))
                     if _is_read:
                         _eff = max(_eff, repeat_guard["read_norm_n"].get(_rp, 0)
                                    + repeat_guard["reserved_read"].get(_rp, 0))
                         repeat_guard["hash_path"][_bh] = _rp
+                    _probe = False
                     if _eff >= repeat_guard["cap"]:
+                        # 2026-12-25 (progress gate): snapshot the fact set
+                        # at the first refusal; a READ-ONLY call earns one
+                        # probe re-execution per `probe_progress` DISTINCT
+                        # new facts since then (the world may have changed).
+                        _snap = repeat_guard["blocked_prog"].get(_bh)
+                        if _snap is None:
+                            _snap = frozenset(repeat_guard["progress_hashes"])
+                            repeat_guard["blocked_prog"][_bh] = _snap
+                        if _ro and len(repeat_guard["progress_hashes"] - _snap) >= repeat_guard["probe_progress"]:
+                            repeat_guard["blocked_prog"][_bh] = frozenset(
+                                repeat_guard["progress_hashes"])
+                            _probe = True
+                    if _eff >= repeat_guard["cap"] and not _probe:
                         repeat_guard["blocked_by_hash"][_bh] = (
                             repeat_guard["blocked_by_hash"].get(_bh, 0) + 1)
                         _blocked_now = True
+                        if _ro:
+                            _cached_obs = repeat_guard["call_obs"].get(_bh)
+                            if _cached_obs is None and _is_read:
+                                _cached_obs = repeat_guard["read_last_obs"].get(_rp)
                     else:
                         repeat_guard["reserved"][_bh] = (
                             repeat_guard["reserved"].get(_bh, 0) + 1)
@@ -4568,6 +4713,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                 repeat_guard["reserved_read"].get(_rp, 0) + 1)
                         _blocked_now = False
                 if _blocked_now:
+                    if _ro:
+                        return {"tool": tool, "ok": False, "blocked": True,
+                                "obs": _repeat_cached_note(
+                                    tool, _eff, _cached_obs, _skill_hints(tool))}
                     return {"tool": tool, "ok": False, "blocked": True,
                             "obs": _repeat_success_block_note(
                                 tool, _eff, _skill_hints(tool))}
@@ -4632,8 +4781,14 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     # Progress is PER CALL HASH (iteration 2): a progressing
                     # sibling must not reset another call's blocked chain.
                     repeat_guard["blocked_by_hash"].pop(_bh, None)
+                    # 2026-12-25 (progress gate): record the new fact for the
+                    # turn-level stop/probe accounting (see the single lane).
+                    repeat_guard["progress_hashes"].add(_bh)
+                    repeat_guard["chain_prog"].pop(_bh, None)
+                    repeat_guard["blocked_prog"].pop(_bh, None)
                 if _raw_tool == "fs.read" and isinstance(args, dict) and args.get("path"):
                     _rp = str(args.get("path"))
+                    repeat_guard["read_last_obs"][_rp] = obs
                     if repeat_guard["reserved_read"].get(_rp):
                         repeat_guard["reserved_read"][_rp] -= 1
                     _rn = _obs_identity(obs)
@@ -8101,10 +8256,29 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # hash, never one global counter. A shared counter let prior failed blocks
     # pre-spend the cap AND let unrelated progress reset a stuck call's chain, so
     # a model could interleave a stuck call with a progressing sibling and never
-    # stop. Progress on one call must never reset another call's blocked count,
-    # in either lane (batch, single call, fs.read per-path).
+    # stop. Progress on one call never resets another call's blocked count,
+    # in either lane (batch, single call, fs.read per-path). What progress
+    # DOES gate is the STOP itself (2026-12-25 progress gate, below): a chain
+    # past its blocked cap stops the turn only when the turn produced fewer
+    # than `repeat_progress_window` DISTINCT new-fact calls since the chain
+    # began — repetition is a loop only when nothing progresses.
     _blocked_by_hash = {}          # call hash -> blocked successful repeats
     _hash_path = {}                # fs.read call hash -> its path
+    # 2026-12-25 (progress gate): a repeat is a loop only when NOTHING
+    # progresses. `_progress_hashes` holds every call hash that produced a
+    # NEW observation fact this turn (first execution, or a changed
+    # observation); a hash enters once, so one re-polled sibling can never
+    # fake a progressing turn. `_chain_prog[h]` snapshots that set when
+    # h's blocked chain began, `_blocked_prog[h]` when h was first refused:
+    # the stop and the read-only probe both measure DISTINCT new facts
+    # since those snapshots (see `repeat_progress_window` /
+    # `repeat_probe_progress`). `_read_last_obs` keeps the last raw
+    # fs.read observation per path for cached answers.
+    _progress_hashes = set()       # hashes that produced a new fact this turn
+    _chain_prog = {}               # hash -> frozenset(_progress_hashes) at chain start
+    _blocked_prog = {}             # hash/path -> frozenset at first refusal
+    _hash_tool = {}                # call hash -> tool name
+    _read_last_obs = {}            # fs.read path -> last raw observation
     # 2026-11-17: identical calls ANYWHERE in the turn, not only consecutive ones.
     # The consecutive-only counter (`_tool_repeat`, JAG-178) let session `architect`
     # read the same `workspace.json` 5 times across batches before the nudge fired
@@ -8212,6 +8386,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # that succeeded, with a byte-identical observation, is bounded by the
     # soft nudge alone — and a nudge has no ceiling (same owner: runtime).
     _repeat_success_cap = repeat_success_cap(_runtime_cfg)
+    _repeat_progress_window = repeat_progress_window(_runtime_cfg)
+    _repeat_probe_progress = repeat_probe_progress(_runtime_cfg)
+    _repeat_readonly = repeat_readonly_tools(_runtime_cfg)
     # The FAILED twin of the two ceilings above: same tool + same error
     # signature, counted across the whole turn — varying args and
     # interleaved successes do not reset it (2026-12-21, ASKME).
@@ -9824,6 +10001,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "blocked_by_hash": _blocked_by_hash, "hash_path": _hash_path,
                     "reserved": {}, "reserved_read": {},
                     "cap": _repeat_success_cap, "lock": _thr_guard.Lock(),
+                    "progress_hashes": _progress_hashes,
+                    "chain_prog": _chain_prog, "blocked_prog": _blocked_prog,
+                    "hash_tool": _hash_tool, "read_last_obs": _read_last_obs,
+                    "readonly": _repeat_readonly,
+                    "probe_progress": _repeat_probe_progress,
                 }
                 try:
                     obs = _apply_chat_batch(sess, act, on_event, api_v02,
@@ -9840,8 +10022,27 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the cap the turn stops `same_call_repeat`. A progressing
                 # sibling item resets only its OWN hash's chain — never the
                 # blocked call's — so a mixed batch still stops.
-                if any(_n > _blocked_repeat_cap
-                       for _n in _blocked_by_hash.values()):
+                # 2026-12-25 (progress gate): the stop fires only for a
+                # chain whose turn produced fewer than
+                # `repeat_progress_window` DISTINCT new-fact calls since
+                # the chain began; a progressing chain is forgiven (its
+                # blocked count restarts) and a read-only chain never stops
+                # a turn at all — it is answered from cache in the lane.
+                _batch_stop = False
+                for _sh, _sn in list(_blocked_by_hash.items()):
+                    if _sn <= _blocked_repeat_cap:
+                        continue
+                    if _hash_tool.get(_sh) in _repeat_readonly:
+                        continue
+                    if _sh not in _chain_prog:
+                        _chain_prog[_sh] = frozenset(_progress_hashes)
+                    if len(_progress_hashes - _chain_prog[_sh]) >= _repeat_progress_window:
+                        _blocked_by_hash[_sh] = 0
+                        _chain_prog[_sh] = frozenset(_progress_hashes)
+                        continue
+                    _batch_stop = True
+                    break
+                if _batch_stop:
                     _inject(obs, "observation")
                     _kg_stop_reason = "same_call_repeat"
                     on_event("chat.error", session=sess["id"],
@@ -9938,6 +10139,24 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # it and hand back a directive so the model MUST change route, read a
             # skill, or ask ONE precise question.
             _call_h = _kg.tool_hash(tool, args)
+            _hash_tool[_call_h] = tool
+            # 2026-12-25 (progress gate): a READ-ONLY call refused by the
+            # successful-repeat guard earns ONE probe re-execution once the
+            # turn has produced `repeat_probe_progress` DISTINCT new-fact
+            # calls since the first refusal — the world it reads may have
+            # changed outside the turn. The probe consumes the wait (the
+            # snapshot moves to now), so probes stay bounded by real work.
+            _probe_ok = False
+            if tool in _repeat_readonly and _call_h in _blocked_prog:
+                if len(_progress_hashes - _blocked_prog[_call_h]) >= _repeat_probe_progress:
+                    _blocked_prog[_call_h] = frozenset(_progress_hashes)
+                    _probe_ok = True
+            _read_probe_ok = False
+            if tool == "fs.read" and isinstance(args, dict) and args.get("path"):
+                _rp_key = "readpath:" + str(args.get("path"))
+                if _rp_key in _blocked_prog and len(_progress_hashes - _blocked_prog[_rp_key]) >= _repeat_probe_progress:
+                    _blocked_prog[_rp_key] = frozenset(_progress_hashes)
+                    _read_probe_ok = True
             # JAG-183: only the verbatim re-run of a FAILED call is refused. A call
             # that SUCCEEDED is NEVER hard-blocked: `shell {action:"status"}` polling
             # a background job, or re-reading a file AFTER an edit, is the SAME call
@@ -9980,40 +10199,78 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # "progress on one call never resets another call's blocked count,
             # in either lane" (agent.py:8104).
             elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:
-                _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
-                if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
-                    _kg_stop_reason = "same_call_repeat"
-                    on_event("chat.error", session=sess["id"],
-                             error="the model re-issued the same successful `%s` call "
-                                   "and received the identical observation %d time(s); "
-                                   "the turn stopped instead of repeating it again"
-                                   % (tool, _same_obs_n[_call_h]))
-                    break
-                msgs.append({"role": "assistant", "content": answer})
-                _inject(_repeat_success_block_note(
-                    tool, _same_obs_n[_call_h], _skill_hints(tool)), "nudge")
-                continue
+                if not _probe_ok:
+                    if _call_h not in _chain_prog:
+                        _chain_prog[_call_h] = frozenset(_progress_hashes)
+                    if _call_h not in _blocked_prog:
+                        _blocked_prog[_call_h] = frozenset(_progress_hashes)
+                    _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
+                    if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
+                        # 2026-12-25 (progress gate): past the blocked cap
+                        # the turn stops ONLY when it has produced fewer
+                        # than `repeat_progress_window` DISTINCT new-fact
+                        # calls since this chain began. A progressing turn
+                        # forgives the chain (count restarts, snapshot
+                        # moves to now) and the refusal below still steers.
+                        if len(_progress_hashes - _chain_prog[_call_h]) >= _repeat_progress_window:
+                            _blocked_by_hash[_call_h] = 0
+                            _chain_prog[_call_h] = frozenset(_progress_hashes)
+                        else:
+                            _kg_stop_reason = "same_call_repeat"
+                            on_event("chat.error", session=sess["id"],
+                                     error="the model re-issued the same successful `%s` call "
+                                           "and received the identical observation %d time(s); "
+                                           "the turn stopped instead of repeating it again"
+                                           % (tool, _same_obs_n[_call_h]))
+                            break
+                    msgs.append({"role": "assistant", "content": answer})
+                    if tool in _repeat_readonly:
+                        _inject(_repeat_cached_note(
+                            tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
+                            _skill_hints(tool)), "nudge")
+                    else:
+                        _inject(_repeat_success_block_note(
+                            tool, _same_obs_n[_call_h], _skill_hints(tool)), "nudge")
+                    continue
             # Per-PATH twin (iteration 2): an fs.read whose WINDOW varies each
             # round has a new call hash every time, so the branch above never
             # sees it — but the per-path normalized-observation count does.
             # Separate counters: this branch never writes `_same_obs_n`.
             elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and (_read_norm_n.get(str(args.get("path")), 0) >= _repeat_success_cap or _read_overlap_n.get(str(args.get("path")), 0) >= _repeat_success_cap):
-                _rp_block = str(args.get("path"))
-                _blocked_by_path[_rp_block] = _blocked_by_path.get(_rp_block, 0) + 1
-                _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
-                _rep_n = max(_read_norm_n.get(_rp_block, 0), _read_overlap_n.get(_rp_block, 0))
-                if _blocked_by_path[_rp_block] > _blocked_repeat_cap:
-                    _kg_stop_reason = "same_call_repeat"
-                    on_event("chat.error", session=sess["id"],
-                             error="the model re-issued the same successful `%s` call "
-                                   "and received the identical observation %d time(s); "
-                                   "the turn stopped instead of repeating it again"
-                                   % (tool, _rep_n))
-                    break
-                msgs.append({"role": "assistant", "content": answer})
-                _inject(_repeat_success_block_note(
-                    tool, _rep_n, _skill_hints(tool)), "nudge")
-                continue
+                if not _read_probe_ok:
+                    _rp_block = str(args.get("path"))
+                    _rp_key = "readpath:" + _rp_block
+                    if _rp_key not in _chain_prog:
+                        _chain_prog[_rp_key] = frozenset(_progress_hashes)
+                    if _rp_key not in _blocked_prog:
+                        _blocked_prog[_rp_key] = frozenset(_progress_hashes)
+                    _blocked_by_path[_rp_block] = _blocked_by_path.get(_rp_block, 0) + 1
+                    _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
+                    _rep_n = max(_read_norm_n.get(_rp_block, 0), _read_overlap_n.get(_rp_block, 0))
+                    if _blocked_by_path[_rp_block] > _blocked_repeat_cap:
+                        # 2026-12-25 (progress gate): same rule as the
+                        # generic lane — the read stops the turn only when
+                        # the turn produced fewer than
+                        # `repeat_progress_window` DISTINCT new-fact calls
+                        # since this path's chain began. While real work
+                        # progresses, the read is answered from cache and
+                        # the chain is forgiven, never fatal.
+                        if len(_progress_hashes - _chain_prog[_rp_key]) >= _repeat_progress_window:
+                            _blocked_by_path[_rp_block] = 0
+                            _chain_prog[_rp_key] = frozenset(_progress_hashes)
+                        else:
+                            _kg_stop_reason = "same_call_repeat"
+                            on_event("chat.error", session=sess["id"],
+                                     error="the model re-issued the same successful `%s` call "
+                                           "and received the identical observation %d time(s); "
+                                           "the turn stopped instead of repeating it again"
+                                           % (tool, _rep_n))
+                            break
+                    msgs.append({"role": "assistant", "content": answer})
+                    _inject(_repeat_cached_note(
+                        tool, _rep_n, _read_last_obs.get(_rp_block),
+                        _skill_hints(tool)), "nudge")
+                    continue
             work_steps += 1
             _total_work_steps += 1
             # Round 164 (arXiv:2611.25599 §2.1): a label travels with the file. An
@@ -10278,6 +10535,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _same_obs_n[_call_h] = (_same_obs_n[_call_h] + 1) if _same_obs else 0
             if not _same_obs:
                 _blocked_by_hash.pop(_call_h, None)  # progress: clear only THIS call
+                # 2026-12-25 (progress gate): this call produced a NEW fact —
+                # record its hash (once) and clear its chain snapshots. The
+                # repeat stop and the read-only probe measure DISTINCT facts
+                # since a chain began from this set, never raw call counts.
+                _progress_hashes.add(_call_h)
+                _chain_prog.pop(_call_h, None)
+                _blocked_prog.pop(_call_h, None)
             if _call_h == _last_tool_hash and _same_obs:
                 _tool_repeat += 1
             else:
@@ -10286,6 +10550,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             if tool == "fs.read" and isinstance(args, dict) and args.get("path"):
                 _rp = str(args.get("path"))
                 _hash_path[_call_h] = _rp
+                _read_last_obs[_rp] = obs
                 _rn = _obs_identity(obs)
                 _prn, _prc = _read_norm_obs.get(_rp, (None, 0))
                 if _prn is not None and _rn != _prn:
@@ -10305,6 +10570,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _seen.update(_lines)
             if tool in ("fs.edit", "fs.write") and isinstance(args, dict) and args.get("path"):
                 _wp = str(args.get("path"))
+                _chain_prog.pop("readpath:" + _wp, None)
+                _blocked_prog.pop("readpath:" + _wp, None)
                 _read_seen_lines.pop(_wp, None)
                 _read_overlap_n.pop(_wp, None)
                 _blocked_by_path.pop(_wp, None)
