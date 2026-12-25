@@ -8154,6 +8154,46 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 message_id=len(sess.get("messages") or []), model=model,
                 think_chars=0, error=True, duration_s=0)
         return _capmsg, model
+    # 2026-12-26 (metaharness "paperclip", HARNESS_PATH.md deferred #1): a session
+    # attached to an EXTERNAL harness (`harness_path`) runs THIS turn on that
+    # binary — Claude Code / Codex — instead of the in-process model loop. OFF
+    # unless config/harness.yaml `delegate: true`, and a basename with no driver
+    # is refused with a reason, never guessed (harness/execution/external.py).
+    # `None` means "not applicable — run the normal Longrun turn", so the
+    # default path is byte-for-byte unchanged.
+    try:
+        from longrun.harness.execution import external as _ext
+        _delegated = _ext.delegate_turn(
+            sess, message, on_delta=lambda _t: on_delta("answer", _t))
+    except Exception:  # noqa: BLE001 — delegation must never break a turn
+        _delegated = None
+    if _delegated is not None:
+        _dtext = str(_delegated.get("stdout") or "").strip()
+        _dok = bool(_delegated.get("ok"))
+        if not _dtext:
+            _why = str(_delegated.get("error")
+                       or _delegated.get("stderr") or "").strip()[:400]
+            _dtext = ("external harness %s produced no output%s"
+                      % (_delegated.get("harness_path") or "?", (": " + _why) if _why else ""))
+        try:  # the reply is a model-bound surface: scrubbed like any other
+            from longrun.tools import tools as _tsec
+            _dtext = _tsec.scrub_text(_dtext)
+        except Exception:  # noqa: BLE001 — a scrub must never end a turn
+            pass
+        _dms = int(_delegated.get("duration_ms") or 0)
+        _drow = append_message(sess, "assistant", _dtext, meta={
+            "external_harness": _delegated.get("harness_path"),
+            "harness_driver": _delegated.get("driver"),
+            "exit_code": _delegated.get("exit_code"),
+            "duration_ms": _dms, "error": not _dok})
+        _emit_final_reply(
+            on_event, sess, _dtext, None, node=None,
+            ts=(_drow or {}).get("ts") if isinstance(_drow, dict) else None,
+            duration_s=_dms / 1000.0)
+        publish("chat.done", session=sess["id"],
+                message_id=len(sess.get("messages") or []), model=model,
+                think_chars=0, error=not _dok, duration_s=_dms / 1000.0)
+        return _dtext, (model or sess.get("model"))
     # JAG-58b: the chat IS the agent — same tool registry as the agent loop, so
     # the model can call tools inline before it answers. Falls back to plain chat
     # if the tool registry is unavailable.

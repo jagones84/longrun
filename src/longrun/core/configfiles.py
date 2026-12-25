@@ -100,6 +100,9 @@ OVERLAY_RULES = {
     "market_taxonomy.yaml": ("recursive", None),
     "providers.yaml": ("by_identity", "providers"),
     "mcp_clients.yaml": ("by_identity", "clients"),
+    # harness.yaml maps `drivers:` by harness basename; external.load_config
+    # unions the sibling harness.local.yaml by driver name.
+    "harness.yaml": ("by_identity", "drivers"),
 }
 
 
@@ -444,4 +447,9 @@ def refresh(name):
         done.append("decisions (mtime-cached)")
     if base.startswith("index") or base.startswith("embedding"):
         done.append("index (read per call)")
+    if base.startswith("harness"):
+        # external.load_config() reads config/harness.yaml (+ .local.yaml) on
+        # every call, so a drivers/delegate edit is live on the next turn with
+        # no reload step. Recorded so the panel shows the file as applied.
+        done.append("harness (read per call)")
     return done

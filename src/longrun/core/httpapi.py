@@ -5487,6 +5487,33 @@ class Handler(BaseHTTPRequestHandler):
                                         "harness_path": ref, "probe": probe})
             ref = set_session_harness(sid, "")
             return self._send(200, {"ok": True, "session": sid, "harness_path": ref})
+        if path.startswith("/api/sessions/") and path.endswith("/harness/run"):
+            # Metaharness paperclip: run ONE turn ON the session's attached
+            # external harness now (HARNESS_PATH.md deferred #1). Explicit: it
+            # runs even when chat delegation is off (`delegate: false`), because
+            # invoking this surface IS the request. A harness basename with no
+            # driver is refused with a reason, never guessed
+            # (harness/execution/external.py). The suffix ("/harness/run") is
+            # distinct from the attach branch's ("/harness"), so both match
+            # unambiguously.
+            from longrun.harness.execution import external as _ext
+            sid = path[len("/api/sessions/"):-len("/harness/run")].strip("/")
+            if not sid or "/" in sid or ".." in sid:
+                return self._send(404, {"error": "session not found"})
+            sess = load_session(sid)
+            if not sess:
+                return self._send(404, {"error": "session not found"})
+            hp = str(sess.get("harness_path") or "").strip()
+            if not hp:
+                return self._send(400, {"error": "session has no harness attached"})
+            prompt = str((body or {}).get("prompt") or "").strip()
+            if not prompt:
+                return self._send(400, {"error": "prompt required"})
+            res = _ext.run_turn(hp, prompt,
+                                cwd=str(sess.get("workspace") or ""),
+                                c=_ext.cfg({"delegate": True}))
+            res["harness_path"] = hp
+            return self._send(200 if res.get("ok") else 502, res)
         if path.startswith("/api/sessions/") and path.endswith("/model"):
             # JAG-157: per-session model — the session remembers its own LLM.
             sid = path[len("/api/sessions/"):-len("/model")].strip("/")

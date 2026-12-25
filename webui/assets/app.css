@@ -802,6 +802,15 @@
   /* AGENTS-panel parity: an EMPTY ROLE.md is a real state and stays visible. */
   .sess .req { color: var(--warn, var(--acc)); font-size: 11px; flex-shrink: 0;
     line-height: 1; }
+  /* Metaharness paperclip (2026-12-26): an EXTERNAL harness attached to the
+     session (Claude Code / Codex) — a mono badge, so it is never read as the LLM
+     `model` label. Sits AFTER the age span (which carries margin-left:auto), so it
+     never moves the ring or the age, and rows with and without a harness keep
+     their rings aligned. */
+  .sess .hx { font-size: 10.5px; color: var(--dim); background: var(--panel2);
+    border: 1px solid var(--line-2); border-radius: 6px; padding: 0 4px;
+    font-family: var(--mono); line-height: 1.5; flex: 0 0 auto;
+    max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* JAG-2.8: agent role label in the session rail — 2026-11-16 (operator) the rail
      shows ONE name (the title); the role is a tooltip, so this rule is gone. */
 

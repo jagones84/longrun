@@ -995,6 +995,12 @@ DEDICATED = {
     # the composer's document bar (`GET /api/docs`, `plan/docs.config_view`) and
     # the raw editor is Settings ▸ Config. A second form would be a second truth.
     "documents.yaml": {"*": "the document bar (GET /api/docs) + Settings ▸ Config"},
+    # 2026-12-26: the external-harness delegation table — the per-binary argv shape
+    # is an argv ARRAY (no simple control) and is read per call by
+    # `harness/execution/external.py`; it is documented IN config/harness.yaml (the
+    # `delegate` switch and every driver) and the raw editor is Settings ▸ Config. A
+    # second form would be a second truth. Flip `delegate: true` to arm delegation.
+    "harness.yaml": {"*": "config/harness.yaml (documented in the file) + Settings ▸ Config"},
     "mcp_clients.yaml": {"clients": "Settings ▸ MCP"},
     "index.yaml": {
         "embed_model": "Settings ▸ Models",
