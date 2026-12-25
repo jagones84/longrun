@@ -32,6 +32,8 @@ tested pure half, landed deliberately ahead of it.
 
 from __future__ import annotations
 
+import json
+
 FORMAT = "longrun-agent-plugins/1"
 
 TRANSPORTS = ("stdio", "streamable-http", "sse-legacy")
