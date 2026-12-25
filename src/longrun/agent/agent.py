@@ -8097,12 +8097,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # success. The existing closure gate reads only the LAST call.
     _open_failures = {}
     _blocked_repeat = 0
-    # 2026-12-24: the SUCCESSFUL-repeat chain has its OWN blocked counter.
-    # Sharing `_blocked_repeat` let prior failed blocks pre-spend the cap, so
-    # the first successful steer could kill a recoverable turn.
-    _blocked_success_repeat = 0
-    # Per-CALL-HASH blocked chains (iteration 2): progress on one call must
-    # never reset another call's blocked count, in either lane.
+    # Per-CALL-HASH blocked chains: the SUCCESSFUL-repeat chain is keyed by call
+    # hash, never one global counter. A shared counter let prior failed blocks
+    # pre-spend the cap AND let unrelated progress reset a stuck call's chain, so
+    # a model could interleave a stuck call with a progressing sibling and never
+    # stop. Progress on one call must never reset another call's blocked count,
+    # in either lane (batch, single call, fs.read per-path).
     _blocked_by_hash = {}          # call hash -> blocked successful repeats
     _hash_path = {}                # fs.read call hash -> its path
     # 2026-11-17: identical calls ANYWHERE in the turn, not only consecutive ones.
@@ -9968,19 +9968,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # 2026-12-23 (session `architect`, the A10 peek loop): the SUCCESSFUL
             # twin of JAG-183. A verbatim call whose observation already came back
             # byte-identical `_repeat_success_cap` times can carry no new fact — the
-            # model holds those exact bytes. The OLD handling KILLED the whole turn
-            # (`same_call_repeat`), so a model that had merely used the WRONG surface
-            # lost the turn AND the goal: it asked `sessions.list` for a session's
-            # todos (the answer lives in `sessions.peek`) 4 times, and 8 steps /
-            # 1.08M tok later the todos were still unread. BLOCK this call and steer
-            # to a DIFFERENT route — the turn continues and can recover. Its OWN
-            # `_blocked_success_repeat` counter (same cap value) bounds the chain:
-            # failed-chain blocks must not pre-spend it, so a model that ignores
-            # the steer past the cap stops as `same_call_repeat` only after its
-            # own steers were ignored (operator rule, 2026-12-24).
+            # model holds those exact bytes. BLOCK this call and steer to a
+            # DIFFERENT route — the turn continues and can recover; a model that
+            # ignores the steer past the cap stops as `same_call_repeat`.
+            # 2026-12-25: the chain is PER-CALL-HASH (`_blocked_by_hash`), never a
+            # single global counter. A global counter, reset by ANY unrelated
+            # progress, let a model interleave a stuck call with a progressing
+            # sibling and EVADE the stop forever (`agent.list` refused 36× while
+            # the turn burned the budget). Same chain as the batch lane
+            # (agent.py:9843) and the fs.read per-path lane (agent.py:10002), so
+            # "progress on one call never resets another call's blocked count,
+            # in either lane" (agent.py:8104).
             elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:
-                _blocked_success_repeat += 1
-                if _blocked_success_repeat > _blocked_repeat_cap:
+                _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
+                if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
                     _kg_stop_reason = "same_call_repeat"
                     on_event("chat.error", session=sess["id"],
                              error="the model re-issued the same successful `%s` call "
@@ -10276,8 +10277,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _call_obs[_call_h] = obs
             _same_obs_n[_call_h] = (_same_obs_n[_call_h] + 1) if _same_obs else 0
             if not _same_obs:
-                _blocked_success_repeat = 0  # progress: no stale successful blocks
-                _blocked_by_hash.pop(_call_h, None)
+                _blocked_by_hash.pop(_call_h, None)  # progress: clear only THIS call
             if _call_h == _last_tool_hash and _same_obs:
                 _tool_repeat += 1
             else:
