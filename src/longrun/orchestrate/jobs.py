@@ -103,9 +103,15 @@ def config():
             _hb = blk.get("handoff") or {}
             if isinstance(_hb, dict):
                 if _hb.get("max_hops") is not None:
-                    _handoff["max_hops"] = max(0, int(_hb["max_hops"]))
-                if isinstance(_hb.get("fields"), list):
-                    _handoff["fields"] = [str(x) for x in _hb["fields"]]
+                    try:
+                        _handoff["max_hops"] = max(0, int(_hb["max_hops"]))
+                    except (TypeError, ValueError):
+                        pass  # malformed YAML keeps the shipped default
+                _fl = _hb.get("fields")
+                if isinstance(_fl, str):
+                    _handoff["fields"] = [_fl] if _fl else []
+                elif isinstance(_fl, list):
+                    _handoff["fields"] = [str(x) for x in _fl]
         except Exception:  # noqa: BLE001 — a broken file must never block a job
             continue
     out["handoff"] = _handoff
@@ -149,7 +155,12 @@ def handoff_policy_config():
             if isinstance(hb.get("topology"), dict):
                 _topo = {}
                 for _k, _v in hb["topology"].items():
-                    _lane = [_v] if isinstance(_v, str) else list(_v or [])
+                    if isinstance(_v, str):
+                        _lane = [_v]
+                    elif isinstance(_v, (list, tuple, set)):
+                        _lane = list(_v)
+                    else:
+                        _lane = []  # malformed lane (int/dict/None): no recipients
                     _topo[str(_k)] = [str(x) for x in _lane]
                 out["topology"] = _topo
             if isinstance(hb.get("schema"), dict):

@@ -53,6 +53,14 @@ STORE_DIR = os.environ.get("LONGRUN_SESSION_INBOX_DIR") or os.path.join(
 _LOCK = threading.RLock()
 
 
+def __getattr__(name):
+    # Back-compat: the old module constant MAX_EVENTS now resolves live
+    # (PEP 562) instead of a stale import-time literal.
+    if name == "MAX_EVENTS":
+        return _max_events()
+    raise AttributeError(name)
+
+
 def _max_events():
     try:
         from longrun.model import context_limits as _cl

@@ -96,5 +96,21 @@ for _p, _v in {"handoff.max_hops": 7}.items():
 check("E2 set_path nests handoff.max_hops", _doc2 == {"handoff": {"max_hops": 7}}, _doc2)
 check("E3 get_path reads it back", S.get_path(_doc2, "handoff.max_hops") == 7)
 
+# F — the LIVE chain honours a changed value via env (no reader monkeypatch).
+os.environ["LONGRUN_HANDOFF_MAX_HOPS"] = "2"
+try:
+    check("F1 budget_ok fallback honours LONGRUN_HANDOFF_MAX_HOPS=2",
+          hp.budget_ok([1, 2]).get("ok") is False, hp.budget_ok([1, 2]))
+finally:
+    del os.environ["LONGRUN_HANDOFF_MAX_HOPS"]
+os.environ["LONGRUN_SESSION_INBOX_MAX_EVENTS"] = "123"
+try:
+    _doc3 = {"events": [{"state": "consumed", "id": str(i)} for i in range(600)]}
+    sib._trim(_doc3)
+    check("F2 _trim honours LONGRUN_SESSION_INBOX_MAX_EVENTS=123 live",
+          len(_doc3["events"]) == 123, len(_doc3["events"]))
+finally:
+    del os.environ["LONGRUN_SESSION_INBOX_MAX_EVENTS"]
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
