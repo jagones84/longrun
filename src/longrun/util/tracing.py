@@ -278,8 +278,38 @@ class RunTrace:
                 attrs["longrun.goal"] = self.goal
             if self.model:
                 attrs["longrun.model"] = self.model
+            # GenAI semconv wiring (2026-12-25 WT): merge the semconv attributes
+            # ADDITIVELY into a COPY, so the base attrs dict is never mutated
+            # destructively. otel_tracing owns the exporter; genai_semconv owns
+            # the name/attribute decision. Fail-open: the base attrs stand alone.
+            try:
+                merged = dict(attrs)
+                merged.update(self.semconv()["attributes"])
+                attrs = merged
+            except Exception:  # noqa: BLE001 — additive only; the run row is unaffected
+                pass
             self._otel_root = otel_tracing.get_tracer().start_span("longrun.run", attributes=attrs)
             self._otel_ctx = set_span_in_context(self._otel_root)
+
+    def semconv(self, kind=None):
+        """GenAI semconv view of this run (2026-12-25 WT). Pure + fail-open.
+
+        Maps the run to the OTel GenAI semantic conventions via the pure
+        `model/genai_semconv` module. Imported lazily and fully wrapped: a
+        mapping helper that is missing or raises must never break a run, so
+        an unreachable mapper degrades to a generic `chat` span with no attrs.
+        """
+        try:
+            from longrun.model import genai_semconv
+            return {
+                "span_name": genai_semconv.span_name(kind or self.kind),
+                "attributes": genai_semconv.attributes(
+                    model=self.model, input_tokens=self.tokens_in,
+                    output_tokens=self.tokens_out, run_id=self.id,
+                    session_id=self.session),
+            }
+        except Exception:  # noqa: BLE001 — additive mapping; never break a run
+            return {"span_name": "chat", "attributes": {}}
 
     def span(self, name, **attrs):
         s = {"name": name, "ts": round(time.time(), 3), **attrs}
@@ -348,6 +378,12 @@ class RunTrace:
         if self.otel and self._otel_root is not None:
             try:
                 self._otel_root.set_attribute("longrun.status", status)
+                # GenAI semconv wiring (2026-12-25 WT): record the run's token
+                # usage under the semconv attribute names before closing the root
+                # span. Inside the existing try/except, so a failure here can
+                # never break the run row written below.
+                self._otel_root.set_attribute("gen_ai.usage.input_tokens", self.tokens_in)
+                self._otel_root.set_attribute("gen_ai.usage.output_tokens", self.tokens_out)
                 self._otel_root.end()
             except Exception:  # noqa: BLE001 — otel close is additive; the run row is written below
                 pass
@@ -382,13 +418,28 @@ def get_run_trace(run_id):
         return None
     spans = json.loads(row[9])
     trace_id = next((s.get("trace_id") for s in spans if s.get("trace_id")), None)
+    # GenAI semconv wiring (2026-12-25 WT): an ADDITIVE GenAI semconv view of the
+    # run, computed from the row. Wrapped in try/except so the served trace can
+    # never fail on it; on any error the block degrades to `{}`.
+    try:
+        from longrun.model import genai_semconv
+        genai = {
+            "span_name": genai_semconv.span_name(row[1]),
+            "model": row[3],
+            "input_tokens": row[5],
+            "output_tokens": row[6],
+            "key": genai_semconv.join_key(trace_id=trace_id, run_id=row[0])["key"],
+            "format": genai_semconv.FORMAT,
+        }
+    except Exception:  # noqa: BLE001 — the genai view is additive; never break the trace
+        genai = {}
     # IR-3 (1e9a932cbfec): the run's durable failure note — a plan-graph build/persist
     # failure recorded by `events.publish` (None when the run had no such error).
     return {"run_id": row[0], "kind": row[1], "goal": row[2], "model": row[3],
             "ts": row[4], "tokens_in": row[5], "tokens_out": row[6],
             "cost_usd": row[7], "status": row[8], "spans": spans,
             "otel": bool(trace_id), "trace_id": trace_id,
-            "error": row[10], "manifest": read_manifest(run_id)}
+            "error": row[10], "manifest": read_manifest(run_id), "genai": genai}
 
 
 def runs_summary(limit=50):
