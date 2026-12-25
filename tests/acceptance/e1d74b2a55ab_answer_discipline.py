@@ -347,13 +347,14 @@ check("E17e OFF sends nothing; enabled-without-a-level sends nothing either",
       _F("x", {"enabled": False, "effort": "high", "format": "openai"}) == {}
       and _F("x", {"enabled": True, "effort": "", "format": "openai"}) == {}
       and _F("x", {}) == {})
-check("E17g anthropic carries a thinking block with a budget that fits max_tokens",
-      _F("claude", {"enabled": True, "effort": "high", "format": "anthropic"},
-         max_tokens=64000) == {"thinking": {"type": "enabled", "budget_tokens": 24000}}
-      and _F("claude", {"enabled": True, "effort": "high", "format": "anthropic"},
-             max_tokens=1500) == {"thinking": {"type": "enabled", "budget_tokens": 1024}}
-      and _F("claude", {"enabled": True, "effort": "none", "format": "anthropic"}) ==
-      {"thinking": {"type": "disabled"}})
+check("E17g anthropic 4.6+ carries adaptive thinking + effort, never budget_tokens",
+      _F("claude-opus-4-8", {"enabled": True, "effort": "high", "format": "anthropic"},
+         max_tokens=64000) == {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}}
+      and _F("claude-sonnet-5", {"enabled": True, "effort": "minimal", "format": "anthropic"},
+             max_tokens=1500) == {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}}
+      and _F("claude-fable-5.1", {"enabled": True, "effort": "none", "format": "anthropic"}) == {}
+      and _F("claude-haiku-4-5", {"enabled": True, "effort": "high", "format": "anthropic"},
+             max_tokens=64000) == {"thinking": {"type": "enabled", "budget_tokens": 24000}})
 # E18 is the MATRIX: it walks the REAL config/providers.yaml, so a provider added to the
 # repo cannot silently land on a dialect its API ignores. The three known no-op shapes are
 # named: a flat `reasoning_effort` on llama.cpp / vLLM / the Anthropic compat layer.

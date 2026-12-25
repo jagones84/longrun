@@ -1135,6 +1135,25 @@ def _fit_budget(tokens, max_tokens=None, floor=1024, ceiling=32000, reserve=1024
     return max(floor, t)
 
 
+def _anthropic_adaptive(model_id):
+    """True when the Claude model takes adaptive thinking (4.6+ / 5+ families).
+
+    Parses `claude-<family>-<major>-<minor>` (also `claude-<major>-<minor>`);
+    unknown ids default to adaptive — every current catalogue model
+    (Fable 5.x, Opus 4.8, Sonnet 5) is 4.6+, and budget_tokens 400s there.
+    """
+    import re as _re
+    m = str(model_id or "").lower()
+    mm = _re.search(r"claude-(?:opus|sonnet|haiku|fable)?-?(\d+)(?:-(\d+))?", m)
+    if not mm:
+        return True
+    major = int(mm.group(1))
+    minor = int(mm.group(2) or 0)
+    if "fable" in m:
+        return major >= 5
+    return major > 4 or (major == 4 and minor >= 6)
+
+
 def reasoning_fields(model_id, cfg=None, max_tokens=None):
     """The reasoning fields to merge into the body for `model_id` (never raises).
 
@@ -1214,11 +1233,22 @@ def reasoning_fields(model_id, cfg=None, max_tokens=None):
             kw = {"enable_thinking": on, "reasoning_effort": (word or "high") if on else "none"}
             return {"chat_template_kwargs": kw}
         if fmt == "anthropic":
-            # The compat layer lists `reasoning_effort` as IGNORED; only its own `thinking`
-            # block moves the needle, and the budget must be >= 1024 and strictly below
-            # `max_tokens` (the same clamp `_fit_budget` already applies).
+            # Claude 4.6+ (claude-api skill, model-migration): manual extended
+            # thinking (`budget_tokens`) is deprecated on 4.6 and 400s on
+            # Opus 4.7+/Fable 5/Sonnet 5/Haiku 5.5 — use adaptive thinking and
+            # steer depth with output_config.effort. Pre-4.6 models (e.g.
+            # Haiku 4.5) still take the fitted budget_tokens block.
+            # OFF: omit `thinking` entirely — {"type": "disabled"} 400s on
+            # always-on models (Opus 5.5+, Sonnet 5.5+, Fable 5) and omitting
+            # is accepted everywhere (no thinking on 4.7/4.8, adaptive on 5+).
             if not on:
-                return {"thinking": {"type": "disabled"}}
+                return {}
+            if _anthropic_adaptive(model_id):
+                _eff = word or eff or "high"
+                if _eff == "minimal":
+                    _eff = "low"
+                return {"thinking": {"type": "adaptive"},
+                        "output_config": {"effort": _eff}}
             return {"thinking": {"type": "enabled", "budget_tokens": budget or 1024}}
         if fmt == "deepseek":
             if not on:
