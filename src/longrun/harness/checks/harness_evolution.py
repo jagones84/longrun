@@ -14,6 +14,11 @@ module.
     runtime execution plus held-out non-regression, and development/test pools
     that never overlap. A candidate that fails a safeguard is refused, never
     merged (§VI, Table II: prompt bloat, dead code, benchmark gaming).
+  * An edit must also carry a FALSIFIABLE predicted effect — the failures it
+    expects to fix and the regressions it expects not to cause — verified
+    against the trial's recorded trajectory, never against the editing model's
+    own claim (Agentic Harness Engineering, arXiv:2604.25850; a self-graded
+    loop is gamed, so the binding terminates in a deterministic check).
 
 Pure: records in, verdict out; nothing is executed and no file is written.
 """
@@ -25,6 +30,7 @@ EDIT_BUDGET_LINES = 40                            # what "small" means here
 HARNESS_ERRORS = ("edit-format", "cwd-lost", "compaction-dropped",
                   "exit-before-tests", "tool-rejected")
 DECISIONS = ("merge", "archive", "route", "refuse")
+PREDICTION_OUTCOMES = ("verified", "refuted", "absent", "unverifiable")
 
 
 def diagnose(record):
@@ -104,12 +110,65 @@ def admit(candidate):
         findings.append({"kind": "token-cap-exceeded",
                          "token_per_task": c.get("token_per_task"), "cap": cap,
                          "why": "the edit buys accuracy with unbounded runtime cost"})
+    verdict = verify_prediction(c)
+    if verdict["outcome"] == "absent":
+        findings.append({"kind": "no-prediction", "why":
+                         "the edit carries no falsifiable predicted effect to verify"})
+    elif verdict["outcome"] == "unverifiable":
+        findings.append({"kind": "prediction-unverifiable", "why":
+                         "the edit predicts an effect but no trial trajectory records it"})
+    elif verdict["outcome"] == "refuted":
+        findings.append({"kind": "prediction-refuted", "refuted": verdict["refuted"],
+                         "why": "the trial trajectory contradicts the predicted effect"})
     if not findings:
         decision = "route" if c.get("router_branch") else "merge"
         return {"format": FORMAT, "decision": decision, "findings": [],
-                "why": "one module, small, executed, better held out"}
+                "why": "one module, small, executed, better held out, prediction held"}
     return {"format": FORMAT, "decision": "refuse", "findings": findings,
             "why": "a safeguard failed, so the edit is not merged"}
+
+
+def verify_prediction(candidate):
+    """Check a candidate's predicted effect against the trial's recorded trajectory.
+
+    A prediction names the failures the edit EXPECTS to fix (`fixes`) and the
+    regressions it EXPECTS not to cause (`risks`); the trial's
+    `recorded_trajectory` reports the `failures_seen` and `regressions` it
+    actually observed. The verdict is `verified` when every predicted fix is
+    absent from what was seen and no predicted risk appears in the regressions,
+    `refuted` when either fails, `absent` when the edit carries no prediction,
+    and `unverifiable` when there is no recorded trajectory to check against.
+    """
+    c = candidate or {}
+    pred = c.get("prediction")
+    if not isinstance(pred, dict) or not (pred.get("fixes") or pred.get("risks")):
+        return {"format": FORMAT, "outcome": "absent", "verified": False,
+                "refuted": [],
+                "findings": [{"kind": "no-prediction", "why":
+                              "the edit carries no falsifiable predicted effect"}]}
+    traj = (c.get("trial") or {}).get("recorded_trajectory")
+    if not isinstance(traj, dict):
+        return {"format": FORMAT, "outcome": "unverifiable", "verified": False,
+                "refuted": [],
+                "findings": [{"kind": "prediction-unverifiable", "why":
+                              "no recorded trajectory to check the prediction against"}]}
+    seen = {str(f) for f in traj.get("failures_seen") or []}
+    regressed = {str(r) for r in traj.get("regressions") or []}
+    refuted = [{"kind": "fix-not-realized", "failure": str(f),
+                "why": "the edit predicted this failure gone; the trajectory still shows it"}
+               for f in pred.get("fixes") or [] if str(f) in seen]
+    refuted += [{"kind": "regression-materialized", "regression": str(r),
+                 "why": "the edit predicted this regression would not appear; it did"}
+                for r in pred.get("risks") or [] if str(r) in regressed]
+    if refuted:
+        return {"format": FORMAT, "outcome": "refuted", "verified": False,
+                "refuted": refuted,
+                "findings": [{"kind": "prediction-refuted", "why":
+                              "the trial trajectory contradicts the predicted effect"}]}
+    return {"format": FORMAT, "outcome": "verified", "verified": True,
+            "refuted": [],
+            "findings": [{"kind": "prediction-verified", "why":
+                          "every predicted fix held and no predicted regression appeared"}]}
 
 
 def bloat(rules):
