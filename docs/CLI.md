@@ -523,6 +523,26 @@ blocks (arXiv:2611.18443), printing one line per block and a cost line; `--reuse
 skips a block whose digest and pre-state match its checkpoint. `setup status` prints
 where those checkpoints live (default `data/setup`).
 
+**`constraint` — the candidate-harness anti-cheating audit (round 177).** A
+report-only group in this family; where every other group reads a JSON record,
+this one audits the candidate harness SOURCE — a `{files: {path: text}}` map,
+exactly what a caller lifts before a merge. It names the integrity shortcuts a
+HarnessDev-style benchmark forbids (arXiv:2609.01437): a hardcoded dev/test id,
+an embedded answer or expected patch, a grader read, an evaluation-artifact
+write, a hardcoded provider (base URL, key or model name), a decorative
+(uncalled) symbol, a placeholder stub, and invocation-contract drift.
+
+```bash
+python3 forge.py constraint audit /tmp/candidate.json    # exit 1 on any shortcut
+python3 forge.py constraint patterns /tmp/candidate.json # the lexical half only
+python3 forge.py constraint symbols /tmp/candidate.json  # the uncalled symbols only
+python3 forge.py constraint advise /tmp/profile.json     # remediation from a findings profile
+```
+
+A `violations` verdict exits `1`, `clean` exits `0`. The lexical rules are a
+deterministic PROXY: a grader read through an alias, or a symbol used only
+through a reflective `getattr`, is not seen.
+
 ### Runs & observability
 
 | Command | Endpoint |
