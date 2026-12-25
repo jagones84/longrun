@@ -828,6 +828,18 @@
         </div>
         </div>
       </section>
+      <section data-insp="trace">
+        <button class="insp-hd" data-call="toggleInsp" data-args='["trace"]'
+                title="GenAI semantic-convention view of the current run, read from the existing run trace (GET /api/runs/<id>/trace). Fetched only when this section opens or is refreshed — no live feed, no polling.">Trace / GenAI<span class="ihd-s" id="sTrace"></span></button>
+        <div class="insp-body" hidden>
+        <div class="card">
+          <div id="genaiBody"><div class="remaining">open to load the run trace</div></div>
+          <div class="acts">
+            <button type="button" class="lnk" data-call="loadGenAITrace" title="re-read the current run trace">refresh</button>
+          </div>
+        </div>
+        </div>
+      </section>
       <div class="sw-cat" data-cat="hooks" hidden>
         <!-- 6142e7117962: the four-line paragraph repeated what the loaded-hooks card already
              says; the rule survives in the title tooltip. -->

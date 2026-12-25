@@ -11,7 +11,7 @@ import { _q, flushQueue, renderQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
 import { _isum, loadCosts, loadCtx, loadRulesPanel } from './11-context-costs.js';
-import { goalEditCancel, goalMenuClose, goalRec, goalVisible, graph, loadGraph, loadPlan, renderGoal, renderTaskList } from './13-plan-goal.js';
+import { goalEditCancel, goalMenuClose, goalRec, goalVisible, graph, listRunId, loadGraph, loadPlan, renderGoal, renderTaskList } from './13-plan-goal.js';
 import { loadApprovals } from './14-models-approvals.js';
 import { loadRunning, setRunning, turnSSE } from './15-feed.js';
 import { confirmDelete, loadRules } from './16-tools-panels.js';
@@ -34,7 +34,8 @@ const INSP_JUMP_ICONS = {
   codebase: '<path d="m8.5 8-4.5 4 4.5 4"/><path d="m15.5 8 4.5 4-4.5 4"/>',
   git: '<circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="9" r="2.2"/><path d="M6.5 8.2v7.6M8.7 6h6.6a2.2 2.2 0 0 1 2.2 2.2v.6"/>',
   terminal: '<rect x="3.2" y="4.5" width="17.6" height="15" rx="2.2"/><path d="m7 9.6 2.5 2.4L7 14.4"/><path d="M12.6 15h4"/>',
-  feed: '<circle cx="12" cy="12" r="2"/><path d="M8.7 8.7a4.7 4.7 0 0 0 0 6.6M15.3 15.3a4.7 4.7 0 0 0 0-6.6M5.7 5.7a9 9 0 0 0 0 12.6M18.3 18.3a9 9 0 0 0 0-12.6"/>'
+  feed: '<circle cx="12" cy="12" r="2"/><path d="M8.7 8.7a4.7 4.7 0 0 0 0 6.6M15.3 15.3a4.7 4.7 0 0 0 0-6.6M5.7 5.7a9 9 0 0 0 0 12.6M18.3 18.3a9 9 0 0 0 0-12.6"/>',
+  trace: '<path d="M3 12h4l2.5-6 4 12L16 12h5"/>'
 };
 function _inspSecOf(key) {
   return document.querySelector('#inspector section[data-insp="' + key + '"]');
@@ -481,6 +482,38 @@ function _setAllInspector(open) {
   _paintInspToggle();   // d2e58ffba442: one control, its glyph is the state
   _paintInspJump();   // a7231e0c1e17
 }
+/* GenAI trace (RH inspector, data-insp=trace): renders the additive `genai`
+   block of the EXISTING run trace (GET /api/runs/<id>/trace, served by
+   get_run_trace in util/tracing.py). Fetched only on section open / refresh -
+   no SSE, no polling, no second feed. A chat run id IS its session id, so the
+   session id is the fallback when no graph run is loaded yet. */
+async function loadGenAITrace() {
+  const box = $("genaiBody"); if (!box) return;
+  const rid = listRunId() || sessionId;
+  if (!rid) {
+    box.innerHTML = '<div class="remaining">no run selected - open a session first</div>';
+    _isum("sTrace", "");
+    return;
+  }
+  let d = null;
+  try { d = await api("GET", "/api/runs/" + encodeURIComponent(rid) + "/trace"); } catch (e) { d = null; }
+  const g = (d && d.genai) || null;
+  if (!g || !Object.keys(g).length) {
+    box.innerHTML = '<div class="remaining">no GenAI trace recorded for this run</div>';
+    _isum("sTrace", "no genai");
+    return;
+  }
+  const rows = [
+    ["span", g.span_name], ["model", g.model],
+    ["input tokens", g.input_tokens], ["output tokens", g.output_tokens],
+    ["key", g.key], ["format", g.format],
+  ];
+  box.innerHTML = rows.map(function (r) {
+    const v = (r[1] === null || r[1] === undefined || r[1] === "") ? "-" : String(r[1]);
+    return '<div class="hrow"><span class="remaining">' + esc(r[0]) + '</span> <span>' + esc(v) + '</span></div>';
+  }).join("");
+  _isum("sTrace", g.span_name || g.model || "");
+}
 function _loadInspector(name) {
   const key = ({ graph: "plan", plan: "plan" })[name] || name;
   if (key === "plan") { loadPlan(); loadGraph(); }
@@ -493,6 +526,7 @@ function _loadInspector(name) {
   else if (key === "codebase") { cbStatus(); loadIndexCfg(); }
   else if (key === "git") { loadGit(); }
   else if (key === "terminal") { termTabs(); }
+  else if (key === "trace") { loadGenAITrace(); }
 }
 function focusInsp(name, opts) {
   const map = { graph: "plan", plan: "plan", context: "context", approvals: "approvals", files: "files", codebase: "codebase", feed: "feed" };
@@ -873,9 +907,9 @@ async function cbUseDefaultWorkspace() {
 }
 
 // M3: module exports
-export { INSP_JUMP_SKIP, INSP_JUMP_RUNTIME, INSP_JUMP_ICONS, _inspSecOf, _inspLabel, _inspJumpBoxes, _buildInspJump, _inspJumpToggle, _paintInspJump, RAIL_OBJECT_PANELS, _paintRailObjects, toggleInsp, _cs, _CS_NODES, _csIsOpen, _csSec, _csPaint, _goalStatusText, _taskStatusText, _filesStatusText, _bgStatusText, _csLabel, _csReturn, _csOpen, _bgJobs, _bgTimer, _loadBgJobs, _bgPollStart, _queueReconcile, _bgPollStop, _renderBgPanel, _setAllInspector, _loadInspector, focusInsp, restoreInspector, INSP_ORDER_KEY, _inspList, _inspSections, _applyInspOrder, _initInspectorChrome, openPanel, _cbQS, _cbWorkspace, _cbBuildBusy, _cbProgressTimer, _cbDefault, _cbFilesOpen, _setCbBuildBusy, _applyCodebaseEvent, _ago, cbStatus, cbFiles, cbBuild, cbSearch, cbClear, cbUseDefaultWorkspace };
+export { INSP_JUMP_SKIP, INSP_JUMP_RUNTIME, INSP_JUMP_ICONS, _inspSecOf, _inspLabel, _inspJumpBoxes, _buildInspJump, _inspJumpToggle, _paintInspJump, RAIL_OBJECT_PANELS, _paintRailObjects, toggleInsp, _cs, _CS_NODES, _csIsOpen, _csSec, _csPaint, _goalStatusText, _taskStatusText, _filesStatusText, _bgStatusText, _csLabel, _csReturn, _csOpen, _bgJobs, _bgTimer, _loadBgJobs, _bgPollStart, _queueReconcile, _bgPollStop, _renderBgPanel, _setAllInspector, _loadInspector, loadGenAITrace, focusInsp, restoreInspector, INSP_ORDER_KEY, _inspList, _inspSections, _applyInspOrder, _initInspectorChrome, openPanel, _cbQS, _cbWorkspace, _cbBuildBusy, _cbProgressTimer, _cbDefault, _cbFilesOpen, _setCbBuildBusy, _applyCodebaseEvent, _ago, cbStatus, cbFiles, cbBuild, cbSearch, cbClear, cbUseDefaultWorkspace };
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { cbBuild, cbClear, cbFiles, cbSearch, cbStatus, cbUseDefaultWorkspace, toggleInsp });
+Object.assign(window, { cbBuild, cbClear, cbFiles, cbSearch, cbStatus, cbUseDefaultWorkspace, loadGenAITrace, toggleInsp });
