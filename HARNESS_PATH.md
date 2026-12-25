@@ -53,14 +53,39 @@ python3 forge.py sessions ls        # the row says [harness: /home/.../openclaw]
 * OpenClaw: `~/.openclaw/`.
 * Claude Code: `~/.local/share/claude/` (versioned install dir above).
 
+## Executing a turn ON the external harness
+
+The session can delegate a whole chat turn to the attached binary, not just
+label the row. The seam is `harness/execution/external.py` (a gated executor —
+one process spawn, spends tokens) reached from `agent.chat_once`; the reply is
+the binary's stdout, rendered in the transcript with the exit code, duration
+and any error, then scrubbed like any other answer.
+
+* **Driver table** — `config/harness.yaml` (+ a gitignored `harness.local.yaml`
+  overlay). Each driver matches a binary basename and holds its headless argv,
+  model/permission/add-dir flag names and how the prompt is fed. Shipped
+  drivers: `claude` (`-p --permission-prompts none`, `--output-format text`,
+  `--model`, `--permission-mode acceptEdits`) and `codex` (`exec
+  --skip-git-repo-check --color never -c 'approval_policy="never"'`,
+  `--model`). A `"*"` driver is the catch-all, matched last.
+* **Gate** — delegation runs only when the driver table sets `delegate: true`
+  (default `false`). `harness-path run <SID> "<prompt>"` sets it for one call;
+  the chat seam reads the config per call. The external binary spawns under the
+  session workspace with a bounded timeout (`run_timeout_s`) and output cap
+  (`max_output_chars`).
+* **CLI** — `harness-path drivers` (print the effective table) and
+  `harness-path run <SID> "<prompt>"` (one turn, streamed). API:
+  `POST /api/sessions/<id>/harness/run`.
+* **WebUI** — the rail row carries a `HARNESS:<binary>` chip next to the model
+  pin, so a delegated session is visible at a glance.
+
 ## Deferred wiring (explicit open items)
 
-1. **Execute a turn on the external harness** — delegate one chat turn to the
-   binary (e.g. `claude -p`), render its reply in the transcript. One
-   translator per harness type; approval sandboxing must still hold.
-2. **WebUI rendering** — the rail/CLI label is the prove-it point of this
-   slice; the chat header's HARNESS chip is a separate, later surface.
+1. ~~Execute a turn on the external harness~~ — **done** (§Executing a turn ON
+   the external harness).
+2. ~~WebUI rendering~~ — **done**: the rail `HARNESS:` chip.
 3. **Token health** — `probe_harness` runs `--version`/`--help`, which does
    not authenticate. A `token-missing` status needs a per-harness auth probe
-   (each harness's own `auth status` equivalent), deferred to keep this slice
-   harmless and token-free.
+   (each harness's own `auth status` equivalent). Until then a delegated turn
+   on an unauthenticated binary fails closed (the error is captured in the
+   reply metadata, not raised).

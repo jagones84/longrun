@@ -577,6 +577,7 @@ ROUTES = {
     "api_sessions":                 ("GET", "/api/sessions"),
     "api_sessions_post":            ("POST", "/api/sessions"),
     "api_sessions_harness":         ("POST", "/api/sessions/<id>/harness"),
+    "api_sessions_harness_run":     ("POST", "/api/sessions/<id>/harness/run"),
     "api_subagent_collect":         ("POST", "/api/subagent/collect"),
     "api_subagent_spawn":           ("POST", "/api/subagent/spawn"),
     "api_tasks":                    ("GET", "/api/tasks"),
@@ -6852,6 +6853,12 @@ def cmd_harness_path(args):
     show --session <SID>
                      print the session's harness_path + HARNESS label.
     ls               every session with a harness attached.
+    run <SID> <prompt>
+                     run ONE turn ON the attached harness now, and print its
+                     reply. Explicit: it runs even when chat delegation is off
+                     (config/harness.yaml `delegate: false`), because invoking
+                     it IS the request. Needs a driver for the harness basename.
+    drivers          list the drivers declared in config/harness.yaml (no server).
 
     The label matters: `sessions ls` renders `[harness: <path>]` so an
     operator sees a HARNESS is wired in — never confused with the LLM `model`
@@ -6913,6 +6920,23 @@ def cmd_harness_path(args):
         rows.sort(key=lambda s: s.get("id") or "")
         for s in rows:
             print("%-24s %s" % (s.get("id"), _hattach.harness_label(s.get("harness_path"))))
+    elif args.action == "drivers":
+        from longrun.harness.execution import external as _ext
+        c = _ext.cfg()
+        print(json.dumps({"delegate": bool(c.get("delegate")),
+                          "run_timeout_s": c.get("run_timeout_s"),
+                          "max_output_chars": c.get("max_output_chars"),
+                          "drivers": _ext.drivers(c)}, indent=2, ensure_ascii=False))
+    elif args.action == "run":
+        sid = str(args.value or "").strip()
+        prompt = str(args.value2 or "").strip()
+        if not sid or not prompt:
+            print("usage: harness-path run <SID> <prompt>", file=sys.stderr)
+            sys.exit(2)
+        out = req("POST", "/api/sessions/%s/harness/run" % sid, {"prompt": prompt})
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        if out.get("error") or not out.get("ok"):
+            sys.exit(1)
 
 
 def cmd_harness(args):
@@ -7696,7 +7720,7 @@ def _build_parser():
     p = sub.add_parser("swarm"); p.add_argument("goal"); p.add_argument("--n-workers", type=int, default=3); \
         p.add_argument("--max-steps", type=int, default=None); p.set_defaults(fn=cmd_swarm)
     sub.add_parser("paperclip-bot").set_defaults(fn=cmd_paperclip_bot)
-    p = sub.add_parser("harness-path"); p.add_argument("action", choices=["probe", "attach", "detach", "show", "ls"]); \
+    p = sub.add_parser("harness-path"); p.add_argument("action", choices=["probe", "attach", "detach", "show", "ls", "run", "drivers"]); \
         p.add_argument("value", nargs="?"); p.add_argument("value2", nargs="?"); \
         p.add_argument("--session", default=None); \
         p.set_defaults(fn=cmd_harness_path)
