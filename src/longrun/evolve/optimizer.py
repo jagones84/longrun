@@ -2,7 +2,10 @@
 
 An Agentron-style local optimizer (HarnessNet, arXiv:2610.15221 §3.1): a coding agent
 constrained to a single agent's org scope that reads execution traces after every session
-and produces ONE structured proposal targeting a tool-registry row.
+and produces ONE structured proposal targeting a tool-registry row — or, since
+GAP-B (2026-12-25), a skill or prompt delta when no registry delta fits
+(`DELTA_KIND_PRIORITY`: registry first, prompt last), always carrying the
+falsifiable prediction the approval gate requires (GAP-A).
 
 The optimizer is ADDITIVE — it reads existing ledgers (runmetrics, jobcost, policy_hits)
 and submits its proposal through the EXISTING approvals pipeline (`util/improve.py`):
@@ -15,6 +18,7 @@ Triggered by a post-session hook in `agent/agent.py` and the v2 API worker
 breaking the session.
 """
 import ast
+import hashlib
 import json
 import os
 import re
@@ -49,6 +53,48 @@ def enabled():
 # pruner drops changes that are "no longer useful". The inbox is that history: the
 # same delta re-proposed after a decision is noise, not exploration.
 HISTORY_LIMIT = 8
+
+# GAP-B (2026-12-25): the proposer may aim at three surfaces, in a FIXED
+# priority — a registry (tool/middleware) delta first, a skill delta second, a
+# prompt delta LAST and minimal. Source: the AHE ablation (arXiv:2604.25850) —
+# the measured gains live in tools/middleware/memory, not in prompt text — so
+# when the model offers several candidates the loop submits the
+# highest-priority kind, and a prompt edit is chosen only when nothing else
+# fits. The ordering lives here, in the selection, not in prose.
+DELTA_KIND_PRIORITY = {"registry": 0, "skill": 1, "prompt": 2}
+
+
+def delta_kind(delta):
+    """The surface a delta aims at; an unmarked delta is a registry delta."""
+    kind = str((delta or {}).get("kind") or "registry").strip().lower()
+    return kind if kind in DELTA_KIND_PRIORITY else "registry"
+
+
+def select_delta(candidates):
+    """The ONE delta to submit: highest-priority kind, the model's order breaks ties."""
+    cands = [d for d in (candidates or []) if isinstance(d, dict) and d]
+    if not cands:
+        return None
+    return min(enumerate(cands),
+               key=lambda t: (DELTA_KIND_PRIORITY[delta_kind(t[1])], t[0]))[1]
+
+
+def _experiment(delta, evidence, sid):
+    """The experiment record every optimizer proposal carries.
+
+    Evidence keys the gates read (failure mode, outcome change, reproduction)
+    plus — GAP-A (2026-12-25) — the delta's falsifiable `prediction`, without
+    which `improve.decide` refuses approval on this path.
+    """
+    exp = {"session": sid, "evidence": evidence}
+    ev = evidence if isinstance(evidence, dict) else {}
+    for key in ("failure_mode", "outcome_change", "reproduces"):
+        if ev.get(key) is not None:
+            exp[key] = ev[key]
+    pred = (delta or {}).get("prediction") or ev.get("prediction")
+    if isinstance(pred, dict) and (pred.get("fixes") or pred.get("risks")):
+        exp["prediction"] = pred
+    return exp
 
 
 def _evolution_history(limit=HISTORY_LIMIT):
@@ -1114,8 +1160,20 @@ def _build_analysis_prompt(trace, policy_hits, job_cost, feedback, history=None,
         "is kept, so adding a rule can never delete another one. An `add` whose "
         "entry is already in the live list writes nothing — the applier drops it — "
         "so it cannot fix the deficiency you describe.\n\n"
-        "Only propose changes to the tool registry. Never propose changes to the "
-        "agent loop, session management, or job dispatch."
+        "Every delta MUST carry a falsifiable \"prediction\": {\"fixes\": "
+        "[\"<failure mode this delta eliminates>\"], \"risks\": [\"<regression it "
+        "must not cause>\"]} — without one the proposal cannot be approved. "
+        "When no registry delta fits, you may instead propose ONE skill delta "
+        "({\"kind\": \"skill\", \"category\": \"<category>\", \"name\": \"<name>\", "
+        "\"content\": \"<the FULL new SKILL.md>\", \"reason\": ..., "
+        "\"prediction\": {...}}) or, ONLY when neither fits, a minimal prompt "
+        "delta ({\"kind\": \"prompt\", \"anchor\": \"<exact existing prompt "
+        "text>\", \"replacement\": \"<new text>\", \"reason\": ..., "
+        "\"prediction\": {...}}). You may attach further candidates under "
+        "\"alternatives\"; the loop submits ONE, by fixed priority: registry "
+        "first, skill second, prompt last — prompt edits are the weakest "
+        "lever, keep them minimal. Never propose changes to the agent loop, "
+        "session management, or job dispatch."
     )
     return prompt
 
@@ -1179,6 +1237,93 @@ def _delta_headline(delta):
 
 
 def _submit(delta, evidence, sid):
+    """Register the chosen delta through the approvals pipeline, by kind.
+
+    Registry deltas keep the original route; skill and prompt deltas
+    (GAP-B, 2026-12-25) enter the SAME inbox with their own scopes, so one
+    approval + pin protocol governs every automated self-edit.
+    """
+    kind = delta_kind(delta)
+    if kind == "skill":
+        return _submit_skill(delta, evidence, sid)
+    if kind == "prompt":
+        return _submit_prompt(delta, evidence, sid)
+    return _submit_registry(delta, evidence, sid)
+
+
+def _submit_skill(delta, evidence, sid):
+    """Register a SKILL delta as a draft-backed `skill` proposal.
+
+    The delta carries the FULL new SKILL.md text; it is written to a draft
+    folder in the ONE draft store, and approval runs the existing draft path
+    (sandbox check + promote) — no second route into the skill set.
+    """
+    try:
+        from longrun.util import improve as _improve
+        cat = str(delta.get("category") or "").strip().lower()
+        name = str(delta.get("name") or "").strip().lower()
+        content = str(delta.get("content") or "")
+        if not cat or not name or not content.strip():
+            _log_run(sid, {"skip": True, "stage": "submit", "origin": "optimizer",
+                           "reason": "a skill delta needs category, name and content",
+                           "delta": delta})
+            return None
+        folder = os.path.join(_improve.DRAFT_DIR,
+                              "optimizer-%s-%s" % (name, str(sid)[:8] or "session"))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(content)
+        why = str(delta.get("reason") or "").strip() or "the optimizer gave no reason"
+        rec = _improve.propose(
+            "skill", "skill %s/%s: %s" % (cat, name, _improve.clip(why, 300)),
+            reason=_improve.clip(why, 500), target_path=folder,
+            origin="optimizer", experiment=_experiment(delta, evidence, sid))
+        return rec.get("id")
+    except Exception:  # noqa: BLE001 — submitting is additive, never fails the session
+        return None
+
+
+def _submit_prompt(delta, evidence, sid):
+    """Register a PROMPT delta (exact-anchor replacement in prompts.py).
+
+    The digest of the CURRENT prompt file is recorded with the proposal, so
+    approval refuses a delta whose base moved — the bytes approved are the
+    bytes written (`improve.decide`, scope `prompt`).
+    """
+    try:
+        from longrun.util import improve as _improve
+        anchor = str(delta.get("anchor") or "")
+        replacement = str(delta.get("replacement") or "")
+        if not anchor or anchor == replacement:
+            _log_run(sid, {"skip": True, "stage": "submit", "origin": "optimizer",
+                           "reason": "a prompt delta needs an anchor and a "
+                                     "different replacement",
+                           "delta": delta})
+            return None
+        try:
+            with open(_improve.PROMPT_PATH, encoding="utf-8") as f:
+                cur = f.read()
+        except OSError:
+            cur = ""
+        if cur.count(anchor) != 1:
+            _log_run(sid, {"skip": True, "stage": "submit", "origin": "optimizer",
+                           "reason": "the prompt anchor occurs %d times "
+                                     "(need exactly 1)" % cur.count(anchor),
+                           "delta": delta})
+            return None
+        why = str(delta.get("reason") or "").strip() or "the optimizer gave no reason"
+        rec = _improve.propose(
+            "prompt", "prompt delta: %s" % _improve.clip(why, 300),
+            reason=_improve.clip(why, 500), origin="optimizer",
+            delta={"kind": "prompt", "anchor": anchor, "replacement": replacement,
+                   "base_sha256": hashlib.sha256(cur.encode("utf-8")).hexdigest()},
+            experiment=_experiment(delta, evidence, sid))
+        return rec.get("id")
+    except Exception:  # noqa: BLE001 — submitting is additive, never fails the session
+        return None
+
+
+def _submit_registry(delta, evidence, sid):
     """Register the delta as a `registry` proposal. Returns the proposal id or None.
 
     The proposal goes through the EXISTING approvals pipeline — no new gate: it
@@ -1209,11 +1354,7 @@ def _submit(delta, evidence, sid):
         # ITER-01 / R162: carry the failure mode and the reproduction verdict when
         # the evidence has them, so `improve.decide` can apply the reproduce-or-revert
         # rule (arXiv:2610.02616 §2.2). Absent keys change nothing.
-        exp = {"session": sid, "evidence": evidence}
-        ev = evidence if isinstance(evidence, dict) else {}
-        for key in ("failure_mode", "outcome_change", "reproduces"):
-            if ev.get(key) is not None:
-                exp[key] = ev[key]
+        exp = _experiment(delta, evidence, sid)
         # 2026-12-08: the cut is the SHARED word-boundary helper (`improve.clip`),
         # not a second `[:500]` — the reason used to end mid-word (`... Thre`) and the
         # card printed that broken tail as the sentence.
@@ -1237,8 +1378,9 @@ def _submit(delta, evidence, sid):
 def run(sid, jid=None):
     """Run the local optimizer on a session trace.
 
-    Reads existing ledgers, asks the model (the `agent` role) for ONE registry delta,
-    and submits it through the existing approvals pipeline. The delta is NOT applied
+    Reads existing ledgers, asks the model (the `agent` role) for ONE delta
+    (registry first, then skill, then prompt — `select_delta`), and submits it
+    through the existing approvals pipeline. The delta is NOT applied
     here — a human approves it. Returns the proposal dict, or {"skip": True, ...}.
     """
     sid = str(sid or "").strip()
@@ -1258,6 +1400,14 @@ def run(sid, jid=None):
     feedback = _read_feedback(sid)
     refusal_rows = _read_refusals(sid)
     history = _evolution_history()
+    # AHE closing half (2026-12-25): a new round first verifies the predictions
+    # of proposals landed earlier, against what the store recorded since —
+    # fail-open, verification never breaks the round.
+    try:
+        from longrun.util import improve as _improve
+        _improve.verify_predictions()
+    except Exception:  # noqa: BLE001
+        pass
     # I-3: the ONE-session trace is joined by the cross-session context, so the
     # model can weigh a friction that recurs over the last N runs. The raw rows are
     # kept so the reproduction verdict can compare this session with its parents.
@@ -1316,13 +1466,35 @@ def run(sid, jid=None):
         _log_run(sid, result)
         return result
 
-    # The registry owner is the ONE validator: a delta it would refuse is not a
-    # proposal — the optimizer skips instead of writing an unusable entry.
-    try:
-        from longrun.tools import registry as _reg
-        err = _reg.delta_error(delta)
-    except Exception:  # noqa: BLE001
-        err = "registry validator unavailable"
+    # GAP-B (2026-12-25): the reply may carry ONE primary delta plus
+    # `alternatives`; the loop submits the highest-priority kind
+    # (registry > skill > prompt), the model's order breaks ties.
+    _alts = delta.pop("alternatives", None) if isinstance(delta, dict) else None
+    _cands = [delta] + ([a for a in _alts if isinstance(a, dict)]
+                        if isinstance(_alts, list) else [])
+    delta = select_delta(_cands) or delta
+    _kind = delta_kind(delta)
+
+    # The registry owner is the ONE validator of registry deltas: a delta it
+    # would refuse is not a proposal — the optimizer skips instead of writing
+    # an unusable entry. Skill/prompt deltas are validated on their own
+    # required fields here and again at submit.
+    if _kind == "skill":
+        err = "" if (str(delta.get("category") or "").strip()
+                     and str(delta.get("name") or "").strip()
+                     and str(delta.get("content") or "").strip()) \
+            else "a skill delta needs category, name and content"
+    elif _kind == "prompt":
+        err = "" if (str(delta.get("anchor") or "")
+                     and str(delta.get("replacement") or "")
+                     != str(delta.get("anchor") or "")) \
+            else "a prompt delta needs an anchor and a different replacement"
+    else:
+        try:
+            from longrun.tools import registry as _reg
+            err = _reg.delta_error(delta)
+        except Exception:  # noqa: BLE001
+            err = "registry validator unavailable"
     if err:
         # Round 77: a model-reported skip is the model's own reasoning ("the fired
         # rules are load-bearing…"), and the operator's only chance to read it.
@@ -1338,7 +1510,7 @@ def run(sid, jid=None):
     # UNBLOCKS a recorded call. `_unchanged_friction` cannot see it (it only
     # refutes a removal that unblocks nothing), and `_uncovered_removal`'s witness
     # is the rule's bare literal, which a narrower lookahead still matches.
-    _prov = _proven_removal(delta, policy_hits)
+    _prov = _proven_removal(delta, policy_hits) if _kind == "registry" else None
     if _prov:
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
@@ -1349,7 +1521,7 @@ def run(sid, jid=None):
                                             str(_prov["sample"])[:200])}
         _log_run(sid, result)
         return result
-    _fric = _unchanged_friction(delta, policy_hits)
+    _fric = _unchanged_friction(delta, policy_hits) if _kind == "registry" else None
     if _fric:
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
@@ -1361,7 +1533,7 @@ def run(sid, jid=None):
     # called `localhost` and `127.0.0.1` duplicates; a witness string guards that
     # input with the removed rule and no remaining one. This gate runs before the
     # pruner: the defect is in the delta, not in its history.
-    _unc = _uncovered_removal(delta)
+    _unc = _uncovered_removal(delta) if _kind == "registry" else None
     if _unc:
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
@@ -1371,7 +1543,7 @@ def run(sid, jid=None):
         return result
     # Round 85: the other direction of round 78's witness — an `add` that is already
     # live is dropped by `apply_delta`, so approving it writes no new guard.
-    _dup = _redundant_add(delta)
+    _dup = _redundant_add(delta) if _kind == "registry" else None
     if _dup:
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
@@ -1381,7 +1553,7 @@ def run(sid, jid=None):
     # 2026-12-18: an ALLOW-list ADD that matches a call the ledger recorded as
     # DENY-refused can never unblock it — the deny resolves first. The evidence
     # half of the shared `allow_add_hard_deny_cite` refusal.
-    _unreach = _allow_add_unreachable(delta, policy_hits)
+    _unreach = _allow_add_unreachable(delta, policy_hits) if _kind == "registry" else None
     if _unreach:
         result = {"skip": True, "session": sid, "delta": delta, "prompt": prompt,
                   "evidence": evidence, "reply": str(reply)[:1500],
@@ -1393,7 +1565,7 @@ def run(sid, jid=None):
         return result
     # RRSI pruner ("no longer useful"): the same delta already decided or still
     # waiting adds a duplicate to the inbox and no information to the operator.
-    _key = _delta_key(delta)
+    _key = _delta_key(delta) if _kind == "registry" else ""
     _seen = None
     if _key:
         for h in history:

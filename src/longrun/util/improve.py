@@ -27,6 +27,21 @@ PROPOSAL_DIR = PROPOSALS_DIR
 # looked for in another.
 DRAFT_DIR = os.path.join(PROPOSAL_DIR, "skills")
 
+# AHE prediction gate (2026-12-25, arXiv:2604.25850): a SELF-EDIT proposal from
+# the automated paths (the evolve optimizer, the autodebug janitor) is admitted
+# only with a FALSIFIABLE prediction — the failures it expects to fix and the
+# regressions it expects not to cause — recorded in `experiment.prediction`.
+# `propose` stamps `prediction_gate` on those records; `decide(approve)`
+# refuses a stamped record that carries no prediction. Records written before
+# the gate carry no stamp and are grandfathered: the gate binds NEW admissions
+# only, never the decided history.
+PREDICTION_GATE_SCOPES = ("registry", "skill", "prompt")
+PREDICTION_GATE_ORIGINS = ("optimizer", "janitor")
+# The ONE prompt file a `prompt` proposal may edit, by exact anchor. A module
+# attribute (like DRAFT_DIR) so a test can point it at a scratch copy instead
+# of the live policy text.
+PROMPT_PATH = os.path.join(REPO, "src", "longrun", "agent", "prompts.py")
+
 # scope -> write mode allowed to the agent
 AGENT_WRITE = {
     "memory": "auto",       # data/memory/**  -> free write (silent)
@@ -34,6 +49,7 @@ AGENT_WRITE = {
     "project": "propose",   # <workspace>/.longrun/rules/Project_rules.md -> PROPOSAL only
     "global": "propose",    # <config>/Global_rules.md (~/.longrun/config) -> PROPOSAL only
     "matrix": "propose",    # src/Matrix/** + matrix runtime -> PROPOSAL only (verified bundle)
+    "prompt": "propose",    # src/longrun/agent/prompts.py -> PROPOSAL only (exact-anchor delta)
     "code": "forbidden",    # longrun/*.py -> out of scope
 }
 
@@ -1166,6 +1182,8 @@ def propose(scope, content, reason="", target_path="", ws=None, origin="agent",
            "content": str(content)[:8000], "reason": clip(reason, 500),
            "target_path": target_path, "status": "pending", "ws": ws,
            "origin": str(origin or "agent")}
+    if scope in PREDICTION_GATE_SCOPES and rec["origin"] in PREDICTION_GATE_ORIGINS:
+        rec["prediction_gate"] = True
     if experiment is not None:
         rec["experiment"] = experiment
     if artifacts:
@@ -1300,6 +1318,26 @@ def diff_preview(rec):
         # own exact diff (one line per file), never a rules-file approximation.
         from longrun.core import matrix
         return matrix.preview_learning(rec.get("artifacts") or [])
+    if scope == "prompt":
+        delta = rec.get("delta") or {}
+        anchor = str(delta.get("anchor") or "")
+        try:
+            with open(PROMPT_PATH, encoding="utf-8", errors="replace") as f:
+                cur = f.read()
+        except OSError:
+            cur = ""
+        if not anchor or cur.count(anchor) != 1:
+            return {"applies": False, "path": PROMPT_PATH, "diff": "", "added": 0,
+                    "note": "the prompt anchor does not occur exactly once"}
+        new = cur.replace(anchor, str(delta.get("replacement") or ""), 1)
+        diff = list(difflib.unified_diff(cur.splitlines(), new.splitlines(),
+                                         fromfile=PROMPT_PATH + " (current)",
+                                         tofile=PROMPT_PATH + " (after approve)",
+                                         lineterm=""))
+        return {"applies": True, "path": PROMPT_PATH, "diff": "\n".join(diff),
+                "added": sum(1 for l in diff
+                             if l.startswith("+") and not l.startswith("+++")),
+                "note": ""}
     if scope not in ("project", "global"):
         return {"applies": False, "path": "", "diff": "", "added": 0,
                 "note": "scope %r is not applied on approve" % scope}
@@ -1641,6 +1679,100 @@ def _reproduction_gate(rec):
     return {"ok": False, "error": "not-reproduced", "reverted_to": "parent", **saved}
 
 
+def prediction_of(rec):
+    """The falsifiable prediction a proposal carries, or None.
+
+    One shape everywhere (AHE, arXiv:2604.25850): `experiment.prediction` is a
+    dict naming `fixes` (the failure modes the edit expects to eliminate)
+    and/or `risks` (the regressions it expects not to cause) — the same fields
+    `harness_evolution.verify_prediction` judges. An empty dict is no
+    prediction.
+    """
+    pred = ((rec or {}).get("experiment") or {}).get("prediction")
+    if isinstance(pred, dict) and (pred.get("fixes") or pred.get("risks")):
+        return pred
+    return None
+
+
+def _prediction_gate(rec):
+    """AHE admission for automated self-edits: no prediction, no approval.
+
+    Applies only to records `propose` stamped (`prediction_gate`) — the
+    optimizer/janitor paths in the gated scopes. Legacy records predate the
+    stamp and are grandfathered. Returns None when the row may proceed, or
+    the refusal dict when it may not; the record stays pending and deniable,
+    exactly like the harness-evidence refusal.
+    """
+    if not (rec or {}).get("prediction_gate"):
+        return None
+    if prediction_of(rec) is not None:
+        return None
+    return {"ok": False,
+            "error": "self-edit proposal carries no falsifiable prediction "
+                     "(experiment.prediction fixes/risks); approval is unavailable"}
+
+
+def verify_predictions(limit=200):
+    """Verify landed predictions against the NEXT records (the AHE closing half).
+
+    For every APPROVED gated proposal still awaiting verification, the
+    trajectory is what the store recorded AFTER its approval: the failure
+    modes later proposals evidenced (`failures_seen`) and, among them, the
+    ones recorded as still failing (`regressions`). The verdict comes from
+    `harness_evolution.verify_prediction` — never from the proposer's own
+    claim — and is written back onto the proposal record and the ledger. A
+    proposal with no later record is left awaiting: zero observation
+    verifies nothing.
+    """
+    from longrun.harness.checks import harness_evolution
+    rows = []
+    proposals = list_proposals()
+    for rec in proposals:
+        if rec.get("status") != "approved" or not rec.get("prediction_gate"):
+            continue
+        if rec.get("prediction_verification"):
+            continue
+        pred = prediction_of(rec)
+        if pred is None:
+            continue
+        since = float(rec.get("approved_at") or rec.get("ts") or 0)
+        later = [p for p in proposals
+                 if float(p.get("ts") or 0) > since and p.get("id") != rec.get("id")]
+        if not later:
+            continue
+        seen, regressed = set(), set()
+        for p in later:
+            exp = p.get("experiment") or {}
+            mode = str(exp.get("failure_mode") or "").strip()
+            if not mode:
+                continue
+            seen.add(mode)
+            if exp.get("still_failing"):
+                regressed.add(mode)
+        verdict = harness_evolution.verify_prediction(
+            {"prediction": pred,
+             "trial": {"recorded_trajectory": {"failures_seen": sorted(seen),
+                                               "regressions": sorted(regressed)}}})
+        rec["prediction_verification"] = {
+            "outcome": verdict.get("outcome"), "verified": verdict.get("verified"),
+            "refuted": verdict.get("refuted") or [], "based_on": len(later),
+            "at": time.time()}
+        rec["prediction_status"] = ("verified" if verdict.get("verified")
+                                    else verdict.get("outcome"))
+        _save(rec)
+        try:
+            ledger_add("prediction_verification", origin=rec.get("origin", "agent"),
+                       scope=rec.get("scope"), proposal=rec["id"],
+                       outcome=verdict.get("outcome"), based_on=len(later))
+        except Exception:  # noqa: BLE001 — the audit must never break verification
+            pass
+        rows.append({"proposal": rec["id"], "outcome": verdict.get("outcome"),
+                     "based_on": len(later)})
+        if len(rows) >= limit:
+            break
+    return rows
+
+
 def failure_audit():
     """Per-failure-mode audit across rounds (ITER-01 / R162, VERSE §3.1).
 
@@ -1682,6 +1814,17 @@ def decide(pid, decision):
     gate = _reproduction_gate(rec)
     if gate is not None:
         return gate
+    # AHE prediction gate (2026-12-25): an automated self-edit (optimizer /
+    # janitor, gated scopes) is admitted only with its falsifiable prediction.
+    gate = _prediction_gate(rec)
+    if gate is not None:
+        return gate
+    if rec.get("prediction_gate") and prediction_of(rec) is not None:
+        # The landing half of the loop: the prediction now awaits the NEXT
+        # round's records; `verify_predictions` closes it. Stamped in memory
+        # here — the apply branches below persist it only on success.
+        rec["prediction_status"] = "awaiting-verification"
+        rec["approved_at"] = time.time()
     if rec.get("origin") == "harness":
         # H2R-3: a harness proposal may be approved only when it carries the
         # matched-run evidence that produced it. Legacy entries (and any entry
@@ -1871,6 +2014,42 @@ def decide(pid, decision):
             pass
         _capability_note(rec, path=rec.get("installed_to") or "")
         return {"ok": True, **saved, "applied": applied}
+    if rec.get("scope") == "prompt":
+        # GAP-B (2026-12-25): a prompt delta is an EXACT-ANCHOR replacement in
+        # the ONE policy file — the bytes approved are the bytes written. The
+        # anchor must occur exactly once and, when the proposal recorded the
+        # file's digest, the file must not have moved since; a stale or
+        # ambiguous anchor is refused, never fuzzy-matched.
+        import hashlib
+        delta = rec.get("delta") or {}
+        anchor = str(delta.get("anchor") or "")
+        replacement = str(delta.get("replacement") or "")
+        if not anchor or anchor == replacement:
+            return {"ok": False, "error": "a prompt proposal needs a delta with "
+                    "a non-empty anchor and a different replacement"}
+        try:
+            with open(PROMPT_PATH, encoding="utf-8") as f:
+                cur = f.read()
+        except OSError as exc:
+            return {"ok": False, "error": "prompt file unreadable: %s" % exc}
+        if delta.get("base_sha256") and hashlib.sha256(
+                cur.encode("utf-8")).hexdigest() != str(delta["base_sha256"]):
+            return {"ok": False, "error": "the prompt file changed since the "
+                    "proposal; the delta is stale"}
+        if cur.count(anchor) != 1:
+            return {"ok": False, "error": "the prompt anchor occurs %d times "
+                    "(need exactly 1)" % cur.count(anchor)}
+        _write_atomic(PROMPT_PATH, cur.replace(anchor, replacement, 1))
+        rec["status"] = "approved"
+        rec["installed_to"] = PROMPT_PATH
+        saved = _save(rec)
+        try:
+            ledger_add("decide", origin=rec.get("origin", "agent"), scope="prompt",
+                       proposal=rec["id"], decision="approve", path=PROMPT_PATH)
+        except Exception:  # noqa: BLE001 — the audit must never break a decision
+            pass
+        _capability_note(rec, path=PROMPT_PATH)
+        return {"ok": True, **saved, "installed_to": PROMPT_PATH}
     if rec["scope"] in ("project", "global"):
         from longrun.memory import rules
         applied = rules.append(rec["scope"], rec["content"], ws=rec.get("ws"))

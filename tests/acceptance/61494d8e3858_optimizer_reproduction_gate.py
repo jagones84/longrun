@@ -91,7 +91,9 @@ def fresh_delta(tag):
         n += 1
         entry = "^%s-%d(\\s|$)" % (tag, n)
     return {"target": "shell.exec", "field": "auto_approve", "add": [entry],
-            "reason": "repeated friction", "confidence": "medium"}
+            "reason": "repeated friction", "confidence": "medium",
+            "prediction": {"fixes": ["repeated friction"],
+                           "risks": ["shell.exec auto_approve regression"]}}
 
 
 # ── A · a clean session that behaves as its parents is left alone ──────────

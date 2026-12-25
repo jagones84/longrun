@@ -87,7 +87,9 @@ base_digest = digest(BASE)
 _PROBE = "^selfevolve-probe(\\s|$)"
 DELTA = {"target": "shell.exec", "field": "auto_approve",
          "add": [_PROBE], "reason": "repeated friction on the probe command",
-         "confidence": "medium"}
+         "confidence": "medium",
+         "prediction": {"fixes": ["repeated friction"],
+                        "risks": ["shell.exec auto_approve regression"]}}
 
 # =========================================================================
 # A — Setup
