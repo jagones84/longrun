@@ -538,7 +538,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 165 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 166 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
