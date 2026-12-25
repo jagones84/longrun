@@ -6,6 +6,8 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **Handoff policy: the inbox hop budget, composite topology, scoped text and refusal reporting are now real.** Live review of `e51ecf77` found four gaps: `_admit_handoff` passed no trail (budget always depth 0), callers sent stub payloads (`{job,status}` / `{routine}`) while the body rode unscoped, topology collapsed the sender to its type, and denials were silent (routine ignored `deliver`, `record_handoff` returned `None`). Now: the trail is derived from prior `handoff` events in the recipient's SessionInbox from the same sender; the sender is composite `type:id` and `handoff_policy.allowed` matches composite/type/id/`*` lanes; job/routine payloads carry `text` (+`result`/`status`) and a surviving projected `text` governs the stored/delivered body; routine denials go to `_report` and budget refusals to the health board. Shipped default stays permissive (undeclared policy admits unchanged). Pin: `6821d8394e9f` E1-E4 (20/20).
+
 - **The AHE prediction gate is now MANDATORY on the automated self-edit paths, and
   proposals reach skills and prompts, not only registry rows.** Two audits converged
   (CMU harness adaptation, arXiv:2607.08938; Agentic Harness Engineering,

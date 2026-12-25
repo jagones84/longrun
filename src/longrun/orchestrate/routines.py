@@ -505,9 +505,13 @@ class RoutineRegistry:
                 from longrun.util import inbox as inbox_mod
                 body = ("[routine %s] %s" % (rid, reply.strip())
                         if reply.strip() else "[routine %s] (no reply)" % rid)
-                inbox_mod.deliver(origin, body, kind="handoff",
-                                  sender={"type": "routine", "id": rid},
-                                  payload={"routine": rid})
+                _res = inbox_mod.deliver(
+                    origin, body, kind="handoff",
+                    sender={"type": "routine", "id": rid},
+                    payload={"routine": rid, "status": "done", "text": body})
+                if not _res.get("ok"):
+                    _report(False, "routine %s handoff denied: %s"
+                            % (rid, _res.get("error") or "delivery refused"))
             _report(True)
         except Exception as exc:  # noqa: BLE001 — a routine must not kill the tick
             _report(False, "routine %s: %s" % (r.get("id"), exc))
