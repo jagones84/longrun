@@ -41,6 +41,15 @@ DEFAULTS = {
     # fs.read calls, 30 nudges ignored, operator abort). A changing
     # observation resets the counter, so legitimate polling never trips it.
     "repeat_success_cap": 3,
+    # 2026-12-25 (progress gate): the successful-repeat STOP also requires a
+    # no-progress turn: fewer than this many DISTINCT new-fact calls since the
+    # repeated call's blocked chain began. One re-polled sibling enters the
+    # fact set once, so interleaved evasion still stops; a working turn that
+    # keeps producing new facts (a coordinator re-checking a listing between
+    # real steps) never dies for re-asking. And a refused read-only call
+    # earns one probe re-execution per `repeat_probe_progress` new facts.
+    "repeat_progress_window": 3,
+    "repeat_probe_progress": 3,
     # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED chain's ceiling —
     # same tool + same error signature, counted across the whole turn, past
     # this many failures stops the turn as `failed_repeat`. The verbatim
