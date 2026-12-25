@@ -108,7 +108,9 @@ routine `autodebug-janitor`, daily 04:00 local) — exists for ONE job:
 
 1. Read the register with `python3 forge.py autodebug` — it IS the read: the OPEN
    queue already ordered, the REPEATS, the `--FIXED` entries with no guard. The
-   closed files are history: read, never re-opened.
+   closed files are history: read, never re-opened. This read also prints the
+   cost the round spends (per-turn `usd` from the ledger) — no benchmark run is
+   needed or allowed to know it.
 2. Group duplicates/correlated entries (same root cause = one fix; close the
    others as obsolete-by-dedup pointing at the survivor).
 3. Prioritise by severity × occurrences (high × many first) — and a REPEAT goes
@@ -117,7 +119,11 @@ routine `autodebug-janitor`, daily 04:00 local) — exists for ONE job:
    merge, restart when SELF changes). Verifier ≠ author where possible: the
    fix is verified by a fresh session or by its pin, not by the fixer alone.
 5. Close each fixed entry with the fix protocol above (pin or pin_exempt
-   REQUIRED) and each non-problem with the obsolete protocol.
+   REQUIRED) and each non-problem with the obsolete protocol. The round is not
+   closed until its OWN gate passes: `python3 forge.py autodebug --strict`
+   exits 1 while any `--FIXED` entry carries no `pin:`/`pin_exempt:`, so no
+   unguarded fix can leave the round. A prose mention of the pin is NOT the
+   guard — the machine-readable `pin:` field is.
 6. End with ONE concise report to the operator: what was fixed (with pins),
    what is still open and WHY, and how many entries CAME BACK. The report
    separates FAILURES from INEFFICIENCIES: the read's `open by category`
