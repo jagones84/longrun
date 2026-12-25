@@ -43,7 +43,7 @@ _cfg = None
 # to the CALLING context: `load_config()` answers from it and the cache/disk are
 # never touched. A thread created inside the evaluation does not inherit it (it
 # reads the live config), which is the safe direction.
-_CFG_OVERRIDE = contextvars.ContextVar("longrun_cfg_override", default=None)
+_CFG_OVERRIDE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("longrun_cfg_override", default=None)
 
 
 @contextlib.contextmanager
@@ -3547,6 +3547,8 @@ def deny_add_inversion(delta):
     allow = _INVERT_ALLOW.search(reason)
     if repair or (allow and not _INVERT_ABUSE.search(reason)):
         hit = repair or allow
+        if hit is None:
+            return None  # unreachable: the guard above proves one of them matched
         return ("the rationale argues to LOOSEN the call (%r) while the delta ADDS a "
                 "`deny` rule — the direction is inverted, so approving it would refuse "
                 "what the reason wants to permit" % hit.group(0))
@@ -4274,7 +4276,7 @@ def note_rule_hit(tool, kind, pattern, sample=None):
     """
     key = "%s:%s:%s" % (tool, kind, pattern)
     with _HIT_LOCK:
-        rec = _hits().get(key) or {"n": 0}
+        rec: dict = _hits().get(key) or {"n": 0}
         ts = round(time.time(), 3)
         rec["n"] = int(rec.get("n") or 0) + 1
         rec["first_ts"] = rec.get("first_ts") or ts
