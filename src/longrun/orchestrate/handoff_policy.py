@@ -40,7 +40,9 @@ def allowed(sender=None, recipient=None, topology=None):
     """Check a directed handoff edge against a declared topology. Pure.
 
     `topology`: {sender: [allowed recipients]} or {"*": [...]} for an open
-    lane. Empty/None topology means "undeclared — deny" (fail-closed, the
+    lane. A composite sender "type:id" (e.g. "job:J17") matches a lane keyed
+    by the composite, by its type prefix, by its id suffix, or by "*".
+    Empty/None topology means "undeclared — deny" (fail-closed, the
     Microsoft direction: topology stays with the developer).
     Returns {"ok": bool, "reason": str}.
     """
@@ -52,17 +54,22 @@ def allowed(sender=None, recipient=None, topology=None):
         topo = dict(topology or {})
         if not topo:
             return {"format": FORMAT, "ok": False, "reason": "no topology declared"}
-        if frm in topo:
-            lanes = topo.get(frm) or []
-        elif "*" in topo:
-            lanes = topo.get("*") or []
-        else:
+        keys = [frm]
+        if ":" in frm:
+            keys += [frm.split(":", 1)[0], frm.rsplit(":", 1)[-1]]
+        keys.append("*")
+        lanes, matched = [], False
+        for k in keys:
+            if k in topo:
+                matched = True
+                try:
+                    lanes += list(topo.get(k) or [])
+                except Exception:
+                    pass
+        if not matched:
             return {"format": FORMAT, "ok": False,
                     "reason": "sender %r not in topology" % frm}
-        try:
-            ok = to in list(lanes)
-        except Exception:
-            ok = False
+        ok = to in lanes
         if ok:
             return {"format": FORMAT, "ok": True, "reason": "edge declared"}
         return {"format": FORMAT, "ok": False,

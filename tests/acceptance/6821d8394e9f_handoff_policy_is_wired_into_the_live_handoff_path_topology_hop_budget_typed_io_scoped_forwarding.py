@@ -213,6 +213,58 @@ else:
     check("D1 the hop budget refuses a handoff at the cap (no inject)", False, "missing")
     check("D2 with no cap declared the handoff is recorded unchanged", False, "missing")
 
+# ---- E: the four review fixes (trail budget, composite topology, scoped text, refusal reporting) ----
+# E1 — the inbox hop budget counts prior handoff events from the same sender.
+SID_TRAIL = "wire-trail"
+try:
+    _sib.append(SID_TRAIL, "handoff", text="prior1", sender={"type": "job", "id": "J9"}, payload={"job": "J9"})
+    _sib.append(SID_TRAIL, "handoff", text="prior2", sender={"type": "job", "id": "J9"}, payload={"job": "J9"})
+    J.handoff_policy_config = lambda: {"max_hops": 2, "topology": {}, "schema": {}, "fields": []}
+    r = inbox.deliver(SID_TRAIL, "job J9 done again", kind="handoff", sender={"type": "job", "id": "J9"}, payload={"job": "J9"})
+    check("E1 the inbox hop budget refuses at the cap (trail from prior events)", r.get("ok") is False and len(_sib.events(SID_TRAIL)) == 2, (r, _sib.events(SID_TRAIL)))
+except Exception as e:  # noqa: BLE001
+    check("E1 the inbox hop budget refuses at the cap (trail from prior events)", False, repr(e))
+finally:
+    J.handoff_policy_config = _real_cfg
+
+# E2 — composite sender "job:J9" matches a lane keyed by type or by id.
+for _label, _topo, _sid in (("type lane", {"job": ["wire-topo-type"]}, "wire-topo-type"), ("id lane", {"J9": ["wire-topo-id"]}, "wire-topo-id")):
+    try:
+        J.handoff_policy_config = lambda _t=_topo: {"max_hops": 0, "topology": _t, "schema": {}, "fields": []}
+        r = inbox.deliver(_sid, "job J9 done", kind="handoff", sender={"type": "job", "id": "J9"}, payload={"job": "J9"})
+        check("E2 composite sender matches the %s" % _label, r.get("ok") is True and len(_sib.events(_sid)) == 1, (r, _sib.events(_sid)))
+    except Exception as e:  # noqa: BLE001
+        check("E2 composite sender matches the %s" % _label, False, repr(e))
+    finally:
+        J.handoff_policy_config = _real_cfg
+
+# E3 — scoped forwarding governs the delivered text when payload["text"] survives.
+SID_TEXT = "wire-scoped-text"
+try:
+    J.handoff_policy_config = lambda: {"max_hops": 0, "topology": {}, "schema": {}, "fields": ["text"]}
+    inbox.deliver(SID_TEXT, "original body", kind="handoff", sender={"type": "job", "id": "J3"}, payload={"job": "J3", "secret": "drop-me", "text": "scoped body"})
+    evs = _sib.events(SID_TEXT)
+    check("E3 the scoped text is stored and the secret dropped", len(evs) == 1 and evs[0].get("text") == "scoped body" and (evs[0].get("payload") or {}) == {"text": "scoped body"}, evs)
+except Exception as e:  # noqa: BLE001
+    check("E3 the scoped text is stored and the secret dropped", False, repr(e))
+finally:
+    J.handoff_policy_config = _real_cfg
+
+# E4 — a budget refusal in record_handoff is reported, not silent.
+try:
+    _reported = []
+    _real_report = J._report_jobs
+    J._report_jobs = lambda ok, err="": _reported.append((ok, err))
+    J._srv = lambda: fake
+    J.handoff_policy_config = lambda: {"max_hops": 1, "topology": {}, "schema": {}, "fields": []}
+    rec = J.record_handoff(jid, "J1.1", "S9", "bounce again", "escalation")
+    check("E4 a refused hop budget is reported to the health board", rec is None and any(ok is False and "budget" in err for ok, err in _reported), (rec, _reported))
+except Exception as e:  # noqa: BLE001
+    check("E4 a refused hop budget is reported to the health board", False, repr(e))
+finally:
+    J._report_jobs = _real_report
+    J.handoff_policy_config = _real_cfg
+
 import shutil  # noqa: E402
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

@@ -310,8 +310,10 @@ def record_handoff(jid, sub_id, to_sid, text, kind):
             from longrun.orchestrate import handoff_policy as _hp
             job = JOBS.get(jid) or {}
             sub = ((job.get("subjobs") or {}).get(sub_id)) or {}
-            if not _hp.budget_ok(sub.get("handoffs") or [],
-                                 pol["max_hops"]).get("ok"):
+            _bv = _hp.budget_ok(sub.get("handoffs") or [], pol["max_hops"])
+            if not _bv.get("ok"):
+                _report_jobs(False, "handoff budget refused %s/%s: %s"
+                             % (jid, sub_id, _bv.get("reason") or "hop budget"))
                 return None
         srv = _srv()
         sess = srv.get_or_create_session(to_sid)
@@ -2087,10 +2089,15 @@ class JobRegistry:
                     # OBSERVATION (never a fake user bubble); IDLE -> a real turn
                     # plus an applied record. The job id travels WITH the event so
                     # the handoff is answerable against the job record.
+                    _notice = self._notice_text(job)
+                    _payload = {"job": str(jid), "status": job.get("status"),
+                                "text": _notice}
+                    if job.get("result"):
+                        _payload["result"] = job.get("result")
                     res = inbox_mod.deliver(
-                        sid, self._notice_text(job), kind="handoff",
+                        sid, _notice, kind="handoff",
                         sender={"type": "job", "id": str(jid)},
-                        payload={"job": str(jid), "status": job.get("status")})
+                        payload=_payload)
                     state = {"at": round(time.time(), 3),
                              "ok": bool(res.get("ok")),
                              "mode": str(res.get("mode") or ""),

@@ -129,12 +129,34 @@ def _admit_handoff(recipient, sender, payload):
     try:
         from longrun.orchestrate import jobs as _jobs
         from longrun.orchestrate import handoff_policy as _hp
-        snd = ""
+        stype, sid_ = "", ""
         if isinstance(sender, dict):
-            snd = str(sender.get("type") or sender.get("id") or "")
+            stype = str(sender.get("type") or "")
+            sid_ = str(sender.get("id") or "")
         elif sender:
-            snd = str(sender)
-        return _hp.admit(sender=snd, recipient=recipient,
+            stype = str(sender)
+        # Composite "type:id" so topology can gate per job/routine, not only
+        # per sender type; allowed() also matches the bare type/id lanes.
+        snd = "%s:%s" % (stype, sid_) if (stype and sid_) else (stype or sid_)
+        # Hop-budget trail: prior handoff events in this recipient's inbox
+        # from the same sender (type matches, and id matches when known).
+        trail = []
+        try:
+            from longrun.util import session_inbox as _sib
+            for ev in _sib.events(recipient):
+                if ev.get("kind") != "handoff":
+                    continue
+                es = ev.get("sender") or {}
+                et = str(es.get("type") or "") if isinstance(es, dict) else str(es or "")
+                ei = str(es.get("id") or "") if isinstance(es, dict) else ""
+                if stype and et != stype:
+                    continue
+                if sid_ and ei and ei != sid_:
+                    continue
+                trail.append(ev)
+        except Exception:  # noqa: BLE001 — an unreadable inbox means no trail
+            trail = []
+        return _hp.admit(sender=snd, recipient=recipient, trail=trail,
                          payload=payload if isinstance(payload, dict) else {},
                          policy=_jobs.handoff_policy_config())
     except Exception:  # noqa: BLE001 — a guard bug admits, never drops a handoff
@@ -151,6 +173,12 @@ def _deliver_typed(sid, body, before, kind, sender, payload):
                     "messages": before,
                     "error": "handoff denied: %s" % (adm.get("reason") or "policy")}
         payload = adm.get("payload", payload)
+        # Scoped forwarding governs the delivered text too: when the caller
+        # put its body in payload["text"] and the projection kept it, that
+        # projected text is what gets stored/delivered. Without a surviving
+        # "text" key the original body stands (idle-turn path unchanged).
+        if isinstance(payload, dict) and payload.get("text"):
+            body = str(payload["text"])
     if _busy(sid) or _recent_turn(sid):
         _sib.append(sid, kind, text=body, sender=sender, payload=payload)
         return {"ok": True, "mode": kind, "session": sid, "messages": before,
