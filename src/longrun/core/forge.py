@@ -2434,6 +2434,19 @@ def cmd_evolution_efficacy(args):
     _emit(evolution_efficacy, out)
 
 
+def cmd_adaptation(args):
+    """Round 186 (arXiv:2607.08938): map a model failure mode to a harness adaptation and its saving."""
+    from longrun.harness.checks import adaptation
+    doc = _load_doc(args, "adaptation adapt|saving|advise FILE.json")
+    if args.action == "adapt":
+        out = adaptation.adapt(doc.get("record") or doc)
+    elif args.action == "saving":
+        out = adaptation.saving(doc.get("record") or doc)
+    else:
+        out = adaptation.advise(doc.get("profile") or doc)
+    _emit(adaptation, out)
+
+
 def cmd_otlp_export(args):
     """Round 184 (carried gap G-03): encode local RunTrace spans into the OTLP/JSON wire shape."""
     from longrun.harness.checks import otlp_export
@@ -7958,6 +7971,13 @@ def _build_parser():
     p.add_argument("file", nargs="?",
                    help="JSON: {edits:[{id, metric, before, after}], set?} or {record} or {profile}")
     p.set_defaults(fn=cmd_evolution_efficacy)
+    p = sub.add_parser("adaptation",
+                       help="harness adaptation: a model failure mode -> a harness fix + its saving")
+    p.add_argument("action", choices=["adapt", "saving", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {failures:{failed_repeat, schema_errors, premature_stop}, "
+                        "cheap_cost?, premium_cost?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_adaptation)
     p = sub.add_parser("otlp-export",
                        help="OTLP export: encode local RunTrace spans into the OTLP/JSON wire shape")
     p.add_argument("action", choices=["span", "export", "validate"])
