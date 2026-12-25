@@ -19,8 +19,8 @@ Contract (repeat_success_cap=3, blocked_repeat_cap=2):
      blocked cap (cap+1 executions, >=2 successful steers)
   C  the failed chain is unchanged: a verbatim failed re-run is blocked and
      the turn stops `blocked_repeat` past the failed cap
-  D  source shape: the successful branch increments its OWN counter
-     (`_blocked_success_repeat`), the failed branch keeps `_blocked_repeat`
+  D  source shape: the successful branch increments its OWN per-hash counter
+     (`_blocked_by_hash[_call_h]`), the failed branch keeps `_blocked_repeat`
 
 Deterministic: scripted model + stubbed gate, temp data dirs, no network.
 Run: python3 tests/acceptance/a840a092d341_a_turn_with_prior_failed_blocks_does_not_stop_on_the_first_successful_repeat_steer_because_the_successful_chain_has_its_own_counter.py
@@ -169,10 +169,10 @@ with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="u
 _GATE = "elif _same_obs_n.get(_call_h, 0) >= _repeat_success_cap:"
 seg = SRC[SRC.index(_GATE):] if _GATE in SRC else ""
 seg = seg[:seg.index("work_steps += 1")] if "work_steps += 1" in seg else seg
-check("D1 the successful branch has its OWN counter, initialised per turn",
-      "_blocked_success_repeat = 0" in SRC
-      and "_blocked_success_repeat += 1" in seg
-      and "_blocked_success_repeat > _blocked_repeat_cap" in seg)
+check("D1 the successful branch has its OWN per-hash counter (separate from the failed chain)",
+      "_blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1" in seg
+      and "_blocked_by_hash[_call_h] > _blocked_repeat_cap" in seg
+      and "_blocked_success_repeat" not in SRC)
 check("D2 the successful branch no longer increments the failed counter",
       "_blocked_repeat += 1" not in seg)
 _fseg = SRC[SRC.index("if _call_h == _last_failed_hash:"):SRC.index(_GATE)] if _GATE in SRC else ""
@@ -180,8 +180,8 @@ check("D3 the failed branch is unchanged (own counter, same cap, same stop)",
       "_blocked_repeat += 1" in _fseg
       and "_blocked_repeat > _blocked_repeat_cap" in _fseg
       and '_kg_stop_reason = "blocked_repeat"' in _fseg)
-check("D4 progress resets the successful counter (no stale accumulation)",
-      "_blocked_success_repeat = 0" in SRC[SRC.index("_same_obs_n[_call_h] ="):][:400])
+check("D4 progress clears the successful chain for THAT call only (no stale accumulation)",
+      "_blocked_by_hash.pop(_call_h, None)" in SRC[SRC.index("_same_obs_n[_call_h] ="):][:400])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
