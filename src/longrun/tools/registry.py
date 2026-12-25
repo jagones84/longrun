@@ -4692,6 +4692,11 @@ _NATIVE_PRIORITY = (
     # make the cap steer instead of stopping (agent.py). Both are needed.
     "sessions.list", "sessions.read", "sessions.peek", "sessions.lifecycle",
     "sessions.send", "job.create", "job.get",
+    # 2026-12-25 (session refactor-engineer): evolve.create/commit were
+    # text-path only, so a native-calling model needing the worktree commit
+    # reached for the salient native job.create instead, failed twice, and
+    # died failed_repeat before committing. Advertised means reachable.
+    "evolve.create", "evolve.commit",
     "agent.list", "agent.get", "human.ask",
 )
 

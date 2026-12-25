@@ -725,7 +725,11 @@ llm:
   # natively — a native-calling model could not reach the peek surface its own
   # prose named and looped on `sessions.list` until the repeat cap killed the
   # turn (session `architect`, the A10 peek loop).
-  native_tools_max: 25
+  # 2026-12-25: raised 25 -> 27 so `evolve.create`/`evolve.commit` ride
+  # natively — a native model needing the worktree commit reached for the
+  # salient native `job.create` instead, failed twice, and died
+  # `failed_repeat` before committing (session refactor-engineer).
+  native_tools_max: 27
 
 # ---- tool registry -----------------------------------------------------------
 tools:
