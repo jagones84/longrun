@@ -6833,6 +6833,32 @@ _URL_USERINFO = re.compile(r"(?i)\b(https?|ftps?|ssh|git)://[^/\s:@]+:[^/\s@]+@"
 _URL_TOKEN_USERINFO = re.compile(r"(?i)\b(https?|ftps?)://([^/\s:@]{20,})@")
 
 
+def scrub_text(text, vals=None):
+    """Redact operator secret VALUES and credential URLs from model-bound TEXT.
+
+    ONE home for the text redaction rule behind `_scrub_result_secrets`
+    (79bc40383511): a known secret value becomes `[redacted-secret]`; a URL
+    userinfo credential (`user:token@`, or the token-only `https://<token>@`,
+    d3174ef75e60) becomes `[redacted]`. Shared so the tool-result scrubber AND
+    the model's own outgoing answer apply the SAME redaction (operator rule:
+    secrets never in chat, the diagram's "output filter"). `vals` is the caller's
+    already-resolved `secret_values()` when it scrubs many strings at once (the
+    walker) — `None` means resolve here. Fail-open: never breaks the caller.
+    """
+    if not isinstance(text, str) or not text:
+        return text
+    if vals is None:
+        try:
+            vals = secret_values()
+        except Exception:  # noqa: BLE001 — scrub must never break a caller
+            vals = []
+    for _v in vals:
+        if _v in text:
+            text = text.replace(_v, "[redacted-secret]")
+    text = _URL_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
+    return _URL_TOKEN_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
+
+
 def _scrub_result_secrets(res):
     """Redact operator secret VALUES from a model-bound tool result (79bc40383511).
 
@@ -6842,7 +6868,9 @@ def _scrub_result_secrets(res):
     Skips short values (avoid nuking ordinary words) and never touches keys.
     29bf71f5ec10: the webhook store's secrets are part of `secret_values`, and a URL's
     userinfo credential is redacted by pattern (see `_URL_USERINFO`, and
-    `_URL_TOKEN_USERINFO` for the token-only form, d3174ef75e60).
+    `_URL_TOKEN_USERINFO` for the token-only form, d3174ef75e60). The text rule
+    itself is `scrub_text`, shared with the answer-side output filter; `secret_values`
+    is resolved ONCE here so a large result does not re-read the .env per string.
     """
     try:
         vals = secret_values()
@@ -6851,16 +6879,9 @@ def _scrub_result_secrets(res):
     if not isinstance(res, dict):
         return res
 
-    def _scrub_str(text):
-        for _v in vals:
-            if _v in text:
-                text = text.replace(_v, "[redacted-secret]")
-        text = _URL_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
-        return _URL_TOKEN_USERINFO.sub(lambda m: m.group(1) + "://[redacted]@", text)
-
     def _walk(node, _seen):
         if isinstance(node, str):
-            return _scrub_str(node)
+            return scrub_text(node, vals)
         if id(node) in _seen:
             return node
         if isinstance(node, dict):
