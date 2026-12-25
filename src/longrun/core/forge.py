@@ -1552,6 +1552,24 @@ def cmd_harnessevo(args):
           and o.get("decision") in ("merge", "route", "keep", None))
 
 
+def cmd_constraintcompliance(args):
+    """Round 177 (arXiv:2609.01437): audit a candidate harness for cheating shortcuts."""
+    from longrun.harness.checks import constraint_compliance
+    doc = _load_doc(args, "constraint audit|patterns|symbols|advise FILE.json")
+    if args.action == "patterns":
+        out = {"format": constraint_compliance.FORMAT,
+               "findings": constraint_compliance.pattern_findings(
+                   doc.get("files") or {}, task_ids=doc.get("task_ids"))}
+    elif args.action == "symbols":
+        out = {"format": constraint_compliance.FORMAT,
+               "findings": constraint_compliance.unreferenced(doc.get("files") or {})}
+    elif args.action == "advise":
+        out = constraint_compliance.advise(doc.get("profile") or doc)
+    else:
+        out = constraint_compliance.audit(doc)
+    _emit(constraint_compliance, out, lambda o: o.get("verdict") in ("clean", None))
+
+
 def cmd_contextpipeline(args):
     """Round 121 (arXiv:2610.36114): measure what a tool result loses before delivery."""
     from longrun.harness.checks import context_pipeline
@@ -7063,6 +7081,10 @@ def _build_parser():
     p = sub.add_parser("harnessevo"); p.add_argument("action", choices=["diagnose", "admit", "bloat"]); \
         p.add_argument("file", nargs="?", help="JSON: rollouts, or one candidate edit, or rules"); \
         p.set_defaults(fn=cmd_harnessevo)
+    p = sub.add_parser("constraint"); \
+        p.add_argument("action", choices=["audit", "patterns", "symbols", "advise"]); \
+        p.add_argument("file", nargs="?", help="JSON: {files: {path: text}, task_ids?, entrypoint?, contract_calls?}"); \
+        p.set_defaults(fn=cmd_constraintcompliance)
     p = sub.add_parser("contextpipeline"); \
         p.add_argument("action", choices=["boundaries", "deliver", "profile"]); \
         p.add_argument("file", nargs="?", help="JSON: {payload, budget, mode} or {runs}"); \
