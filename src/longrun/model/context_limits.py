@@ -136,7 +136,9 @@ _ZERO_OK = frozenset({"acceptance_missing_items", "acceptance_missing_chars",
                       "think_live_cap", "job_retries", "team_local_slots",
                       "max_tokens", "chat_midwork_rearms",
                       "chat_close_actions",   # 0 = omit the cap and let the router decide
-                      "diagnostics_auto_enabled"})  # 0 = auto-trigger notes off
+                      "diagnostics_auto_enabled",  # 0 = auto-trigger notes off
+                      "handoff_max_hops",         # 0 = no hop cap
+                      "session_inbox_max_events"})  # 0 = unbounded ledger
 
 #: The persistent-terminal pool (`config/tools.yaml` -> `shell:`). It is NOT a
 #: context budget, but it follows the same contract (config-first, no literal in
@@ -251,6 +253,15 @@ LIMITS_DEFAULTS = {
     "skill_max_files": 500,
     "graph_orphan_days": 14.0,
     "job_retries": 1,
+    # --- handoff policy / session inbox (operator: no hardcoded limits) ---
+    # Default hop cap when a caller passes no max_hops (0 = no cap). The live
+    # handoff path declares its cap in jobs.handoff.max_hops; this is only the
+    # pure-function fallback, never a second live default.
+    "handoff_max_hops": 0,
+    # Per-session SessionInbox ledger cap (oldest consumed trimmed first).
+    # 0 = unbounded. Read live in util/session_inbox._trim, so a Settings save
+    # applies to the next append with no restart.
+    "session_inbox_max_events": 500,
     "team_local_slots": 1,
     "require_heldout": True,
     "tls_enabled": True,
@@ -336,6 +347,8 @@ LIMITS_ENV = {
     "skill_max_files": "LONGRUN_SKILL_MAX_FILES",
     "graph_orphan_days": "LONGRUN_GRAPH_ORPHAN_DAYS",
     "job_retries": "LONGRUN_JOB_RETRIES",
+    "handoff_max_hops": "LONGRUN_HANDOFF_MAX_HOPS",
+    "session_inbox_max_events": "LONGRUN_SESSION_INBOX_MAX_EVENTS",
     "team_local_slots": "LONGRUN_TEAM_LOCAL_SLOTS",
     "require_heldout": "LONGRUN_REQUIRE_HELDOUT",
     "tls_enabled": "LONGRUN_TLS",

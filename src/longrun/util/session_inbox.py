@@ -48,9 +48,25 @@ STATES = ("pending", "applied", "consumed")
 STORE_DIR = os.environ.get("LONGRUN_SESSION_INBOX_DIR") or os.path.join(
     DATA_DIR, "session_inbox")
 
-# Bounds. 0 disables (operator decision in config, never a literal in the loop).
-MAX_EVENTS = 500          # per session, oldest consumed events are trimmed first
+# Bounds: `limits.session_inbox_max_events` (config/tools.yaml, Settings ▸
+# Harness) — read live on every trim, never a literal here. 0 = unbounded.
 _LOCK = threading.RLock()
+
+
+def __getattr__(name):
+    # Back-compat: the old module constant MAX_EVENTS now resolves live
+    # (PEP 562) instead of a stale import-time literal.
+    if name == "MAX_EVENTS":
+        return _max_events()
+    raise AttributeError(name)
+
+
+def _max_events():
+    try:
+        from longrun.model import context_limits as _cl
+        return _cl.limit("session_inbox_max_events")
+    except Exception:  # noqa: BLE001 — a broken config must never block append
+        return 0
 
 
 def _safe(ident):
@@ -90,9 +106,10 @@ def _trim(doc):
     Pending/applied events are never trimmed — a pending event is work the
     session still owes, and trimming it would silently drop the operator's words.
     """
-    if MAX_EVENTS <= 0 or len(doc["events"]) <= MAX_EVENTS:
+    cap = _max_events()
+    if cap <= 0 or len(doc["events"]) <= cap:
         return
-    keep, over = [], len(doc["events"]) - MAX_EVENTS
+    keep, over = [], len(doc["events"]) - cap
     for ev in doc["events"]:
         if over > 0 and ev.get("state") == "consumed":
             over -= 1
