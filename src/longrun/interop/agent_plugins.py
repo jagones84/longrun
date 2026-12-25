@@ -25,9 +25,13 @@ demand) nor `defer_loading`. This module is the pure validation/planning
 half; the market installer owns the filesystem. Pure: dicts in, verdicts out;
 never raises.
 
-Status (2026-12-16): pending-integration — no live caller yet; core/market_plugins.py (the installer)
-owns the live path. Wiring is a separate evolve; this module is the
-tested pure half, landed deliberately ahead of it.
+Status (2026-12-25): reachable — `python3 forge.py agent-plugins
+validate|mcp|plan|exposure FILE.json` reads it (report-only, CLI-only), and
+`exposure_plan` prices what progressive exposure saves at equal visible
+behaviour. The runtime still does NOT consume progressive disclosure (it ships
+a bounded core + one offered schema, `agent/agent.py`); `core/market_plugins.py`
+(the installer) owns the live path. Wiring the runtime is a separate evolve,
+gated on that measurement.
 """
 
 from __future__ import annotations
@@ -165,3 +169,60 @@ def discovery_plan(tools=None, defer=None, cache_ttl_ms=None):
     return {"format": FORMAT, "metadata": metadata, "deferred": full,
             "cache": {"ttlMs": max(0, ttl), "cacheScope": "tools/list"},
             "prompt_tools": len(metadata), "full_schemas": len(full)}
+
+
+def _encode(value):
+    """The UTF-8 byte length of `value` as compact JSON. Pure."""
+    try:
+        text = json.dumps(value, separators=(",", ":"), ensure_ascii=False,
+                          sort_keys=True)
+    except (TypeError, ValueError):
+        text = json.dumps(str(value), ensure_ascii=False)
+    return len(text.encode("utf-8"))
+
+
+def exposure_plan(tools=None, defer=None, cache_ttl_ms=None, budget_tokens=None):
+    """`discovery_plan` priced: the metadata-only prompt vs every schema in full.
+
+    Reopen condition `S-3` (2026-12-25) asked for a *reachable measurement* of
+    what progressive/deferred exposure moves, at equal visible behaviour, before
+    any runtime change. This wraps `discovery_plan` — the same metadata-first
+    payload the runtime would send — and adds only the measurement: the JSON
+    bytes of the metadata-only prompt, the JSON bytes if every schema were sent
+    in full, the `saving_bytes` between them, a conservative 4-bytes/token
+    estimate, and — when `budget_tokens` is given — a verdict. It performs no
+    egress and changes no exposure: a caller reads the number, the runtime is
+    untouched. Pure.
+    """
+    plan = discovery_plan(tools, defer, cache_ttl_ms)
+    items = [t for t in (tools or [])
+             if isinstance(t, dict) and str(t.get("name") or "").strip()]
+    metadata_bytes = _encode(plan["metadata"])
+    full_bytes = _encode([
+        {"name": str(t.get("name") or "").strip(),
+         "description": str(t.get("description") or "")[:512],
+         "schema": t.get("schema") or {}} for t in items])
+    saving = full_bytes - metadata_bytes
+    # A 4-bytes/token floor only: enough to compare two arms, never a token claim.
+    tokens = metadata_bytes // 4
+    findings = []
+    verdict = "unbudgeted"
+    if budget_tokens is not None:
+        try:
+            budget = int(budget_tokens)
+        except (TypeError, ValueError):
+            budget = 0
+        verdict = "within-budget" if tokens <= budget else "over-budget"
+        if verdict == "over-budget":
+            findings.append({"kind": "prompt-over-budget", "why":
+                             "metadata-only prompt ~%d tokens exceeds the %d budget"
+                             % (tokens, budget)})
+    if not items:
+        findings.append({"kind": "no-tools",
+                         "why": "an exposure plan needs at least one tool"})
+    return {"format": FORMAT, "prompt_tools": plan["prompt_tools"],
+            "full_schemas": plan["full_schemas"],
+            "metadata_bytes": metadata_bytes, "full_bytes": full_bytes,
+            "saving_bytes": saving, "prompt_tokens_est": tokens,
+            "budget_tokens": budget_tokens, "verdict": verdict,
+            "findings": findings}

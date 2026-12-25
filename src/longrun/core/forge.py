@@ -2405,6 +2405,68 @@ def cmd_determinism(args):
     _emit(determinism, out)
 
 
+def cmd_latency_budget(args):
+    """Round 182 (carried gap G-02): a p95 turn-latency budget the harness can breach loudly."""
+    from longrun.harness.checks import latency_budget
+    doc = _load_doc(args, "latency budget|stats|saturation|advise FILE.json")
+    rec = doc.get("record") if isinstance(doc.get("record"), dict) else doc
+    if args.action == "stats":
+        out = latency_budget.stats((rec or {}).get("turns"))
+    elif args.action == "budget":
+        out = latency_budget.budget(doc.get("record") or doc)
+    elif args.action == "saturation":
+        out = latency_budget.saturation(doc.get("record") or doc)
+    else:
+        out = latency_budget.advise(doc.get("profile") or doc)
+    _emit(latency_budget, out)
+
+
+def cmd_evolution_efficacy(args):
+    """Round 183 (carried gap G-01; arXiv:2604.25850): did a landed harness edit move a metric?"""
+    from longrun.harness.checks import evolution_efficacy
+    doc = _load_doc(args, "evolution efficacy|regression|advise FILE.json")
+    if args.action == "efficacy":
+        out = evolution_efficacy.efficacy(doc.get("record") or doc)
+    elif args.action == "regression":
+        out = evolution_efficacy.regression(doc.get("record") or doc)
+    else:
+        out = evolution_efficacy.advise(doc.get("profile") or doc)
+    _emit(evolution_efficacy, out)
+
+
+def cmd_otlp_export(args):
+    """Round 184 (carried gap G-03): encode local RunTrace spans into the OTLP/JSON wire shape."""
+    from longrun.harness.checks import otlp_export
+    doc = _load_doc(args, "otlp span|export|validate FILE.json")
+    if args.action == "span":
+        out = {"format": otlp_export.FORMAT,
+               "span": otlp_export.span(doc.get("span") or doc, doc.get("run_id"))}
+    elif args.action == "export":
+        out = otlp_export.export(doc.get("run_id"), doc.get("spans"),
+                                 doc.get("resource"), doc.get("scope"))
+    else:
+        out = otlp_export.validate(doc.get("payload") or doc)
+    _emit(otlp_export, out)
+
+
+def cmd_agent_plugins(args):
+    """Round 185 (Agent Plugins 1.0 / MCP progressive discovery): reach the progressive primitive."""
+    from longrun.interop import agent_plugins
+    doc = _load_doc(args, "agent-plugins validate|mcp|plan|exposure FILE.json")
+    if args.action == "validate":
+        out = agent_plugins.validate_plugin(doc.get("manifest") or doc)
+    elif args.action == "mcp":
+        out = agent_plugins.validate_mcp_entry(doc.get("entry") or doc)
+    elif args.action == "plan":
+        out = agent_plugins.discovery_plan(doc.get("tools"), doc.get("defer"),
+                                           doc.get("cache_ttl_ms"))
+    else:
+        out = agent_plugins.exposure_plan(doc.get("tools"), doc.get("defer"),
+                                          doc.get("cache_ttl_ms"),
+                                          doc.get("budget_tokens"))
+    _emit(agent_plugins, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -7884,6 +7946,30 @@ def _build_parser():
                                           "states", "output", "advise"]); \
         p.add_argument("file", nargs="?", help="JSON: {runs: [{plan, tools, states, output}]}, {record}, or {profile}"); \
         p.set_defaults(fn=cmd_determinism)
+    p = sub.add_parser("latency-budget",
+                       help="latency budget: a p95 turn-latency ceiling the harness can breach loudly")
+    p.add_argument("action", choices=["stats", "budget", "saturation", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {turns:[{turn?, latency_ms}], p95_budget_ms?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_latency_budget)
+    p = sub.add_parser("evolution-efficacy",
+                       help="evolution efficacy: did a landed harness edit move a metric?")
+    p.add_argument("action", choices=["efficacy", "regression", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {edits:[{id, metric, before, after}], set?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_evolution_efficacy)
+    p = sub.add_parser("otlp-export",
+                       help="OTLP export: encode local RunTrace spans into the OTLP/JSON wire shape")
+    p.add_argument("action", choices=["span", "export", "validate"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {run_id, spans:[{name, ts, end, attributes?, status?}]} or {payload} or {span}")
+    p.set_defaults(fn=cmd_otlp_export)
+    p = sub.add_parser("agent-plugins",
+                       help="Agent Plugins 1.0 / progressive discovery: validate, plan and price exposure")
+    p.add_argument("action", choices=["validate", "mcp", "plan", "exposure"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {manifest|entry|tools:[{name,schema}], defer, cache_ttl_ms, budget_tokens}")
+    p.set_defaults(fn=cmd_agent_plugins)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
