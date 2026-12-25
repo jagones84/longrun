@@ -353,6 +353,9 @@ check("E17g anthropic 4.6+ carries adaptive thinking + effort, never budget_toke
       and _F("claude-sonnet-5", {"enabled": True, "effort": "minimal", "format": "anthropic"},
              max_tokens=1500) == {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}}
       and _F("claude-fable-5.1", {"enabled": True, "effort": "none", "format": "anthropic"}) == {}
+      and _F("claude-opus-4.8", {"enabled": True, "effort": "high", "format": "anthropic"},
+             max_tokens=64000) == {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}}
+      and _F("claude-opus-4-8", {"enabled": True, "effort": "none", "format": "anthropic"}) == {}
       and _F("claude-haiku-4-5", {"enabled": True, "effort": "high", "format": "anthropic"},
              max_tokens=64000) == {"thinking": {"type": "enabled", "budget_tokens": 24000}})
 # E18 is the MATRIX: it walks the REAL config/providers.yaml, so a provider added to the

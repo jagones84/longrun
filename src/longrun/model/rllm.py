@@ -1144,13 +1144,11 @@ def _anthropic_adaptive(model_id):
     """
     import re as _re
     m = str(model_id or "").lower()
-    mm = _re.search(r"claude-(?:opus|sonnet|haiku|fable)?-?(\d+)(?:-(\d+))?", m)
+    mm = _re.search(r"claude-(?:opus|sonnet|haiku|fable)?-?(\d+)(?:[-.](\d+))?", m)
     if not mm:
         return True
     major = int(mm.group(1))
     minor = int(mm.group(2) or 0)
-    if "fable" in m:
-        return major >= 5
     return major > 4 or (major == 4 and minor >= 6)
 
 
