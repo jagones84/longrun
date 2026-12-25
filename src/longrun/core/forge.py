@@ -1233,7 +1233,9 @@ def cmd_autodebug(args):
     fixes closed with the guard written only in prose were read as unguarded.
     Default stays report-only (exit 0); with `--strict` a non-zero count of
     unguarded fixes exits 1, so the janitor runs it before closing its round and
-    cannot call the round green while a fix has no guard.
+    cannot call the round green while a fix has no guard. Since 2026-12-25 the
+    same gate also exits 1 on UNPREDICTED fixes (the AHE prediction gate): a
+    fix closed on/after the gate day with no falsifiable prediction recorded.
     """
     from longrun.harness.checks import autodebug_register as _reg
     from longrun.util import paths
@@ -1250,10 +1252,17 @@ def cmd_autodebug(args):
         for bad in out["unreadable"]:
             print("unreadable: %s (%s)" % (bad.get("name") or "-", bad.get("error")))
     bad_fixes = int(rep["counts"]["unguarded"])
-    if getattr(args, "strict", False) and bad_fixes:
-        print("strict: %d --FIXED entry(ies) carry no pin:/pin_exempt: — a fix with no "
-              "guard is a repair, not a correction (close protocol)"
-              % bad_fixes, file=sys.stderr)
+    unpredicted = int(rep["counts"].get("unpredicted") or 0)
+    if getattr(args, "strict", False) and (bad_fixes or unpredicted):
+        if bad_fixes:
+            print("strict: %d --FIXED entry(ies) carry no pin:/pin_exempt: — a fix with no "
+                  "guard is a repair, not a correction (close protocol)"
+                  % bad_fixes, file=sys.stderr)
+        if unpredicted:
+            print("strict: %d --FIXED entry(ies) closed on/after the prediction gate "
+                  "day carry no prediction_fixes:/prediction_risks:/prediction_exempt: — "
+                  "a self-edit with no falsifiable prediction is not admitted (AHE gate)"
+                  % unpredicted, file=sys.stderr)
         sys.exit(1)
 
 

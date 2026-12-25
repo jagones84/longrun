@@ -6,6 +6,28 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **The AHE prediction gate is now MANDATORY on the automated self-edit paths, and
+  proposals reach skills and prompts, not only registry rows.** Two audits converged
+  (CMU harness adaptation, arXiv:2607.08938; Agentic Harness Engineering,
+  arXiv:2604.25850): `harness_evolution.admit()` always required a falsifiable
+  prediction, but the real admission paths — the evolve optimizer's proposals and
+  the autodebug janitor's fixes — were gated only by pins. Now: (1) `improve.propose`
+  stamps optimizer/janitor proposals in the registry/skill/prompt scopes, and
+  `improve.decide(approve)` refuses a stamped record with no
+  `experiment.prediction` (fixes/risks); unstamped legacy records are grandfathered.
+  Landed predictions are verified by `verify_predictions()` against the NEXT
+  records (the optimizer runs it at the start of its next round) and the verdict is
+  written back onto the record and the ledger. (2) The janitor's register carries
+  the same rule: a fix closed on/after 2026-12-25 needs `prediction_fixes:` /
+  `prediction_risks:` (or `prediction_exempt:`), `forge.py autodebug --strict`
+  exits 1 without one, and `autodebug_register.prediction_outcomes` judges each
+  prediction on the rounds after its fix (a repeat refutes it). (3) The optimizer
+  may now propose skill deltas (draft-backed `skill` proposals) and prompt deltas
+  (new `prompt` scope: exact-anchor replacement in `prompts.py`, digest-bound),
+  selected by a FIXED priority — registry first, skill second, prompt last and
+  minimal (the AHE ablation: gains live in tools/middleware/memory, not prompts).
+  Pin: `daf110a11a0e` (28 checks).
+
 - **A repeated SUCCESSFUL tool call is now BLOCKED and STEERED, not a turn-killer, and
   `sessions.peek`/`sessions.lifecycle` ride natively.** Operator report (2026-12-23):
   session `architect` was asked for session A10's night-round TODOs; its prose said

@@ -130,7 +130,8 @@ check("B1 open entries are ordered by severity x occurrences (medium 3x over hig
 check("B2 an unknown severity still ranks as low (never zero)",
       R.weight({"severity": ""}) == 1 and R.weight({"severity": "HIGH"}) == 3)
 check("B3 the counts separate open / fixed / obsolete",
-      rep["counts"] == {"total": 7, "open": 4, "fixed": 2, "obsolete": 1, "unguarded": 1},
+      rep["counts"] == {"total": 7, "open": 4, "fixed": 2, "obsolete": 1, "unguarded": 1,
+                        "unpredicted": 0},
       rep["counts"])
 
 # ------------------------------------------------------- C: the repeats ------
