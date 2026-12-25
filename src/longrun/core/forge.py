@@ -2384,6 +2384,27 @@ def cmd_replay(args):
     _emit(replay_parity, out)
 
 
+def cmd_determinism(args):
+    """Round 181 (arXiv:2608.26197): measure the harness's own run-to-run determinism."""
+    from longrun.harness.checks import determinism
+    doc = _load_doc(args, "determinism index|reproducibility|plan|tools|states|output|advise FILE.json")
+    if args.action == "index":
+        out = determinism.index(doc.get("record") or doc)
+    elif args.action == "reproducibility":
+        out = determinism.reproducibility(doc.get("record") or doc)
+    elif args.action == "plan":
+        out = determinism.plan_stability(doc.get("record") or doc)
+    elif args.action == "tools":
+        out = determinism.tool_path_consistency(doc.get("record") or doc)
+    elif args.action == "states":
+        out = determinism.state_transition_stability(doc.get("record") or doc)
+    elif args.action == "output":
+        out = determinism.output_consistency(doc.get("record") or doc)
+    else:
+        out = determinism.advise(doc.get("profile") or doc)
+    _emit(determinism, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -7858,6 +7879,11 @@ def _build_parser():
     p.add_argument("file", nargs="?",
                    help="JSON: {tasks:[{id,assumptions:[...]}], revalidated?:[...]}")
     p.set_defaults(fn=cmd_carry)
+    p = sub.add_parser("determinism"); \
+        p.add_argument("action", choices=["index", "reproducibility", "plan", "tools",
+                                          "states", "output", "advise"]); \
+        p.add_argument("file", nargs="?", help="JSON: {runs: [{plan, tools, states, output}]}, {record}, or {profile}"); \
+        p.set_defaults(fn=cmd_determinism)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")

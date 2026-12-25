@@ -66,7 +66,9 @@ check("clean calls that fail on the task are a model limit, so no edit is propos
 
 GOOD = {"module": "ver", "diff_lines": 20, "held_out_split": True,
         "held_out": {"before": 0.30, "after": 0.45},
-        "runtime_executed": True, "token_per_task": 46000, "token_cap": 110000}
+        "runtime_executed": True, "token_per_task": 46000, "token_cap": 110000,
+        "prediction": {"fixes": ["cwd-lost"], "risks": ["test-timeout"]},
+        "trial": {"recorded_trajectory": {"failures_seen": [], "regressions": []}}}
 adm = HE.admit(GOOD)
 check("a small executed module patch with a held-out gain is merged",
       adm["decision"] == "merge" and adm["findings"] == [], adm)
@@ -100,6 +102,30 @@ check("a task-specific shortcut is refused as a hardcoded rule",
 check("an edit that breaches the runtime token cap is refused",
       any(f["kind"] == "token-cap-exceeded"
           for f in HE.admit({**GOOD, "token_per_task": 200000})["findings"]))
+
+# ---- 1b. the falsifiable predicted effect binds admit (AHE arXiv:2604.25850) --
+vid = HE.verify_prediction(GOOD)
+check("a prediction whose fixes hold and risks stay away is verified",
+      vid["outcome"] == "verified" and vid["verified"] is True, vid)
+REFUTED = {**GOOD, "trial": {"recorded_trajectory": {"failures_seen": ["cwd-lost"],
+                                                     "regressions": ["test-timeout"]}}}
+refv = HE.verify_prediction(REFUTED)
+check("a prediction the recorded trajectory contradicts is refuted",
+      refv["outcome"] == "refuted"
+      and [r["kind"] for r in refv["refuted"]]
+      == ["fix-not-realized", "regression-materialized"], refv)
+check("a candidate whose prediction is refuted is refused",
+      any(f["kind"] == "prediction-refuted" for f in HE.admit(REFUTED)["findings"])
+      and HE.admit(REFUTED)["decision"] == "refuse")
+nopred = {k: v for k, v in GOOD.items() if k != "prediction"}
+check("a candidate carrying no prediction is refused",
+      any(f["kind"] == "no-prediction" for f in HE.admit(nopred)["findings"])
+      and HE.admit(nopred)["decision"] == "refuse")
+untrial = {k: v for k, v in GOOD.items() if k != "trial"}
+check("a prediction with no recorded trajectory is unverifiable and refused",
+      HE.verify_prediction(untrial)["outcome"] == "unverifiable"
+      and any(f["kind"] == "prediction-unverifiable"
+              for f in HE.admit(untrial)["findings"]))
 
 bloat = HE.bloat([{"id": "r1", "triggered": True},
                   {"id": "r2", "triggered": False},
