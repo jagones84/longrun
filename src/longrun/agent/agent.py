@@ -11605,7 +11605,24 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     except Exception:  # noqa: BLE001 — a meter must never break a turn
         pass
     meta.update(_turn_stats)   # survive every earlier `meta = {...}` branch
-    reply = append_message(sess, "assistant", content, reasoning=think.strip() or None,
+    # Output filter (diagram "Safety Controls › Output filter"): the model's own
+    # answer is the LAST model-bound surface and until now nothing scrubbed it —
+    # `_scrub_result_secrets` covered tool observations only, so a secret VALUE or
+    # a credential URL echoed into the reply reached the chat AND the stored
+    # transcript, contradicting the operator rule "secrets ... never in logs or
+    # chat". `scrub_text` is the SAME one home as the tool-result scrubber. Runs
+    # BEFORE both writes below: `append_message` persists `content` and
+    # `_emit_final_reply` echoes the SAME `content` live. `think` stays raw so the
+    # `think_chars` stat is unchanged; only its PERSISTED copy is scrubbed.
+    # Fail-open: a scrub must never end a turn.
+    _reasoning = think.strip() or None
+    try:
+        from longrun.tools import tools as _tsec
+        content = _tsec.scrub_text(content)
+        _reasoning = _tsec.scrub_text(think).strip() or None
+    except Exception:  # noqa: BLE001 — a scrub must never end a turn
+        pass
+    reply = append_message(sess, "assistant", content, reasoning=_reasoning,
                            meta=meta)
     # 2026-11-11 (operator: "in sessione devo vedere tutto quello che succede"): the
     # deltas carry the MODEL's words; this event carries the reply that was STORED,
