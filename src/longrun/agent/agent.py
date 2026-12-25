@@ -546,9 +546,11 @@ def repeat_success_cap(cfg=None):
     `LONGRUN_REPEAT_SUCCESS_CAP` -> `config/tools.yaml` -> DEFAULTS -> this
     constant. It FLOORS at 1: 0 or negative would stop the FIRST repeat and
     break legitimate re-reads — not a knob an operator should set by accident.
-    A repeat counts only when the observation is identical (`_same_obs_n`),
-    so polling whose result keeps changing resets the counter and can never
-    trip this stop.
+    A repeat counts only when the observation is identical modulo volatile
+    dressing (`_obs_identity`: ages/timestamps/ids masked), so polling whose
+    result materially keeps changing resets the counter and can never trip
+    this stop — but a listing that differs only in its age/run-id fields
+    repeats, which is what burned 87 rounds on 2026-12-25.
     """
     def _at_least_one(value):
         num = int(value)
@@ -2510,6 +2512,44 @@ _SESSIONS_SURFACE_HINT = ("read a session's TODOs/thread with `sessions.peek` "
                           "`sessions.read`")
 
 
+# Volatile fields are masked by KEY (age/elapsed/run-id/...), never by shape:
+# masking every number or hex id made a changed row count or hash look like
+# the same observation (review critical, 2026-12-25 iteration 2).
+_OBS_VOLATILE_KEY_RE = re.compile(
+    r"\b(age|elapsed|duration|runtime|took|ts|timestamp|time|date|"
+    r"started_at|updated_at|created_at|last_seen|run_id|session_id|"
+    r"trace_id|request_id|run)\b[\"']?(\s*[:=]\s*)"
+    r"(\"[^\"]*\"|'[^']*'|[^\s,;}\]]+)", re.I)
+_OBS_DATE_RE = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?"
+    r"(Z|[+-]\d{2}:?\d{2})?)?\b")
+_OBS_TIME_RE = re.compile(r"\b\d{1,2}:\d{2}:\d{2}(\.\d+)?\b")
+_OBS_UUID_RE = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{12}\b")
+
+
+def _obs_identity(obs):
+    """Identity of an observation ignoring volatile dressing (2026-12-25).
+
+    Listings (sessions.list/agent.list) carry age/timestamp/run-id fields that
+    differ on every round, so a byte-identical comparison never repeats and
+    `_same_obs_n` resets forever — measured: 87 rounds / 7.16M tok re-issuing
+    identical successful calls. Only KNOWN volatile fields are masked, by key
+    (age/elapsed/duration/timestamps/run-id/session-id values) plus bare
+    dates/times/uuids. Material numbers and hashes are KEPT: rows=3 vs
+    rows=100, a changed hash or a new percentage is progress, never a repeat
+    (iteration 2: the first version masked every number/hex id and falsely
+    blocked exactly those changes).
+    """
+    text = str(obs or "")
+    text = _OBS_VOLATILE_KEY_RE.sub(lambda m: m.group(1) + m.group(2) + "<v>", text)
+    text = _OBS_DATE_RE.sub("<v>", text)
+    text = _OBS_TIME_RE.sub("<v>", text)
+    text = _OBS_UUID_RE.sub("<v>", text)
+    return " ".join(text.split())
+
+
 def _repeat_success_block_note(tool, repeats, hints):
     """The SUCCESSFUL twin of `_repeat_block_note` (2026-12-23).
 
@@ -4385,7 +4425,7 @@ def _claim_step(sess, on_event=None):
 
 
 def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=None,
-                      state=None, autonomous=False, say=None):
+                      state=None, autonomous=False, say=None, repeat_guard=None):
     """Run the calls of a `batch` action (JAG-533).
 
     TOOL items share a thread pool sized by `runtime.max_parallel_tools`.
@@ -4473,6 +4513,49 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                      malformed=bool(isinstance(it, dict) and it.get("args_error")))
             return {"tool": tool, "ok": False, "obs": _empty_note}
         _raw_tool = tool
+        # Anti-loop (2026-12-25): the batch lane used to bypass the
+        # successful-repeat guard entirely (87 rounds, 0 steers). When the
+        # caller passes the turn's guard state, a verbatim repeat already at
+        # the cap is refused here — not executed — and recorded as blocked.
+        _bh = None
+        if repeat_guard is not None:
+            try:
+                _bh = hashlib.sha256(json.dumps(
+                    {"t": tool, "a": args}, sort_keys=True,
+                    default=str).encode("utf-8")).hexdigest()
+            except Exception:  # noqa: BLE001 — a hash failure never blocks work
+                _bh = None
+            if _bh:
+                # Atomic check-and-reserve (iteration 2): the effective count
+                # includes reservations by sibling items already in flight, so
+                # duplicate items in ONE parallel batch cannot all pass the
+                # check before any of them records. The reservation is
+                # released when the item records its observation below.
+                _is_read = (_raw_tool == "fs.read" and isinstance(args, dict)
+                            and bool(args.get("path")))
+                _rp = str(args.get("path")) if _is_read else None
+                with repeat_guard["lock"]:
+                    _eff = (repeat_guard["same_obs_n"].get(_bh, 0)
+                            + repeat_guard["reserved"].get(_bh, 0))
+                    if _is_read:
+                        _eff = max(_eff, repeat_guard["read_norm_n"].get(_rp, 0)
+                                   + repeat_guard["reserved_read"].get(_rp, 0))
+                        repeat_guard["hash_path"][_bh] = _rp
+                    if _eff >= repeat_guard["cap"]:
+                        repeat_guard["blocked_by_hash"][_bh] = (
+                            repeat_guard["blocked_by_hash"].get(_bh, 0) + 1)
+                        _blocked_now = True
+                    else:
+                        repeat_guard["reserved"][_bh] = (
+                            repeat_guard["reserved"].get(_bh, 0) + 1)
+                        if _is_read:
+                            repeat_guard["reserved_read"][_rp] = (
+                                repeat_guard["reserved_read"].get(_rp, 0) + 1)
+                        _blocked_now = False
+                if _blocked_now:
+                    return {"tool": tool, "ok": False, "blocked": True,
+                            "obs": _repeat_success_block_note(
+                                tool, _eff, _skill_hints(tool))}
         tool = _card_tool_name(_raw_tool, args)   # JAG-535: one tool, one name in the card
         # HD-4: capture the call's event id so its result can name it (`caused_by`).
         _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
@@ -4520,6 +4603,32 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                               data=sub.get("data"), say=(say or None))
         except Exception:  # noqa: BLE001
             pass
+        if repeat_guard is not None and ok and _bh:
+            with repeat_guard["lock"]:
+                if repeat_guard["reserved"].get(_bh):
+                    repeat_guard["reserved"][_bh] -= 1
+                _prev_o = repeat_guard["call_obs"].get(_bh)
+                _same_o = (_prev_o is not None
+                           and _obs_identity(_prev_o) == _obs_identity(obs))
+                repeat_guard["call_obs"][_bh] = obs
+                repeat_guard["same_obs_n"][_bh] = (
+                    repeat_guard["same_obs_n"].get(_bh, 0) + 1) if _same_o else 0
+                if not _same_o:
+                    # Progress is PER CALL HASH (iteration 2): a progressing
+                    # sibling must not reset another call's blocked chain.
+                    repeat_guard["blocked_by_hash"].pop(_bh, None)
+                if _raw_tool == "fs.read" and isinstance(args, dict) and args.get("path"):
+                    _rp = str(args.get("path"))
+                    if repeat_guard["reserved_read"].get(_rp):
+                        repeat_guard["reserved_read"][_rp] -= 1
+                    _rn = _obs_identity(obs)
+                    _prn, _prc = repeat_guard["read_norm_obs"].get(_rp, (None, 0))
+                    if _prn is not None and _rn != _prn:
+                        for _h, _p in list(repeat_guard["hash_path"].items()):
+                            if _p == _rp:
+                                repeat_guard["blocked_by_hash"].pop(_h, None)
+                    repeat_guard["read_norm_obs"][_rp] = (_rn, _prc + 1 if _rn == _prn else 0)
+                    repeat_guard["read_norm_n"][_rp] = repeat_guard["read_norm_obs"][_rp][1]
         return {"tool": tool, "ok": ok, "obs": obs}
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
@@ -4656,7 +4765,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
             results, CHAT_TOOL_OBS_LIMIT,
             lambda t, o: offload_observation(sess, t, o)):
         lines.append("\n### %s %s\n%s"
-                     % (r.get("tool"), "OK" if r.get("ok") else "FAILED", obs))
+                     % (r.get("tool"), "OK" if r.get("ok")
+                        else ("BLOCKED" if r.get("blocked") else "FAILED"), obs))
     lines.append("\nContinue: call the next tool, delegate, or report the result.")
     return "\n".join(lines)
 
@@ -7976,6 +8086,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # Sharing `_blocked_repeat` let prior failed blocks pre-spend the cap, so
     # the first successful steer could kill a recoverable turn.
     _blocked_success_repeat = 0
+    # Per-CALL-HASH blocked chains (iteration 2): progress on one call must
+    # never reset another call's blocked count, in either lane.
+    _blocked_by_hash = {}          # call hash -> blocked successful repeats
+    _hash_path = {}                # fs.read call hash -> its path
     # 2026-11-17: identical calls ANYWHERE in the turn, not only consecutive ones.
     # The consecutive-only counter (`_tool_repeat`, JAG-178) let session `architect`
     # read the same `workspace.json` 5 times across batches before the nudge fired
@@ -7985,6 +8099,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # the harness instead of finishing).
     _call_obs = {}                 # hash -> the last observation of that call
     _same_obs_n = Counter()        # hash -> how many times the SAME obs repeated
+    # Per-PATH normalized-obs repeats (fs.read with varying args/windows can
+    # carry the same fact under a different call hash every round).
+    _read_norm_obs = {}            # path -> (normalized obs, repeat count)
+    _read_norm_n = Counter()       # path -> repeats of the same normalized obs
+
     _fail_sig_n = Counter()        # (tool, error signature) -> failures this turn
     # Round 168 (harness engineering): writes per FILE this turn (a DIFFERENT
     # edit every time is invisible to `_same_obs_n`), and the wall-clock stages
@@ -9675,14 +9794,39 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 if _th:
                     _think_buf["t"] += _th + "\n"
                     on_delta("think", _th + "\n")
+                import threading as _thr_guard
+                _repeat_guard = {
+                    "same_obs_n": _same_obs_n, "call_obs": _call_obs,
+                    "read_norm_obs": _read_norm_obs, "read_norm_n": _read_norm_n,
+                    "blocked_by_hash": _blocked_by_hash, "hash_path": _hash_path,
+                    "reserved": {}, "reserved_read": {},
+                    "cap": _repeat_success_cap, "lock": _thr_guard.Lock(),
+                }
                 try:
                     obs = _apply_chat_batch(sess, act, on_event, api_v02,
                                             node=_cur_node(), after=_after(), hist=msgs,
                                             state=_deliv_state, autonomous=autonomous,
-                                            say=(_round_say or None))
+                                            say=(_round_say or None),
+                                            repeat_guard=_repeat_guard)
                 except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
                     obs = _lane_failure(sess, on_event, "batch", _lane_exc)
                 msgs.append({"role": "assistant", "content": answer})
+                # Anti-loop batch enforcement (2026-12-25, per-hash since
+                # iteration 2): blocked items were steered inside the batch
+                # observation above; when ONE call hash has been blocked past
+                # the cap the turn stops `same_call_repeat`. A progressing
+                # sibling item resets only its OWN hash's chain — never the
+                # blocked call's — so a mixed batch still stops.
+                if any(_n > _blocked_repeat_cap
+                       for _n in _blocked_by_hash.values()):
+                    _inject(obs, "observation")
+                    _kg_stop_reason = "same_call_repeat"
+                    on_event("chat.error", session=sess["id"],
+                             error="the model re-issued the same successful "
+                                   "call inside a batch and received the "
+                                   "identical observation past the cap; the "
+                                   "turn stopped instead of repeating it again")
+                    break
                 # 2026-11-05: the batch builder ALREADY ends the text with its own
                 # Continue line ("… delegate, or report the result"). Appending the
                 # generic one here sent two different instructions in one message.
@@ -9824,6 +9968,24 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_repeat_success_block_note(
                     tool, _same_obs_n[_call_h], _skill_hints(tool)), "nudge")
+                continue
+            # Per-PATH twin (iteration 2): an fs.read whose WINDOW varies each
+            # round has a new call hash every time, so the branch above never
+            # sees it — but the per-path normalized-observation count does.
+            # Separate counters: this branch never writes `_same_obs_n`.
+            elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and _read_norm_n.get(str(args.get("path")), 0) >= _repeat_success_cap:
+                _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
+                if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
+                    _kg_stop_reason = "same_call_repeat"
+                    on_event("chat.error", session=sess["id"],
+                             error="the model re-issued the same successful `%s` call "
+                                   "and received the identical observation %d time(s); "
+                                   "the turn stopped instead of repeating it again"
+                                   % (tool, _read_norm_n.get(str(args.get("path")), 0)))
+                    break
+                msgs.append({"role": "assistant", "content": answer})
+                _inject(_repeat_success_block_note(
+                    tool, _read_norm_n.get(str(args.get("path")), 0), _skill_hints(tool)), "nudge")
                 continue
             work_steps += 1
             _total_work_steps += 1
@@ -10083,15 +10245,29 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # 2026-11-17: a repeat counts ONLY when the observation is unchanged —
             # a poll that returns a new state (running -> finished) is progress.
             _same_obs = _call_obs.get(_call_h) == obs
+            if not _same_obs and _call_obs.get(_call_h) is not None:
+                _same_obs = _obs_identity(_call_obs.get(_call_h)) == _obs_identity(obs)
             _call_obs[_call_h] = obs
             _same_obs_n[_call_h] = (_same_obs_n[_call_h] + 1) if _same_obs else 0
             if not _same_obs:
                 _blocked_success_repeat = 0  # progress: no stale successful blocks
+                _blocked_by_hash.pop(_call_h, None)
             if _call_h == _last_tool_hash and _same_obs:
                 _tool_repeat += 1
             else:
                 _tool_repeat = 0
             _last_tool_hash = _call_h
+            if tool == "fs.read" and isinstance(args, dict) and args.get("path"):
+                _rp = str(args.get("path"))
+                _hash_path[_call_h] = _rp
+                _rn = _obs_identity(obs)
+                _prn, _prc = _read_norm_obs.get(_rp, (None, 0))
+                if _prn is not None and _rn != _prn:
+                    for _h, _p in list(_hash_path.items()):
+                        if _p == _rp:
+                            _blocked_by_hash.pop(_h, None)
+                _read_norm_obs[_rp] = (_rn, _prc + 1 if _rn == _prn else 0)
+                _read_norm_n[_rp] = _read_norm_obs[_rp][1]
             # 2026-12-23: the SUCCESSFUL repeat ceiling moved BEFORE dispatch (see
             # the `_same_obs_n.get(_call_h)` branch beside JAG-183 above): a call
             # whose observation already repeated past `_repeat_success_cap` is now
