@@ -149,9 +149,13 @@ def _admit_handoff(recipient, sender, payload):
                 es = ev.get("sender") or {}
                 et = str(es.get("type") or "") if isinstance(es, dict) else str(es or "")
                 ei = str(es.get("id") or "") if isinstance(es, dict) else ""
+                # Strict identity: when either side is known, both type and
+                # id must match exactly; unknown-sender events never count.
                 if stype and et != stype:
                     continue
-                if sid_ and ei and ei != sid_:
+                if sid_ and ei != sid_:
+                    continue
+                if not et and not ei:
                     continue
                 trail.append(ev)
         except Exception:  # noqa: BLE001 — an unreadable inbox means no trail
@@ -173,11 +177,12 @@ def _deliver_typed(sid, body, before, kind, sender, payload):
                     "messages": before,
                     "error": "handoff denied: %s" % (adm.get("reason") or "policy")}
         payload = adm.get("payload", payload)
-        # Scoped forwarding governs the delivered text too: when the caller
-        # put its body in payload["text"] and the projection kept it, that
-        # projected text is what gets stored/delivered. Without a surviving
-        # "text" key the original body stands (idle-turn path unchanged).
-        if isinstance(payload, dict) and payload.get("text"):
+        # Scoped forwarding governs the delivered text too — but ONLY when a
+        # field projection was actually declared (checks.scoped present) and
+        # kept payload["text"]: an undeclared policy must never let a payload
+        # key spoof the body. Otherwise the original body stands.
+        if (isinstance(payload, dict) and payload.get("text")
+                and "scoped" in (adm.get("checks") or {})):
             body = str(payload["text"])
     if _busy(sid) or _recent_turn(sid):
         _sib.append(sid, kind, text=body, sender=sender, payload=payload)

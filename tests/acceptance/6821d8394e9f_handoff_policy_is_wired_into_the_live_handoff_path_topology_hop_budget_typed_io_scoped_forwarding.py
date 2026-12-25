@@ -228,7 +228,7 @@ finally:
     J.handoff_policy_config = _real_cfg
 
 # E2 — composite sender "job:J9" matches a lane keyed by type or by id.
-for _label, _topo, _sid in (("type lane", {"job": ["wire-topo-type"]}, "wire-topo-type"), ("id lane", {"J9": ["wire-topo-id"]}, "wire-topo-id")):
+for _label, _topo, _sid in (("type lane", {"job": ["wire-topo-type"]}, "wire-topo-type"), ("id lane", {"id:J9": ["wire-topo-id"]}, "wire-topo-id")):
     try:
         J.handoff_policy_config = lambda _t=_topo: {"max_hops": 0, "topology": _t, "schema": {}, "fields": []}
         r = inbox.deliver(_sid, "job J9 done", kind="handoff", sender={"type": "job", "id": "J9"}, payload={"job": "J9"})
@@ -254,6 +254,7 @@ finally:
 try:
     _reported = []
     _real_report = J._report_jobs
+    _real_srv2 = J._srv
     J._report_jobs = lambda ok, err="": _reported.append((ok, err))
     J._srv = lambda: fake
     J.handoff_policy_config = lambda: {"max_hops": 1, "topology": {}, "schema": {}, "fields": []}
@@ -263,6 +264,7 @@ except Exception as e:  # noqa: BLE001
     check("E4 a refused hop budget is reported to the health board", False, repr(e))
 finally:
     J._report_jobs = _real_report
+    J._srv = _real_srv2
     J.handoff_policy_config = _real_cfg
 
 import shutil  # noqa: E402

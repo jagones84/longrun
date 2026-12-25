@@ -56,16 +56,31 @@ def allowed(sender=None, recipient=None, topology=None):
             return {"format": FORMAT, "ok": False, "reason": "no topology declared"}
         keys = [frm]
         if ":" in frm:
-            keys += [frm.split(":", 1)[0], frm.rsplit(":", 1)[-1]]
-        keys.append("*")
+            # Type lane + namespaced id lane ("id:J9") — a bare id suffix
+            # must not collide with another namespace's type lane.
+            keys += [frm.split(":", 1)[0], "id:" + frm.rsplit(":", 1)[-1]]
         lanes, matched = [], False
         for k in keys:
             if k in topo:
                 matched = True
+                _lane = topo.get(k) or []
+                if isinstance(_lane, str):
+                    _lane = [_lane]
                 try:
-                    lanes += list(topo.get(k) or [])
+                    lanes += list(_lane)
                 except Exception:
                     pass
+        if not matched and "*" in topo:
+            # "*" is a fallback lane only: an explicit lane, when present,
+            # restricts the sender and is never widened by the wildcard.
+            matched = True
+            _lane = topo.get("*") or []
+            if isinstance(_lane, str):
+                _lane = [_lane]
+            try:
+                lanes += list(_lane)
+            except Exception:
+                pass
         if not matched:
             return {"format": FORMAT, "ok": False,
                     "reason": "sender %r not in topology" % frm}
