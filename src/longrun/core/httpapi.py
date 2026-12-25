@@ -1734,6 +1734,237 @@ _RX_PATH = re.compile(
     r'(?:py|md|json|ya?ml|sh|txt|html?|jsx?|tsx?|css|toml|cfg|ini|csv|log|lock|env)')
 
 
+def _ctx_dedupe(items):
+    """Drop items that repeat the same url/path/label, keeping the first."""
+    out, seen = [], set()
+    for it in items:
+        k = it.get("url") or it.get("path") or it.get("label")
+        if k and k not in seen:
+            seen.add(k)
+            out.append(it)
+    return out
+
+
+def _ctx_prompt_slices(tok, sess, ws, session_id, rules_items, rules_tokens):
+    """Attribute the SYSTEM PROMPT to its slices + build the system lower level.
+
+    JAG-269, extended 2026-12-25 (operator: "I can't see the sum … is the total
+    exactly the missing categories?"). The system bucket used to count only 9 of
+    the 23 prompt sections; the other 14 sections of REAL system text
+    (self-evolve 6.7k, agent-role 3.1k, engineering-policy 2.1k, architect,
+    matrix, …) were dumped into `overhead`, so "Measured overhead" read as a
+    router gap when it was mostly unattributed prompt text (measured live:
+    14,409 of the 14,883 shown). Attribute EVERY section to its owner:
+    `tools` / `rules` / `skills` keep their named slices, EVERY other section is
+    the `system` slice — and each section is ONE item, that category's lower
+    level.
+
+    Mutates `tok` (the twelve-key slice dict) for system/tools/rules/skills/
+    memory/plan. Returns `(system_items, rule_tokens, sections)` — the per-
+    section system items, the per-rule-file token map, and the rendered section
+    texts (handed to the meter below so it does not re-render).
+    """
+    from longrun.model import context_engine
+    _sys_ids = []
+    try:
+        from longrun.model import prompt as _prompt
+        # every prompt section EXCEPT the three that own a named slice.
+        _sys_ids = [s["id"] for s in _prompt.SECTIONS
+                    if s.get("id") not in ("tools", "rules", "skills")]
+        _secs = _prompt.section_texts(sess, ws=ws, tool_ctx=None)
+    except Exception:  # noqa: BLE001
+        _secs = {}
+
+    def _stok(*ids):
+        return sum(context_engine.count_tokens(_secs.get(i, "")) for i in ids)
+
+    tok["system"] = _stok(*_sys_ids)
+    tok["tools"] = _stok("tools")
+    tok["rules"] = _stok("rules") or rules_tokens
+    tok["skills"] = _stok("skills")
+    system_items = []
+    for _sid in _sys_ids:
+        _n = context_engine.count_tokens(_secs.get(_sid, ""))
+        if _n:
+            system_items.append({"label": _sid, "tokens": _n})
+    # 2026-11-10: the memory index is no longer a system-prompt section — it rides
+    # the current user turn (agent.user_turn_context), so the panel must attribute
+    # it from the SAME renderer instead of from `_secs` (which would now report 0).
+    try:
+        from longrun.model import prompt as _pmem
+        # CO-1: the meter renders the SAME block the turn sends — the session's
+        # OWN workspace (the value the write and `user_turn_context` use), never
+        # the resolved default, or the number would describe another prompt.
+        tok["memory"] = context_engine.count_tokens(
+            _pmem.memory_block(sess, ws=(sess or {}).get("workspace")))
+    except Exception:  # noqa: BLE001 — the panel must never break
+        tok["memory"] = 0
+    tok["plan"] = context_engine.count_tokens(state_block(session_id=session_id))
+
+    # Rule items: what the prompt carries FOR each file, measured on the
+    # SAME rendered text the slice counts — the prompt section when it
+    # rendered, else the block the slice falls back to. Two parts:
+    #   * BODY: a project rule file's text is INLINED verbatim in the
+    #     block, so the span carrying it is credited to that file;
+    #   * INDEX: lines naming rule paths OUTSIDE any credited body (the
+    #     header index, the "- loaded:" line) are credited to the files
+    #     they name — split evenly when one line names two (the live
+    #     "- loaded:" line names Project_rules.md AND Subagent_rules.md;
+    #     first-match crediting dropped the second file entirely).
+    # A global file (AGENTS.md) has no body here — its text rides the
+    # static prompt sections — so it earns only its index lines. The
+    # header prose stays unattributed and lands in the remainder item.
+    _rules_src = _secs.get("rules") or ""
+    if not _stok("rules"):
+        try:
+            from longrun.memory import rules as _rmod
+            _rules_src = _rmod.rules_prompt_block()
+        except Exception:  # noqa: BLE001 — the panel must never break
+            _rules_src = ""
+    rule_tokens = {}
+    _spans = []
+    for _it in rules_items:
+        _p = _it["path"]
+        try:
+            with open(_p, encoding="utf-8", errors="replace") as _f:
+                _text = _f.read().strip()
+        except OSError:
+            _text = ""
+        if _text:
+            _at = _rules_src.find(_text)
+            if _at >= 0:
+                rule_tokens[_p] = (rule_tokens.get(_p, 0)
+                                   + context_engine.count_tokens(_text))
+                _spans.append((_at, _at + len(_text)))
+    _rpaths = sorted((it["path"] for it in rules_items), key=len, reverse=True)
+    _off = 0
+    for _line in _rules_src.splitlines(keepends=True):
+        _start, _off = _off, _off + len(_line)
+        if any(_start < _e and _off > _s for _s, _e in _spans):
+            continue
+        _named = [_p for _p in _rpaths if _p in _line]
+        if not _named:
+            continue
+        _n = context_engine.count_tokens(_line)
+        _share = _n // len(_named)
+        for _p in _named:
+            rule_tokens[_p] = rule_tokens.get(_p, 0) + _share
+        rule_tokens[_named[0]] += _n - _share * len(_named)
+    return system_items, rule_tokens, _secs
+
+
+def _ctx_transcript_walk(msgs, tok):
+    """Fold the retained transcript into its slices (JAG-269, 2026-11-10).
+
+    Counts what was SENT (`wire`), not the raw chat text — the transcript the
+    provider holds is the augmented one. Every message lands in exactly one
+    slice: a tool observation → skills/web/files/other by tool; a harness
+    message → web/files (the bare-URL and attachment lines it carried, ONE
+    partition with the item attribution via the shared `line_carve_tokens`) plus
+    the `harness` slice; anything else → web/files plus `conversation`.
+    Returns `(transcript_tokens, harness_by_kind, conversation_by_role)` so the
+    last two can be itemized exactly (each item sums to its slice).
+    """
+    from longrun.model import context_engine
+    from longrun.core import context_breakdown as _ctxbd
+    _obs = re.compile(r"^(?:\[harness\]\s+)?Observation for tool\s+([A-Za-z0-9_.\-]+)\s*:")
+    _tx_tokens = 0                      # the transcript total, accumulated here
+    _harness_by = {}
+    _conv_by = {}
+    for m in msgs:
+        c = context_engine.wire_content(m)
+        c = c if isinstance(c, str) else ("" if c is None else str(c))
+        n = context_engine.count_tokens(c)
+        _tx_tokens += n                 # SAME function the meter would run over
+                                        # the same messages — handed to it below
+        if not n:
+            continue
+        mo = _obs.match(c)
+        if mo:
+            tool = mo.group(1)
+            if tool == "skills" or tool.startswith("skills."):
+                tok["skills"] += n
+            elif tool == "web" or tool.startswith("web."):
+                tok["web"] += n
+            elif tool in ("fs.read", "fs.write", "fs.edit"):
+                tok["files"] += n
+            else:
+                tok["other"] += n
+        elif c.startswith(HARNESS_MARK):
+            _u, _a = _ctxbd.line_carve_tokens(c)
+            tok["web"] += _u
+            tok["files"] += _a
+            _hn = n - _u - _a
+            tok["harness"] += _hn
+            _hk = c[len(HARNESS_MARK):].strip().split(None, 1)
+            _hk = (_hk[0].rstrip(":").lower() if _hk else "") or "message"
+            _harness_by[_hk] = _harness_by.get(_hk, 0) + _hn
+        else:
+            _u, _a = _ctxbd.line_carve_tokens(c)
+            tok["web"] += _u
+            tok["files"] += _a
+            _cn = n - _u - _a
+            tok["conversation"] += _cn
+            _role = str(m.get("role") or "user")
+            _conv_by[_role] = _conv_by.get(_role, 0) + _cn
+    return _tx_tokens, _harness_by, _conv_by
+
+
+def _ctx_categories(tok, system_items, rules_items, skills, web, files, other,
+                    harness_by, conv_by, msgs, ws, base_tok, rule_tokens):
+    """Itemize EVERY category, then reconcile each list to its slice.
+
+    2026-12-25 (operator: "the breakdown's lower level shall be available"):
+    every category is itemized, not just the five that had a tab. The system
+    category is one item per prompt section; tools/memory/plan/overhead are
+    single rows carrying their own slice; harness/conversation are grouped by
+    kind/role from the walk; the five original kinds come from the transcript
+    attribution. `enrich_categories` stamps/pcts/sorts them all, then
+    `reconcile_categories` folds any un-explained share into ONE explicit
+    `unitemized` remainder — so sum(items) == slice for the twelve.
+    """
+    from longrun.core import context_breakdown as _ctxbd
+    cats = {
+        "system": system_items,
+        "tools": ([{"label": "Tool schemas", "tokens": tok["tools"]}]
+                  if tok["tools"] else []),
+        "rules": _ctx_dedupe(rules_items),
+        "skills": _ctx_dedupe(skills),
+        "memory": ([{"label": "Memory block", "tokens": tok["memory"]}]
+                   if tok["memory"] else []),
+        "plan": ([{"label": "Plan / task list", "tokens": tok["plan"]}]
+                 if tok["plan"] else []),
+        "web": _ctx_dedupe(web), "files": _ctx_dedupe(files), "other": other,
+        "harness": [{"label": k, "tokens": v}
+                    for k, v in sorted(harness_by.items())],
+        "conversation": [{"label": k, "tokens": v}
+                         for k, v in sorted(conv_by.items())],
+        "overhead": ([{"label": "Router count vs estimator",
+                       "tokens": tok["overhead"]}] if tok["overhead"] else []),
+    }
+    try:
+        cats = _ctxbd.enrich_categories(
+            cats, _ctxbd.attribute_items(msgs, ws=ws, repo=REPO), base_tok,
+            rule_tokens=rule_tokens)
+    except Exception:  # noqa: BLE001 — the panel must never break
+        pass
+    # Per-category caps: the structured data always carries every item; only
+    # the rendered lists are bounded (the emitters — sections, roles, kinds —
+    # are naturally small and need no cap).
+    cats = {k: (v[:40] if k in ("skills", "rules", "web", "other")
+                else v[:60] if k == "files" else v)
+            for k, v in cats.items()}
+    # EXACT ITEM SUMS (2026-12-20, extended to EVERY category 2026-12-25):
+    # after the caps, fold whatever each category carries beyond its listed
+    # items into ONE explicit remainder item, so the lists the tabs render sum
+    # EXACTLY to their slice (a capped-away tail folds into the remainder too).
+    try:
+        cats = _ctxbd.reconcile_categories(cats, dict(tok), base_tok)
+    except Exception:  # noqa: BLE001 — the panel must never break
+        pass
+    return cats
+
+
 def context_items(session_id=None):
     """JAG-267/269: the Context-panel breakdown for ONE session (never mixes sessions).
 
@@ -1785,15 +2016,6 @@ def context_items(session_id=None):
     msgs = sess.get("messages", [])
     blob = "\n".join(str(m.get("content")) for m in msgs
                      if isinstance(m.get("content"), str))
-
-    def _dedupe(items):
-        out, seen = [], set()
-        for it in items:
-            k = it.get("url") or it.get("path") or it.get("label")
-            if k and k not in seen:
-                seen.add(k)
-                out.append(it)
-        return out
 
     # rules live in the SYSTEM prompt (not the transcript): real paths + their tokens
     rules_items = []
@@ -1891,124 +2113,16 @@ def context_items(session_id=None):
     # JAG-269/272: token attribution that ADDS UP to the measured total — the system
     # prompt (per section) + the transcript (per tool) + an explicit 'overhead'
     # bucket for the gap vs the router's real count. sum(tokens.values()) == used.
+    # 2026-12-25: the prompt attribution + its per-section lower level live in
+    # `_ctx_prompt_slices` (cohesion), which mutates `tok` and returns the system
+    # items, the per-rule-file map and the rendered sections for the meter.
     tok = dict(zero)
-    try:
-        from longrun.model import prompt as _prompt
-        _secs = _prompt.section_texts(sess, ws=_ws, tool_ctx=None)
-    except Exception:  # noqa: BLE001
-        _secs = {}
+    system_items, rule_tokens, _secs = _ctx_prompt_slices(
+        tok, sess, _ws, session_id, rules_items, rules_tokens)
 
-    def _stok(*ids):
-        return sum(context_engine.count_tokens(_secs.get(i, "")) for i in ids)
-
-    tok["system"] = _stok("identity", "prompt-map", "self-summary", "rules-policy",
-                          "skills-policy", "memory-policy", "capability", "task-policy",
-                          "verify-policy")
-    tok["tools"] = _stok("tools")
-    tok["rules"] = _stok("rules") or rules_tokens
-    tok["skills"] = _stok("skills")
-    # 2026-11-10: the memory index is no longer a system-prompt section — it rides
-    # the current user turn (agent.user_turn_context), so the panel must attribute
-    # it from the SAME renderer instead of from `_secs` (which would now report 0).
-    try:
-        from longrun.model import prompt as _pmem
-        # CO-1: the meter renders the SAME block the turn sends — the session's
-        # OWN workspace (the value the write and `user_turn_context` use), never
-        # the resolved default, or the number would describe another prompt.
-        tok["memory"] = context_engine.count_tokens(
-            _pmem.memory_block(sess, ws=(sess or {}).get("workspace")))
-    except Exception:  # noqa: BLE001 — the panel must never break
-        tok["memory"] = 0
-    tok["plan"] = context_engine.count_tokens(state_block(session_id=session_id))
-
-    # Rule items: what the prompt carries FOR each file, measured on the
-    # SAME rendered text the slice counts — the prompt section when it
-    # rendered, else the block the slice falls back to. Two parts:
-    #   * BODY: a project rule file's text is INLINED verbatim in the
-    #     block, so the span carrying it is credited to that file;
-    #   * INDEX: lines naming rule paths OUTSIDE any credited body (the
-    #     header index, the "- loaded:" line) are credited to the files
-    #     they name — split evenly when one line names two (the live
-    #     "- loaded:" line names Project_rules.md AND Subagent_rules.md;
-    #     first-match crediting dropped the second file entirely).
-    # A global file (AGENTS.md) has no body here — its text rides the
-    # static prompt sections — so it earns only its index lines. The
-    # header prose stays unattributed and lands in the remainder item.
-    _rules_src = _secs.get("rules") or ""
-    if not _stok("rules"):
-        try:
-            from longrun.memory import rules as _rmod
-            _rules_src = _rmod.rules_prompt_block()
-        except Exception:  # noqa: BLE001 — the panel must never break
-            _rules_src = ""
-    rule_tokens = {}
-    _spans = []
-    for _it in rules_items:
-        _p = _it["path"]
-        try:
-            with open(_p, encoding="utf-8", errors="replace") as _f:
-                _text = _f.read().strip()
-        except OSError:
-            _text = ""
-        if _text:
-            _at = _rules_src.find(_text)
-            if _at >= 0:
-                rule_tokens[_p] = (rule_tokens.get(_p, 0)
-                                   + context_engine.count_tokens(_text))
-                _spans.append((_at, _at + len(_text)))
-    _rpaths = sorted((it["path"] for it in rules_items), key=len, reverse=True)
-    _off = 0
-    for _line in _rules_src.splitlines(keepends=True):
-        _start, _off = _off, _off + len(_line)
-        if any(_start < _e and _off > _s for _s, _e in _spans):
-            continue
-        _named = [_p for _p in _rpaths if _p in _line]
-        if not _named:
-            continue
-        _n = context_engine.count_tokens(_line)
-        _share = _n // len(_named)
-        for _p in _named:
-            rule_tokens[_p] = rule_tokens.get(_p, 0) + _share
-        rule_tokens[_named[0]] += _n - _share * len(_named)
-
-    from longrun.core import context_breakdown as _ctxbd
-    _obs = re.compile(r"^(?:\[harness\]\s+)?Observation for tool\s+([A-Za-z0-9_.\-]+)\s*:")
-    _tx_tokens = 0                      # the transcript total, accumulated in this loop
-    for m in msgs:
-        # 2026-11-10: count what was SENT (`wire`), not the raw text the chat shows —
-        # the transcript that the provider holds is the augmented one.
-        c = context_engine.wire_content(m)
-        c = c if isinstance(c, str) else ("" if c is None else str(c))
-        n = context_engine.count_tokens(c)
-        _tx_tokens += n                 # SAME function the meter would run over the
-                                        # same messages — handed to it below instead
-        if not n:
-            continue
-        mo = _obs.match(c)
-        if mo:
-            tool = mo.group(1)
-            if tool == "skills" or tool.startswith("skills."):
-                tok["skills"] += n
-            elif tool == "web" or tool.startswith("web."):
-                tok["web"] += n
-            elif tool in ("fs.read", "fs.write", "fs.edit"):
-                tok["files"] += n
-            else:
-                tok["other"] += n
-        elif c.startswith(HARNESS_MARK):
-            # ONE partition with the item attribution: bare-URL lines are
-            # web items and attachment preamble lines are file items, so
-            # those lines' tokens sit in the web/files slices — the same
-            # lines `attribute_items` credits (shared `line_carve_tokens`).
-            _u, _a = _ctxbd.line_carve_tokens(c)
-            tok["web"] += _u
-            tok["files"] += _a
-            tok["harness"] += n - _u - _a
-        else:
-            _u, _a = _ctxbd.line_carve_tokens(c)
-            tok["web"] += _u
-            tok["files"] += _a
-            tok["conversation"] += n - _u - _a
+    # 2026-12-25: the transcript walk (one slice per message, plus the harness/
+    # conversation lower levels) lives in `_ctx_transcript_walk` (cohesion).
+    _tx_tokens, _harness_by, _conv_by = _ctx_transcript_walk(msgs, tok)
 
     budget = used = 0
     pct = 0.0
@@ -2066,28 +2180,13 @@ def context_items(session_id=None):
         [{"key": k, "label": lab, "tokens": tok.get(k, 0)}
          for k, lab in _order if tok.get(k, 0)], _base_tok)
 
-    cats = {"skills": _dedupe(skills), "rules": _dedupe(rules_items),
-            "web": _dedupe(web), "files": _dedupe(files), "other": other}
-    try:
-        cats = _ctxbd.enrich_categories(
-            cats, _ctxbd.attribute_items(msgs, ws=_ws, repo=REPO), _base_tok,
-            rule_tokens=rule_tokens)
-    except Exception:  # noqa: BLE001 — the panel must never break
-        pass
-    cats = {"skills": cats["skills"][:40], "rules": cats["rules"][:40],
-            "web": cats["web"][:40], "files": cats["files"][:60],
-            "other": cats["other"][:40]}
-    # EXACT ITEM SUMS (2026-12-20): after the caps, fold whatever each
-    # itemized category carries beyond its listed items into ONE explicit
-    # remainder item, so the lists the tabs render sum EXACTLY to their
-    # slice (a capped-away tail folds into the remainder too).
-    try:
-        cats = _ctxbd.reconcile_categories(
-            cats, {"rules": tok["rules"], "web": tok["web"],
-                   "files": tok["files"], "skills": tok["skills"],
-                   "other": tok["other"]}, _base_tok)
-    except Exception:  # noqa: BLE001 — the panel must never break
-        pass
+    # 2026-12-25 (operator: "the breakdown's lower level shall be available"):
+    # EVERY category is itemized and reconciled to its slice — the assembly
+    # lives in `_ctx_categories` (cohesion), which enrich/stamp/pct/sort every
+    # category then folds any un-explained share into ONE `unitemized` item.
+    cats = _ctx_categories(
+        tok, system_items, rules_items, skills, web, files, other,
+        _harness_by, _conv_by, msgs, _ws, _base_tok, rule_tokens)
     # B-6 (8aa7b92ea3b5): the last turn's memory injected/used counts, read from the durable
     # event log, so the Context panel can say "injected but not used" — recall is not
     # use, and a hit count cannot tell the two apart.

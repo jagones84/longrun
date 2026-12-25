@@ -372,12 +372,22 @@ const CTX_COLS = ["#c47a3a", "#6f8fa8", "#5a9a78", "#b8862f", "#b06a7c", "#4f9a6
 const CTX_ABBR = {
   "system instructions": "sys instr", "tool schemas": "tools", "rules": "rules",
   "skills": "skills", "plan / task list": "plan", "files (reads)": "files",
+  "web / search": "web", "memory": "Memory",
   "other tool output": "tool out", "harness messages": "harness",
   "conversation": "conversation", "measured overhead": "overhead",
 };
 function _shortLabel(l) {
   return CTX_ABBR[String(l || "").toLowerCase().trim()] || String(l || "");
 }
+/* 2026-12-25 (operator: "the breakdown's lower level shall be available"):
+   EVERY category is itemized now, so every bar has a tab. The chip label per
+   category KEY (the breakdown's `key`), and the small tag shown on each row. */
+const CTX_CHIP = { system: "System", tools: "Tools", rules: "Rules", skills: "Skills",
+  memory: "Memory", plan: "Plan", web: "Web", files: "Files", other: "Tool out",
+  harness: "Harness", conversation: "Chat", overhead: "Overhead" };
+const CTX_KINDSHORT = { system: "sys", tools: "tool", rules: "rule", skills: "skill",
+  memory: "mem", plan: "plan", web: "web", files: "file", other: "out",
+  harness: "harn", conversation: "chat", overhead: "ovh" };
 function _ctxDonut(bd, base, used) {
   const R = 15.9155, C = 100;
   let off = 0, segs = "";
@@ -408,12 +418,23 @@ function renderCtxItems(box) {
   const data = _ctxItems || {};
   const pending = _pendingCtxItems();
   if (!_ctxItems && !pending.length) { box.innerHTML = '<div class="remaining">no context yet</div>'; return; }
-  const order = [...(pending.length ? [["pending", "Pending"]] : []),
-                 ["skills", "Skills"], ["rules", "Rules"], ["web", "Web Search"],
-                 ["files", "Files"], ["other", "Other"]];
+  const order = [...(pending.length ? [["pending", "Pending"]] : [])];
+  // one chip per category the breakdown carries, in the same impact order as
+  // the bars (fall back to the five original tabs when there is no breakdown)
+  const _bkeys = (_ctxBreakdown || []).map(x => x && x.key).filter(Boolean);
+  const _seen = {};
+  (_bkeys.length ? _bkeys : ["skills", "rules", "web", "files", "other"]).forEach(k => {
+    if (k && !_seen[k]) { _seen[k] = 1; order.push([k, CTX_CHIP[k] || k]); }
+  });
   const nonEmpty = order.filter(([k]) => (k === "pending" ? pending : data[k] || []).length);
   if (!_ctxCat || !nonEmpty.some(([k]) => k === _ctxCat)) {
-    _ctxCat = nonEmpty.length ? nonEmpty[0][0] : "skills";
+    // keep the ORIGINAL default tab (first non-empty of the five classic
+    // kinds) — adding the new category chips must not move where the panel
+    // opens; only fall back to the impact-ordered first when none of them has
+    // items yet.
+    const _pref = ["skills", "rules", "web", "files", "other"];
+    const _pick = nonEmpty.find(([k]) => _pref.indexOf(k) >= 0) || nonEmpty[0];
+    _ctxCat = _pick ? _pick[0] : "skills";
   }
   const cacheSpan = (_ctxMeta && _ctxMeta.cache)
     ? `<span title="prompt tokens served from the provider's prefix (KV) cache on the last call — a share of the USED tokens, not of the window">cache <b>${_ctxMeta.cache}%</b> <span class="cn">of used · ${_fmtTok(_ctxMeta.cached)}</span></span>`
@@ -441,12 +462,12 @@ function renderCtxItems(box) {
     // the donut segments, sorted big -> small, with short labels so the bars get
     // the width instead of the words.
     const items = bd.map((x, i) => ({
-      label: x.label, tokens: x.tokens || 0, idx: i,
+      label: x.label, tokens: x.tokens || 0, idx: i, key: x.key,
       pct: (x.tokens || 0) / base * 100,
       col: CTX_COLS[i % CTX_COLS.length],
     })).sort((a, b) => b.tokens - a.tokens);
     const bars = items.map(x =>
-      '<div class="bdbar" data-i="' + x.idx + '" title="' + esc(x.label) + " \u00b7 " + _fmtTok(x.tokens) + " tok \u00b7 " + x.pct.toFixed(1) + '% of window">' +
+      '<div class="bdbar" data-i="' + x.idx + '" data-k="' + esc(x.key || "") + '" title="' + esc(x.label) + " \u00b7 " + _fmtTok(x.tokens) + " tok \u00b7 " + x.pct.toFixed(1) + '% of window \u2014 click to list its items">' +
       '<span class="bl">' + esc(_shortLabel(x.label)) + '</span>' +
       '<span class="bt"><i style="width:' + Math.max(x.pct, 1) + "%;background:" + x.col + '"></i></span>' +
       '<b>' + x.pct.toFixed(1) + '%</b><span class="cn">' + _fmtTok(x.tokens) + "</span></div>").join("");
@@ -473,7 +494,8 @@ function renderCtxItems(box) {
       `${_tokSpan(it)}<button type="button" class="ctxcopy mini" data-url="${_attr(it.url)}" title="copy this URL">⧉</button></div>`;
     if (it.path) return `<button type="button" class="ctxitem" data-open="${esc(it.path)}" title="open in the editor: ${esc(it.path)}"><span class="ctxkind">file</span> <span>${label}</span>${_tokSpan(it)}</button>`;
     if (_ctxCat === "other" && it.count !== undefined) return `<div class="ctxitem" title="tool output carried in context (not a file, a web page or a skill)"><span class="ctxkind">out</span> <span>${label}</span> <span class="cn">×${it.count}</span>${_tokSpan(it)}</div>`;
-    return `<div class="ctxitem" title="skill used in this session"><span class="ctxkind">skill</span> <span>${label}</span>${_tokSpan(it)}</div>`;
+    const _tag = CTX_KINDSHORT[it.kind || _ctxCat] || esc(it.kind || _ctxCat);
+    return `<div class="ctxitem" title="carried in context — the items of this slice"><span class="ctxkind">${_tag}</span> <span>${label}</span>${_tokSpan(it)}</div>`;
   }).join("") : '<div class="remaining">nothing here</div>';
   if (!nonEmpty.length) {
     box.innerHTML = head + '<div class="remaining" style="margin-top:8px">Nothing is carried in context yet. Files, web pages, skills and tool output appear here as the agent works — empty categories are hidden.</div>';
@@ -496,6 +518,14 @@ function renderCtxItems(box) {
       b.classList.toggle("hl", on);
       if (on) b.scrollIntoView({ block: "nearest" });
     });
+  });
+  // 2026-12-25: a breakdown bar is a TAB too — clicking it lists that slice's
+  // items below (every category is itemized now), so the bar and the chip are
+  // two doors to the same lower level.
+  box.querySelectorAll(".ctxbd .bdbar").forEach(b => b.onclick = () => {
+    const k = b.getAttribute("data-k");
+    if (!k || !Object.prototype.hasOwnProperty.call(data, k)) return;
+    _ctxCat = k; renderCtxItems(box);
   });
   box.querySelectorAll(".ctxitem[data-open]").forEach(b => b.onclick = () =>
     _openAttachment(_isImage(b.getAttribute("data-open")) ? "img" : "file",

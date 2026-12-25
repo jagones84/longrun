@@ -290,7 +290,13 @@ def enrich_categories(cats, attribution, base, rule_tokens=None):
             elif kind == "rules":
                 tok = rule_tokens.get(it.get("path"), 0)
             else:
-                tok = 0
+                # A category itemized OUTSIDE the transcript attribution —
+                # the system prompt sections, the memory/plan blocks, the
+                # harness/conversation walk, measured overhead — arrives with
+                # its token count already stamped by `context_items`. Keep it;
+                # only the transcript-attributed kinds are recomputed from
+                # `attribution` (there is no observation to pair them to).
+                tok = it.get("tokens") or 0
             it.setdefault("kind", kind)
             it["tokens"] = int(tok or 0)
             it["pct"] = round(it["tokens"] / base * 100, 1) if base else 0.0
@@ -360,11 +366,18 @@ def line_carve_tokens(c):
 #: whose call a compaction dropped). It is a real row with real tokens —
 #: the alternative is a slice the tab cannot account for.
 RESIDUAL_LABELS = {
+    "system": "System prompt — other text",
+    "tools": "Tool schemas — not split by tool",
     "rules": "Rules index — shared prompt text",
     "skills": "Skills section — unattributed output",
+    "memory": "Memory block — unattributed share",
+    "plan": "Plan / task list — unattributed share",
     "web": "Web output — not split by source",
     "files": "File reads — not split by file",
     "other": "Tool output — not split by tool",
+    "harness": "Harness messages — not split",
+    "conversation": "Conversation — not split",
+    "overhead": "Measured overhead — router count vs estimator",
 }
 
 
@@ -407,9 +420,12 @@ def format_summary(items, per_category=TEXT_ITEMS_PER_CATEGORY):
     """Compact text digest of a `context_items` result.
 
     Categories first (sorted by impact, with tokens + pct of the context
-    WINDOW), then the items of every non-empty category in the same
-    order — the harness answering "what is filling my context, by type
-    and by item" reads exactly what the panel renders.
+    WINDOW), then the items of EVERY non-empty category in the same order —
+    the harness answering "what is filling my context, by type and by item"
+    reads exactly what the panel renders. 2026-12-25: every category is
+    itemized now (system / tools / memory / plan / harness / conversation /
+    overhead too, not just the five that had a tab), so the loop walks the
+    breakdown's own keys instead of a fixed five.
     """
     if not items or items.get("available") is False:
         return "context breakdown: unavailable"
@@ -425,14 +441,15 @@ def format_summary(items, per_category=TEXT_ITEMS_PER_CATEGORY):
             b.get("label") or b.get("key") or "?", b.get("tokens") or 0,
             b.get("pct") or 0.0))
     cats = items.get("categories") or {}
-    for kind in ("rules", "files", "skills", "web", "other"):
+    for b in items.get("breakdown") or []:
+        kind = b.get("key")
         rows = cats.get(kind) or []
         if not rows:
             continue
-        lines.append("  [%s]" % kind)
+        lines.append("  [%s]" % (b.get("label") or kind))
         for it in rows[:per_category]:
             cnt = it.get("count")
-            suffix = " ×%d" % cnt if kind == "other" and cnt else ""
+            suffix = " ×%d" % cnt if cnt and cnt > 1 else ""
             lines.append("    %-28s %6d tok  %5.1f%%%s" % (
                 str(it.get("label") or it.get("path") or "?")[:28],
                 it.get("tokens") or 0, it.get("pct") or 0.0, suffix))
