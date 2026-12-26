@@ -6935,7 +6935,7 @@ def _turn_verify_verdict(answer, request_text, sess):
         return None
 
 
-def _blocked_stop(reason):
+def _blocked_stop(reason, closure=False):
     """2026-12-21 (autodebug 20261220-1405): a BLOCKING stop outranks the
     closure verifier. A turn stopped by an anti-loop cap (`same_call_repeat`,
     `blocked_repeat`) or a delegation failure must CLOSE with that reason:
@@ -6943,20 +6943,30 @@ def _blocked_stop(reason):
     re-arm from zero, so the cap fires again and the cycle repeats — the
     exact burn the cap exists to prevent. The keepgoing supervisor already
     honours `lifecycle.is_blocked_stop`; the plain-chat end-game now does
-    too, at both of its relaunch doors (the bounce below and the forced
-    close). Never raises: an unreadable reason is not a blocking stop."""
+    too. Never raises: an unreadable reason is not a blocking stop.
+
+    2026-12-26 (operator; session 9524401f0c6b): a `no_progress` stop is the
+    same class FOR THE VERIFIER BOUNCE — the measured spin (identical
+    re-reads, zero new facts) is exactly what the verifier's CONTINUE
+    re-arms, so it outranks the bounce just like the anti-loop caps above.
+    2026-12-27 (operator: "interrupting abruptly is now the standard"): but
+    it is NOT a lifecycle blocker, so the FORCED CLOSE door opens for it
+    (`closure=True`): the model always gets its one closing round to report —
+    or to run the action it was about to — instead of the turn dying on the
+    harness's own error mid-thought (measured session cc17459ac960: the
+    model said "Ora cancello davvero i job vuoti rimasti" and the fact-free
+    cap cut it before it could). The reason keeps its END_NO_PROGRESS
+    lifecycle class; the closure door runs the report round only — the
+    verifier stays off for a `no_progress` close (see `_verifier_ok`), so no
+    work is relaunched."""
     try:
         from longrun.memory import lifecycle as _lc
         if _lc.is_blocked_stop(reason):
             return True
     except Exception:  # noqa: BLE001 — the guard must never break a turn
         return False
-    # 2026-12-26 (operator; session 9524401f0c6b): a `no_progress` stop is
-    # the same class — the measured spin (identical re-reads, zero new
-    # facts) is exactly what a relaunch re-arms, so the fact-free cap must
-    # outrank the closure verifier just like the anti-loop caps above.
-    # The reason keeps its END_NO_PROGRESS lifecycle class; only the
-    # relaunch doors consult this predicate.
+    if closure:
+        return False
     return reason == "no_progress"
 
 
@@ -12179,7 +12189,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # verifier's second relaunch door (its verdict re-arms work
             # rounds below) — after a BLOCKING stop the turn closes with
             # the gate's own error, exactly like a user abort does.
-            and not _blocked_stop(_kg_stop_reason)):
+            # 2026-12-27 (operator: "interrupting abruptly is now the
+            # standard"): the door stays shut ONLY for the lifecycle
+            # blockers. A `no_progress` / stale stop opens it (`closure=
+            # True`): the model gets ONE closing round to report, or to run
+            # the action it was about to — the verifier is held off for
+            # such a stop below (`_verifier_ok`), so nothing is relaunched.
+            and not _blocked_stop(_kg_stop_reason, closure=True)):
         # JAG-78b: the loop ran out of tool steps without a prose answer — force
         # one, but BUFFER it. Streaming it live leaked raw tool-call JSON into
         # the user's chat bubble when the model kept acting instead of answering
@@ -12203,7 +12219,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # answer, not three. The model already produced nothing four times; three
         # more "give me the RESULT" rounds only added rows to the chat (measured
         # session b7329cccf94c: three `final` injections after every failed turn).
-        _final_tries = 1 if _kg_stop_reason == "empty_reply" else 3
+        # 2026-12-27 (operator: "interrupting abruptly is now the standard"): a
+        # `no_progress` stop earns the SAME one-round courtesy — the model gets a
+        # single closing round to report (or to run the action it was about to),
+        # never a three-round re-argue of a spin the fact-free cap just measured.
+        _final_tries = 1 if _kg_stop_reason in ("empty_reply", "no_progress") else 3
         # 2026-12-05: the closing rounds no longer treat WORK as a failed answer. A
         # round that carries a VALID ACTION is executed below and handed back its
         # attempt (up to CHAT_CLOSE_ACTIONS times), so the harness stops a turn only
@@ -12227,8 +12247,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # this verifier. `goal_mode` is False once a goal completes, so the old gate
         # turned the verifier ON exactly for the goal it had just closed — 24 rounds
         # of judge calls (7.09M tokens measured) re-opening finished work.
+        # 2026-12-27 (operator: "interrupting abruptly is now the standard"): the
+        # forced-close door is now open for a `no_progress` stop, so the verifier
+        # is held OFF for it — the closing round reports (or runs the pending
+        # action) but its verdict must NOT re-arm the spin the fact-free cap just
+        # measured (the 2026-12-26 burn this guard prevents).
         _verifier_ok = bool(_total_work_steps and not autonomous and not plan_only
                             and not goal_mode and _request_thread_text
+                            and _kg_stop_reason != "no_progress"
                             and not _goal_already_closed(sess))
         # 2026-12-07 (session `Git_merger`): the verifier's CONTINUE re-arm is
         # one-shot, so a model that keeps WORKING on the fix it was told is still
