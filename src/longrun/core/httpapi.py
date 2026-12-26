@@ -917,14 +917,16 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     # SECOND turn's registration, so /api/chat/live reported idle and /api/chat/
     # attach could not resume a turn that was in fact still running.
     _turn_tok = object()
+    # 2026-12-26: the streaming turn's ORIGIN → `chat.run.started_ts`, so the client clock is continuous.
+    _turn_origin = time.time()
     events.register_active(sess["id"],
-                           {"ev0": feed_seq(), "ts": time.time(), "tok": _turn_tok},
+                           {"ev0": feed_seq(), "ts": _turn_origin, "started_ts": _turn_origin, "tok": _turn_tok},
                            turn_id=turn_id)
     # 2026-11-10: the streaming path registers here directly (not via turn_begin),
     # so the durable inflight mirror is written here too (core/inflight.py).
     try:
         from longrun.core import inflight as _inflight
-        _inflight.begin(sess["id"], _turn_tok)
+        _inflight.begin(sess["id"], _turn_tok, started_ts=_turn_origin)
     except Exception:  # noqa: BLE001 — bookkeeping must not break a turn
         pass
     # JAG-431q / W1: drop any abort LEFT OVER from a previous turn AT TURN START —
@@ -1065,12 +1067,14 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             trace = RunTrace("chat", goal=message[:120], model=target, session=sess["id"])
             trace.span("chat.stream", session=sess["id"])
             q.put("event: chat.run\ndata: %s\n\n" % json.dumps(
-                {"run_id": trace.id, "session": sess["id"]}))
+                {"run_id": trace.id, "session": sess["id"],
+                 "started_ts": _turn_origin}))
             # JAG-323: mirror the turn START onto the GLOBAL feed (chat.done already
             # is). Without it, a turn this browser did not begin — a headless job or
             # routine turn — never flipped the session's "running" marker, so the
             # session looked idle while the model burned GPU ("phantom run").
-            _run_fields = {"run_id": trace.id, "session": sess["id"]}
+            _run_fields = {"run_id": trace.id, "session": sess["id"],
+                           "started_ts": _turn_origin}
             if turn_id:
                 _run_fields["turn_id"] = turn_id
             publish("chat.run", **_run_fields)
@@ -4490,8 +4494,11 @@ class Handler(BaseHTTPRequestHandler):
             # f961feac94bf: `turns` carries the feed id the turn STARTED at, so a client
             # can replay exactly that turn from the shared feed instead of opening
             # a private `/api/chat/attach` socket. `active` keeps its old shape.
+            # 2026-12-26: `started_ts` (the turn's ORIGINAL origin) lets a client that
+            # re-attaches MID-turn paint the continuous elapsed time, not from 0.
             snap = events.active_snapshot()
-            turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id")}
+            turns = {sid: {"ev0": info.get("ev0"), "turn_id": info.get("turn_id"),
+                           "started_ts": info.get("started_ts")}
                      for sid, info in snap.items()}
             # W2: the typed inbox depth per RUNNING session — a running turn with a
             # backlog reads differently from a busy-but-current one, and a steer a

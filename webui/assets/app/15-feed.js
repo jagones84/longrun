@@ -24,7 +24,7 @@ function _userAttachmentsPresent(atts) {
 import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
 import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
 import { authQS, who } from './03-pwa.js';
-import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnBegin, _turnEnd, endStream } from './04-toolcards.js';
+import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnBegin, _turnEnd, _setTurnOrigin, endStream } from './04-toolcards.js';
 import { _applyFinalReply, _attachmentPending, _goalVerdictRow, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -521,6 +521,10 @@ function attachTurn(sid, since) {
 async function _resumeTurnFromFeed(sid, since) {
   const out = await api("GET", "/api/chat/live");
   const info = ((out && out.turns) || {})[sid] || {};
+  // 2026-12-26: adopt the running turn's ORIGIN before replaying it, so the replayed
+  // "Worked for" header shows the WHOLE-turn total (continuous across the restart),
+  // not a clock restarting at the replay instant.
+  _setTurnOrigin(sid, info.started_ts);
   const after = Number(since || 0) || Number(info.ev0 || 0) || 0;
   if (!after) throw new Error("no resume point");
   const ch = _turnChannels.get(sid);
@@ -945,7 +949,7 @@ function _feedReplay(ev) {
     return;
   }
   if (kind === "graph.node.added" || kind === "graph.node.updated") { applyGraphEvent(d); return; }
-  if (kind === "chat.run") { if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); } return; }
+  if (kind === "chat.run") { if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); _setTurnOrigin(d.session, d.started_ts); } return; }
   if (kind === "chat.done") {
     if (d.session) setRunning(d.session, false);
     _syncModelOnDone(d);
@@ -1297,6 +1301,10 @@ function connectFeed() {
   es.addEventListener("chat.run", e => {
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     if (d.session) { _streamedDone[d.session] = false; setRunning(d.session, true); }
+    // 2026-12-26 (operator: "the turn time … resets at restart … shall be continuous"):
+    // record the turn's ORIGIN before opening the fold, so a clock that opens now — or
+    // one the own-send path already opened — is re-based to the WHOLE-turn total.
+    if (d.session) _setTurnOrigin(d.session, d.started_ts);
     // 2026-12-14: the feed is the ONE page-wide turn boundary (the per-turn stream is
     // no longer one, f961feac94bf). A turn this tab did not begin — a verifier/job/
     // teammate CONTINUE — must get its OWN "Worked for" fold here, or it would re-time

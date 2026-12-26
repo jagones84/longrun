@@ -87,8 +87,8 @@ def _body(source: str, name: str, next_name: str) -> str:
 
 # --- A: one clock, persisted on the answer ---------------------------------
 check("A1 the turn clock starts where the run ledger starts",
-      "_turn_t0 = time.time()" in AGENT
-      and AGENT.find("_turn_t0 = time.time()") < AGENT.find("runmetrics.start("))
+      "_turn_t0 = _turn_origin or time.time()" in AGENT
+      and AGENT.find("_turn_t0 = _turn_origin or time.time()") < AGENT.find("runmetrics.start("))
 stats = _body(AGENT, '_turn_stats = {"duration_s"', "meta = {\"model\": model")
 check("A2 the summary carries duration, rounds, steps and tokens",
       all(k in stats for k in ('"duration_s"', '"iterations"', '"steps"', '"tokens"')))

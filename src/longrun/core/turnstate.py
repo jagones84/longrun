@@ -63,12 +63,25 @@ def _write(sid, data):
         pass
 
 
-def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0):
-    """Open the turn's checkpoint (counters start at zero for a fresh turn)."""
+def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=None):
+    """Open the turn's checkpoint (counters start at zero for a fresh turn).
+
+    `started_ts` (2026-12-26, operator: *"the turn time … resets at restart …
+    shall be continuous"*): the turn's ORIGINAL start time. A fresh turn passes
+    None (stamped now); a RESUMED turn passes the origin it already had, so its
+    whole-turn elapsed time survives the restart and keeps counting. Returns the
+    origin actually used, so the caller's own clock adopts the SAME instant.
+    """
+    try:
+        _o = float(started_ts) if started_ts else time.time()
+    except (TypeError, ValueError):
+        _o = time.time()
     _write(sid, {"state": "running", "iters": int(iters or 0),
                  "work_steps": int(work_steps or 0),
                  "total_work_steps": int(total_work_steps or 0),
-                 "nudges": int(nudges or 0), "pending_tool": None})
+                 "nudges": int(nudges or 0), "pending_tool": None,
+                 "started_ts": round(_o, 3)})
+    return _o
 
 
 def checkpoint(sid, *, iters=None, work_steps=None, total_work_steps=None,

@@ -4,7 +4,7 @@
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _placeWork, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
-import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _turnClockDrop, _turnClockRelease, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
+import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _setTurnOrigin, _turnClockDrop, _turnClockRelease, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
@@ -442,6 +442,11 @@ async function loadHistory() {
   const _pHist = api("GET", "/api/history?session=" + encodeURIComponent(_historySid));
   const _pGraph = api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph").catch(() => null);
   const _pTitles = loadThreadTitles(_historySid);
+  // 2026-12-26 (operator: "the turn time … resets at restart … shall be continuous"):
+  // a reload after a restart gets NO fresh `chat.run` (the turn started before it), so
+  // the running turn's ORIGIN must be read here — once, in parallel — and adopted
+  // BEFORE the replay opens the header, or the clock restarts at 0s and never corrects.
+  const _pLive = api("GET", "/api/chat/live").catch(() => null);
   const s = await _pHist;
   if (_stale()) return;
   if (s && s.error) {
@@ -468,6 +473,13 @@ async function loadHistory() {
   // labelled correctly as it is created.
   await _pTitles;
   if (_stale()) return;
+  // Adopt the running turn's ORIGIN (from /api/chat/live) BEFORE the replay opens any
+  // header, so a restart-resumed turn's "Worked for" carries the whole-turn total.
+  try {
+    const _lv = await _pLive;
+    const _lt = ((_lv && _lv.turns) || {})[_historySid] || {};
+    if (_lt.started_ts) _setTurnOrigin(_historySid, _lt.started_ts);
+  } catch (e) { /* no live turn → the clock opens at the wall-clock origin */ }
   // JAG-194: include every plan's nodes in byId so the transcript still resolves
   // cards that referenced an older plan's ids; the ACTIVE node is current-plan only.
   const _pnodes = planNodes(g);
