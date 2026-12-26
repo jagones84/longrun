@@ -171,35 +171,22 @@ python forge.py paperclip-bot     # one invocation JSON on stdin, NDJSON frames 
 
 See `integrations/paperclip/README.md` for the adapter install and configuration.
 
-### Metaharness paperclip: point a session at an external harness
+### Metaharness paperclip: an external harness is a provider
 
-| Command | Endpoint | Notes |
-|---|---|---|
-| `harness-path probe <path>` | — (local) | validate + harmlessly probe a harness path (`--version`/`--help`, exit 0 = working) |
-| `harness-path attach <SID> <path>` | `POST /api/sessions/<id>/harness` | probe first; the server refuses a dead harness |
-| `harness-path detach <SID>` | `POST /api/sessions/<id>/harness` (`""`) | back to a plain Longrun session |
-| `harness-path show --session <SID>` | `GET /api/sessions` | the session's `harness_path` + `HARNESS:` label |
-| `harness-path ls` | `GET /api/sessions` | every session with a harness attached |
-| `harness-path drivers` | — (local) | the effective driver table: which harness binary matches which argv/flags (`config/harness.yaml`) |
-| `harness-path run <SID> "<prompt>"` | `POST /api/sessions/<id>/harness/run` | run ONE turn ON the attached harness binary, streaming its stdout back |
-| `sessions new "t" --harness <path>` | `POST /api/sessions` (or `GET /api/sessions/new?...&harness_path=…`) | born already pointed |
-
-The attached harness is a HARNESS, not a model: `harness_path` is the
-filesystem path of an already installed harness (Claude Code, Codex CLI,
-OpenClaw, Hermes, Trae, Longrun itself — see `HARNESS_PATH.md`), rendered as
-a `HARNESS:` label distinct from the LLM `model` label. `sessions ls` prints
-`[harness: <path>]` on the row. When the driver table sets `delegate: true`
-(and `harness-path run` sets it for one call) a chat turn is delegated to that
-binary instead of the in-process model, and its reply is rendered in the
-transcript — see `HARNESS_PATH.md`.
+An already installed external harness (Claude Code, Codex CLI, OpenClaw,
+Hermes, Trae, Longrun itself — see `HARNESS_PATH.md`) is offered as a
+**provider with `kind: harness`** in the model catalogue. Pick `claude-code`
+(or `codex`) as a session's model — in the WebUI model menu, or with
+`sessions fork … --model claude-code` — and every turn of that session runs on
+the harness binary instead of the in-process LLM. There is **no dedicated CLI
+verb**: the model pick IS the wiring. The binary authenticates with its OWN
+account/login, so no Longrun provider key is needed. The harness keeps its own
+conversation; Longrun stores its session id per session and resumes it on the
+next turn. The driver table (which argv/flags each binary matches, plus its
+resume shape) is `config/harness.yaml`.
 
 ```bash
-python3 forge.py harness-path probe claude
-python3 forge.py harness-path attach 4f503dc92a29 claude
-python3 forge.py sessions ls            # the row says [harness: /home/.../claude]
-python3 forge.py harness-path drivers   # which argv/flags each binary matches
-python3 forge.py harness-path run 4f503dc92a29 "summarise this repo"
-python3 forge.py harness-path detach 4f503dc92a29
+python3 forge.py sessions fork 4f503dc92a29 --model claude-code   # this session's turns run on the harness
 ```
 
 ### Sessions & history
@@ -962,8 +949,6 @@ are aliases of the same verbs.
 | POST | `/api/sessions` | `sessions new` |
 | POST | `/api/sessions/<id>/fork` | `sessions fork` |
 | POST | `/api/sessions/<id>/counterfactual` | `sessions counterfactual HANDLE --arg k=v` (one read-only call re-executed with one fact changed; the response carries the `repair` the moved fact implies) |
-| POST | `/api/sessions/<id>/harness` | `harness-path attach` / `harness-path detach` (point a session at an external harness; a dead path is refused) |
-| POST | `/api/sessions/<id>/harness/run` | `harness-path run <SID> "<prompt>"` (run ONE turn ON the attached external harness binary; streams its stdout back) |
 | POST | `/api/sessions/<id>/counterfactual/model` | `sessions model-counterfactual INDEX --content "text"` (one stored message replaced; the model re-asked, nothing executed; `-1` = last intervenable message; verdict `same-action`/`different-action`/`no-action`) |
 | POST | `/api/sessions/<id>/counterfactual/chain` | `sessions counterfactual-chain '[{"handle":"#a","change":{…}}, …]'` (CausalFlow causal score over SEVERAL recorded steps: each replayed, then aggregated; `single-culprit`/`multiple-sufficient`/`no-single-culprit`; bounded at 12 steps) |
 | POST | `/api/docs/plan` | `docs plan` |

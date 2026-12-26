@@ -96,8 +96,9 @@ check("A1 LIVE_OPERATOR_FIELDS names the fields an operator can change mid-run",
       # 2026-12-08: `title` was added as a live operator field (architect.py:3133 relies on
       # it: "`title` is a live operator field (`stores.LIVE_OPERATOR_FIELDS`)"). The field
       # set is a deliberate superset of the original two, so the pin follows the source.
-      # 2026-12-13: `harness_path` added by the same test — it has its OWN attach/detach
-      # endpoint and must survive a stale writer (stores.py:1299-1301).
+      # 2026-12-13: the external-harness field joined LIVE_OPERATOR_FIELDS by this
+      # same test; 2026-12-26 it became the harness RESUME id (`harness_session`) —
+      # still a live operator field that must survive a stale writer (stores.py).
       stores.LIVE_OPERATOR_FIELDS == ("model", "workspace", "title", "harness_session"),
       stores.LIVE_OPERATOR_FIELDS)
 
