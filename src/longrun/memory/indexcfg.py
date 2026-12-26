@@ -53,6 +53,11 @@ DEFAULT_CONFIG = {
     "media_transcriber_model": "small",
     "media_transcriber_language": "",
     "chunk_lines": 60,
+    # Hard cap per chunk in chars. 12000 chars ≈ 3000-4000 tokens worst-case
+    # code — safely under the 8192-token embedder limit
+    # (text-embedding-3-small), so no chunk is ever rejected by the provider
+    # (live failure 2026-12-26: "maximum input length is 8192 tokens").
+    "chunk_max_chars": 12000,
     "overlap_lines": 8,
     "ignore": ["*.min.js", "*.min.css", "*.map", "*.lock", "*.svg", "*.ipynb"],
     # The CODEBASE index maps the product, not its test suite: `tests/`, `spec/`,
