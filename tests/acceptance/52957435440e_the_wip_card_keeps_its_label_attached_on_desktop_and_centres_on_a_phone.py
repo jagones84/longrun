@@ -176,6 +176,14 @@ check("F1 EVERY graph row carries the lane height (no row can clip its own lane)
 check("G1 on a phone a graph row may grow past the lane height",
       re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: auto; min-height: 44px; \}", _ph)
       is not None)
+# the generic rule alone LOSES the cascade: `.gitwc`/`.gitg2` rows carry their own
+# 44px rules at higher specificity (proven live 2026-12-26: rows stuck at 44px while
+# their bodies measured 55–201px). The overrides must match that specificity.
+check("G1b ...at the WIP/commit rows' own specificity, or the cascade keeps 44px",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{ height: auto; min-height: 44px; \}", _ph)
+      is not None
+      and re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitg2 \{ height: auto; min-height: 44px; \}", _ph)
+      is not None)
 check("G2 ...and its lane SVG stretches to the row's full height",
       re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitg \{ align-self: stretch; height: 100%; \}", _ph)
       is not None)
@@ -192,6 +200,6 @@ check("G5 the lifecycle chip drops a who the owner chip already printed",
 
 print()
 if _fail:
-    print("%d/%d FAILED" % (len(_fail), len(_fail) + 22))
+    print("%d/%d FAILED" % (len(_fail), len(_fail) + 23))
     sys.exit(1)
-print("22/22 PASS")
+print("23/23 PASS")
