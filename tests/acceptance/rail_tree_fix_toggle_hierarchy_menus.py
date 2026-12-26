@@ -34,6 +34,7 @@ def _read(rel):
 js = _read("webui/assets/app/09-sessions.js")
 css = _read("webui/assets/app.css")
 drag = _read("webui/assets/dragsort.js")
+boot = _read("webui/assets/app/23-layout-boot.js")
 
 # 1. Toggle works: a hold alone never suppresses the click; the toggle flips
 #    the painted DOM state and persists that same state.
@@ -43,6 +44,12 @@ check("drag: touch hold arms drag without suppressing the click",
 check("toggle flips the painted DOM state (not only localStorage)",
       'secs[0].classList.contains("collapsed")' in js
       and "_paintGroupOpen(sec, willOpen)" in js)
+# Regression (operator 2026-12-26: "now i cant collapse expand teams"): the
+# first version computed willOpen = !collapsed, i.e. it re-painted the CURRENT
+# state — every click was a no-op. Polarity must be: collapsed -> open.
+check("toggle polarity: a collapsed group OPENS on click (not a no-op repaint)",
+      'secs.length ? secs[0].classList.contains("collapsed")' in js
+      and '!secs[0].classList.contains("collapsed")' not in js)
 check("toggle still persists the open list",
       "_rememberGroupOpen(key, willOpen)" in js
       and "sf_open_groups" in js)
@@ -80,6 +87,21 @@ check("team organigram reuses _showAgentInOrganigram (no second implementation)"
 check("team organigram focuses the lead (member with reports) else first member",
       "ag.reports && ag.reports.length" in js
       and "(g.sessions || [])[0]" in js)
+
+# 4. Open-state is ONE synced truth (operator 2026-12-26: "sort filters and
+#    drag sessions tools are not update for this still"): every painter goes
+#    through _paintGroupOpen, which persists + repaints the aggregate button;
+#    full re-renders (sort/filter/drag) seed from the PAINTED DOM, and the
+#    expand-all button reads the DOM — storage is only the pre-first-paint
+#    fallback, never a competing truth.
+check("paint is the single writer (persist + button repaint in _paintGroupOpen)",
+      "_rememberGroupOpen(sec.dataset.groupKey, willOpen);" in js
+      and "_paintRailToggle();" in js)
+check("re-render seeds open-state from painted DOM before clearing the box",
+      "_paintedOpen" in js and "_hasPainted ? _paintedOpen.slice() : _openGroups()" in js
+      and js.count("_paintedOpen.slice()") >= 2)
+check("expand-all button reads the painted DOM, storage only as fallback",
+      'secs.some(s => !s.classList.contains("collapsed"))' in boot)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

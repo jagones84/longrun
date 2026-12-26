@@ -1127,6 +1127,11 @@ $("chatReloadBtn").onclick = () => reloadChat();
 /* d2e58ffba442: one toggle per rail head — the click reads the DOM for the direction, the
    glyph carries the state, the name says what the click WILL do. */
 function _railGroupsOpen() {
+  // rail-open-state-sync: the painted DOM is the truth (see _paintGroupOpen).
+  // Reading storage here let the button claim a state the page was not in
+  // after any in-place fold. Fall back to storage only before first paint.
+  const secs = [...document.querySelectorAll("#sessions .sgroup")];
+  if (secs.length) return secs.some(s => !s.classList.contains("collapsed"));
   const open = _openGroups() || [];
   return (_lastGroupKeys || []).some(k => open.indexOf(k) >= 0);
 }

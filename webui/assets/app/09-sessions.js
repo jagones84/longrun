@@ -721,6 +721,13 @@ function _setOpenGroups(list) {
 function _paintGroupOpen(sec, willOpen) {
   if (!sec) return;
   sec.classList.toggle("collapsed", !willOpen);
+  // rail-open-state-sync: paint is the ONE writer of open-state. Every path
+  // that changes a group (header toggle, expand/collapse-all, reveal-on-
+  // select) goes through here, so persist + repaint the aggregate button
+  // here too — storage and the button can never drift from what is painted,
+  // which is what made sort/filter/drag re-renders resurrect stale state.
+  _rememberGroupOpen(sec.dataset.groupKey, willOpen);
+  _paintRailToggle();
   const head = sec.querySelector(".sgroup-h");
   if (!head) return;
   const chev = head.querySelector(".chev");
@@ -762,7 +769,7 @@ function _toggleGroup(key) {
   const secs = [...document.querySelectorAll(
     '#sessions .sgroup[data-group-key="' + CSS.escape(key) + '"]')];
   const open = _openGroups() || [];
-  const willOpen = secs.length ? !secs[0].classList.contains("collapsed")
+  const willOpen = secs.length ? secs[0].classList.contains("collapsed")
                                : open.indexOf(key) < 0;
   _rememberGroupOpen(key, willOpen);
   secs.forEach(sec => _paintGroupOpen(sec, willOpen));
@@ -1286,7 +1293,17 @@ async function _loadSessionsOnce() {
     _pruneChatScrollState(out.sessions);
     _pruneDraftState(out.sessions);
   }
-  const box = $("sessions"); box.innerHTML = "";
+  const box = $("sessions");
+  // rail-open-state-sync: capture the PAINTED open-state before clearing.
+  // A sort/filter/drag re-render rebuilds every group from the stored list;
+  // seeding that list from what is on screen keeps the operator's collapsed
+  // groups collapsed instead of resurrecting whatever storage last held.
+  const _paintedSecs = [...box.querySelectorAll(".sgroup")];
+  const _paintedOpen = _paintedSecs
+    .filter(s => !s.classList.contains("collapsed"))
+    .map(s => s.dataset.groupKey).filter(Boolean);
+  const _hasPainted = _paintedSecs.length > 0;
+  box.innerHTML = "";
   // f853eef9ef04: ONE filter+sort state for the rail, the same spec the Control AGENTS
   // table mounts (webui/assets/filtersort.js). refreshTeams() clamps a stored
   // team id that no longer exists against the team list this render just loaded.
@@ -1433,7 +1450,7 @@ async function _loadSessionsOnce() {
     delete box.dataset.flatOrderGroup;
     const _pstored = _projSessOrderLoad();
     const _pstoredFor = (g) => (_manual ? (_pstored[g] || []) : []);
-    let open = _openGroups();
+    let open = _hasPainted ? _paintedOpen.slice() : _openGroups();  // rail-open-state-sync: painted DOM wins over storage
     if (open === null) {   // first run: everything collapsed except the active session's project
       const me0 = sessionId ? _all.find(s => s.id === sessionId) : null;
       open = sessionId ? [me0 ? (_isScratchWs(me0.workspace) ? "__scratch__" : _projKeyOf(me0)) : "__noproj__"] : [];
@@ -1600,7 +1617,7 @@ async function _loadSessionsOnce() {
     // JAG-415: expand the active session's own team group ONLY on a redirect or a
     // selection (never on a plain re-render — else the user could not collapse the
     // group of their own active session).
-    let open = _openGroups();
+    let open = _hasPainted ? _paintedOpen.slice() : _openGroups();  // rail-open-state-sync: painted DOM wins over storage
     if (open === null) {   // first run: everything collapsed except the active session's group
       const at = sessionId ? teamsOf({ id: sessionId }) : [];   // team IDS this session is in
       open = sessionId ? (at.length ? at : ["__none__"]) : [];
