@@ -2831,7 +2831,40 @@ def _repeat_success_block_note(tool, repeats, hints):
     ])
 
 
-def _repeat_cached_note(tool, repeats, cached, hints):
+def _read_resume_call(cached, path=""):
+    """The exact resume CALL for a TRUNCATED `fs.read` repeat, or "".
+
+    2026-12-26 (operator, session `telegram` 07:57): an identical
+    `fs.read {path, max_bytes:200}` of a 582735-byte file was re-served 4x and
+    the block steer re-echoed that SAME 200 bytes under "The observation below
+    is CACHED … byte-identical to what you already hold" — re-anchoring the
+    model on the window it had to leave. Repeating a window returns the same
+    bytes by definition, so the productive move is the NEXT window: name it,
+    computed from the observation's OWN recorded resume point
+    (`next_start_line`) and total, and DROP the cached bytes.
+    """
+    text = str(cached or "")
+    if '"truncated": true' not in text and '"truncated":true' not in text:
+        return ""
+    m = re.search(r'"next_start_line":\s*(\d+)', text)
+    if not m:
+        return ""
+    nxt = int(m.group(1))
+    tot = re.search(r'"total_bytes":\s*(\d+)', text)
+    got = re.search(r'"bytes":\s*(\d+)', text)
+    call = ('fs.read {"path": "%s", "start_line": %d}' % (path, nxt) if path
+            else 'fs.read {"start_line": %d}' % nxt)
+    return "\n".join([
+        "This `fs.read` was TRUNCATED — it returned only the FIRST %s bytes "
+        "of %s." % (got.group(1) if got else "?", tot.group(1) if tot else "?"),
+        "Repeating the same window returns those SAME bytes — it can never "
+        "advance. Do NOT re-issue it. The ONE call that makes progress is:",
+        call,
+        "(omit `max_bytes`: the default reads far more than this window did.)",
+    ])
+
+
+def _repeat_cached_note(tool, repeats, cached, hints, path=""):
     """Block note for a READ-ONLY repeat, with the cached observation.
 
     Same first line as `_repeat_success_block_note` (pins and renderers key
@@ -2839,9 +2872,16 @@ def _repeat_cached_note(tool, repeats, cached, hints):
     for a read-only call the model loses nothing by not re-executing — it
     holds these exact bytes — and the turn is never stopped for re-asking.
     The cached body is capped: its point is a reminder, not a re-read.
+
+    A TRUNCATED read is the exception (2026-12-26): re-echoing the loop window
+    only re-anchors the model on it, so the note hands the exact resume CALL
+    instead of the cached bytes (`_read_resume_call`).
     """
     note = _repeat_success_block_note(tool, repeats, hints)
     body = str(cached or "").strip()
+    resume = _read_resume_call(body, path)
+    if resume:
+        return note + "\n" + resume
     if body:
         note += ("\nThe observation below is CACHED from your last identical "
                  "call — it is byte-identical to what you already hold:\n"
@@ -10627,7 +10667,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     if tool in _repeat_readonly:
                         _inject(_repeat_cached_note(
                             tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
-                            _skill_hints(tool)), "nudge")
+                            _skill_hints(tool),
+                            args.get("path") if isinstance(args, dict) else ""),
+                            "nudge")
                     elif tool in _repeat_receipt:
                         _inject(_repeat_receipt_note(
                             tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
@@ -10673,7 +10715,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_repeat_cached_note(
                         tool, _rep_n, _read_last_obs.get(_rp_block),
-                        _skill_hints(tool)), "nudge")
+                        _skill_hints(tool),
+                        args.get("path") if isinstance(args, dict) else ""),
+                        "nudge")
                     if _read_warn:
                         _inject(_repeat_warn_note(tool, _rep_n), "nudge")
                     continue
