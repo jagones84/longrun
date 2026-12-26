@@ -62,6 +62,7 @@ Two branches editing the SAME file do NOT merge in any order: order is decided, 
 
 **Deliveries are scratch, never root files.** Delivery/report/summary documents an agent produces go ONLY to `<workspace>/.longrun/scratch/` — never as new files at the shared-checkout root or any tracked path (measured 2026-12-26: `FIX-DELIVERY-FINAL.md` etc. dirtied `Experimental-Refactor`; `guard_git` blocks git mutations, not `fs.write`). Every agent runs `git status --short` at START and END of its turn (see Sweep below) and moves/deletes any untracked root file it created before finishing; a turn that ends with new untracked root files is a defect, not a delivery.
 
+Enforcement (J53 hardening, separate from the rule above): `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; an end-of-turn `git status` sweep is mandatory and untracked root files must be moved to scratch before merge/finish.
 
 Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
 

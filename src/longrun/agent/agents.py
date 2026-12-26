@@ -290,12 +290,15 @@ class AgentRegistry:
                        for r in self.reports_of(a["id"])):
                 return False
             mgr_id = str(a.get("reports_to") or "").strip()
-            if not mgr_id or mgr_id == "architect" \
-                    or mgr_id.startswith("architect_"):
+            if not mgr_id:
                 return True
             mgr = self.resolve(mgr_id)
             if mgr is None:
-                return False  # dangling manager: fail closed
+                # Unresolvable reports_to fails closed — including a dangling
+                # literal "architect" with no Architect record in the store.
+                return False
+            if str(mgr.get("session") or "") == "architect":
+                return True  # the Architect: never disqualifies
             # Walk the manager chain (cycle-safe): any same-team ancestor
             # disqualifies; the Architect and outside-team managers do not.
             seen = {a["id"]}
@@ -310,8 +313,7 @@ class AgentRegistry:
                 if scope & set(self.teams_for(cid)):
                     return False
                 nxt = str(cur.get("reports_to") or "").strip()
-                if not nxt or nxt == "architect" \
-                        or nxt.startswith("architect_"):
+                if not nxt:
                     break
                 cur = self.resolve(nxt)
                 if cur is None:

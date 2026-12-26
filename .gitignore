@@ -1,5 +1,7 @@
 __pycache__/
 .pytest_cache/
+# runtime-generated MCP gateway state, never source
+.mcp-gateway/
 data/
 # The LHB corpus' task workspaces ship their OWN data/ fixtures — they are part
 # of the deterministic benchmark, not runtime output (ef9a84e305a5 staged `data/` from
@@ -252,6 +254,3 @@ config/*.local.json
 # server (LSP index cache + project config). Tool state, never shipped —
 # same category as .trae/ and .omc/ above.
 .serena/
-
-# MCP gateway runtime state (per-machine, generated): never shipped.
-.mcp-gateway/

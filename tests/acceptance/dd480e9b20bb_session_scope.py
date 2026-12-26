@@ -49,11 +49,18 @@ def check(name, ok, detail=""):
 
 
 reg = AG.REGISTRY
+from longrun.orchestrate import teams as _TM0  # noqa: E402
+_T0 = _TM0.REGISTRY.create("Scope Lead Team")["team"]["id"]
 LEAD = reg.designate("s-lead", name="Lead")["agent"]["id"]
+_TM0.REGISTRY.add_member(_T0, LEAD)  # J53: team-top requires team membership
 SUB = reg.designate("s-sub", name="Sub", reports_to="s-lead")["agent"]["id"]
+_TM0.REGISTRY.add_member(_T0, SUB)  # J53: in-team report for the lead
 WORKER = reg.designate("s-worker", name="Worker", reports_to="s-sub")["agent"]["id"]
 OUTSIDE = reg.designate("s-outside", name="Outsider")["agent"]["id"]
 GRANTED = reg.designate("s-granted", name="Granted")["agent"]["id"]
+_TM0.REGISTRY.add_member(_T0, GRANTED)  # J53: second team-top needs membership too
+GSUB = reg.designate("s-granted-sub", name="Granted Sub", reports_to="s-granted")["agent"]["id"]
+_TM0.REGISTRY.add_member(_T0, GSUB)  # J53: in-team report for the granted lead
 for _sid in ("s-lead", "s-sub", "s-worker", "s-outside", "s-granted", "s-plain"):
     STORES.get_or_create_session(_sid)
 LRA.set_session_access("s-granted", True)

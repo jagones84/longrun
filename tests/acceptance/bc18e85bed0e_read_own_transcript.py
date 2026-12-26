@@ -54,8 +54,12 @@ def check(name, ok, detail=""):
 
 
 reg = AG.REGISTRY
+from longrun.orchestrate import teams as _TMr  # noqa: E402
+_tidr = _TMr.REGISTRY.create("Read Lead Team")["team"]["id"]
 reg.designate("s-lead", name="Lead")
+_TMr.REGISTRY.add_member(_tidr, reg.resolve("s-lead")["id"])  # J53: team-top membership
 reg.designate("s-sub", name="Sub", reports_to="s-lead")
+_TMr.REGISTRY.add_member(_tidr, reg.resolve("s-sub")["id"])  # J53: in-team report
 reg.designate("s-worker", name="Worker", reports_to="s-sub")
 reg.designate("s-outside", name="Outsider")
 for _sid in ("s-lead", "s-sub", "s-worker", "s-outside"):

@@ -1216,6 +1216,19 @@ def _fs_write(args, run_id):
     ok_mw, err_mw = matrix_guard.check_write_allowed(path)
     if not ok_mw:
         return {"ok": False, "exit_code": 126, "error": err_mw, "path": path}
+    # J53 dirty-checkout guard: no NEW file at the workspace root (deliveries
+    # go to .longrun/scratch/). Operator/architect/telegram turns exempt.
+    _caller = str(run_id or "")
+    _exempt = (_caller == "architect" or _caller.startswith("architect_")
+               or _caller == "telegram")
+    if not _exempt:
+        _root = os.path.abspath(args.get("workspace") or os.getcwd())
+        from longrun.util import fswrite as _fw_guard
+        if not _fw_guard.guard_new_root_write(path, _root):
+            return {"ok": False, "exit_code": 126, "path": path,
+                    "error": ("refusing a NEW file at the workspace root (%s): "
+                              "deliveries/reports go to .longrun/scratch/ "
+                              "(J53 dirty-checkout guard)" % path)}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     content = str(args.get("content", ""))
     append = bool(args.get("append"))
@@ -4189,12 +4202,15 @@ def _may_message(caller, target, verb="message"):
             try:
                 from longrun.memory import stores as _stores_gate
                 _sess_me = _stores_gate.load_session(caller)
-            except Exception:  # noqa: BLE001 — try the agent's own session
-                try:
+                if _sess_me is None:
+                    # Caller may be an A-id: fall back to THIS agent's own
+                    # session record (me is the caller, resolved above).
                     _own = str(me.get("session") or "")
                     _sess_me = _stores_gate.load_session(_own) if _own else None
-                except Exception:  # noqa: BLE001 — fail closed below
-                    _load_failed = True
+                if _sess_me is None:
+                    _load_failed = True  # no caller record: fail closed
+            except Exception:  # noqa: BLE001 — fail closed below
+                _load_failed = True
             _explicit = (_sess_me or {}).get("allow_architect")
             if isinstance(_explicit, bool):
                 if _explicit:
