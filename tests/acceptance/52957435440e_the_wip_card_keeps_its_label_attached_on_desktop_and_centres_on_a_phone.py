@@ -170,9 +170,14 @@ check("F1 EVERY graph row carries the lane height (no row can clip its own lane)
 # information … many info may go newline if forced not seeable in squeezed
 # layout"*): the 44px height stays the DESKTOP contract (F1/C2 above are
 # untouched), but on a phone the row grows with its wrapped text. The lane
-# invariant survives in its new form: the row's SVG is stretched to the row's
-# full height (viewBox + preserveAspectRatio="none", the `gitcflanes`
+# invariant survives in its new form: the row's lane SVG is stretched to the
+# row's full height (viewBox + preserveAspectRatio="none", the `gitcflanes`
 # mechanism), so the drawing still spans the row exactly — no seam, no clip.
+# 2026-12-26 (operator, same day: *"deformed shapes"*): the stretch now lands
+# on the lane CELL (`.gitgcell`) and the svg fills the cell; the NODE is out
+# of the stretched svg entirely — it rides a fixed-geometry layer (`.gitgnode`)
+# centred on the cell, so a dot/ring keeps its shape at any row height (pin
+# 45385f4b55e8 holds that contract).
 check("G1 on a phone a graph row may grow past the lane height",
       re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: auto; min-height: 44px; \}", _ph)
       is not None)
@@ -184,8 +189,13 @@ check("G1b ...at the WIP/commit rows' own specificity, or the cascade keeps 44px
       is not None
       and re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitg2 \{ height: auto; min-height: 44px; \}", _ph)
       is not None)
-check("G2 ...and its lane SVG stretches to the row's full height",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitg \{ align-self: stretch; height: auto; \}", _ph)
+check("G2 ...and its lane CELL stretches to the row's full height, the lane SVG filling it",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgcell \{ align-self: stretch; \}", _ph)
+      is not None
+      and re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgcell > \.gitg \{ height: 100%; \}", _ph)
+      is not None)
+check("G2b ...while the NODE layer is never stretched (fixed 44px, centred on the cell)",
+      re.search(r"\.gitsc \.gitgnode \{ position: absolute; left: 0; top: 50%;", CSS)
       is not None)
 check("G3 the three graph-row SVGs carry the stretch viewBox",
       JS.count('preserveAspectRatio="none"') >= 4 and 'viewBox="0 0 ' in JS,
