@@ -1141,12 +1141,19 @@ function _startBuildWatch() {
         // refresh forever.
         const seen = b + "|" + String(d.started_at == null ? "" : d.started_at);
         if (_seen === null) { _seen = seen; _seenBuild = b; return; }
-        if (_seen === seen) return;
-        // The reload chip is about the SHELL (webui files): a pure-Python restart
-        // re-runs the diagnostics but needs no page reload.
-        if (b !== _seenBuild && _bc) _bc.hidden = false;
-        _seen = seen;
-        _seenBuild = b;
+        if (_seen !== seen) {
+          // The reload chip is about the SHELL (webui files): a pure-Python
+          // restart re-runs the diagnostics but needs no page reload.
+          if (b !== _seenBuild && _bc) _bc.hidden = false;
+          _seen = seen;
+          _seenBuild = b;
+        }
+        // 2026-12-26 (operator, live): the badge kept "1 issue" after the SERVER
+        // already read 0 — the diagnostics state can clear with NO build/feed/
+        // focus signal (an MCP client reconnects, `service.stale` clears), so a
+        // signal-only contract left the badge stale. This tick runs every 60 s;
+        // refreshing the diagnostics here makes the surface MIRROR the running
+        // truth, bounded and cheap (the endpoint answers ~1 ms from cache).
         scheduleDiagnosticsRefresh();
       } catch (_) {}
     };
@@ -1158,11 +1165,13 @@ function _startBuildWatch() {
 /* 2026-12-13 (operator: "why i get always the issue icon? ... it disappears
    with diag run": the top-bar diagnostics badge is a SNAPSHOT from boot, so it
    kept a stale issue after the service was restarted — nothing re-ran
-   /api/diagnostics. The badge must follow the RUNNING build. Three cheap
-   re-triggers, all debounced by `scheduleDiagnosticsRefresh`: the served build
-   changes (above), the feed reconnects (a restart drops and re-opens it), and
-   the tab regains focus (the operator returns after restarting from a
-   terminal). None of these fetches on a schedule — only on a real signal. */
+   /api/diagnostics. The badge must follow the RUNNING build. Re-triggers, all
+   debounced by `scheduleDiagnosticsRefresh`: the served build changes (above),
+   the feed reconnects (a restart drops and re-opens it), the tab regains focus
+   (the operator returns after restarting from a terminal), and — since
+   2026-12-26 — the 60 s build-watch tick itself, so a state that clears with NO
+   other signal still clears the badge. That tick is the ONE schedule; it is
+   bounded and cheap. */
 function _installDiagOnFocus() {
   if (_diagOnFocus) return;
   _diagOnFocus = true;

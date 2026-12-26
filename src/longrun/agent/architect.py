@@ -3103,6 +3103,70 @@ def _team_models_set(args):
     return res
 
 
+#: Words/phrases that mark a `job.create` aim as a PLACEHOLDER. Measured live
+#: 2026-12-26 (session `architect`): ONE turn minted 43 jobs with aims like
+#: "dummy-placeholder-do-not-create-N" (J111–J185) — every create SUCCEEDED, so no
+#: repeat cap (which needs a FAILED signature) ever fired. The guard sits at the
+#: tool boundary, refuses with the EXACT cause, and its refusal now ALSO feeds the
+#: existing `failed_repeat_cap` (one error signature) as a second arm.
+_PLACEHOLDER_AIM_MARKERS = (
+    "dummy", "placeholder", "do not create", "dont create", "tbd",
+    "lorem ipsum", "xxx", "yyy", "zzz", "asdf",
+)
+#: An aim below this size is a LABEL, not a task ("fix it", "job1").
+_MIN_AIM_CHARS = 8
+_MIN_AIM_WORDS = 2
+
+
+def _placeholder_aim_reason(aim):
+    """The EXACT reason `aim` is a placeholder/label, or "" when it is plausible.
+
+    Conservative by construction: an aim is refused only when it is BELOW the size
+    floor, or when — with every placeholder marker removed — fewer than TWO real
+    words remain ("dummy-placeholder-do-not-create-3" → nothing left; but
+    "replace the dummy fixture with real data" keeps six real words and passes).
+    The cause is named, so the model reads WHY instead of a bare "refused".
+    """
+    words = [w for w in aim.split() if w]
+    if len(aim) < _MIN_AIM_CHARS or len(words) < _MIN_AIM_WORDS:
+        return ("it is %d char(s)/%d word(s) — a label, not a task"
+                % (len(aim), len(words)))
+    lowered = re.sub(r"[^a-z0-9]+", " ", aim.lower())
+    stripped = lowered
+    for marker in _PLACEHOLDER_AIM_MARKERS:
+        stripped = stripped.replace(marker, " ")
+    leftover = [w for w in stripped.split() if not w.isdigit() and len(w) > 1]
+    if len(leftover) < 2:
+        return ("apart from placeholder words it names no WORK (%r)" % aim[:60])
+    return ""
+
+
+def _open_job_cap():
+    """`runtime.job_create_open_cap` (config-first); 0 = the anti-flood guard is OFF."""
+    try:
+        from longrun.plan import keepgoing as _kg
+        cap = int((_kg.cfg() or {}).get("job_create_open_cap"))
+        return cap if cap > 0 else 0
+    except Exception:  # noqa: BLE001 — a config read must never block a create
+        return 0
+
+
+def _open_jobs_for(assigned_by, jobs_mod):
+    """Ids of NON-TERMINAL jobs (created/blocked/running) this agent holds open.
+
+    Counted from the job store — the ONE source — by `assigned_by`, so no second
+    ledger exists. A job that ran or ended never counts: a fresh create after a
+    real dispatch is legitimate (same rule the store's own dedup applies).
+    """
+    try:
+        rows = jobs_mod.JOBS.list() or []
+    except Exception:  # noqa: BLE001 — a broken read must never block a create
+        return []
+    return [str(j.get("id") or "") for j in rows
+            if str(j.get("assigned_by") or "") == str(assigned_by)
+            and str(j.get("status") or "") in ("created", "blocked", "running")]
+
+
 def _job_create(args, caller=None):
     from longrun.orchestrate import jobs as jobs_mod
 
@@ -3111,6 +3175,30 @@ def _job_create(args, caller=None):
               else (args.get("goal") or "")).strip()
     if not aim:
         return {"ok": False, "error": "aim required"}
+    # 2026-12-26 (operator, live): a placeholder aim is not a unit of work. Refuse
+    # it AT THE TOOL BOUNDARY with the exact cause, so the model reads why and
+    # stops minting jobs (and the refusal feeds `failed_repeat_cap`).
+    reason = _placeholder_aim_reason(aim)
+    if reason:
+        return {"ok": False, "error":
+                "job.create refused: the aim is not a unit of work — %s: %r. "
+                "State the WORK another agent can execute (what to do and on "
+                "what), or use job.dispatch/job.delete if a job already exists."
+                % (reason, aim[:80])}
+    # 2026-12-26 (operator, live): a session must not mint jobs it never runs.
+    # The caller's A-id (the EXISTING `_caller_agent_id` resolver) keys the cap,
+    # counted from the job store by `assigned_by` — no second ledger.
+    cap_key = _caller_agent_id(caller)
+    cap = _open_job_cap()
+    if cap_key and cap:
+        open_ids = _open_jobs_for(cap_key, jobs_mod)
+        if len(open_ids) >= cap:
+            return {"ok": False, "error":
+                    "job.create refused: %s already holds %d open jobs "
+                    "(cap %d: %s). Dispatch or delete one first "
+                    "(job.dispatch / job.delete) — a session does not mint jobs "
+                    "it never runs."
+                    % (cap_key, len(open_ids), cap, ", ".join(open_ids[:12]))}
     # 7597c6d8188c: a coordinator's job may only name agents BELOW it; the Architect (no
     # scope) keeps the whole org. The coordinator defaults to the caller, so a lead
     # cannot accidentally assign its job to an unrelated manager.
