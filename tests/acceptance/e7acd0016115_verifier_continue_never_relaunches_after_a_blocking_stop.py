@@ -19,7 +19,9 @@ This pin locks:
      as not blocked — the ONE predicate both supervisors consult;
   B  `agent._blocked_stop` mirrors that predicate and never raises;
   C  the verifier bounce call site is guarded by it;
-  D  the forced-close condition excludes a blocking stop;
+  D  the forced-close condition excludes a LIFECYCLE blocking stop (the
+     closure door, opened for `no_progress` on 2026-12-27 so a fact-free
+     stop still gets its closing round — see pin `5218d995e948`);
   E  the bounce still exists for non-blocked turns (the verifier is not
      disabled, only outranked).
 
@@ -66,8 +68,8 @@ check("C the verifier bounce is guarded by the blocking-stop predicate",
       "_tv_bounce = None\n        if not _blocked_stop(_kg_stop_reason):" in SRC
       and "_tv_bounce = _turn_verify_bounce(answer, _request_thread_text, sess,"
       in SRC)
-check("D the forced close excludes a blocking stop",
-      "and not _blocked_stop(_kg_stop_reason)):" in SRC)
+check("D the forced close excludes a LIFECYCLE blocking stop",
+      "and not _blocked_stop(_kg_stop_reason, closure=True)):" in SRC)
 check("E the bounce machinery still exists (verifier not disabled)",
       "def _turn_verify_bounce(" in SRC and "_turn_verify_text(" in SRC)
 

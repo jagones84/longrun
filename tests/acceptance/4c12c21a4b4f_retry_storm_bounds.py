@@ -55,7 +55,7 @@ check("C2 the failover is requested from the router",
       "reasoning_only_is_blank=_reasoning_failover" in src
       and "advance_from=_advance_from" in src)
 check("C3 an empty_reply turn gets ONE forced answer",
-      '_final_tries = 1 if _kg_stop_reason == "empty_reply" else 3' in src)
+      '_final_tries = 1 if _kg_stop_reason in ("empty_reply", "no_progress") else 3' in src)
 
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
