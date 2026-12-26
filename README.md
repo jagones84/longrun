@@ -636,6 +636,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/CLI.md](docs/CLI.md) | CLI commands and API endpoints |
 | [docs/TESTING-PLAYBOOK.md](docs/TESTING-PLAYBOOK.md) | live WebUI verification |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | runbooks: restarts, the turn gate, troubleshooting |
+| [docs/UPDATING.md](docs/UPDATING.md) | canonical update procedure: pull, restart decision, idle proof, prove live |
 | [docs/REPORTING.md](docs/REPORTING.md) | the report format for the operator |
 | [docs/RESEARCH-frontier-harnesses-2026.md](docs/RESEARCH-frontier-harnesses-2026.md) | the research base and where Longrun sits |
 | [docs/RESEARCH-frontier-harnesses-2026-12-11.md](docs/RESEARCH-frontier-harnesses-2026-12-11.md) | the Dec-2026 frontier survey behind the harness-update work |
