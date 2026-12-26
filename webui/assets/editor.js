@@ -210,9 +210,10 @@ const STYLE = `
 #editorDock .ed-acts .ghost svg{display:block;width:15px;height:15px}
 #editorDock .ed-acts .ed-wrap[aria-pressed="true"],#editorDock .ed-acts .ed-toggle[aria-pressed="true"]{color:var(--acc,#cf8a4a)}
 /* 2026-12-27 (operator: "in mobile mode the editor overlaps the bottom bar"): under
-   a page `zoom` the `vw` unit is resolved in the ZOOMED tree, so `92vw` painted 667
+   a page zoom the vw unit is resolved in the ZOOMED tree, so 92vw painted 667
    visual px on a 500px phone — the dock jutted 167px off the left edge. Divide by the
-   page zoom like every other overlay rule here (`.ed-float`, popovers). */
+   page zoom like every other overlay rule here (.ed-float, popovers). NOTE: this STYLE
+   block is a JS template literal, so no backticks in its comments. */
 #editorDock.ed-overlay{position:fixed;top:52px;right:0;bottom:0;height:auto;width:min(520px,calc(92vw / var(--zoom,1)));z-index:40;box-shadow:-16px 0 40px rgba(0,0,0,.42)}
 /* 2026-11-01: layering was inverted — the floating window (z 40) sat ABOVE a full-screen
    drawer (z 15) and above the panel arrows (z 30), so on a phone the drawer covered the
