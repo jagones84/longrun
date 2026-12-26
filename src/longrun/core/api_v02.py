@@ -6729,52 +6729,63 @@ def _git_log_impl(qs=None) -> dict:
             _gl_stale["stale_reason"] = out.get("error") or "git log failed"
             return _gl_stale
         return out
-    if out.get("ok"):
-        out["workchanges"] = repogit.workchanges(target["root"])
-        # One WIP node per WORKTREE (GitLens' Multi-WIP), clean trees included — the
-        # graph shows the working-tree node of every branch, not only the dirty ones.
-        # 2026-12-07 (coordination): each WIP row now also names its OWNER + `alive`
-        # (from the worktree owner registry), so the graph says which agent is working
-        # on which open branch — the info simultaneous agents need to avoid colliding.
-        out["worktree_wip"] = repogit.worktree_wip(target["root"])
-        # 2026-12-08 (operator: *"se un WIP è in run da un agente va messo l'agente e lo
-        # status run/idle … e warning visibili nel source panel"*): the SAME list the
-        # harness relays — a DIRTY tree with no live/known owner must SPEAK in the panel,
-        # like a paused merge does.
-        out["wip_warnings"] = repogit.wip_warnings(out["worktree_wip"])
+    # The commits — the panel's core — are already in hand (`repogit.log` is itself
+    # hard-bounded). Every stage below is O(worktrees + branches) subprocesses, so
+    # the deadline is checked BEFORE the expensive stages, not after them:
+    # 2026-12-26 (measured live: /api/git/log 4–6 s under a busy server) the old
+    # order ran `workchanges` + `worktree_wip` FIRST and checked the clock LAST, so
+    # a loaded repo spent the whole budget before the guard could fire. Extras are
+    # added only while the budget holds; the rest is marked `partial`, never hung on.
+    if time.monotonic() > _gl_deadline:
+        out["partial"] = True
+        return out
+    # ONE worktree scan feeds BOTH the WIP nodes (GitLens' Multi-WIP, clean trees
+    # included) and the dirty-only `workchanges` rows — the old code called
+    # `worktree_wip` TWICE (directly, and again inside `workchanges`), paying the
+    # per-worktree `git status` twice. 2026-12-07 (coordination): each WIP row also
+    # names its OWNER + `alive`, so simultaneous agents see who holds which branch.
+    ww = repogit.worktree_wip(target["root"], deadline=_gl_deadline)
+    out["worktree_wip"] = ww
+    out["workchanges"] = repogit.workchanges(target["root"], wip=ww)
+    # 2026-12-08 (operator: *"se un WIP è in run da un agente va messo l'agente e lo
+    # status run/idle … e warning visibili nel source panel"*): the SAME list the
+    # harness relays — a DIRTY tree with no live/known owner must SPEAK in the panel,
+    # like a paused merge does.
+    out["wip_warnings"] = repogit.wip_warnings(ww)
+    if time.monotonic() > _gl_deadline:
+        out["partial"] = True
+        return out
+    # 2026-12-07 (operator: *"i rami non mergiati … che fine hanno fatto?"*): the
+    # honest count of branches that still carry work NOT in the primary line, so
+    # "0" reads as "everything is merged", never as "a branch vanished".
+    if is_main:
+        # 2026-12-08 (operator: the panel read "8 unmerged branches" right after a
+        # commit landed on `evo/graph-exclusive-origin`): the base used to be taken
+        # from the FIRST commit's refs, so whichever branch owned the NEWEST commit
+        # became the comparison point — every other branch, the checked-out trunk
+        # included, then read as "unmerged". The base is the CHECKOUT's own branch,
+        # and that rule lives in `repogit.unmerged_branches` (default), the ONE
+        # source the `git.unmerged` tool reads too. Pass nothing here.
+        out["unmerged"] = repogit.unmerged_branches(target["root"])
         if time.monotonic() > _gl_deadline:
-            # Deadline: the commits (the panel's core) are fresh; the
-            # remaining extras are skipped ONCE, marked, never hung on.
             out["partial"] = True
             return out
-        # 2026-12-07 (operator: *"i rami non mergiati … che fine hanno fatto?"*): the
-        # honest count of branches that still carry work NOT in the primary line, so
-        # "0" reads as "everything is merged", never as "a branch vanished".
-        if is_main:
-            # 2026-12-08 (operator: the panel read "8 unmerged branches" right after a
-            # commit landed on `evo/graph-exclusive-origin`): the base used to be taken
-            # from the FIRST commit's refs, so whichever branch owned the NEWEST commit
-            # became the comparison point — every other branch, the checked-out trunk
-            # included, then read as "unmerged". The base is the CHECKOUT's own branch,
-            # and that rule lives in `repogit.unmerged_branches` (default), the ONE
-            # source the `git.unmerged` tool reads too. Pass nothing here.
-            out["unmerged"] = repogit.unmerged_branches(target["root"])
-        # 2026-12-08 (operator: *"le note le devo poter vedere dal grafico passando
-        # sopra col mouse … come i commenti su Excel, i balloon piccoli"*): the agent
-        # notes travel WITH the graph payload, so the panel can mark a commit and open
-        # the note on hover. `notes` is the whole map (a branch tip may sit outside the
-        # window); every commit IN the window also carries its `note`, so the row and
-        # the hover card need no second lookup. ONE source: `repogit.notes`.
-        try:
-            _notes = repogit.notes(target["root"])
-            out["notes"] = {str(r.get("sha") or ""): (r.get("note") or "")
-                            for r in (_notes.get("notes") or []) if r.get("sha")}
-        except Exception:  # noqa: BLE001 — notes never break the graph
-            out["notes"] = {}
-        for _c in (out.get("commits") or []):
-            _n = (out["notes"] or {}).get(str(_c.get("sha") or ""))
-            if _n:
-                _c["note"] = _n
+    # 2026-12-08 (operator: *"le note le devo poter vedere dal grafico passando
+    # sopra col mouse … come i commenti su Excel, i balloon piccoli"*): the agent
+    # notes travel WITH the graph payload, so the panel can mark a commit and open
+    # the note on hover. `notes` is the whole map (a branch tip may sit outside the
+    # window); every commit IN the window also carries its `note`, so the row and
+    # the hover card need no second lookup. ONE source: `repogit.notes`.
+    try:
+        _notes = repogit.notes(target["root"])
+        out["notes"] = {str(r.get("sha") or ""): (r.get("note") or "")
+                        for r in (_notes.get("notes") or []) if r.get("sha")}
+    except Exception:  # noqa: BLE001 — notes never break the graph
+        out["notes"] = {}
+    for _c in (out.get("commits") or []):
+        _n = (out["notes"] or {}).get(str(_c.get("sha") or ""))
+        if _n:
+            _c["note"] = _n
     return _git_log_done(_gl_key, out)
 
 
