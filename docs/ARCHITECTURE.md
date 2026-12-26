@@ -632,6 +632,17 @@ NAMED the unguarded fixes now FAILS the round on them (2026-12-25: 3 historical 
 entries had their pins only in prose, so the gate was green-by-default; the `pin:` field is
 now mandatory and those entries were conformed).
 
+Since 2026-12-26 (J54.1, pin `7d665744bc05`) repeat crossings register MECHANICALLY, not by
+prompt duty: the failed lane writes via `_register_failed_repeat_autodebug`, a forgiven
+SUCCESSFUL repeat writes via `_register_repeat_autodebug` from `_repeat_record` (every lane —
+single/readpath/batch/batch-path — funnels through it), and a fired read-loop note writes via
+`_register_read_loop_autodebug` at its caller. All three share `_register_autodebug_crossing`:
+one OPEN entry per slug (`failed-repeat-`/`successful-repeat-`/`read-loop-<md5[:8]>`), deduped
+by slug scan, occurrences carrying the in-turn count, fail-open (a register write never breaks
+a turn). Prompt-only filing was violated 2026-12-26 (entry filed late, only after the operator
+asked); the crossing itself now writes the entry, and the 2026-12-26 never-kill contract is
+unchanged.
+
 ### The spec 0–18 programme (2026-12-19)
 
 One programme, four structural additions, each with ONE home:

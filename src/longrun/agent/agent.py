@@ -806,23 +806,24 @@ def failure_signature(tool, sub, obs):
     return "%s|%s" % (tool, head)
 
 
-def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
-    """Write the autodebug entry the `failed_repeat` stop promises.
+def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
+                                 symptom, evidence, impact, cause, fix_dir,
+                                 context, bump_to=None):
+    """Create-or-bump ONE OPEN autodebug entry for a repeat/read-loop crossing.
 
     Protocol: skills/core/autodebug (one concise file per problem, dedup by
-    scanning the register first — an OPEN entry for the same signature gets
-    its occurrences bumped instead of a duplicate file). Best-effort by
-    design: a register write must never break a turn, so every failure here
-    is swallowed.
+    scanning the register first — an OPEN entry for the same slug gets its
+    occurrences bumped instead of a duplicate file). `bump_to` sets the
+    occurrence count outright (the failed-repeat lane, whose count is the
+    in-turn repeat count); None increments the recorded count by one per
+    crossing. Best-effort by design: a register write must never break a
+    turn, so every failure here is swallowed and None is returned.
     """
     try:
-        import hashlib
         import time as _time
         from longrun.util import paths as _paths
         reg = os.path.join(str(_paths.HOME_DIR), "autodebug")
         os.makedirs(reg, exist_ok=True)
-        slug = "failed-repeat-" + hashlib.md5(
-            signature.encode("utf-8")).hexdigest()[:8]
         now = _time.strftime("%Y-%m-%d %H:%M", _time.localtime())
         stamp = _time.strftime("%Y%m%d-%H%M", _time.localtime())
         for name in sorted(os.listdir(reg)):
@@ -830,8 +831,13 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
                 path = os.path.join(reg, name)
                 with open(path, encoding="utf-8") as fh:
                     body = fh.read()
+                if bump_to is not None:
+                    _occ = int(bump_to)
+                else:
+                    _m = re.search(r"occurrences: (\d+)", body)
+                    _occ = (int(_m.group(1)) if _m else 0) + 1
                 body = re.sub(r"occurrences: \d+",
-                              "occurrences: %d" % count, body, count=1)
+                              "occurrences: %d" % _occ, body, count=1)
                 body = re.sub(r"last_seen: .*",
                               "last_seen: %s" % now, body, count=1)
                 with open(path, "w", encoding="utf-8") as fh:
@@ -845,37 +851,116 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
                 "found_at: %s\n"
                 "last_seen: %s\n"
                 "session: %s\n"
-                "task_context: failed_repeat cap reached; the chain was "
-                "forgiven with a visible warning and the turn was NOT "
-                "stopped (2026-12-26 contract)\n"
+                "task_context: %s\n"
                 "category: harness\n"
                 "severity: medium\n"
                 "status: open\n"
                 "occurrences: %d\n"
                 "---\n"
-                "# Tool `%s` failed %d times with the same error in one turn\n"
-                "## Symptom\n"
-                "The failed_repeat cap was reached: the model kept "
-                "re-issuing a failing call whose error never changed; "
-                "the chain was forgiven with a visible warning carrying "
-                "the recorded exact failure, and the turn continued.\n"
-                "## Evidence\n"
-                "signature: %s\n"
-                "## Impact\n"
-                "The crossing is recorded so a misleading error text "
-                "can be fixed at the tool; the turn itself is bounded by "
-                "the step budget, not by this cap.\n"
-                "## Suspected cause\n"
-                "Model-side degradation or a tool contract the model "
-                "cannot satisfy from its context.\n"
-                "## Fix direction\n"
-                "Inspect the session; if the error text misleads, fix the "
-                "tool's error/contract, not the cap.\n"
-                % (stamp, sess_id, slug, now, now, sess_id, count,
-                   tool, count, signature))
+                "# %s\n"
+                "## Symptom\n%s\n"
+                "## Evidence\n%s\n"
+                "## Impact\n%s\n"
+                "## Suspected cause\n%s\n"
+                "## Fix direction\n%s\n"
+                % (stamp, sess_id, slug, now, now, sess_id, context,
+                   occurrences, headline, symptom, evidence, impact,
+                   cause, fix_dir))
         return path
     except Exception:  # noqa: BLE001 — registering must never break a turn
         return None
+
+
+def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
+    """Write the autodebug entry the `failed_repeat` stop promises."""
+    import hashlib
+    slug = "failed-repeat-" + hashlib.md5(
+        signature.encode("utf-8")).hexdigest()[:8]
+    return _register_autodebug_crossing(
+        sess_id, slug, count,
+        "Tool `%s` failed %d times with the same error in one turn"
+        % (tool, count),
+        "The failed_repeat cap was reached: the model kept "
+        "re-issuing a failing call whose error never changed; "
+        "the chain was forgiven with a visible warning carrying "
+        "the recorded exact failure, and the turn continued.",
+        "signature: %s" % signature,
+        "The crossing is recorded so a misleading error text "
+        "can be fixed at the tool; the turn itself is bounded by "
+        "the step budget, not by this cap.",
+        "Model-side degradation or a tool contract the model "
+        "cannot satisfy from its context.",
+        "Inspect the session; if the error text misleads, fix the "
+        "tool's error/contract, not the cap.",
+        "failed_repeat cap reached; the chain was forgiven with a "
+        "visible warning and the turn was NOT stopped "
+        "(2026-12-26 contract)",
+        bump_to=count)
+
+
+def _register_repeat_autodebug(sess_id, tool, repeats, lane, signature=None):
+    """Register a forgiven SUCCESSFUL-repeat crossing (J55.1).
+
+    Twin of the failed lane: until 2026-12-26 these crossings only left a
+    `repeat.answered` event and depended on the model filing the register
+    entry by hand — the prompt-only duty that was violated that day. One
+    OPEN entry per signature slug (tool+lane+path when known, else the
+    tool); occurrences carry the in-turn repeat count, like the failed lane.
+    """
+    import hashlib
+    sig = signature or "%s|%s" % (tool, lane)
+    slug = "successful-repeat-" + hashlib.md5(
+        str(sig).encode("utf-8")).hexdigest()[:8]
+    return _register_autodebug_crossing(
+        sess_id, slug, int(repeats or 1),
+        "Tool `%s` succeeded but was repeated past the repeat cap "
+        "in one turn" % tool,
+        "A successful call kept being re-issued with an identical "
+        "result past the blocked cap; the chain was forgiven, "
+        "answered from the recorded result with a visible warning, "
+        "and the turn was NOT stopped (2026-12-26 contract).",
+        "tool: %s\nlane: %s\nrepeats: %s\nsignature: %s"
+        % (tool, lane, repeats, sig),
+        "Repeated identical successes burn step budget without new "
+        "facts; recording the crossing keeps the class visible to "
+        "the janitor round instead of depending on a hand-filed entry.",
+        "Model-side loop on a cached/receipt answer, or a result "
+        "the model cannot use from its context.",
+        "Inspect the session; if the recorded result is not being "
+        "used, fix the note/contract, not the cap.",
+        "successful-repeat cap reached; the chain was forgiven "
+        "with a visible warning and the turn was NOT stopped "
+        "(2026-12-26 contract)",
+        bump_to=int(repeats or 1))
+
+
+def _register_read_loop_autodebug(sess_id, path, count):
+    """Register a per-path read-loop crossing (J55.1).
+
+    `read_loop.observe` only ever adds a note; this is the mechanical
+    register write for the same crossing, one OPEN entry per path slug.
+    """
+    import hashlib
+    norm = os.path.normpath(str(path or ""))
+    slug = "read-loop-" + hashlib.md5(norm.encode("utf-8")).hexdigest()[:8]
+    return _register_autodebug_crossing(
+        sess_id, slug, int(count or 1),
+        "Path `%s` was re-read %d times in one turn (read loop)"
+        % (norm, int(count or 0)),
+        "The same file was re-read past the read-loop limit with "
+        "varying windows and no new fact arriving; the harness "
+        "added a READ LOOP note and the turn continued.",
+        "path: %s\nreads_this_turn: %s" % (norm, count),
+        "Re-reading evicted context is the self-induced livelock "
+        "shape; recording the crossing keeps it visible to the "
+        "janitor round instead of depending on a hand-filed entry.",
+        "Rolling-summary eviction, or progress not externalized "
+        "outside the context.",
+        "Externalize progress (task list / notes) instead of "
+        "re-deriving it; inspect the session if it recurs.",
+        "read-loop limit reached for one path; a note was added "
+        "and the turn was NOT stopped",
+        bump_to=int(count or 1))
 
 
 #: I-2: how many times the SAME `(kind, text)` may reach the model in one turn.
@@ -2937,18 +3022,26 @@ def _repeat_warn_note(tool, repeats):
     ])
 
 
-def _repeat_record(sess, tool, repeats, lane):
+def _repeat_record(sess, tool, repeats, lane, signature=None):
     """Durable `repeat.answered` event for a forgiven repeat chain.
 
     Same pattern as `route.unmatched` (2026-12-25): the crossing leaves a
     queryable trace instead of a corpse. Fail-open: a trace must never
-    break a turn.
+    break a turn. J54.1: the crossing ALSO mechanically registers one OPEN
+    autodebug entry (deduped by slug) — prompt-only filing was violated
+    2026-12-26, so the crossing itself writes it, on every lane that
+    funnels through here (single/readpath/batch/batch-path).
     """
     try:
         from longrun.core import events as _events
         _events.publish("repeat.answered", session=(sess or {}).get("id"),
                         tool=tool, repeats=repeats, lane=lane)
     except Exception:  # noqa: BLE001 — a trace must never break a turn
+        pass
+    try:
+        _register_repeat_autodebug((sess or {}).get("id") or "unknown",
+                                   tool, repeats, lane, signature=signature)
+    except Exception:  # noqa: BLE001 — registering must never break a turn
         pass
 
 
@@ -10487,7 +10580,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _chain_prog["readpath:" + _bp_path] = frozenset(
                         _progress_hashes)
                     _batch_warns.append("fs.read:" + _bp_path)
-                    _repeat_record(sess, "fs.read", _bp_n, "batch-path")
+                    _repeat_record(sess, "fs.read", _bp_n, "batch-path", signature="fs.read|batch-path|" + str(_bp_path))
                 if _batch_warns:
                     obs = (obs or "") + "\n" + _repeat_warn_note(
                         ", ".join(sorted(set(_batch_warns))),
@@ -10732,7 +10825,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         _blocked_by_path[_rp_block] = 0
                         _chain_prog[_rp_key] = frozenset(_progress_hashes)
                         _read_warn = True
-                        _repeat_record(sess, tool, _rep_n, "readpath")
+                        _repeat_record(sess, tool, _rep_n, "readpath", signature="fs.read|readpath|" + str(_rp_block))
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_repeat_cached_note(
                         tool, _rep_n, _read_last_obs.get(_rp_block),
@@ -11156,6 +11249,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 try:
                     from longrun.harness import read_loop as _rl
                     _read_counts, _read_note = _rl.observe(_read_counts, tool, args)
+                    if _read_note:
+                        # J55.1: a fired read-loop note also registers
+                        # mechanically (one OPEN entry per path slug).
+                        _register_read_loop_autodebug(
+                            sess.get("id") or "unknown",
+                            str((args or {}).get("path") or ""),
+                            _read_counts.get(os.path.normpath(
+                                str((args or {}).get("path") or "")), 0))
                 except Exception:  # noqa: BLE001 — a note must never kill a turn
                     pass
             try:
