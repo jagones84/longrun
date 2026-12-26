@@ -63,18 +63,44 @@ def embed_chunks(db, rows, ref, batch, scope=None, scope_id=None, op=None,
             for cid, t in part:
                 try:
                     single = embed.embed_texts([t], model=ref)
-                except Exception:
+                except Exception as _exc:
                     single = None
+                    _single_err = "%s: %s" % (type(_exc).__name__, _exc)
+                else:
+                    _single_err = ""
                 svecs = single[0] if single else None
                 if svecs:
                     vecs.append(svecs[0]); good.append((cid, t))
+                    _su = single[1] or {}
+                    usage["tokens"] += int(_su.get("tokens") or 0)
+                    if _su.get("cost_usd") is not None:
+                        usage["cost_usd"] = (usage["cost_usd"] or 0.0) + float(_su["cost_usd"])
+                    if not _single_err:
+                        _single_err = str(_su.get("error") or "")
                 else:
-                    try:
-                        cause = embed.last_error() or "over token length limit"
-                    except Exception:
-                        cause = "over token length limit"
-                    excluded.append({"id": cid, "cause": "over token length limit: %s" % cause})
+                    if single and not _single_err:
+                        _single_err = str((single[1] or {}).get("error") or "")
+                    if not _single_err:
+                        try:
+                            _single_err = embed.last_error() or ""
+                        except Exception:
+                            _single_err = ""
+                    _low = _single_err.lower()
+                    _len_like = any(w in _low for w in (
+                        "token", "length", "exceed", "limit", "too large",
+                        "too long", "8192", "context"))
+                    if not _len_like:
+                        # Not a length failure (outage/auth/timeout): stop
+                        # retrying this batch — remaining rows stay pending
+                        # for the next build instead of an N-call retry storm.
+                        break
+                    excluded.append({"id": cid, "cause": _single_err or "over token length limit"})
             if not good:
+                if progress:
+                    try:
+                        progress(done, len(rows))
+                    except Exception:  # noqa: BLE001 — progress must not break indexing
+                        pass
                 continue
             part = good
         for (cid, _), v in zip(part, vecs):
@@ -105,7 +131,18 @@ def embed_chunks(db, rows, ref, batch, scope=None, scope_id=None, op=None,
                 pass
     if excluded:
         try:
-            db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('embed_excluded', ?)", (json.dumps(excluded),))
+            _prev = []
+            try:
+                _row = db.execute("SELECT value FROM meta WHERE key='embed_excluded'").fetchone()
+                if _row and _row[0]:
+                    _parsed = json.loads(_row[0])
+                    if isinstance(_parsed, list):
+                        _prev = _parsed
+            except Exception:
+                _prev = []
+            _seen = {str(e.get("id")) for e in _prev if isinstance(e, dict)}
+            _merged = list(_prev) + [e for e in excluded if str(e.get("id")) not in _seen]
+            db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('embed_excluded', ?)", (json.dumps(_merged),))
         except Exception:
             pass
     db.commit()
