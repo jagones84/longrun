@@ -236,6 +236,14 @@
   .model-menu .mm-bar .val { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .model-menu .mm-bar .bg { color: var(--dim); font-size: 10px; }
   .model-menu .mm-status { padding: 6px 8px; font-size: 11px; color: var(--dim); }
+  .model-menu { max-height: min(50dvh, 340px); overflow-y: auto; }
+  .model-menu .mm-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; }
+  .model-menu .mm-head .mm-title { flex: 1; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+  .model-menu .mm-close { min-width: 36px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--txt); font-size: 16px; line-height: 1; cursor: pointer; }
+  .model-menu .mm-close:hover { border-color: var(--accent); }
+  .mm-backdrop { position: fixed; inset: 0; z-index: 39; background: transparent; }
+  .gitsc .gitmsel-modelwrap { position: relative; display: inline-flex; }
+  .gitsc .gitmsel-modelhost[hidden] { display: none; }
   /* Markdown render state-of-art (GFM, VS Code preview parity [w1][w3]):
      tables, task lists, code blocks with copy, headings, blockquotes. */
   .md { line-height: 1.65; font-size: 13.5px; word-wrap: break-word; }
