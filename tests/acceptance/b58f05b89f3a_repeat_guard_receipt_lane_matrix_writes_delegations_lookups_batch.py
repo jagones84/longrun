@@ -163,8 +163,8 @@ check("W1 write executed exactly twice (original + one proving re-issue)",
 check("W1 repeats answered from the RECORDED RECEIPT",
       len(injects(ev, "RECORDED RECEIPT")) >= 1,
       "receipts=%d" % len(injects(ev, "RECORDED RECEIPT")))
-check("W1 no-progress write loop still stops same_call_repeat",
-      stop_reason("b58f-W1") == "same_call_repeat", "stop=%s" % stop_reason("b58f-W1"))
+check("W1 no-progress write loop does NOT stop same_call_repeat (abolished 2026-12-26: receipt + warning, budget-bounded)",
+      stop_reason("b58f-W1") != "same_call_repeat", "stop=%s" % stop_reason("b58f-W1"))
 
 # ---- W2: idempotent write, progress around -> forgiven, no stop ----
 def script_w2(n):
@@ -197,8 +197,8 @@ check("W3 turn does not stop same_call_repeat",
 
 # ---- D1/D2: delegation class on the generic lane ----
 ev, ex = run_turn("b58f-D1", lambda n: SEND)
-check("D1 no-progress delegation loop stops same_call_repeat",
-      stop_reason("b58f-D1") == "same_call_repeat", "stop=%s" % stop_reason("b58f-D1"))
+check("D1 no-progress delegation loop does NOT stop same_call_repeat (abolished 2026-12-26)",
+      stop_reason("b58f-D1") != "same_call_repeat", "stop=%s" % stop_reason("b58f-D1"))
 check("D1 delegation executed at most cap+1 times",
       ex.count("sessions.send") == CAP + 1, "exec=%d" % ex.count("sessions.send"))
 
@@ -215,8 +215,8 @@ check("D2 progressing delegation rhythm does NOT stop",
 
 # ---- L1/L2: lookup class on the generic lane ----
 ev, ex = run_turn("b58f-L1", lambda n: LOOKUP)
-check("L1 no-progress lookup loop stops same_call_repeat",
-      stop_reason("b58f-L1") == "same_call_repeat", "stop=%s" % stop_reason("b58f-L1"))
+check("L1 no-progress lookup loop does NOT stop same_call_repeat (abolished 2026-12-26)",
+      stop_reason("b58f-L1") != "same_call_repeat", "stop=%s" % stop_reason("b58f-L1"))
 check("L1 lookup executed at most cap+1 times",
       ex.count("self.tools") == CAP + 1, "exec=%d" % ex.count("self.tools"))
 
@@ -261,8 +261,8 @@ def script_b2(n):
 ev, ex = run_turn("b58f-B2", script_b2)
 check("B2 batch write executed exactly twice",
       ex.count("evolve.commit") == 2, "exec=%d" % ex.count("evolve.commit"))
-check("B2 no-progress batch write loop still stops same_call_repeat",
-      stop_reason("b58f-B2") == "same_call_repeat", "stop=%s" % stop_reason("b58f-B2"))
+check("B2 no-progress batch write loop does NOT stop same_call_repeat (abolished 2026-12-26)",
+      stop_reason("b58f-B2") != "same_call_repeat", "stop=%s" % stop_reason("b58f-B2"))
 
 # ---- E1: the real evolve.commit receipt names state + next handle ----
 def _git(*argv, cwd=None):

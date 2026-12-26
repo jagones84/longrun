@@ -60,12 +60,12 @@ evA,exA=run_turn("cb0a-A",lambda n:SAME,obs_for=_volatile)
 same_A=[c for c in exA if c.endswith("echo same")]
 check("A1 volatile repeat executed at most cap+1 times, then blocked",len(same_A)==CAP+1,"executed=%d"%len(same_A))
 check("A2 CALL BLOCKED steer handed back",len(steers(evA))>=1,"steers=%d"%len(steers(evA)))
-check("A3 turn stops same_call_repeat only past blocked cap",stop_reason("cb0a-A")=="same_call_repeat",stop_reason("cb0a-A"))
+check("A3 turn does NOT stop same_call_repeat past blocked cap (abolished 2026-12-26)",stop_reason("cb0a-A")!="same_call_repeat",stop_reason("cb0a-A"))
 evB,exB=run_turn("cb0a-B",lambda n:BATCH)
 same_B=[c for c in exB if c.endswith("echo same")]
 check("B1 batched repeat executed at most cap+1 times, then blocked",len(same_B)==CAP+1,"executed=%d all=%s"%(len(same_B),exB))
 check("B2 CALL BLOCKED steer handed back for batch",len(steers(evB))>=1,"steers=%d"%len(steers(evB)))
-check("B3 turn stops same_call_repeat only past blocked cap",stop_reason("cb0a-B")=="same_call_repeat",stop_reason("cb0a-B"))
+check("B3 turn does NOT stop same_call_repeat past blocked cap (abolished 2026-12-26)",stop_reason("cb0a-B")!="same_call_repeat",stop_reason("cb0a-B"))
 def script_c(n):
     if n<5: return SAME
     if n==5: return DIFF

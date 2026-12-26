@@ -533,7 +533,13 @@ REPEAT_SUCCESS_CAP = 3
 
 def repeat_success_cap(cfg=None):
     """How many verbatim re-runs of a SUCCESSFUL call with a byte-identical
-    observation one turn tolerates before it STOPS (`same_call_repeat`).
+    observation one turn tolerates before the call is answered from the
+    recorded result instead of being re-executed. (Until 2026-12-26 this
+    chain went on to STOP the turn `same_call_repeat` past the blocked cap;
+    the operator abolished that stop after the third recurrence — a
+    successful repeat is now forgiven past the cap, warned visibly and
+    recorded as `repeat.answered`; only the content-blind budgets bound
+    the turn.)
 
     Measured 2026-12-20 (session `architect`, turn de10abd9 — the second loop
     that day): 31 identical `fs.read` calls (`max_bytes=200` on a 557,902-byte
@@ -2850,6 +2856,47 @@ def _repeat_receipt_note(tool, repeats, recorded, hints):
                  "earlier identical call — it already succeeded with exactly "
                  "this result and was NOT re-run:\n" + body[:8000])
     return note
+
+
+def _repeat_warn_note(tool, repeats):
+    """VISIBLE warning for a successful-repeat chain past the blocked cap.
+
+    2026-12-26 (operator order, THIRD recurrence of the `same_call_repeat`
+    turn stop — sessions architect 2026-12-25 x2, telegram 2026-12-26): a
+    SUCCESSFUL repeated call NEVER stops a turn again, in any lane. Past the
+    blocked cap the chain is forgiven (its count restarts), the crossing is
+    recorded (`_repeat_record`), and the refusal carries this warning: the
+    model is told plainly that the call keeps being answered from the
+    recorded result, that the turn will NOT die for it, and that the only
+    bounds left are the content-blind budgets (`chat_tool_steps`,
+    `chat_tool_iters`, keepgoing rounds) — so the productive move is to
+    change approach or finish, not to test whether the harness blinks.
+    """
+    return "\n".join([
+        "SYSTEM (harness) — REPEAT WARNING: `%s` has been refused %d times "
+        "with an identical result." % (tool, repeats),
+        "It is answered from the RECORDED result (cache/receipt above) and "
+        "will NOT be re-executed. This turn will NOT be stopped for "
+        "repeating a successful call — repetition of a success is never "
+        "fatal here; the turn is bounded only by the step/iteration "
+        "budgets, which this warning does not extend.",
+        "Change approach, use the result you already hold, or finish.",
+    ])
+
+
+def _repeat_record(sess, tool, repeats, lane):
+    """Durable `repeat.answered` event for a forgiven repeat chain.
+
+    Same pattern as `route.unmatched` (2026-12-25): the crossing leaves a
+    queryable trace instead of a corpse. Fail-open: a trace must never
+    break a turn.
+    """
+    try:
+        from longrun.core import events as _events
+        _events.publish("repeat.answered", session=(sess or {}).get("id"),
+                        tool=tool, repeats=repeats, lane=lane)
+    except Exception:  # noqa: BLE001 — a trace must never break a turn
+        pass
 
 
 def _drain_inbound(sess, msgs, inject, on_event):
@@ -10261,54 +10308,39 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 except Exception as _lane_exc:  # noqa: BLE001 — a lane failure never ends the run
                     obs = _lane_failure(sess, on_event, "batch", _lane_exc)
                 msgs.append({"role": "assistant", "content": answer})
-                # Anti-loop batch enforcement (2026-12-25, per-hash since
+                # Anti-loop batch bookkeeping (2026-12-25, per-hash since
                 # iteration 2): blocked items were steered inside the batch
-                # observation above; when ONE call hash has been blocked past
-                # the cap the turn stops `same_call_repeat`. A progressing
-                # sibling item resets only its OWN hash's chain — never the
-                # blocked call's — so a mixed batch still stops.
-                # 2026-12-25 (progress gate): the stop fires only for a
-                # chain whose turn produced fewer than
-                # `repeat_progress_window` DISTINCT new-fact calls since
-                # the chain began; a progressing chain is forgiven (its
-                # blocked count restarts) and a read-only chain never stops
-                # a turn at all — it is answered from cache in the lane.
-                _batch_stop = False
+                # observation above. 2026-12-26 (operator order, THIRD
+                # recurrence): the batch lane NEVER stops a turn over a
+                # successful repeat either — a chain blocked past the cap
+                # is forgiven (count restarts), recorded as a durable
+                # `repeat.answered` event, and the batch observation
+                # carries the visible REPEAT WARNING. A read-only chain is
+                # answered from cache in the lane and never even reaches
+                # this bookkeeping as a stop candidate.
+                _batch_warns = []
                 for _sh, _sn in list(_blocked_by_hash.items()):
                     if _sn <= _blocked_repeat_cap:
                         continue
                     if _hash_tool.get(_sh) in _repeat_readonly:
                         continue
-                    if _sh not in _chain_prog:
-                        _chain_prog[_sh] = frozenset(_progress_hashes)
-                    if len(_progress_hashes - _chain_prog[_sh]) >= _repeat_progress_window:
-                        _blocked_by_hash[_sh] = 0
-                        _chain_prog[_sh] = frozenset(_progress_hashes)
+                    _blocked_by_hash[_sh] = 0
+                    _chain_prog[_sh] = frozenset(_progress_hashes)
+                    _bt = _hash_tool.get(_sh) or "?"
+                    _batch_warns.append(_bt)
+                    _repeat_record(sess, _bt, _sn, "batch")
+                for _bp_path, _bp_n in list(_blocked_by_path.items()):
+                    if _bp_n <= _blocked_repeat_cap:
                         continue
-                    _batch_stop = True
-                    break
-                if not _batch_stop:
-                    for _bp_path, _bp_n in list(_blocked_by_path.items()):
-                        if _bp_n <= _blocked_repeat_cap:
-                            continue
-                        _bp_key = "readpath:" + _bp_path
-                        if _bp_key not in _chain_prog:
-                            _chain_prog[_bp_key] = frozenset(_progress_hashes)
-                        if len(_progress_hashes - _chain_prog[_bp_key]) >= _repeat_progress_window:
-                            _blocked_by_path[_bp_path] = 0
-                            _chain_prog[_bp_key] = frozenset(_progress_hashes)
-                            continue
-                        _batch_stop = True
-                        break
-                if _batch_stop:
-                    _inject(obs, "observation")
-                    _kg_stop_reason = "same_call_repeat"
-                    on_event("chat.error", session=sess["id"],
-                             error="the model re-issued the same successful "
-                                   "call inside a batch and received the "
-                                   "identical observation past the cap; the "
-                                   "turn stopped instead of repeating it again")
-                    break
+                    _blocked_by_path[_bp_path] = 0
+                    _chain_prog["readpath:" + _bp_path] = frozenset(
+                        _progress_hashes)
+                    _batch_warns.append("fs.read:" + _bp_path)
+                    _repeat_record(sess, "fs.read", _bp_n, "batch-path")
+                if _batch_warns:
+                    obs = (obs or "") + "\n" + _repeat_warn_note(
+                        ", ".join(sorted(set(_batch_warns))),
+                        _blocked_repeat_cap + 1)
                 # 2026-11-05: the batch builder ALREADY ends the text with its own
                 # Continue line ("… delegate, or report the result"). Appending the
                 # generic one here sent two different instructions in one message.
@@ -10447,7 +10479,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # byte-identical `_repeat_success_cap` times can carry no new fact — the
             # model holds those exact bytes. BLOCK this call and steer to a
             # DIFFERENT route — the turn continues and can recover; a model that
-            # ignores the steer past the cap stops as `same_call_repeat`.
+            # ignores the steer past the cap is forgiven, warned visibly and
+            # recorded (`repeat.answered`) — since 2026-12-26 a successful
+            # repeat NEVER stops the turn, in any lane.
             # 2026-12-25: the chain is PER-CALL-HASH (`_blocked_by_hash`), never a
             # single global counter. A global counter, reset by ANY unrelated
             # progress, let a model interleave a stuck call with a progressing
@@ -10466,29 +10500,31 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # chain + progress gate as any other refusal.
             elif _same_obs_n.get(_call_h, 0) >= (1 if tool in _repeat_receipt else _repeat_success_cap):
                 if not _probe_ok:
+                    _repeat_warn = False
                     if _call_h not in _chain_prog:
                         _chain_prog[_call_h] = frozenset(_progress_hashes)
                     if _call_h not in _blocked_prog:
                         _blocked_prog[_call_h] = frozenset(_progress_hashes)
                     _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
                     if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
-                        # 2026-12-25 (progress gate): past the blocked cap
-                        # the turn stops ONLY when it has produced fewer
-                        # than `repeat_progress_window` DISTINCT new-fact
-                        # calls since this chain began. A progressing turn
-                        # forgives the chain (count restarts, snapshot
-                        # moves to now) and the refusal below still steers.
-                        if len(_progress_hashes - _chain_prog[_call_h]) >= _repeat_progress_window:
-                            _blocked_by_hash[_call_h] = 0
-                            _chain_prog[_call_h] = frozenset(_progress_hashes)
-                        else:
-                            _kg_stop_reason = "same_call_repeat"
-                            on_event("chat.error", session=sess["id"],
-                                     error="the model re-issued the same successful `%s` call "
-                                           "and received the identical observation %d time(s); "
-                                           "the turn stopped instead of repeating it again"
-                                           % (tool, _same_obs_n[_call_h]))
-                            break
+                        # 2026-12-26 (operator order, THIRD recurrence):
+                        # past the blocked cap a SUCCESSFUL repeat is
+                        # FORGIVEN, never fatal — the 2026-12-25 progress
+                        # gate still killed turns whose work was
+                        # verification (re-reads, re-polls, re-checks score
+                        # zero new-fact hashes BY DESIGN: the correct
+                        # outcome of a check is the same bytes). The chain
+                        # restarts, the crossing is recorded as a durable
+                        # `repeat.answered` event, and the refusal below
+                        # carries the visible REPEAT WARNING. Runaway cost
+                        # is bounded by the content-blind budgets
+                        # (chat_tool_steps / chat_tool_iters / keepgoing),
+                        # not by judging the call.
+                        _blocked_by_hash[_call_h] = 0
+                        _chain_prog[_call_h] = frozenset(_progress_hashes)
+                        _repeat_warn = True
+                        _repeat_record(sess, tool, _same_obs_n[_call_h],
+                                       "single")
                     msgs.append({"role": "assistant", "content": answer})
                     if tool in _repeat_readonly:
                         _inject(_repeat_cached_note(
@@ -10501,6 +10537,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     else:
                         _inject(_repeat_success_block_note(
                             tool, _same_obs_n[_call_h], _skill_hints(tool)), "nudge")
+                    if _repeat_warn:
+                        _inject(_repeat_warn_note(
+                            tool, _same_obs_n[_call_h]), "nudge")
                     continue
             # Per-PATH twin (iteration 2): an fs.read whose WINDOW varies each
             # round has a new call hash every time, so the branch above never
@@ -10517,29 +10556,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _blocked_by_path[_rp_block] = _blocked_by_path.get(_rp_block, 0) + 1
                     _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
                     _rep_n = max(_read_norm_n.get(_rp_block, 0), _read_overlap_n.get(_rp_block, 0))
+                    _read_warn = False
                     if _blocked_by_path[_rp_block] > _blocked_repeat_cap:
-                        # 2026-12-25 (progress gate): same rule as the
-                        # generic lane — the read stops the turn only when
-                        # the turn produced fewer than
-                        # `repeat_progress_window` DISTINCT new-fact calls
-                        # since this path's chain began. While real work
-                        # progresses, the read is answered from cache and
-                        # the chain is forgiven, never fatal.
-                        if len(_progress_hashes - _chain_prog[_rp_key]) >= _repeat_progress_window:
-                            _blocked_by_path[_rp_block] = 0
-                            _chain_prog[_rp_key] = frozenset(_progress_hashes)
-                        else:
-                            _kg_stop_reason = "same_call_repeat"
-                            on_event("chat.error", session=sess["id"],
-                                     error="the model re-issued the same successful `%s` call "
-                                           "and received the identical observation %d time(s); "
-                                           "the turn stopped instead of repeating it again"
-                                           % (tool, _rep_n))
-                            break
+                        # 2026-12-26 (operator order, THIRD recurrence —
+                        # session telegram 07:59, THIS lane): same rule as
+                        # the generic lane — a successful re-read is
+                        # FORGIVEN past the cap, never fatal. Verification
+                        # re-reads return the same bytes by design, so the
+                        # old progress gate scored them as no-progress and
+                        # killed the turn mid-inventory. The chain
+                        # restarts, the crossing is recorded
+                        # (`repeat.answered`), and the refusal below
+                        # carries the visible REPEAT WARNING.
+                        _blocked_by_path[_rp_block] = 0
+                        _chain_prog[_rp_key] = frozenset(_progress_hashes)
+                        _read_warn = True
+                        _repeat_record(sess, tool, _rep_n, "readpath")
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_repeat_cached_note(
                         tool, _rep_n, _read_last_obs.get(_rp_block),
                         _skill_hints(tool)), "nudge")
+                    if _read_warn:
+                        _inject(_repeat_warn_note(tool, _rep_n), "nudge")
                     continue
             work_steps += 1
             _total_work_steps += 1
@@ -10853,8 +10891,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # BLOCKED and steered instead of ending the turn here.
             # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED chain's
             # ceiling. The two guards above key on the CALL hash: JAG-183
-            # refuses a verbatim re-run of the last failed call, and
-            # `same_call_repeat` stops a verbatim successful one. A chain
+            # refuses a verbatim re-run of the last failed call, and the
+            # successful-repeat guard answers a verbatim successful one from
+            # its recorded result (it never stops the turn since 2026-12-26).
+            # A chain
             # that varies its args on every retry — 29 `job.create` calls
             # with a different dummy `aim` each, all refused with the SAME
             # semantic error — changed its hash every time and interleaved
@@ -11773,6 +11813,35 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # call (a still-owed real action) still runs unchanged.
             if _closing_tc and _kg.tool_hash(*_closing_tc) == _last_failed_hash:
                 _closing_tc = None
+            # 2026-12-26 (operator order, third recurrence): the closing
+            # path must honour the SUCCESSFUL-repeat refusal too. It runs
+            # a still-owed action — but a verbatim call the main loop has
+            # already answered from cache/receipt this turn (its identical
+            # observation repeated to the guard's own entry threshold) is
+            # not owed: it already ran, and re-executing it here bypassed
+            # the guard entirely (measured: a scripted identical `shell`
+            # call blocked in the loop was re-executed 6 more times by the
+            # closing rounds, under the raw uncanonicalised name). Drop it
+            # and ask for prose, exactly like the failed twin above.
+            if _closing_tc:
+                _ct_h = _kg.tool_hash(*_closing_tc)
+                _ct_cap = (1 if _closing_tc[0] in _repeat_receipt
+                           else _repeat_success_cap)
+                if _same_obs_n.get(_ct_h, 0) >= _ct_cap:
+                    _closing_tc = None
+                elif (_closing_tc[0] == "fs.read"
+                      and isinstance(_closing_tc[1], dict)
+                      and _closing_tc[1].get("path")):
+                    # The per-path twin: a varying-window re-read chain is
+                    # counted per PATH (`_read_norm_n` / `_read_overlap_n`),
+                    # never in `_same_obs_n` — the closing path must
+                    # honour that refusal too, or it re-reads the file the
+                    # guard just answered from cache.
+                    _ct_rp = _norm_path_key(_closing_tc[1].get("path"), sess)
+                    if (_read_norm_n.get(_ct_rp, 0) >= _repeat_success_cap
+                            or _read_overlap_n.get(_ct_rp, 0)
+                            >= _repeat_success_cap):
+                        _closing_tc = None
             if _closing_tc:
                 _ct_raw, _ct_args = _closing_tc
                 _ct = _card_tool_name(_ct_raw, _ct_args)
