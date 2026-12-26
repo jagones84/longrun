@@ -346,13 +346,36 @@ def _bad_session_id(sid):
     return not valid_sid(sid)
 
 
-def _boot_stale_remediation():
-    """2026-12-26: diagnostics self-remediation — a `service.stale` issue is
-    restarted away and re-verified by the harness itself, under
-    cooldown/attempt guards (core/stale_remediation.py). Never blocks boot."""
+def _boot_diagnostics_background():
+    """2026-12-26: the diagnostics subsystem's boot work, on daemon threads.
+
+    (a) self-remediation of a `service.stale` build — restarted away and
+        re-verified by the harness itself, under cooldown/attempt guards
+        (core/stale_remediation.py);
+    (b) a warm compute of the bounded report cache — `/api/diagnostics` serves
+        a last-good report behind a deadline, so the FIRST-ever report has no
+        last-good to serve and the operator's first open after a restart read
+        "Diagnostics is still computing" (measured ~5 s idle, more under load).
+        Computing it once here means the first open finds it cached.
+
+    Never blocks boot: both run on their own daemon threads."""
     try:
         from longrun.core import stale_remediation
         stale_remediation.start_async()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import threading
+        from longrun.core import diagnostics
+
+        def _warm():
+            try:
+                diagnostics.collect_bounded()
+            except Exception:  # noqa: BLE001 — a warm-up must never break boot
+                pass
+
+        threading.Thread(target=_warm, daemon=True,
+                         name="diagnostics-warm").start()
     except Exception:  # noqa: BLE001
         pass
 
@@ -6214,7 +6237,7 @@ def main():
         _webui_guard.start_async()
     except Exception:  # noqa: BLE001
         pass
-    _boot_stale_remediation()
+    _boot_diagnostics_background()
     try:
         server.serve_forever()
     finally:

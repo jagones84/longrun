@@ -1605,6 +1605,8 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
                 and _COLLECT_CACHE["key"] == key
                 and now - _COLLECT_CACHE["ts"] <= ttl):
             return _COLLECT_CACHE["report"]
+        have = (_COLLECT_CACHE["report"]
+                if _COLLECT_CACHE["key"] == key else None)
         start = not _COLLECT_RUNNING["on"]
         if start:
             _COLLECT_RUNNING["on"] = True
@@ -1626,6 +1628,16 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
     if start:
         threading.Thread(target=_work, daemon=True,
                           name="diagnostics-collect").start()
+    # A LAST-GOOD report exists: serve it NOW, marked stale, while the recompute
+    # lands in the background (2026-12-26, measured: the route waited the full
+    # deadline on EVERY poll whose cache had merely expired, so the panel took
+    # ~3 s to show data it already had). ONLY the first-ever report — no
+    # last-good yet — waits, and then at most `deadline`, never unbounded.
+    if have is not None:
+        out = dict(have)
+        out["stale"] = True
+        out["stale_reason"] = "diagnostics recompute in progress"
+        return out
     _COLLECT_EVENT.wait(timeout=max(0.1, deadline))
     with _COLLECT_LOCK:
         report = _COLLECT_CACHE["report"] \

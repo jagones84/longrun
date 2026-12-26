@@ -1061,7 +1061,7 @@ def worktrees_report(repo, target=None, alive_sids=None):
             "warning": bool(warns), "phantom_dirs": [p["path"] for p in phantoms]}
 
 
-def worktree_wip(repo, alive_sids=None):
+def worktree_wip(repo, alive_sids=None, deadline=None):
     """Every worktree of `repo` with its uncommitted-file count (`0` = clean).
 
     GitLens' Commit Graph draws a "Working Changes" (WIP) node for EACH worktree, so
@@ -1111,6 +1111,12 @@ def worktree_wip(repo, alive_sids=None):
     # against it, so a report pays it once instead of once per branch.
     _merges = _merges_of(repo, _tg)
     for i, w in enumerate(ws):
+        # A caller on a hot path (the git-log route) passes a monotonic `deadline`:
+        # each row costs a `git status` subprocess, so a repo with dozens of
+        # worktrees is stopped here rather than blowing the caller's budget. The
+        # rows already built are returned — a partial WIP list, never a hang.
+        if deadline is not None and time.monotonic() > deadline:
+            break
         path = w.get("path") or ""
         if not path or not os.path.isdir(path):
             continue
@@ -1145,13 +1151,18 @@ def worktree_wip(repo, alive_sids=None):
     return out
 
 
-def workchanges(repo):
+def workchanges(repo, wip=None):
     """GitLens' "Working Changes" rows — DIRTY-only: every worktree holding uncommitted
     files, anchored to its tip (`head`, 7 chars). A clean checkout adds NO row here
     (this is the honest dirty list); the graph's per-worktree WIP nodes come from
     `worktree_wip`, which also lists clean trees. `main` marks the primary checkout.
+
+    `wip` may be a list already returned by `worktree_wip()`: the git-log route scans
+    the worktrees ONCE and passes it here, so the per-worktree `git status` subprocess
+    is paid once instead of twice (2026-12-26). `None` (the default) scans here.
     """
-    return [w for w in worktree_wip(repo) if w.get("dirty")]
+    rows = wip if wip is not None else worktree_wip(repo)
+    return [w for w in rows if w.get("dirty")]
 
 
 def branch_content_report(repo, base, branch):

@@ -95,7 +95,7 @@ _api = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
 check("api: `/api/git/log` widens the MAIN checkout to every branch/remote tip",
       "is_main = (not ws) or os.path.realpath(target[\"root\"]) == os.path.realpath(ws)" in _api
       and "refs=is_main" in _api
-      and 'out["workchanges"] = repogit.workchanges(target["root"])' in _api)
+      and 'out["workchanges"] = repogit.workchanges(target["root"], wip=ww)' in _api)
 # 2026-12-07 (operator: *"se seleziono tree specifico no mi cambia il GRAPH"*): a linked
 # worktree shares the object DB, so `--branches` gave every checkout the SAME window.
 # A selected worktree now reads ITS OWN HEAD history (refs=False), so the graph changes.
@@ -112,13 +112,14 @@ check("repogit: `log(refs=)` adds `--branches --remotes` (tag-only history stays
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
           encoding="utf-8").read())
 check("repogit: `workchanges()` counts ONLY dirty worktrees, anchored to the tip",
-      "def workchanges(repo):" in open(
+      "def workchanges(repo, wip=None):" in open(
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
           encoding="utf-8").read())
 # 2026-12-07 (operator: *"non c'è il WIP su evo-editor-type-scale che invece c'è in
 # GitLens"*): GitLens draws a WIP node for EVERY worktree, clean ones included.
 check("api: the log carries `worktree_wip` — one WIP node per worktree (clean included)",
-      'out["worktree_wip"] = repogit.worktree_wip(target["root"])' in _api)
+      'ww = repogit.worktree_wip(target["root"], deadline=_gl_deadline)' in _api
+      and 'out["worktree_wip"] = ww' in _api)
 check("repogit: `worktree_wip` lists every worktree; `workchanges` is the dirty-only view",
       # 2026-12-07 (coordination): `worktree_wip(repo, alive_sids=None)` now also carries
       # each tree's OWNER + `alive` (the worktree owner registry), so the graph can name
@@ -127,7 +128,10 @@ check("repogit: `worktree_wip` lists every worktree; `workchanges` is the dirty-
       "def worktree_wip(repo" in open(
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
           encoding="utf-8").read()
-      and 'return [w for w in worktree_wip(repo) if w.get("dirty")]' in open(
+      and 'return [w for w in rows if w.get("dirty")]' in open(
+          os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
+          encoding="utf-8").read()
+      and "wip if wip is not None else worktree_wip(repo)" in open(
           os.path.join(REPO, "src", "longrun", "core", "repogit.py"),
           encoding="utf-8").read())
 

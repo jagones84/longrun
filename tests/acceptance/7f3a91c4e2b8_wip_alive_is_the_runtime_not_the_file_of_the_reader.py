@@ -63,7 +63,7 @@ REPORT = SRC[_r0:_r1]
 
 # --- 1. the runtime answer is AUTHORITATIVE ---------------------------------
 check("worktree_wip exists with the alive_sids seam",
-      "def worktree_wip(repo, alive_sids=None):" in SRC)
+      "def worktree_wip(repo, alive_sids=None, deadline=None):" in SRC)
 # The rule lives in the ONE helper both callers use (`_alive_for`): `saw_runtime` True
 # means the runtime SPOKE (even when it said "nobody"), so the file may not override.
 HELPER = SRC[SRC.find("def _alive_for("):]
