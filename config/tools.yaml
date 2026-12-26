@@ -113,6 +113,7 @@ language:
 runtime:
   keepgoing_max: 16          # continuation rounds before the 'budget' stop
   no_progress_rounds: 2     # progress-free rounds before the 'no_progress' stop
+  fact_free_rounds: 8       # consecutive iterations with calls but NO new fact (identical re-reads/re-polls) before the turn stops as 'no_progress' — harness injections between them do not count; above the longest locked verification/receipt rhythm (2026-12-26)
   # 2026-12-12 (operator): a COMPLETE plan whose goal is unverified never
   # closes the turn on the spot — it continues for at most N rounds over the
   # gaps the verifier injects into the prompt, then stops as 'goal_unverified'.
