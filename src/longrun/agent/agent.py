@@ -9640,6 +9640,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # drained into THIS turn's context, so the retry starts knowing what broke
     # instead of repeating it. Drained once per turn; each note is one scrubbed
     # line. The drain never raises (a note is additive to the turn).
+    # 2026-12-27 (operator): the ACTIVE diagnostics issues (the badge's list) are
+    # announced ONCE, as a `[harness]` note, at THIS turn's context — never
+    # mid-run, so a live turn is never interrupted. `queue_active_issue_notes`
+    # dedupes by issue-set, so an unchanged set is not re-sent every turn.
+    try:
+        from longrun.core.diagnostics import queue_active_issue_notes as _qai
+        _qai(str(sess.get("id") or ""))
+    except Exception:  # noqa: BLE001 — a note is additive, never load-bearing
+        pass
     try:
         from longrun.core.diagnostics import drain_auto_notes as _dan
         for _note in _dan(str(sess.get("id") or "")):
