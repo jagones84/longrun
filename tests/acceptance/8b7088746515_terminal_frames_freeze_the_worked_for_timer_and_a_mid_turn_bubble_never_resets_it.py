@@ -54,7 +54,7 @@ _start = CARDS[_i:CARDS.index("\n}", _i)]
 check("A1 _turnStart refuses to re-zero a turn that is already open",
       "if (_turnT0 && _historyReplaySession !== sessionId) return false;" in _start
       and _start.index("if (_turnT0 && _historyReplaySession !== sessionId) return false;")
-      < _start.index("_turnT0 = Date.now()"),
+      < _start.index("_turnT0 = _o ? _o * 1000 : Date.now();"),
       "a mid-turn bubble can still zero _turnT0/_turnCounts")
 
 _i = CARDS.index("function endStream() {")
@@ -169,6 +169,7 @@ global.setInterval = function (fn, ms) { const id = { fn: fn, ms: ms, dead: fals
 global.clearInterval = function (id) { if (id) id.dead = true; };
 let _turnT0 = 0, _turnElapsed = 0, _turnTimer = null, _turnHeadEl = null;
 let _turnCounts = {}, _turnCards = [], _citeIndex = {}; let _turnAnchor = null;
+let _turnOrigins = {};
 let _sayWork = false; let _historyReplaySession = null; let sessionId = "S1";
 let _turnN = 0, _turnGroup = null, _activeNodeId = null, _activeScope = null;
 let _chatNodes = {}, _chatSections = {}, _chatData = new Map(), graph = null;

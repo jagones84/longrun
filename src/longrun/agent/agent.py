@@ -8547,6 +8547,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         from longrun.core import turnstate as _turnstate
     except Exception:  # noqa: BLE001 — a checkpoint must never break a turn
         _turnstate = None
+    # 2026-12-26 (operator: "the turn time … resets at restart … shall be
+    # continuous"): the turn's ORIGINAL start time, carried by the resume
+    # checkpoint. A fresh turn has none (None → stamp now); a resumed turn adopts
+    # the SAME instant so its whole-turn clock survives the restart.
+    _turn_origin = None
     if isinstance(resume, dict):
         try:
             iters = int(resume.get("iters") or 0)
@@ -8564,10 +8569,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _announce_nudges = int(resume.get("nudges") or 0)
         except (TypeError, ValueError):
             pass
+        try:
+            _turn_origin = float(resume.get("started_ts")) \
+                if resume.get("started_ts") else None
+        except (TypeError, ValueError):
+            _turn_origin = None
     if _turnstate is not None:
         _turnstate.begin(sess["id"], iters=iters, work_steps=work_steps,
                          total_work_steps=_total_work_steps,
-                         nudges=_announce_nudges)
+                         nudges=_announce_nudges, started_ts=_turn_origin)
     used_tools = []
     # 2026-12-02: the native `tools` schema list is the SAME for every round of the
     # turn — resolve it once (config-gated; [] when off, so the body is unchanged).
@@ -8591,7 +8601,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # chat history"): ONE clock for the turn. The same number feeds the persisted
     # assistant message (`meta["duration_s"]`), the `chat.final` echo and the run
     # ledger, so the summary under the answer can never disagree with the ledger.
-    _turn_t0 = time.time()
+    # 2026-12-26: a RESUMED turn adopts its original origin, so this clock (the
+    # persisted `meta["duration_s"]`) stays continuous across the restart.
+    _turn_t0 = _turn_origin or time.time()
     runmetrics.start(sess["id"], model=model)
     _abort_now = (lambda: is_aborted(sess["id"]))  # JAG-129D: Stop kills the generation
     _kg_rounds = 0          # every continuation THIS turn (honest count: display + metrics)

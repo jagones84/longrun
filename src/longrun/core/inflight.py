@@ -150,15 +150,25 @@ def _write(path, data):
     fswrite.write_json(path, data)
 
 
-def begin(sid, tok=None):
-    """Record that `sid` has a turn in flight now (never raises)."""
+def begin(sid, tok=None, started_ts=None):
+    """Record that `sid` has a turn in flight now (never raises).
+
+    `started_ts` (2026-12-26): the turn's ORIGINAL start time, carried so a
+    resumed turn's elapsed time is continuous across the restart, never
+    restarted at 0 from this (re-)registration instant.
+    """
     sid = str(sid or "").strip()
     if not sid:
         return
     try:
+        _o = float(started_ts) if started_ts else time.time()
+    except (TypeError, ValueError):
+        _o = time.time()
+    try:
         with _LOCK:
             data = _read(INFLIGHT)
             data[sid] = {"ts": round(time.time(), 3), "pid": os.getpid(),
+                         "started_ts": round(_o, 3),
                          "turn": None if tok is None else id(tok)}
             _write(INFLIGHT, data)
     except Exception:  # noqa: BLE001 — bookkeeping must never break a turn
@@ -299,7 +309,11 @@ def _continue_turnstate(sid, state):
     try:
         lock = _events.turn_lock(sid)
         lock.acquire()
-        tok = _events.turn_begin(sid)
+        # 2026-12-26: re-open the bracket at the turn's ORIGINAL start, taken from
+        # the durable checkpoint, so the resumed turn's elapsed time is continuous
+        # across the restart instead of restarting at 0 (operator: "shall be
+        # continuous"). A checkpoint without the key falls back to now.
+        tok = _events.turn_begin(sid, started_ts=(state or {}).get("started_ts"))
         sess = _stores.load_session(sid)
         if sess is None:
             return

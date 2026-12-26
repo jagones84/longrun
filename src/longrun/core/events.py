@@ -861,7 +861,7 @@ def publish(kind, **data):
     return event
 
 
-def turn_begin(sid):
+def turn_begin(sid, started_ts=None):
     """JAG-325: bracket ANY turn — stream, sync or in-process MCP — as running.
 
     `_ACTIVE_CHAT` is the SERVER TRUTH the session list reports as `running`
@@ -871,25 +871,36 @@ def turn_begin(sid):
     GPU/tokens — the same "phantom run" (SEVERE). Every entry point MUST call this
     before the model call and `turn_end` after it, whatever the outcome.
 
+    `started_ts` (2026-12-26, operator: *"the turn time … resets at restart … shall
+    be continuous"*): the turn's ORIGINAL start time. A fresh turn passes None
+    (stamped now); a RESUMED turn passes the origin it already had, so the whole-turn
+    elapsed time survives the restart — `chat.run` carries it to the client and
+    `turn_end` measures `duration_s` from it, never from this re-registration instant.
+
     Returns a per-turn token so a newer turn that replaced this registration is
     never un-marked by an older one finishing late.
     """
     tok = object()
     ev0 = feed_seq()
     _now = time.time()
+    try:
+        _origin = float(started_ts) if started_ts else _now
+    except (TypeError, ValueError):
+        _origin = _now
     with _ACTIVE_CHAT_LOCK:
         # 2026-12-13: `t0` (registration time) beside `ts` (heartbeat), so the hard
         # ceiling in `_sweep_stale_locked` can bound a turn whose `ts` is kept fresh by
         # a foreign event for the same session.
-        _ACTIVE_CHAT[sid] = {"ev0": ev0, "ts": _now, "t0": _now, "tok": tok}
+        _ACTIVE_CHAT[sid] = {"ev0": ev0, "ts": _now, "t0": _now, "tok": tok,
+                             "started_ts": _origin}
     # 2026-11-10: mirror the in-memory registry to disk at REAL TIME, so a restart
     # knows which sessions were mid-turn when the process died (core/inflight.py).
     try:
         from longrun.core import inflight as _inflight
-        _inflight.begin(sid, tok)
+        _inflight.begin(sid, tok, started_ts=_origin)
     except Exception:  # noqa: BLE001 — a bookkeeping write must not break a turn
         pass
-    publish("chat.run", session=sid)
+    publish("chat.run", session=sid, started_ts=_origin)
     return tok
 
 
@@ -926,10 +937,17 @@ def turn_end(sid, tok=None, publish_done=True):
         # IR-4: the feed's `chat.done` carries the turn duration the client reads
         # (`_turnEnd(d.duration_s)`); it was only on the persisted meta. The bracket
         # recorded `ts` at `turn_begin`, so compute it here (fail-open).
+        # 2026-12-26: measure from the turn's ORIGIN (`started_ts`), not this last
+        # bracket's `ts` — a resumed turn that survived a restart must report its
+        # WHOLE elapsed time, not only the post-restart segment (operator: "shall be
+        # continuous").
         _dur = None
         try:
-            if isinstance(cur, dict) and cur.get("ts"):
-                _dur = round(time.time() - float(cur["ts"]), 1)
+            _base = (cur or {}).get("started_ts")
+            if _base is None and isinstance(cur, dict):
+                _base = cur.get("ts")
+            if _base:
+                _dur = round(time.time() - float(_base), 1)
         except Exception:  # noqa: BLE001 — timing must never break a turn
             _dur = None
         if _dur is not None:

@@ -167,6 +167,7 @@ function $(id) { return id === "log" ? log : null; }
 global.setInterval = function () { return 1; }; global.clearInterval = function () {};
 let _turnT0 = 0, _turnElapsed = 0, _turnTimer = null, _turnHeadEl = null;
 let _turnCounts = {}, _turnCards = [], _citeIndex = {}; let _turnAnchor = null;
+let _turnOrigins = {};
 let _sayWork = false; let _historyReplaySession = null; let sessionId = "S1";
 let _turnN = 0, _turnGroup = null, _activeNodeId = null, _activeScope = null;
 let _chatNodes = {}, _chatSections = {}, _chatData = new Map(), graph = null;

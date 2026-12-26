@@ -146,6 +146,7 @@ let _sayWork = false; let _historyReplaySession = null; let sessionId = "S1";
 let _turnN = 0, _turnGroup = null, _activeNodeId = null, _activeScope = null;
 let _chatNodes = {}, _chatSections = {}, _chatData = new Map(), graph = null;
 let _turnHold = null, _liveTurnSid = null;
+let _turnOrigins = {};
 const _TALLY_LABEL = { read: ["file read", "files read"], edit: ["file edited", "files edited"],
   list: ["folder listed", "folders listed"], search: ["search", "searches"],
   cmd: ["command", "commands"], web: ["web search", "web searches"],
