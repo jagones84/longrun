@@ -5136,8 +5136,16 @@ class Handler(BaseHTTPRequestHandler):
             if _sess is None:
                 return self._send(404, {"error": "session was deleted"})
             save_session(_sess)
+            # NEVER `kind=`: `publish(kind, **data)` owns that name (the event's
+            # own kind). Passing it here raised `TypeError: publish() got multiple
+            # values for argument 'kind'`, so a BUSY steer 500'd and the WebUI
+            # re-queued the chip it had just sent — the ⇢ message never left the
+            # queue (live 2026-12-26; same lesson as api_v02 `doc_kind=`). The
+            # typed verb rides the SAME `redirect` flag the drain-time `chat.steer`
+            # carries (agent.py `_drain_steer`), so the one event speaks one
+            # vocabulary.
             publish("chat.steer", session=sid, text=text, queued=depth, id=steer_id,
-                    kind=_kind)
+                    redirect=(_kind == "steer_redirect"))
             publish("chat.user", session=sid, text=text, steer=True, id=steer_id)
             return self._send(200, {"ok": True, "queued": depth, "id": steer_id,
                                     "kind": _kind})
