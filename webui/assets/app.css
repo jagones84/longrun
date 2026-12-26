@@ -3921,7 +3921,10 @@
        bodies painting over the next row). These two match that specificity. */
     .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
     .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
-    .gitsc .git-graph > .gitgrow .gitg { align-self: stretch; height: 100%; }
+    /* `height: auto`, NOT 100%: a percentage against a content-height flex row
+       resolves back to the svg's 44px attribute (proven live: rows grew, lanes
+       stayed 44px). auto + stretch is what actually fills the cross axis. */
+    .gitsc .git-graph > .gitgrow .gitg { align-self: stretch; height: auto; }
     .gitsc .git-graph > .gitgrow .gitgl1 { flex-wrap: wrap; }
     .gitsc .git-graph > .gitgrow .gitgl2 { flex-wrap: wrap; row-gap: 1px; }
     .gitsc .git-graph > .gitgrow .gitgl2 .u-f1 { display: none; }

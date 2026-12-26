@@ -185,7 +185,7 @@ check("G1b ...at the WIP/commit rows' own specificity, or the cascade keeps 44px
       and re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitg2 \{ height: auto; min-height: 44px; \}", _ph)
       is not None)
 check("G2 ...and its lane SVG stretches to the row's full height",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitg \{ align-self: stretch; height: 100%; \}", _ph)
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitg \{ align-self: stretch; height: auto; \}", _ph)
       is not None)
 check("G3 the three graph-row SVGs carry the stretch viewBox",
       JS.count('preserveAspectRatio="none"') >= 4 and 'viewBox="0 0 ' in JS,
