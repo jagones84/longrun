@@ -142,6 +142,7 @@ finally:
 from longrun.core import diagnostics as DIAG  # noqa: E402
 
 _orig_cache = dict(DIAG._COLLECT_CACHE)
+_orig_global = dict(DIAG._COLLECT_GLOBAL)
 _orig_running = DIAG._COLLECT_RUNNING["on"]
 _gate = threading.Event()
 
@@ -165,6 +166,7 @@ try:
           and rD.get("computing") is not True, (elapsedD, rD))
 
     DIAG._COLLECT_CACHE.update({"key": None, "ts": 0.0, "report": None})
+    DIAG._COLLECT_GLOBAL.update({"ts": 0.0, "report": None})
     DIAG._COLLECT_RUNNING["on"] = False
     t0 = time.perf_counter()
     rE = DIAG.collect_bounded(collect_fn=_slow_collect)
@@ -175,6 +177,7 @@ finally:
     _gate.set()
     time.sleep(0.05)
     DIAG._COLLECT_CACHE.update(_orig_cache)
+    DIAG._COLLECT_GLOBAL.update(_orig_global)
     DIAG._COLLECT_RUNNING["on"] = _orig_running
 
 # ------------------------------------------------- F: source wiring

@@ -241,7 +241,10 @@ runtime:
   git_log_deadline_secs: 10
   git_log_cache_secs: 10
   diagnostics_cache_secs: 5
-  diagnostics_deadline_secs: 3
+  # The module's own contract is "answer in ~1 s" (diagnostics.py §Bounded
+  # serving): an expired last-good returns at once and only the FIRST-ever
+  # report waits, so this ceiling must sit at the declared bound, not 3 s.
+  diagnostics_deadline_secs: 1
   # I-1: how many unexecutable replies in a row the harness RETRIES before it
   # switches strategy (one bounded self-check round, then plain prose) instead of
   # ending the turn. It is a safety valve, not a stop: the goal stays open and
