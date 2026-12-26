@@ -727,6 +727,13 @@
     font-size: 10.5px; opacity: .75; text-transform: none; letter-spacing: 0; }
   .sgroup-b { padding-left: 6px; margin-left: 4px; border-left: 1px solid color-mix(in srgb, var(--tcol, var(--line)) 55%, transparent); }
   .sgroup.collapsed .sgroup-b { display: none; }
+  /* Stepped level collapse (operator, 2026-12-26): ONE level variable on #sessions
+     (09-sessions.js `_railLevel`) — lvl1 hides leaf sessions (bosses stay), lvl2 hides
+     every session row (team headers only), lvl3 hides the team headers too. Per-team
+     and per-boss folds keep working underneath. */
+  #sessions.rail-lvl1 .sess:not(.boss),
+  #sessions.rail-lvl2 .sess,
+  #sessions.rail-lvl3 .sgroup { display: none !important; }
   .sess .t, .sgroup-h .gname { cursor: grab; }
   .sess.dragging .t, .sgroup.dragging .gname { cursor: grabbing; user-select: none; }
   .sess.drop-before { box-shadow: inset 0 2px var(--acc); }
@@ -2013,14 +2020,14 @@
      is nearly invisible. It now uses the SAME filled pill the mic uses while it
      records — one visual language for "this control is ON" — with no animation,
      because it is a standing preference, not an activity. */
-  #composerBar .cb-right > #speakBtn.on { color: #fff; background: var(--acc);
+  #speakBtn.on { color: #fff; background: var(--acc);
     border-color: transparent; }
-  #composerBar .cb-right > #speakBtn.on:hover { background: var(--acc); }
+  #speakBtn.on:hover { background: var(--acc); }
   /* live voice mode: a pulsing ring means the mic is OPEN and I am listening. The
      "hearing" variant fires while an utterance is being captured. */
-  #composerBar .cb-right > #speakBtn.live { color: #fff; background: var(--ok);
+  #speakBtn.live { color: #fff; background: var(--ok);
     border-color: transparent; animation: livepulse 1.6s ease-in-out infinite; }
-  #composerBar .cb-right > #speakBtn.live.hearing { background: var(--err);
+  #speakBtn.live.hearing { background: var(--err);
     animation-duration: .7s; }
   @keyframes livepulse {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); }
