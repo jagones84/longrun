@@ -454,7 +454,11 @@ before installing. Re-run the script after moving the checkout. It binds `0.0.0.
 
 Once the service is installed, these are the three commands you need day to day.
 **A backend Python change (anything under `src/`) only takes effect after a
-restart**; static WebUI files are served from disk and only need a page reload.
+restart**; static WebUI files are served from disk and only need a hard page
+reload to see — yet `webui/**` still counts as runtime code for
+`code_loaded`, so only a restart proves HEAD is serving. The full
+pull → restart → prove-live sequence is canonical in
+[`docs/UPDATING.md`](docs/UPDATING.md).
 
 ```bash
 systemctl --user restart longrun.service   # apply Python changes
@@ -469,6 +473,8 @@ turn. With a token configured:
 ```bash
 curl -s -H "Authorization: Bearer $LONGRUN_TOKEN" \
   http://127.0.0.1:8790/api/chat/live     # proceed only when "active" is []
+curl -s -H "Authorization: Bearer $LONGRUN_TOKEN" \
+  http://127.0.0.1:8790/api/tools/running  # AND "running" is [] — both gates, one at a time
 ```
 
 Use `systemctl --user`, never `sudo systemctl`: the unit runs in your user session
