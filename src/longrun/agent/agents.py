@@ -250,12 +250,62 @@ class AgentRegistry:
     def is_top(self, ref):
         """True when the agent has NO manager — the top of its own line.
 
-        A team may have more than one (two independent roots), and every one of
-        them is a top leader. Used by the session rule: only a top leader may
-        address the Architect.
+        COMPAT SHIM (kept for existing callers/tests): the Architect-access
+        predicate is `is_team_top` below. `is_top` alone never grants access —
+        it ignores both reports and team membership.
         """
         a = self.resolve(ref)
         return bool(a) and not str(a.get("reports_to") or "").strip()
+
+    def is_team_top(self, ref, team=None):
+        """ONE deterministic predicate for direct Architect access (J53).
+
+        True iff ALL of: the agent exists; it has >=1 direct report; it is in
+        at least one team (or in `team` when given); and its manager (if any)
+        shares NO team with it — an overlay boss inserted in the same team
+        disqualifies, while the Architect (A1) or any manager outside its
+        teams does not. Multiple roots per team each qualify. Derived from
+        the live org graph at check time — no stored flag; every reports_to
+        or membership change is reflected on the next call. Cycle-safe: a
+        malformed reports_to cycle terminates and its members are not top.
+        """
+        try:
+            a = self.resolve(ref)
+            if not a:
+                return False
+            if not self.reports_of(a["id"]):
+                return False
+            mine = set(self.teams_for(a["id"]))
+            if team is not None:
+                if str(team) not in mine:
+                    return False
+            elif not mine:
+                return False
+            mgr_id = str(a.get("reports_to") or "").strip()
+            if not mgr_id:
+                return True
+            mgr = self.resolve(mgr_id)
+            if mgr is None:
+                return True
+            # Walk the manager chain (cycle-safe): any same-team manager
+            # anywhere above disqualifies; the Architect/session pins and
+            # outside-team managers do not.
+            seen = {a["id"]}
+            cur = mgr
+            while cur is not None:
+                cid = cur.get("id")
+                if cid in seen:
+                    return False
+                seen.add(cid)
+                if mine & set(self.teams_for(cid)):
+                    return False
+                nxt = str(cur.get("reports_to") or "").strip()
+                if not nxt:
+                    break
+                cur = self.resolve(nxt)
+            return True
+        except Exception:  # noqa: BLE001 — a roster must never break the gate
+            return False
 
     def team_of(self, ref, depth=1):
         """The agent plus its reports — the team a job assigned to it runs with.

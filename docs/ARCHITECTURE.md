@@ -204,7 +204,16 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    The permission model is the reporting line (never upward or sideways): `send`/`goal`
    use the message rule (`_may_message`), `stop` uses the manage rule (`_may_manage`);
    the Architect and a team's top leader are the only ones reaching beyond their own
-   line. `graph` (author + `job.create`/`dispatch`) and `subagent.spawn` materialise
+   line. **Team-top (one predicate, `AgentRegistry.is_team_top`, J53):** an agent
+   with ≥1 direct report and no manager sharing one of its teams — a manager who
+   is the Architect (A1) or sits outside its teams does not disqualify, so the boss
+   of T6 (reports to A1) is team-top; an intermediate boss with a same-team manager
+   above is not. Derived from the live org graph at check time (no stored flag):
+   gaining a first report sets it, an overlay boss in the same team resets it,
+   removing the overlay or the last report/membership recomputes it. An explicit
+   `allow_architect` bool still wins over the predicate in `access_from_record`
+   and in the `sessions` gate (`tools.py`), which share this one definition.
+   `graph` (author + `job.create`/`dispatch`) and `subagent.spawn` materialise
    agents into this same address space — no separate stop/steer engine exists.
    Every delegation verb reports the same delivery contract (mode + session/job
    handle + how to monitor: `job.get` / `sessions.read`, wait via `job.wait` /
