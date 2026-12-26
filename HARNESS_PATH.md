@@ -74,6 +74,11 @@ other answer.
   when the child prints JSON. A `"*"` driver is the catch-all, matched last.
 * **No OFF gate** — the provider pick **IS** the switch: only a session whose
   model is `kind: harness` delegates. Any other model never touches this path.
+* **Fail closed, never fall back** — a harness that is not installed, not
+  logged in, or exits non-zero FAILS the turn: the reply leads with the reason
+  (`external harness <name> failed: <why>`). It NEVER silently drops to the
+  in-process model loop — only a model that is not a harness provider reaches
+  that path (operator order 2026-12-26).
 * **WebUI** — the rail row carries a `HARNESS:<name>` chip next to the model
   pin, and the model menu lists the harness providers alongside the LLMs
   (`14-models-approvals.js`; a harness with its binary missing shows
