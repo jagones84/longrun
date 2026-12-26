@@ -250,12 +250,75 @@ class AgentRegistry:
     def is_top(self, ref):
         """True when the agent has NO manager — the top of its own line.
 
-        A team may have more than one (two independent roots), and every one of
-        them is a top leader. Used by the session rule: only a top leader may
-        address the Architect.
+        COMPAT SHIM (kept for existing callers/tests): the Architect-access
+        predicate is `is_team_top` below. `is_top` alone never grants access —
+        it ignores both reports and team membership.
         """
         a = self.resolve(ref)
         return bool(a) and not str(a.get("reports_to") or "").strip()
+
+    def is_team_top(self, ref, team=None):
+        """ONE deterministic predicate for direct Architect access (J53).
+
+        True iff ALL of: the agent exists; it has >=1 direct report sharing
+        the qualifying team (or `team` when given); it is in at least one
+        team; and NO ancestor in its manager chain shares a team with it —
+        an overlay boss anywhere above in the same team disqualifies, while
+        the Architect (session "architect", exempt even if ever teamed) or
+        managers outside its teams do not. A dangling (unresolvable) manager
+        fails closed. Multiple roots per team each qualify. Derived from
+        the live org graph at check time — no stored flag; every reports_to
+        or membership change is reflected on the next call. Cycle-safe: a
+        malformed reports_to cycle terminates and its members are not top.
+        """
+        try:
+            a = self.resolve(ref)
+            if not a:
+                return False
+            mine = set(self.teams_for(a["id"]))
+            if team is not None:
+                if str(team) not in mine:
+                    return False
+                scope = {str(team)}
+            elif not mine:
+                return False
+            else:
+                scope = mine
+            # >=1 direct report in the qualifying team(s) (cross-team-only
+            # reports do not qualify a boss of another team).
+            if not any(scope & set(self.teams_for(r))
+                       for r in self.reports_of(a["id"])):
+                return False
+            mgr_id = str(a.get("reports_to") or "").strip()
+            if not mgr_id or mgr_id == "architect" \
+                    or mgr_id.startswith("architect_"):
+                return True
+            mgr = self.resolve(mgr_id)
+            if mgr is None:
+                return False  # dangling manager: fail closed
+            # Walk the manager chain (cycle-safe): any same-team ancestor
+            # disqualifies; the Architect and outside-team managers do not.
+            seen = {a["id"]}
+            cur = mgr
+            while cur is not None:
+                if str(cur.get("session") or "") == "architect":
+                    break  # Architect is the root: never disqualifies
+                cid = cur.get("id")
+                if cid in seen:
+                    return False
+                seen.add(cid)
+                if scope & set(self.teams_for(cid)):
+                    return False
+                nxt = str(cur.get("reports_to") or "").strip()
+                if not nxt or nxt == "architect" \
+                        or nxt.startswith("architect_"):
+                    break
+                cur = self.resolve(nxt)
+                if cur is None:
+                    return False  # dangling ancestor: fail closed
+            return True
+        except Exception:  # noqa: BLE001 — a roster must never break the gate
+            return False
 
     def team_of(self, ref, depth=1):
         """The agent plus its reports — the team a job assigned to it runs with.

@@ -1646,16 +1646,20 @@ def reset_stateless_session():
 
 
 def _is_top_leader(sid):
-    """A team's TOP boss: nobody above it in the org AND at least one agent below it.
+    """A team's TOP boss — delegates to the ONE predicate `is_team_top` (J53).
 
-    The "has reports" half is load-bearing: EV-30 gives EVERY session an agent record
-    with no manager, so "no manager" alone would grant every plain chat. It is also the
-    same coordinator test the `job.*` gate already uses (`REGISTRY.reports_of`), so
-    "boss" means one thing in the codebase.
+    The old definition required NO manager at all, which locked out a boss
+    like A3 (top of T6, reports to the Architect). The unified predicate
+    requires >=1 direct report and no same-team manager above it; an
+    Architect/outside manager does not disqualify. Falls back to the old
+    shape only for registries without `is_team_top` (test doubles).
     """
     try:
         from longrun.agent import agents as _agents
         reg = _agents.REGISTRY
+        pred = getattr(reg, "is_team_top", None)
+        if pred is not None:
+            return bool(pred(sid))
         rec = reg.resolve(sid)
         if not rec or str(rec.get("reports_to") or "").strip():
             return False
