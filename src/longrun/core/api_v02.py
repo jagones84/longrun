@@ -3009,6 +3009,10 @@ def handle(handler, method, path, qs, body):
 
     if method == "GET":
         # v0.2 core GET routes
+        # G5: the ONE declared read of the three "done" notions (read-only).
+        if path == "/api/done-contract":
+            from longrun.plan import done_contract
+            return _r(handler, 200, done_contract.status())
         # JAG-533: WHERE the user's data lives, and the state of a running move.
         if path == "/api/home":
             from longrun.core import homemove
