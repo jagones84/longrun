@@ -604,11 +604,29 @@ class MCPSession:
 
 # ------------------------------------------------------------- manager ----
 
+_ENV_FILE_STAMPS: dict = {}   # path -> (mtime_ns, size) last applied
+
+
 def _load_env_files(paths):
-    """Load KEY=VALUE lines from env files into os.environ (for ${VAR} refs)."""
+    """Load KEY=VALUE lines from env files into os.environ (for ${VAR} refs).
+
+    2026-12-26 (measured): `status()` re-ran this on EVERY poll, so the
+    journal filled with "loaded env file .env" every few seconds and every
+    poll paid the file reads — the visible half of the MCP respawn storm.
+    A file is now applied only when its (mtime, size) stamp changes; an
+    EDITED file still applies on the next call, an unchanged one costs one
+    stat. Keys already in os.environ are never overwritten (unchanged rule).
+    """
     for path in paths or []:
         path = os.path.expanduser(str(path))
         if not path or not os.path.isfile(path):
+            continue
+        try:
+            st = os.stat(path)
+            stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        if stamp is not None and _ENV_FILE_STAMPS.get(path) == stamp:
             continue
         try:
             with open(path, "r", encoding="utf-8") as f:
@@ -621,6 +639,8 @@ def _load_env_files(paths):
                     if key and key not in os.environ:
                         os.environ[key] = val
             log("loaded env file %s", path)
+            if stamp is not None:
+                _ENV_FILE_STAMPS[path] = stamp
         except Exception as e:
             log("env file %s: %s", path, e)
 

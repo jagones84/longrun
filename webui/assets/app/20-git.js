@@ -2087,8 +2087,20 @@ async function loadGit() {
   // every group carries its own (bounded by `_GIT_SEL_MAX`).
   await Promise.all(GIT_STATE.groups.map(async g => {
     if (!(g.st || {}).is_repo) { g.log = null; g.tags = null; return; }
-    g.log = (await api("GET", "/api/git/log?" + _gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE))
-      || { commits: [], more: false };
+    // 2026-12-26 (panel contract): a failed/timed-out history load must NOT
+    // reject loadGit and leave an empty bar — the panel paints its error or
+    // stale state and the auto-refresh keeps retrying. Keep the last good
+    // graph when one exists, marked stale; otherwise carry the error.
+    try {
+      g.log = (await api("GET", "/api/git/log?" + _gitQFor(sid, g.path) + "&limit=" + _GIT_PAGE))
+        || { commits: [], more: false };
+    } catch (e) {
+      g.log = (g.log && (g.log.commits || []).length)
+        ? Object.assign({}, g.log, { stale: true,
+            stale_reason: String((e && e.message) || e || "git log failed") })
+        : { ok: false, commits: [], more: false,
+            error: String((e && e.message) || e || "git log failed") };
+    }
     g.tags = (await api("GET", "/api/git/tags?" + _gitQFor(sid, g.path))) || { tags: [] };
   }));
   // The primary's reading stays on the top-level fields (the rail badge and the
@@ -3829,6 +3841,21 @@ function _gitGraphHtml(g) {
   // recomputed on exactly what is on screen and no line is left dangling.
   const commits = _gitGraphCommits(allCommits, repo);
   const hiddenN = _gitHidden(repo).length;
+  // 2026-12-26 (panel contract): the graph says WHICH state it is in — a
+  // load error is an error line (never a silent "no commits"), a stale or
+  // partial payload is labelled over the last good graph.
+  const _logState = g.log || GIT_STATE.log || {};
+  if (_logState.error && !allCommits.length) {
+    return _gitGraphBar(repo, hiddenN) + '<div class="remaining">'
+      + "could not load the history: " + esc(String(_logState.error))
+      + " — retrying automatically</div>";
+  }
+  const _stateLine = _logState.stale
+    ? '<div class="remaining">showing the last computed graph (refresh pending'
+      + (_logState.stale_reason ? ": " + esc(String(_logState.stale_reason)) : "") + ")</div>"
+    : (_logState.partial
+      ? '<div class="remaining">graph computed under time pressure — details refresh on the next pass</div>'
+      : "");
   if (!commits.length) {
     return _gitGraphBar(repo, hiddenN) + '<div class="remaining">'
       + ((hiddenN || String(GIT_STATE.gfilter || "").trim())
@@ -3976,7 +4003,7 @@ function _gitGraphHtml(g) {
       + ' <span class="git-unmerged-names">' + esc((wipW[0] || {}).summary || "")
       + "</span></div>"
     : "";
-  let html = _gitGraphBar(repo, hiddenN) + bar + unLine + wipLine + '<div class="git-graph">';
+  let html = _gitGraphBar(repo, hiddenN) + _stateLine + bar + unLine + wipLine + '<div class="git-graph">';
   // WIP cards whose tip is outside this window: render them at the TOP on the first
   // row's column, so every dirty worktree is represented (never an invisible WIP).
   if (wcLeft.length && lanes.rows.length) {

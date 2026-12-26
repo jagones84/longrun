@@ -342,6 +342,9 @@ def backup_file():
     return os.path.join(backup_dir(), "longrun-15min-latest.tar.gz")
 
 
+_BACKUP_ENTRIES_MEMO: dict = {"stamp": None, "entries": []}
+
+
 def backup_entries(limit=40):
     """Top-level names inside the last snapshot (what a restore would bring).
 
@@ -349,7 +352,19 @@ def backup_entries(limit=40):
     that the backup is complete-correct — never raises, [] when there is no
     (or an unreadable) snapshot. The file is replaced atomically, so a read
     never sees a half-written tar.
+
+    Memoised on the file's (mtime, size) stamp: listing a ~1 GB tar.gz took
+    ~2.4 s and Diagnostics calls this on EVERY report, which alone made
+    /api/diagnostics miss its ~1 s budget (measured 2026-12-26). The
+    snapshot rotates every 15 minutes; an unchanged stamp serves the memo.
     """
+    try:
+        _st = os.stat(backup_file())
+        _stamp = (_st.st_mtime_ns, _st.st_size)
+    except OSError:
+        return []
+    if _BACKUP_ENTRIES_MEMO["stamp"] == _stamp:
+        return list(_BACKUP_ENTRIES_MEMO["entries"][:limit])
     import tarfile
     try:
         with tarfile.open(backup_file(), "r:gz") as tf:
@@ -362,7 +377,10 @@ def backup_entries(limit=40):
                     seen.append(top)
                     if len(seen) >= limit:
                         break
-            return sorted(seen)
+            entries = sorted(seen)
+            _BACKUP_ENTRIES_MEMO["stamp"] = _stamp
+            _BACKUP_ENTRIES_MEMO["entries"] = entries
+            return list(entries)
     except Exception:  # noqa: BLE001 — a missing/corrupt snapshot is [], never an error
         return []
 
