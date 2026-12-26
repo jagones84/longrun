@@ -3161,9 +3161,18 @@ def _job_create(args, caller=None):
         except Exception:  # noqa: BLE001 — an explicit list must still work
             pass
     if not workers:
+        # Autodebug 20261225-0917: the bare refusal was retried verbatim 4x
+        # until the failed_repeat cap killed the turn — it named no next
+        # step. Keep the leading phrase (pins grep it) and add the exits:
+        # discover A-ids with agent.list, or delegate one child via subagent.
+        _who = coordinator or caller or "?"
         return {"ok": False,
                 "error": "at least one worker agent required in 'agents' "
-                         "(or a coordinator with reports in the org chart)"}
+                         "(or a coordinator with reports in the org chart): "
+                         "%s yielded no workers — pass agents:[<A-id>] "
+                         "(discover ids with agent.list) or coordinator:<A-id "
+                         "with direct reports>; for a single child use "
+                         "subagent instead of job.create" % _who}
     # 2026-11-08: the ASSIGNER is recorded, so the job can tell it when it ends
     # (queued if busy, a turn if idle — `util.inbox.deliver`). A raw REST/job
     # created without an agent caller has no assigner and notifies nobody.
@@ -3206,7 +3215,11 @@ def _job_update(args, caller=None):
             sid, ag = _resolve_agent_session(item)
             workers.append((ag or {}).get("id") or sid or str(item))
         if not workers:
-            return {"ok": False, "error": "at least one worker agent required"}
+            return {"ok": False,
+                    "error": "at least one worker agent required in 'agents': "
+                             "pass agents:[<A-id>] (discover ids with "
+                             "agent.list); an empty list would leave the job "
+                             "with nobody to run it"}
         if scope is not None:
             outside = [w for w in workers if w not in scope]
             if outside:
