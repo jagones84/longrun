@@ -104,5 +104,30 @@ check("close button CSS gives a touch-reachable target (>=32px)",
 check("review trigger toggles: second click closes via the shared helper",
       "closeModelMenuHost" in git_js)
 
+# --- width bound vs the VIEWPORT (operator screenshot 2026-12-26, mobile) -----
+# f32647ee bounded only the HEIGHT. The host is `position:absolute` with no
+# left/right and shrink-to-fit, so it sized to its longest row and ran past the
+# right edge of a phone viewport (✕ off-screen). Bound the WIDTH vs `100vw`,
+# divided by `--zoom` like the other popover rules (app.css:209), and anchor the
+# box to its trigger's right edge so it grows LEFTWARD, never off-screen.
+check("review host width is viewport-bounded (100vw / --zoom)",
+      bool(re.search(r"width:\s*min\(340px,\s*calc\(100vw\s*/\s*var\(--zoom", git_js)))
+check("review host max-width is viewport-bounded",
+      bool(re.search(r"max-width:\s*calc\(100vw\s*/\s*var\(--zoom", git_js)))
+check("review host min-width is viewport-bounded (never wider than the viewport)",
+      bool(re.search(r"min-width:\s*min\(240px,\s*calc\(100vw\s*/\s*var\(--zoom", git_js)))
+check("review host is right-anchored so it never runs past the right edge",
+      bool(re.search(r"position:absolute;right:0", git_js)))
+check("review host uses border-box sizing (padding stays inside the bound)",
+      "box-sizing:border-box" in git_js)
+check("shared .model-menu CSS caps width vs the viewport",
+      bool(re.search(r"\.model-menu\s*\{[^}]*max-width:\s*min\(420px,\s*calc\(100vw\s*/\s*var\(--zoom", css)))
+check("shared .model-menu rows can shrink (min-width:0)",
+      bool(re.search(r"\.model-menu\s+\.mi\s*\{[^}]*min-width:\s*0", css)))
+check("model name span ellipsizes (min-width:0 + overflow hidden + ellipsis + nowrap)",
+      bool(re.search(r"min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", models_js)))
+check("search input is border-box so it never overflows the box",
+      bool(re.search(r"box-sizing:border-box;width:calc\(100% - 16px\)", models_js)))
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
