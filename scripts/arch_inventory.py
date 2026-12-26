@@ -291,6 +291,18 @@ def restamp_set(repo, stamp, date):
         path = os.path.join(repo, rel)
         text = open(path, encoding="utf-8", errors="replace").read()
         new, n = STAMP_RE.subn(f"arch-stamp: commit={stamp} date={date}", text, count=1)
+        if not n:
+            # The set requires a stamp on every file; a generator that drops it
+            # (an Archify `deliver` of the high-level HTML, measured 2026-12-27)
+            # must be healed, not left `missing-stamp`. Insert one comment line:
+            # after `<!DOCTYPE html>` for HTML/SVG, else at the very top (MD).
+            line = f"<!-- arch-stamp: commit={stamp} date={date} -->"
+            if text.startswith("<!DOCTYPE"):
+                cut = text.find("\n") + 1
+                new = text[:cut] + line + "\n" + text[cut:]
+            else:
+                new = line + "\n" + text
+            n = 1
         if n:
             open(path, "w", encoding="utf-8").write(new)
 

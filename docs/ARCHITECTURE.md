@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=1f23cb73 date=2026-12-26 -->
+<!-- arch-stamp: commit=363e01f2 date=2026-12-26 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -2237,6 +2237,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/graph_topology.py`: `_agents_graph`, `_teams_graph`, `_jobs_graph`, `_one`, `build_from`, `build`, `sources`, `sources._safe`, `sources._agents`, `sources._jobs`, `sources._teams`, `census`, `_line`, `frontier`, `card`
 - `src/longrun/harness/harness_audit.py`: `audit`, `_repo_root`, `live_texts`, `live_audit`, `card`
 - `src/longrun/harness/harness_coverage.py`: `_default_probe`, `_rating`, `build`, `census`, `matrix_path`, `load_matrix`, `_longrun_rating`, `compare`, `card`
+- `src/longrun/harness/harness_evolution.py`: `diagnose`, `admit`, `verify_prediction`, `bloat`
 - `src/longrun/harness/hazard_notice.py`: `_text`, `_excerpt`, `classify`, `notice`, `_fisher_one_sided`, `audit`
 - `src/longrun/harness/intent_audit.py`: `_num`, `graph`, `graph.visit`, `from_objective`, `scope`, `policy`, `_tainted`, `audit`, `metrics`, `coupling`, `audit_record`, `advise`
 - `src/longrun/harness/invariants.py`: `_yaml`, `_subagents_cfg`, `_resolves`, `check`, `check.add`
@@ -2331,7 +2332,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/checks/handoff_depth.py`: `_depth_of`, `check`, `advise`
 - `src/longrun/harness/checks/handoff_governance.py`: `_num`, `_field`, `_empty`, `_check_rule`, `_normalize_rules`, `anchor`, `validate`, `attribute`, `compare`, `coverage`, `posture`, `advise`
 - `src/longrun/harness/checks/harness_coverage.py`: `components`, `_cells`, `rate`, `matrix`, `_days_between`, `audit`
-- `src/longrun/harness/checks/harness_evolution.py`: `diagnose`, `admit`, `verify_prediction`, `bloat`
 - `src/longrun/harness/checks/harness_record.py`: `audit`, `degradation`, `drift`
 - `src/longrun/harness/checks/harness_update_gate.py`: `_float`, `blocks`, `differential`, `confirm`, `localize`, `verify`, `risk`, `utility`, `admit`, `transfer`, `audit`, `advise`
 - `src/longrun/harness/checks/history_truth.py`: `_num`, `agreement`, `disclosure_vs_assertion`, `effect`, `interaction`, `recheck`, `advise`
@@ -3577,6 +3577,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/7a6a9437e03e_a_todo_harness_action_resolves_in_every_spelling_create_write_update_replan.py`: `check`
 - `tests/acceptance/7a70870cf76e_market_provenance.py`: `check`, `write_local`, `skill_zip`, `route`, `route._send`
 - `tests/acceptance/7a8c59b492a1_planner_model.py`: `check`, `_read`, `_FakeSrv`, `_FakeSrv.load_session`, `_FakeSrv.default_model`, `_boom`
+- `tests/acceptance/7a91e9d5834e_handoff_limits_config_sync.py`: `check`, `_read`
 - `tests/acceptance/7acf4339b841_the_worked_for_turn_timer_stays_continuous_across_a_service_restart.py`: `check`, `_read`
 - `tests/acceptance/7ae0eea9ae0f_ui_a11y_gate.py`: `_read_deck`, `_read_spa`, `_spa_tmp`, `check`, `Audit`, `Audit.__init__`, `Audit.handle_starttag`, `Audit.handle_endtag`, `Audit.handle_data`, `why_unnamed`, `_block`, `_vars`, `_rgb`, `_luminance`, `_luminance.channel`, `_contrast`, `_over`, `_el`
 - `tests/acceptance/7ae644cc2936_deliveries_only_in_scratch_no_root_files_clean_checkout_sweep.py`: `check`, `read`
@@ -3934,6 +3935,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/a8618d4c50ad_cycle_tax.py`: `CycleTax`, `CycleTax.setUp`, `CycleTax.editor`, `CycleTax.runner`, `CycleTax.test_dry_run_carries_an_empty_bill_not_a_missing_field`, `CycleTax.test_editor_usage_is_summed_once_per_call`, `CycleTax.test_probe_spend_is_read_from_the_run_record`, `CycleTax.test_a_record_without_tokens_is_not_counted_as_free`, `CycleTax.test_the_durable_ledger_row_carries_the_bill`, `CycleTax.test_an_editor_that_reports_no_usage_is_not_invented`, `CycleTax.test_an_editor_that_reports_no_usage_is_not_invented.bare`
 - `tests/acceptance/a8766c2ff6bc_subagent_control_and_steer.py`: `_Rec`, `_Rec.__init__`, `check`, `_patch`, `_fake_control`
 - `tests/acceptance/a8874219536a_shell_wrappers.py`: `check`, `pure`
+- `tests/acceptance/a89c7a3ca930_rail_tree_fix_toggle_hierarchy_menus.py`: `check`, `_read`
 - `tests/acceptance/a8b144099f66_compaction_taint.py`: `check`, `_kinds`, `_roundtrip`
 - `tests/acceptance/a8bf7670167c_policy_proof_resolves.py`: `check`
 - `tests/acceptance/a8c1da27bdf6_ui_cot_slash_camera.py`: `_read_deck`, `_read_spa`, `_spa_tmp`, `_read`, `check`, `_fn`
@@ -3978,7 +3980,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/afcb4a55124a_telegram_media_ingest_photo_voice_video_document_reach_the_turn.py`: `check`, `FakeClient`, `FakeClient.__init__`, `FakeClient.get_file`, `FakeClient.download_file`, `FakeClient.send_message`, `FakeClient.send_chat_action`, `_fake_start`, `_fake_transcribe`, `_spy_store`, `_send`
 - `tests/acceptance/aff2ab128874_harness_record_conduct_completion.py`: `check`
 - `tests/acceptance/affe6d9ee3a6_genai_semconv_span_mapping_and_metric_records.py`: `test_span_names`, `test_attributes_allowlist`, `test_metrics_and_join`, `test_duration_metric_is_seconds`, `test_join_key_rejects_non_hex_trace_id`
-- `tests/acceptance/autodebug_job_create_no_workers_error_is_actionable.py`: `check`
 - `tests/acceptance/b02ce715d8bc_project_kebab_menu_with_workspace_locked_new_session_agent_and_shared_upper_level_group_sort.py`: `check`, `_read`
 - `tests/acceptance/b0844a242519_ui_icons.py`: `_read_spa`, `_spa_tmp`, `check`
 - `tests/acceptance/b0aa3e8e5383_batch_shape_readonly_gate_voice.py`: `_read_spa`, `_spa_tmp`, `check`, `_read`
@@ -4240,6 +4241,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/d2e58ffba442_one_control_per_rail_job.py`: `_read_spa`, `_spa_tmp`, `check`, `fn`
 - `tests/acceptance/d30b36cd0f7f_a_complete_goal_plan_that_is_not_verified_keeps_running_for_a_bounded_number_of_rounds.py`: `check`, `decide`
 - `tests/acceptance/d3174ef75e60_url_token_userinfo.py`: `check`, `scrub`
+- `tests/acceptance/d32eade3d323_autodebug_job_create_no_workers_error_is_actionable.py`: `check`
 - `tests/acceptance/d358eb64c25d_deny_guardrail_proofs.py`: `check`
 - `tests/acceptance/d3686d3e1c57_sessions_not_found_returns_the_bug_016_envelope_while_keeping_the_no_such_session_text_for_existing_matchers.py`: `check`
 - `tests/acceptance/d40ea115eddd_invalid_reply_recovery.py`: `_read_spa`, `_spa_tmp`, `check`
@@ -4600,9 +4602,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/ffcf6b321075_git_cherry_pick_on_a_merge_commit_names_parents_and_accepts_mainline.py`: `check`, `git`
 - `tests/acceptance/ffe106bf412f_knowledge_read_endpoint_and_session_forwarded_import.py`: `check`
 - `tests/acceptance/fffa47a430be_evolve_commit_refuses_gitignored_paths.py`: `check`
-- `tests/acceptance/handoff_limits_config_sync.py`: `check`, `_read`
 - `tests/acceptance/perf_multiagent_fixture.py`: `main`, `main.fake_chat`, `main.delayed_fast_start`
-- `tests/acceptance/rail_tree_fix_toggle_hierarchy_menus.py`: `check`, `_read`
 - `tests/home_tripwire/sitecustomize.py`: `_under_live_home`, `_block`, `_hook`
 - `tests/live/v199_endpoint_sweep.py`: `rep`, `call`
 - `tests/live/v200_concurrent_chat.py`: `rep`, `GET`, `POST`, `turn`
