@@ -457,13 +457,19 @@ def record_delegated_turn(sess: dict | None, result: dict | None,
     must never break a turn — and returns the classification it wrote.
     """
     r = result if isinstance(result, dict) else {}
-    sid = str((sess or {}).get("id") or "").strip() or "external"
+    # A session-less call gets a UNIQUE key: a shared "external" fallback
+    # would collide every unknown session into one overwritten ledger row.
+    sid = str((sess or {}).get("id") or "").strip() or (
+        "external-%d" % int(time.time() * 1000))
     ok = bool(r.get("ok"))
     err = str(r.get("error") or r.get("stderr") or "").strip()
     outcome = "done" if ok else "failed"
     stop_reason = None if ok else ("timeout" if r.get("timeout") else FAIL_STOP)
     code = r.get("exit_code")
-    dur_ms = int(r.get("duration_ms") or 0)
+    try:
+        dur_ms = int(float(r.get("duration_ms") or 0))
+    except (TypeError, ValueError):
+        dur_ms = 0
     cause = layer = None
     try:
         from longrun.model import runmetrics as rm

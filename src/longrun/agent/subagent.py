@@ -1071,6 +1071,16 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     _path = list(chain or [])
     if parent_run_id and parent_run_id not in _path:
         _path.append(parent_run_id)
+    # G2 (review C2, 2026-12-26): child_run_budget returns a REAL 0 for a SPENT
+    # parent, and 0 is the OFF sentinel of _effective_budget — passing it on
+    # would start the child UNCAPPED. Refuse the spawn (the authority-refusal
+    # shape above): no room, no child.
+    child_budget = api_v02.child_run_budget(parent_run_id)
+    if child_budget == 0:
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": ("parent run %s has no token budget remaining - "
+                          "refusing to spawn an uncapped child"
+                          % parent_run_id)}
     sid = str(subagent_id or "").strip() or new_id()
     st = api_v02.new_run("%s (subagent %s)" % (goal[:80], sid), model, max_steps)
     st.parent_run_id = parent_run_id
@@ -1117,7 +1127,8 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # after the child already blew it). `None` — no parent ceiling, or a SESSION
     # parent (the chat / job-dispatcher paths pass the SESSION id) — leaves the
     # child's own config budget untouched, i.e. the pre-G2 behaviour.
-    child_budget = api_v02.child_run_budget(parent_run_id)
+    # (child_budget itself was resolved — and a spent parent refused — BEFORE
+    # the run was created, next to the other spawn refusals below.)
 
     entry = {
         "id": sid,

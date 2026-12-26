@@ -50,6 +50,11 @@ _HARNESS_STOPS = ("no_progress", "stalled", "stale", "loop")
 # maps 1:1. KEEP the 4 buckets — this roll-up is ADDITIVE.
 _GRAPH_STOPS = ("cycle", "unknown_dep", "unreachable", "topology", "bad_plan",
                 "malformed_plan", "orphan_step", "deadlock")
+# A delegated EXTERNAL harness's own stop (harness/execution/external.py
+# FAIL_STOP): the failure sits in the harness layer BY NAME - without this,
+# the residual cause bucket would roll it up to the loop layer, blaming the
+# in-process loop for a turn it never ran (review G1, 2026-12-26).
+_HARNESS_LAYER_STOPS = ("external_harness",)
 _CAUSE_LAYER = {"provider": "harness", "budget": "harness",
                 "model": "loop", "harness": "loop"}
 
@@ -118,6 +123,8 @@ def classify_layer(cause=None, outcome="done", stop_reason=None, code=None,
     cd = str(code or "").strip().lower()
     if stop in _GRAPH_STOPS or cd.startswith("graph.") or cd.startswith("plan.topology"):
         return "graph"
+    if stop in _HARNESS_LAYER_STOPS:
+        return "harness"
     if cause is None:
         cause = classify_cause(outcome, stop_reason, error, code)
     return _CAUSE_LAYER.get(str(cause or "").strip().lower())

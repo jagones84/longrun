@@ -170,6 +170,14 @@ check("F1 a timed-out harness turn classifies as a budget cause in the harness l
 _g = ex.record_delegated_turn(None, None)
 check("G1 garbage in, an honest dict out, never a raise", isinstance(_g, dict), _g)
 
+_dres = ex.record_delegated_turn({"id": "sess-dur"}, {"ok": False,
+                                 "duration_ms": "12.5", "error": "boom"},
+                                 model="fake-harness")
+check("G2 a float-string duration_ms never raises",
+      isinstance(_dres, dict) and _dres.get("ok") is False, _dres)
+check("G3 an external-harness failure lands in the HARNESS layer",
+      _dres.get("failure_layer") == "harness", _dres)
+
 # ---- H: the seam is WIRED into chat_once ------------------------------------
 _agentsrc = open(os.path.join(REPO, "src/longrun/agent/agent.py"), encoding="utf-8").read()
 _blk = _agentsrc[_agentsrc.index("if _delegated is not None:"):]

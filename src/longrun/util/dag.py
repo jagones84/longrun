@@ -67,8 +67,9 @@ def has_cycle(items, deps):
 def validate(items, deps):
     """G3: pre-execution validation of an effective ``{item: [prereq]}`` DAG.
 
-    A scheduler that must REFUSE a malformed graph (instead of surviving it)
-    needs the faults named in ONE pass. Returns a plain dict, never raises:
+    A scheduler that must JUDGE a malformed graph before scheduling (instead
+    of silently surviving it) needs the faults named in ONE pass. Returns a
+    plain dict, never raises:
 
       * ``ok``       — True only when the graph is schedulable AS DECLARED;
       * ``nodes``    — the item ids, order-preserving, de-duplicated;
@@ -83,12 +84,17 @@ def validate(items, deps):
         ``cycle`` reports it instead.
     """
     nodes = list(dict.fromkeys(str(i) for i in (items or ())))
+    if not isinstance(deps, dict):
+        deps = {}
     known = set(nodes)
     clean, unknown, self_deps = {}, [], []
     edges = 0
     for i in nodes:
         vals = []
-        for d in (deps.get(i) or []):
+        _raw = deps.get(i) or []
+        if isinstance(_raw, str):
+            _raw = [_raw]
+        for d in _raw:
             d = str(d)
             if d == i:
                 if i not in self_deps:

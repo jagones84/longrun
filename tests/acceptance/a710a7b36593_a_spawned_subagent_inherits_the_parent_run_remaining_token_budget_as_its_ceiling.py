@@ -182,6 +182,24 @@ finally:
         srv_mod.router_stream = _orig_router
 
 
+# ---- F: a SPENT parent refuses the spawn (review C2, 2026-12-26) ------------
+# child_run_budget returns a REAL 0 for a spent parent, and 0 is the OFF
+# sentinel of _effective_budget - spawn must refuse, never pass it on.
+from longrun.agent import subagent as _submod              # noqa: E402
+
+_p2 = A.new_run("g2 spent parent", "m", 2)
+_p2.token_budget = 1000
+_p2.tokens_spent = 1000
+try:
+    _out = _submod.spawn("g2 child of a spent parent", parent_run_id=_p2.id)
+    check("F1 a spent parent's spawn is refused",
+          _out.get("subagent_id") is None
+          and "budget" in str(_out.get("error") or ""), _out)
+    check("F2 the refusal created no child run", _out.get("run_id") is None, _out)
+finally:
+    A.RUNS.pop(_p2.id, None)
+
+
 # ---- E: source locks — spawn really derives and passes it --------------------
 def _read(*parts):
     try:

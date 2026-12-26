@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cfa8c9aa04db — a malformed job plan topology is validated and refused before scheduling
+"""cfa8c9aa04db — a malformed job plan topology is validated and reported before scheduling
 
 WHY: the coordinator DECLARES the order of its workers in prose ("(after AX)")
 and `orchestrate.jobs` merges that into the effective `{agent: [deps]}` DAG that
@@ -100,6 +100,12 @@ if callable(validate):
     _r = validate(["A1"], {})
     check("G2 a graph with no deps is a single wave",
           _r["ok"] is True and _r["waves"] == 1, _r)
+    _r = validate(["A1", "A2"], None)
+    check("G3 a None deps map never raises and validates ok",
+          _r["ok"] is True and _r["deps"] == {"A1": [], "A2": []}, _r)
+    _r = validate(["A1", "A2"], {"A2": "A1"})
+    check("G4 a STRING dep value is one dep, not per-character",
+          _r["ok"] is True and _r["deps"].get("A2") == ["A1"], _r)
 else:
     for n in ("B1 a well-formed DAG is ok", "C1 a dep id outside the team is not ok",
               "D1 a self-dependency is not ok", "E1 a dependency cycle is not ok",
@@ -128,6 +134,8 @@ check("H4 the gate runs BEFORE plan_subjobs builds the subjobs",
       < _JOBS.find("subs = plan_subjobs("))
 check("H5 a malformed plan is logged loudly on stderr",
       "malformed plan topology" in _JOBS)
+check("H6 the schedule proceeds on the CLEANED dep map (warn-and-proceed)",
+      'deps = _topo["deps"]' in _JOBS)
 
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
