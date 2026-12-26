@@ -45,14 +45,19 @@ check("rail row carries depth + ancestors dataset (indent + fold hiding)",
       and 'd.dataset.orgAncestors = _org.ancestors.join(",")' in js)
 check("boss rows get the boss class (direct reports present)",
       '(_isBoss ? " boss" : "")' in js and "_org.kids.length > 0" in js)
-check("fold arrow is on the RIGHT, immediately before the context ring",
-      "${jid}${_orgFold}${_ctxRingHtml(s)}" in js)
+check("fold arrow is LEFT of the agent name (operator 2026-12-26 follow-up)",
+      "`${_orgFold}<span class=\"t\">" in js
+      and "${jid}${_ctxRingHtml(s)}" in js)
 check("fold arrow click folds/unfolds the boss's reports (local paint)",
       'e.target.closest(".orgfold")' in js and "function _toggleOrgBoss" in js
       and "sf_org_collapsed_bosses" in js)
+check("fold owns its tap (own handler, stopPropagation before row link)",
+      '_foldEl.onclick' in js and "stopPropagation" in js
+      and 'querySelector(".orgfold")' in js)
 check("CSS indents by depth, tints bosses, fold arrow always visible",
       '.sess[data-org-depth="1"]' in css and ".sess.boss .t" in css
       and ".sess .orgfold" in css and "opacity: 1" in css
+      and "width: 28px; height: 28px" in css and ".orgfold-slot" in css
       and ".sess.orghidden { display: none; }" in css)
 
 # --- Delivery: via tool stamped into the envelope ---

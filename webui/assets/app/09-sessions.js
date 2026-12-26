@@ -1087,9 +1087,14 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   const _isBoss = _org.kids.length > 0;
   const _collapsedSet = _orgCollapsed();
   const _orgHidden = _org.ancestors.some(a => _collapsedSet.has(a));
+  // orgfold-left-bigger (operator, 2026-12-26): the right-side arrow was tiny
+  // and the row tap (open chat) swallowed it. The fold now sits LEFT of the
+  // agent name, as a big touch target with its OWN click handler (bound below,
+  // stopPropagation) — a leaf row renders an empty slot of the same width so
+  // names stay aligned at every depth.
   const _orgFold = _isBoss
-    ? `<button type="button" class="orgfold" tabindex="-1" aria-expanded="${_collapsedSet.has(s.id) ? "false" : "true"}" title="${_collapsedSet.has(s.id) ? "Expand" : "Collapse"} reports of ${esc(s.title || s.id)}">${_collapsedSet.has(s.id) ? "▸" : "▾"}</button>`
-    : "";
+    ? `<button type="button" class="orgfold" aria-expanded="${_collapsedSet.has(s.id) ? "false" : "true"}" aria-label="${_collapsedSet.has(s.id) ? "Expand" : "Collapse"} reports of ${esc(s.title || s.id)}" title="${_collapsedSet.has(s.id) ? "Expand" : "Collapse"} reports of ${esc(s.title || s.id)}">${_collapsedSet.has(s.id) ? "▸" : "▾"}</button>`
+    : `<span class="orgfold-slot" aria-hidden="true"></span>`;
   d.className = "sess" + (pinnedIds.includes(s.id) ? " pinned" : "") + (s.id === sessionId ? " active" : "") + (runningSessions[s.id] ? " running" : "") + (namingSessions[s.id] ? " naming" : "") + (doneSessions[s.id] && s.id !== sessionId ? " done" : "") + (_isBoss ? " boss" : "") + (_orgHidden ? " orghidden" : "");
   d.dataset.sid = s.id;   // JAG-168: lets setRunning() toggle the busy marker (ALL copies)
   d.dataset.sessionOrderId = s.id;
@@ -1138,16 +1143,27 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // rail shrinks the name (ellipsis) and keeps the A-id below, never the opposite. The
   // ctx ring sits IMMEDIATELY after the A-id (no count between them); the age is pushed
   // right, so line 2 is one row: A-id · ring · age · ⋮.
-  d.innerHTML = `<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_orgFold}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>${_hx ? `<span class="hx" title="external harness: ${esc(_hx)} — this session's turns run on this CLI, not the in-process model">HARNESS:${esc(_hx)}</span>` : ""}<span class="menu-btn" title="session actions">⋮</span>`;
+  d.innerHTML = `${_orgFold}<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>${_hx ? `<span class="hx" title="external harness: ${esc(_hx)} — this session's turns run on this CLI, not the in-process model">HARNESS:${esc(_hx)}</span>` : ""}<span class="menu-btn" title="session actions">⋮</span>`;
   if (!_isSystemSess(s)) {
     _bindSidebarDrag(d.querySelector(".t"), "session", s.id,
       d.dataset.groupKey, orderContainer || d.parentElement);
   }
+  // The fold owns its tap: bound on the button itself and stopped BEFORE the
+  // row handler can treat it as "open this chat" (operator: the arrow was
+  // overwhelmed by the row link on desktop and mobile). The row-level check
+  // stays as a belt-and-braces guard.
+  const _foldEl = d.querySelector(".orgfold");
+  if (_foldEl) {
+    _foldEl.onclick = e => { e.stopPropagation(); e.preventDefault(); _toggleOrgBoss(d, s.id); };
+    _foldEl.onkeydown = e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); _toggleOrgBoss(d, s.id); }
+    };
+  }
   d.onclick = e => {
     if (DragSort.consumeClick(e)) return;
+    if (e.target.closest && e.target.closest(".orgfold")) { e.stopPropagation(); _toggleOrgBoss(d, s.id); return; }
     if (e.target.classList.contains("menu-btn")) { openSessMenu(d, s, ag); return; }
     if (e.target.closest && e.target.closest(".jid")) { e.stopPropagation(); _showAgentInOrganigram(s.id); return; }
-    if (e.target.closest && e.target.closest(".orgfold")) { e.stopPropagation(); _toggleOrgBoss(d, s.id); return; }
     if (e.target.closest && e.target.closest(".sess-menu")) return;
     selectSession(s);
   };
