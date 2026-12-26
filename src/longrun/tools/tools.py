@@ -1216,6 +1216,18 @@ def _fs_write(args, run_id):
     ok_mw, err_mw = matrix_guard.check_write_allowed(path)
     if not ok_mw:
         return {"ok": False, "exit_code": 126, "error": err_mw, "path": path}
+    # J53 dirty-checkout guard: no NEW file at the workspace root (deliveries
+    # go to .longrun/scratch/). Operator/architect/telegram turns exempt.
+    _caller = str(run_id or "")
+    if not (_caller.startswith("architect") or _caller == "telegram"):
+        _ws_root = os.path.dirname(os.path.abspath(path))
+        _root = os.path.abspath(args.get("workspace") or ".")
+        from longrun.util import fswrite as _fw_guard
+        if not _fw_guard.guard_new_root_write(path, _root):
+            return {"ok": False, "exit_code": 126, "path": path,
+                    "error": ("refusing a NEW file at the workspace root (%s): "
+                              "deliveries/reports go to .longrun/scratch/ "
+                              "(J53 dirty-checkout guard)" % path)}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     content = str(args.get("content", ""))
     append = bool(args.get("append"))

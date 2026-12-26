@@ -60,7 +60,11 @@ reg = AG.REGISTRY
 ARCH_SID = "architect"
 ARCH = reg.designate(ARCH_SID, name="Architect")["agent"]["id"]          # A1, no manager
 LEAD = reg.designate("s-lead", name="Crew Lead")["agent"]["id"]          # top leader
+from longrun.orchestrate import teams as _TMn  # noqa: E402
+_tidn = _TMn.REGISTRY.create("Name Lead Team")["team"]["id"]
+_TMn.REGISTRY.add_member(_tidn, LEAD)  # J53: team-top requires membership
 WORKER = reg.designate("s-worker", name="Writer", reports_to="s-lead")["agent"]["id"]
+_TMn.REGISTRY.add_member(_tidn, WORKER)  # J53: in-team report
 for _sid in (ARCH_SID, "s-lead", "s-worker", "s-plain"):
     sess = STORES.get_or_create_session(_sid)
     sess["messages"] = [{"role": "user", "content": "hello from " + _sid, "ts": 1}]

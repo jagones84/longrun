@@ -50,8 +50,12 @@ def check(name, ok, detail=""):
 
 
 reg = AG.REGISTRY
+from longrun.orchestrate import teams as _TMg  # noqa: E402
+_tidg = _TMg.REGISTRY.create("Grant Guard Team")["team"]["id"]
 boss = reg.designate("s-boss", name="Boss")["agent"]["id"]
 rep = reg.designate("s-rep", name="Rep", reports_to=boss)["agent"]["id"]
+_TMg.REGISTRY.add_member(_tidg, boss)  # J53: team-top membership + in-team report
+_TMg.REGISTRY.add_member(_tidg, rep)
 ver = reg.designate("s-ver", name="Verifier", reports_to=boss)["agent"]["id"]
 for sid, title in (("s-boss", "Boss"), ("s-rep", "Rep"), ("s-ver", "Verifier")):
     stores.get_or_create_session(sid, title)

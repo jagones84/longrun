@@ -199,3 +199,28 @@ def path_under(path, root):
         return p == r or p.startswith(r + os.sep)
     except Exception:  # noqa: BLE001
         return False
+
+
+def guard_new_root_write(path, root):
+    """False only for a NEW file directly at ``root`` (J53 dirty-checkout guard).
+
+    Deliveries/reports belong in ``<root>/.longrun/scratch/``; a brand-new
+    file at the workspace root is the recurrence this refuses. Existing
+    files (edits), nested paths, scratch paths and paths outside ``root``
+    are allowed. Judged against the caller's own workspace root, so an
+    evolve worktree root is its own root.
+    """
+    try:
+        p = os.path.realpath(path)
+        r = os.path.realpath(root)
+        if not p.startswith(r + os.sep):
+            return True
+        if os.path.dirname(p) != r:
+            return True
+        # Only a GIT checkout root is guarded: temp/session workspaces
+        # (no .git) legitimately write at their root.
+        if not os.path.exists(os.path.join(r, ".git")):
+            return True
+        return os.path.isfile(p)
+    except Exception:  # noqa: BLE001 — never break a write on the guard itself
+        return True

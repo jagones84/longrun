@@ -60,7 +60,7 @@ Two branches editing the SAME file do NOT merge in any order: order is decided, 
 
 ## Product-only commits · WebUI proof
 
-Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
+Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. `fs.write` to shared-checkout root paths is forbidden for agents — deliveries = scratch only (`<workspace>/.longrun/scratch/`); an end-of-turn `git status` sweep is mandatory and untracked root files must be moved to scratch before merge/finish. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
 
 Never force `location.reload()`. `browser` is text-only — Chrome DevTools MCP, or `not verified`.
 
