@@ -3162,9 +3162,43 @@ def _open_jobs_for(assigned_by, jobs_mod):
         rows = jobs_mod.JOBS.list() or []
     except Exception:  # noqa: BLE001 — a broken read must never block a create
         return []
+    # `JOBS.list()` returns the read MODEL (`{"kind","jobs","seq","count"}`), not a
+    # bare list: iterating it directly walked the dict's KEYS and raised
+    # `'str' object has no attribute 'get'` the moment a caller with a cap existed
+    # (the Addendum-2 pin stubbed this function, so the defect shipped hidden —
+    # caught 2026-12-26 by an EXECUTED `_job_create` path).
+    if isinstance(rows, dict):
+        rows = rows.get("jobs") or []
     return [str(j.get("id") or "") for j in rows
             if str(j.get("assigned_by") or "") == str(assigned_by)
             and str(j.get("status") or "") in ("created", "blocked", "running")]
+
+
+def _consume_session_create_budget(cap_key):
+    """Charge ONE `job.create` to the caller's per-SESSION budget: "ok" or a reason.
+
+    The general wall for a session that mints a NEW object every round (create →
+    dispose → create): each create is a new FACT, so the fact-free / no_progress
+    guard cannot see the loop, and the open-job cap stays low because the jobs are
+    not held. It REUSES the existing rate machinery (`registry.rate_consume`) under
+    a key that carries the caller, so no second ledger is invented. The window is a
+    session HORIZON (config), not a burst: `job_create_session_cap` creations per
+    `job_create_session_window_secs`, `0` cap turns the budget off. A config/read
+    failure fails OPEN (never blocks a create on bookkeeping).
+    """
+    if not cap_key:
+        return "ok"
+    try:
+        from longrun.plan import keepgoing as _kg
+        from longrun.tools import registry as _reg
+        cfg = _kg.cfg() or {}
+        cap = int(cfg.get("job_create_session_cap") or 0)
+        if cap <= 0:
+            return "ok"
+        window = float(cfg.get("job_create_session_window_secs") or 86400)
+    except Exception:  # noqa: BLE001 — a config read must never block a create
+        return "ok"
+    return _reg.rate_consume("job.create@%s" % cap_key, cap, window)
 
 
 def _job_create(args, caller=None):
@@ -3180,10 +3214,16 @@ def _job_create(args, caller=None):
     # stops minting jobs (and the refusal feeds `failed_repeat_cap`).
     reason = _placeholder_aim_reason(aim)
     if reason:
-        return {"ok": False, "error":
+        # `code`/`retryable` are the STRUCTURED contract the harness note reads:
+        # a refusal is NOT an argument error, so the note must never tell the model
+        # to "fix the arguments and call the tool again" (that instruction minted
+        # the evasion — a mutated aim to slip past the guard, 2026-12-26).
+        return {"ok": False, "code": "refused", "retryable": False, "error":
                 "job.create refused: the aim is not a unit of work — %s: %r. "
                 "State the WORK another agent can execute (what to do and on "
-                "what), or use job.dispatch/job.delete if a job already exists."
+                "what), or use job.dispatch/job.delete if a job already exists. "
+                "This is a REFUSAL, not an argument error — do not re-issue the "
+                "create with a reworded aim."
                 % (reason, aim[:80])}
     # 2026-12-26 (operator, live): a session must not mint jobs it never runs.
     # The caller's A-id (the EXISTING `_caller_agent_id` resolver) keys the cap,
@@ -3193,12 +3233,26 @@ def _job_create(args, caller=None):
     if cap_key and cap:
         open_ids = _open_jobs_for(cap_key, jobs_mod)
         if len(open_ids) >= cap:
-            return {"ok": False, "error":
+            return {"ok": False, "code": "refused", "retryable": False, "error":
                     "job.create refused: %s already holds %d open jobs "
                     "(cap %d: %s). Dispatch or delete one first "
                     "(job.dispatch / job.delete) — a session does not mint jobs "
-                    "it never runs."
+                    "it never runs. This is a REFUSAL, not an argument error — "
+                    "do not re-issue the create."
                     % (cap_key, len(open_ids), cap, ", ".join(open_ids[:12]))}
+    # 2026-12-26 (operator, addendum 3): the GENERAL wall — a session may CREATE at
+    # most `job_create_session_cap` jobs per window. The open-job cap above misses a
+    # create→dispose loop (the jobs are not held); this one counts the creations
+    # themselves, so ANY session that mints objects in a loop is bounded. Reuses
+    # the existing rate machinery — no second ledger.
+    _budget = _consume_session_create_budget(cap_key)
+    if _budget != "ok":
+        return {"ok": False, "code": "refused", "retryable": False, "error":
+                "job.create refused: %s reached its per-session creation budget "
+                "(%s). A session that keeps minting jobs is looping — STOP "
+                "creating; reuse or dispatch an existing job (job.list / "
+                "job.dispatch). This is a REFUSAL, not an argument error — do not "
+                "re-issue the create." % (cap_key, _budget)}
     # 7597c6d8188c: a coordinator's job may only name agents BELOW it; the Architect (no
     # scope) keeps the whole org. The coordinator defaults to the caller, so a lead
     # cannot accidentally assign its job to an unrelated manager.

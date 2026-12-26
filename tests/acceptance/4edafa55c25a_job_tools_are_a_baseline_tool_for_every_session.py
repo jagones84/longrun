@@ -120,7 +120,7 @@ _leaf = LRA.execute("job.create", {"aim": "leaf job", "agents": [OTHER]},
 check("D a leaf agent creates a job naming an outsider",
       _leaf.get("ok") is True and not _leaf.get("permission_denied"),
       _leaf.get("error") or _leaf.get("stdout"))
-_out = LRA.execute("job.create", {"aim": "poach", "agents": [OTHER]},
+_out = LRA.execute("job.create", {"aim": "poach an outsider", "agents": [OTHER]},
                    run_id="s-lead")
 check("D a coordinator naming an outsider is STILL refused (exit 126)",
       _out.get("permission_denied") is True and _out.get("exit_code") == 126,

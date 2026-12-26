@@ -90,12 +90,12 @@ check("B2 a deeper coordinator derives ITS subtree",
       (_r5.get("error"), _agents(_r5)))
 
 # ---- C) deps / scope still work with an explicit list -----------------------
-_r6 = _create("s-lead", {"aim": "ordered", "agents": [SUB, WORKER],
+_r6 = _create("s-lead", {"aim": "order the worker steps", "agents": [SUB, WORKER],
                          "deps": {WORKER: [SUB]}})
 check("C1 deps flow with an explicit worker list",
       _r6.get("ok") is True and (_r6.get("job") or {}).get("deps") == {WORKER: [SUB]},
       (_r6.get("error"), (_r6.get("job") or {}).get("deps")))
-_r7 = _create("s-lead", {"aim": "poach", "agents": [OTHER]})
+_r7 = _create("s-lead", {"aim": "poach an agent from another team", "agents": [OTHER]})
 check("C2 an agent outside the subtree is still REFUSED (scope unchanged)",
       _r7.get("ok") is False and _r7.get("permission_denied") is True, _r7.get("error"))
 

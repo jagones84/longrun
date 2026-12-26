@@ -119,7 +119,8 @@ J_LEAD = (_lead.get("job") or {}).get("id")
 check("C1 a coordinator creates a job; the coordinator defaults to itself",
       _lead.get("ok") is True
       and (_lead.get("job") or {}).get("coordinator") == LEAD, _lead.get("error") or _lead)
-_out = LRA.execute("job.create", {"goal": "poach", "agents": [OTHER]}, run_id="s-lead")
+_out = LRA.execute("job.create", {"goal": "poach an agent from another team",
+                                  "agents": [OTHER]}, run_id="s-lead")
 check("C2 an agent outside the subtree is REFUSED (exit 126, not a silent retarget)",
       _out.get("permission_denied") is True and _out.get("exit_code") == 126
       and "outside your org subtree" in str(_out.get("error")), _out.get("error"))

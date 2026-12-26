@@ -89,7 +89,7 @@ check("A4 a plain coordinator is unchanged",
       LRA.coordinator_scope("s-sub"))
 
 # ---- B) the gate: a granted lead cannot job a foreign agent -----------------
-_out = LRA.execute("job.create", {"goal": "poach", "agents": ["s-outside"]},
+_out = LRA.execute("job.create", {"goal": "poach an outsider", "agents": ["s-outside"]},
                    run_id="s-granted-lead")
 check("B1 a granted coordinator naming an outsider is refused (exit 126)",
       _out.get("permission_denied") is True and _out.get("exit_code") == 126,
