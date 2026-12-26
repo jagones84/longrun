@@ -2992,6 +2992,17 @@ def handle(handler, method, path, qs, body):
     Routes: v0.2 core + Sperimentale (memory, subagent, meta, acp, blackboard, swarm).
     """
 
+    # G6 agent-as-model: the opt-in OpenAI-compatible endpoint. Guarded so a
+    # broken import/config can never break every other route; OFF by default
+    # (the module's own `enabled()` gate returns False until the operator turns
+    # it on, so `handle` returns False and the normal dispatch proceeds).
+    try:
+        from longrun.interop import agent_model
+        if agent_model.handle(handler, method, path, qs, body):
+            return True
+    except Exception:  # noqa: BLE001 — a broken agent-as-model must not kill the API
+        pass
+
     from longrun.orchestrate import orchestration  # JAG-287: Agents & Jobs (/api/agents*, /api/jobs*)
     if orchestration.handle(handler, method, path, qs, body):
         return True
