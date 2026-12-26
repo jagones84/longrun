@@ -111,8 +111,10 @@ check("B4 on a phone a ref chip MAY shrink instead of being clipped by the windo
       bool(_mobile_ref) and "flex: 0 1 auto" in _mobile_ref.group(1)
       and "min-width: 0" in _mobile_ref.group(1),
       (_mobile_ref.group(1).strip()[:110] if _mobile_ref else "missing"))
-check("B5 ... but a real branch name still keeps a legible floor (max-width: 40vw)",
-      bool(_mobile_ref) and "max-width: 40vw" in _mobile_ref.group(1))
+# 2026-12-26 (operator: *"show all data … may go newline"*): the 40vw cap is gone —
+# a branch name wraps WHOLE on a phone instead of ellipsizing at the cap.
+check("B5 ... and a real branch name wraps whole (max-width: none, 2026-12-26)",
+      bool(_mobile_ref) and "max-width: none" in _mobile_ref.group(1))
 
 # ---- C. a CLICKED commit prints its own date ------------------------------
 check("C1 the opened commit prints a when/author line",

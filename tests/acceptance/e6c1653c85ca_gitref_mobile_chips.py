@@ -86,7 +86,8 @@ check("A1 the lane SVG is a flex item that never shrinks",
 
 # ---- B. on a WIDE panel a ref chip never shrinks (the subject gives way) -----
 # 2026-12-05 (baf8c8485dcc) refines this ON A PHONE only: with two chips the subject fell
-# to 0–4 px (`merg…`), so at <=640 px a chip MAY shrink and only the first is shown.
+# to 0–4 px (`merg…`), so at <=640 px a chip MAY shrink. (2026-12-26: a phone no longer
+# hides the other chips either — every ref shows and wraps; see section C's contract.)
 # The base rule below is untouched, so this suite still holds above 640 px.
 _ref = block(".gitsc .gitref, #gitTip .gitref")
 check("B1 a ref chip never shrinks below its own text",
@@ -101,8 +102,12 @@ _media = re.search(r"@media \(max-width: 640px\) \{[^@]*?"
                    r"\.gitsc \.git-graph > \.gitgrow \{([^}]*)\}[^@]*?"
                    r"\.gitsc \.git-graph > \.gitgrow \.gitgmeta \{([^}]*)\}", UI)
 check("C1 a phone gives the row a tighter gap", bool(_media), (_media.group(0)[:90] if _media else "missing"))
-check("C2 the sha·date column is dropped at <=640px so the branch name fits whole",
-      bool(_media) and "display: none" in _media.group(2),
+# 2026-12-26 (operator: *"show all data without loosing information"*): SUPERSEDED —
+# the meta column is no longer dropped on a phone; the row wraps and grows instead,
+# so the branch name AND the sha·date both fit, on separate wrapped lines.
+check("C2 the sha·date column SHOWS at <=640px (2026-12-26: nothing is hidden)",
+      bool(_media) and "display: none" not in _media.group(2)
+      and "display: inline-flex" in _media.group(2),
       (_media.group(2).strip() if _media else "missing"))
 _meta = block(".gitsc .gitgmeta")
 check("C3 the meta column never shrinks on a wide panel either",

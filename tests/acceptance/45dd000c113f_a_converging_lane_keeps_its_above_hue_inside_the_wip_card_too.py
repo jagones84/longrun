@@ -87,6 +87,9 @@ eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
 // renderer executes exactly as shipped — `wc.lifecycle` is absent here, so it
 // returns "", and the lane under test is unaffected.
 eval(grab("_gitLifecycleChip"));
+// 2026-12-26: `_gitGraphWcRow` now also calls `_gitLcWhoDup` (the owner/lifecycle
+// de-dup verdict) — grab it too, the 2026-12-09 precedent below for the chip.
+eval(grab("_gitLcWhoDup"));
 eval(grab("_gitGraphWcRow"));
 // The renderer's DOM-free helpers: escape/attribute with the same semantics as the
 // module's own (the rendered class attribute is ASCII, so identity is fine here).
