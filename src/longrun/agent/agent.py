@@ -8231,8 +8231,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         if not _dtext:
             _why = str(_delegated.get("error")
                        or _delegated.get("stderr") or "").strip()[:400]
-            _dtext = ("external harness %s produced no output%s"
-                      % (_dname or "?", (": " + _why) if _why else ""))
+            # Operator order 2026-12-26: a harness that cannot run (not installed,
+            # not logged in, non-zero exit) FAILS the turn — the reason is stated
+            # FIRST, and there is NO silent fallback to the in-process model loop
+            # (this delegated branch always returns; only `None`, a non-harness
+            # model, reaches the LLM path below).
+            _dtext = (("external harness %s failed: %s" % (_dname or "?", _why))
+                      if _why
+                      else ("external harness %s produced no output" % (_dname or "?")))
         try:  # the reply is a model-bound surface: scrubbed like any other
             from longrun.tools import tools as _tsec
             _dtext = _tsec.scrub_text(_dtext)

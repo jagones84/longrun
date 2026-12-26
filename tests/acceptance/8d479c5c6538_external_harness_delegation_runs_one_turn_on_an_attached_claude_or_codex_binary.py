@@ -34,7 +34,10 @@ with open(_providers_path, "w", encoding="utf-8") as _f:
              "  - id: fake-harness\n    name: Fake Harness\n    kind: harness\n"
              "    harness: %s\n    models: []\n"
              "  - id: fake-json\n    name: Fake JSON Harness\n    kind: harness\n"
-             "    harness: %s\n    models: []\n" % (_fake_bin, _fakejson_bin))
+             "    harness: %s\n    models: []\n"
+             "  - id: missing-harness\n    name: Missing Harness\n    kind: harness\n"
+             "    harness: /no/such/extharness-binary\n    models: []\n"
+             % (_fake_bin, _fakejson_bin))
 os.environ["LONGRUN_PROVIDERS"] = _providers_path
 os.environ["LONGRUN_PROVIDERS_LOCAL"] = os.path.join(_tmp, "providers.local.yaml")
 
@@ -172,6 +175,14 @@ check("F4 the harness session id is read back and the resume id was passed",
       and "--resume prev-9" in seam2.get("stdout", "")
       and "JSON-ECHO:again" in seam2.get("stdout", ""), seam2)
 
+# Operator order 2026-12-26 ("Fallisca no fallback"): a selected-but-broken
+# harness (binary not installed / not on PATH) must FAIL the turn at the seam —
+# a dict, never `None` (which would silently drop to the in-process LLM loop).
+_miss = ex.delegate_turn({}, "x", model="missing-harness")
+check("F5 a harness provider whose binary is MISSING -> a FAILED dict, never None (no fallback)",
+      isinstance(_miss, dict) and _miss.get("ok") is False
+      and "not installed" in str(_miss.get("error", "")), _miss)
+
 # ---- G: the slice is wired where the CLI / API / chat reach it ---------------
 from longrun.core import forge
 
@@ -190,6 +201,21 @@ check("G4 the Config-files panel knows harness.yaml",
 
 src = open(os.path.join(REPO, "src/longrun/core/httpapi.py"), encoding="utf-8").read()
 check("G5 the HTTP API serves no /harness/run route", "/harness/run" not in src)
+
+# The no-fallback contract lives in the chat seam: the delegated branch must
+# RETURN before control reaches the in-process LLM path, and a failure must
+# name itself ("failed:") instead of pretending the harness "ran quietly".
+_agentsrc = open(os.path.join(REPO, "src/longrun/agent/agent.py"), encoding="utf-8").read()
+# Scope to the delegated block: from `if _delegated is not None:` up to the LLM
+# path's own tool-context assembler (there is an EARLIER same-named line in
+# another function, so a bare `.index` would compare the wrong occurrence).
+_blk = _agentsrc[_agentsrc.index("if _delegated is not None:"):]
+_llm = _blk.index("tool_ctx = _server().chat_tool_context()")
+check("G6 the delegated branch RETURNS before the in-process LLM path (no silent fallback)",
+      "return _dtext" in _blk[:_llm],
+      "no return before the LLM path in the delegated block" if "return _dtext" not in _blk[:_llm] else "")
+check("G7 a failed harness leads its message with 'failed:' (reason stated clearly)",
+      "external harness %s failed: %s" in _agentsrc)
 
 # ---- H: the SHIPPED config carries the real drivers --------------------------
 os.environ.pop("LONGRUN_EXTHARNESS_CFG", None)     # read the repo file now
