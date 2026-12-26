@@ -3540,10 +3540,21 @@ def _job_wait(args, caller=None):
         notice = jobs_mod.JOBS._notice_text(final)
     except Exception:  # noqa: BLE001 — the digest is additive, never a failure
         notice = ""
+    # J161.1: the synchronous waiter gets the workers' FULL results when
+    # they fit the notice bound (the notice itself now carries them);
+    # on overflow the bounded notice stands. stdout names the result so
+    # a caller reading only stdout still receives the output.
+    _full = "\n\n".join(
+        "%s: %s" % (aid, (run or {}).get("result") or (run or {}).get("error") or "")
+        for aid, run in list((final.get("runs") or {}).items())
+        if str((run or {}).get("state")) in ("done", "failed")
+        and ((run or {}).get("result") or (run or {}).get("error")))
+    _result = _full if _full and len(_full) <= 1800 else notice[:1800]
     return {"ok": True, "job": jid, "status": str(final.get("status") or ""),
             "state": "done", "notified": dict(final.get("notified") or {}),
-            "result": notice[:1800],
-            "stdout": ("job %s ended: %s" % (jid, str(final.get("status") or ""))),
+            "result": _result,
+            "stdout": ("job %s ended: %s\n%s"
+                       % (jid, str(final.get("status") or ""), _result)),
             "backend": "host", "sandboxed": False}
 
 

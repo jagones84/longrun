@@ -2245,13 +2245,30 @@ class JobRegistry:
         failed = [str(a) for a in (job.get("failed_subjobs") or [])]
         if failed:
             lines.append("Workers that did NOT deliver: %s" % ", ".join(failed[:8]))
-        for aid, run in list((job.get("runs") or {}).items())[:6]:
-            run = run or {}
-            if str(run.get("state")) not in ("done", "failed"):
-                continue
-            body = str(run.get("result") or run.get("error") or "")
-            if body:
-                lines.append("%s (%s): %s" % (aid, run.get("state"), _clip(body, 600)))
+        # J161.1: digests share the 1800 budget instead of each being
+        # clipped at 600 — a result that FITS the notice is carried in
+        # full (measured on J150: the caller received 600-char heads of
+        # 6205/2426/3120-char results and had to open the job thread).
+        # Overflow still clips at a word boundary with the ellipsis mark,
+        # and the final slice keeps the bound (pin 65b0a9ae9735 C5).
+        _runs = [(aid, run or {}) for aid, run
+                 in list((job.get("runs") or {}).items())[:6]
+                 if str((run or {}).get("state")) in ("done", "failed")]
+        _bodies = [(aid, run, str(run.get("result") or run.get("error") or ""))
+                   for aid, run in _runs]
+        _bodies = [(a, r, b) for a, r, b in _bodies if b]
+        _head_len = len("\n".join(lines)) + 1
+        _room = max(0, 1800 - _head_len)
+        for _i, (aid, run, body) in enumerate(_bodies):
+            _prefix = "%s (%s): " % (aid, run.get("state"))
+            # Sequential share of the REMAINING room: a body that fits its
+            # share is carried in full (no clip); overflow clips at a word
+            # boundary with the marker, never past the 1800 bound.
+            _left = max(1, len(_bodies) - _i)
+            _share = max(0, _room) // _left
+            _clipped = _clip(body, max(0, _share - len(_prefix) - 1))
+            lines.append(_prefix + _clipped)
+            _room = max(0, _room - len(_prefix) - len(_clipped) - 1)
         if job.get("error"):
             lines.append("Error: %s" % _clip(str(job.get("error")), 300))
         return "\n".join(lines)[:1800]

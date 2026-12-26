@@ -99,8 +99,11 @@ check("lang popover shares the menu card surface",
       "langMenu" in APP_CSS and ".mi[aria-checked" in APP_CSS)
 
 # 4. dispatch notice: word-boundary clips with marker, selection intent kept.
-check("notice clips per-run bodies at a word boundary",
-      "_clip(body, 600)" in JOBS)
+# J161.1: per-run bodies no longer clip at a fixed 600 — they share the
+# 1800 notice budget, so a result that fits is carried in full; overflow
+# still clips at a word boundary with the ellipsis marker.
+check("notice clips per-run bodies at a word boundary (budget-shared)",
+      "_clip(body" in JOBS and "_share" in JOBS)
 check("notice marks truncation with an ellipsis",
       '+ "…"' in JOBS or "+ \"…\"" in JOBS)
 check("no mid-word hard slice remains in the notice",
@@ -117,9 +120,16 @@ try:
             "runs": {"A1": {"state": "done", "result": _long}}}
     _txt = _J.JOBS._notice_text(_job)
     _line = [ln for ln in _txt.splitlines() if ln.startswith("A1 (done)")][0]
-    check("notice line ends on a word + marker, never mid-word",
-          _line.endswith("…") and "raw ca" not in _txt and "raw-JSON" in _line,
-          _line[-80:])
+    # J161.1: this single result (~620 chars) FITS the 1800 budget, so it
+    # is carried in full — no clip, no marker; overflow still clips + marks.
+    check("notice carries a fitting result in full (no clip, no marker)",
+          _long in _line and not _line.endswith("…"), _line[-80:])
+    _big_job = {"id": "JY", "status": "done", "aim": "aim",
+                "runs": {"A1": {"state": "done", "result": "word " * 900}}}
+    _big_line = [ln for ln in _J.JOBS._notice_text(_big_job).splitlines()
+                 if ln.startswith("A1 (done)")][0]
+    check("notice line ends on a word + marker on overflow, never mid-word",
+          _big_line.endswith("…"), _big_line[-80:])
 except Exception as e:  # noqa: BLE001 — import surface must not fail the pin
     check("notice clip behaves (live import)", False, str(e)[:200])
 
