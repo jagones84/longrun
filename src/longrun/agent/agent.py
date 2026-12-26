@@ -6881,9 +6881,17 @@ def _blocked_stop(reason):
     close). Never raises: an unreadable reason is not a blocking stop."""
     try:
         from longrun.memory import lifecycle as _lc
-        return _lc.is_blocked_stop(reason)
+        if _lc.is_blocked_stop(reason):
+            return True
     except Exception:  # noqa: BLE001 — the guard must never break a turn
         return False
+    # 2026-12-26 (operator; session 9524401f0c6b): a `no_progress` stop is
+    # the same class — the measured spin (identical re-reads, zero new
+    # facts) is exactly what a relaunch re-arms, so the fact-free cap must
+    # outrank the closure verifier just like the anti-loop caps above.
+    # The reason keeps its END_NO_PROGRESS lifecycle class; only the
+    # relaunch doors consult this predicate.
+    return reason == "no_progress"
 
 
 def _turn_verify_bounce(answer, request_text, sess, used):
@@ -8745,6 +8753,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _kg_stop_reason = None
     _kg_prev = None
     _kg_stale = 0
+    _kg_fact_mark = 0   # len(_progress_hashes) at the last keepgoing boundary
     # JAG-402: dedicated budget for CLOSING open todos before a final answer is
     # accepted. The model must not stop with open todos: every step must be
     # marked done (with evidence) or superseded (with a reason) before the
@@ -8852,6 +8861,24 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _read_seen_lines = {}          # path -> set of content lines already returned
     _read_overlap_n = Counter()    # path -> repeats of mostly-seen content
     _blocked_by_path = {}          # path -> blocked repeats (own chain, per path)
+    # 2026-12-26 (operator; sessions 9524401f0c6b + architect): the FACT-FREE
+    # iteration counter. Every repeat is forgiven by the contract above, and
+    # the keepgoing `stale` measure resets on ANY executed call, so a turn
+    # whose only actions are identical re-reads — with the harness rotating
+    # observation / nudge / closure-check / system injections between them —
+    # produced ZERO new facts yet never scored one stale round and burned
+    # until a budget or a human stopped it. Progress is judged ONLY by
+    # `_progress_hashes` growth (a NEW fact); harness injections touch
+    # neither counter. `_fact_attempts` counts calls ISSUED (any outcome —
+    # executed, cache-answered or refused: the cache lanes `continue`
+    # before `work_steps` moves, so steps cannot see a forgiven spin).
+    # `_fact_mark`/`_fact_att_mark` snapshot the two counters at each
+    # iteration head; `_fact_stale` counts consecutive iterations that
+    # issued calls but added no fact.
+    _fact_mark = None              # len(_progress_hashes) at the last head
+    _fact_att_mark = 0             # _fact_attempts at the last head
+    _fact_attempts = 0             # calls ISSUED this turn, any outcome
+    _fact_stale = 0                # consecutive fact-free working iterations
 
     _fail_sig_n = Counter()        # (tool, error signature) -> failures this turn
     _fail_obs_by_sig = {}          # error signature -> the RECORDED exact failure
@@ -8937,6 +8964,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # the repeat count, so no two copies are byte-identical and the I-2 bound above
     # can never fire on it — the chain needs its own ceiling (same owner: runtime).
     _blocked_repeat_cap = blocked_repeat_cap(_runtime_cfg)
+    # The fact-free iteration cap (same owner: runtime). 0/negative disables
+    # the stop (the knob has no floor: it is a spin guard, not a safety valve).
+    try:
+        _fact_free_cap = int(_runtime_cfg.get("fact_free_rounds")
+                             or _kg.DEFAULTS["fact_free_rounds"])
+    except Exception:  # noqa: BLE001
+        _fact_free_cap = int(_kg.DEFAULTS["fact_free_rounds"])
     # The SUCCESSFUL twin of the ceiling above: a verbatim re-run of a call
     # that succeeded, with a byte-identical observation, is bounded by the
     # soft nudge alone — and a nudge has no ceiling (same owner: runtime).
@@ -9608,6 +9642,30 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                              steps=_total_work_steps)
         except Exception:  # noqa: BLE001 — a counter note must never break a turn
             pass
+        # 2026-12-26 (operator; sessions 9524401f0c6b + architect): the
+        # FACT-FREE stop. Evaluate the iteration that just finished: it
+        # dispatched at least one call but `_progress_hashes` did not grow
+        # — every observation was one the turn already held (identical
+        # re-reads, re-polls, refused repeats answered from cache). Harness
+        # injections (observation deliveries, nudges, closure-checks) touch
+        # neither counter, so a rotating cast of them cannot launder a
+        # zero-progress spin into "activity". Past the cap the turn stops
+        # as `no_progress` — a BLOCKING stop (see `_blocked_stop`), so the
+        # closure verifier cannot relaunch the spin it just measured.
+        if _fact_mark is not None and _fact_free_cap > 0:
+            if len(_progress_hashes) > _fact_mark:
+                _fact_stale = 0
+            elif _fact_attempts > _fact_att_mark:
+                _fact_stale += 1
+            if _fact_stale >= _fact_free_cap:
+                _kg_stop_reason = "no_progress"
+                on_event("turn.no_progress", session=sess["id"],
+                         rounds=_fact_stale, iters=iters,
+                         attempts=_fact_attempts,
+                         facts=len(_progress_hashes))
+                break
+        _fact_mark = len(_progress_hashes)
+        _fact_att_mark = _fact_attempts
         # JAG-164: the tool budget is PER keepgoing round, not per turn. Before
         # this the turn hard-stopped the moment `work_steps` hit `max_steps`
         # (8 real tool calls) — the loop exited, the forced-final path produced a
@@ -9631,7 +9689,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 break
             _cur = _kg.state_hash(_nodes)
             # JAG-268: only a truly idle round (no tool AND no list change) is stale.
-            _kg_stale = _next_stale(_kg_stale, _kg_prev, _cur, work_steps > 0)
+            # 2026-12-26 (operator; session 9524401f0c6b): "worked" now means
+            # the round produced a NEW FACT (`_progress_hashes` grew), not
+            # merely that a tool executed — a round of identical re-reads
+            # executed plenty and progressed not at all, and the old
+            # `work_steps > 0` reset hid every such round from this measure.
+            # JAG-268's verification case is preserved: the FIRST check
+            # returns a new observation, which IS a fact.
+            _kg_stale = _next_stale(_kg_stale, _kg_prev, _cur,
+                                    len(_progress_hashes) > _kg_fact_mark)
+            _kg_fact_mark = len(_progress_hashes)
             _kg_override = None
             if _diff is not None and _kg_base:
                 try:
@@ -10545,6 +10612,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             else:
                 work_steps += 1
                 _total_work_steps += 1
+                _fact_attempts += len(_batch)  # every item is an issued call
                 used_tools.append("batch")
                 _th = str(act.get("thought") or "").strip()
                 if _th:
@@ -10698,6 +10766,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # skill, or ask ONE precise question.
             _call_h = _kg.tool_hash(tool, args)
             _hash_tool[_call_h] = tool
+            _fact_attempts += 1  # issued — whatever the repeat lanes decide below
             # 2026-12-25 (progress gate): a READ-ONLY call refused by the
             # successful-repeat guard earns ONE probe re-execution once the
             # turn has produced `repeat_probe_progress` DISTINCT new-fact
@@ -11757,7 +11826,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _cur = _kg.state_hash(_nodes)
             # JAG-268: see the note at the budget branch — a round that ran tools is
             # NOT 'no progress' just because the list hash did not move.
-            _kg_stale = _next_stale(_kg_stale, _kg_prev, _cur, work_steps > 0)
+            # 2026-12-26: "worked" = the round produced a NEW FACT (see the
+            # budget branch); identical re-reads are not progress.
+            _kg_stale = _next_stale(_kg_stale, _kg_prev, _cur,
+                                    len(_progress_hashes) > _kg_fact_mark)
+            _kg_fact_mark = len(_progress_hashes)
             # JAG-134: continuation budget recomputed from the current signals.
             _kg_override = None
             if _diff is not None and _kg_base:

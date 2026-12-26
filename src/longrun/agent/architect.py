@@ -3012,11 +3012,24 @@ def _team_delete(args):
 
     t = teams_mod.REGISTRY.get(args.get("team"))
     if not t:
-        return _not_found("team", args.get("team"))
+        # 2026-12-26 (operator): deletion is idempotent — "already gone" IS
+        # the goal state, reported as success with the exact cause, never
+        # as a not-found failure an agent can loop against.
+        return {"ok": True, "deleted": None, "already_absent": True,
+                "stdout": "team %s is already absent — nothing to delete "
+                          "(deletion is idempotent)" % (args.get("team"),)}
     members = list(t.get("members") or [])
     res = teams_mod.REGISTRY.delete(t["id"])
     if not res.get("ok"):
         return res
+    # Postcondition, verified against a FRESH registry load (REGISTRY.get
+    # re-reads the file): a delete that did not take is a failure WITH its
+    # cause, never a success the caller discovers by re-listing.
+    if teams_mod.REGISTRY.get(t["id"]) is not None:
+        return {"ok": False,
+                "error": "delete did not take: team %s (%s) is still "
+                         "present after REGISTRY.delete" % (t["id"],
+                                                             t.get("name"))}
     res["members_kept"] = members
     res["stdout"] = "deleted team %s (%s); %d member agent(s) kept" % (
         t["id"], t.get("name"), len(members))

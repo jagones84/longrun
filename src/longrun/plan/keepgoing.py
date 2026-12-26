@@ -62,6 +62,21 @@ DEFAULTS = {
     # the classified control cause. A provider failure never ends the run abruptly.
     "model_error_retries": 2,
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
+    # 2026-12-26 (operator, session 9524401f0c6b + architect): the per-turn
+    # FACT-FREE cap. The repeat contract forgives every repeated call, and
+    # the keepgoing `stale` measure reset on ANY executed tool (`worked`),
+    # so a turn re-reading identical bytes amid rotating harness injections
+    # (observation / nudge / closure-check / system) produced zero new
+    # facts yet never scored a single stale round. Progress is NEW FACTS
+    # (a call whose observation differs from that call's previous one —
+    # the `_progress_hashes` set), never activity: this many consecutive
+    # iterations with dispatched calls but no new fact stop the turn as
+    # `no_progress`, whatever the harness injected between them. The cap
+    # sits ABOVE the longest legitimate fact-free rhythm the suite locks
+    # (741a6dd00165 §C: six receipt-answered re-issues of one write before
+    # the answer — verification and receipt rhythms are fact-free BY
+    # DESIGN) and far below any spin worth the name.
+    "fact_free_rounds": 8,
     "max_wall_secs": 7200,    # time cap per run
     "subagent_max_depth": 3,  # maximum depth of the nesting
     # JAG-171: when True the harness insists on its own (up to keepgoing_max) before
