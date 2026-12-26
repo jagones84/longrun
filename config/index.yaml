@@ -12,6 +12,7 @@ enabled: true
 max_file_kb: 512          # skip files larger than this (avoids huge generated blobs)
 doc_max_kb: 25600         # PDF/DOCX/… extracted text cap (documents are bigger than code)
 chunk_lines: 60           # fallback line-window size for non-Python source
+chunk_max_chars: 12000    # hard cap per chunk (chars) — 12000 chars ≈ 3000-4000 tokens worst-case code, safely under the 8192-token embedder limit (text-embedding-3-small); oversize bodies/lines are split, never emitted whole
 overlap_lines: 8
 ignore:                   # extra globs on top of the built-in ignores (.git, node_modules, …)
   - "*.min.js"

@@ -118,6 +118,9 @@ SECTIONS = [
                help="The largest PDF / DOCX / PPTX / ODT, measured as its "
                     "extracted text."),
             _f("chunk_lines", "chunk size (lines)", "int", min=5, max=2000),
+            _f("chunk_max_chars", "chunk cap (chars)", "int", min=500, max=100000,
+               help="Hard cap per chunk. 12000 chars ≈ 3000-4000 tokens, safely "
+                    "under the 8192-token embedder limit; oversize bodies/lines split."),
             _f("overlap_lines", "chunk overlap (lines)", "int", min=0, max=500),
             _f("ignore", "code · ignore globs", "strlist",
                help="One glob per line. Applies to the CODE index only."),

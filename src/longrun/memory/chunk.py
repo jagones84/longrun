@@ -275,7 +275,54 @@ def read_text(abspath, max_kb):
 
 
 # ----------------------------------------------------------------- chunkers ---
-def _emit_range(out, lines, s, e, name, chunk_lines, overlap):
+def _append_capped(out, lines, s, e, name, cap):
+    """Emit lines[s:e] as chunks of at most `cap` chars (the ONE cap owner).
+
+    Prefer line boundaries; hard-split a single line longer than the cap.
+    Sub-chunks keep `name` with adjusted start/end (a hard-split piece of
+    line i carries start=end=i+1). The cap keeps every chunk safely under
+    the embedder's 8192-token limit (default 12000 chars ≈ 3000-4000 tokens
+    worst-case code — see indexcfg `chunk_max_chars`).
+    """
+    cap = max(1, int(cap))
+    cur = []          # line texts of the piece being accumulated
+    cur_start = s     # 0-based index of cur[0]
+    cur_len = 0       # len("\n".join(cur))
+
+    def flush(upto):
+        body = "\n".join(cur).strip()
+        if body:
+            out.append({"name": name, "start": cur_start + 1, "end": upto, "text": body})
+
+    for i in range(s, e):
+        line = lines[i]
+        if len(line) > cap:
+            if cur:
+                flush(i)
+                cur, cur_len = [], 0
+            for off in range(0, len(line), cap):
+                piece = line[off:off + cap].strip()
+                if piece:
+                    out.append({"name": name, "start": i + 1, "end": i + 1, "text": piece})
+            cur_start = i + 1
+            continue
+        need = len(line) + (1 if cur else 0)
+        if cur and cur_len + need > cap:
+            flush(i)
+            cur, cur_len = [], 0
+            cur_start = i
+        cur.append(line)
+        cur_len += need
+    if cur:
+        flush(e)
+
+
+def _joined_len(lines, s, e):
+    """Length of "\\n".join(lines[s:e]) without building it."""
+    return sum(len(lines[i]) for i in range(s, e)) + max(0, e - s - 1)
+
+
+def _emit_range(out, lines, s, e, name, chunk_lines, overlap, max_chars=None):
     # 2026-11-14 (bug hunt): clamp the WINDOW, not only the overlap. A
     # `chunk_lines` of 0 (reachable: `int(cfg.get("chunk_lines") or 60)` turns a
     # float like 0.5 into 0) made `end == s`, so `s = end - 0` never moved and the
@@ -284,15 +331,18 @@ def _emit_range(out, lines, s, e, name, chunk_lines, overlap):
     overlap = max(0, min(overlap, chunk_lines - 1))
     while s < e:
         end = min(s + chunk_lines, e)
-        body = "\n".join(lines[s:end]).strip()
-        if body:
-            out.append({"name": name, "start": s + 1, "end": end, "text": body})
+        if max_chars and _joined_len(lines, s, end) > int(max_chars):
+            _append_capped(out, lines, s, end, name, max_chars)
+        else:
+            body = "\n".join(lines[s:end]).strip()
+            if body:
+                out.append({"name": name, "start": s + 1, "end": end, "text": body})
         if end >= e:
             break
         s = end - overlap
 
 
-def chunk_python(text, chunk_lines, overlap):
+def chunk_python(text, chunk_lines, overlap, max_chars=None):
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -303,13 +353,19 @@ def chunk_python(text, chunk_lines, overlap):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
     first = min([n.lineno for n in tops], default=len(lines) + 1)
     if first > 1:
-        head = "\n".join(lines[:first - 1]).strip()
-        if head:
-            out.append({"name": "<module>", "start": 1, "end": first - 1, "text": head})
+        if max_chars and _joined_len(lines, 0, first - 1) > int(max_chars):
+            _append_capped(out, lines, 0, first - 1, "<module>", max_chars)
+        else:
+            head = "\n".join(lines[:first - 1]).strip()
+            if head:
+                out.append({"name": "<module>", "start": 1, "end": first - 1, "text": head})
 
     def add(name, node):
         s = max(getattr(node, "lineno", 1) - 1, 0)
         e = getattr(node, "end_lineno", None) or (s + 1)
+        if max_chars and _joined_len(lines, s, e) > int(max_chars):
+            _append_capped(out, lines, s, e, name, max_chars)
+            return
         body = "\n".join(lines[s:e]).strip()
         if body:
             out.append({"name": name, "start": s + 1, "end": e, "text": body})
@@ -325,34 +381,36 @@ def chunk_python(text, chunk_lines, overlap):
     return out or None
 
 
-def chunk_doc(text, chunk_lines, overlap):
+def chunk_doc(text, chunk_lines, overlap, max_chars=None):
     lines = text.splitlines()
     n = len(lines)
     heads = [(i, re.sub(r"^#{1,6}\s+", "", lines[i]).strip()[:120])
              for i in range(n) if re.match(r"^#{1,6}\s+\S", lines[i])]
     out = []
     if not heads:
-        _emit_range(out, lines, 0, n, "<doc>", chunk_lines, overlap)
+        _emit_range(out, lines, 0, n, "<doc>", chunk_lines, overlap, max_chars)
         return out
     if heads[0][0] > 0:
-        _emit_range(out, lines, 0, heads[0][0], "<intro>", chunk_lines, overlap)
+        _emit_range(out, lines, 0, heads[0][0], "<intro>", chunk_lines, overlap, max_chars)
     bounds = [h[0] for h in heads] + [n]
     for idx, (s, name) in enumerate(heads):
-        _emit_range(out, lines, s, bounds[idx + 1], name, chunk_lines, overlap)
+        _emit_range(out, lines, s, bounds[idx + 1], name, chunk_lines, overlap, max_chars)
     return out
 
 
 def chunk_file(text, lang, kind, cfg):
     cl = int(cfg.get("chunk_lines") or 60)
     ov = int(cfg.get("overlap_lines") or 8)
+    mc = cfg.get("chunk_max_chars")
+    mc = int(mc) if mc else None
     if lang == "python":
-        got = chunk_python(text, cl, ov)
+        got = chunk_python(text, cl, ov, mc)
         if got is not None:
             return got
     if kind == "doc":
-        return chunk_doc(text, cl, ov)
+        return chunk_doc(text, cl, ov, mc)
     out = []
-    _emit_range(out, text.splitlines(), 0, len(text.splitlines()), "<file>", cl, ov)
+    _emit_range(out, text.splitlines(), 0, len(text.splitlines()), "<file>", cl, ov, mc)
     return out
 
 
