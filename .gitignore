@@ -252,3 +252,6 @@ config/*.local.json
 # server (LSP index cache + project config). Tool state, never shipped —
 # same category as .trae/ and .omc/ above.
 .serena/
+
+# MCP gateway runtime state (per-machine, generated): never shipped.
+.mcp-gateway/

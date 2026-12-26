@@ -60,6 +60,9 @@ Two branches editing the SAME file do NOT merge in any order: order is decided, 
 
 ## Product-only commits · WebUI proof
 
+**Deliveries are scratch, never root files.** Delivery/report/summary documents an agent produces go ONLY to `<workspace>/.longrun/scratch/` — never as new files at the shared-checkout root or any tracked path (measured 2026-12-26: `FIX-DELIVERY-FINAL.md` etc. dirtied `Experimental-Refactor`; `guard_git` blocks git mutations, not `fs.write`). Every agent runs `git status --short` at START and END of its turn (see Sweep below) and moves/deletes any untracked root file it created before finishing; a turn that ends with new untracked root files is a defect, not a delivery.
+
+
 Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
 
 Never force `location.reload()`. `browser` is text-only — Chrome DevTools MCP, or `not verified`.
