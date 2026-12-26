@@ -1526,8 +1526,18 @@ HARNESS_MARK = "[harness] "
 
 
 def harness_wrap(content):
-    """Return the message dict for a harness-injected turn, clearly tagged."""
-    return {"role": "user", "content": HARNESS_MARK + str(content)}
+    """Return the message dict for a harness-injected turn, clearly tagged.
+
+    The mark is added EXACTLY ONCE (idempotent, 2026-12-27). The prefix has ONE
+    home — here — so a caller that already passes a `[harness] `-prefixed string
+    (a few predate this owner) must NOT double it: the wire, and the chip that
+    mirrors the wire verbatim, would read `[harness] [harness] …` and the SPA
+    strips only ONE mark (`webui/assets/app/03-pwa.js`), showing the stray second
+    one to the operator (observed live 2026-12-27: `⚙ [harness] Auto-diagnostics…`).
+    """
+    text = str(content)
+    return {"role": "user",
+            "content": text if text.startswith(HARNESS_MARK) else HARNESS_MARK + text}
 
 
 def _pivot_decide(pivot, dec, open_n, state):
@@ -9652,7 +9662,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     try:
         from longrun.core.diagnostics import drain_auto_notes as _dan
         for _note in _dan(str(sess.get("id") or "")):
-            _inject("[harness] " + _note, "observation")
+            # `_inject` adds the ONE `[harness] ` mark (harness_wrap) — never here.
+            _inject(_note, "observation")
     except Exception:  # noqa: BLE001 — notes are additive, never load-bearing
         pass
     # 2026-12-14 (operator, 2026-12-15: "scrive narrative identiche a volte"):
