@@ -2208,7 +2208,8 @@ _SUBTOOL_GUIDANCE = {
         "a retry safe: the same key to the same peer returns the original `message_id` "
         "with `idempotent=true` and delivers nothing twice. Steering needs no "
         "prior stop: a steer redirects at the next loop boundary and never aborts "
-        "the turn (`sessions.stop` is the halt, a separate flag)."
+        "the turn (`sessions.stop` is the halt, a separate flag). Reuse hygiene: "
+        "a NEW topic on an existing peer — apply RESET BEFORE DELEGATE (Tools section)."
     ),
     "sessions.wait": (
         "Wait for a message sent by `sessions.send` to finish. Pass its exact "

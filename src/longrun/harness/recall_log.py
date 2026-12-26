@@ -16,8 +16,11 @@ The log is the evidence; the search is the reader. This module is the pure half:
   * `verify(entries, text)` — every logged interaction is present verbatim.
   * `advantage(rows)` — exact-answer accuracy by strategy, grepmem vs lossy.
 
-Pure: log text and measurements in; findings out. The writer and the tool live in
-`memory/stores.py` and `tools/tools.py`; this file never touches disk.
+It also OWNS the header codec both directions: `entries` parses it, `header_line`
+and the `sender_*` helpers format the 5th field (the SENDER) so a line a session
+received from a PEER names its origin. Pure: log text and measurements in;
+findings out. The writer and the tool live in `memory/stores.py` and
+`tools/tools.py`; this file never touches disk.
 """
 from __future__ import annotations
 
@@ -25,11 +28,18 @@ import re
 
 FORMAT = "longrun-recall-log/1"
 
-HEADER = re.compile(r"^=== (?P<ts>[^|]+)\|(?P<role>[^|]+)\|(?P<kind>[^|]+)\|(?P<session>[^=]+)===$")
+HEADER = re.compile(
+    r"^=== (?P<ts>[^|]+)\|(?P<role>[^|]+)\|(?P<kind>[^|]+)\|(?P<session>[^|]+)"
+    r"(?:\|(?P<sender>[^=]*))?===$")
 
 
 def entries(text):
-    """Split a log into its header/body entries, in file order."""
+    """Split a log into its header/body entries, in file order.
+
+    The header's optional fifth field is the SENDER (`type:id`): a message a
+    session received from ANOTHER session names its origin, so a grep answers
+    who sent it. Older logs have no field and parse unchanged (`sender` "").
+    """
     out, cur = [], None
     for line in str(text or "").splitlines():
         m = HEADER.match(line)
@@ -38,6 +48,7 @@ def entries(text):
                 out.append(cur)
             cur = {"ts": m.group("ts").strip(), "role": m.group("role").strip(),
                    "kind": m.group("kind").strip(), "session": m.group("session").strip(),
+                   "sender": (m.group("sender") or "").strip(),
                    "body": []}
         elif cur is not None:
             cur["body"].append(line)
@@ -46,6 +57,44 @@ def entries(text):
     for e in out:
         e["body"] = "\n".join(e["body"]).strip("\n")
     return out
+
+
+def sender_id(sender):
+    """The origin session id inside a sender value ("" when none).
+
+    A sender is either the delivery identity ``{"type","id"}`` (a peer's call)
+    or a plain session id string. Both collapse to the bare id the transcript
+    meta stores, so a reload labels the message with its author, not "YOU".
+    """
+    if isinstance(sender, dict):
+        return str(sender.get("id") or "").strip()
+    return str(sender or "").strip()
+
+
+def sender_token(sender):
+    """The header's 5th field: a sender as `type:id` ("" when none)."""
+    if isinstance(sender, dict):
+        _t = str(sender.get("type") or "session").strip() or "session"
+        _i = str(sender.get("id") or "").strip()
+        return ("%s:%s" % (_t, _i)) if _i else ""
+    return str(sender or "").strip()
+
+
+def sender_fields(sender):
+    """The transcript-meta keys naming a sender's origin ({} when none)."""
+    sid = sender_id(sender)
+    return {"sender": sid, "sender_session": sid} if sid else {}
+
+
+def header_line(stamp, role, kind, session, sender=None):
+    """One `=== … ===` header line; the sender is the optional 5th field.
+
+    The reader is `HEADER`/`entries`: a peer's line carries `|type:id`, the
+    operator's own has four fields and parses unchanged.
+    """
+    base = "=== %s|%s|%s|%s" % (stamp, role, kind, session)
+    tok = sender_token(sender)
+    return (base + "|" + tok if tok else base) + " ==="
 
 
 def _compile(pattern, ignore_case):

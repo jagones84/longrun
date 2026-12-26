@@ -1367,7 +1367,10 @@ function connectFeed() {
     if (!d.session || d.session !== sessionId) return;
     const t = String(d.text || "").trim();
     if (!t || _userBubblePresent(t)) return;
-    who("user", "🎯 steer: " + t);
+    // 2026-12-27: a steer queued by ANOTHER session carries its sender (the
+    // drain-time `chat.steer` names it), so the bubble is attributed to that
+    // sender instead of the operator's "YOU".
+    who("user", "🎯 steer: " + t, null, d.sender, null, null, d.sender_session);
   });
   // 2026-11-11: the canonical reply of a turn this tab does not stream itself (a job,
   // a routine, another tab). When this tab owns the turn stream, that stream's

@@ -145,7 +145,7 @@ def _timeout_s():
     return max(1, _cfg.tuning_int("embed_timeout_s", DEFAULT_TIMEOUT_S))
 
 
-_LOCAL_MODELS = {}
+_LOCAL_MODELS: dict = {}
 _LOCAL_LOCK = threading.Lock()
 
 

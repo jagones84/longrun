@@ -3193,14 +3193,21 @@ def _drain_inbound(sess, msgs, inject, on_event):
                 str((ev.get("sender") or {}).get("id") or "a detached task"), txt),
                 "observation")
             continue
+        # 2026-12-27: a steer queued by ANOTHER session carries its identity, so
+        # the live `chat.steer` event names the sender instead of the WebUI
+        # rendering it as the operator's own message ("YOU").
+        _snd = ev.get("sender") or {}
+        _snd_id = str(_snd.get("id") or "") if isinstance(_snd, dict) else ""
         if kind == "steer_redirect":
             msgs.append({"role": "user", "_steer_ctx": True, "content":
                          "[user redirect — REPLACE your current plan with this] " + txt})
-            on_event("chat.steer", session=sid, text=txt, applied=True, redirect=True)
+            on_event("chat.steer", session=sid, text=txt, applied=True, redirect=True,
+                     sender=_snd_id, sender_session=_snd_id)
             continue
         msgs.append({"role": "user", "_steer_ctx": True, "content":
                      "[user steering — take it into account now] " + txt})
-        on_event("chat.steer", session=sid, text=txt, applied=True)
+        on_event("chat.steer", session=sid, text=txt, applied=True,
+                 sender=_snd_id, sender_session=_snd_id)
     return n
 
 
