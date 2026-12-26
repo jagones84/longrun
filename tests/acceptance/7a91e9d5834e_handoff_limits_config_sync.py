@@ -13,7 +13,7 @@ Sync is pinned the house way (cf. 43a3a4e1e1cd): YAML value == LIMITS_DEFAULTS,
 env override present, Settings field path+type present, no literal in the
 reader module, and the readers actually honour a changed value.
 
-Run: python3 tests/acceptance/handoff_limits_config_sync.py
+Run: python3 tests/acceptance/7a91e9d5834e_handoff_limits_config_sync.py
 """
 import io
 import os

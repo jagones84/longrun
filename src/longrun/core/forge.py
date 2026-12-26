@@ -1537,7 +1537,7 @@ def cmd_selfdirected(args):
 
 def cmd_harnessevo(args):
     """Round 121 (arXiv:2611.22299): attribute a failure and gate a harness edit."""
-    from longrun.harness.checks import harness_evolution
+    from longrun.harness import harness_evolution
     doc = _load_doc(args, "harnessevo diagnose|admit|bloat FILE.json")
     if args.action == "diagnose":
         out = harness_evolution.diagnose(doc)

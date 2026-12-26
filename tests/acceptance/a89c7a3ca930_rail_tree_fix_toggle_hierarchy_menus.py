@@ -10,7 +10,7 @@ MORE highlighted than team headers (accent tint+text) — hierarchy inverted.
 (3) The session three-dot menu was opacity:0 until hover (invisible on touch)
 and the team menu had no organigram entry.
 
-Run: python3 tests/acceptance/rail_tree_fix_toggle_hierarchy_menus.py
+Run: python3 tests/acceptance/a89c7a3ca930_rail_tree_fix_toggle_hierarchy_menus.py
 """
 import os
 import re

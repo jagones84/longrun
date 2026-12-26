@@ -71,9 +71,13 @@ def check(name, ok, detail=""):
 
 # ---- A: a slow mouse click is still a click --------------------------------
 hold = DRAG[DRAG.index("state.holdTimer = setTimeout"):DRAG.index("}, HOLD_MS);")]
-check("A1 the long press arms the suppression ONLY for touch",
+# 2026-12-26 re-pin: the hold no longer suppresses ANY click (a hold alone must not
+# — a slow tap on a header is still a tap). It only ARMS for touch; suppression is
+# earned by a real move (`moveDrag` sets it once live). The guarantee A1 protects is
+# unchanged and now stronger: a mouse long-press never suppresses the click.
+check("A1 the long press arms ONLY for touch and never suppresses on its own",
       'if (pointerType !== "touch") return;' in hold
-      and hold.index('if (pointerType !== "touch") return;') < hold.index("state.suppressClick = true;"))
+      and "state.suppressClick = true;" not in hold)
 check("A2 a real drag still swallows its tail click",
       "state.live = true;\n    state.suppressClick = true;" in DRAG)
 

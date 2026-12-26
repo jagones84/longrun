@@ -15,8 +15,9 @@ Layout (2026-11-20), by runtime role rather than by paper:
 * `checks/` — the report-only checkers (one module per paper/round). Pure data in,
   verdict out. Nothing in `agent/`, `core/` or `tools/` imports them; the only
   adapter is `core/forge.py` (`python3 forge.py <group> <action> FILE.json`).
-  A checker the app needs is not a checker: two that were (`recall_log`,
-  `skill_os_contract`) moved up to this root on 2026-11-22.
+  A checker the app needs is not a checker: three that were (`recall_log`,
+  `skill_os_contract` moved up on 2026-11-22, `harness_evolution` on
+  2026-12-27) moved up to this root.
 * `execution/` — 9 gated executors (`probe`, `runner`, `editors`, `compose`,
   `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`). They execute a real
   run and are reachable only through `cycle` with `dry_run=False`, which
@@ -31,5 +32,7 @@ Layout (2026-11-20), by runtime role rather than by paper:
   and `forge.py graph`; its report-only audit lives in `checks/`), the
   read-only HTTP surfaces (`cycle`, `manifest`, `invariants`, `backtrace`,
   `reuse`, `verification_transport`, `skills_maintenance`) and their support
-  (`record`, `library`, `tool_policy`).
+  (`record`, `library`, `tool_policy`), plus `harness_evolution` (moved from
+  `checks/` on 2026-12-27: its `verify_prediction` backs
+  `util.improve.verify_predictions`, called by `evolve.optimizer`).
 """

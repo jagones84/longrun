@@ -11,8 +11,10 @@ into the report-only zone from `memory/skills.py` (skill_os_contract) and
 `tools/tools.py` (recall_log), contradicting `harness/__init__.py`'s own "Nothing in
 `agent/`, `core/` or `tools/` imports them". The conflict was RESOLVED the same day the
 way that docstring prescribes ("put the live seam in `longrun.harness`"): both modules
-moved up to the `harness/` root, and the adapter + tests + docs moved with them. So the
-frozen allow-list is now EMPTY and the rule is a plain invariant: a NEW crossing fails.
+moved up to the `harness/` root, and the adapter + tests + docs moved with them. One more
+seam crossed the same way — `harness_evolution` moved up on 2026-12-27, when the AHE
+closing half made `verify_prediction` a running-app call. The allow-list below is the
+record of those moves and the rule stays a plain invariant: any OTHER crossing fails.
 
 Anti-vacuity: self-tests prove the detector still finds an absolute and a relative
 import, and does not flag an allowed `harness` root import.
@@ -28,8 +30,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 CORE = os.path.join(REPO, "src", "longrun")
 ADAPTER = os.path.join("src", "longrun", "core", "forge.py")
 
-# The two live seams that were moved out of the report-only zone on 2026-11-22.
-MOVED = ("recall_log", "skill_os_contract")
+# The live seams moved out of the report-only zone: two on 2026-11-22
+# (`recall_log`, `skill_os_contract`), and `harness_evolution` on 2026-12-27 —
+# the AHE closing half (`util.improve.verify_predictions`, called by
+# `evolve.optimizer`) made its `verify_prediction` a running-app seam.
+MOVED = ("recall_log", "skill_os_contract", "harness_evolution")
 
 results = []
 

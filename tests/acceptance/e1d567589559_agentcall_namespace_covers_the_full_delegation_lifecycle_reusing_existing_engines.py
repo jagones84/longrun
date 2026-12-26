@@ -104,7 +104,7 @@ waited = []
 aborted = []
 
 
-def _fake_send(session, text, from_session=None, idempotency_key=""):
+def _fake_send(session, text, from_session=None, idempotency_key="", via=None):
     sent.append((session, text, from_session, idempotency_key))
     return {"ok": True, "session": session, "mode": "steer",
             "message_id": "M1", "queue_depth": 1,

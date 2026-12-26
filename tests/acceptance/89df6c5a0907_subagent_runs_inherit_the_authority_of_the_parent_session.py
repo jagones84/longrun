@@ -27,6 +27,7 @@ os.makedirs(SUB_DIR, exist_ok=True)
 for k, v in {"LONGRUN_DATA_DIR": TMP,
              "LONGRUN_SESSIONS_DIR": os.path.join(TMP, "sessions"),
              "LONGRUN_AGENTS_FILE": os.path.join(TMP, "agents.json"),
+             "LONGRUN_TEAMS_FILE": os.path.join(TMP, "teams.json"),
              "LONGRUN_SUBAGENT_DIR": SUB_DIR,
              "LONGRUN_DB": os.path.join(TMP, "events.db")}.items():
     os.environ[k] = v
@@ -46,6 +47,7 @@ from longrun.agent import agents as A  # noqa: E402
 from longrun.agent import architect as ARCH  # noqa: E402
 from longrun.core import server as S  # noqa: E402
 from longrun.memory import stores  # noqa: E402
+from longrun.orchestrate import teams as TM  # noqa: E402
 
 
 def _record(sid, parent):
@@ -57,6 +59,12 @@ def _record(sid, parent):
 lead = A.REGISTRY.designate("lead_sess", name="Lead", role="orchestrator")["agent"]
 worker = A.REGISTRY.designate("worker_sess", name="Worker", role="builder",
                               reports_to=lead["id"])["agent"]
+# 2026-12-26 re-pin: the exclusive gate reads `is_team_top`, which needs the
+# leader AND one of its reports to SHARE a team. Before this the org had no
+# team, so the leader was never a team-top and the gate denied by design.
+_tid = TM.REGISTRY.create("Lead Team")["team"]["id"]
+TM.REGISTRY.add_member(_tid, lead["id"])
+TM.REGISTRY.add_member(_tid, worker["id"])
 S.get_or_create_session("lead_sess")
 S.get_or_create_session("worker_sess")
 plain = stores.get_or_create_session("plain_sess", "plain chat")
