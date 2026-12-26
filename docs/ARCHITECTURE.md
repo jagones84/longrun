@@ -632,7 +632,7 @@ NAMED the unguarded fixes now FAILS the round on them (2026-12-25: 3 historical 
 entries had their pins only in prose, so the gate was green-by-default; the `pin:` field is
 now mandatory and those entries were conformed).
 
-Since 2026-12-26 (J54.1, pin `7d665744bc05`) repeat crossings register MECHANICALLY, not by
+Since 2026-12-26 (J55.1, pin `7d665744bc05`) repeat crossings register MECHANICALLY, not by
 prompt duty: the failed lane writes via `_register_failed_repeat_autodebug`, a forgiven
 SUCCESSFUL repeat writes via `_register_repeat_autodebug` from `_repeat_record` (every lane —
 single/readpath/batch/batch-path — funnels through it), and a fired read-loop note writes via
