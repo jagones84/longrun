@@ -150,8 +150,8 @@ check("B1 the identical successful call executed cap+1 times before blocking",
 check("B2 it was steered at least blocked_cap times before the stop",
       len(steers(evB, "IDENTICAL observation")) >= BLOCKED_CAP,
       "success steers=%d" % len(steers(evB, "IDENTICAL observation")))
-check("B3 the turn stops same_call_repeat only past its own cap",
-      stop_reason("a840-B") == "same_call_repeat", stop_reason("a840-B"))
+check("B3 the turn does NOT stop same_call_repeat past its own cap (abolished 2026-12-26)",
+      stop_reason("a840-B") != "same_call_repeat", stop_reason("a840-B"))
 
 # ---- C: the failed chain still stops past the blocked cap -------------------
 evC, exC = run_turn("a840-C", lambda n: FAIL)

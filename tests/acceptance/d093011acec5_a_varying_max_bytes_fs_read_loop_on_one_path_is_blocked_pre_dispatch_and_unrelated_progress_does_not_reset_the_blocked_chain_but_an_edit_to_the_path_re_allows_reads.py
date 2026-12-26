@@ -167,8 +167,8 @@ check("A1 varying-max_bytes reads execute cap+1 times, then the guard blocks pre
       len(reads(exA)) == CAP + 1, "reads=%d" % len(reads(exA)))
 check("A2 the harness hands back a CALL BLOCKED steer for the fs.read loop",
       len(steers(evA)) >= BLOCKED_CAP, "steers=%d" % len(steers(evA)))
-check("A3 the turn stops same_call_repeat only past the blocked cap",
-      stop_reason("d093-A") == "same_call_repeat", stop_reason("d093-A"))
+check("A3 the turn does NOT stop same_call_repeat past the blocked cap (abolished 2026-12-26)",
+      stop_reason("d093-A") != "same_call_repeat", stop_reason("d093-A"))
 
 
 def script_b(n):
@@ -188,8 +188,8 @@ check("B1 unrelated progress does not unblock the path: reads stay at cap+1 exec
       len(reads(exB)) == CAP + 1, "reads=%d" % len(reads(exB)))
 check("B2 the unrelated calls really executed between the blocked attempts",
       len([1 for t, a in exB if t == "shell.exec"]) >= 2, exB)
-check("B3 the chain stops same_call_repeat past its own blocked cap",
-      stop_reason("d093-B") == "same_call_repeat", stop_reason("d093-B"))
+check("B3 the chain does NOT stop same_call_repeat past its own blocked cap (abolished 2026-12-26)",
+      stop_reason("d093-B") != "same_call_repeat", stop_reason("d093-B"))
 
 
 def script_c(n):
@@ -232,8 +232,8 @@ check("D3 the turn closes goal_reached",
 evE, exE = run_turn("d093-E", lambda n: batch_read_call(MB[min(n, len(MB) - 1)]))
 check("E1 varying-max_bytes reads via BATCH execute cap+1 times, then block pre-dispatch",
       len(reads(exE)) == CAP + 1, "reads=%d" % len(reads(exE)))
-check("E2 the batch-lane loop stops same_call_repeat past the path blocked cap",
-      stop_reason("d093-E") == "same_call_repeat", stop_reason("d093-E"))
+check("E2 the batch-lane loop does NOT stop same_call_repeat past the path blocked cap (abolished 2026-12-26)",
+      stop_reason("d093-E") != "same_call_repeat", stop_reason("d093-E"))
 
 
 def script_f(n):
@@ -244,8 +244,8 @@ def script_f(n):
 evF, exF = run_turn("d093-F", script_f)
 check("F1 alternating path spellings share one counter: reads stop at cap+1 executions",
       len(reads(exF)) == CAP + 1, "reads=%d" % len(reads(exF)))
-check("F2 the alias loop stops same_call_repeat",
-      stop_reason("d093-F") == "same_call_repeat", stop_reason("d093-F"))
+check("F2 the alias loop does NOT stop same_call_repeat (abolished 2026-12-26)",
+      stop_reason("d093-F") != "same_call_repeat", stop_reason("d093-F"))
 
 
 def script_g(n):

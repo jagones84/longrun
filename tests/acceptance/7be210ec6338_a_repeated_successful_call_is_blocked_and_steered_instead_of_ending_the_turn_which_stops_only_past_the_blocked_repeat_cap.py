@@ -91,7 +91,7 @@ check("B4 the refusal injects the successful-repeat steer note",
 check("B5 the OLD post-dispatch fatal gate is GONE (one home for the behaviour)",
       "_same_obs_n[_call_h] > _repeat_success_cap" not in SRC)
 
-# ---- C) the fatal stop survives only past the blocked-repeat cap ------------
+# ---- C) past the blocked-repeat cap: forgiven + warned + recorded ----------
 # 2026-12-25: the chain is PER-CALL-HASH (`_blocked_by_hash`), never one global
 # counter reset by unrelated progress — a global counter let a stuck call be
 # evaded forever by interleaving a progressing sibling. Same chain the batch
@@ -100,10 +100,11 @@ check("C1 the block ceiling uses the successful chain's OWN per-hash counter and
       "_blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1" in _seg
       and "_blocked_by_hash[_call_h] > _blocked_repeat_cap" in _seg
       and "_blocked_repeat += 1" not in _seg)
-check("C2 past the cap the turn stops with the typed reason `same_call_repeat`",
-      '_kg_stop_reason = "same_call_repeat"' in _seg and "break" in _seg)
-check("C3 the closing error still states the real call",
-      "the model re-issued the same successful `%s` call" in SRC)
+check("C2 past the cap NO `same_call_repeat` stop exists anywhere (abolished 2026-12-26)",
+      '_kg_stop_reason = "same_call_repeat"' not in SRC)
+check("C3 the crossing warns visibly and records a durable `repeat.answered` event",
+      "REPEAT WARNING" in SRC and "\"repeat.answered\"" in SRC
+      and "_repeat_record(sess, tool" in _seg)
 
 # ---- D) polling stays safe --------------------------------------------------
 check("D1 a changed observation resets the per-call counter (polling cannot trip it)",

@@ -128,18 +128,26 @@ runtime:
   # comes back byte-identical, drew only the soft "YOU ARE STUCK" nudge —
   # which has no ceiling: 31 identical fs.read calls, 30 nudges ignored, and
   # the operator had to abort the turn by hand. Past this many repeats with
-  # an identical observation the turn STOPS with reason `same_call_repeat`.
-  # Polling is safe by construction: a changing observation resets the
-  # counter, so only a true no-progress loop can ever trip this stop.
+  # an identical observation the call is answered from the recorded result
+  # (cache/receipt) instead of being re-executed. Polling is safe by
+  # construction: a changing observation resets the counter.
+  # 2026-12-26 (operator order, THIRD recurrence): this chain used to go on
+  # to STOP the turn (`same_call_repeat`) past the blocked cap, gated by a
+  # progress window — and it kept killing verification turns (re-reads and
+  # re-polls return identical bytes BY DESIGN, so they score as no
+  # progress). The stop is ABOLISHED: past the blocked cap the chain is
+  # forgiven, a visible REPEAT WARNING is injected and a durable
+  # `repeat.answered` event recorded. A successful repeat can never kill a
+  # turn in any lane; runaway cost is bounded only by the content-blind
+  # budgets (chat_tool_steps, chat_tool_iters, keepgoing rounds).
   repeat_success_cap: 3
-  # 2026-12-25 (progress gate): the stop above ALSO requires a no-progress
+  # 2026-12-25 (progress gate): the stop above ALSO required a no-progress
   # turn — fewer than this many DISTINCT calls producing a new observation
-  # fact since the repeated call's blocked chain began. A turn that keeps
-  # producing new facts never stops for re-asking (measured: `agent.list`
-  # blocked 8x in 3 days of coordinator sessions, one turn stopped
-  # mid-delegation); one re-polled sibling counts once, so interleaved
-  # evasion still stops. A refused read-only call earns one probe
-  # re-execution per this many new facts (repeat_probe_progress).
+  # fact since the repeated call's blocked chain began. 2026-12-26: the
+  # stop is abolished (see above), so this window no longer gates any stop;
+  # it is retained as the forgiveness bookkeeping shared with the probe
+  # rule below. A refused read-only call earns one probe re-execution per
+  # this many new facts (repeat_probe_progress).
   repeat_progress_window: 3
   repeat_probe_progress: 3
   # 2026-12-25 (session architect, the 12:54 evolve.commit loop): tools whose
@@ -147,8 +155,9 @@ runtime:
   # is answered from the RECORDED RECEIPT instead of being re-executed — an
   # idempotent write's second identical outcome proves re-running it can
   # only reproduce the same receipt. The receipt answer still feeds the
-  # blocked chain + progress gate, so a no-progress loop still stops; a
-  # progressing turn is forgiven exactly as for any other chain.
+  # blocked chain, and past the blocked cap the chain is forgiven with a
+  # visible warning + `repeat.answered` event (2026-12-26: no chain of
+  # successful repeats stops a turn any more, progressing or not).
   repeat_receipt_tools:
     - evolve.commit
   # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED twin of the two caps

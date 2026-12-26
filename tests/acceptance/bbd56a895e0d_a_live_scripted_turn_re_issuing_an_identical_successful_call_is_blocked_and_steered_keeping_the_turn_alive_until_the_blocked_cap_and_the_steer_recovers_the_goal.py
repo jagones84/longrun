@@ -125,8 +125,8 @@ check("A1 the identical call is executed cap+1 times, then the guard stops re-ru
       len(same_A) == CAP + 1, "executed=%d cap+1=%d" % (len(same_A), CAP + 1))
 check("A2 the harness BLOCKS it and hands back a CALL BLOCKED steer",
       len(steers(evA)) >= 1, "steers=%d" % len(steers(evA)))
-check("A3 the turn stops `same_call_repeat` only past the blocked cap",
-      stop_reason("bbd56-A") == "same_call_repeat")
+check("A3 the turn does NOT stop `same_call_repeat` past the blocked cap (abolished 2026-12-26: forgiven + warned, budget-bounded)",
+      stop_reason("bbd56-A") != "same_call_repeat")
 check("A4 the turn genuinely CONTINUED past the cap crossing (steer rounds ran)",
       iterations("bbd56-A") > len(same_A),
       "iterations=%d executed=%d" % (iterations("bbd56-A"), len(same_A)))
