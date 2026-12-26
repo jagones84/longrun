@@ -1418,10 +1418,36 @@ async function _loadSessionsOnce() {
   const isPinned = id => pinnedIds.includes(id);
   visible.sort((a, b) => (pinnedIds.includes(b.id) ? 1 : 0) - (pinnedIds.includes(a.id) ? 1 : 0));
   const visibleIds = new Set(visible.map(s => s.id));
-  const onlyVisible = list => list.filter(s => visibleIds.has(s.id));
+  const onlyVisible = list => _bossFirstList(list.filter(s => visibleIds.has(s.id)));
   // JAG-415: within a group, orchestrators (org agents) come FIRST, in ORG-tree
   // order — a depth-first walk of reports_to, never "last used".
   const orgRank = _orgRankMap();
+  // rail-boss-first (operator 2026-12-26, screenshot: "Codebase Update Lead"
+  // rendered BELOW Evolve/UI/Debugger — its own reports): a boss must ALWAYS
+  // precede its reports in the rail, whatever the sort key, filter, or stored
+  // drag order says. Structural invariant of the org tree, not a sort
+  // preference: emit each session only after every ancestor also in the list.
+  // Stable otherwise — non-org rows and same-level order keep exactly the
+  // order sort/filter/drag produced. Applied via onlyVisible (teams,
+  // projects, flat) and on the pinned bucket below.
+  const _bossFirstList = list => {
+    const bySess = {};
+    list.forEach(s => { if (orgRank[s.id] !== undefined) bySess[s.id] = s; });
+    if (!Object.keys(bySess).length) return list;
+    const out = [], done = new Set(), busy = new Set();
+    const emit = s => {
+      if (!s || done.has(s.id) || busy.has(s.id)) return;
+      busy.add(s.id);
+      const ag = _agents[s.id];
+      const info = ag ? _orgInfo(ag) : null;
+      if (info) info.ancestors.slice().reverse().forEach(aid => emit(bySess[aid]));
+      busy.delete(s.id);
+      done.add(s.id);
+      out.push(s);
+    };
+    list.forEach(emit);
+    return out;
+  };
   const _ord = (a, b) => {
     const ra = orgRank[a.id], rb = orgRank[b.id];
     const ha = ra === undefined ? 1 : 0, hb = rb === undefined ? 1 : 0;
@@ -1527,7 +1553,7 @@ async function _loadSessionsOnce() {
     const pinGroup = _sidebarOrdered(visible.filter(s => isPinned(s.id)).sort(_sessSort),
       _pstoredFor("__pinned__"), s => s.id, _sessSort, true);
     pinGroup.forEach(s => _drawn.add(s.id));
-    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: uiIcon("pin"), name: "Pinned", col: "var(--warn)", sessions: pinGroup });
+    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: uiIcon("pin"), name: "Pinned", col: "var(--warn)", sessions: _bossFirstList(pinGroup) });
     // One bucket per workspace; the NAME is the folder title, never the full path —
     // parent-qualified only when two workspaces share a title (_projDisplay).
     const _seenProj = new Map();
@@ -1707,7 +1733,7 @@ async function _loadSessionsOnce() {
     pinGroup.forEach(s => _drawn.add(s.id));
     // A scoped team owns its rows, pinned or not: the cross-team Pinned bucket is not a
     // team and would show rows the operator asked to exclude (2026-11-22).
-    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: uiIcon("pin"), name: "Pinned", col: "var(--warn)", sessions: pinGroup });
+    if (!scoped && pinGroup.length) groups.push({ key: "__pinned__", symbol: uiIcon("pin"), name: "Pinned", col: "var(--warn)", sessions: _bossFirstList(pinGroup) });
     // JAG-415: "No team" sits right BELOW Pinned, before the teams.
     const adhocAll = _sidebarOrdered(_all.filter(s => teamsOf(s).length === 0 && !_drawn.has(s.id)).sort(_sessSort),
       _stored("__none__"), s => s.id, _sessSort);

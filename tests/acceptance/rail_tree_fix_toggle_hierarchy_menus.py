@@ -103,5 +103,15 @@ check("re-render seeds open-state from painted DOM before clearing the box",
 check("expand-all button reads the painted DOM, storage only as fallback",
       'secs.some(s => !s.classList.contains("collapsed"))' in boot)
 
+# 5. Boss-before-reports invariant (operator 2026-12-26 screenshot: Lead below
+#    its own reports): every rendered list passes through _bossFirstList, so
+#    no sort key, filter, or stored drag order can put a report above its boss.
+check("boss-first invariant helper exists and emits ancestors before descendants",
+      "const _bossFirstList = list =>" in js
+      and "info.ancestors.slice().reverse().forEach(aid => emit(bySess[aid]))" in js)
+check("every visible list goes through boss-first (onlyVisible + pinned bucket)",
+      "const onlyVisible = list => _bossFirstList(list.filter" in js
+      and js.count("sessions: _bossFirstList(pinGroup)") == 2)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
