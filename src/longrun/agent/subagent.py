@@ -1111,6 +1111,14 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         _DEPTH.setdefault(str(session), depth_of(str(session)))
     taskgraph.ensure(st.id, session_id=st.id, goal=goal)
 
+    # G2 (2026-12-26): a child inherits the parent RUN's REMAINING token room, so
+    # a nearly spent parent cannot hand a straight full budget to a child and
+    # overshoot the tree cap (the tree gate only fires at the PARENT's next step,
+    # after the child already blew it). `None` — no parent ceiling, or a SESSION
+    # parent (the chat / job-dispatcher paths pass the SESSION id) — leaves the
+    # child's own config budget untouched, i.e. the pre-G2 behaviour.
+    child_budget = api_v02.child_run_budget(parent_run_id)
+
     entry = {
         "id": sid,
         "state": st,
@@ -1181,14 +1189,16 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
 
     def _run():
         _tagged("subagent.start", parent=parent_run_id, run_id=st.id,
-                goal=goal, max_steps=max_steps, model=model, role=role)
+                goal=goal, max_steps=max_steps, model=model, role=role,
+                token_budget=child_budget)
         # JAG-431r4b: a crash in the child run used to kill this thread SILENTLY —
         # `done` was never set, the parent blocked for the full SUBAGENT_WAIT and
         # reported a bogus "subagent timeout". Always complete the handshake.
         try:
             result = api_v02.agent_run_v2(
                 goal, max_steps, model, on_event=_tagged, run_id=st.id,
-                fallbacks=fallbacks, session=session, seed_history=seed_history)
+                fallbacks=fallbacks, session=session, seed_history=seed_history,
+                token_budget=child_budget)
             entry["result"] = result
             status_txt = result.get("status")
             steps_n = len(result.get("trace", []))

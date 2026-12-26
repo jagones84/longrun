@@ -141,6 +141,10 @@ class RunState:
         # M6: cumulative prompt+completion tokens spent by THIS run's own model
         # calls (subagents tracked via parent_run_id + _run_tree_spent).
         self.tokens_spent = 0
+        # G2: the run's RESOLVED token ceiling (None = off), stored so a CHILD
+        # spawned under this run inherits its REMAINING room (via
+        # `child_run_budget`) instead of starting on a fresh full budget.
+        self.token_budget = None
         # M6: set by subagent.spawn; None for a top-level run.
         self.parent_run_id = None
         # I-1: the role this run was spawned for and the tools it may call.
@@ -1690,6 +1694,53 @@ def _budget_exceeded(st, token_budget):
         return False, 0
 
 
+def remaining_run_budget(st):
+    """G2: the tokens still available under a RUN's OWN resolved ceiling.
+
+    `None` when the run carries no ceiling (`token_budget` unset / off) — then
+    nothing downstream can be clamped. Otherwise `ceiling - _run_tree_spent`,
+    floored at 0, so a spent-out parent leaves a child no room (never negative).
+    A missing/invalid run is `None`, never a raise: this feeds a spawn.
+    """
+    if st is None:
+        return None
+    try:
+        ceiling = getattr(st, "token_budget", None)
+        if ceiling is None:
+            return None
+        return max(0, int(ceiling) - int(_run_tree_spent(st)))
+    except (TypeError, ValueError):
+        return None
+    except Exception:  # noqa: BLE001 — a budget hiccup must never break a spawn
+        return None
+
+
+def child_run_budget(parent_run_id):
+    """G2: the token ceiling a CHILD spawned by `parent_run_id` should run under.
+
+    A child used to start on its OWN config ceiling and could spend it even when
+    the parent was nearly out of budget, so the run TREE overshot its cap (the
+    tree gate only fires at the PARENT's next step). The child now gets
+    `min(child's own ceiling, the parent run's remaining room)`:
+
+      * the parent is a RUN with a resolved ceiling -> the clamp applies;
+      * the parent has no ceiling (config off) -> `None`, the child keeps its
+        own budget (the pre-G2 behaviour);
+      * the parent is a SESSION (chat / job dispatcher) or unknown -> `None`.
+    Never raises.
+    """
+    try:
+        remaining = remaining_run_budget(run_get(parent_run_id))
+    except Exception:  # noqa: BLE001 — a budget hiccup must never block a spawn
+        return None
+    if remaining is None:
+        return None
+    own = _effective_budget(None)
+    if own is None:
+        return remaining
+    return min(own, remaining)
+
+
 def _effective_usd_budget(usd_budget=None):
     """The DAILY MONEY hard stop for one agent (its session), entry for R3-style.
 
@@ -1864,6 +1915,9 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
     # R3: the ceiling is a property of the RUN, so it is resolved here once when
     # the caller passed none — otherwise the M6 check below never fires in prod.
     token_budget = _effective_budget(token_budget)
+    # G2: remember the ceiling ON the run, so a child spawned under it can read
+    # the parent's REMAINING room (`child_run_budget`) instead of a fresh budget.
+    st.token_budget = token_budget
     # Daily MONEY hard stop (Paperclip-class): resolved from the caller or from
     # `budget.max_usd_per_day`. It is scoped to the SESSION, so a run with no
     # session cannot be attributed and is never stopped by this gate.
