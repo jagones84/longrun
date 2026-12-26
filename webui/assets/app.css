@@ -635,6 +635,25 @@
   @media (prefers-reduced-motion: reduce) { .sess.running::before, .sess.done::before,
     .runs-bar .rb-dot, .rp-row.run .rp-ic::before { animation: none; } }
   .sess .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+  /* org-rail-hierarchy (operator, 2026-12-26): agents nest under their DIRECT
+     boss — depth indent from reports_to, a boss tinted so "who is a boss" reads
+     at a glance, and the fold arrow ALWAYS visible on the right, immediately
+     before the context ring (never hover-only, never on the left). */
+  .sess[data-org-depth="1"] { padding-left: 20px; }
+  .sess[data-org-depth="2"] { padding-left: 32px; }
+  .sess[data-org-depth="3"] { padding-left: 44px; }
+  .sess[data-org-depth="4"] { padding-left: 56px; }
+  .sess[data-org-depth="5"] { padding-left: 68px; }
+  .sess[data-org-depth="6"] { padding-left: 80px; }
+  .sess.boss .t { color: var(--acc); font-weight: 600; }
+  .sess.boss { background: color-mix(in srgb, var(--acc) 7%, transparent); }
+  .sess.boss.active { background: var(--sel); }
+  .sess .orgfold { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; border: 0; border-radius: 6px; cursor: pointer;
+    color: var(--acc); font-size: 10px; line-height: 1; opacity: 1; }
+  .sess .orgfold:hover { background: var(--hover); color: var(--txt); }
+  .sess.orghidden { display: none; }
   .sess .n { margin-left: auto; color: var(--dim); font-size: 11px; letter-spacing: .02em;
     display: inline-block; width: 24px; text-align: right;
     font-variant-numeric: tabular-nums; flex: 0 0 auto; }

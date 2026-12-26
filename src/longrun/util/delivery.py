@@ -121,7 +121,7 @@ def _register(rec):
     return message_id
 
 
-def send(target, text, from_session=None, idempotency_key=""):
+def send(target, text, from_session=None, idempotency_key="", via=""):
     """Hand `text` to `target`: steer a running turn, start one when idle.
 
     Never waits — the caller continues and reads the reply later with
@@ -152,11 +152,13 @@ def send(target, text, from_session=None, idempotency_key=""):
                                "as %s; nothing was delivered again. Continue your "
                                "work; call sessions.wait with message_id=%s to read "
                                "the reply." % (key, target, seen, seen))}
-    payload = ("[message from session %s]\n%s\n\n"
+    _via = str(via or "").strip()
+    payload = ("[message from session %s%s]\n%s\n\n"
                "Reply to this message in your next assistant response. "
                "The sender can inspect this chat with sessions.read and wait "
                "for your turn with sessions.wait."
-               % (from_session or "unknown", text))
+               % (from_session or "unknown",
+                  (" via " + _via) if _via else "", text))
     from longrun.util import inbox as inbox_mod
     res = inbox_mod.deliver(target, payload, from_session=from_session)
     if not res.get("ok"):
@@ -167,6 +169,7 @@ def send(target, text, from_session=None, idempotency_key=""):
     message_id = "%s:%d:%s" % (target, time.time_ns(), os.urandom(4).hex())
     rec = {"message_id": message_id, "session": target,
            "from_session": from_session or "unknown",
+           "via": str(via or "").strip(),
            "before_messages": int(res.get("messages") or 0),
            "state": "running", "created": time.time(),
            "mode": res.get("mode") or "turn"}

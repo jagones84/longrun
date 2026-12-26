@@ -783,6 +783,82 @@ function _orgRankMap() {
   agents.forEach(a => { if (!seen[a.id]) walk(a); });
   return rank;
 }
+/* org-rail-hierarchy (operator, 2026-12-26 phone screenshots): the rail listed a
+   team's agents FLAT, so who reports to whom was invisible. The org tree already
+   exists (`reports_to` + `children`/`reports` on every agent record, and
+   `_orgRankMap` above already orders depth-first) — the rows just never USED it.
+   `_orgInfo()` derives, per session: depth (indentation), the boss session, the
+   direct-report sessions, and the ancestor chain (what a fold hides). A fold is
+   pure UI state in localStorage, like `_openGroups` — no refetch, no rebuild. */
+function _orgById() {
+  const byId = {};
+  Object.values(_agents).forEach(a => { if (a && a.id) byId[a.id] = a; });
+  return byId;
+}
+function _orgChildren(byId) {
+  const kids = {};   // agent id -> [child agent]
+  Object.values(byId).forEach(a => {
+    const p = a.reports_to || "";
+    if (p && byId[p]) (kids[p] = kids[p] || []).push(a);
+  });
+  return kids;
+}
+function _orgInfo(ag) {
+  const none = { depth: 0, boss: null, bossName: "", kids: [], ancestors: [] };
+  if (!ag || !ag.id) return none;
+  const byId = _orgById();
+  const kids = _orgChildren(byId);
+  const childList = kids[ag.id] || [];
+  // `reports` (ids) rides on the record too; union both spellings, never double-count.
+  const kidIds = new Set(childList.map(a => a.id));
+  ((ag.reports && ag.reports.length) ? ag.reports : []).forEach(id => {
+    if (byId[id] && !kidIds.has(id)) { childList.push(byId[id]); kidIds.add(id); }
+  });
+  const ancestors = [];   // boss sessions, nearest first
+  let cur = ag, guard = 0;
+  while (cur && cur.reports_to && byId[cur.reports_to] && guard++ < 16) {
+    cur = byId[cur.reports_to];
+    ancestors.push(cur.session || cur.id);
+  }
+  const bossAg = ancestors.length ? byId[ag.reports_to] : null;
+  return {
+    depth: ancestors.length,
+    boss: bossAg ? (bossAg.session || bossAg.id) : null,
+    bossName: bossAg ? (bossAg.name || bossAg.id || "") : "",
+    kids: childList.map(a => a.session || a.id).filter(Boolean),
+    ancestors,
+  };
+}
+function _orgCollapsed() {
+  try { return new Set(JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]")); }
+  catch (e) { return new Set(); }
+}
+function _orgSetCollapsed(set) {
+  try { localStorage.setItem("sf_org_collapsed_bosses", JSON.stringify([...set])); } catch (e) {}
+}
+/* Fold/unfold one boss: hide or show every row in the SAME group whose ancestor
+   chain contains it. Local paint only — the rows are already in the DOM. */
+function _toggleOrgBoss(rowEl, bossSession) {
+  const set = _orgCollapsed();
+  const fold = !set.has(bossSession);
+  if (fold) set.add(bossSession); else set.delete(bossSession);
+  _orgSetCollapsed(set);
+  const sec = rowEl.closest ? rowEl.closest(".sgroup") : null;
+  const scope = sec || document;
+  scope.querySelectorAll(".sess[data-org-ancestors]").forEach(r => {
+    const anc = (r.dataset.orgAncestors || "").split(",").filter(Boolean);
+    const hidden = anc.some(a => set.has(a));
+    r.classList.toggle("orghidden", hidden);
+    if (hidden) r.style.display = "none"; else r.style.display = "";
+  });
+  const btn = rowEl.querySelector(".orgfold");
+  if (btn) {
+    btn.textContent = fold ? "▸" : "▾";
+    btn.setAttribute("aria-expanded", fold ? "false" : "true");
+    btn.title = (fold ? "Expand reports of " : "Collapse reports of ") + (rowEl.dataset.orgName || "boss");
+  }
+  return fold;
+}
 /* Every rail row uses its own `/api/sessions` snapshot. The selected chat has a
    separate live meter in the composer; mixing that value into the active rail row
    made the same row jump between the live estimate and its last-turn snapshot as
@@ -1003,10 +1079,25 @@ function _sessAgeText(s) {
 /* One rail row for a session. Called once PER GROUP the session belongs to. */
 function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   const d = document.createElement("div");
-  d.className = "sess" + (pinnedIds.includes(s.id) ? " pinned" : "") + (s.id === sessionId ? " active" : "") + (runningSessions[s.id] ? " running" : "") + (namingSessions[s.id] ? " naming" : "") + (doneSessions[s.id] && s.id !== sessionId ? " done" : "");
+  // org-rail-hierarchy: depth/boss/kids from reports_to (see _orgInfo) — computed
+  // BEFORE className/dataset below use it. A boss (has direct reports) is tinted;
+  // a report is indented by its depth; the fold arrow sits on the RIGHT,
+  // immediately before the context ring, always visible.
+  const _org = _orgInfo(ag);
+  const _isBoss = _org.kids.length > 0;
+  const _collapsedSet = _orgCollapsed();
+  const _orgHidden = _org.ancestors.some(a => _collapsedSet.has(a));
+  const _orgFold = _isBoss
+    ? `<button type="button" class="orgfold" tabindex="-1" aria-expanded="${_collapsedSet.has(s.id) ? "false" : "true"}" title="${_collapsedSet.has(s.id) ? "Expand" : "Collapse"} reports of ${esc(s.title || s.id)}">${_collapsedSet.has(s.id) ? "▸" : "▾"}</button>`
+    : "";
+  d.className = "sess" + (pinnedIds.includes(s.id) ? " pinned" : "") + (s.id === sessionId ? " active" : "") + (runningSessions[s.id] ? " running" : "") + (namingSessions[s.id] ? " naming" : "") + (doneSessions[s.id] && s.id !== sessionId ? " done" : "") + (_isBoss ? " boss" : "") + (_orgHidden ? " orghidden" : "");
   d.dataset.sid = s.id;   // JAG-168: lets setRunning() toggle the busy marker (ALL copies)
   d.dataset.sessionOrderId = s.id;
   d.dataset.groupKey = groupKey || "__none__";
+  d.dataset.orgDepth = String(_org.depth);
+  d.dataset.orgAncestors = _org.ancestors.join(",");
+  d.dataset.orgName = s.title || s.id;
+  if (_orgHidden) d.style.display = "none";
   const fol = s.workspace ? `<span class="ws" title="workspace: ${esc(s.workspace)}">📁</span>` : "";
   const _anum = _agentNum(s);
   const _meta = _sessMeta[s.id] || {};
@@ -1039,13 +1130,15 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
              _model ? ("model: " + _model) : "",
              _hx ? ("external harness: " + _hx) : "",
              (_meta.prompt_chars != null ? ("ROLE.md: " + _meta.prompt_chars + " chars") : ""),
+             (_org.bossName ? ("reports to " + _org.bossName) : ""),
+             (_isBoss ? ("boss of " + _org.kids.length + " direct report(s)") : ""),
              (ag && ag.reports && ag.reports.length ? ("manages " + ag.reports.join(", ")) : "")]
             .filter(Boolean).join(" · ");
   // 2026-11-16 (operator): the NAME is line 1 and the code/icons line 2 — squeezing the
   // rail shrinks the name (ellipsis) and keeps the A-id below, never the opposite. The
   // ctx ring sits IMMEDIATELY after the A-id (no count between them); the age is pushed
   // right, so line 2 is one row: A-id · ring · age · ⋮.
-  d.innerHTML = `<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>${_hx ? `<span class="hx" title="external harness: ${esc(_hx)} — this session's turns run on this CLI, not the in-process model">HARNESS:${esc(_hx)}</span>` : ""}<span class="menu-btn" title="session actions">⋮</span>`;
+  d.innerHTML = `<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_orgFold}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>${_hx ? `<span class="hx" title="external harness: ${esc(_hx)} — this session's turns run on this CLI, not the in-process model">HARNESS:${esc(_hx)}</span>` : ""}<span class="menu-btn" title="session actions">⋮</span>`;
   if (!_isSystemSess(s)) {
     _bindSidebarDrag(d.querySelector(".t"), "session", s.id,
       d.dataset.groupKey, orderContainer || d.parentElement);
@@ -1054,6 +1147,7 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
     if (DragSort.consumeClick(e)) return;
     if (e.target.classList.contains("menu-btn")) { openSessMenu(d, s, ag); return; }
     if (e.target.closest && e.target.closest(".jid")) { e.stopPropagation(); _showAgentInOrganigram(s.id); return; }
+    if (e.target.closest && e.target.closest(".orgfold")) { e.stopPropagation(); _toggleOrgBoss(d, s.id); return; }
     if (e.target.closest && e.target.closest(".sess-menu")) return;
     selectSession(s);
   };

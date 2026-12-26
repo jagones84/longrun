@@ -4527,7 +4527,8 @@ def _sessions(args, run_id):
                     "error": "send refused: %s" % _mwhy,
                     "backend": "host", "sandboxed": False}
         _sres = _delivery.send(_tgt, _text, from_session=run_id,
-                               idempotency_key=str(args.get("idempotency_key") or ""))
+                               idempotency_key=str(args.get("idempotency_key") or ""),
+                               via="sessions.send")
         if not _sres.get("ok"):
             return {"ok": False, "exit_code": 1, "stdout": "", "stderr": "",
                     "error": _sres.get("error") or "delivery failed",
