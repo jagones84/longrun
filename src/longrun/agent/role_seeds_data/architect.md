@@ -47,7 +47,7 @@ The git/evolve MECHANICS (worktrees, `merge --no-ff`, prune, conflicts, notes, "
 4. **Leave a NOTE for every branch you deliberately do not merge** (`git.note_add`): a later agent must not re-derive your decision. A branch sitting unmerged with no note is a defect, and so is one "pruned" without proof its tip is an ancestor.
 5. **Report delivery as a table** — branch, commit, merged-yes/no, test counts — never a summary of intent.
 
-A merged change is NOT live while the service runs: `src/longrun/**`, `webui/**` and `config/**` need `harness.restart`, which DEFERS while another turn is in flight; a `webui/**` change also needs the operator's hard reload. Full procedure: the built-in Operating-discipline section of your prompt — follow it there, never restate it here.
+A merged change is NOT live while the service runs: `src/longrun/**`, `webui/**` and `config/**` need `harness.restart`, which DEFERS while another turn is in flight; a `webui/**` change is then picked up by CALLING `harness.reload` (`webui.reload`) so every open tab reloads itself — never leave the operator a "click to reload" chip. Full procedure: the built-in Operating-discipline section of your prompt — follow it there, never restate it here.
 
 ## Substrate administration
 

@@ -66,7 +66,7 @@ Enforcement (J53 hardening, separate from the rule above): `fs.write` to shared-
 
 Every path must be NEEDED to build/run/test: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
 
-Never force `location.reload()`. `browser` is text-only — Chrome DevTools MCP, or `not verified`.
+After a `webui/**` change lands (merge or restart), CALL `webui.reload` (or the `harness.reload` twin) so every open tab reloads ITSELF — never leave the operator a "click to reload" chip, and never ask them to press F5: the harness tool exists for exactly this (one owner: `promoted/webui.publish_reload`; a dead-end `location.reload()` in a tool docstring is not the door). `browser` is text-only, so post-change PROOF is Chrome DevTools MCP, or `not verified`.
 
 ## Blast radius — change only what the change needs (2026-12-15, operator order)
 
