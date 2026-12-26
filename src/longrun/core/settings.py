@@ -391,6 +391,24 @@ SECTIONS = [
         ],
     },
     {
+        # G6: the opt-in OpenAI-compatible "agent as model" endpoint
+        # (interop/agent_model.py). OFF by default; while false the route does
+        # not exist. Rides the same bearer token as every /api path.
+        "file": "tools.yaml", "id": "agent_model", "panel": "harness",
+        "title": "Agent as model",
+        "help": ("Expose ONE session as an OpenAI-compatible chat model at "
+                 "POST /v1/chat/completions: an external client names a session and "
+                 "gets one turn back. Off by default — while false the route does "
+                 "not exist."),
+        "fields": [
+            _f("agent_model.enabled", "enable the endpoint", "bool",
+               help="Serve POST /v1/chat/completions. Off = the route is absent."),
+            _f("agent_model.timeout_secs", "turn timeout (seconds)", "int",
+               min=1, max=3600,
+               help="How long to wait for the turn before a 504."),
+        ],
+    },
+    {
         # 2026-12-05 (operator: "switcha in automatico ... non voglio hardcodare
         # lingue"): one knob for the language the harness asks a model to WRITE IN
         # for text it generates on the operator's behalf — the Turn.* group
