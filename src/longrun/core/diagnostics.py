@@ -1028,6 +1028,51 @@ def service_freshness_issues(repo_root: str | None = None,
         "service:freshness", file=rel, panel="diagnostics")]
 
 
+def worktree_issues(repo_root: str | None = None) -> list[dict]:
+    """check: an evolution branch whose work is NOT in the trunk and says no WHY.
+
+    2026-12-26 (operator, "fixare longrun per sempre come codebase auto-evolutiva"):
+    the standing rule is that an evo branch/worktree is CLOSED only when MERGED (or
+    explicitly abandoned, with its state on the record) — unmerged branches left in
+    silence are a diagnostics issue, not an oversight. Measured the same day: 18
+    orphaned worktrees accumulated while nobody was watching, because NOTHING turned
+    that silence into a signal. This is that signal: a branch whose tip is NOT
+    reachable from the checkout's OWN branch (`repogit.unmerged_branches`), that still
+    carries unmerged LINES (`missing > 0`) and that has NO `refs/notes/longrun` note
+    becomes a first-class WARNING. A branch already SUPERSEDED (a rebase/cherry-pick
+    landed every line, `missing == 0`) is silent, and a branch carrying its own note
+    is DECLARED — silent too. Read-only; never raises.
+    """
+    try:
+        from longrun.core import repogit
+        rep = repogit.unmerged_branches(repo_root or REPO_ROOT)
+    except Exception:  # noqa: BLE001 — a git read must never break diagnostics
+        return []
+    if not rep.get("ok"):
+        return []
+    base = str(rep.get("base") or "") or "the checkout's branch"
+    issues = []
+    for row in (rep.get("detail") or []):
+        name = str(row.get("name") or "")
+        if not name:
+            continue
+        missing = row.get("missing")
+        if missing == 0:                       # superseded: every line already in base
+            continue
+        if str(row.get("note") or "").strip():  # declared: the WHY travels with it
+            continue
+        _m = "?" if missing is None else str(missing)
+        issues.append(_issue(
+            "evo.unmerged_branch", "warning",
+            "Branch %r is not merged and carries no note" % name,
+            "The branch %r is not reachable from %s and still carries %s unmerged "
+            "line(s) with no `refs/notes/longrun` note. Close it: merge it, or declare "
+            "it abandoned with a note (`git note_add`) saying why it stays unmerged."
+            % (name, base, _m),
+            "git:branch:%s" % name, panel="diagnostics"))
+    return issues
+
+
 def mcp_issues() -> list[dict]:
     """check: an ENABLED MCP client that is configured but NOT working.
 
@@ -1914,6 +1959,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("knowledge", knowledge_issues),
         ("sandbox", sandbox_issues),
         ("service freshness", service_freshness_issues),
+        ("worktrees", worktree_issues),
     ]
     issues = _dedupe(run_checks(checks))
     return {
