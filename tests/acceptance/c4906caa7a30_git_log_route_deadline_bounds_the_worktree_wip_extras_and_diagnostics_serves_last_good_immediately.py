@@ -190,9 +190,10 @@ check("F1 the git log route passes its deadline into the worktree scan",
 check("F3 the log derives workchanges from that ONE scan (wip=)",
       'out["workchanges"] = repogit.workchanges(target["root"], wip=ww)' in _API
       and "wip if wip is not None else worktree_wip(repo)" in _RG)
-check("F2 the diagnostics cache is warmed at boot",
-      "_boot_diagnostics_background()" in _HTTP
-      and "diagnostics-warm" in _HTTP)
+check("F2 the diagnostics cache is warmed at boot, for the route's own key",
+      "_boot_diagnostics_background(server.server_address[0])" in _HTTP
+      and "diagnostics-warm" in _HTTP
+      and "diagnostics.collect_bounded(host=host or" in _HTTP)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

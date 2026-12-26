@@ -346,7 +346,7 @@ def _bad_session_id(sid):
     return not valid_sid(sid)
 
 
-def _boot_diagnostics_background():
+def _boot_diagnostics_background(host=None):
     """2026-12-26: the diagnostics subsystem's boot work, on daemon threads.
 
     (a) self-remediation of a `service.stale` build — restarted away and
@@ -356,7 +356,9 @@ def _boot_diagnostics_background():
         a last-good report behind a deadline, so the FIRST-ever report has no
         last-good to serve and the operator's first open after a restart read
         "Diagnostics is still computing" (measured ~5 s idle, more under load).
-        Computing it once here means the first open finds it cached.
+        The warm MUST use the SAME key the route reads, so `host` is the
+        listener's own address (`server_address[0]`) — the route keys its cache
+        on `host`, and a warm under a different spelling warms nothing.
 
     Never blocks boot: both run on their own daemon threads."""
     try:
@@ -370,7 +372,7 @@ def _boot_diagnostics_background():
 
         def _warm():
             try:
-                diagnostics.collect_bounded()
+                diagnostics.collect_bounded(host=host or "127.0.0.1")
             except Exception:  # noqa: BLE001 — a warm-up must never break boot
                 pass
 
@@ -6237,7 +6239,7 @@ def main():
         _webui_guard.start_async()
     except Exception:  # noqa: BLE001
         pass
-    _boot_diagnostics_background()
+    _boot_diagnostics_background(server.server_address[0])
     try:
         server.serve_forever()
     finally:
