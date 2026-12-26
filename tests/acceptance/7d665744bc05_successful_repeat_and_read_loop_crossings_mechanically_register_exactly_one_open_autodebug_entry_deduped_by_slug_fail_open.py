@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """7d665744bc05 — successful-repeat + read-loop crossings register in autodebug.
 
-WHY (measured 2026-12-26, subjob J54.1): only FAILED repeats mechanically
+WHY (measured 2026-12-26, subjob J55.1): only FAILED repeats mechanically
 wrote an autodebug entry (`_register_failed_repeat_autodebug`, agent.py:809,
 called from the failed-signature lane). A SUCCESSFUL repeat past the blocked
 cap was forgiven with a visible warning and a durable `repeat.answered`

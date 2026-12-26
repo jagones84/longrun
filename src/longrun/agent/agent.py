@@ -806,6 +806,16 @@ def failure_signature(tool, sub, obs):
     return "%s|%s" % (tool, head)
 
 
+def _autodebug_clean(value):
+    """One-line register text: strip newlines/control chars (J123.1).
+
+    Interpolated tool/path/signature/session values are model-controlled;
+    a raw newline could forge frontmatter fields (status/occurrences) in
+    the entry, so every interpolated value passes through here first.
+    """
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or "")).strip()
+
+
 def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                                  symptom, evidence, impact, cause, fix_dir,
                                  context, bump_to=None):
@@ -813,12 +823,22 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
 
     Protocol: skills/core/autodebug (one concise file per problem, dedup by
     scanning the register first — an OPEN entry for the same slug gets its
-    occurrences bumped instead of a duplicate file). `bump_to` sets the
-    occurrence count outright (the failed-repeat lane, whose count is the
-    in-turn repeat count); None increments the recorded count by one per
-    crossing. Best-effort by design: a register write must never break a
-    turn, so every failure here is swallowed and None is returned.
+    occurrences bumped instead of a duplicate file). `bump_to` raises the
+    occurrence count to at least that value (the failed-repeat lane, whose
+    count is the in-turn repeat count) — never downgrades a higher recorded
+    count (J123.1); None increments the recorded count by one per crossing.
+    Best-effort by design: a register write must never break a turn, so
+    every failure here is swallowed and None is returned.
     """
+    sess_id = _autodebug_clean(sess_id) or "unknown"
+    slug = _autodebug_clean(slug)
+    headline = _autodebug_clean(headline)
+    symptom = _autodebug_clean(symptom)
+    evidence = _autodebug_clean(evidence)
+    impact = _autodebug_clean(impact)
+    cause = _autodebug_clean(cause)
+    fix_dir = _autodebug_clean(fix_dir)
+    context = _autodebug_clean(context)
     try:
         import time as _time
         from longrun.util import paths as _paths
@@ -832,7 +852,8 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 with open(path, encoding="utf-8") as fh:
                     body = fh.read()
                 if bump_to is not None:
-                    _occ = int(bump_to)
+                    _m = re.search(r"occurrences: (\d+)", body)
+                    _occ = max(int(_m.group(1)) if _m else 0, int(bump_to))
                 else:
                     _m = re.search(r"occurrences: (\d+)", body)
                     _occ = (int(_m.group(1)) if _m else 0) + 1
@@ -939,7 +960,10 @@ def _register_read_loop_autodebug(sess_id, path, count):
 
     `read_loop.observe` only ever adds a note; this is the mechanical
     register write for the same crossing, one OPEN entry per path slug.
+    A zero count registers nothing (J123.1): no crossing happened.
     """
+    if not int(count or 0):
+        return None
     import hashlib
     norm = os.path.normpath(str(path or ""))
     slug = "read-loop-" + hashlib.md5(norm.encode("utf-8")).hexdigest()[:8]
@@ -3027,7 +3051,7 @@ def _repeat_record(sess, tool, repeats, lane, signature=None):
 
     Same pattern as `route.unmatched` (2026-12-25): the crossing leaves a
     queryable trace instead of a corpse. Fail-open: a trace must never
-    break a turn. J54.1: the crossing ALSO mechanically registers one OPEN
+    break a turn. J55.1: the crossing ALSO mechanically registers one OPEN
     autodebug entry (deduped by slug) — prompt-only filing was violated
     2026-12-26, so the crossing itself writes it, on every lane that
     funnels through here (single/readpath/batch/batch-path).
@@ -11252,11 +11276,18 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     if _read_note:
                         # J55.1: a fired read-loop note also registers
                         # mechanically (one OPEN entry per path slug).
-                        _register_read_loop_autodebug(
-                            sess.get("id") or "unknown",
-                            str((args or {}).get("path") or ""),
-                            _read_counts.get(os.path.normpath(
-                                str((args or {}).get("path") or "")), 0))
+                        # J123.1: own fail-open guard + skip on zero count;
+                        # the count is the exact key read_loop.observe set.
+                        try:
+                            _rl_path = os.path.normpath(
+                                str((args or {}).get("path") or ""))
+                            _rl_count = int(_read_counts.get(_rl_path) or 0)
+                            if _rl_count:
+                                _register_read_loop_autodebug(
+                                    sess.get("id") or "unknown",
+                                    _rl_path, _rl_count)
+                        except Exception:  # noqa: BLE001 — registering must never break a turn
+                            pass
                 except Exception:  # noqa: BLE001 — a note must never kill a turn
                     pass
             try:
