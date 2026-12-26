@@ -26,6 +26,8 @@ feedback items is `insufficient-data`, never a silent green.
 """
 from __future__ import annotations
 
+import math
+
 FORMAT = "longrun-feedback-compute/1"
 REQUIRED = ("informative", "valid", "non_redundant", "retained")
 
@@ -35,14 +37,14 @@ def _items(record):
 
 
 def _num(value):
-    """A finite float, or None (bool/str/NaN are not a compute figure)."""
+    """A finite, non-negative float, or None (bool/str/NaN/inf/negative are not a compute figure)."""
     if isinstance(value, bool):
         return None
     try:
         f = float(value)
     except (TypeError, ValueError):
         return None
-    return f if f == f else None
+    return f if math.isfinite(f) and f >= 0 else None
 
 
 def score(record):

@@ -107,6 +107,20 @@ check("a harness with no signals is told what it lacks",
       any(f["kind"] == "no-raw-compute" for f in gaps["findings"])
       and any(f["kind"] == "no-task-demand" for f in gaps["findings"]), gaps)
 
+# ---- 4b. non-finite / negative compute figures are rejected ----------------
+import math as _math
+_inf = _math.inf
+check("efficiency with inf/negative raw_compute is insufficient-data",
+      FC.efficiency({**TRACE, "raw_compute": _inf})["verdict"] == "insufficient-data"
+      and FC.efficiency({**TRACE, "raw_compute": -10})["verdict"] == "insufficient-data"
+      and FC.efficiency({**TRACE, "raw_compute": "inf"})["verdict"] == "insufficient-data")
+check("demand with inf/negative task_demand is insufficient-data",
+      FC.demand({**TRACE, "task_demand": _inf})["verdict"] == "insufficient-data"
+      and FC.demand({**TRACE, "task_demand": -3})["verdict"] == "insufficient-data")
+check("efficiency/demand never emit a non-finite ratio",
+      FC.efficiency({**TRACE, "raw_compute": _inf})["eta"] is None
+      and FC.demand({**TRACE, "task_demand": _inf})["ratio"] is None)
+
 # ---- 6. the CLI route exists and is classified as a round group -------------
 from longrun.core import forge  # noqa: E402
 

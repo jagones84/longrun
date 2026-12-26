@@ -113,6 +113,24 @@ check("an unprepared harness is told what it lacks",
       any(f["kind"] == "no-commit-frontier" for f in gaps["findings"])
       and any(f["kind"] == "no-squash" for f in gaps["findings"]), gaps)
 
+# ---- 4b. non-finite / negative latencies are rejected -----------------------
+import math as _math
+_inf = _math.inf
+_mixed = SP.slack({"calls": [{"latency_ms": 100, "draftable": True},
+                            {"latency_ms": _inf, "draftable": True},
+                            {"latency_ms": -50, "draftable": True},
+                            {"latency_ms": "inf", "draftable": True},
+                            {"latency_ms": "nan", "draftable": True}]})
+check("inf/negative/NaN latencies are skipped, not summed",
+      _mixed["total_ms"] == 100 and _mixed["draftable_ms"] == 100, _mixed)
+_allbad = SP.slack({"calls": [{"latency_ms": _inf}, {"latency_ms": -1}, {"latency_ms": "x"}]})
+check("all-invalid latencies are insufficient-data, not no-slack",
+      _allbad["verdict"] == "insufficient-data" and _allbad["total_ms"] == 0
+      and any(f["kind"] == "no-valid-latency" for f in _allbad["findings"]), _allbad)
+check("window with an inf/negative avg_action_ms is insufficient-data",
+      SP.window({"calls": CALLS, "avg_action_ms": _inf})["verdict"] == "insufficient-data"
+      and SP.window({"calls": CALLS, "avg_action_ms": -5})["verdict"] == "insufficient-data")
+
 # ---- 5. the CLI route exists and is classified as a round group -------------
 from longrun.core import forge  # noqa: E402
 

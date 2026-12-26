@@ -25,6 +25,8 @@ emits no counter for cannot be priced.
 """
 from __future__ import annotations
 
+import math
+
 FORMAT = "longrun-token-efficiency/1"
 
 # (mechanism key, SoL-Pi name, the stage it spans, what it cuts).
@@ -43,14 +45,14 @@ _NAMES = {row[0]: row for row in MECHANISMS}
 
 
 def _num(value):
-    """A finite float, or None (bool/str/NaN are not a token count)."""
+    """A finite, non-negative float, or None (bool/str/NaN/inf/negative are not a token count)."""
     if isinstance(value, bool):
         return None
     try:
         f = float(value)
     except (TypeError, ValueError):
         return None
-    return f if f == f else None
+    return f if math.isfinite(f) and f >= 0 else None
 
 
 def _readings(record):

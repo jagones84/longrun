@@ -30,6 +30,8 @@ reproducible from a transcript rather than sampled from the running loop.
 """
 from __future__ import annotations
 
+import math
+
 FORMAT = "longrun-speculation/1"
 DEFAULT_MIN_SLACK_MS = 200.0
 
@@ -43,14 +45,14 @@ def _specs(record):
 
 
 def _num(value):
-    """A finite float, or None (bool/str/NaN are not a latency)."""
+    """A finite, non-negative float, or None (bool/str/NaN/inf/negative are not a latency)."""
     if isinstance(value, bool):
         return None
     try:
         f = float(value)
     except (TypeError, ValueError):
         return None
-    return f if f == f else None
+    return f if math.isfinite(f) and f >= 0 else None
 
 
 def slack(record):
@@ -62,10 +64,12 @@ def slack(record):
     (`draftable`) — the window TomasuLLM hides behind a copy-on-write draft.
     """
     total = stall = draftable = 0.0
+    valid = 0
     for c in _calls(record):
         lat = _num(c.get("latency_ms"))
         if lat is None:
             continue
+        valid += 1
         total += lat
         if c.get("blocking", True):
             stall += lat
@@ -73,9 +77,9 @@ def slack(record):
                 draftable += lat
     verdict = "slack-available" if draftable > 0 else "no-slack"
     findings = []
-    if not _calls(record):
-        findings.append({"kind": "no-calls",
-                         "why": "a slack measure needs at least one recorded tool call"})
+    if not _calls(record) or valid == 0:
+        findings.append({"kind": "no-valid-latency",
+                         "why": "a slack measure needs at least one call with a finite, non-negative latency_ms"})
         verdict = "insufficient-data"
     elif draftable == 0:
         findings.append({"kind": "no-draftable-slack",

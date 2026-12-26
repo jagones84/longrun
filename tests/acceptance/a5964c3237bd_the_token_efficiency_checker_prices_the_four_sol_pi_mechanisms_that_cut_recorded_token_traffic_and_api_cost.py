@@ -104,6 +104,23 @@ check("a harness with none is told all four",
       len(gaps["findings"]) == 4
       and any(f["kind"] == "missing-action_fusion" for f in gaps["findings"]), gaps)
 
+# ---- 4b. non-finite / negative token counts and rates are rejected ----------
+import math as _math
+_inf = _math.inf
+_bad = TE.reduction({"mechanisms": {"action_fusion": {"before_tokens": _inf, "after_tokens": 10},
+                                   "observation_pack": {"before_tokens": 100, "after_tokens": -5},
+                                   "online_context_compact": {"before_tokens": "inf", "after_tokens": 1}}})
+check("inf/negative token counts yield no reading (insufficient-data)",
+      _bad["verdict"] == "insufficient-data" and _bad["rows"] == [], _bad)
+_mixed = TE.reduction({"mechanisms": {"action_fusion": {"before_tokens": 1000, "after_tokens": 500},
+                                     "observation_pack": {"before_tokens": _inf, "after_tokens": 1}}})
+check("a valid mechanism still reduces when a sibling reading is inf",
+      _mixed["verdict"] == "reduced" and _mixed["before_tokens"] == 1000, _mixed)
+_good = {"mechanisms": {"action_fusion": {"before_tokens": 1000, "after_tokens": 500}}}
+check("saving with an inf/negative cost_per_1k is insufficient-data",
+      TE.saving({**_good, "cost_per_1k": _inf})["verdict"] == "insufficient-data"
+      and TE.saving({**_good, "cost_per_1k": -2})["verdict"] == "insufficient-data")
+
 # ---- 5. the CLI route exists and is classified as a round group -------------
 from longrun.core import forge  # noqa: E402
 
