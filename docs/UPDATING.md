@@ -25,7 +25,7 @@ and releases"). Never pull `master` to update a running checkout.
 |---|---|
 | `src/**` | service restart (imported at boot) |
 | `config/**` | service restart (read at boot) |
-| `webui/**` | hard reload in the browser (Ctrl+Shift+R) — files are disk-served |
+| `webui/**` | an agent CALLS `harness.reload` (`webui.reload`), or hard reload in the browser — files are disk-served |
 | tests / docs only | nothing |
 
 Correction to the old README wording: `webui/**` is served from disk on

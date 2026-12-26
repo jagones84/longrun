@@ -133,11 +133,15 @@ check("rules: the alive=false -> ADOPT path and the alive=null escalation are wr
       "ADOPT only if complete" in SKILL and "null = fix a COPY in your tree" in SKILL)
 check("rules: the battery-needs-no-restart / restart-the-live-service rule exists",
       # 2026-12 (compressed prompt): the rule is now stated as the DISTINCTION that
-      # matters — `webui/**` is disk-served (a click-to-reload, NO restart), while
+      # matters — `webui/**` is disk-served, and after a webui change lands the agent
+      # CALLS `harness.reload` so every open tab reloads itself (no operator click);
       # `src/**`/`config/**` DO need the live service restarted via `harness.restart`.
       # Same intent as the old "battery needs NO restart" pair: a test/battery-only
       # change never restarts the service, a code/config change always does.
-      "disk-served (click-to-reload)" in AGENT
+      # 2026-12-27 (operator order): "agents shall reload the window autonomously, the
+      # harness tool is present" — the old `click-to-reload`/`Ctrl+Shift+R` wording was
+      # inverted: the agent must CALL the tool, never leave the operator a chip.
+      "disk-served" in AGENT and "CALL `harness.reload`" in AGENT
       and "`src/**`/`config/**` need restart" in AGENT
       and "`harness.restart`" in AGENT)
 # 2026-12-08: the old claim asked for the literal "never wait forever", a phrase that
