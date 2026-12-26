@@ -52,8 +52,9 @@ bash tests/battery.sh     # full deterministic gate; trust its reported count
 - **Checkpoint large refactors**, never destructive rollback (`git reset --hard`,
   `git checkout --`, `git clean`) over a dirty worktree.
 - **Temporary agent scripts go to `.agent/trash/`**, not `scripts/`.
-- **Maintainers** update `.agent/docs/handoff/HANDOFF.md` + the matching
-  `docs/runbooks/*.md` in the same session.
+- **Maintainers** update `.agent/docs/handoff/HANDOFF.md` in the same session.
+  Update/restart procedure: `docs/UPDATING.md` (canonical; there is no
+  `docs/runbooks/` tree).
 - **Never kill an agent turn.** `harness.restart` is ALLOWED and safe; the procedure
   lives ONCE in the built-in *Operating discipline* — do not restate it here
   (idle-safety in code: `core/restart.py`).

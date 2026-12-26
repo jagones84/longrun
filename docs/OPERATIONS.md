@@ -74,6 +74,11 @@ mandatory for every agent working in this repository.
 
 ## The worktree is shared
 
-10. Several agents edit these same files. Never create a branch and never `git add -A`:
-    stage the files you actually changed (and, in a file another agent is editing, only your
-    hunks). Commit and push on `Experimental-Refactor` — one branch, one history, no merge.
+10. Several agents edit these same files. Work in an isolated evolve worktree
+    (`evolve.create{name, self:true}` — never edit the shared checkout in place), never
+    `git add -A`: stage the files you actually changed (and, in a file another agent is
+    editing, only your hunks). Land via `evolve.commit` -> `evolve.review` ->
+    `evolve.merge` onto `Experimental-Refactor` (the working branch; `master` is
+    operator-only backup) — harmonising with `CONTRIBUTING.md` §"Branches and releases"
+    and the gitevolve skill. One branch integrates at a time; the integrator merges
+    and restarts (see `docs/UPDATING.md`).
