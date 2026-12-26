@@ -10,7 +10,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
-[![tests](https://img.shields.io/badge/battery-1937%2F1937%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-1938%2F1938%20tests-blue.svg)](#tests)
 
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
@@ -609,7 +609,7 @@ The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1937/1937 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 1938/1938 tests
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
@@ -636,7 +636,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/CLI.md](docs/CLI.md) | CLI commands and API endpoints |
 | [docs/TESTING-PLAYBOOK.md](docs/TESTING-PLAYBOOK.md) | live WebUI verification |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | runbooks: restarts, the turn gate, troubleshooting |
-| [docs/UPDATING.md](docs/UPDATING.md) | updating: pull Experimental-Refactor, restart-needed?, idle-proof, restart, proof-live |
+| [docs/UPDATING.md](docs/UPDATING.md) | canonical update procedure: pull, restart decision, idle proof, prove live |
 | [docs/REPORTING.md](docs/REPORTING.md) | the report format for the operator |
 | [docs/RESEARCH-frontier-harnesses-2026.md](docs/RESEARCH-frontier-harnesses-2026.md) | the research base and where Longrun sits |
 | [docs/RESEARCH-frontier-harnesses-2026-12-11.md](docs/RESEARCH-frontier-harnesses-2026-12-11.md) | the Dec-2026 frontier survey behind the harness-update work |
