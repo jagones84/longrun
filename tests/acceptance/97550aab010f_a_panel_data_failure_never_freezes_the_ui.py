@@ -113,6 +113,23 @@ check("E1 the first success resets the backoff state",
 check("E2 _sessionsLoadRecovered clears any pending retry timer",
       "clearTimeout(_sessRetryTimer)" in fn("_sessionsLoadRecovered"))
 
+# ---------------- F: the service worker's shell fetch is bounded too --------
+# The document itself loads THROUGH the worker's network-first handler; an
+# unbounded fetch there wedges the navigation before any page JS can run.
+SW = ""
+_sw_path = os.path.join(REPO, "webui", "sw.js")
+if os.path.exists(_sw_path):
+    with _io.open(_sw_path, encoding="utf-8") as _f:
+        SW = _f.read()
+FETCH_H = SW[SW.find('addEventListener("fetch"'):]
+check("F1 the worker's shell fetch carries an AbortController timeout",
+      "new AbortController()" in FETCH_H and "setTimeout(() => _ctl.abort(), 10000)" in FETCH_H)
+check("F2 the abort lands in the existing cache-fallback catch",
+      "catch (_)" in FETCH_H and "caches.match(req)" in FETCH_H
+      and 'req.mode === "navigate"' in FETCH_H)
+check("F3 the worker still never intercepts the API",
+      'url.pathname.startsWith("/api/")' in FETCH_H)
+
 print("---")
 ok = sum(results)
 print("\n97550aab010f: %d/%d PASS" % (ok, len(results)))
