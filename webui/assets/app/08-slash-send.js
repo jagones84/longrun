@@ -818,9 +818,31 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("bestofn.chosen", e => { if (!live()) return; const d = JSON.parse(e.data); who("ai", "\ud83c\udfb2 best-of-N: picked the best of " + d.n + " samples"); });
 }
 
+/* 2026-12-26 (freeze incident): EVERY api() call carries a bounded timeout — the
+ * same AbortController pattern tokenState (03-pwa.js) already uses. The server is
+ * single-GIL and can stall for minutes under load or across a restart; an
+ * unbounded fetch then never resolves and never rejects, so the calling panel
+ * sits blank/frozen forever with no error to show. The timeout turns the stall
+ * into the ordinary failure the callers already handle. opts.timeoutMs overrides
+ * the default (0 disables); an explicit opts.signal wins over the controller. */
+const API_TIMEOUT_MS = 20000;
 async function api(method, path, body, opts) {
-  const r = await fetch(path, { method, headers: {...authHeaders(), "Content-Type": "application/json"},
-                                body: body ? JSON.stringify(body) : undefined, ...(opts || {}) });
+  const _o = { ...(opts || {}) };
+  let _timer = null;
+  if (!_o.signal) {
+    const _ctl = new AbortController();
+    _o.signal = _ctl.signal;
+    const _ms = _o.timeoutMs == null ? API_TIMEOUT_MS : _o.timeoutMs;
+    if (_ms > 0) _timer = setTimeout(() => _ctl.abort(), _ms);
+  }
+  delete _o.timeoutMs;
+  let r;
+  try {
+    r = await fetch(path, { method, headers: {...authHeaders(), "Content-Type": "application/json"},
+                            body: body ? JSON.stringify(body) : undefined, ..._o });
+  } finally {
+    if (_timer) clearTimeout(_timer);
+  }
   // 2026-12-12 (operator's screenshot: `/restart` accepted, then "could not read the
   // build identity (502 )" and the page needed a manual reload). A proxy in front of
   // the harness (tailscale serve) answers while the unit is down, and its gateway
