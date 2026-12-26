@@ -8,6 +8,7 @@ The cost is EXACT for OpenRouter (it returns ``usage.cost``), and ESTIMATED for
 direct providers (price from the catalogue × tokens).
 """
 import array
+import json
 import os
 from collections.abc import Callable
 
@@ -43,6 +44,7 @@ def embed_chunks(db, rows, ref, batch, scope=None, scope_id=None, op=None,
     if not ref or not rows:
         return 0
     done = 0
+    excluded = []
     est_total = 0.0
     est_tokens = 0
     for i in range(0, len(rows), max(1, batch)):
@@ -54,11 +56,27 @@ def embed_chunks(db, rows, ref, batch, scope=None, scope_id=None, op=None,
         if not part:
             continue
         out = embed.embed_texts([t for _, t in part], model=ref)
-        if not out:
-            return done
-        vecs, usage = out
+        vecs, usage = out if out else (None, {})
         if not vecs:
-            return done
+            vecs, good = [], []
+            usage = {"tokens": 0, "cost_usd": None}
+            for cid, t in part:
+                try:
+                    single = embed.embed_texts([t], model=ref)
+                except Exception:
+                    single = None
+                svecs = single[0] if single else None
+                if svecs:
+                    vecs.append(svecs[0]); good.append((cid, t))
+                else:
+                    try:
+                        cause = embed.last_error() or "over token length limit"
+                    except Exception:
+                        cause = "over token length limit"
+                    excluded.append({"id": cid, "cause": "over token length limit: %s" % cause})
+            if not good:
+                continue
+            part = good
         for (cid, _), v in zip(part, vecs):
             db.execute("UPDATE chunks SET vec=? WHERE id=?", (vec_blob(v), cid))
         done += len(part)
@@ -85,6 +103,11 @@ def embed_chunks(db, rows, ref, batch, scope=None, scope_id=None, op=None,
                 progress(done, len(rows))
             except Exception:  # noqa: BLE001 — progress reporting must not break indexing
                 pass
+    if excluded:
+        try:
+            db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('embed_excluded', ?)", (json.dumps(excluded),))
+        except Exception:
+            pass
     db.commit()
     return done
 
