@@ -648,11 +648,18 @@
   .sess.boss .t { color: var(--acc); font-weight: 600; }
   .sess.boss { background: color-mix(in srgb, var(--acc) 7%, transparent); }
   .sess.boss.active { background: var(--sel); }
-  .sess .orgfold { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; padding: 0;
+  /* orgfold-left-bigger (operator, 2026-12-26): LEFT of the name, 28px touch
+     target (was 16px on the right, swallowed by the row tap). Leaf rows render
+     the same-width empty slot so names align at every depth. */
+  .sess .orgfold { flex: 0 0 auto; width: 28px; height: 28px; margin: 0 2px 0 0; padding: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    background: transparent; border: 0; border-radius: 6px; cursor: pointer;
-    color: var(--acc); font-size: 10px; line-height: 1; opacity: 1; }
+    background: color-mix(in srgb, var(--acc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+    border-radius: 8px; cursor: pointer; position: relative; z-index: 2;
+    color: var(--acc); font-size: 15px; line-height: 1; opacity: 1;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .sess .orgfold-slot { flex: 0 0 auto; width: 28px; height: 28px; margin-right: 2px; }
   .sess .orgfold:hover { background: var(--hover); color: var(--txt); }
+  .sess .orgfold:active { background: var(--sel); }
   .sess.orghidden { display: none; }
   .sess .n { margin-left: auto; color: var(--dim); font-size: 11px; letter-spacing: .02em;
     display: inline-block; width: 24px; text-align: right;
