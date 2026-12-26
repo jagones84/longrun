@@ -548,7 +548,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 169 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 168 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
@@ -559,8 +559,11 @@ Layout (2026-11-20), by runtime role:
   the external-harness delegate — a session whose MODEL is a `kind: harness`
   provider runs its chat turn on that installed binary, and Longrun keeps the
   harness's own session id per session to resume it; tests inject a fake runner.
-* `harness/` root — the 40 modules the running app imports (live turn seams,
-  read-only HTTP surfaces and their support, including `governance` and
+* `harness/` root — the 41 modules the running app imports (live turn seams,
+  read-only HTTP surfaces and their support, including `harness_evolution`
+  (moved up from `checks/` on 2026-12-27: `util/improve.py` and
+  `harness/checks/autodebug_register.py` reach its verdicts at runtime),
+  `governance` and
   `answer_grounding` (moved up from `checks/` on 2026-12-21: the after-stage
   guardrail and the `route_step` policy gate reach them at runtime, and the
   report-only zone keeps re-export shims under the old names), `hazard_notice`,
