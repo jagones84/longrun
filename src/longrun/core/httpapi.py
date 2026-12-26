@@ -4027,7 +4027,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def _send_asset(self, rel):
+    def _send_asset(self, rel, versioned=False):
         """Serve a read-only static asset under webui/assets (vendored editor
         libs, css, images). The path is resolved inside the assets root and the
         extension is whitelisted, so it can never escape the folder."""
@@ -4063,6 +4063,15 @@ class Handler(BaseHTTPRequestHandler):
                                       last_modified=lm, no_body=True)
             except Exception:  # noqa: BLE001 — a bad If-Modified-Since serves the full asset below, never a stale 304
                 pass
+        if versioned:
+            # A `?v=<shell build>` URL is build-addressed: its bytes cannot change
+            # under that URL (any shell change mints a new version), so the client
+            # may keep it for a year without revalidating — no 304 round trip per
+            # asset per load (2026-12-26: a reload over WAN revalidated EVERY asset,
+            # dozens of round trips before first paint).
+            return self._send(200, data, ctype=ctype,
+                              cache_control="private, max-age=31536000, immutable",
+                              last_modified=lm)
         return self._send(200, data, ctype=ctype, cache_control="no-cache", last_modified=lm)
 
     def _content_length(self):
@@ -4108,7 +4117,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, qs = self._query()
         if path.startswith("/assets/"):
-            return self._send_asset(path[len("/assets/"):])
+            return self._send_asset(path[len("/assets/"):], versioned=("v" in qs))
         if orbit_page(self, path):   # JAG-285: optional beta shell (public)
             return
         if path in ("/graph3d", "/graph3d.html"):
@@ -4198,6 +4207,8 @@ class Handler(BaseHTTPRequestHandler):
             # link — one value, so any shell change retires the cached CSS too.
             _ui_ver = shell_version(_ui_path)
             _ui_html = re.sub(r'(<link rel="stylesheet" href="(/assets/[^"?]+\.css))"',
+                              lambda m: m.group(1) + "?v=" + _ui_ver + '"', _ui_html)
+            _ui_html = re.sub(r'(<script[^>]* src="(/assets/[^"?]+\.js))"',
                               lambda m: m.group(1) + "?v=" + _ui_ver + '"', _ui_html)
             return self._send(200, _ui_html, ctype="text/html; charset=utf-8")
         if path == "/api/setup/status":
