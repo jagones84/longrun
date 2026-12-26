@@ -147,8 +147,11 @@ reg = read("src/longrun/tools/registry.py")
 check("E6 the tool contract names the lifecycle",
       "`lifecycle`" in reg and "created it, worked in it, committed and merged it" in reg, "")
 js = read("webui/assets/app/20-git.js")
+# 2026-12-26: the call also passes the de-dup verdict (`_gitLcWhoDup`) — the chip is
+# still rendered from `wc.lifecycle`; the owner chip just keeps the agent's name
+# when both chips would print it (the timeline tooltip is unchanged).
 check("E7 the WIP card renders the lifecycle chip from `wc.lifecycle`",
-      "function _gitLifecycleChip(" in js and "_gitLifecycleChip(wc.lifecycle)" in js, "")
+      "function _gitLifecycleChip(" in js and "_gitLifecycleChip(wc.lifecycle, _gitLcWhoDup(wc))" in js, "")
 css = read("webui/assets/app.css")
 check("E8 the chip is styled", ".gitwc-life" in css and ".gitwc-life.merged" in css, "")
 

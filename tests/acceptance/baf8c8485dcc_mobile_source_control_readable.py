@@ -128,15 +128,20 @@ _row = block(".gitsc .gitgrow")
 check("B1 a graph row is a CLOSED box — nothing painted inside it escapes",
       "overflow: hidden" in _row and "max-width: 100%" in _row
       and "box-sizing: border-box" in _row, _row.strip()[:130])
-check("B2 the refs live in ONE container (so the phone can keep just one)",
+check("B2 the refs live in ONE container (the phone wraps the whole set)",
       'class="gitgrefs"' in UI and ".gitsc .gitgrefs" in UI)
-check("B3 on a phone the subject keeps at least a third of the row",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{[^}]*min-width: 33%", _ph) is not None,
+# 2026-12-26 (operator: *"show all data … may go newline"*): the subject no longer
+# defends a third of a squeezed line — it wraps WHOLE, so nothing is `merg…`.
+check("B3 on a phone the subject wraps whole instead of truncating",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{[^}]*white-space: normal", _ph) is not None,
       "the `merg…` defect")
 check("B4 on a phone a chip may SHRINK instead of being sliced by the edge",
       re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitref \{[^}]*flex: 0 1 auto", _ph) is not None)
-check("B5 ...and only the FIRST chip is shown, so the subject stays readable",
-      re.search(r"\.gitgrefs \.gitref ~ \.gitref \{ display: none;", _ph) is not None)
+check("B5 ...and EVERY chip is shown (2026-12-26: no sibling hidden; the tail refs "
+      "render as `.gitref-tail` text and the `+N` chip yields)",
+      re.search(r"\.gitgrefs \.gitref ~ \.gitref \{ display: none;", _ph) is None
+      and re.search(r"\.gitgrefs \.gitref-tail \{ display: inline;", _ph) is not None
+      and re.search(r"\.gitgrefs \.gitref-more \{ display: none;", _ph) is not None)
 check("B6 the hidden refs stay reachable in the container's tooltip",
       "title=" in UI and 'class="gitgrefs" title=' in UI)
 check("B7 a chip carries its whole ref in `title` (it can now be elided)",

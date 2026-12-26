@@ -3305,7 +3305,7 @@ function _gitActorChip(a) {
    (`repogit.branch_lifecycle`, returned as `row.lifecycle`) from the durable records
    only, so the chip shows a fact and the tooltip opens the full timeline. A branch
    with no record contributes nothing — the chip is ABSENT, never an invented name. */
-function _gitLifecycleChip(lc) {
+function _gitLifecycleChip(lc, hideWho) {
   lc = lc || {};
   const ev = lc.events || [];
   if (!lc.ok || !ev.length) return "";
@@ -3315,7 +3315,11 @@ function _gitLifecycleChip(lc) {
   const who = created.label || (worked[0] && worked[0].label) || "";
   const state = lc.merged ? "merged"
     : (n ? (n + " commit" + (n === 1 ? "" : "s")) : "open");
-  const text = (who ? who + " · " : "") + state;
+  // 2026-12-26 (operator: the agent's alphanumeric code *"duplicated"* across the
+  // card's chips): when the OWNER chip already names this same agent (the caller
+  // passes `hideWho`, see `_gitLcWhoDup`), the chip prints the STATE only — the
+  // name lives once, on the owner chip; the full timeline stays in the tooltip.
+  const text = (!hideWho && who ? who + " · " : "") + state;
   const when = t => { try { return new Date(t * 1000).toLocaleDateString(); } catch (e) { return ""; } };
   const lines = ["lifecycle of " + (lc.branch || "")
     + "  (target " + (lc.target || "") + ")"];
@@ -3326,6 +3330,26 @@ function _gitLifecycleChip(lc) {
   return '<span class="gitwc-life' + (lc.merged ? " merged" : " open")
     + '" title="' + _attr(lines.join("\n")) + '" data-life-branch="' + _attr(lc.branch || "") + '">'
     + esc(text) + "</span>";
+}
+/* 2026-12-26: does the WIP card's lifecycle `who` repeat the OWNER chip? The
+   owner label reads `A1 · <session> · idle|working`; the lifecycle's creator
+   label reads `architect (A1)` or a raw session hash (`f8e96452ec2f`) — the
+   SAME agent under two spellings, printed twice on one card. The identity
+   token (the `A<n>` code as a whole word, or the session hash's first 8
+   chars) appearing in BOTH labels means the name is a duplicate. */
+function _gitLcWhoDup(wc) {
+  const owner = String((wc && wc.owner_label) || "");
+  if (!owner) return false;
+  const lc = (wc && wc.lifecycle) || {};
+  const created = ((lc.created || {}).actor || {});
+  const worked = lc.worked || [];
+  const who = created.label || (worked[0] && worked[0].label) || "";
+  if (!who) return false;
+  const code = who.match(/\bA\d+\b/);
+  if (code && new RegExp("\\b" + code[0] + "\\b").test(owner)) return true;
+  const hex = who.match(/\b[0-9a-f]{8,}\b/);
+  if (hex && owner.includes(hex[0].slice(0, 8))) return true;
+  return false;
 }
 /* GitLens groups the graph by DAY with a sticky label ("Today", "Yesterday", the
    date). The header is its own row and must not cut the rails: it repaints the
@@ -3397,7 +3421,8 @@ function _gitGraphDayRow(label, row, width) {
   const sat = {};
   (row.incoming || []).forEach(j => { sat[j] = 1; });
   const hueOf = j => (sat[j] && row.inHues && row.inHues[j] != null) ? row.inHues[j] : col(j);
-  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" viewBox="0 0 '
+    + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">';
   lanes2.forEach(j => {
     svg += '<line class="gl gl-' + hueOf(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
@@ -3437,7 +3462,15 @@ function _gitGraphRow(row, width, repo) {
   // column-coloured lane this is simply the column's slot.
   const dotCol = col(row.lane);
   const w = Math.max(26, Math.max(1, width) * _GIT_LANE_W + 8);
-  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  // 2026-12-26 (operator, phone: *"show all data … may go newline if forced not
+  // seeable in squeezed layout"*): a phone row's text now WRAPS and the row grows
+  // past 44px (app.css, ≤640px), so the lane SVG carries a viewBox and the phone
+  // stretches it to the row's full height — the SAME mechanism as the commit-files
+  // gutter (`gitcflanes`). The geometry still cannot disagree with the drawing;
+  // the lines just scale vertically. All three graph-row SVGs (day, commit, WIP)
+  // carry it. On a desktop the row is exactly 44px and the scale stays 1.
+  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" viewBox="0 0 '
+    + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">';
   row.up.forEach(j => {
     svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + mid + '"/>';
   });
@@ -3506,7 +3539,17 @@ function _gitGraphRow(row, width, repo) {
   });
   // The refs past the inline cap collapse into ONE `+N` chip; its tooltip names them,
   // so a commit carrying a branch + its remote twin + tags hides nothing silently.
+  // 2026-12-26 (operator, phone: *"show all data without loosing information"*): a
+  // tooltip is not data on a phone — the tail refs are ALSO emitted as real spans
+  // (`.gitref-tail`, hidden by the base CSS) and the ≤640px rules show them as
+  // flowing text INSTEAD of the `+N` chip. One renderer; the viewport picks.
   const restRefs = refNames.slice(_GIT_REF_MAX);
+  restRefs.forEach(name => {
+    const tag = /^tag: /.test(name);
+    refList.push('<span class="gitref gitref-tail' + (tag ? "" : " brc br-" + col(row.lane))
+      + (_gitRefRemote(name) ? " gitref-remote" : "")
+      + '" title="' + _attr(name) + '">' + esc(name) + "</span>");
+  });
   if (restRefs.length) {
     refList.push('<span class="gitref gitref-more" title="' + _attr(restRefs.join(" · "))
       + '">+' + restRefs.length + "</span>");
@@ -3676,7 +3719,8 @@ function _gitGraphWcRow(wc, tip, width) {
   // above the merge that creates it. (`down` is always a subset of `full` for a tip,
   // so only the `curves` half was ever visible; both are dropped for honesty.)
   const full = once((tip.up || []).concat([tip.lane], tip.incoming || []));
-  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" aria-hidden="true">';
+  let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" viewBox="0 0 '
+    + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">';
   // 2026-12-08 (operator: the lanes around a WIP card turn MULTI-COLOURED): a
   // converging lane keeps the hue it had ABOVE the tip (`tip.inHues`), the same
   // rule the commit row and the day header already apply — `col(j)` re-read the
@@ -3754,7 +3798,7 @@ function _gitGraphWcRow(wc, tip, width) {
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
     + _attr(label) + '">' + esc(label) + "</span></span>"
     + '<span class="gitgmeta">' + sub + "</span>" + who
-    + _gitLifecycleChip(wc.lifecycle) + warn
+    + _gitLifecycleChip(wc.lifecycle, _gitLcWhoDup(wc)) + warn
     + "</span></div>";
 }
 function _gitGraphHtml(g) {

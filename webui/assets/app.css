@@ -3765,6 +3765,10 @@
      names the refs past the inline cap. Hiding a ref is on the hover CARD below. */
   .gitsc .gitref.gitref-remote, .gittip .gitref.gitref-remote { border-style: dashed; opacity: .82; }
   .gitsc .gitref.gitref-more { color: var(--dim); border-color: var(--line-2); }
+  /* 2026-12-26: the tail refs past the inline cap are ALSO in the row's DOM as
+     `.gitref-tail` spans — hidden here (the `+N` chip is the desktop face) and
+     shown as flowing text by the ≤640px rules INSTEAD of the `+N` chip. */
+  .gitsc .gitref.gitref-tail { display: none; }
   /* The ref's "Hide" sits on the hover CARD (`#gitTip`), never on the row: a graph row
      is a `role="button"` and must hold no interactive child (the a11y gate, F1). */
   .gittip .gitref { display: inline-flex; align-items: center; }
@@ -3782,10 +3786,14 @@
     font: inherit; font-size: 11px; }
   .gitsc .gitgfilter:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
   .gitsc .gitgbar .gita { font-size: 11px; white-space: nowrap; }
-  /* 2026-12-05: on a PHONE the row has no room for the sha·date column AND two whole
-     ref chips. The branch name is what the operator reads; the short sha is also the
-     row's own `data-sha` (the tooltip and the commit view keep it). Dropping the meta
-     column at <=640px is what lets `evo/restore-speak-toggle-visible` render whole. */
+  /* 2026-12-26 (operator, phone screenshots: *"show all data (compact text)
+     without loosing information … many info may go newline if forced not seeable
+     in squeezed layout"*): the phone rules in this block used to fit ONE line by
+     HIDING data — the sha·date column dropped (2026-12-05), every ref past the
+     first dropped, chips ellipsized. That contract is SUPERSEDED. A phone row
+     now shows EVERY datum its desktop row shows, as compact flowing text that
+     WRAPS: the row grows and the lane SVG stretches with it (the viewBox note
+     in 20-git.js). Nothing in the graph is display:none, nothing ellipsizes. */
   @media (max-width: 640px) {
     .gitsc .git-graph > .gitgrow { gap: 5px; }
     /* 2026-12-12 (operator: "in only mobile mode the git colored lines appear
@@ -3795,14 +3803,16 @@
        pixels are enough to read as a break in every lane at every separator. */
     .gitsc .gitgday { gap: 5px; }
     .gitsc .gitcfiles.gitcfiles-lanes { padding-left: 18px; }
-    .gitsc .git-graph > .gitgrow .gitgmeta { display: none; }
+    .gitsc .git-graph > .gitgrow .gitgmeta { display: inline-flex; white-space: normal; }
     /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag"*
        and, one row lower, a subject squeezed to `merg…`): on a phone both ref chips
        and the subject must be able to give width back. A chip may now SHRINK (it
        ellipsizes, and its `title` keeps the whole ref), while the subject keeps a
        third of the row so the commit is still identifiable. */
-    .gitsc .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0; max-width: 40vw; }
-    .gitsc .git-graph > .gitgrow .gitgsub { flex: 1 1 25%; min-width: 33%; }
+    .gitsc .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0; max-width: none;
+      white-space: normal; word-break: break-all; }
+    .gitsc .git-graph > .gitgrow .gitgsub { flex: 1 1 auto; min-width: 0;
+      white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
     /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
        entrambi"*): the WIP label is `<span class="gitgsub gitwc-label">WIP</span>` —
        it carries the SUBJECT class, so a rule IN THE WIP BLOCK below stretches the
@@ -3810,12 +3820,13 @@
        was 33% wide, an invisible block of empty space that pushed the branch chip
        away and made "WIP" read as a separate item. Tightening the box gap could not
        fix it. The WIP label hugs its own text; only a real commit SUBJECT may flex. */
-    /* ONE chip on a phone. Two chips ate the subject (measured at 390 px: the subject
-       fell to 0–4 px, i.e. `merg…`); a single chip keeps it ~200 px wide, and the
-       container's `title` still names every ref. */
-    .gitsc .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; max-width: 42vw; }
-    .gitsc .git-graph > .gitgrow .gitgrefs .gitref { max-width: 100%; }
-    .gitsc .git-graph > .gitgrow .gitgrefs .gitref ~ .gitref { display: none; }
+    /* 2026-12-26: EVERY ref shows and wraps. The tail refs (`.gitref-tail`,
+       always in the DOM) take the place of the `+N` chip on a phone: a count
+       in a chip is not the names, and a tooltip is not data on a touch screen. */
+    .gitsc .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; max-width: none; flex-wrap: wrap; }
+    .gitsc .git-graph > .gitgrow .gitgrefs .gitref { max-width: none; }
+    .gitsc .git-graph > .gitgrow .gitgrefs .gitref-tail { display: inline; }
+    .gitsc .git-graph > .gitgrow .gitgrefs .gitref-more { display: none; }
     /* The tags list paints the same anatomy one level down (`_gitGraphHtml`), so the
        same two rules apply or the fix would exist in one of two twin surfaces. */
     .gitsc .git-tag .gitref { flex: 0 1 auto; min-width: 0; max-width: 44vw; }
@@ -3894,6 +3905,51 @@
     }
     .gitsc .gitrow .gitstat, .gitsc .gitgrow .gitstat { flex: 0 0 auto; }
     .gitsc .gitrow .git-sync-chip, .gitsc .gitgrow .git-sync-chip { margin-top: 2px; }
+    /* 2026-12-26 (operator: *"show all data … may go newline if forced not
+       seeable in squeezed layout"*): a graph row GROWS past the 44px lane
+       height and its text wraps instead of truncating. The lane SVG (a viewBox
+       with preserveAspectRatio="none", 20-git.js) stretches to the row's full
+       height, so the geometry still agrees with the drawing — the invariant
+       now reads "the SVG spans the row", not "the row is 44px". The chips
+       become TEXT: no box, no border, no padding — each segment keeps its
+       colour (lane hue for a ref, kind colour for the actor, green for a
+       merged life) and the segments read as one flowing, `·`-separated text. */
+    .gitsc .git-graph > .gitgrow { height: auto; min-height: 44px; }
+    .gitsc .git-graph > .gitgrow .gitg { align-self: stretch; height: 100%; }
+    .gitsc .git-graph > .gitgrow .gitgl1 { flex-wrap: wrap; }
+    .gitsc .git-graph > .gitgrow .gitgl2 { flex-wrap: wrap; row-gap: 1px; }
+    .gitsc .git-graph > .gitgrow .gitgl2 .u-f1 { display: none; }
+    .gitsc .git-graph > .gitgrow .gitref,
+    .gitsc .git-graph > .gitgrow .gitgactor,
+    .gitsc .git-graph > .gitgrow .githead { border: 0; background: none;
+      padding: 0; border-radius: 0; }
+    .gitsc .git-graph > .gitgrow .gitgl2 > .gitgactor::after,
+    .gitsc .git-graph > .gitgrow .gitgl2 > .gitgrefs::after,
+    .gitsc .git-graph > .gitgrow .gitgl2 > .githead::after { content: " ·"; color: var(--dim); }
+    /* The WIP card loses its frame on a phone: one flowing text block whose
+       segments wrap. The 2026-12-25 shrink rules above are superseded — the
+       owner and lifecycle texts now wrap WHOLE instead of ellipsizing. */
+    .gitsc .gitwcbox { display: flex; flex-wrap: wrap; align-items: baseline;
+      height: auto; min-height: 0; padding: 2px 0; border: 0; background: none;
+      border-radius: 0; }
+    .gitsc .gitwcbox > .gitwc-owner,
+    .gitsc .gitwcbox > .gitwc-life,
+    .gitsc .gitwcbox > .gitwc-life.merged { border: 0; background: none;
+      padding: 0; border-radius: 0; }
+    .gitsc .gitwcbox > .gitgmeta::before,
+    .gitsc .gitwcbox > .gitwc-owner::before,
+    .gitsc .gitwcbox > .gitwc-life::before { content: "· "; color: var(--dim); }
+    .gitsc .git-graph > .gitgrow.gitwc .gitwc-owner { flex: 0 1 auto; min-width: 0;
+      overflow: visible; text-overflow: clip; white-space: normal; }
+    .gitsc .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 1 auto; min-width: 0;
+      overflow: visible; text-overflow: clip; white-space: normal; }
+    /* A sync row's subject is prose too: it wraps whole on a phone instead of
+       ellipsizing (the 2026-12-18 one-line compactness yields to the same
+       order); the sha stays its own segment. */
+    .gitsc .gitrow.gitsync { flex-wrap: wrap; }
+    .gitsc .gitrow.gitsync .gitname { display: block; -webkit-line-clamp: none;
+      white-space: normal; overflow: visible; text-overflow: clip;
+      word-break: break-word; }
   }
   /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
      on which branch maybe? high contrast colours"): a BRANCH owns a colour, derived

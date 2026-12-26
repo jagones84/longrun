@@ -335,6 +335,9 @@ eval(grab("_gitLaneHue"));
 // probe must load it or `_gitGraphWcRow` throws. It is self-contained; `wc.lifecycle`
 // is absent here, so it returns "" and the geometry below is unchanged.
 eval(grab("_gitLifecycleChip"));
+// 2026-12-26: `_gitGraphWcRow` now also calls `_gitLcWhoDup` (the owner/lifecycle
+// de-dup verdict) — grab it too, the 2026-12-09 precedent below for the chip.
+eval(grab("_gitLcWhoDup"));
 eval(grab("_gitGraphWcRow"));
 // EVERY lane kind a real tip can carry: `up` and the converging `incoming` exist at
 // the TOP of the tip row (full height, continuous across the boundary); `down` and

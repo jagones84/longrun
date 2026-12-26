@@ -146,10 +146,12 @@ check("D3 the phone group margin still exists (the rhythm survives the narrowing
 check("E1 the WIP label hugs its own text (it does NOT inherit the subject's flex)",
       re.search(r"\.gitgrow\.gitwc \.gitwc-label \{[^}]*flex: 0 0 auto", _ph) is not None,
       "without this the phone subject rule stretches the word WIP to min-width: 33%")
+# 2026-12-26: the subject rule itself changed (flex: 1 1 auto, wraps whole) — the
+# label override must still win over IT, in the block where it lives.
 check("E2 ...and that wins on a phone, where the subject rule lives",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{ flex: 1 1 25%",
-                phone("gitgsub { flex: 1 1 25%")) is not None,
-      "the stretch rule lives in the REF-CHIP 640 block; the override's selector "
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{ flex: 1 1 auto",
+                phone("gitgsub { flex: 1 1 auto")) is not None,
+      "the subject rule lives in the REF-CHIP 640 block; the override's selector "
       "(.gitgrow.gitwc .gitwc-label) is more specific and wins the cascade")
 
 # ---- F: every graph row is EXACTLY the lane height (the dashed-line cause) --
@@ -163,8 +165,33 @@ check("F1 EVERY graph row carries the lane height (no row can clip its own lane)
       _all_rows is not None,
       "the seam between a short row and the next one is the dashed line the operator saw")
 
+# ---- G: a phone row may GROW — the SVG spans it (2026-12-26) ---------------
+# 2026-12-26 (operator: *"show all data (compact text) without loosing
+# information … many info may go newline if forced not seeable in squeezed
+# layout"*): the 44px height stays the DESKTOP contract (F1/C2 above are
+# untouched), but on a phone the row grows with its wrapped text. The lane
+# invariant survives in its new form: the row's SVG is stretched to the row's
+# full height (viewBox + preserveAspectRatio="none", the `gitcflanes`
+# mechanism), so the drawing still spans the row exactly — no seam, no clip.
+check("G1 on a phone a graph row may grow past the lane height",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: auto; min-height: 44px; \}", _ph)
+      is not None)
+check("G2 ...and its lane SVG stretches to the row's full height",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitg \{ align-self: stretch; height: 100%; \}", _ph)
+      is not None)
+check("G3 the three graph-row SVGs carry the stretch viewBox",
+      JS.count('preserveAspectRatio="none"') >= 4 and 'viewBox="0 0 ' in JS,
+      "day + commit + WIP rows, plus the pre-existing files gutter")
+check("G4 the owner and lifecycle texts wrap WHOLE on a phone (no ellipsis)",
+      re.search(r"\.gitwc-owner \{ flex: 0 1 auto; min-width: 0;", _ph) is not None
+      and re.search(r"\.gitwc-life \{ flex: 0 1 auto; min-width: 0;", _ph) is not None
+      and "overflow: visible" in _ph)
+check("G5 the lifecycle chip drops a who the owner chip already printed",
+      "function _gitLcWhoDup(" in JS
+      and "_gitLifecycleChip(wc.lifecycle, _gitLcWhoDup(wc))" in JS)
+
 print()
 if _fail:
-    print("%d/%d FAILED" % (len(_fail), len(_fail) + 17))
+    print("%d/%d FAILED" % (len(_fail), len(_fail) + 22))
     sys.exit(1)
-print("17/17 PASS")
+print("22/22 PASS")
