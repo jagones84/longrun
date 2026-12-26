@@ -3915,6 +3915,12 @@
        colour (lane hue for a ref, kind colour for the actor, green for a
        merged life) and the segments read as one flowing, `·`-separated text. */
     .gitsc .git-graph > .gitgrow { height: auto; min-height: 44px; }
+    /* the WIP and commit rows carry their OWN 44px rules at HIGHER specificity
+       (`.gitgrow.gitwc` / `.gitgrow.gitg2`) — the generic override above loses to
+       both, which is exactly what the first live shot showed (rows stuck at 44px,
+       bodies painting over the next row). These two match that specificity. */
+    .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
+    .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
     .gitsc .git-graph > .gitgrow .gitg { align-self: stretch; height: 100%; }
     .gitsc .git-graph > .gitgrow .gitgl1 { flex-wrap: wrap; }
     .gitsc .git-graph > .gitgrow .gitgl2 { flex-wrap: wrap; row-gap: 1px; }
