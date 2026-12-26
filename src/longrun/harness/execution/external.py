@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
-"""Delegate ONE chat turn to an already-installed EXTERNAL harness binary.
+"""Delegate ONE chat turn to an EXTERNAL harness offered as a MODEL provider.
 
-Metaharness "paperclip" (see ``HARNESS_PATH.md``): a session carries
-``harness_path`` — the path of a third-party agent HARNESS installed on this
-machine (Claude Code, Codex CLI, ...). ``core/harness_attach.py`` probes and
-labels that wiring; THIS module is the other half — it EXECUTES a turn ON that
-harness, so a session attached to ``claude`` or ``codex`` runs its chat turns on
-that binary instead of the in-process model loop.
+Metaharness "paperclip": an installed third-party agent HARNESS (Claude Code,
+Codex CLI, ...) is offered in the model picker as a provider of ``kind: harness``
+(``config/providers.yaml``, resolved by ``model/providers.py``). Picking it makes
+the session's chat turns run on that binary instead of the in-process model loop
+— and the harness REMEMBERS: the id of ITS OWN conversation is stored per Longrun
+session (``harness_session``) and handed back on the next turn (``--resume`` /
+``codex exec resume``), so the chat continues inside the harness too.
 
 Layout: spawning a process and spending the harness's own tokens is
-``harness/execution/`` by role (``coding-workflow.md`` §Source layout). OFF by
-default (``config/harness.yaml`` ``delegate: false``): a delegated turn spends
-the EXTERNAL harness's quota, so it is an explicit operator switch, never a
-surprise.
+``harness/execution/`` by role (``coding-workflow.md`` §Source layout). There is
+NO global on/off switch any more: selecting a harness provider IS the switch.
 
 Drivers are CONFIG, not code: ``config/harness.yaml`` maps a harness basename
-(``claude``, ``codex``) to the argv shape that runs one headless turn. A
-basename with no named driver is REFUSED with a reason (never guessed) — the
-operator adds it under ``drivers:``. A missing ``drivers:`` table refuses too.
-The shipped drivers are verified live against Claude Code 2.1.345 (``claude -p``)
-and Codex CLI 0.174.0 (``codex exec``).
+(``claude``, ``codex``) to the argv shape that runs one headless turn and, where
+the CLI supports it, how to RESUME its session and how to read that session's id
+back from structured (JSON / JSONL) output. A basename with no named driver is
+REFUSED with a reason (never guessed) — the operator adds it under ``drivers:``.
+The shipped drivers are verified live against Claude Code 2.1.345 and Codex CLI
+0.174.0.
 """
 from __future__ import annotations
 
+import json
 import os
 import queue
 import subprocess
@@ -44,7 +45,6 @@ ENV_PREFIX = "LONGRUN_EXTHARNESS_"
 #: ``config/harness.yaml`` (one home — ``docs-spec.md`` §SSOT), so a driver edit
 #: is a config edit, never a code edit.
 DEFAULTS: dict[str, Any] = {
-    "delegate": False,
     "run_timeout_s": 600,
     "max_output_chars": 200000,
     "cwd": "",
@@ -111,7 +111,6 @@ def cfg(override: dict | None = None) -> dict:
     out.update(loaded)
     out["drivers"] = drivers
     env = {
-        "delegate": (ENV_PREFIX + "DELEGATE", bool),
         "run_timeout_s": (ENV_PREFIX + "RUN_TIMEOUT", int),
         "max_output_chars": (ENV_PREFIX + "MAX_OUTPUT", int),
     }
@@ -120,10 +119,7 @@ def cfg(override: dict | None = None) -> dict:
         if raw is None or not str(raw).strip():
             continue
         try:
-            if kind is bool:
-                out[key] = str(raw).strip().lower() not in ("0", "false", "no", "off")
-            else:
-                out[key] = int(raw)
+            out[key] = int(raw)
         except ValueError:
             continue
     out.update(override or {})
@@ -144,13 +140,13 @@ def drivers(c: dict | None = None) -> list[dict]:
     return out
 
 
-def driver_for(harness_path: str, c: dict | None = None) -> tuple[str, dict]:
-    """The driver claiming ``harness_path`` by basename, or ``("", {})``.
+def driver_for(harness: str, c: dict | None = None) -> tuple[str, dict]:
+    """The driver claiming ``harness`` by basename, or ``("", {})``.
 
     Iterated in file order, so a ``"*"`` catch-all must be declared LAST.
     """
     c = c or cfg()
-    base = os.path.basename(str(harness_path or "").strip()).lower()
+    base = os.path.basename(str(harness or "").strip()).lower()
     if not base:
         return "", {}
     for name, drv in (c.get("drivers") or {}).items():
@@ -162,41 +158,53 @@ def driver_for(harness_path: str, c: dict | None = None) -> tuple[str, dict]:
     return "", {}
 
 
-def build_command(harness_path: str, prompt: str, model: str = "", cwd: str = "",
-                  c: dict | None = None) -> tuple[dict | None, str]:
+def build_command(harness: str, prompt: str, model: str = "", cwd: str = "",
+                  resume: str = "", c: dict | None = None) -> tuple[dict | None, str]:
     """The exact argv + stdin for ONE headless turn, or ``(None, reason)``.
 
     Pure: computes the command BEFORE anything is spawned, so an unknown harness
-    is refused without a process ever starting.
+    is refused without a process ever starting. `resume` (an id from a previous
+    turn) is inserted with the driver's own shape: a bare ``resume_flag``
+    (``claude --resume <id>``) or a ``resume_subcommand`` placed right after the
+    driver's first argv token (``codex exec resume <id> ...``).
     """
     c = c or cfg()
-    name, drv = driver_for(harness_path, c)
+    name, drv = driver_for(harness, c)
     if not drv:
         return None, ("no driver for %r — add it under `drivers:` in config/harness.yaml"
-                      % os.path.basename(str(harness_path or "").strip()))
-    argv = [str(harness_path)] + [str(a) for a in (drv.get("argv") or [])]
+                      % os.path.basename(str(harness or "").strip()))
+    args = [str(a) for a in (drv.get("argv") or [])]
+    rid = str(resume or "").strip()
+    if rid:
+        sub = str(drv.get("resume_subcommand") or "").strip()
+        flag = str(drv.get("resume_flag") or "").strip()
+        if sub:
+            args = (args[:1] + [sub, rid] + args[1:]) if args else [sub, rid]
+        elif flag:
+            args += [flag, rid]
     oflag = drv.get("output_format_flag")
     if oflag and drv.get("output_format"):
-        argv += [str(oflag), str(drv["output_format"])]
+        args += [str(oflag), str(drv["output_format"])]
     # A driver may PIN its own model (`model:` in config/harness.yaml); otherwise
     # the caller's model applies. The chat seam passes "" on purpose, so a
-    # Longrun routing ref (e.g. `openrouter:deepseek/...`) is never handed to a
-    # harness expecting its OWN model names ("sonnet", "gpt-5-codex").
+    # Longrun routing ref is never handed to a harness expecting its OWN model
+    # names ("sonnet", "gpt-5-codex").
     eff_model = str(drv.get("model") or model or "")
     if eff_model and drv.get("model_flag"):
-        argv += [str(drv["model_flag"]), eff_model]
+        args += [str(drv["model_flag"]), eff_model]
     run_cwd = str(cwd or c.get("cwd") or "").strip()
     if run_cwd and drv.get("add_dir_flag"):
-        argv += [str(drv["add_dir_flag"]), run_cwd]
+        args += [str(drv["add_dir_flag"]), run_cwd]
     if drv.get("permission_flag") and drv.get("permission"):
-        argv += [str(drv["permission_flag"]), str(drv["permission"])]
+        args += [str(drv["permission_flag"]), str(drv["permission"])]
     via = str(drv.get("prompt_via") or "stdin").strip().lower()
     stdin_text = ""
     if via == "argv":
-        argv.append(str(prompt))
+        args.append(str(prompt))
     else:
         stdin_text = str(prompt)
-    return {"argv": argv, "stdin": stdin_text, "driver": name, "cwd": run_cwd}, ""
+    return {"argv": [str(harness)] + args, "stdin": stdin_text,
+            "driver": name, "drv": drv, "cwd": run_cwd}, ""
 
 
 def _pump(pipe, q: "queue.Queue") -> None:
@@ -243,25 +251,79 @@ def _safe_delta(on_delta, text: str) -> None:
         pass
 
 
-def run_turn(harness_path: str, prompt: str, model: str = "", cwd: str = "",
-             c: dict | None = None, on_delta=None) -> dict:
+def _extract_output(stdout: str, drv: dict) -> tuple[str, str]:
+    """``(reply_text, session_id)`` from a driver's structured stdout.
+
+    Two shapes are tolerated because the shipped CLIs differ:
+
+      * ONE JSON object (``claude --output-format json``): the reply is
+        ``reply_key`` ("result") and the conversation id is ``session_id_key``;
+      * JSONL, one object per line (``codex --json``): the LAST object carrying
+        the session-id key wins, and the longest ``reply_key`` string is taken as
+        the reply.
+
+    A driver that declares neither key, or output that does not parse, is
+    returned UNCHANGED with an empty id — a PLAIN-TEXT harness keeps working.
+    """
+    text = str(stdout or "")
+    sid_key = str(drv.get("session_id_key") or "").strip()
+    reply_key = str(drv.get("reply_key") or "").strip()
+    if not sid_key and not reply_key:
+        return text, ""
+    stripped = text.strip()
+    if not stripped:
+        return text, ""
+    if stripped[0] == "{":
+        try:
+            obj = json.loads(stripped)
+        except ValueError:
+            obj = None
+        if isinstance(obj, dict):
+            sid = str(obj.get(sid_key) or "").strip() if sid_key else ""
+            if reply_key and isinstance(obj.get(reply_key), str):
+                return obj[reply_key], sid
+            return text, sid
+    reply, sid = "", ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line[0] != "{":
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        if sid_key and rec.get(sid_key):
+            sid = str(rec[sid_key])
+        if reply_key:
+            val = rec.get(reply_key)
+            if isinstance(val, str) and len(val) > len(reply):
+                reply = val
+    return (reply or text), sid
+
+
+def run_turn(harness: str, prompt: str, model: str = "", cwd: str = "",
+             resume: str = "", c: dict | None = None, on_delta=None) -> dict:
     """Spawn the external harness for ONE turn and capture its reply.
 
     Streams stdout to ``on_delta(text)`` as it arrives (so a long turn shows
     progress), enforces ``run_timeout_s`` and caps stdout at ``max_output_chars``.
     Never raises for a missing/quiet/failing harness — it returns an honest dict:
-    ``{ok, driver, exit_code, stdout, stderr, duration_ms, timeout, truncated}``.
+    ``{ok, driver, exit_code, stdout, raw_stdout, session_id, stderr, duration_ms,
+    timeout, truncated}``. When the driver has a structured contract
+    (``reply_key``), ``stdout`` is the extracted reply and the deltas are not
+    streamed (raw JSON is not human-readable mid-turn).
     """
     c = c or cfg()
-    if not c.get("delegate"):
-        return {"ok": False, "skipped": True,
-                "reason": "delegation is off (config/harness.yaml `delegate: false`)"}
-    hp = str(harness_path or "").strip()
+    hp = str(harness or "").strip()
     if not hp or not os.path.exists(hp):
         return {"ok": False, "error": "harness not found: %s" % (hp or "(empty)")}
-    built, why = build_command(hp, prompt, model=model, cwd=cwd, c=c)
+    built, why = build_command(hp, prompt, model=model, cwd=cwd, resume=resume, c=c)
     if not built:
         return {"ok": False, "error": why}
+    drv = built.get("drv") or {}
+    stream = not str(drv.get("reply_key") or "").strip()
     timeout = float(c.get("run_timeout_s") or DEFAULTS["run_timeout_s"])
     cap = int(c.get("max_output_chars") or DEFAULTS["max_output_chars"])
     env = dict(os.environ)
@@ -306,7 +368,8 @@ def run_turn(harness_path: str, prompt: str, model: str = "", cwd: str = "",
         size += len(text)
         if size <= cap:
             chunks.append(text)
-            _safe_delta(on_delta, text)
+            if stream:
+                _safe_delta(on_delta, text)
         else:
             truncated = True
     if timed_out:
@@ -322,10 +385,13 @@ def run_turn(harness_path: str, prompt: str, model: str = "", cwd: str = "",
         except OSError:
             pass
     stderr = b"".join(err_chunks).decode("utf-8", "replace") if err_chunks else ""
+    raw = "".join(chunks)
+    reply, session_id = _extract_output(raw, drv)
     return {
         "ok": proc.returncode == 0 and not timed_out,
         "driver": built["driver"], "exit_code": proc.returncode,
-        "stdout": "".join(chunks), "stderr": stderr,
+        "stdout": reply, "raw_stdout": raw, "session_id": session_id,
+        "stderr": stderr,
         "duration_ms": int((time.time() - t0) * 1000),
         "timeout": timed_out, "truncated": truncated, "argv": built["argv"],
     }
@@ -333,19 +399,38 @@ def run_turn(harness_path: str, prompt: str, model: str = "", cwd: str = "",
 
 def delegate_turn(sess: dict | None, message: str, model: str = "",
                   on_delta=None) -> dict | None:
-    """Run ONE turn on the session's attached external harness, or return ``None``.
+    """Run ONE turn on the harness provider named by ``model``, or return ``None``.
 
-    ``None`` means "not applicable — run the normal Longrun turn": no harness is
-    attached, or delegation is off. A dict means the EXTERNAL harness owns this
-    turn (see ``run_turn``). This is the single seam ``agent.chat_once`` calls.
+    ``None`` means "not applicable — run the normal Longrun turn": ``model`` does
+    not name a ``kind: harness`` provider. A dict means the EXTERNAL harness owns
+    this turn (see ``run_turn``), carrying the harness's own ``session_id`` (to be
+    stored as the session's ``harness_session`` so the next turn RESUMES it). An
+    installed-missing binary or a basename with no driver is a returned dict with
+    an ``error`` — never an exception. This is the single seam ``agent.chat_once``
+    calls.
     """
-    hp = str((sess or {}).get("harness_path") or "").strip()
-    if not hp:
+    try:
+        from longrun.model import providers as providers_mod
+        provider = providers_mod.harness_provider(model)
+    except Exception:  # noqa: BLE001 — no catalogue, no delegation: normal turn
         return None
+    if not provider:
+        return None
+    name = str(provider.get("harness") or "").strip()
+    try:
+        from longrun.core.harness_attach import normalize_harness_path
+        binary = normalize_harness_path(name)
+    except Exception:  # noqa: BLE001 — a broken resolver must not break the turn
+        binary = ""
+    if not name or not binary or not os.path.exists(binary):
+        return {"ok": False, "provider": provider.get("id"),
+                "harness": name or provider.get("id"),
+                "error": "harness not installed: %s" % (name or provider.get("id"))}
     c = cfg()
-    if not c.get("delegate"):
-        return None
-    out = run_turn(hp, message, model=model,
-                   cwd=str((sess or {}).get("workspace") or ""), c=c, on_delta=on_delta)
-    out["harness_path"] = hp
+    resume = str((sess or {}).get("harness_session") or "").strip()
+    out = run_turn(binary, message, model="", cwd=str((sess or {}).get("workspace") or ""),
+                   resume=resume, c=c, on_delta=on_delta)
+    out["provider"] = provider.get("id")
+    out["harness"] = name
+    out["harness_session"] = str(out.get("session_id") or "")
     return out

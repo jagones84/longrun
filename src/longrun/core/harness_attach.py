@@ -1,33 +1,27 @@
 #!/usr/bin/env python3
-"""Point a Longrun session at an external harness — probe, validate, label.
+"""Resolve + probe an installed agent harness binary — the ONE name→path place.
 
-Metaharness "paperclip": the third party is not a model, it is a whole agent
+Metaharness "paperclip": a third party is not a model, it is a whole agent
 HARNESS (Claude Code, Codex CLI, OpenClaw, Hermes, Trae, Longrun itself...)
-installed on this machine. A session carries ONE field, `harness_path` — the
-filesystem path of that already installed harness — and the WebUI rail / the
-CLI render it as a HARNESS label, distinct from the LLM `model` label:
+installed on this machine. Such a harness is now offered as a `kind: harness`
+PROVIDER (config/providers.yaml): the operator picks it as the session's model
+and that session's turns run ON the binary (owner:
+harness/execution/external.py). A harness provider names its binary by NAME
+(`claude`, `codex`) — never a host path, never a secret — and this module is
+what turns that name into an absolute executable plus a working/dead verdict.
 
-  * `model`        — the LLM this harness drives (e.g. `deepseek:deepseek-v4.1-flash`)
-  * `harness_path` — the harness wired INTO the session (e.g. `/home/jagones/.local/bin/claude`)
-
-This module is the ONE probe/validate place (forge and httpapi both call it):
 stdlib only, never raises, never reads secrets. It resolves a name or path to
 an absolute one, checks it exists, and for an executable binary runs a
 harmless `--version` (then `--help`) to record working vs dead. It never
 spends tokens and never prints an environment file.
-
-Deferred (explicit open item): executing a turn ON the external harness
-(delegate a chat turn to the binary and render its reply). This slice only
-proves and labels the wiring — see HARNESS_PATH.md.
 """
 
 import os
 import shutil
 import subprocess
 
-# Longest an attached harness path may be. The SINGLE home of the cap:
-# `memory/stores.py` imports it instead of carrying its own literal, and the
-# probe below refuses anything longer, so probe and store can never disagree.
+# Longest a resolved harness path may be. The probe refuses anything longer, so
+# a path the store cannot keep whole is never labelled working.
 MAX_PATH_CHARS = 512
 # A probe must never hang the CLI: version/help answer in well under this.
 PROBE_TIMEOUT_SEC = 5.0
@@ -117,9 +111,3 @@ def probe_harness(raw, timeout=PROBE_TIMEOUT_SEC):
             return base
     base.update(kind="binary", status="unknown")
     return base
-
-
-def harness_label(harness_path):
-    """The UI-visible HARNESS label for one session row, or "" when detached."""
-    path = str(harness_path or "").strip()
-    return ("HARNESS: " + path) if path else ""

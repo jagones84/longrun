@@ -8154,35 +8154,56 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 message_id=len(sess.get("messages") or []), model=model,
                 think_chars=0, error=True, duration_s=0)
         return _capmsg, model
-    # 2026-12-26 (metaharness "paperclip", HARNESS_PATH.md deferred #1): a session
-    # attached to an EXTERNAL harness (`harness_path`) runs THIS turn on that
-    # binary — Claude Code / Codex — instead of the in-process model loop. OFF
-    # unless config/harness.yaml `delegate: true`, and a basename with no driver
-    # is refused with a reason, never guessed (harness/execution/external.py).
-    # `None` means "not applicable — run the normal Longrun turn", so the
-    # default path is byte-for-byte unchanged.
+    # 2026-12-26 (metaharness "paperclip"): a session whose MODEL IS a harness
+    # provider (`kind: harness`, config/providers.yaml) runs THIS turn on that
+    # external binary — Claude Code / Codex — instead of the in-process model
+    # loop, and REMEMBERS: the harness's own conversation id is stored per
+    # Longrun session (`harness_session`) and resumed on the next turn. There is
+    # NO global on/off switch any more — picking the harness provider IS the
+    # switch. A basename with no driver is refused with a reason, never guessed
+    # (harness/execution/external.py). `None` means "not applicable — run the
+    # normal Longrun turn", so the default path is byte-for-byte unchanged.
+    # Resolved BEFORE the cascade (below): a session pinned to a harness must
+    # never be silently replaced by the cascade's cheap tier.
+    try:
+        _eff_ref = routing.turn_model(sess, model) or model
+    except Exception:  # noqa: BLE001 — resolution must never block a turn
+        _eff_ref = model or ((sess or {}).get("model") if isinstance(sess, dict) else "")
     try:
         from longrun.harness.execution import external as _ext
         _delegated = _ext.delegate_turn(
-            sess, message, on_delta=lambda _t: on_delta("answer", _t))
+            sess, message, model=_eff_ref,
+            on_delta=lambda _t: on_delta("answer", _t))
     except Exception:  # noqa: BLE001 — delegation must never break a turn
         _delegated = None
     if _delegated is not None:
         _dtext = str(_delegated.get("stdout") or "").strip()
         _dok = bool(_delegated.get("ok"))
+        _dname = str(_delegated.get("harness")
+                     or _delegated.get("provider") or "?").strip()
         if not _dtext:
             _why = str(_delegated.get("error")
                        or _delegated.get("stderr") or "").strip()[:400]
             _dtext = ("external harness %s produced no output%s"
-                      % (_delegated.get("harness_path") or "?", (": " + _why) if _why else ""))
+                      % (_dname or "?", (": " + _why) if _why else ""))
         try:  # the reply is a model-bound surface: scrubbed like any other
             from longrun.tools import tools as _tsec
             _dtext = _tsec.scrub_text(_dtext)
         except Exception:  # noqa: BLE001 — a scrub must never end a turn
             pass
+        # Persist the harness's OWN conversation id through the ONE writer, so the
+        # next turn RESUMES the same harness conversation (per Longrun session).
+        _dsid = str(_delegated.get("harness_session") or "").strip()
+        if _dsid:
+            try:
+                from longrun.memory import stores as _stores
+                _stores.set_session_harness_session(sess["id"], _dsid)
+            except Exception:  # noqa: BLE001 — a store failure must not end a turn
+                pass
         _dms = int(_delegated.get("duration_ms") or 0)
         _drow = append_message(sess, "assistant", _dtext, meta={
-            "external_harness": _delegated.get("harness_path"),
+            "external_harness": _delegated.get("harness"),
+            "harness_provider": _delegated.get("provider"),
             "harness_driver": _delegated.get("driver"),
             "exit_code": _delegated.get("exit_code"),
             "duration_ms": _dms, "error": not _dok})

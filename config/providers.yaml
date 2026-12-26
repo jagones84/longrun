@@ -210,6 +210,26 @@ providers:
       - {id: gemini-3.1-pro-preview, context_length: 1048576}
       - {id: gemini-3.1-flash-lite, context_length: 1048576}
 
+  # ---- EXTERNAL HARNESSES as PROVIDERS (metaharness paperclip) --------------
+  # An installed agent HARNESS (Claude Code, Codex CLI, ...) is offered beside
+  # the LLMs, in the SAME model picker. Pick it and THIS session's chat turns
+  # run ON that binary instead of the in-process model loop; the harness keeps
+  # its OWN conversation, resumed turn after turn. Tracked config carries NAMES
+  # only: `harness:` is a command resolved on PATH at runtime — never a secret,
+  # never a path from the author's machine (`config/harness.yaml` holds the
+  # per-binary argv shape). `models: []` → ONE selectable entry (the provider
+  # itself); a fresh clone without the binary shows the entry as not installed.
+  - id: claude-code
+    name: Claude Code
+    kind: harness
+    harness: claude
+    models: []
+  - id: codex
+    name: Codex CLI
+    kind: harness
+    harness: codex
+    models: []
+
   # ---- EMBEDDING-ONLY providers (JAG-403k) ---------------------------------
   # OpenAI-compatible `/embeddings` endpoints referenced by the embedding
   # catalogue (config/embedding.yaml, `<provider>:<model>` refs). They carry NO
