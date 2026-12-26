@@ -58,8 +58,13 @@ check("A4 it says the turn is RESUMED at boot",
       re.search(r"resumes\s+the turn", policy) is not None)
 check("A5 it says the exit is DEFERRED for another session's turn",
       re.search(r"defers exit while another session's turn", policy) is not None)
-check("A6 it carries the hard-reload step",
-      "HARD reload" in policy and "Ctrl+Shift+R" in policy)
+check("A6 it carries the WebUI self-reload step",
+      # 2026-12-14 (minimal prompt): the manual hard-reload step is GONE — the
+      # policy now makes the harness reload every open tab ITSELF via
+      # `harness.reload` (`webui.reload`), so no "HARD reload"/"Ctrl+Shift+R"
+      # step is left for the operator to perform.
+      "harness.reload" in policy and "webui.reload" in policy
+      and "reloads ITSELF" in policy)
 check("A7 it carries the PROVE-it step", "`GET /`" in policy)
 check("A8 it still forbids killing another session's turn by force",
       # 2026-12-14: "by force" was trimmed; the prohibition on killing another

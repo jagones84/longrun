@@ -143,7 +143,7 @@ def embed_chunks(db, rows, ref, batch, scope=None, scope_id=None, op=None,
             _seen = {str(e.get("id")) for e in _prev if isinstance(e, dict)}
             _merged = list(_prev) + [e for e in excluded if str(e.get("id")) not in _seen]
             db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('embed_excluded', ?)", (json.dumps(_merged),))
-        except Exception:
+        except Exception:  # noqa: BLE001 — the exclusion record is best-effort, it must not break indexing
             pass
     db.commit()
     return done

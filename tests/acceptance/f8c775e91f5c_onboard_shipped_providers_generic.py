@@ -68,8 +68,11 @@ def _is_private_host(host):
 locals_shipped = [p.get("id") for p in PROVIDERS if p.get("local")]
 check("A1 no SHIPPED provider is flagged `local`", not locals_shipped, locals_shipped)
 
+# A2 checks the ADDRESS a shipped provider points at. A harness-kind provider
+# (`claude-code`, `codex`) has NO base_url — it resolves a CLI on PATH — so it
+# carries no address to judge and is not what this pin guards (2026-12-26 re-pin).
 private_shipped = [(p.get("id"), p.get("base_url")) for p in PROVIDERS
-                   if _is_private_host(_host(p.get("base_url")))]
+                   if p.get("base_url") and _is_private_host(_host(p.get("base_url")))]
 check("A2 no SHIPPED base_url is a loopback / private / tailnet address",
       not private_shipped, private_shipped)
 

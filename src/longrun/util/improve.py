@@ -1724,7 +1724,7 @@ def verify_predictions(limit=200):
     proposal with no later record is left awaiting: zero observation
     verifies nothing.
     """
-    from longrun.harness.checks import harness_evolution
+    from longrun.harness import harness_evolution
     rows = []
     proposals = list_proposals()
     for rec in proposals:

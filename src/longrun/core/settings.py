@@ -1027,6 +1027,13 @@ DEDICATED = {
         "disabled_models": "Settings ▸ Models",
         "research_model": "Settings ▸ Models + Knowledge ▸ Research",
         "research_active": "Settings ▸ Models + Knowledge ▸ Research",
+        # J168.2.4 / P3 (2026-12-26): the one-derived-index opt-in switches. They
+        # are read live by `memory/indexcfg.py` and documented IN config/index.yaml
+        # (the "ONE derived index" block); the raw editor is Settings ▸ Config —
+        # deliberately no form, since the switch is OFF and drives no live behaviour.
+        "single_index": "config/index.yaml (documented in the file) + Settings ▸ Config",
+        "index_db": "config/index.yaml (documented in the file) + Settings ▸ Config",
+        "legacy_quarantine": "config/index.yaml (documented in the file) + Settings ▸ Config",
     },
 }
 

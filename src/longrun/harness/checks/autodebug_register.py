@@ -270,7 +270,7 @@ def prediction_outcomes(entries):
     own claim; the janitor stamps it back as `prediction_outcome:` and a
     stamp that disagrees with this computation is a finding, not a fact.
     """
-    from longrun.harness.checks import harness_evolution
+    from longrun.harness import harness_evolution
     entries = list(entries or ())
     declared, suspected = repeats(entries)
     came_back = {(r.get("repeat_of") or {}).get("id") for r in declared + suspected}

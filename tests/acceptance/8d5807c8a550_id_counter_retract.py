@@ -85,16 +85,19 @@ check("A4 wiping everything restarts at A2 (A1 stays the supervisor's)",
 AG.REGISTRY.release("v620-s5")
 
 # ---- jobs: same contract ----
+# Aims are DISTINCT, non-counter briefs: a glued/numeric aim (`g1`/`g2`) is
+# collapsed by `jobs._normalize_aim` (pinned by 4043e4a3b13c) and would dedup
+# the second create — this test verifies ID retraction, not the dedup contract.
 a = AG.REGISTRY.designate("v620-w", name="V620-W")["agent"]["id"]
-j1 = JO.JOBS.create("g1", agents=[a])["job"]["id"]
-j2 = JO.JOBS.create("g2", agents=[a])["job"]["id"]
+j1 = JO.JOBS.create("goal alpha", agents=[a])["job"]["id"]
+j2 = JO.JOBS.create("goal beta", agents=[a])["job"]["id"]
 check("J1 jobs mint J1..J2", (j1, j2) == ("J1", "J2"), (j1, j2))
 JO.JOBS.delete(j2)
-j3 = JO.JOBS.create("g3", agents=[a])["job"]["id"]
+j3 = JO.JOBS.create("goal gamma", agents=[a])["job"]["id"]
 check("J2 deleting the top job reuses the number", j3 == "J2", j3)
 JO.JOBS.delete(j3)
 JO.JOBS.delete(j1)
-j4 = JO.JOBS.create("g4", agents=[a])["job"]["id"]
+j4 = JO.JOBS.create("goal delta", agents=[a])["job"]["id"]
 check("J3 wiping all jobs restarts at J1", j4 == "J1", j4)
 JO.JOBS.delete(j4)
 

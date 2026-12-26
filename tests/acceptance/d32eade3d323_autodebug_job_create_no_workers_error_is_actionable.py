@@ -16,7 +16,7 @@ Contract now pinned:
   * an explicit worker list still works unchanged.
 
 Deterministic: temp stores, no model, no server, no network.
-Run: python3 tests/acceptance/autodebug_job_create_no_workers_error_is_actionable.py
+Run: python3 tests/acceptance/d32eade3d323_autodebug_job_create_no_workers_error_is_actionable.py
 """
 import os
 import sys

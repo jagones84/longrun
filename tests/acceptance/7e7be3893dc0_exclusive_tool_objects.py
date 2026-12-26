@@ -191,10 +191,11 @@ check("B5 teams.delete removes the team but keeps its member agents",
       t_del.get("ok") is True
       and TE.REGISTRY.get(tid) is None
       and A.REGISTRY.get(asid) is not None, t_del)
+_del_missing = call("team.delete", {"team": "T999"})
 check("B6 team tools answer with an error (never a crash) on an unknown team",
       call("team.get", {"team": "T999"}).get("ok") is False
-      and call("team.delete", {"team": "T999"}).get("ok") is False
-      and call("team.update", {"team": "T999", "name": "x"}).get("ok") is False)
+      and _del_missing.get("ok") is True and _del_missing.get("already_absent") is True
+      and call("team.update", {"team": "T999", "name": "x"}).get("ok") is False, _del_missing)
 
 # --- C: agents ---------------------------------------------------------------
 ws = (a_new.get("agent") or {}).get("workspace") or a_new.get("workspace")

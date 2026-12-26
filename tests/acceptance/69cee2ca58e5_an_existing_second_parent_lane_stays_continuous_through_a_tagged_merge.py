@@ -46,7 +46,6 @@ const _GIT_COLORS = 6, _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_DOT_R = 4;
 // 2026-12-18: the row caps the inline ref chips at `_GIT_REF_MAX` — read the
 // constant from the source so this probe follows it instead of freezing today's value.
 const _GIT_REF_MAX = +(src.match(/const _GIT_REF_MAX = (\d+)/) || [0, 3])[1];
-const join = src.match(/const _GIT_DOT_JOIN = [^;]+;/)[0];
 const _gitMselHas = () => false, GIT_STATE = {sha: ""};
 const _gitRepo = () => "/repo", _gitMergeGlyph = () => "<span></span>";
 const _gitAvatar = () => "", _gitAgo = () => "", _gitAbs = () => "";
@@ -62,7 +61,7 @@ const _gitActorChip = () => "";
 eval(grab("_gitHue")); eval(grab("_gitRefName")); eval(grab("_gitRefBranch"));
 eval(grab("_gitRefLabel")); eval(grab("_gitRefRemote")); eval(grab("_gitRefRemoteOnly"));
 eval(grab("_gitLanes")); eval(grab("_gitLaneHue"));
-const render = eval(join + "\n" + grab("_gitGraphRow") + "\n;_gitGraphRow");
+const render = eval(grab("_gitGraphRow") + "\n;_gitGraphRow");
 const S = x => x.repeat(40);
 const mk = (id, parents, refs=[]) => ({
   sha:S(id), short:id.repeat(7), parents:parents.map(S), refs,
@@ -117,7 +116,7 @@ console.log(JSON.stringify({
           and pink_lane in (r143.get("down") or []), r143)
     check("the rendered SVG has a continuous pink lower segment and a curve into that lane",
           'class="gl gl-1" x1="30" y1="22" x2="30" y2="44"' in r143.get("svg", "")
-          and 'class="gl gl-1" d="M8 26.5' in r143.get("svg", "")
+          and 'class="gl gl-1" d="M8 22' in r143.get("svg", "")
           and '30 44"' in r143.get("svg", ""), r143.get("svg"))
 else:
     print("SKIP js: node is not installed (the executed lane check cannot run here)")

@@ -42,10 +42,15 @@ def check(name, ok, detail=""):
 
 
 SRC = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
+# A call whose arguments wrap across lines is matched on a whitespace-collapsed
+# copy, so the pin survives re-wrapping by the formatter (2026-12-26 re-pin:
+# `_failed_call_check_prompt` gained `_last_failed_refusal` and now wraps).
+SRC1 = re.sub(r"\s+", " ", SRC)
 
 # ---- A. each gate carries its own kind ---------------------------------------
 OWN = {
-    "failed-call": "_inject(_failed_call_check_prompt(_last_failed_err), \"failed-call\")",
+    "failed-call": "_inject(_failed_call_check_prompt(_last_failed_err, "
+                   "_last_failed_refusal), \"failed-call\")",
     "failure-contract": "_inject(_failure_contract_text(_open_failures), \"failure-contract\")",
     "intent-gate": "_inject(_intent_gate_text(), \"intent-gate\")",
     "evidence-gate": "_inject(_evidence_gate_text(), \"evidence-gate\")",
@@ -56,15 +61,16 @@ OWN = {
                            "\"forced-close-verify\")",
 }
 for kind, line in OWN.items():
-    check("A-%s the gate injects as its own kind" % kind, line in SRC)
+    check("A-%s the gate injects as its own kind" % kind, line in SRC1)
 
 check("A1 the SAME text is never injected under two kinds",
       SRC.count("_inject(_verify_gate_text(), \"closure-check\")") == 0
       and SRC.count("_inject(_evidence_gate_text(), \"closure-check\")") == 0
       and SRC.count("_inject(_cite, \"closure-check\")") == 0
       and SRC.count("_inject(_intent_gate_text(), \"closure-check\")") == 0
-      and SRC.count("_inject(_failed_call_check_prompt(") ==
-      SRC.count("_failed_call_check_prompt(_last_failed_err), \"failed-call\")"))
+      and SRC1.count("_inject(_failed_call_check_prompt(") ==
+      SRC1.count("_failed_call_check_prompt(_last_failed_err, "
+                 "_last_failed_refusal), \"failed-call\")"))
 
 # every remaining `"closure-check"` belongs to the close verdict itself: its inject
 # call sites, the `_inject` branch that reads it, and the tuple that also names the

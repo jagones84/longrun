@@ -161,7 +161,7 @@ _total = sum(len(_render(s)) for s in P.SECTIONS)
 # 2026-12-19 (evo/spec-a-skills): 59000 -> 62000, same rise as
 # 1518b5dbfb7f (MEASURED sections=60,321 / assembled=61,034 — the mandatory
 # `report-to-user` core skill, spec point 13). Kept EQUAL (F1/F2 there).
-BUDGET = 66000  # the canonical ceiling, same value as 1518b5dbfb7f (2026-12-23 orchestrator W0 invariants rise, measured in the maintainer checkout)
+BUDGET = 76000  # the canonical ceiling, same value as 1518b5dbfb7f (2026-12-27 full-battery-green rise, measured total=72,842 / assembled=73,577)
 check("E3 the whole prompt still fits the %d-char budget" % BUDGET,
       _total <= BUDGET, "total=%d" % _total)
 

@@ -30,9 +30,12 @@ checker name (``handoff_depth``, ``outcome``, ``dreaming``) implies the live
 system blocks, grades or reflects anything. Measured 2026-12-15: 153 modules,
 149 imported by ``core/forge.py``, 0 imported by the runtime; re-measured
 2026-12-17: 154 modules, 151 imported by ``core/forge.py``; re-measured
-2026-12-25: 165 modules, 162 imported by ``core/forge.py``; the 3 orphans not
-even reached by the CLI are ``handoff_depth``, ``outcome`` and
-``restart_verify``. (``dreaming`` left this list on 2026-12-17: the forge
+2026-12-25: 165 modules, 162 imported by ``core/forge.py``; re-measured
+2026-12-27 (``harness_evolution`` moved up to ``harness/``): 168 modules,
+161 imported by ``core/forge.py``; the modules not reached by
+``core/forge.py`` are ``handoff_depth``, ``outcome`` and ``restart_verify``,
+plus ``answer_grounding``, ``arch_staleness``, ``eval_failures`` and
+``preship_gate``. (``dreaming`` left this list on 2026-12-17: the forge
 ``dreaming`` group reaches the checker and ``memory/dreaming_runner.py``
 runs it on the real session store — still report-only: it writes reports
 and PROPOSED memory corrections under ``<data>/dreaming/``, never the
