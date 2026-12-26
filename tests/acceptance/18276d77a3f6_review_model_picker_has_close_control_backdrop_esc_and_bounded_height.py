@@ -110,8 +110,8 @@ check("review trigger toggles: second click closes via the shared helper",
 # right edge of a phone viewport (✕ off-screen). Bound the WIDTH vs `100vw`,
 # divided by `--zoom` like the other popover rules (app.css:209), and anchor the
 # box to its trigger's right edge so it grows LEFTWARD, never off-screen.
-check("review host width is viewport-bounded (100vw / --zoom)",
-      bool(re.search(r"width:\s*min\(340px,\s*calc\(100vw\s*/\s*var\(--zoom", git_js)))
+check("review host width is viewport-bounded (100vw / --zoom) and narrowed to 300px",
+      bool(re.search(r"width:\s*min\(300px,\s*calc\(100vw\s*/\s*var\(--zoom", git_js)))
 check("review host max-width is viewport-bounded",
       bool(re.search(r"max-width:\s*calc\(100vw\s*/\s*var\(--zoom", git_js)))
 check("review host min-width is viewport-bounded (never wider than the viewport)",
@@ -128,6 +128,23 @@ check("model name span ellipsizes (min-width:0 + overflow hidden + ellipsis + no
       bool(re.search(r"min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", models_js)))
 check("search input is border-box so it never overflows the box",
       bool(re.search(r"box-sizing:border-box;width:calc\(100% - 16px\)", models_js)))
+
+# --- viewport CLAMP (operator screenshot 2026-12-26 16:59, mobile) -----------
+# f32647ee's `right:0` anchors the box to its TRIGGER WRAPPER
+# (.gitmsel-modelwrap, app.css:249), not the viewport — a mid/left-screen trigger
+# pushed the box past x=0 (left edge + model names off-screen, only the right-hand
+# "256k ctx" suffixes visible). Clamp the OPEN box to the viewport after render,
+# for EVERY trigger position (left / centre / right edge).
+check("review host is clamped to the viewport after render",
+      "_gitClampReviewModelHost" in git_js and "getBoundingClientRect" in git_js)
+check("clamp is invoked on the review host after openModelMenu renders",
+      bool(re.search(r"openModelMenu\(\{.*?\}\);\s*_gitClampReviewModelHost\(host\)", git_js, re.S)))
+check("clamp shifts the box back inside via translateX",
+      bool(re.search(r"translateX\(", git_js)))
+check("clamp keeps an 8px margin on BOTH edges",
+      bool(re.search(r"margin\s*=\s*8", git_js))
+      and bool(re.search(r"innerWidth\s*-\s*margin", git_js))
+      and bool(re.search(r"r\.left\s*<\s*margin", git_js)))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

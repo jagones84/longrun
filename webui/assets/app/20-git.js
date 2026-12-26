@@ -1551,6 +1551,21 @@ function _gitReviewMsgs() {
    composer uses, with nothing duplicated; the chosen ref is stored on GIT_STATE and
    re-rendered on the button. Clearing it back to "default" is one more entry in the
    same menu, not a second widget. */
+/* 2026-12-26 (operator, mobile): `right:0` anchors the box to its TRIGGER WRAPPER
+   (.gitmsel-modelwrap, app.css:249), NOT the viewport, so a trigger sitting mid or
+   left of the screen pushed the 340px box past x=0 (left edge + model names
+   off-screen, only the right-hand "256k ctx" suffixes visible). Clamp the OPEN box
+   to the viewport after render, for EVERY trigger position, with an 8px margin. */
+function _gitClampReviewModelHost(host) {
+  if (!host || host.hidden) return;
+  const margin = 8;
+  host.style.transform = "";
+  const r = host.getBoundingClientRect();
+  let dx = 0;
+  if (r.left < margin) dx = margin - r.left;
+  else if (r.right > window.innerWidth - margin) dx = (window.innerWidth - margin) - r.right;
+  if (dx) host.style.transform = "translateX(" + Math.round(dx) + "px)";
+}
 function _gitPickReviewModel(repo) {
   const host = $("gitRevModelHost");
   if (!host) return;
@@ -1563,7 +1578,7 @@ function _gitPickReviewModel(repo) {
   // Bound the WIDTH vs `100vw`, divided by `--zoom` like the other popover rules
   // (app.css:209), and anchor to the trigger's right edge so it grows LEFTWARD.
   host.style.cssText = "position:absolute;right:0;z-index:40;box-sizing:border-box;"
-    + "width:min(340px,calc(100vw / var(--zoom,1) - 16px));"
+    + "width:min(300px,calc(100vw / var(--zoom,1) - 16px));"
     + "max-width:calc(100vw / var(--zoom,1) - 16px);"
     + "min-width:min(240px,calc(100vw / var(--zoom,1) - 16px));"
     + "max-height:min(50dvh,340px);"
@@ -1581,6 +1596,7 @@ function _gitPickReviewModel(repo) {
         : "AI review model: routing default");
     },
   });
+  _gitClampReviewModelHost(host);
 }
 
 async function gitReviewAI(repo) {
