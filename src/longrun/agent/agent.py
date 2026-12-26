@@ -8367,6 +8367,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         publish("chat.done", session=sess["id"],
                 message_id=len(sess.get("messages") or []), model=model,
                 think_chars=0, error=not _dok, duration_s=_dms / 1000.0)
+        # G1 (2026-12-26): this branch RETURNS before the in-process loop's
+        # `runmetrics.start`, so the external turn must file its OWN ledger row
+        # and `agent.external_turn` event here — else a harness turn is a black
+        # box (no `data/runs/` row, no event, no failure classification).
+        try:
+            _ext.record_delegated_turn(
+                sess, _delegated, model=(_eff_ref or sess.get("model") or ""))
+        except Exception:  # noqa: BLE001 — bookkeeping must never end a turn
+            pass
         return _dtext, (model or sess.get("model"))
     # JAG-58b: the chat IS the agent — same tool registry as the agent loop, so
     # the model can call tools inline before it answers. Falls back to plain chat
