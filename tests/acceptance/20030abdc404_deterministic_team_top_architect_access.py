@@ -127,10 +127,13 @@ import json as _json  # noqa: E402
 _p = os.path.join(TMP, "agents.json")
 # build the cycle directly in the store (designate refuses cycles by design)
 CA = mk("s-cyc-a", "CycA"); CB = mk("s-cyc-b", "CycB")
-_d = _json.load(open(_p))
+team("TeamTopCycle", [CA, CB])
+with open(_p) as _fh:
+    _d = _json.load(_fh)
 _d["agents"]["s-cyc-a"]["reports_to"] = CB
 _d["agents"]["s-cyc-b"]["reports_to"] = CA
-_json.dump(_d, open(_p, "w"))
+with open(_p, "w") as _fh:
+    _json.dump(_d, _fh)
 try:
     _ra = reg.is_team_top(CA); _rb = reg.is_team_top(CB)
 except Exception as e:  # noqa: BLE001
@@ -145,10 +148,32 @@ check("T10a member boss with report is top", reg.is_team_top(BOSS4) is True)
 treg.remove_member(T4, BOSS4)
 check("T10b after removal from its only team -> not team-top",
       reg.is_team_top(BOSS4) is False)
-# still top of a team it remains in
-treg.add_member(T2, BOSS4)
+# still top of a team it remains in (report must share the qualifying team)
+treg.add_member(T2, BOSS4); treg.add_member(T2, W5)
 check("T10c member of another team again -> top for that team",
       reg.is_team_top(BOSS4) is True)
+
+# ---- T11: cross-team-only report does not qualify (review) ----------------
+XB = mk("s-xboss", "XBoss")
+XW = mk("s-xw", "XWorker", reports_to="s-xboss")
+TX1 = team("TeamTopX1", [XB])
+team("TeamTopX2", [XW])
+check("T11a boss whose only report is in another team is NOT top",
+      reg.is_team_top(XB) is False)
+treg.add_member(TX1, XW)
+check("T11b same-team report added -> top", reg.is_team_top(XB) is True)
+
+# ---- T12: dangling manager fails closed (review) --------------------------
+DB = mk("s-db", "DangleBoss")
+DW = mk("s-dw", "DangleWorker", reports_to="s-db")
+team("TeamTopDangle", [DB, DW])
+with open(_p) as _fh:
+    _d = _json.load(_fh)
+_d["agents"]["s-db"]["reports_to"] = "s-ghost-nonexistent"
+with open(_p, "w") as _fh:
+    _json.dump(_d, _fh)
+check("T12 dangling manager -> not team-top (fail closed)",
+      reg.is_team_top(DB) is False)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

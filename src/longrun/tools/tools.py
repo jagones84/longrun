@@ -4185,16 +4185,21 @@ def _may_message(caller, target, verb="message"):
             # on the caller's session record wins; else team-top (has reports,
             # no same-team manager above). Same rule as access_from_record.
             _sess_me = None
+            _load_failed = False
             try:
                 from longrun.memory import stores as _stores_gate
                 _sess_me = _stores_gate.load_session(caller)
-            except Exception:  # noqa: BLE001 — fall through to the predicate
-                _sess_me = None
+            except Exception:  # noqa: BLE001 — try the agent's own session
+                try:
+                    _own = str(me.get("session") or "")
+                    _sess_me = _stores_gate.load_session(_own) if _own else None
+                except Exception:  # noqa: BLE001 — fail closed below
+                    _load_failed = True
             _explicit = (_sess_me or {}).get("allow_architect")
             if isinstance(_explicit, bool):
                 if _explicit:
                     return True, ""
-            elif _agents.REGISTRY.is_team_top(me["id"]):
+            elif not _load_failed and _agents.REGISTRY.is_team_top(me["id"]):
                 return True, ""
             return False, ("the Architect is reachable only by a team's top "
                            "leader (has reports, no same-team manager above) "
