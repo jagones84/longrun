@@ -275,10 +275,16 @@ def _launch(args, run_id=None):
                     "blocked_by": blocked, "mode": "waiting",
                     "stdout": "%s %s Job %s still %s after %ds — still running; its reply arrives on its own when the job ends."
                               % (head, tail, jid, state or "running", int(timeout))}
+        # J161.1: the waited result travels back in stdout — a caller
+        # that blocked on wait:true must receive the workers' output in
+        # this same turn, not only the terminal status.
+        _wres = str((w or {}).get("result") or "")
         return {"ok": True, "job": jid, "workers": workers, "deps": deps,
                 "blocked_by": blocked, "mode": "waited",
-                "stdout": "%s %s Job %s ended with status %s."
-                          % (head, tail, jid, state or "unknown")}
+                "result": _wres,
+                "stdout": "%s %s Job %s ended with status %s.%s"
+                          % (head, tail, jid, state or "unknown",
+                             ("\n" + _wres) if _wres else "")}
     return {"ok": True, "job": jid, "workers": workers, "deps": deps,
             "blocked_by": blocked, "mode": "dispatched" if ran else "staged",
             "stdout": "%s %s%s" % (head, tail,
