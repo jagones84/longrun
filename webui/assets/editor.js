@@ -209,7 +209,11 @@ const STYLE = `
 #editorDock .ed-acts .ghost[disabled]{opacity:.35;cursor:default}
 #editorDock .ed-acts .ghost svg{display:block;width:15px;height:15px}
 #editorDock .ed-acts .ed-wrap[aria-pressed="true"],#editorDock .ed-acts .ed-toggle[aria-pressed="true"]{color:var(--acc,#cf8a4a)}
-#editorDock.ed-overlay{position:fixed;top:52px;right:0;bottom:0;height:auto;width:min(520px,92vw);z-index:40;box-shadow:-16px 0 40px rgba(0,0,0,.42)}
+/* 2026-12-27 (operator: "in mobile mode the editor overlaps the bottom bar"): under
+   a page `zoom` the `vw` unit is resolved in the ZOOMED tree, so `92vw` painted 667
+   visual px on a 500px phone — the dock jutted 167px off the left edge. Divide by the
+   page zoom like every other overlay rule here (`.ed-float`, popovers). */
+#editorDock.ed-overlay{position:fixed;top:52px;right:0;bottom:0;height:auto;width:min(520px,calc(92vw / var(--zoom,1)));z-index:40;box-shadow:-16px 0 40px rgba(0,0,0,.42)}
 /* 2026-11-01: layering was inverted — the floating window (z 40) sat ABOVE a full-screen
    drawer (z 15) and above the panel arrows (z 30), so on a phone the drawer covered the
    screen and its own close arrow was dead underneath the dock. A sheet outranks a
@@ -545,14 +549,24 @@ function _gripDx(x0, x, z) {
   const dx = (x - x0) / (z || 1);
   return Math.abs(dx) < GRIP_PX ? null : dx;
 }
-/* JAG-3xx: the visible header height — a fixed overlay must start BELOW it. */
+/* JAG-3xx: the visible header height — a fixed overlay must start BELOW it.
+   2026-12-27 (operator: "in mobile mode the editor overlaps the bottom bar"):
+   `getBoundingClientRect()` is VISUAL px while the inline `style.top`/`bottom` are
+   laid out INSIDE the zoomed tree, so at a page zoom of 1.45 the dock started ~34px
+   below the header and reserved the wrong band above the composer — the editor drifted
+   over the bottom chrome. Divide by the page scale here, ONCE, so every caller can
+   assign the value to a CSS length unchanged. */
+function _scale() {
+  return (typeof window._pageScale === "function") ? window._pageScale() : 1;
+}
 function _headerH() {
   const h = document.querySelector("header");
   const r = h && h.getBoundingClientRect();
-  return (r && r.height > 0) ? Math.round(r.height) : 44;
+  return (r && r.height > 0) ? Math.round(r.height / _scale()) : 44;
 }
 /* JAG-3xx: how many px the bottom chrome (chat composer + mobile tab bar) occupies, so
-   a fixed overlay can stop ABOVE it instead of covering buttons the user needs. */
+   a fixed overlay can stop ABOVE it instead of covering buttons the user needs.
+   Same VISUAL→CSS conversion as _headerH() (see the zoom note there). */
 function _bottomChromeH() {
   const vh = window.innerHeight || document.documentElement.clientHeight;
   let top = vh;
@@ -563,7 +577,7 @@ function _bottomChromeH() {
     if (r.height > 0 && r.top < top) top = r.top;
   }
   const h = Math.round(vh - top);
-  return (h > 0 && h < vh) ? h : 0;
+  return (h > 0 && h < vh) ? Math.round(h / _scale()) : 0;
 }
 function applyResponsive() {
   if (!state.dock) return;
@@ -900,15 +914,21 @@ function collapseAll() {
   setStatus("folders collapsed");
 }
 /* 2026-12-13 (operator: "collapse expand editor icon can be just one, click
-   and reclick"): ⊞/⊟ were two buttons; ONE toggle reads the tree — a closed
-   folder anywhere expands everything, a fully open tree collapses. The glyph
-   names the NEXT click (⊞ expands, ⊟ collapses), like the wrap button below. */
-function _anyClosedDir() {
+   and reclick"): ⊞/⊟ were two buttons; ONE toggle does both. 2026-12-27 fix: the old
+   rule ("a closed folder anywhere expands everything") could never reach its collapse
+   branch on a real workspace — expanding is lazy AND budget-capped, so a multi-thousand
+   -folder repo never becomes fully open, `_anyClosedDir()` stayed true, and the button
+   only ever expanded ("the icon does not collapse"). The toggle now OWNS its direction:
+   the FIRST click reads the tree once (any folder open -> collapse, else expand), every
+   later click flips the last action. The glyph names the NEXT click (⊞ expands, ⊟
+   collapses), like the wrap button below. */
+let _foldOpen = null;
+function _anyOpenDir() {
   if (!state.treeEl) return false;
   return Array.from(state.treeEl.querySelectorAll('.ed-trow[data-dir="1"]'))
     .some(row => {
       const kids = row.nextElementSibling;
-      return !!(kids && kids.hidden);
+      return !!(kids && !kids.hidden);
     });
 }
 function _paintFold(expanded) {
@@ -918,12 +938,15 @@ function _paintFold(expanded) {
   btn.title = expanded ? "collapse every folder" : "expand every folder";
 }
 async function toggleAll() {
-  if (_anyClosedDir()) {
-    await expandAll();
-    _paintFold(!_anyClosedDir());
-  } else {
+  if (_foldOpen === null) _foldOpen = _anyOpenDir();   // first click: read the tree once
+  if (_foldOpen) {
     collapseAll();
+    _foldOpen = false;
     _paintFold(false);
+  } else {
+    await expandAll();
+    _foldOpen = true;
+    _paintFold(true);
   }
 }
 
