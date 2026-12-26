@@ -1724,7 +1724,7 @@ class JobRegistry:
             return 0
 
     def _run_agent(self, sid, message, model=None, jid=None, sender=None, subjob=None,
-                   plan_only=False, parent_event=None):
+                   plan_only=False, parent_event=None, sender_session=None):
         """Run one real turn on an agent's session; return its final prose reply.
 
         The session's ROLE.md rides in the system prompt (section `agent-role`),
@@ -1735,6 +1735,9 @@ class JobRegistry:
         job's todos never bleed into the next. `sender` / `subjob` (JAG-322) mark a
         DELEGATED turn: the worker's chat shows the delegation came from its
         coordinator for a specific subjob, not from the human operator.
+        `sender_session` (JAG-465) is that dispatcher's SESSION id: it rides the
+        same turn so the worker's chat links back to the exact dispatch card
+        (`sender` is only the label, it can never carry the link).
         """
         # Paperclip-class daily MONEY hard stop: an agent whose session already
         # spent its `budget.max_usd_per_day` today runs NO further turn. We REFUSE
@@ -1767,6 +1770,7 @@ class JobRegistry:
         before = len((srv.load_session(sid) or {}).get("messages", []))
         for _ in srv.chat_stream_gen(sess, message, model, None, autonomous=True, jid=jid,
                                      sender=sender, subjob=subjob, plan_only=plan_only,
+                                     sender_session=sender_session,
                                      parent_event=parent_event):
             pass
         s = srv.load_session(sid) or {}
@@ -2692,10 +2696,17 @@ class JobRegistry:
             "%s jid=%s sid=%s assigned_by=%r resolved=%r psid=%r parent_ev=%s"
             % (time.strftime("%H:%M:%S"), jid, sid, _job_rec.get("assigned_by"),
                bool(_by_rec), _psid, "YES" if _parent_ev else "NO"))
+        # JAG-465: the dispatcher's SESSION id rides the delegated turn so the
+        # worker's chat links back to the exact dispatch card. `sender` (the
+        # label) can never build that link; only the session id can. Skipped
+        # when it names no session or the worker's OWN session — a self-link is
+        # meaningless.
+        _sender_sid = _psid if (_psid and _psid != sid) else ""
         for attempt in range(1, attempts + 1):
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
                                       sender=sender, subjob=sub_id,
+                                      sender_session=_sender_sid,
                                       parent_event=_parent_ev)
             except Exception as _e:  # noqa: BLE001
                 out, status, reason = "", "FAILED", str(_e)
