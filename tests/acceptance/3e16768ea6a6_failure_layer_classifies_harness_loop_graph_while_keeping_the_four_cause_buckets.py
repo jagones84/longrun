@@ -63,6 +63,10 @@ check("C2 a graph code -> graph",
 check("C3 a plan topology code -> graph",
       cl(cause="harness", code="plan.topology") == "graph")
 check("C4 a clean run -> no layer", cl(cause=None, stop_reason="goal_reached") is None)
+check("C5 an external_harness stop -> harness layer",
+      cl(cause="harness", stop_reason="external_harness") == "harness")
+check("C6 an external_harness stop derives harness even without a cause",
+      cl(outcome="failed", stop_reason="external_harness", error="boom") == "harness")
 
 # ------------------------------------------- D: finish() records the layer ---
 runmetrics.start("L1", model="m")

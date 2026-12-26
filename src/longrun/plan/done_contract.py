@@ -94,11 +94,16 @@ def _norm_acceptance(verdict):
     if verdict is None:
         return {"present": False, "ok": None, "n": 0}
     preds = verdict if isinstance(verdict, dict) else {}
+    if not preds:
+        # An EMPTY verdict holds no predicates: it is not evidence of done -
+        # a vacuous all_hold would derive done=True from nothing at all.
+        return {"present": False, "ok": None, "n": 0}
     try:
         from longrun.agent import acceptance as _acc
         ok = bool(_acc.all_hold(preds))
     except Exception:  # noqa: BLE001 — mirror all_hold: every predicate holds
-        ok = all(bool((d or {}).get("holds")) for d in preds.values())
+        ok = all(bool(d.get("holds")) if isinstance(d, dict) else False
+                 for d in preds.values())
     return {"present": True, "ok": ok, "n": len(preds)}
 
 
@@ -135,6 +140,8 @@ def assemble(acceptance=None, turn_verify=None, keepgoing=None):
     Each verdict keeps its own native shape (acceptance = `check_predicates`
     output, turn_verify = `{ok, missing}`, keepgoing = `{continue, reason}`);
     this only NORMALISES and derives `done`. Read-only, decides nothing.
+    Enablement is NOT consulted here - that is `status()`'s job; assemble
+    merges exactly the verdicts the caller chose to hold.
     """
     layers = {
         "acceptance": _norm_acceptance(acceptance),

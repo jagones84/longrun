@@ -90,7 +90,10 @@ def pick_user_message(messages):
                     if isinstance(text, str):
                         parts.append(text)
             return "".join(parts)
-        return str(content or "")
+        # Non-text content (a dict / number / bool) is NOT a prompt: refuse
+        # it (empty -> the caller's 400) instead of stringifying a Python
+        # repr into the session's transcript.
+        return ""
     return ""
 
 
@@ -249,7 +252,7 @@ def _serve(body):
                                "invalid_request_error", "session_required")
     message = pick_user_message(body.get("messages"))
     if not message.strip():
-        return 400, error_body("'messages' must end with a non-empty user message",
+        return 400, error_body("'messages' must include a non-empty user message",
                                "invalid_request_error", "message_required")
     from longrun.memory.stores import load_session
     sess = load_session(sid)
@@ -279,5 +282,13 @@ def handle(handler, method, path, qs, body):
         handler._send(405, error_body("method not allowed", "invalid_request_error",
                                       "method_not_allowed"))
         return True
-    handler._send(*_serve(body or {}))
+    try:
+        status, payload = _serve(body or {})
+    except Exception as exc:  # noqa: BLE001 - a broken turn start must ANSWER
+        # (an OpenAI 500), never raise into the dispatcher and fall through
+        # to a second, wrong handler for a route this module already claimed.
+        handler._send(500, error_body("agent-as-model failed: %s" % (exc,),
+                                      "server_error", "agent_model_error"))
+        return True
+    handler._send(status, payload)
     return True

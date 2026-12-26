@@ -133,6 +133,13 @@ if done_contract is not None:
                                                     turn_verify=_tv_ok,
                                                     keepgoing=_kg_stop)) is True)
 
+    _c = done_contract.assemble(acceptance={})
+    check("C10 an EMPTY acceptance verdict is not present (no vacuous done)",
+          _c["layers"]["acceptance"]["present"] is False and _c["done"] is None, _c)
+    _c = done_contract.assemble(acceptance={"p": "not-a-dict"})
+    check("C11 a non-dict predicate value cannot crash assemble",
+          _c["layers"]["acceptance"]["ok"] is False and _c["done"] is False, _c)
+
     # ---- D: additive — the run loop does NOT import the contract ------------
     _agent = _read("src/longrun/agent/agent.py")
     check("D1 the run loop does not import done_contract (read-only surface)",

@@ -1726,7 +1726,10 @@ def child_run_budget(parent_run_id):
       * the parent is a RUN with a resolved ceiling -> the clamp applies;
       * the parent has no ceiling (config off) -> `None`, the child keeps its
         own budget (the pre-G2 behaviour);
-      * the parent is a SESSION (chat / job dispatcher) or unknown -> `None`.
+      * the parent is a SESSION (chat / job dispatcher) or unknown -> `None`;
+      * the parent's remaining room is 0 (spent) -> 0: a REAL cap of nothing.
+        The caller MUST refuse the spawn - `_effective_budget` reads 0 as OFF,
+        so passing 0 on would start the child UNCAPPED (review C2, 2026-12-26).
     Never raises.
     """
     try:

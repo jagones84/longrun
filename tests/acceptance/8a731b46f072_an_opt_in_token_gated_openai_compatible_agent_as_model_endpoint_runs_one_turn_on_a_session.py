@@ -206,5 +206,56 @@ check("H5 api_v02.handle dispatches to agent_model BEFORE the orchestration rout
 check("H6 tools.yaml ships the feature OFF by default",
       "agent_model:" in _CFG and "enabled: false" in _CFG)
 
+# ---- I: the REAL _run_turn (stubbed starter) + the HTTP auth gate ------------
+import importlib as _il  # noqa: E402
+
+_il.reload(agent_model)  # undo the section-G _run_turn stub
+from longrun.core import events as _events      # noqa: E402
+from longrun.core import httpapi as _httpapi    # noqa: E402
+
+
+def _mk_start(mode):
+    def _start(sid, message, model=None, turn_id=None, on_finish=None):
+        if mode == "noreply":
+            on_finish("finished")
+        elif mode == "parked":
+            _events.publish("chat.parked", session=sid, turn_id=turn_id)
+            on_finish("finished")
+        elif mode == "error":
+            _events.publish("chat.error", session=sid, turn_id=turn_id,
+                            error="DISTINCTIVE-FAIL-7e")
+            on_finish("failed")
+        return {"ok": True}
+    return _start
+
+
+_orig_start = _httpapi.start_session_turn
+try:
+    _httpapi.start_session_turn = _mk_start("noreply")
+    _code, _obj = agent_model._run_turn("sess-i1", "hi", "m", 5)
+    check("I1 a turn with no reply frame is a 502", _code == 502, (_code, _obj))
+    _httpapi.start_session_turn = _mk_start("parked")
+    _code, _obj = agent_model._run_turn("sess-i2", "hi", "m", 5)
+    check("I2 a parked turn is a 503", _code == 503, (_code, _obj))
+    _httpapi.start_session_turn = _mk_start("error")
+    _code, _obj = agent_model._run_turn("sess-i3", "hi", "m", 5)
+    check("I3 a failed turn is a 502 carrying the turn's error",
+          _code == 502 and "DISTINCTIVE-FAIL-7e" in str(_obj), (_code, _obj))
+    _httpapi.start_session_turn = _mk_start("hang")
+    _code, _obj = agent_model._run_turn("sess-i4", "hi", "m", 0.3)
+    check("I4 a turn that never finishes times out as a 504",
+          _code == 504, (_code, _obj))
+finally:
+    _httpapi.start_session_turn = _orig_start
+
+_HTTP = _read("src", "longrun", "core", "httpapi.py")
+_do_post = _HTTP[_HTTP.find("def do_POST"):]
+check("I5 the HTTP layer gates POST with check_auth BEFORE api_v02 dispatch",
+      0 <= _do_post.find("check_auth(self.headers, qs)")
+      < _do_post.find('api_v02.handle(self, "POST"'))
+check("I6 a non-text content is refused, not stringified",
+      agent_model.pick_user_message(
+          [{"role": "user", "content": {"type": "image"}}]) == "")
+
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
