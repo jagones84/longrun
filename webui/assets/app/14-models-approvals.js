@@ -243,7 +243,7 @@ function renderModelMenu(q) {
   const inp = document.createElement("input");
   inp.id = "modelSearch"; inp.className = "inp";
   inp.placeholder = (compact ? "search compaction models…  " : "search models…  ") + "(↑↓ · ⏎ · esc)";
-  inp.style.cssText = "width:calc(100% - 16px);margin:2px 8px 6px;padding:6px 8px;font-size:12px";
+  inp.style.cssText = "box-sizing:border-box;width:calc(100% - 16px);margin:2px 8px 6px;padding:6px 8px;font-size:12px";
   inp.value = q || "";
   box.appendChild(inp);
   _modelItems = [];
@@ -284,7 +284,9 @@ function renderModelMenu(q) {
           : (m.reachable === false ? "configured, endpoint unreachable"
              : (m.available ? "available" : "no key"));
         const nm = document.createElement("span");
-        nm.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+        // min-width:0 lets the flex item shrink below its content width, so a long
+    // model id ELLIPSIZES instead of widening the popover past the viewport.
+    nm.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
         nm.textContent = _harness ? m.pname : m.id;
         const bg = document.createElement("span"); bg.className = "bg";
         bg.textContent = _harness ? "harness" : (m.loaded ? "loaded" : (m.ctx ? Math.round(m.ctx / 1024) + "k ctx" : ""));

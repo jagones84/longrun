@@ -1557,7 +1557,16 @@ function _gitPickReviewModel(repo) {
   if (!host.hidden) { closeModelMenuHost(); return; }
   host.hidden = false;
   host.classList.add("model-menu");
-  host.style.cssText = "position:absolute;z-index:40;min-width:240px;max-height:min(50dvh,340px);"
+  // 2026-12-26 (operator, mobile): f32647ee bounded only the HEIGHT. The host is
+  // `position:absolute` with no left/right and shrink-to-fit, so it sized to its
+  // longest row and ran past the right edge of a phone viewport (✕ off-screen).
+  // Bound the WIDTH vs `100vw`, divided by `--zoom` like the other popover rules
+  // (app.css:209), and anchor to the trigger's right edge so it grows LEFTWARD.
+  host.style.cssText = "position:absolute;right:0;z-index:40;box-sizing:border-box;"
+    + "width:min(340px,calc(100vw / var(--zoom,1) - 16px));"
+    + "max-width:calc(100vw / var(--zoom,1) - 16px);"
+    + "min-width:min(240px,calc(100vw / var(--zoom,1) - 16px));"
+    + "max-height:min(50dvh,340px);"
     + "overflow:auto;padding:4px;border:1px solid var(--line);border-radius:6px;"
     + "background:var(--panel,#12161d);box-shadow:0 8px 24px rgba(0,0,0,.45)";
   openModelMenu({
