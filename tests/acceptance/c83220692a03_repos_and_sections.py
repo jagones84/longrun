@@ -405,7 +405,10 @@ for (const k in cases) {
   out[k] = { width: l.width, rows: l.rows.map(r => ({ lane: r.lane, curves: r.curves,
     incoming: r.incoming })) };
 }
-out.svg = _gitGraphRow(_gitLanes(cases.merge, 6).rows[0], 2, "/r").split("</svg>")[0];
+// 2026-12-26: the row is TWO svgs now — the stretched lane svg and the fixed
+// node layer after it — so the probe keeps the WHOLE row; the checks below
+// read the lane geometry from the first and the merge ring from the second.
+out.svg = _gitGraphRow(_gitLanes(cases.merge, 6).rows[0], 2, "/r");
 console.log(JSON.stringify(out));
 """
     _jsfile = os.path.join(TMP, "lanes.js")
@@ -442,10 +445,12 @@ console.log(JSON.stringify(out));
     _x0 = 8
     _h = 44
     _mid = _h // 2
-    _join = _mid + 4.5       # `_GIT_DOT_R + 0.5`: branch colour meets the dot outline
-    check("lanes: the row paints the first parent down and joins the merge ring edge",
+    _join = _mid             # 2026-12-26: the curve runs to the node CENTRE; the
+    # fixed-geometry node layer paints over its end, so the join holds at any
+    # row height (the old `_GIT_DOT_R + 0.5` edge stop drifted under stretch).
+    check("lanes: the row paints the first parent down and runs the branch curve into the merge node centre",
           ('class="gl gl-0" x1="%d" y1="%d" x2="%d" y2="%d"' % (_x0, _mid, _x0, _h)) in _svg
-          and ('class="gl gl-1" d="M%d %.1f' % (_x0, _join)) in _svg
+          and ('class="gl gl-1" d="M%d %d' % (_x0, _join)) in _svg
           and 'gdm' in _svg, _svg[:220])
 else:
     print("SKIP lanes: node is not installed (the JS check cannot run here)")

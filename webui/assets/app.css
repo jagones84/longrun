@@ -3641,6 +3641,16 @@
      geometry: they never shrink. The subject absorbs the pressure instead (it is
      already ellipsized and is the least critical label on the row). */
   .gitsc .gitg { flex: 0 0 auto; }
+  /* 2026-12-26 (operator: *"deformed shapes"*): the lane cell wraps the stretched
+     lane svg and the NODE layer. The node (`.gitgnode`) is a fixed-geometry svg
+     centred on the cell — NEVER stretched — so a commit dot/ring or the WIP
+     dotted node keeps its true shape at any row height; only the lane lines
+     and curves live in the stretched svg (a line has no shape to lose), and
+     they run into the centre, where the node paints over their ends. */
+  .gitsc .gitgcell { position: relative; flex: 0 0 auto; display: block; }
+  .gitsc .gitgcell > .gitg { display: block; }
+  .gitsc .gitgnode { position: absolute; left: 0; top: 50%;
+    transform: translateY(-50%); pointer-events: none; }
   /* 2026-12-07 (operator: *"mancano i working changes"*): GitLens' Working Changes
      node — a DOTTED circle on the branch's own column (the `.gl`/`.gl-N` rules
      already give it the lane's stroke and no fill), the label italic like
@@ -3853,7 +3863,7 @@
      makes possible without growing the row past a thumb's target. */
   .gitsc .gitgrow .gitname { min-width: 0; }
   @media (max-width: 640px) {
-    .gitsc .gitrow { min-height: 0; padding: 5px 6px; align-items: flex-start; }
+    .gitsc .gitrow { min-height: 0; padding: 4px 6px; align-items: flex-start; }
     .gitsc .gitgrow { padding: 4px; align-items: flex-start; }
     /* 2026-12-09 (operator, phone screenshot: *"disc lines only in mobile"*): the rule
        above turns EVERY graph row to `align-items: flex-start` — right for a commit
@@ -3921,11 +3931,19 @@
        bodies painting over the next row). These two match that specificity. */
     .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
     .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
-    /* `height: auto`, NOT 100%: a percentage against a content-height flex row
-       resolves back to the svg's 44px attribute (proven live: rows grew, lanes
-       stayed 44px). auto + stretch is what actually fills the cross axis. */
-    .gitsc .git-graph > .gitgrow .gitg { align-self: stretch; height: auto; }
+    /* The stretch lands on the CELL (`.gitgcell`, a stretched flex item with a
+       definite height), so the lane svg's `height: 100%` resolves against the
+       CELL — not against the content-height row, where a percentage used to
+       fall back to the svg's 44px attribute (proven live 2026-12-26). The
+       NODE layer (`.gitgnode`) is NOT stretched: it stays 44px tall, centred
+       on the cell, so the dot is the same shape on a 44px row and a 160px one. */
+    .gitsc .git-graph > .gitgrow .gitgcell { align-self: stretch; }
+    .gitsc .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
     .gitsc .git-graph > .gitgrow .gitgl1 { flex-wrap: wrap; }
+    /* 2026-12-26 (operator: *"wasted space"*): the wrapped subject/meta text
+       inherits the app leading (~1.46); 1.3 keeps every line — nothing is
+       truncated — and spends the difference (a 4-line subject sheds ~8px). */
+    .gitsc .git-graph > .gitgrow .gitgb { line-height: 1.3; }
     .gitsc .git-graph > .gitgrow .gitgl2 { flex-wrap: wrap; row-gap: 1px; }
     .gitsc .git-graph > .gitgrow .gitgl2 .u-f1 { display: none; }
     .gitsc .git-graph > .gitgrow .gitref,
@@ -3954,11 +3972,21 @@
       overflow: visible; text-overflow: clip; white-space: normal; }
     /* A sync row's subject is prose too: it wraps whole on a phone instead of
        ellipsizing (the 2026-12-18 one-line compactness yields to the same
-       order); the sha stays its own segment. */
-    .gitsc .gitrow.gitsync { flex-wrap: wrap; }
-    .gitsc .gitrow.gitsync .gitname { display: block; -webkit-line-clamp: none;
-      white-space: normal; overflow: visible; text-overflow: clip;
-      word-break: break-word; }
+       order); the sha stays its own segment.
+       2026-12-26 (operator: *"wasted space"* — the subject wrapped word-by-word
+       in a narrow column and the row piled up 111px tall): as a flex row the
+       subject split the free width with the `.u-f1` spacer and the sha span,
+       so the prose got ~half the panel. The row leaves flex on a phone: plain
+       flow gives the subject the FULL width to wrap in, and the sha follows
+       it inline as compact meta text — the graph rows' own treatment. */
+    .gitsc .gitrow.gitsync { display: block; padding: 4px 6px; }
+    .gitsc .gitrow.gitsync .gitname { display: inline; -webkit-line-clamp: none;
+      white-space: normal; overflow: visible; text-overflow: clip; }
+    .gitsc .gitrow.gitsync .u-f1 { display: none; }
+    .gitsc .gitrow.gitsync .gitstat { display: inline; margin-left: 6px;
+      white-space: nowrap; }
+    .gitsc .gitrow.gitsync .git-sync-chip { display: inline-block;
+      margin-right: 5px; }
   }
   /* 2026-12-02 (operator: "why the branch doesn't have different colours? depending
      on which branch maybe? high contrast colours"): a BRANCH owns a colour, derived

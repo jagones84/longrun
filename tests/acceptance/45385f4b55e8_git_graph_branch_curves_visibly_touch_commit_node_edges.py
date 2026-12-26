@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""45385f4b55e8 — git graph branch curves visibly touch commit node edges.
+"""45385f4b55e8 — git graph branch curves join the commit node at its centre,
+under a node layer that is never stretched.
 
-WHY: the incoming pink curve ended at the node centre, then the opaque dot and its
-background-coloured outline painted over the last pixels. The outgoing curve had the
-same paint-order problem at the bottom of a merge node.
+WHY: the curves used to stop at the node's edge (`_GIT_DOT_JOIN`, a viewBox-unit
+offset) so the branch colour visibly touched the dot's outline. That held only
+while the lane svg was 44px tall: on a phone the row grows and the svg
+stretches (`preserveAspectRatio="none"`), so the offset drifted AND the node
+itself — a circle inside the same svg — deformed into a long oval (operator,
+2026-12-26: *"deformed shapes"*). Now the node rides its OWN fixed-geometry
+svg (`.gitgnode`, centred on the lane cell, painted after the lanes), and the
+curves run into the node's CENTRE: the node paints over their ends, so the
+join is exact at any row height and the dot keeps its shape.
 
 Run: python3 tests/acceptance/45385f4b55e8_git_graph_branch_curves_visibly_touch_commit_node_edges.py
 """
@@ -28,8 +35,10 @@ with open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"),
           encoding="utf-8") as f:
     SRC = f.read()
 
-check("the renderer defines a small dot-edge overlap for branch joins",
-      "const _GIT_DOT_JOIN = _GIT_DOT_R + 0.5;" in SRC)
+check("the renderer no longer stops curves at a viewBox dot-edge offset",
+      "const _GIT_DOT_JOIN" not in SRC)
+check("the node layer is built beside the lane svg (cell + fixed node svg)",
+      'class="gitgcell"' in SRC and 'class="gitgnode"' in SRC)
 
 if shutil.which("node"):
     js = r"""
@@ -44,12 +53,10 @@ function grab(name) {
     else if (src[k] === "}" && --d === 0) return src.slice(i, k + 1);
   }
 }
-const joinDecl = src.match(/const _GIT_DOT_JOIN = [^;]+;/);
 const _GIT_ROW_H = 44, _GIT_LANE_W = 22, _GIT_DOT_R = 4;
 // 2026-12-18: the row caps the inline ref chips at `_GIT_REF_MAX` — read the
 // constant from the source so this probe follows it instead of freezing today's value.
 const _GIT_REF_MAX = +(src.match(/const _GIT_REF_MAX = (\d+)/) || [0, 3])[1];
-const joinSource = joinDecl ? joinDecl[0] : "const _GIT_DOT_JOIN = 4.5;";
 const _gitLaneHue = (row, j) => row.hues[j];
 const _gitMselHas = () => false;
 const GIT_STATE = {sha: ""};
@@ -68,15 +75,15 @@ const _gitAgo = () => "";
 const _gitAbs = () => "";
 const _attr = x => String(x || "");
 const esc = _attr;
-const render = eval(joinSource + "\n" + grab("_gitGraphRow")
+const render = eval(grab("_gitGraphRow")
   + "\n;_gitGraphRow({lane:0,up:[0],down:[0],curves:[1],incoming:[2],"
   + "names:['main','pink','pink'],hues:[0,1,1],inHues:{2:1},"
   + "c:{sha:'a',short:'a',parents:['b','c'],refs:[],subject:'merge',author:'a',date:''}},3,'/repo')");
-const svg = (render.match(/<svg class="gitg"[\s\S]*?<\/svg>/) || [])[0] || "";
-const circle = svg.indexOf("<circle");
-const paths = [...svg.matchAll(/<path class="gl ([^"]+)" d="([^"]+)"/g)]
+const laneSvg = (render.match(/<svg class="gitg"[\s\S]*?<\/svg>/) || [])[0] || "";
+const nodeSvg = (render.match(/<svg class="gitgnode"[\s\S]*?<\/svg>/) || [])[0] || "";
+const paths = [...laneSvg.matchAll(/<path class="gl ([^"]+)" d="([^"]+)"/g)]
   .map(m => ({cls:m[1], d:m[2], at:m.index}));
-console.log(JSON.stringify({circle, paths, svg}));
+console.log(JSON.stringify({render, laneSvg, nodeSvg, paths}));
 """
     jsfile = os.path.join(tempfile.mkdtemp(prefix="sf-git-join-"), "probe.js")
     with open(jsfile, "w", encoding="utf-8") as f:
@@ -91,17 +98,22 @@ console.log(JSON.stringify({circle, paths, svg}));
     paths = J.get("paths") or []
     outgoing = next((x for x in paths if x["d"].startswith("M8 ")), {})
     incoming = next((x for x in paths if x["d"].startswith("M52 ")), {})
-    check("branch curves are painted after the merge node",
-          bool(J.get("svg")) and J.get("circle", -1) >= 0 and len(paths) == 2
-          and all(x["at"] > J["circle"] for x in paths),
-          (p.stderr or J.get("svg", ""))[:180])
-    check("the outgoing pink curve begins at the node's lower edge",
+    check("the stretched lane svg carries NO node (a circle there would deform)",
+          bool(J.get("laneSvg")) and "<circle" not in J.get("laneSvg", ""),
+          (p.stderr or J.get("laneSvg", ""))[:180])
+    check("the merge node rides its own fixed layer, painted after the lanes",
+          bool(J.get("nodeSvg"))
+          and '<circle class="gdm gl-0 gd-0"' in J.get("nodeSvg", "")
+          and J.get("render", "").find('class="gitgnode"')
+              > J.get("render", "").find('class="gitg"'),
+          (p.stderr or J.get("nodeSvg", ""))[:180])
+    check("the outgoing pink curve begins at the node's centre",
           "gl-1" in outgoing.get("cls", "")
-          and outgoing.get("d", "").startswith("M8 26.5"),
+          and outgoing.get("d", "").startswith("M8 22"),
           outgoing)
-    check("the incoming pink curve reaches the node's upper edge",
+    check("the incoming pink curve reaches the node's centre",
           "gl-1" in incoming.get("cls", "")
-          and incoming.get("d", "").endswith("8 17.5"),
+          and incoming.get("d", "").endswith("8 22"),
           incoming)
 else:
     print("SKIP js: node is not installed (the executed renderer check cannot run here)")

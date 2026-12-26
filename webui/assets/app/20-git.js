@@ -671,10 +671,11 @@ let _gitFilterTimer = 0;
    2px background stroke gives exactly 10px with 12px of daylight at the new pitch
    (with `r=5` the dots nearly touched at the old 18px pitch). */
 const _GIT_DOT_R = 4;
-// Branch-coloured curves overlap the node's background outline by half a CSS px.
-// Without this join, an opaque blue commit dot painted over the pink curve leaves
-// a dark-looking gap exactly where the branch is supposed to meet the commit.
-const _GIT_DOT_JOIN = _GIT_DOT_R + 0.5;
+// 2026-12-26: no dot-edge join constant any more — the branch curves run INTO
+// the node's centre and the fixed-geometry node layer (`.gitgnode`, see
+// `_gitGraphRow`) paints over their ends. The join is covered at ANY row
+// height, where a viewBox-unit offset drifted as soon as the lane svg
+// stretched past 44px and the node it measured against deformed with it.
 /* One page of history. The server clamps a page to `repogit.MAX_LOG` (60) and
    answers `more`; the panel draws this many rows, then offers the next page. */
 const _GIT_PAGE = 40;
@@ -3469,6 +3470,11 @@ function _gitGraphRow(row, width, repo) {
   // gutter (`gitcflanes`). The geometry still cannot disagree with the drawing;
   // the lines just scale vertically. All three graph-row SVGs (day, commit, WIP)
   // carry it. On a desktop the row is exactly 44px and the scale stays 1.
+  // 2026-12-26 (operator, same day: *"deformed shapes"*): the NODE is NOT in this
+  // svg — the stretch scaled its r too, and a tall row wore a long oval instead
+  // of a dot. The node rides a fixed-geometry layer of its own (`.gitgnode`,
+  // built below) centred on the cell; only lines and curves stretch, and they
+  // run INTO the centre, where the node paints over their ends.
   let svg = '<svg class="gitg" width="' + w + '" height="' + h + '" viewBox="0 0 '
     + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">';
   row.up.forEach(j => {
@@ -3477,24 +3483,21 @@ function _gitGraphRow(row, width, repo) {
   row.down.forEach(j => {
     svg += '<line class="gl ' + laneCls(j) + '" x1="' + cx(j) + '" y1="' + mid + '" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
-  svg += '<circle class="gd gd-' + dotCol + '" cx="' + cx(row.lane) + '" cy="' + mid
-    + '" r="' + _GIT_DOT_R + '"/>';
-  // The branch curves are painted AFTER the dot and stop at its outer edge. The
-  // background-coloured dot stroke used to cover their last pixels, so a pink branch
-  // looked cut short before its blue merge node even though its path reached the
-  // centre. A half-pixel overlap joins the coloured path to the outline without
-  // drawing through the dot's filled centre.
+  // The branch curves run INTO the node's centre; the node layer (painted over
+  // this svg, built below) covers their ends — the join the old dot-edge stop
+  // (`_GIT_DOT_JOIN`) faked in viewBox units, which drifted as soon as the
+  // phone stretched this svg past 44px.
   row.curves.forEach(j => {
-    const x1 = cx(row.lane), x2 = cx(j), startY = mid + _GIT_DOT_JOIN;
+    const x1 = cx(row.lane), x2 = cx(j), startY = mid;
     const c1 = startY + (h - startY) / 2;
     svg += '<path class="gl ' + laneCls(j) + '" d="M' + x1 + " " + startY + " C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + h + '"/>';
   });
   // The hue is the one the lane carried ABOVE this row (`row.inHues`, frozen before
   // a same-row rebirth); reading the live `col(j)` repainted it in the NEW branch's
-  // colour. End at the node edge, above the centre, so its outline cannot hide the join.
+  // colour. It ends at the centre, under the node layer, like the outgoing curves.
   row.incoming.forEach(j => {
-    const x1 = cx(j), x2 = cx(row.lane), endY = mid - _GIT_DOT_JOIN, c1 = endY / 2;
+    const x1 = cx(j), x2 = cx(row.lane), endY = mid, c1 = endY / 2;
     const h = (row.inHues && row.inHues[j] != null) ? row.inHues[j] : col(j);
     svg += '<path class="gl gl-' + h + (rem(j) ? " gl-remote" : "") + '" d="M' + x1 + " 0 C" + x1 + " " + c1
       + " " + x2 + " " + c1 + " " + x2 + " " + endY + '"/>';
@@ -3506,10 +3509,19 @@ function _gitGraphRow(row, width, repo) {
   // solid dot. Same data, same dot slot — only the anatomy changes, so the lane
   // geometry above is untouched. A merge is `parents.length > 1`.
   const isMerge = (c.parents || []).length > 1;
-  if (isMerge) {
-    svg = svg.replace('<circle class="gd gd-' + dotCol + '"',
-                      '<circle class="gdm gl-' + dotCol + ' gd-' + dotCol + '"');
-  }
+  // The node layer: a FIXED-geometry svg of its own (no stretch viewBox),
+  // centred on the cell — the dot/ring keeps its true shape at any row height
+  // and paints over the curve ends that run into its centre. A merge is the
+  // hollow RING, a plain commit the solid dot: the same classes the circle
+  // carried when it lived in the stretched lane svg.
+  const nodeDot = isMerge
+    ? '<circle class="gdm gl-' + dotCol + ' gd-' + dotCol + '"'
+      + ' cx="' + cx(row.lane) + '" cy="' + mid + '" r="' + _GIT_DOT_R + '"/>'
+    : '<circle class="gd gd-' + dotCol + '"'
+      + ' cx="' + cx(row.lane) + '" cy="' + mid + '" r="' + _GIT_DOT_R + '"/>';
+  const cell = '<span class="gitgcell">' + svg
+    + '<svg class="gitgnode" width="' + w + '" height="' + h + '" viewBox="0 0 '
+    + w + " " + h + '" aria-hidden="true">' + nodeDot + "</svg></span>";
   // GitLens' HEAD badge: the commit the checkout is ON carries a grey `HEAD` chip
   // beside its refs (`%D` names it `HEAD -> branch`). Without it the row only said
   // the branch, never that this is where you are.
@@ -3565,7 +3577,7 @@ function _gitGraphRow(row, width, repo) {
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
-    + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + svg
+    + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + cell
     // GitLens' anatomy, two lines: [avatar | merge glyph] subject / chips · sha author time.
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
@@ -3737,8 +3749,15 @@ function _gitGraphWcRow(wc, tip, width) {
   // short connector from the branch line to the offset node ("a destra", not on it)
   svg += '<line class="gl gl-' + col(tip.lane) + '" x1="' + laneX + '" y1="' + mid
     + '" x2="' + nodeX + '" y2="' + mid + '"/>';
-  svg += '<circle class="gl gwc gl-' + col(tip.lane) + '" cx="' + nodeX
-    + '" cy="' + mid + '" r="' + _GIT_DOT_R + '"/></svg>';
+  svg += "</svg>";
+  // The dotted node rides the same fixed-geometry layer as the commit node
+  // (`.gitgnode`, centred on the cell): in THIS svg the stretch would oval it.
+  // The connector above already runs to the node's centre (nodeX, mid), where
+  // the node's opaque disc covers its end.
+  const cell = '<span class="gitgcell">' + svg
+    + '<svg class="gitgnode" width="' + w + '" height="' + h + '" viewBox="0 0 '
+    + w + " " + h + '" aria-hidden="true"><circle class="gl gwc gl-' + col(tip.lane)
+    + '" cx="' + nodeX + '" cy="' + mid + '" r="' + _GIT_DOT_R + '"/></svg></span>';
   const label = wc.branch || "detached";
   const n = wc.files || 0;
   const clean = !n;
@@ -3792,7 +3811,7 @@ function _gitGraphWcRow(wc, tip, width) {
     + ' role="button" tabindex="0"'
     + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
     + ' title="' + _attr(label + " — " + sub + " (WIP — show the Changes)") + '">'
-    + '<span class="gitgchev" aria-hidden="true"></span>' + svg
+    + '<span class="gitgchev" aria-hidden="true"></span>' + cell
     + '<span class="gitwcbox">'
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
