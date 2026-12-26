@@ -67,7 +67,8 @@ banner instead of re-sending the command.
   **Then prove the new code is the running code**: `ActiveEnterTimestamp` must be newer than
   the newest `src/`/`webui/` mtime. Any edit after the restart voids it — restart again.
   Full procedure: project rules §"The testing head verifies ONLY what it can reach — check
-  before you dispatch".
+  before you dispatch". Canonical update sequence (pull → restart-needed? → idle-proof
+  → restart → proof-live): [`docs/UPDATING.md`](UPDATING.md).
   A CLI change needs no restart — it is a client, not the service.
 * **Never invent ids.** `AX` from `agents ls`, `JN` from `jobs ls`, `SID` from
   `sessions ls`; an unknown one fails loudly instead of creating a row.
