@@ -1573,6 +1573,15 @@ def pending_notes(session=None):
 # ---------------------------------------------------------------------------
 _COLLECT_LOCK = threading.Lock()
 _COLLECT_CACHE: dict = {"key": None, "ts": 0.0, "report": None}
+#: The last-good report for the LAST key computed, whatever it was. The WebUI
+#: asks with a key that carries its session + selected model
+#: (`/api/diagnostics?session=&model=`, 17-settings-window.js), so an
+#: exact-key-only cache is COLD on every UI call and the panel pays the whole
+#: deadline. This slot lets any call answer AT ONCE from the latest report
+#: (marked `stale`) while the exact-key recompute lands in the background
+#: (2026-12-26: the declared bound is ~1 s, the exact-key-only cache measured
+#: 3.0 s on the live path).
+_COLLECT_GLOBAL: dict = {"ts": 0.0, "report": None}
 _COLLECT_EVENT = threading.Event()
 _COLLECT_RUNNING: dict = {"on": False}
 
@@ -1597,7 +1606,9 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
     _ttl_v = cfg.get("diagnostics_cache_secs")
     ttl = float(_ttl_v) if isinstance(_ttl_v, (int, float)) else 5.0
     _dl_v = cfg.get("diagnostics_deadline_secs")
-    deadline = float(_dl_v) if isinstance(_dl_v, (int, float)) else 3.0
+    # The module's own contract is "answer in ~1 s": the deadline is the ceiling
+    # a caller may wait for the FIRST-ever report, and 3 s violated it.
+    deadline = float(_dl_v) if isinstance(_dl_v, (int, float)) else 1.0
     key = (session_id, model, host)
     now = time.monotonic()
     with _COLLECT_LOCK:
@@ -1618,6 +1629,8 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
             with _COLLECT_LOCK:
                 _COLLECT_CACHE.update(
                     {"key": key, "ts": time.monotonic(), "report": report})
+                _COLLECT_GLOBAL.update(
+                    {"ts": time.monotonic(), "report": report})
         except Exception:  # noqa: BLE001 — cache keeps the last good report
             pass
         finally:
@@ -1635,6 +1648,17 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
     # last-good yet — waits, and then at most `deadline`, never unbounded.
     if have is not None:
         out = dict(have)
+        out["stale"] = True
+        out["stale_reason"] = "diagnostics recompute in progress"
+        return out
+    # No report for THIS key, but one exists for another (the WebUI's key carries
+    # its session + model, so this is the normal case): answer AT ONCE from the
+    # global last-good — the report is global bar the selected-model check — and
+    # let the exact-key recompute land in the background. Never the deadline wait.
+    with _COLLECT_LOCK:
+        g_report = _COLLECT_GLOBAL["report"]
+    if g_report is not None:
+        out = dict(g_report)
         out["stale"] = True
         out["stale_reason"] = "diagnostics recompute in progress"
         return out

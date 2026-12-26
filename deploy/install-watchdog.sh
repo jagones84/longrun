@@ -71,6 +71,13 @@ Environment=LONGRUN_WD_GRACE=40
 # active-but-hung stay unhealthy so the net still catches them.
 Environment=LONGRUN_WD_HEALTH_CMD=$REPO/deploy/watchdog-health.sh
 ExecStart=$PY $WATCHDOG
+# The EXTERNAL half of the stale-build self-heal: the watchdog's own health probe
+# reads a healthy-but-OLD build as fine, so a merge that landed without a restart
+# is seen only by the in-process self-heal — which cannot bootstrap a process that
+# PREDATES it. This post-step reads `restart_verify.py`'s `code_loaded` verdict
+# (the ONE owner of "is the new code serving") and RESTARTS the unit when it is
+# stale; a plain restart, never the watchdog's rollback. One tick, both duties.
+ExecStartPost=$REPO/deploy/longrun-stale-restart.sh
 EOF
 
 cat > "$UNIT_DIR/${UNIT}.timer" <<EOF
