@@ -1040,7 +1040,14 @@ function showCode(show) {
    host + preview, disable the file actions and show the "no file open" hint. */
 function renderEmpty() {
   if (!state.dock) return;
-  if (state.emptyEl) state.emptyEl.hidden = false;
+  if (state.emptyEl) {
+    state.emptyEl.hidden = false;
+    // Reset any one-off honest note (e.g. a pruned dead tab) to the default hint.
+    const _t = state.emptyEl.querySelector(".ed-empty-t");
+    const _h = state.emptyEl.querySelector(".ed-empty-h");
+    if (_t) _t.textContent = "no file open";
+    if (_h) _h.textContent = "pick one from the tree";
+  }
   state.dock.querySelector(".ed-host").classList.add("hidden");
   if (state.preview) state.preview.hidden = true;
   state.dock.querySelector(".ed-save").disabled = true;
@@ -1210,6 +1217,7 @@ async function open(path, opts) {
   if (!path) return;
   buildDock();
   const wantMode = opts && opts.mode;   // JAG-395: force a viewer mode (e.g. "code" for ROLE.md)
+  const restoring = !!(opts && opts.restore) || !!state._restoringTabs;   // a boot/session restore must never toast per dead tab
   const existing = state.tabs.findIndex((t) => t.path === path);
   if (existing >= 0) {
     if (wantMode) state.tabs[existing].mode = wantMode;
@@ -1217,18 +1225,19 @@ async function open(path, opts) {
     if (existing === state.active) renderActive();   // activate() no-ops on the already-active tab
     show();
     if (!opts || opts.reveal !== false) revealInTree(path, { showPane: false });
-    return;
+    return true;
   }
   let d;
   try { d = await jget("/api/fs/read?path=" + encodeURIComponent(path) + sessionQS()); }
-  catch (e) { show(); setStatus("error: " + e); return; }
+  catch (e) { if (restoring) return { error: String(e) }; show(); setStatus("error: " + e); return false; }
   if (!d || d.error) {
     // A link the operator CLICKED must never die silently: the dock status line
     // is easy to miss, so the reason (and the path that was tried) is a toast.
     const msg = (d && d.error) ? d.error : "read error";
+    if (restoring) return { error: msg };   // restoreTabs prunes + reports once, below
     show(); setStatus(msg);
     if (typeof window.toast === "function") window.toast("cannot open " + path + " — " + msg, "err");
-    return;
+    return false;
   }
   const viewer = (d.binary && viewerFor(d.path) === "code") ? "binary" : viewerFor(d.path);
   const tab = {
@@ -1250,6 +1259,7 @@ async function open(path, opts) {
   // tree — expand its folders and select the row. `showPane: false` respects a
   // pane the operator deliberately closed; restoreTabs opts out entirely.
   if (!opts || opts.reveal !== false) revealInTree(d.path, { showPane: false });
+  return true;
 }
 
 function activate(i) {
@@ -1469,15 +1479,46 @@ async function restoreTabs() {
   // JAG-515: an empty dock is useful only when its file tree is loaded. Keep the
   // established open-by-default behavior, but never leave the tree blank.
   if (!saved || !Array.isArray(saved.paths) || !saved.paths.length) { show(); return; }
-  for (const p of saved.paths.slice(0, 12)) {
-    try {
-      await open(p, { reveal: false });   // JAG-503: a restore is not a navigation
-    } catch (e) { /* skip */ }
-  }
+  const dead = [];        // saved paths whose file no longer exists: prune them
+  const keptFailed = [];  // failed for another reason: keep for the next boot
+  state._restoringTabs = true;   // open() stays silent per dead tab; restoreTabs reports once below
+  try {
+    for (const p of saved.paths.slice(0, 12)) {
+      try {
+        const r = await open(p, { reveal: false });   // JAG-503: a restore is not a navigation
+        if (r && r.error) {
+          if (/not a file/.test(r.error)) dead.push(p); else keptFailed.push(p);
+        }
+      } catch (e) { keptFailed.push(p); }
+    }
+  } finally { state._restoringTabs = false; }
   if (typeof saved.active === "number" && saved.active >= 0 && saved.active < state.tabs.length) {
     state.active = saved.active; renderTabs(); renderActive();
   }
+  if (dead.length) {
+    // Prune dead paths from localStorage so the next boot does not retry
+    // (and re-toast) them forever. Non-"not a file" failures stay saved.
+    if (keptFailed.length) {
+      try {
+        const paths = state.tabs.filter((t) => !t.temp).map((t) => t.path).concat(keptFailed);
+        localStorage.setItem(tabsKey(), JSON.stringify({ paths, active: state.active }));
+      } catch (e) { /* ignore */ }
+    } else {
+      persistTabs();
+    }
+  }
   show();
+  if (dead.length) {
+    // ONE status for the whole restore (show()/renderEmpty already ran and
+    // cleared it); the empty state names the missing file honestly.
+    setStatus(dead.length === 1 ? "removed missing tab: " + dead[0] : "removed " + dead.length + " missing tabs");
+    if (!state.tabs.length && state.emptyEl) {
+      const _t = state.emptyEl.querySelector(".ed-empty-t");
+      const _h = state.emptyEl.querySelector(".ed-empty-h");
+      if (_t) _t.textContent = "file missing — tab removed";
+      if (_h) _h.textContent = dead[0] + " no longer exists · pick one from the tree or create it";
+    }
+  }
   // JAG-505: after a reload the ACTIVE restored file must still be LOCATED in the
   // tree (its folders expanded, its row highlighted). Restoring expands nothing
   // per file (JAG-503), so reveal the visible one exactly once here.
