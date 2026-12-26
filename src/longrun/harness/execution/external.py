@@ -53,6 +53,13 @@ DEFAULTS: dict[str, Any] = {
 
 _READ_CHUNK = 65536
 
+#: G1 (2026-12-26): ONE home for the two names a delegated turn's observability
+#: is filed under — the event kind `record_delegated_turn` publishes, and the
+#: stop reason a non-timeout harness failure is recorded with. The metric, the
+#: event and the chat seam read these names, so they cannot drift.
+EVENT_KIND = "agent.external_turn"
+FAIL_STOP = "external_harness"
+
 
 def _cfg_path() -> str:
     """The config file this module reads (env override wins, else the checkout)."""
@@ -434,3 +441,46 @@ def delegate_turn(sess: dict | None, message: str, model: str = "",
     out["harness"] = name
     out["harness_session"] = str(out.get("session_id") or "")
     return out
+
+
+def record_delegated_turn(sess: dict | None, result: dict | None,
+                          model: str = "") -> dict:
+    """Record the OUTCOME of one delegated external-harness turn (G1).
+
+    The delegated branch of ``agent.chat_once`` RETURNS before the in-process
+    loop's ``runmetrics.start``, so before this call a harness-owned turn left
+    NO metrics ledger row, NO ``agent.*`` event and NO classified failure — the
+    external loop was a black box in the observability seam. This is the ONE
+    place that closes the gap: it writes the metrics ledger row (``runmetrics``),
+    publishes an ``agent.external_turn`` event, and classifies the failure into
+    the 4 cause buckets + the engineering layer. It never raises — bookkeeping
+    must never break a turn — and returns the classification it wrote.
+    """
+    r = result if isinstance(result, dict) else {}
+    sid = str((sess or {}).get("id") or "").strip() or "external"
+    ok = bool(r.get("ok"))
+    err = str(r.get("error") or r.get("stderr") or "").strip()
+    outcome = "done" if ok else "failed"
+    stop_reason = None if ok else ("timeout" if r.get("timeout") else FAIL_STOP)
+    code = r.get("exit_code")
+    dur_ms = int(r.get("duration_ms") or 0)
+    cause = layer = None
+    try:
+        from longrun.model import runmetrics as rm
+        rec = rm.finish(sid, outcome=outcome, stop_reason=stop_reason,
+                        model=model or None, error=(err or None), code=code,
+                        duration_s=dur_ms / 1000.0)
+        cause = rec.get("failure_cause")
+        layer = rec.get("failure_layer")
+    except Exception:  # noqa: BLE001 — a ledger write must never break a turn
+        pass
+    try:
+        from longrun.core.events import publish
+        publish(EVENT_KIND, session=sid, ok=ok, harness=r.get("harness"),
+                provider=r.get("provider"), driver=r.get("driver"),
+                exit_code=code, duration_ms=dur_ms,
+                failure_cause=cause, failure_layer=layer)
+    except Exception:  # noqa: BLE001 — an event publish must never break a turn
+        pass
+    return {"ok": ok, "outcome": outcome, "stop_reason": stop_reason,
+            "failure_cause": cause, "failure_layer": layer}

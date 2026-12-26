@@ -27,6 +27,7 @@ import uuid
 
 from longrun.util.dag import blockers_state as _dag_blockers_state
 from longrun.util.dag import ready as _dag_ready          # per-node readiness (parity)
+from longrun.util.dag import validate as _dag_validate    # G3: pre-schedule topology gate
 from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was local, JAG-533)
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
@@ -1941,6 +1942,27 @@ class JobRegistry:
             # waited for coder 1). It is stored so the structure is visible and reusable.
             declared = parse_plan_deps(plan)
             deps = merge_deps(job.get("deps") or {}, declared)
+            # G3 (2026-12-26): VALIDATE the effective dep DAG before it orders the
+            # subjobs. A malformed plan — a dep id outside the team, a self-dep, a
+            # cycle — was absorbed in SILENCE (`_schedule` pre-satisfies an unknown
+            # id; `waves` breaks a cycle), so the operator never learned the declared
+            # order was impossible. ONE gate: report it (`plan.topology`), drop the
+            # edges that can never fire so the schedule still proceeds, and log the
+            # defect loudly. A WELL-FORMED plan is byte-identical to before.
+            _topo = _dag_validate(list(sessions.keys()), deps)
+            deps = _topo["deps"]
+            try:
+                from longrun.core.events import publish as _publish
+                _publish("plan.topology", job=jid, ok=_topo["ok"],
+                         nodes=len(_topo["nodes"]), edges=_topo["edges"],
+                         waves=_topo["waves"], unknown=_topo["unknown"],
+                         self_deps=_topo["self_deps"], cycle=_topo["cycle"])
+            except Exception:  # noqa: BLE001 — observability must never block a run
+                pass
+            if not _topo["ok"]:
+                sys.stderr.write(
+                    "job %s: malformed plan topology — unknown=%s self_deps=%s cycle=%s\n"
+                    % (jid, _topo["unknown"], _topo["self_deps"], _topo["cycle"]))
             # JAG-322: the plan becomes numbered, attributable SUBJOBS (J6.1, J6.2...)
             # and the delegation is written into the coordinator's own chat.
             _coord_mode = job.get("mode") == "coordinator"

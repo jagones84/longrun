@@ -41,6 +41,18 @@ _MODEL_STOPS = ("empty_reply", "invalid_reply", "no_action", "unparsable",
 # `no_progress` was reported as a clean run).
 _HARNESS_STOPS = ("no_progress", "stalled", "stale", "loop")
 
+# G4 (2026-12-26): the taxonomy's THREE engineering layers a failure belongs to
+# (Harness / Loop / Graph engineering). `classify_cause` stays the finer 4-bucket
+# cause; `classify_layer` rolls it up into the LAYER the fix must be made in, so
+# "the model drifted" (loop) stops sharing one bucket with "the topology is
+# wrong" (graph). A graph signal is recognised from its own stop reason / code
+# FIRST (the 4-bucket cause has no graph bucket by design); otherwise the cause
+# maps 1:1. KEEP the 4 buckets — this roll-up is ADDITIVE.
+_GRAPH_STOPS = ("cycle", "unknown_dep", "unreachable", "topology", "bad_plan",
+                "malformed_plan", "orphan_step", "deadlock")
+_CAUSE_LAYER = {"provider": "harness", "budget": "harness",
+                "model": "loop", "harness": "loop"}
+
 
 def classify_cause(outcome="done", stop_reason=None, error=None, code=None):
     """The ONE cause of a failed run: `provider` | `budget` | `model` | `harness`.
@@ -87,6 +99,28 @@ def classify_cause(outcome="done", stop_reason=None, error=None, code=None):
     if out not in ("", "done", "completed", "ok", "success"):
         return "harness"
     return None
+
+
+def classify_layer(cause=None, outcome="done", stop_reason=None, code=None,
+                   error=None):
+    """The engineering LAYER a failure sits in: `harness` | `loop` | `graph`.
+
+    `None` for a clean run (matching `classify_cause`). This is the coarse
+    roll-up of the 4-bucket cause onto the layer where the fix goes:
+    `provider`/`budget` are the HARNESS (plumbing + caps), `model` and the
+    residual "the loop lost the work" are the LOOP. A GRAPH failure has no
+    4-bucket cause of its own — it is recognised from a topology stop reason
+    or a `graph.*` / `plan.topology` code, and ONLY then. `cause` is the
+    `classify_cause` result; pass it to avoid classifying twice (absent, it is
+    derived here from the same inputs with the same classifier).
+    """
+    stop = str(stop_reason or "").strip().lower()
+    cd = str(code or "").strip().lower()
+    if stop in _GRAPH_STOPS or cd.startswith("graph.") or cd.startswith("plan.topology"):
+        return "graph"
+    if cause is None:
+        cause = classify_cause(outcome, stop_reason, error, code)
+    return _CAUSE_LAYER.get(str(cause or "").strip().lower())
 
 
 def start(key, model=None):
@@ -150,6 +184,9 @@ def finish(key, outcome="done", stop_reason=None, iterations=None, steps=None,
             return 0
 
     now = round(time.time(), 3)
+    # B-4: one classified cause, always present (None = a clean run). G4: the
+    # coarse layer that cause sits in, next to it (additive).
+    _cause = classify_cause(outcome, stop_reason, error, code)
     rec.update({"ended": now,
                 "iterations": _pick("iterations", iterations),
                 "steps": _pick("steps", steps),
@@ -161,8 +198,9 @@ def finish(key, outcome="done", stop_reason=None, iterations=None, steps=None,
                 # reads it as evidence (the classified `failure_cause` alone loses the
                 # distinction between, e.g., a timeout and a blocked call).
                 "code": code,
-                # B-4: one classified cause, always present (None = a clean run).
-                "failure_cause": classify_cause(outcome, stop_reason, error, code)})
+                "failure_cause": _cause,
+                "failure_layer": classify_layer(cause=_cause, stop_reason=stop_reason,
+                                                 code=code, error=error)})
     if usd is not None:
         # R6: the priced half of the same turn, from the cost ledger that already
         # owns it. Absent stays absent (a fake 0 would read as "free").
@@ -224,6 +262,7 @@ def aggregate(records):
         finished.append(rec)
     durations = []
     causes = {}
+    layers = {}
     successes = 0
     for rec in finished:
         cause = rec.get("failure_cause")
@@ -234,6 +273,15 @@ def aggregate(records):
             successes += 1
         else:
             causes[str(cause)] = causes.get(str(cause), 0) + 1
+            # G4: the coarse layer, derived from the record's own classification
+            # (a legacy record is classified on the spot, like `cause` above).
+            layer = rec.get("failure_layer")
+            if "failure_layer" not in rec:
+                layer = classify_layer(cause=cause, outcome=rec.get("outcome"),
+                                       stop_reason=rec.get("stop_reason"),
+                                       code=rec.get("code"), error=rec.get("error"))
+            if layer:
+                layers[str(layer)] = layers.get(str(layer), 0) + 1
         try:
             durations.append(float(rec["duration_s"]))
         except (KeyError, TypeError, ValueError):
@@ -251,6 +299,7 @@ def aggregate(records):
                                           + durations[n // 2]) / 2, 3)
                               if n else None),
         "failure_causes": causes,
+        "failure_layers": layers,
     }
 
 
@@ -302,6 +351,7 @@ def reconcile_stale(before=None, outcome="interrupted",
         rec["outcome"] = outcome
         rec["stop_reason"] = stop_reason
         rec["failure_cause"] = classify_cause(outcome, stop_reason)
+        rec["failure_layer"] = classify_layer(outcome=outcome, stop_reason=stop_reason)
         _write(key, rec)
         closed += 1
         keys.append(key)

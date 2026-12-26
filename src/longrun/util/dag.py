@@ -64,6 +64,52 @@ def has_cycle(items, deps):
     return seen != len(items)
 
 
+def validate(items, deps):
+    """G3: pre-execution validation of an effective ``{item: [prereq]}`` DAG.
+
+    A scheduler that must REFUSE a malformed graph (instead of surviving it)
+    needs the faults named in ONE pass. Returns a plain dict, never raises:
+
+      * ``ok``       — True only when the graph is schedulable AS DECLARED;
+      * ``nodes``    — the item ids, order-preserving, de-duplicated;
+      * ``edges``    — the count of satisfiable ``dep`` edges;
+      * ``unknown``  — prereq ids that are NOT nodes (they can never be done);
+      * ``self_deps``— items that list themselves (never satisfiable);
+      * ``cycle``    — True when the ``dep`` edges are cyclic;
+      * ``waves``    — the depth (topological waves of the cleaned graph);
+      * ``deps``     — the SAME map with the un-satisfiable edges (unknown /
+        self) dropped and duplicates collapsed, so the caller may proceed with
+        it without wedging. A cycle is NOT repaired: that needs a policy, and
+        ``cycle`` reports it instead.
+    """
+    nodes = list(dict.fromkeys(str(i) for i in (items or ())))
+    known = set(nodes)
+    clean, unknown, self_deps = {}, [], []
+    edges = 0
+    for i in nodes:
+        vals = []
+        for d in (deps.get(i) or []):
+            d = str(d)
+            if d == i:
+                if i not in self_deps:
+                    self_deps.append(i)
+                continue
+            if d not in known:
+                if d not in unknown:
+                    unknown.append(d)
+                continue
+            if d not in vals:
+                vals.append(d)
+        clean[i] = vals
+        edges += len(vals)
+    cycle = has_cycle(nodes, clean)
+    return {"ok": not (unknown or self_deps or cycle),
+            "nodes": nodes, "edges": edges,
+            "unknown": unknown, "self_deps": self_deps,
+            "cycle": cycle, "waves": len(waves(nodes, clean)),
+            "deps": clean}
+
+
 def blockers_state(blockers, status, missing_ok=True):
     """``(all_done, failed)`` for `blockers`, given an ``{id: status}`` map.
 

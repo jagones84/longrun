@@ -637,6 +637,17 @@ turn_verify:
   # bounds a pathological non-converging loop.
   max_rounds: 6                              # anti-loop: <= N extra rounds per turn
 
+# ---- agent-as-model (G6) -----------------------------------------------------
+# Opt-in OpenAI-compatible endpoint POST /v1/chat/completions: an external client
+# names one session and gets ONE turn back, OpenAI-shaped. OFF by default (while
+# false the route does not exist and every other route is unchanged). Rides the
+# SAME bearer gate as every /api path (`httpapi.do_POST` checks auth first, then
+# dispatches here). ADDITIVE: it calls the SAME detached turn starter as a WebUI
+# or Telegram turn — never a second chat path.
+agent_model:
+  enabled: false
+  timeout_secs: 300          # how long to wait for the turn before a 504
+
 # ---- run budget (R3) ---------------------------------------------------------
 # Hard ceiling on cumulative prompt+completion tokens for ONE run tree (the run
 # plus every subagent it spawns). 0 = off (today's behaviour). Checked after each
