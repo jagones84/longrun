@@ -62,14 +62,16 @@ from longrun.agent import agent as A  # noqa: E402
 
 _n1 = A._repeat_block_note("job.create", "exit=126 not a coordinator", 1, [])
 _n2 = A._repeat_block_note("job.create", "exit=126 not a coordinator", 2, [])
-check("A1 the directive interpolates the repeat count", "#1" in _n1 and "#2" in _n2,
-      (_n1[:80], _n2[:80]))
-check("A2 the two notes are NOT byte-identical", _n1 != _n2)
+# 2026-12-27: the directive no longer interpolates the count, so the two
+# notes ARE byte-identical and I-2 can bound the chain (pin 5cc3409581e6).
+check("A1 the directive carries no interpolated repeat count",
+      "#1" not in _n1 and "#2" not in _n2, (_n1[:80], _n2[:80]))
+check("A2 the two notes ARE byte-identical", _n1 == _n2)
 _seen = {}
 _first = A.inject_repeat_decision("nudge", _n1, _seen, 1)
 _second = A.inject_repeat_decision("nudge", _n2, _seen, 1)
-check("A3 I-2 lets BOTH through at cap=1, so it can never bound the chain",
-      _first is False and _second is False, (_first, _second))
+check("A3 I-2 suppresses the second identical note at cap=1",
+      _first is False and _second is True, (_first, _second))
 
 # ---- B) the ceiling exists and resolves like its siblings -------------------
 check("B1 the resolver exists", callable(getattr(A, "blocked_repeat_cap", None)))

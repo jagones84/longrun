@@ -2789,7 +2789,7 @@ def _stuck_note(tool, obs, fail_streak, repeats, hints):
     route? ask the user?) and reminds it that it has skills and tools."""
     why = []
     if fail_streak >= 2:
-        why.append("'%s' has failed %d times in a row" % (tool, fail_streak))
+        why.append("'%s' has failed repeatedly in a row" % tool)
     if repeats >= 1:
         why.append("you just repeated the SAME call")
     return "\n".join([
@@ -2815,7 +2815,7 @@ def _repeat_block_note(tool, err, repeats, hints):
     a stuck model burned the step budget looping and then resigned with a bare
     "mi fermo e chiedo" (session v176: 3x `adb ... input tap` -> exit 1)."""
     return "\n".join([
-        "SYSTEM (harness) — CALL BLOCKED (repeat #%d). It was NOT executed." % repeats,
+        "SYSTEM (harness) — CALL BLOCKED. It was NOT executed.",
         "You already ran exactly this `%s` and it FAILED:" % tool,
         "  %s" % ((err or "").strip() or "(no error text)"),
         "Re-running it verbatim will fail again. Do ONE of these NOW:",
@@ -2979,7 +2979,7 @@ def _repeat_success_block_note(tool, repeats, hints):
     else:
         route = " that actually addresses the question"
     return "\n".join([
-        "SYSTEM (harness) — CALL BLOCKED (repeat #%d). It was NOT executed." % repeats,
+        "SYSTEM (harness) — CALL BLOCKED. It was NOT executed.",
         "You already called `%s` and got the IDENTICAL observation — re-running it "
         "cannot return anything new." % tool,
         "Do NOT repeat it. Do ONE of these NOW:",
@@ -3086,8 +3086,8 @@ def _repeat_warn_note(tool, repeats):
     change approach or finish, not to test whether the harness blinks.
     """
     return "\n".join([
-        "SYSTEM (harness) — REPEAT WARNING: `%s` has been refused %d times "
-        "with an identical result." % (tool, repeats),
+        "SYSTEM (harness) — REPEAT WARNING: `%s` has been refused repeatedly "
+        "with an identical result." % tool,
         "It is answered from the RECORDED result (cache/receipt above) and "
         "will NOT be re-executed. This turn will NOT be stopped for "
         "repeating a successful call — repetition of a success is never "
@@ -3137,8 +3137,8 @@ def _repeat_fail_warn_note(tool, repeats, recorded=""):
     (`chat_tool_steps`, `chat_tool_iters`, keepgoing rounds, wall clock).
     """
     return "\n".join([
-        "SYSTEM (harness) — REPEAT WARNING (failed): `%s` has failed %d "
-        "times with the same error in this turn." % (tool, repeats),
+        "SYSTEM (harness) — REPEAT WARNING (failed): `%s` has failed repeatedly "
+        "with the same error in this turn." % tool,
         "The recorded EXACT failure, unmasked and untruncated — this is "
         "the cause to act on:",
         str(recorded or "").strip() or "(no recorded failure text)",
@@ -11269,7 +11269,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _same_obs = _obs_identity(_call_obs.get(_call_h)) == _obs_identity(obs)
             _call_obs[_call_h] = obs
             _same_obs_n[_call_h] = (_same_obs_n[_call_h] + 1) if _same_obs else 0
-            if not _same_obs:
+            # 2026-12-27: a varying-window reread changes _call_h every round,
+            # so _same_obs stays False and the progress add below fired even
+            # when every significant line was already seen for that path.
+            # No new significant line => no new fact.
+            _reread_no_new_lines = False
+            if tool == "fs.read" and isinstance(args, dict) and args.get("path"):
+                _rp_pre = _norm_path_key(args.get("path"), sess)
+                _seen_pre = _read_seen_lines.get(_rp_pre) or set()
+                if _seen_pre:
+                    _sig_pre = [ln for ln in _read_content_lines(obs) if len(ln) >= 8]
+                    _reread_no_new_lines = (len(_sig_pre) >= 3
+                                            and all(ln in _seen_pre for ln in _sig_pre))
+            _no_new_fact = _same_obs or _reread_no_new_lines
+            if not _same_obs and not _reread_no_new_lines:
                 _blocked_by_hash.pop(_call_h, None)  # progress: clear only THIS call
                 # 2026-12-25 (progress gate): this call produced a NEW fact —
                 # record its hash (once) and clear its chain snapshots. The

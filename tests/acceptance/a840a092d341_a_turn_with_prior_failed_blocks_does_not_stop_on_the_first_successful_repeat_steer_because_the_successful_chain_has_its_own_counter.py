@@ -186,8 +186,10 @@ check("D3 the failed branch keeps its own counter and cap, but past the "
       and "_blocked_repeat = 0" in _fseg
       and "_repeat_fail_record(" in _fseg
       and '_kg_stop_reason = "blocked_repeat"' not in _fseg)
+# 2026-12-27: the no-new-lines reread predicate (5cc3409581e6) sits between
+# the counter assignment and the progress clear; the clear itself is unchanged.
 check("D4 progress clears the successful chain for THAT call only (no stale accumulation)",
-      "_blocked_by_hash.pop(_call_h, None)" in SRC[SRC.index("_same_obs_n[_call_h] ="):][:400])
+      "_blocked_by_hash.pop(_call_h, None)" in SRC[SRC.index("_same_obs_n[_call_h] ="):][:2000])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
