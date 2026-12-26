@@ -6210,9 +6210,10 @@ def main():
     # (the old 60 s bound exited mid-step with the resume unable to continue
     # it) — parked turns leave the in-flight set at their next step boundary.
     # 2026-12-15 (reliability): the wait has a true overall deadline — the
-    # same value restart owns (`restart.idle_wait_secs`) — past which the
-    # process exits anyway, ledger-naming the still-live turns, and boot
-    # resume continues them. A wedged turn must never block the exit forever.
+    # same value restart owns (`restart.shutdown_budget_secs`, the STOP
+    # budget, not the 1800 s idle wait) — past which the process exits
+    # anyway, ledger-naming the still-live turns, and boot resume continues
+    # them. A wedged turn must never block the exit forever.
     def _on_stop(signum, _frame):
         try:
             from longrun.core import inflight as _inflight

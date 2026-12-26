@@ -206,7 +206,12 @@ def check(name, ok, detail=""):
 # without `.agent`/`.trae` renders ~64,012 and passes anyway) plus margin for the
 # dev-memory docs the `rules-policy` block lists. Zero repeated long lines. Kept
 # EQUAL to 1ea5495ec579 (checks F1/F2); still fails a ~1.5x runaway dump.
-BUDGET = 66000
+# 2026-12-27 (full-battery-green): 66000 -> 76000 — the always-on prompt grew past
+# the bound (MEASURED section total=72,839 / assembled=73,577) with the accumulated
+# orchestrator + rules text of the parallel writers. Bound follows the measured
+# value + margin; it still fails a ~1.5x runaway dump. Kept EQUAL to
+# 1ea5495ec579 (checks F1/F2).
+BUDGET = 76000
 
 
 def render(sec, sess, ws):

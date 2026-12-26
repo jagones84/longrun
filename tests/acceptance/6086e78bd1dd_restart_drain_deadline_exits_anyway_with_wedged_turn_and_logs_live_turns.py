@@ -6,19 +6,20 @@ WHY (design brief — requirement / boundary / I/O entry / invariant / seam):
 
 - Requirement: `_drain_and_exit` (core/restart.py) looped `while True:
   wait_idle(chunk)` forever and the SIGTERM handler looped
-  `while not wait_idle(5.0)` forever — `restart_idle_wait_secs` (1800) was
-  only a poll slice, so a turn that never reaches a park boundary blocked
-  every exit; only the service manager's SIGKILL escaped. The drain now has
-  a true overall deadline; past it the process exits anyway and durable
-  checkpoint resume (`inflight.recover`, pin 86a46c73cd19) continues the
-  live turns. Fast drains are unchanged: exit as soon as the set is idle.
-- Boundary: restart.py owns the deadline; the value is the one already
-  configured (`idle_wait_secs`: env `LONGRUN_RESTART_IDLE_WAIT` >
-  `runtime.restart_idle_wait_secs` > 1800 — the bound config/tools.yaml
-  already documents as "after this many seconds the restart forces anyway,
-  so a stuck turn cannot block it forever"). No new knob, no literal.
-  httpapi's SIGTERM handler mirrors the same value via
-  `restart.idle_wait_secs` — one home for the rule.
+  `while not wait_idle(5.0)` forever — the idle wait (1800) was only a poll
+  slice, so a turn that never reaches a park boundary blocked every exit;
+  only the service manager's SIGKILL escaped. The drain now has a true
+  overall deadline; past it the process exits anyway and durable checkpoint
+  resume (`inflight.recover`, pin 86a46c73cd19) continues the live turns.
+  Fast drains are unchanged: exit as soon as the set is idle.
+- Boundary: restart.py owns the deadline; the value is the SHUTDOWN budget
+  (`shutdown_budget_secs`: env `LONGRUN_SHUTDOWN_BUDGET` >
+  `runtime.shutdown_budget_secs` > `DEFAULT_SHUTDOWN_BUDGET`, capped at
+  `_SHUTDOWN_BUDGET_MAX`). 2026-12-26: the deadline is the STOP budget, not
+  the 1800 s idle wait — a stop phase stretching to half an hour was the
+  measured defect. No new knob, no literal. httpapi's SIGTERM handler
+  mirrors the same value via `restart.shutdown_budget_secs` — one home for
+  the rule.
 - I/O entry: unchanged — the drain still runs in its own thread and the
   signal handler still loops wait_idle slices; the deadline is a monotonic
   VALUE read once at drain start, not a second timer process.
@@ -90,7 +91,7 @@ try:
     armed.clear()
     ledger.clear()
     shutdown.reset_requested()
-    os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "0.3"
+    os.environ["LONGRUN_SHUTDOWN_BUDGET"] = "0.3"
     t0 = time.monotonic()
     _t = threading.Thread(target=lambda: real_drain("p", "me", 0.05),
                           daemon=True)
@@ -114,7 +115,7 @@ try:
     armed.clear()
     ledger.clear()
     shutdown.reset_requested()
-    os.environ["LONGRUN_RESTART_IDLE_WAIT"] = "1800"
+    os.environ["LONGRUN_SHUTDOWN_BUDGET"] = "60"
     t0 = time.monotonic()
     real_drain("p", "me", 5.0)
     elapsed = time.monotonic() - t0
@@ -151,13 +152,13 @@ try:
     httpapi_src = open(os.path.join(REPO, "src/longrun/core/httpapi.py"),
                        encoding="utf-8").read()
     check("D1 the SIGTERM handler reads the deadline from restart",
-          "idle_wait_secs" in httpapi_src
+          "shutdown_budget_secs" in httpapi_src
           and "restart_deadline_exceeded" in httpapi_src,
           "the SIGTERM path does not mirror the drain deadline")
 finally:
     restart._arm_exit = _real_arm
     restart.ledger = _real_ledger
-    os.environ.pop("LONGRUN_RESTART_IDLE_WAIT", None)
+    os.environ.pop("LONGRUN_SHUTDOWN_BUDGET", None)
     for _sid in ("wedged", "me"):
         try:
             inflight.end(_sid)

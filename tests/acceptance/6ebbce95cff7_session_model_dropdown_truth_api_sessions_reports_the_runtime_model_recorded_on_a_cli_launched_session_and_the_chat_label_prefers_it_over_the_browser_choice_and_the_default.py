@@ -88,10 +88,15 @@ _write(_doc("defaulted", EMBER, EMBER))
 
 rows = {r["id"]: r for r in stores.list_sessions()}
 
+_httpapi_src = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),
+                    encoding="utf-8").read()
 check("A1 /api/sessions source serves stores.list_sessions()",
-      '"sessions": annotate_naming(list_sessions())'
-      in open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),
-              encoding="utf-8").read())
+      # 2026-12-26 (scale mandate): the route now builds the rows once
+      # (`_rows = list_sessions()`), annotates naming AFTER the architect
+      # ensure, and returns `{"sessions": _rows}` — no single-expression form.
+      "list_sessions()" in _httpapi_src
+      and "annotate_naming(_rows)" in _httpapi_src
+      and '"sessions": _rows' in _httpapi_src)
 check("A2 a CLI/API-launched session is reported with its runtime model",
       rows.get("cli-nano", {}).get("model") == NANO,
       rows.get("cli-nano"))

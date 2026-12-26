@@ -82,7 +82,7 @@ check("A6 the menu still opens ABOVE its trigger",
       re.search(r"#modelMenu \{[^}]*bottom: calc\(100% \+ 8px\);", HTML) is not None)
 check("A7 an item name may ellipsize, never overflow the row",
       re.search(
-          r"nm\.style\.cssText = \"flex:1;overflow:hidden;"
+          r"nm\.style\.cssText = \"flex:1;min-width:0;overflow:hidden;"
           r"text-overflow:ellipsis;white-space:nowrap\"",
           HTML,
       ) is not None)

@@ -109,7 +109,8 @@ JOBS = _read("src/longrun/orchestrate/jobs.py")
 check("E1 _notify delivers kind=handoff with the job id as sender",
       'kind="handoff"' in JOBS
       and 'sender={"type": "job", "id": str(jid)}' in JOBS
-      and 'payload={"job": str(jid), "status": job.get("status")}' in JOBS)
+      and '{"job": str(jid), "status": job.get("status")' in JOBS
+      and "payload=_payload" in JOBS)
 
 # ---- F: the loop drains a handoff as an OBSERVATION -------------------------
 AGENT = _read("src/longrun/agent/agent.py")

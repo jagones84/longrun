@@ -146,7 +146,10 @@ check("C3 it names a WINDOW read that fits the observation limit",
 _agent_src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
                   encoding="utf-8").read()
 _batch_call = _agent_src.split("obs = _apply_chat_batch(sess, act, on_event, api_v02,")[1]
-_branch = _batch_call.split("continue", 1)[0]
+# The batch branch ends at the statement after it (`tc = _chat_tool_call(...)`);
+# splitting on a bare "continue" mis-sliced because anti-loop bookkeeping inside
+# the branch contains real `continue` statements (2026-12-26 re-pin).
+_branch = _batch_call.split("tc = _chat_tool_call(act, api_v02)", 1)[0]
 check("D1 the batch branch injects the builder's text as-is",
       '_inject(obs, "observation")' in _branch and "Continue:" not in _branch, _branch[-200:])
 _builder = _agent_src.split("def _apply_chat_batch(")[1].split("\ndef ")[0]

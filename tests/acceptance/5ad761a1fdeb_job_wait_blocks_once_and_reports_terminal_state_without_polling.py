@@ -68,10 +68,14 @@ def run_with(seq, args):
 
 
 r = run_with([J], {"job": "J9"})
-check("B1 a finished job returns state=done with id, status and digest",
+check("B1 a finished job returns state=done with id, status and the worker digest",
       r.get("ok") is True and r.get("state") == "done" and r.get("job") == "J9"
-      and r.get("status") == "done" and "J9" in str(r.get("result") or r.get("stdout")),
-      str({k: r.get(k) for k in ("ok", "state", "job", "status")}))
+      and r.get("status") == "done"
+      # J161.1: `result` carries the workers' FULL results; the job id rides in
+      # `stdout` (`job J9 ended: …`), never inside `result`.
+      and "A1: ok" in str(r.get("result") or "")
+      and "J9" in str(r.get("stdout") or ""),
+      str({k: r.get(k) for k in ("ok", "state", "job", "status", "result")}))
 check("B2 the delivery mode rides along (steer vs turn is visible)",
       (r.get("notified") or {}).get("mode") == "turn", str(r.get("notified")))
 

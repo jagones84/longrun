@@ -137,7 +137,7 @@ check("C2 the operator `diagnostics` is not mis-listed as a per-paper group",
 api_src = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"),
                encoding="utf-8").read()
 check("D1 api_v02 serves GET /api/diagnostics via diagnostics.collect",
-      'path == "/api/diagnostics"' in api_src and "diagnostics.collect(" in api_src)
+      'path == "/api/diagnostics"' in api_src and "diagnostics.collect" in api_src)
 
 # ------------------------------------------------- E: documented --------
 usage = forge.__doc__ or ""

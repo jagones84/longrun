@@ -177,7 +177,7 @@ check("D2 the list seeds it from the server flag (`s.naming`)",
 check("D3 a stale list cannot erase a just-arrived start",
       "_namingReqEpoch" in src and "_namingSeen[s.id]" in src)
 check("D4 the server flag is published on the list route",
-      'annotate_naming(list_sessions())' in api)
+      '_rows = annotate_naming(_rows)' in api)
 
 # ---- E: the 🏷 CONTROL animates in place and follows the same lifecycle -----
 # Operator, second report: "i intended the icon in the sidebar … it remains changed,
