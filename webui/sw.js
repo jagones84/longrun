@@ -134,7 +134,21 @@ self.addEventListener("fetch", (e) => {
   // Network-first for the shell; fall back to the cached copy when offline.
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      // 2026-12-26 (freeze incident): the network fetch is BOUNDED. A server
+      // that accepts the connection and then stalls (single-GIL saturation, a
+      // restart window) left this await pending forever, and with it the
+      // document navigation itself — an already-installed client sat on a
+      // "loading" page that never painted and never errored, while the data
+      // sat intact on disk. The abort lands in the same catch as a network
+      // failure, so a stall degrades to the cached shell like being offline.
+      const _ctl = new AbortController();
+      const _timer = setTimeout(() => _ctl.abort(), 10000);
+      let res;
+      try {
+        res = await fetch(req, { signal: _ctl.signal });
+      } finally {
+        clearTimeout(_timer);
+      }
       if (res && res.ok && (url.pathname === "/" || url.pathname === "/index.html"
                             || url.pathname === "/orbit")) {
         const c = await caches.open(CACHE);
