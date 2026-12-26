@@ -57,8 +57,15 @@ check("fold owns its tap (own handler, stopPropagation before row link)",
 check("CSS indents by depth, tints bosses, fold arrow always visible",
       '.sess[data-org-depth="1"]' in css and ".sess.boss .t" in css
       and ".sess .orgfold" in css and "opacity: 1" in css
-      and "width: 28px; height: 28px" in css and ".orgfold-slot" in css
+      and "width: 18px; height: 18px" in css and ".orgfold-slot" in css
       and ".sess.orghidden { display: none; }" in css)
+check("fold arrow is team-chevron size, plain (no chip box)",
+      "width: 18px; height: 18px" in css and "border-radius: 6px" in css)
+check("depth indent minimal and capped (deep orgs never push names right)",
+      '.sess[data-org-depth="1"] { padding-left: 12px; }' in css
+      and '.sess[data-org-depth="2"] { padding-left: 16px; }' in css
+      and '.sess[data-org-depth="6"] { padding-left: 20px; }' in css
+      and "padding-left: 80px" not in css)
 
 # --- Delivery: via tool stamped into the envelope ---
 check("delivery.send accepts a via tool name",
