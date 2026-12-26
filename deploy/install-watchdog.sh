@@ -77,7 +77,7 @@ ExecStart=$PY $WATCHDOG
 # PREDATES it. This post-step reads `restart_verify.py`'s `code_loaded` verdict
 # (the ONE owner of "is the new code serving") and RESTARTS the unit when it is
 # stale; a plain restart, never the watchdog's rollback. One tick, both duties.
-ExecStartPost=$REPO/deploy/longrun-stale-restart.sh
+ExecStartPost=/bin/bash $REPO/deploy/longrun-stale-restart.sh
 EOF
 
 cat > "$UNIT_DIR/${UNIT}.timer" <<EOF
