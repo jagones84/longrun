@@ -145,6 +145,43 @@ def _timeout_s():
     return max(1, _cfg.tuning_int("embed_timeout_s", DEFAULT_TIMEOUT_S))
 
 
+_LOCAL_MODELS = {}
+_LOCAL_LOCK = threading.Lock()
+
+
+def _embed_local(mid, texts):
+    """On-device embedding via sentence_transformers (local: refs).
+
+    Returns (vecs, usage) or (None, usage-with-error); sets last_error()
+    with the exact cause. NEVER falls back to the router chat model.
+    """
+    try:
+        with _LOCAL_LOCK:
+            model_obj = _LOCAL_MODELS.get(mid)
+            if model_obj is None:
+                from sentence_transformers import SentenceTransformer
+                model_obj = SentenceTransformer(mid)
+                _LOCAL_MODELS[mid] = model_obj
+    except Exception as e:  # noqa: BLE001 — loader failure is the exact cause
+        reason = "local embedding load failed for %s: %s: %s" % (mid, type(e).__name__, str(e)[:300])
+        _set_error(reason)
+        return None, {"tokens": 0, "cost_usd": None, "error": reason}
+    try:
+        raw = model_obj.encode(list(texts))
+        vecs = [[float(x) for x in row] for row in raw]
+    except Exception as e:  # noqa: BLE001
+        reason = "local embedding encode failed for %s: %s: %s" % (mid, type(e).__name__, str(e)[:300])
+        _set_error(reason)
+        return None, {"tokens": 0, "cost_usd": None, "error": reason}
+    if len(vecs) != len(texts) or any(not v for v in vecs):
+        reason = "local embedding for %s returned %d of %d vectors" % (mid, len(vecs), len(texts))
+        _set_error(reason)
+        return None, {"tokens": 0, "cost_usd": None, "error": reason}
+    _set_error(None)
+    tokens = sum(max(1, len(str(t).split())) for t in texts)
+    return vecs, {"tokens": tokens, "cost_usd": 0.0}
+
+
 def embed_texts(texts, model=None, timeout=None):
     """Embed a batch -> (list of float vectors, usage dict) or (None, {}).
 
@@ -164,6 +201,10 @@ def embed_texts(texts, model=None, timeout=None):
         _set_error(reason)
         return None, {"tokens": 0, "cost_usd": None, "error": reason}
     ref = (model if model is not None else model_ref()) or ""
+    # local: refs are on-device (sentence_transformers) — never the HTTP
+    # provider table and NEVER the router chat "default" fallback below.
+    if ref.startswith("local:"):
+        return _embed_local(ref[len("local:"):].strip(), texts)
     provider_error = ""
     if ref:
         try:

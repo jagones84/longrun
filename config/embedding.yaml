@@ -120,7 +120,7 @@ models:
     label: BGE-M3 (local, multilingual)
     dim: 1024
     price_per_mtok: 0.0
-    notes: Local, free, multilingual + code.
+    notes: RECOMMENDED DGX-local pick — runs on-device via sentence_transformers (free, no key, no router); 1024d, multilingual + code, 8192-token context.
   - id: local:intfloat/e5-large-v2
     provider: local
     label: E5 large v2 (local)
