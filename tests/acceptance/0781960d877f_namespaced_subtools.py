@@ -247,12 +247,12 @@ _wait_spec = (registry.tool_spec("sessions.wait") or {}).get("schema") or {}
 check("F a RUNNING peer gets the message through the steer inbox",
       r_send_run.get("ok") is True and r_send_run.get("mode") == "steer"
       and r_send_run.get("message_id")
-      and any("[message from session me-1]" in t for t in steered), str(steered))
+      and any("[message from session me-1 via sessions.send]" in t for t in steered), str(steered))
 check("F2 an IDLE peer gets a real server-side turn (Orchestrator dispatch)",
       r_send_idle.get("ok") is True and r_send_idle.get("mode") == "turn"
       and r_send_idle.get("message_id")
       and dispatched and dispatched[0]["session"] == "peer-idle"
-      and "[message from session me-1]" in dispatched[0]["message"], str(dispatched))
+      and "[message from session me-1 via sessions.send]" in dispatched[0]["message"], str(dispatched))
 check("F3 a missing session, a self-send and an empty message are refused",
       r_send_missing.get("ok") is False and "no such session" in r_send_missing.get("error", "")
       and r_send_self.get("ok") is False
