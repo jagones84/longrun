@@ -87,9 +87,10 @@ def between(text, start, end):
 
 # ---- A: the strip ---------------------------------------------------------
 KEYS = ("plan", "files", "queue", "bg", "goal")
-check("A1 five icon toggles, each with a name and a tooltip",
+check("A1 five icon toggles + voice toggle, each with a name and a tooltip",
       all(('data-cs="%s"' % k) in STRIP for k in KEYS)
-      and STRIP.count('class="cs-tab"') == 5
+      and STRIP.count('class="cs-tab"') == 6  # 5 strip toggles + speakBtn (2026-12-26 mandate: voice moved to top row)
+      and 'id="speakBtn"' in STRIP
       and STRIP.count("aria-label=") >= 5 and STRIP.count("title=") >= 5)
 check("A2 the status label sits after the icons, polite, and collapses when empty",
       '<span id="csLabel" class="cs-label" aria-live="polite"></span>' in STRIP

@@ -13,7 +13,7 @@ import { _syncAttachmentBusyUI } from './05-transcript.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
 import { micToggle, voiceUpgrade } from './07-voice.js';
 import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
-import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _paintSessView} from './09-sessions.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _railLevelStep, _railLevelNextLabel, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _paintSessView} from './09-sessions.js';
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
@@ -1139,7 +1139,8 @@ function _paintRailToggle() {
   const b = $("railToggleAll"); if (!b) return;
   const isOpen = _railGroupsOpen();
   b.classList.toggle("is-open", isOpen);
-  const l = isOpen ? "collapse all groups" : "expand all groups";
+  /* Stepped level collapse (2026-12-26): the name says the NEXT level step. */
+  const l = _railLevelNextLabel();
   b.title = l; b.setAttribute("aria-label", l);
 }
 function _anyInspOpen() {
@@ -1153,7 +1154,7 @@ function _paintInspToggle() {
   const l = isOpen ? "collapse all inspector sections" : "expand all inspector sections";
   b.title = l; b.setAttribute("aria-label", l);
 }
-$("railToggleAll").onclick = () => _setAllGroups(_railGroupsOpen());
+$("railToggleAll").onclick = () => _railLevelStep();
 $("inspToggleAll").onclick = () => _setAllInspector(!_anyInspOpen());
 /* A manual open/close of ONE group or one CoT repaints the aggregate toggle, so the
    icon can never claim a state the page is not in (`toggle` does not bubble, hence

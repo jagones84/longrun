@@ -785,6 +785,35 @@ function _setAllGroups(collapse) {
   document.querySelectorAll("#sessions .sgroup")
     .forEach(sec => _paintGroupOpen(sec, !collapse));
 }
+/* Stepped level collapse (operator, 2026-12-26): the header collector walks the
+   rail hierarchy ONE level per click — 0 all rows · 1 leaf sessions hidden
+   (bosses + team headers) · 2 boss rows hidden too (team headers only) · 3 team
+   headers hidden — then expands back step by step (ping-pong). ONE level variable;
+   the existing rendering honours it through container classes on #sessions
+   (app.css `rail-lvl*`), so per-team/per-boss folds keep working untouched. */
+let _railLevel = 0;
+let _railLevelDir = 1;   // +1 collapsing toward 3, -1 expanding back toward 0
+function _applyRailLevel() {
+  const box = $("sessions"); if (!box) return;
+  box.classList.toggle("rail-lvl1", _railLevel >= 1);
+  box.classList.toggle("rail-lvl2", _railLevel >= 2);
+  box.classList.toggle("rail-lvl3", _railLevel >= 3);
+}
+function _railLevelStep() {
+  _railLevel += _railLevelDir;
+  if (_railLevel >= 3) { _railLevel = 3; _railLevelDir = -1; }
+  else if (_railLevel <= 0) { _railLevel = 0; _railLevelDir = 1; }
+  _applyRailLevel();
+  _paintRailToggle();
+  return _railLevel;
+}
+function _railLevelNextLabel() {
+  if (_railLevelDir > 0) return ["collapse sessions \u2014 keep bosses and teams",
+    "collapse bosses \u2014 keep only team headers",
+    "collapse everything \u2014 hide team headers too"][_railLevel];
+  return ["", "expand sessions \u2014 show every row",
+    "expand bosses", "expand teams"][_railLevel];
+}
 /* JAG-415: rank every org agent by a DEPTH-FIRST walk of the reports_to tree, so
    the rail lists orchestrators first, in ORG order — never "last used". Agents not
    wired into the tree fall back to their id order; non-agents keep server order.
@@ -1827,6 +1856,7 @@ async function _loadSessionsOnce() {
   _paintSessView();   // sessions-project-view: the teams/projects switch follows the render
   _repaintCtx();   // JAG-424g: re-apply the context ring on the freshly rendered active row
   modelLabel();   // JAG-157: reflect the active session's model once the cache is filled
+  _applyRailLevel();    // stepped level collapse survives a re-render (container classes)
   _paintRailToggle();   // d2e58ffba442: the rail's one fold control follows the real groups
   _ensureAvailableModel();   // a retired/removed model must not strand this chat
   renderRuns();   // JAG-479: the rail's count + panel rows follow the REAL payload
@@ -1834,7 +1864,7 @@ async function _loadSessionsOnce() {
 }
 
 // M3: module exports
-export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
+export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _railLevelStep, _applyRailLevel, _railLevelNextLabel, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
 
 // M3: registry for 01-core (leaf module) — getter keeps the binding live.
 Object.defineProperty(R, "_agents", { get: () => _agents });
