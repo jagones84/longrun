@@ -294,10 +294,9 @@ class AgentRegistry:
                 return True
             mgr = self.resolve(mgr_id)
             if mgr is None:
-                # Unresolvable reports_to: only the literal Architect session
-                # id is exempt; anything else (incl. dangling architect_*)
-                # fails closed.
-                return mgr_id == "architect"
+                # Unresolvable reports_to fails closed — including a dangling
+                # literal "architect" with no Architect record in the store.
+                return False
             if str(mgr.get("session") or "") == "architect":
                 return True  # the Architect: never disqualifies
             # Walk the manager chain (cycle-safe): any same-team ancestor
@@ -318,9 +317,6 @@ class AgentRegistry:
                     break
                 cur = self.resolve(nxt)
                 if cur is None:
-                    # Only the literal Architect session id breaks the walk.
-                    if nxt == "architect":
-                        break
                     return False  # dangling ancestor: fail closed
             return True
         except Exception:  # noqa: BLE001 — a roster must never break the gate

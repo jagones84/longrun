@@ -202,25 +202,37 @@ def path_under(path, root):
 
 
 def guard_new_root_write(path, root):
-    """False only for a NEW file directly at ``root`` (J53 dirty-checkout guard).
+    """False only for a NEW file directly at a GIT checkout root (J53 guard).
 
     Deliveries/reports belong in ``<root>/.longrun/scratch/``; a brand-new
-    file at the workspace root is the recurrence this refuses. Existing
-    files (edits), nested paths, scratch paths and paths outside ``root``
-    are allowed. Judged against the caller's own workspace root, so an
-    evolve worktree root is its own root.
+    file at the checkout root is the recurrence this refuses. Existing
+    files (edits), nested paths, scratch paths and paths outside any git
+    checkout are allowed. The git root is discovered by walking up from
+    the file's directory, so a workspace that is a subdirectory of a
+    checkout is still guarded at the checkout root (a NEW file directly
+    at that root); temp/session workspaces (no .git ancestor) are free.
+    ``root`` is the caller's workspace hint — the discovered checkout
+    root wins when the file sits directly at it.
     """
     try:
         p = os.path.realpath(path)
         r = os.path.realpath(root)
-        if not p.startswith(r + os.sep):
-            return True
-        if os.path.dirname(p) != r:
-            return True
-        # Only a GIT checkout root is guarded: temp/session workspaces
-        # (no .git) legitimately write at their root.
-        if not os.path.exists(os.path.join(r, ".git")):
-            return True
+        if not p.startswith(r + os.sep) and os.path.dirname(p) != r:
+            # Outside the hinted workspace: only guard when the file is
+            # directly at a discovered git root.
+            if not _at_git_root(p):
+                return True
+        elif os.path.dirname(p) == r:
+            if not _at_git_root(p):
+                return True
+        else:
+            return True  # nested under the workspace: allowed
         return os.path.isfile(p)
     except Exception:  # noqa: BLE001 — never break a write on the guard itself
         return True
+
+
+def _at_git_root(p):
+    """True when ``p``'s directory IS a git checkout root (has .git)."""
+    d = os.path.dirname(p)
+    return os.path.exists(os.path.join(d, ".git"))
