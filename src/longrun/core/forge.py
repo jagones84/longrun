@@ -2522,6 +2522,49 @@ def cmd_agent_plugins(args):
     _emit(agent_plugins, out)
 
 
+def cmd_speculation(args):
+    """Round 187 (arXiv:2609.38201): the observation-stall slack an out-of-order agent can hide."""
+    from longrun.harness.checks import speculation
+    doc = _load_doc(args, "speculation slack|window|validate|advise FILE.json")
+    if args.action == "slack":
+        out = speculation.slack(doc.get("record") or doc)
+    elif args.action == "window":
+        out = speculation.window(doc.get("record") or doc, doc.get("min_slack_ms"))
+    elif args.action == "validate":
+        out = speculation.validate(doc.get("record") or doc)
+    else:
+        out = speculation.advise(doc.get("profile") or doc)
+    _emit(speculation, out)
+
+
+def cmd_token_efficiency(args):
+    """Round 188 (arXiv:2609.20519): the four SoL-Pi mechanisms that cut recorded token traffic."""
+    from longrun.harness.checks import token_efficiency
+    doc = _load_doc(args, "token-efficiency reduction|saving|advise FILE.json")
+    if args.action == "reduction":
+        out = token_efficiency.reduction(doc.get("record") or doc)
+    elif args.action == "saving":
+        out = token_efficiency.saving(doc.get("record") or doc)
+    else:
+        out = token_efficiency.advise(doc.get("profile") or doc)
+    _emit(token_efficiency, out)
+
+
+def cmd_feedback_compute(args):
+    """Round 189 (arXiv:2605.29682): EFC — informative, valid, non-redundant, retained feedback."""
+    from longrun.harness.checks import feedback_compute
+    doc = _load_doc(args, "feedback-compute score|efficiency|demand|advise FILE.json")
+    if args.action == "score":
+        out = feedback_compute.score(doc.get("record") or doc)
+    elif args.action == "efficiency":
+        out = feedback_compute.efficiency(doc.get("record") or doc)
+    elif args.action == "demand":
+        out = feedback_compute.demand(doc.get("record") or doc)
+    else:
+        out = feedback_compute.advise(doc.get("profile") or doc)
+    _emit(feedback_compute, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8061,6 +8104,27 @@ def _build_parser():
     p.add_argument("file", nargs="?",
                    help="JSON: {manifest|entry|tools:[{name,schema}], defer, cache_ttl_ms, budget_tokens}")
     p.set_defaults(fn=cmd_agent_plugins)
+    p = sub.add_parser("speculation",
+                       help="speculation budget: the observation-stall slack an out-of-order agent can hide")
+    p.add_argument("action", choices=["slack", "window", "validate", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {calls:[{tool, latency_ms, blocking?, draftable?}], avg_action_ms?, "
+                        "min_slack_ms?} or {speculative:[{action, matched?, published?}]} or {profile}")
+    p.set_defaults(fn=cmd_speculation)
+    p = sub.add_parser("token-efficiency",
+                       help="token efficiency: the four SoL-Pi mechanisms that cut recorded token traffic")
+    p.add_argument("action", choices=["reduction", "saving", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {mechanisms:{action_fusion|observation_pack|online_context_compact|"
+                        "evidence_preserving_reducer:{before_tokens, after_tokens}}, cost_per_1k?} or {profile}")
+    p.set_defaults(fn=cmd_token_efficiency)
+    p = sub.add_parser("feedback-compute",
+                       help="feedback compute: EFC — informative, valid, non-redundant, retained feedback")
+    p.add_argument("action", choices=["score", "efficiency", "demand", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {feedback:[{informative, valid, non_redundant, retained}], "
+                        "raw_compute?, task_demand?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_feedback_compute)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
