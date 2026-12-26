@@ -11291,7 +11291,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _sig_pre = [ln for ln in _read_content_lines(obs) if len(ln) >= 8]
                     _reread_no_new_lines = (len(_sig_pre) >= 3
                                             and all(ln in _seen_pre for ln in _sig_pre))
-            _no_new_fact = _same_obs or _reread_no_new_lines
+            # 2026-12-27 (operator, session cc17459ac960 "Research Lead"): a
+            # REFUSAL is never a new fact. A refusal whose error ECHOES its
+            # payload (varying `aim`, or the cap listing shifting ids) gets a
+            # new `_call_h` and error text every round, so `_same_obs` stayed
+            # False and the add below fired on every refused call — the fact-free
+            # counter read "progress" in a pure-refusal loop. Non-retryable by
+            # contract (`code:refused`/`retryable:False`/duplicate): never a fact.
+            _refused_no_fact = _is_nonretryable_result(sub)
+            _no_new_fact = _same_obs or _reread_no_new_lines or _refused_no_fact
             if not _no_new_fact:
                 _blocked_by_hash.pop(_call_h, None)  # progress: clear only THIS call
                 # 2026-12-25 (progress gate): this call produced a NEW fact —
