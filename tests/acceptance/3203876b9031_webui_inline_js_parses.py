@@ -6,8 +6,9 @@ structural break. Measured 2026-12-02: a stray backtick inside a backtick-delimi
 template (`title="… the \`evolve\` tool …"` inside the `policyCard` template in
 `webui/index.html`) CLOSED the string early, so the whole SPA script failed to parse
 — the page showed NO sessions and stale panels — while the bracket count stayed even
-and `d4e47fcad01a` was green. This parses every inline script with `node --check` (a real JS
-parser), and skips cleanly where node is absent so a headless host is not a false RED.
+and `d4e47fcad01a` was green. This parses every inline script AND every WebUI ES module (`webui/assets/*.js` and
+`webui/assets/app/*.js`) with `node --check` (a real JS parser), and skips cleanly where node
+is absent so a headless host is not a false RED.
 
 Deterministic, no network, no server. Run: python3 tests/acceptance/3203876b9031_webui_inline_js_parses.py
 """
@@ -65,22 +66,35 @@ for i, body in enumerate(blocks):
 # 2026-12-06 (M2): the SPA script is split into ordered modules under
 # webui/assets/app/ — each must parse under the same guard as the inline blocks.
 # (M3): they are ES modules now, so the check runs with a .mjs suffix (module goal).
-app_dir = os.path.join(REPO, "webui", "assets", "app")
-if os.path.isdir(app_dir):
-    for fn in sorted(os.listdir(app_dir)):
-        if fn.endswith(".js"):
-            tmp = tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False, encoding="utf-8")
-            with open(os.path.join(app_dir, fn), encoding="utf-8") as f:
-                tmp.write(f.read())
-            tmp.close()
-            try:
-                p = subprocess.run([node, "--check", tmp.name],
-                                   capture_output=True, text=True)
-            finally:
-                os.unlink(tmp.name)
-            if p.returncode != 0:
-                bad += 1
-            check("B external app/%s parses" % fn, p.returncode == 0, (p.stderr or "").strip())
+# 2026-12-27: the TOP-LEVEL modules under webui/assets/ (editor.js, viewer.js, market.js,
+# filetypes.js, fsfind.js, dragsort.js, filtersort.js, console.js) were NOT parsed here, so
+# a stray backtick inside editor.js's STYLE template literal shipped a DEAD editor dock
+# (SyntaxError: Unexpected identifier 'zoom') with this pin green. Parse every directly
+# lying-in module too — same guard, same clean skip when node is absent.
+def _parse_modules(d):
+    broken = 0
+    if not os.path.isdir(d):
+        return broken
+    for fn in sorted(os.listdir(d)):
+        if not fn.endswith(".js"):
+            continue
+        tmp = tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False, encoding="utf-8")
+        with open(os.path.join(d, fn), encoding="utf-8") as f:
+            tmp.write(f.read())
+        tmp.close()
+        try:
+            p = subprocess.run([node, "--check", tmp.name], capture_output=True, text=True)
+        finally:
+            os.unlink(tmp.name)
+        if p.returncode != 0:
+            broken += 1
+        check("B module %s parses" % os.path.relpath(os.path.join(d, fn), REPO),
+              p.returncode == 0, (p.stderr or "").strip())
+    return broken
+
+
+bad += _parse_modules(os.path.join(REPO, "webui", "assets"))
+bad += _parse_modules(os.path.join(REPO, "webui", "assets", "app"))
 
 check("B every inline script parses", bad == 0, "%d broken block(s)" % bad)
 
