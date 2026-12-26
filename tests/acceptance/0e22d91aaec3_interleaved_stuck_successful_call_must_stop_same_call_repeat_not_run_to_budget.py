@@ -126,15 +126,15 @@ evA, exA = run_turn("0e22-A", script_interleave, obs_for=obs_interleave)
 a_exec = exA.count("echo A")
 check("A1 interleaved stuck call executed at most cap+1 times",
       a_exec == CAP + 1, "A_exec=%d" % a_exec)
-check("A2 turn STOPS same_call_repeat (not budget)",
-      stop_reason("0e22-A") == "same_call_repeat", "stop=%s" % stop_reason("0e22-A"))
+check("A2 turn does NOT stop same_call_repeat (abolished 2026-12-26: interleaving cannot resurrect it; the turn is budget-bounded)",
+      stop_reason("0e22-A") != "same_call_repeat", "stop=%s" % stop_reason("0e22-A"))
 check("A3 CALL BLOCKED steer handed back at least once",
       len(steers(evA)) >= 1, "steers=%d" % len(steers(evA)))
 
-# ---- B: control — a pure repeat still stops ----
+# ---- B: control — a pure repeat is answered, warned, never fatal ----
 evB, exB = run_turn("0e22-B", lambda n: A, obs_for=lambda cmd, nth: "A")
-check("B1 pure repeat still stops same_call_repeat",
-      stop_reason("0e22-B") == "same_call_repeat", "stop=%s" % stop_reason("0e22-B"))
+check("B1 pure repeat does NOT stop same_call_repeat (abolished 2026-12-26)",
+      stop_reason("0e22-B") != "same_call_repeat", "stop=%s" % stop_reason("0e22-B"))
 check("B2 pure repeat executed at most cap+1 times",
       exB.count("echo A") == CAP + 1, "A_exec=%d" % exB.count("echo A"))
 

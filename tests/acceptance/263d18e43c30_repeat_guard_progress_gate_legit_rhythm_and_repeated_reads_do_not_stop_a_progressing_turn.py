@@ -21,7 +21,11 @@ re-execution per `repeat_probe_progress` new facts.
 
 Contract (repeat_success_cap=3, blocked_repeat_cap=2, window=probe=3):
   A  a TRUE loop (one effectful call, identical observation, zero other
-     facts) still stops `same_call_repeat`.
+     facts) NEVER stops `same_call_repeat` (2026-12-26, operator order —
+     third recurrence): past the cap it is answered from the recorded
+     result, forgiven with a visible REPEAT WARNING + `repeat.answered`
+     event, and bounded only by the step/iteration budgets; executions
+     stay at cap+1 (the closing rounds honour the refusal too).
   B  a coordinator rhythm — `agent.list` (identical observation) re-issued
      between DISTINCT progressing calls — never stops; the turn answers;
      list executions stay bounded (cap + at most one probe per window).
@@ -129,8 +133,8 @@ def prog(i):
 # ---- A: a true no-progress loop still stops ----
 A_CALL = _tool("shell", {"command": "echo same"})
 evA, exA = run_turn("263d-A", lambda n: A_CALL)
-check("A1 true loop stops same_call_repeat",
-      stop_reason("263d-A") == "same_call_repeat", "stop=%s" % stop_reason("263d-A"))
+check("A1 true loop does NOT stop same_call_repeat (abolished 2026-12-26)",
+      stop_reason("263d-A") != "same_call_repeat", "stop=%s" % stop_reason("263d-A"))
 check("A2 true loop executed at most cap+1 times",
       sum(1 for t in exA if t.startswith("shell")) == CAP + 1,
       "exec=%d" % sum(1 for t in exA if t.startswith("shell")))

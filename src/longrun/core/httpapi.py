@@ -69,7 +69,7 @@ from longrun.core import events  # design decoupling: the runtime registry's pub
 from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
                                    forget_session_state, persist_tombstones,
                                    purge_session_artifacts, remember_ctx, session_stamp,
-                                   set_session_harness, set_session_model, valid_sid)
+                                   set_session_model, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -4436,8 +4436,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not real:
                     return self._send(400, {"error": "cannot create folder: %s" % ws})
                 ws = real
-            sess = get_or_create_session(None, qs.get("title"), ws,
-                                         harness_path=qs.get("harness_path"))
+            sess = get_or_create_session(None, qs.get("title"), ws)
             publish("session.created", session=sess["id"], title=sess["title"])
             return self._send(200, sess)
         if path == "/api/history":
@@ -5459,61 +5458,9 @@ class Handler(BaseHTTPRequestHandler):
             res = autoname_async(sess, model=body.get("model"))
             return self._send(200 if res.get("ok") else 400, res)
         if path == "/api/sessions":
-            _hp = (body or {}).get("harness_path")
-            sess = get_or_create_session(None, body.get("title"),
-                                         harness_path=_hp)
+            sess = get_or_create_session(None, body.get("title"))
             publish("session.created", session=sess["id"], title=sess["title"])
             return self._send(200, sess)
-        if path.startswith("/api/sessions/") and path.endswith("/harness"):
-            # Metaharness paperclip: point this session at an external harness
-            # (or detach with ""). The path is probed first — a dead harness is
-            # refused (400) instead of silently labelled; probe=unknown still
-            # attaches, and the label says the probe could not classify it.
-            from longrun.core import harness_attach as _hattach
-            sid = path[len("/api/sessions/"):-len("/harness")].strip("/")
-            if not sid or "/" in sid or ".." in sid:
-                return self._send(404, {"error": "session not found"})
-            sess = load_session(sid)
-            if not sess:
-                return self._send(404, {"error": "session not found"})
-            raw = str((body or {}).get("harness_path") or "")
-            if raw.strip():
-                probe = _hattach.probe_harness(raw)
-                if not probe["harness_path"] or probe["status"] == "dead":
-                    return self._send(400, {"error": "harness not found or dead: %s" % raw,
-                                            "probe": probe})
-                ref = set_session_harness(sid, probe["harness_path"])
-                return self._send(200, {"ok": True, "session": sid,
-                                        "harness_path": ref, "probe": probe})
-            ref = set_session_harness(sid, "")
-            return self._send(200, {"ok": True, "session": sid, "harness_path": ref})
-        if path.startswith("/api/sessions/") and path.endswith("/harness/run"):
-            # Metaharness paperclip: run ONE turn ON the session's attached
-            # external harness now (HARNESS_PATH.md deferred #1). Explicit: it
-            # runs even when chat delegation is off (`delegate: false`), because
-            # invoking this surface IS the request. A harness basename with no
-            # driver is refused with a reason, never guessed
-            # (harness/execution/external.py). The suffix ("/harness/run") is
-            # distinct from the attach branch's ("/harness"), so both match
-            # unambiguously.
-            from longrun.harness.execution import external as _ext
-            sid = path[len("/api/sessions/"):-len("/harness/run")].strip("/")
-            if not sid or "/" in sid or ".." in sid:
-                return self._send(404, {"error": "session not found"})
-            sess = load_session(sid)
-            if not sess:
-                return self._send(404, {"error": "session not found"})
-            hp = str(sess.get("harness_path") or "").strip()
-            if not hp:
-                return self._send(400, {"error": "session has no harness attached"})
-            prompt = str((body or {}).get("prompt") or "").strip()
-            if not prompt:
-                return self._send(400, {"error": "prompt required"})
-            res = _ext.run_turn(hp, prompt,
-                                cwd=str(sess.get("workspace") or ""),
-                                c=_ext.cfg({"delegate": True}))
-            res["harness_path"] = hp
-            return self._send(200 if res.get("ok") else 502, res)
         if path.startswith("/api/sessions/") and path.endswith("/model"):
             # JAG-157: per-session model — the session remembers its own LLM.
             sid = path[len("/api/sessions/"):-len("/model")].strip("/")

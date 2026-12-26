@@ -5,7 +5,7 @@ WHY (evolve.review criticals on cd48c91e):
  1. _obs_identity masked EVERY number/hex, so rows=3 vs rows=100 counted same -> false blocks. Only volatile fields may be masked.
  2. Batch check-then-execute not atomic: duplicates in ONE parallel batch all pass.
  3. Blocked/progress per batch ROUND: progressing sibling reset blocked counter, mixed batch never stopped.
-Contract: A material-only changes execute freely; B one batch same call x3 executes <=cap+1; C mixed batch still stops same_call_repeat.
+Contract: A material-only changes execute freely; B one batch same call x3 executes <=cap+1; C mixed batch NEVER stops same_call_repeat (2026-12-26: the batch stop is abolished — forgiven, warned, recorded, budget-bounded).
 """
 import atexit, os, shutil, sys, tempfile
 REPO=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -62,7 +62,7 @@ B=_batch([_tool("echo same"),_tool("echo same"),_tool("echo same"),_tool("echo o
 evB,exB=run_turn("926d-B",lambda n:B)
 check("B1 duplicate-in-one-batch executed <=cap+1",len([c for c in exB if c=="echo same"])<=CAP+1,"ex=%s"%exB)
 check("B2 steered",len(steers(evB))>=1,"steers=%d"%len(steers(evB)))
-check("B3 stops same_call_repeat",stop("926d-B")=="same_call_repeat",stop("926d-B"))
+check("B3 does NOT stop same_call_repeat (abolished 2026-12-26)",stop("926d-B")!="same_call_repeat",stop("926d-B"))
 def _mix(cmd,nth):
     if cmd=="echo same": return "age=%ds run_id=run%d rows=3"%(nth,nth)
     return "state=step%d rows=%d"%(nth,nth*10)
@@ -70,5 +70,5 @@ C=_batch([_tool("echo same"),_tool("echo other")])
 evC,exC=run_turn("926d-C",lambda n:C,obs_for=_mix)
 check("C1 mixed batch repeat executed <=cap+1",len([c for c in exC if c=="echo same"])<=CAP+1,"ex=%s"%exC)
 check("C2 progressing sibling kept executing",len([c for c in exC if c=="echo other"])>=3,exC)
-check("C3 still stops same_call_repeat",stop("926d-C")=="same_call_repeat",stop("926d-C"))
+check("C3 does NOT stop same_call_repeat (abolished 2026-12-26)",stop("926d-C")!="same_call_repeat",stop("926d-C"))
 print("\n%d/%d PASS"%(sum(RESULTS),len(RESULTS)));sys.exit(0 if all(RESULTS) else 1)

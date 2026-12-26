@@ -26,8 +26,8 @@ providers:
   # ---- a local OpenAI-compatible server (no API key) ------------------------
   # - id: my-local
   #   name: My local server
-  #   kind: openai                # openai | llamacpp | openrouter | deepseek | anthropic | custom
-  #                               # (the WebUI labels these "openai-compatible" / "llama.cpp")
+  #   kind: openai                # openai | llamacpp | openrouter | deepseek | anthropic | custom | harness
+  #                               # (the WebUI labels these "openai-compatible" / "llama.cpp"; `harness` is an installed CLI, below)
   #   base_url: http://127.0.0.1:8000/v1
   #   local: true                 # no key needed; set api_key_env only if yours requires one
   #   models:
@@ -43,6 +43,20 @@ providers:
   #   api_key_env: MY_CLOUD_API_KEY
   #   models:
   #     - {id: my-model, context_length: 128000, vision: true}
+
+  # ---- an installed agent HARNESS offered as a model (metaharness paperclip) --
+  # `kind: harness` turns an installed CLI (Claude Code, Codex, ...) into a
+  # selectable entry beside the LLMs. Picking it makes THIS session's chat turns
+  # run on that binary instead of the in-process model loop. Tracked config (and
+  # this file) carries NAMES only: `harness:` is a command resolved on PATH at
+  # runtime — never a secret, never a host path. `models: []` → ONE selectable
+  # entry (the harness itself); a clone without the binary shows it as not
+  # installed. The per-binary argv shape lives in config/harness.yaml.
+  # - id: claude-code
+  #   name: Claude Code
+  #   kind: harness
+  #   harness: claude
+  #   models: []
 
   # ---- disable a shipped provider you do not use ----------------------------
   # - id: openai

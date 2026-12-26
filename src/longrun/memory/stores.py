@@ -18,7 +18,6 @@ from longrun.memory import threads as threads_mod
 from longrun.plan import taskgraph
 from longrun.core.events import (active_sessions, forget_session_runtime,
                                  owns_turn, publish, session_active, turn_lock)
-from longrun.core.harness_attach import MAX_PATH_CHARS
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
                                 GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, JOBSEQ_FILE)
@@ -1057,6 +1056,25 @@ def _session_model(s, ctx):
     return runtime or pin or None
 
 
+def _session_harness(s, ctx):
+    """The external-harness provider name serving this session, else "".
+
+    Derived from the session's answering model (`_session_model`): picking a
+    `kind: harness` provider (Claude Code, Codex) IS the wiring now, so there is
+    no second stored field to drift. The name is what the rail chips as
+    `HARNESS:<name>`.
+    """
+    ref = _session_model(s, ctx)
+    if not ref:
+        return ""
+    try:
+        from longrun.model import providers as providers_mod
+        p = providers_mod.harness_provider(ref)
+        return (p.get("name") or p.get("id")) if p else ""
+    except Exception:  # noqa: BLE001 — a rail label must never fail a list
+        return ""
+
+
 def _session_summary_row(s):
     if not isinstance(s, dict) or not s.get("id"):
         return None
@@ -1101,9 +1119,11 @@ def _session_summary_row(s):
         # explicit per-turn model has no pin, and serving None here made the
         # WebUI dropdown invent a model from the browser's saved choice.
         "model": _session_model(s, ctx),
-        # Metaharness paperclip: the external harness wired into this session,
-        # distinct from `model` (the LLM). "" = no external harness attached.
-        "harness_path": s.get("harness_path") or "",
+        # Metaharness paperclip: the external-harness provider NAME when the
+        # session's model IS a `kind: harness` provider (Claude Code, Codex),
+        # derived from the model so there is no second stored truth. "" = an
+        # ordinary LLM session.
+        "harness": _session_harness(s, ctx),
         "ctx_pct": ctx.get("pct"),
         "ctx_tokens": ctx.get("tokens_used"),
         "ctx_budget": ctx.get("budget_tokens"),
@@ -1377,30 +1397,32 @@ def set_session_model(sid, model):
     return ref
 
 
-def set_session_harness(sid, harness_path):
-    """Metaharness paperclip: the single writer for a session's `harness_path`.
+def set_session_harness_session(sid, value):
+    """Metaharness paperclip: the single writer for a session's `harness_session`.
 
-    Mirrors `set_session_model`'s contract minus the agent-registry sync: one
-    external-harness field per session, served to the rail and the CLI. "" (or
-    None) detaches — back to a plain Longrun session. The path is validated by
-    the caller (`core.harness_attach.probe_harness`); this writer stores what
-    it is given, capped, so a malformed attach cannot bloat the transcript.
+    `harness_session` is the id of the external harness's OWN conversation
+    (Claude Code `--resume <id>`, Codex `exec resume <id>`). It is engine-written
+    by the delegated turn's seam (`agent.chat_once` → `external.delegate_turn`),
+    not by an endpoint, but it takes the SAME stale-write defence as
+    `set_session_model`: a turn loads the session at its START, so the seam
+    records this value as a live field BEFORE the turn's final save, which would
+    otherwise write its older copy back and lose the resume id. "" clears it.
     """
     sid = str(sid or "").strip()
     if not sid:
         return None
-    ref = str(harness_path or "")[:MAX_PATH_CHARS]
+    ref = str(value or "")[:120]
     sess = load_session(sid)
-    _prev = (sess or {}).get("harness_path") if sess is not None else None
+    _prev = (sess or {}).get("harness_session") if sess is not None else None
     if sess is not None:
-        sess["harness_path"] = ref
-    live_fields_changed(sid, harness_path=ref)
+        sess["harness_session"] = ref
+    live_fields_changed(sid, harness_session=ref)
     if sess is not None:
         save_session(sess)
     # Same announce contract as the model writer: only a REAL change is
-    # published, so a detach/reattach mid-run is visible to every surface.
+    # published, so a resumed id becomes visible to every surface.
     if str(_prev or "") != ref:
-        publish("session.updated", session=sid, harness_path=ref)
+        publish("session.updated", session=sid, harness_session=ref)
     return ref
 
 
@@ -1417,9 +1439,11 @@ def set_session_harness(sid, harness_path):
 # wrote the new title, then the turn's own final `save_session` (it loaded the
 # session at turn START) wrote the stale one back — the same race `model` had on
 # 2026-11-02. `title` is an operator field by the same test: it has an OWN endpoint
-# and it must survive any writer holding an older copy. `harness_path` is an
-# operator field by the same test (it has its OWN attach/detach endpoint).
-LIVE_OPERATOR_FIELDS = ("model", "workspace", "title", "harness_path")
+# and it must survive any writer holding an older copy. `harness_session` (the
+# external harness's own resume id) is ENGINE-written by the delegated turn's own
+# seam, which saves the id mid-turn; the turn's final save would then write its
+# older copy back — the same race, so it joins this set for the same reason.
+LIVE_OPERATOR_FIELDS = ("model", "workspace", "title", "harness_session")
 # The DOCUMENT state has the same race as the operator fields: the `docs` tool can
 # write `plan`/`plan_mode` from INSIDE a running turn, whose final save would
 # otherwise drop the record (or an old copy would resurrect a cleared one). The
@@ -1728,8 +1752,7 @@ def reject_plan(sid):
     return True
 
 
-def get_or_create_session(sid, title=None, workspace=None, trust=None,
-                          harness_path=None):
+def get_or_create_session(sid, title=None, workspace=None, trust=None):
     if sid and not valid_sid(sid):
         sid = None  # JAG-230: refuse a traversal-shaped id, allocate a safe one
     if sid:
@@ -1744,11 +1767,6 @@ def get_or_create_session(sid, title=None, workspace=None, trust=None,
             s = load_session(sid)
             if s:
                 changed = ensure_session_workspace(s, workspace)
-                if harness_path is not None:
-                    ref = str(harness_path or "")[:MAX_PATH_CHARS]
-                    changed = changed or (s.get("harness_path") or "") != ref
-                    s["harness_path"] = ref
-                    live_fields_changed(sid, harness_path=ref)
                 ensure_agent(s)   # EV-30: registry write — not a session-file change
                 if changed:
                     save_session(s)
@@ -1757,8 +1775,6 @@ def get_or_create_session(sid, title=None, workspace=None, trust=None,
     sid = sid or uuid.uuid4().hex[:12]
     s = {"id": sid, "title": title or "session " + sid[:6],
          "created": round(time.time(), 3), "messages": []}
-    if harness_path is not None:
-        s["harness_path"] = str(harness_path or "")[:MAX_PATH_CHARS]
     if trust is not None:
         from longrun.tools import sandbox as _sb
         _sb.trust_profile(trust)  # raises ValueError on unknown names

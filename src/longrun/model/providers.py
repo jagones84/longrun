@@ -17,6 +17,7 @@ import atexit
 import json
 import os
 import re
+import shutil
 import socket
 import threading
 import time
@@ -225,7 +226,7 @@ def load_env(reload=False):
 
 # ----------------------------------------------------------------- config -----
 
-_PROVIDER_KINDS = ("llamacpp", "openai", "openrouter", "deepseek", "anthropic", "custom")
+_PROVIDER_KINDS = ("llamacpp", "openai", "openrouter", "deepseek", "anthropic", "custom", "harness")
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _ENVNAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
@@ -343,6 +344,16 @@ def _validate_provider(spec):
     kind = spec.get("kind") or "openai"
     if kind not in _PROVIDER_KINDS:
         return "invalid kind: %s" % kind
+    if kind == "harness":
+        # An external harness provider names its BINARY (`harness:`), resolved on
+        # PATH at runtime — never a secret, never a host path. It is not an HTTP
+        # endpoint, so base_url/api_key_env do not apply: a key here would be a
+        # secret in tracked config, so it is refused.
+        if not str(spec.get("harness") or "").strip():
+            return "kind harness needs a `harness` (the binary name)"
+        if spec.get("base_url") or spec.get("api_key_env"):
+            return "kind harness takes `harness`, not base_url/api_key_env"
+        return None
     url = spec.get("base_url")
     if url and not str(url).startswith(("http://", "https://")):
         return "base_url must start with http(s)://"
@@ -531,8 +542,28 @@ def api_key(provider):
     return os.environ.get(env) or None
 
 
+def harness_installed(provider):
+    """True when a harness provider's `harness:` binary is on PATH.
+
+    A harness provider names its binary only (`claude`, `codex`) — never a host
+    path, never a secret. When the binary is absent the provider is honestly
+    unavailable: the picker disables the entry and a delegated turn refuses
+    instead of raising.
+    """
+    name = str((provider or {}).get("harness") or "").strip()
+    if not name:
+        return False
+    return shutil.which(name) is not None
+
+
 def configured(provider):
-    """True when the provider is DECLARED usable: local, or its key is present."""
+    """True when the provider is DECLARED usable.
+
+    Local (no key), a harness whose binary is on PATH, or one whose key is
+    present.
+    """
+    if provider.get("kind") == "harness":
+        return harness_installed(provider)
     if provider.get("local"):
         return True
     env = provider.get("api_key_env")
@@ -657,6 +688,23 @@ def headers(provider):
 
 # ---------------------------------------------------------------- resolving ---
 
+def harness_provider(ref):
+    """The harness provider `ref` names, else None.
+
+    A harness provider is offered as ONE selectable entry whose ref is the
+    provider id itself when `models: []` (the harness IS the model); with
+    declared models the ref carries a `:<model>` suffix. Either way the provider
+    id is the first ':' segment.
+    """
+    value = str(ref or "").strip()
+    if not value:
+        return None
+    p = get(value.split(":", 1)[0])
+    if p is None or p.get("kind") != "harness":
+        return None
+    return p
+
+
 def resolve(ref):
     """Resolve `ref` to (provider, model_id). None when nothing matches.
 
@@ -674,6 +722,11 @@ def resolve(ref):
         p = get(pid)
         if p is not None:
             return p, mid
+    # A harness provider with `models: []` is selected by its own id: the harness
+    # IS the model, so a bare id naming a harness provider resolves to it.
+    hp = get(ref)
+    if hp is not None and hp.get("kind") == "harness":
+        return hp, ref
     ordered = sorted(providers(), key=lambda p: (not p.get("local"), p.get("id") or ""))
     for p in ordered:
         for m in p["models"]:
@@ -683,11 +736,18 @@ def resolve(ref):
 
 
 def endpoint(ref):
-    """(url, headers, model_id) for a chat completion on `ref`."""
+    """(url, headers, model_id) for a chat completion on `ref`.
+
+    A harness provider has no HTTP endpoint — its turn is delegated to a local
+    binary, never POSTed — so it resolves to `None` here, exactly like an
+    unknown ref.
+    """
     hit = resolve(ref)
     if not hit:
         return None
     p, mid = hit
+    if p.get("kind") == "harness":
+        return None
     base = (p.get("base_url") or "").rstrip("/")
     return base + "/chat/completions", headers(p), mid
 
@@ -1245,6 +1305,14 @@ def catalog(loaded_aliases=None):
                     # Unknown until declared; the UI only warns on an explicit False.
                     "vision": None,
                 })
+        # A harness provider declares no chat models — the harness itself IS the
+        # ONE selectable entry (`models: []` → ref = the provider id). With
+        # declared models the loop above already emitted `pid:model` rows.
+        if p.get("kind") == "harness" and not models:
+            models.append({
+                "id": p.get("id"), "ref": p.get("id"),
+                "context_length": 0, "loaded": None, "vision": False,
+            })
         out.append({
             "id": p.get("id"), "name": p.get("name") or p.get("id"),
             "kind": p.get("kind"), "base_url": p.get("base_url"),

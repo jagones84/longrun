@@ -1011,12 +1011,12 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   const _anum = _agentNum(s);
   const _meta = _sessMeta[s.id] || {};
   const _model = _meta.model || s.model || "";
-  // Metaharness paperclip (2026-12-26): a session may run its turns on an EXTERNAL
-  // harness (Claude Code, Codex) instead of the in-process model. Show it as a
-  // `HARNESS:<basename>` chip — the SAME distinction the backend draws, so it is
-  // never confused with the LLM `model` label. "" = no harness attached.
-  const _hp = String(_meta.harness_path || s.harness_path || "").trim();
-  const _hxb = _hp ? (_hp.split(/[\\/]/).filter(Boolean).pop() || _hp) : "";
+  // Metaharness paperclip (2026-12-26): a session whose MODEL is an EXTERNAL
+  // harness provider (Claude Code, Codex) runs its turns on that binary instead
+  // of the in-process model. The summary row carries the harness's display NAME
+  // (`harness`), derived from the model — show it as a `HARNESS:<name>` chip,
+  // never confused with the LLM `model` label. "" = an ordinary LLM session.
+  const _hx = String(_meta.harness || s.harness || "").trim();
   // EV-30: every session IS an agent, so the chip is always its A<n>. Before the
   // roster arrives there is no id to show — never fabricate one (UP-1).
   const jid = (ag && _anum)
@@ -1037,7 +1037,7 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
              (s.age ? ("last used " + s.age) : ""), roleTip,
              (teamTip ? ("team: " + teamTip) : ""),
              _model ? ("model: " + _model) : "",
-             _hp ? ("external harness: " + _hp) : "",
+             _hx ? ("external harness: " + _hx) : "",
              (_meta.prompt_chars != null ? ("ROLE.md: " + _meta.prompt_chars + " chars") : ""),
              (ag && ag.reports && ag.reports.length ? ("manages " + ag.reports.join(", ")) : "")]
             .filter(Boolean).join(" · ");
@@ -1045,7 +1045,7 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // rail shrinks the name (ellipsis) and keeps the A-id below, never the opposite. The
   // ctx ring sits IMMEDIATELY after the A-id (no count between them); the age is pushed
   // right, so line 2 is one row: A-id · ring · age · ⋮.
-  d.innerHTML = `<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>${_hp ? `<span class="hx" title="external harness: ${esc(_hp)} — this session's turns run on this binary, not the in-process model">HARNESS:${esc(_hxb)}</span>` : ""}<span class="menu-btn" title="session actions">⋮</span>`;
+  d.innerHTML = `<span class="t">${pin}${voidMark}${esc(s.title || s.id)}</span>${jid}${_ctxRingHtml(s)}<span class="n">${_sessAgeText(s)}</span>${_hx ? `<span class="hx" title="external harness: ${esc(_hx)} — this session's turns run on this CLI, not the in-process model">HARNESS:${esc(_hx)}</span>` : ""}<span class="menu-btn" title="session actions">⋮</span>`;
   if (!_isSystemSess(s)) {
     _bindSidebarDrag(d.querySelector(".t"), "session", s.id,
       d.dataset.groupKey, orderContainer || d.parentElement);
