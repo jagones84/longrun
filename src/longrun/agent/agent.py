@@ -11282,7 +11282,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _reread_no_new_lines = (len(_sig_pre) >= 3
                                             and all(ln in _seen_pre for ln in _sig_pre))
             _no_new_fact = _same_obs or _reread_no_new_lines
-            if not _same_obs and not _reread_no_new_lines:
+            if not _no_new_fact:
                 _blocked_by_hash.pop(_call_h, None)  # progress: clear only THIS call
                 # 2026-12-25 (progress gate): this call produced a NEW fact —
                 # record its hash (once) and clear its chain snapshots. The

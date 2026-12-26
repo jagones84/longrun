@@ -97,7 +97,8 @@ check("D1 the no-new-lines predicate exists before the progress add",
       0 <= _pred < _add, (_pred, _add))
 _seg = SRC[_pred:_add] if _pred >= 0 else ""
 check("D2 the predicate gates the progress add (not _same_obs alone)",
-      "_no_new_fact" in _seg and "not _same_obs" in _seg, _seg[:200])
+      "_no_new_fact = _same_obs or _reread_no_new_lines" in _seg
+      and "if not _no_new_fact:" in _seg, _seg[:300])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
