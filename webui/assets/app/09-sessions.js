@@ -540,6 +540,19 @@ async function openSessMenu(row, s, ag, ev) {
     closeSessMenu();
   };
 }
+/* The team menu's organigram entry reuses the ONE agent door
+   (`_showAgentInOrganigram`, the session ⋮'s "Show in organigram"): it opens
+   the Control deck's org panel and focuses a session there. A team has no
+   session of its own, so the focus lands on the team's lead (the member with
+   direct reports), else its first member — same route, no second organigram. */
+function _showTeamInOrganigram(g) {
+  const lead = (g.sessions || []).find(s => {
+    const ag = _agents[s.id];
+    return ag && ag.reports && ag.reports.length;
+  }) || (g.sessions || [])[0];
+  if (!lead) { toast("This team has no sessions to show in the organigram yet.", "err"); return; }
+  _showAgentInOrganigram(lead.id);
+}
 /* The ONE rail team menu: the No-team bucket and every real team (8b6ff15dc187 + the
    AGENTS-panel parity). Real teams add edit/policy/delete; the four bulk actions
    and their copy are the SAME strings the Control deck uses, and the server walks
@@ -557,7 +570,8 @@ function openTeamMenu(head, g, ev) {
   m.className = "sess-menu";
   // The team kebab is the ONE team control. Assign agents and new-agent live here
   // (operator: no separate ⊕ icon), with the + at the left like every create item.
-  m.innerHTML = (none ? "" : '<button data-a="assign">＋ Assign agents…</button>'
+  m.innerHTML = (none ? "" : '<button data-a="org">⬢ Show organigram</button>'
+                      + '<button data-a="assign">＋ Assign agents…</button>'
                       + '<button data-a="newagent">＋ New agent…</button>')
     + '<button data-a="newjob">＋ New job…</button>'
     + (none ? "" : '<button data-a="architect">' + SPARK_SVG + ' Automate with Architect…</button>')
@@ -584,6 +598,7 @@ function openTeamMenu(head, g, ev) {
     closeSessMenu();
     // The deck owns the two AGENTS-panel forms: open its Agents panel and hand it
     // the team action. No second team editor/picker in this file.
+    if (a === "org") { _showTeamInOrganigram(g); return; }
     if (a === "assign") { _ensureDeckPanel("agents"); _dpPostTeam(tid, "assign"); return; }
     if (a === "newagent") { _ensureDeckPanel("agents"); _dpPostAgentsAction("new-agent"); return; }
     if (a === "newjob") { _ensureDeckPanel("jobs"); _dpPostAgentsAction("new-job"); return; }
@@ -740,12 +755,17 @@ function _sessMarkActive(sid) {
   });
 }
 function _toggleGroup(key) {
+  // The painted DOM is the truth, not localStorage: if the stored open-list
+  // drifted from what is on screen (a stale/foreign write, a group revealed
+  // in place), trusting it made the first click a no-op — the arrow looked
+  // stuck. Flip what the operator SEEKS, then persist that same state.
+  const secs = [...document.querySelectorAll(
+    '#sessions .sgroup[data-group-key="' + CSS.escape(key) + '"]')];
   const open = _openGroups() || [];
-  const willOpen = open.indexOf(key) < 0;
+  const willOpen = secs.length ? !secs[0].classList.contains("collapsed")
+                               : open.indexOf(key) < 0;
   _rememberGroupOpen(key, willOpen);
-  document.querySelectorAll(
-    '#sessions .sgroup[data-group-key="' + CSS.escape(key) + '"]')
-    .forEach(sec => _paintGroupOpen(sec, willOpen));
+  secs.forEach(sec => _paintGroupOpen(sec, willOpen));
 }
 let _lastGroupKeys = [];   // JAG-2.1: the group keys the current rail render produced
 // 2026-11-22: the team scope of the previous render, so a SCOPE CHANGE opens its one

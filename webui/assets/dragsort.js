@@ -218,7 +218,10 @@
            click is still a CLICK, and arming the suppression here swallowed every
            deliberate click on a draggable header — the team rows never toggled. */
         if (pointerType !== "touch") return;
-        state.suppressClick = true;
+        // A hold alone must NOT suppress the following click: a slow tap on a
+        // team header (touch) is still a tap, and suppressing it made the
+        // expand/collapse toggle look stuck. Suppression is earned only by a
+        // real move (moveDrag sets suppressClick once live).
         state.armed = true;
       }, HOLD_MS);
       return state;
