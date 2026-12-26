@@ -73,6 +73,12 @@ DEFAULT_CONFIG = {
     # back to bm25; measured 176/176 chunks with no vector).
     "embed_model": "openrouter:openai/text-embedding-3-small",
     "embed_batch": 32,
+    # J168.2.4 / P3 (2026-12-26): ONE derived index — FTS5 external-content +
+    # separate `chunk_vec` + honest embed meta, rebuildable in a TEMP dir and
+    # proven by `VACUUM INTO`. OFF by default (no live behaviour change).
+    "single_index": False,
+    "index_db": "",
+    "legacy_quarantine": True,
     # JAG-403: user-added embedding models (provider/id/dim/price_per_mtok).
     "custom_models": [],
     # JAG-403: catalogue entries the user hid in the personal config.

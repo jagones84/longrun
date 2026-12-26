@@ -119,6 +119,26 @@ def _insert_chunks(db, sid, path, lang, kind, pieces, fts):
     return len(_sqlkit.insert_chunks(db, pieces, path, lang, kind, fts, source=sid))
 
 
+def single_index_rows():
+    """This store's chunks as rows for the ONE derived index (J168.2.4 / P3).
+
+    The single index (``codeindex.rebuild_in_temp``) is DERIVED from the stores,
+    so it needs each store's chunk text, not its vectors: return
+    ``(path, lang, kind, name, start, end, text)`` per chunk, in a stable order.
+    Read-only; the live knowledge DB is untouched.
+    """
+    db = _connect()
+    try:
+        _init(db)
+        return [(r["path"], r["lang"], r["kind"], r["name"],
+                 r["start"], r["end"], r["text"])
+                for r in db.execute(
+                    "SELECT path, lang, kind, name, start, end, text "
+                    "FROM chunks ORDER BY id")]
+    finally:
+        db.close()
+
+
 def _drop_source(db, sid):
     if _has_fts(db):
         for r in db.execute("SELECT id FROM chunks WHERE source=?", (sid,)):
