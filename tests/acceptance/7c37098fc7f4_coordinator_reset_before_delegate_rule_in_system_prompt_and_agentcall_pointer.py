@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
-"""7c37098fc7f4 — coordinator reset-before-delegate rule in the prompt + agentcall pointer.
+"""7c37098fc7f4 — reset-before-delegate rule in the UNIVERSAL prompt + agentcall pointer.
 
-WHY: a coordinator delegating through `agentcall.launch` reused a stale
-session's whole transcript (cost, and a wrong topic carried into the new task).
-The rule must be in the system prompt a coordinator reads (the roster block in
-`model.prompt`), and the `agentcall.launch` tool description must POINT to it
-instead of restating the logic.
+WHY: a session delegating to an existing peer (`agentcall.launch` /
+`sessions.send`) reused a stale peer transcript — cost, and a wrong topic
+carried into the new task. The rule lived ONLY in the coordinator block
+(`model.prompt` `## Your team`), which a LEAF agent, a peer or the operator chat
+never renders, so the `agentcall.launch` pointer dangled ("...coordinator
+block"). 2026-12-27 (operator: "reset ... not applied. Fix the reason"): the
+rule lives in the system-prompt section EVERY session renders — the
+`Tools (protocol)` section, i.e. `agent.prompts.CHAT_TOOL_PROMPT` (served by
+`chat_tool_context`, section `tools`, order 55) — and `agentcall.launch`
+POINTS at it, never restating the logic.
 
 Run: python3 tests/acceptance/7c37098fc7f4_coordinator_reset_before_delegate_rule_in_system_prompt_and_agentcall_pointer.py
 """
 import os
+import re
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-TMP = tempfile.mkdtemp(prefix="sf-7c37-")
-os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
-os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
-os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
-os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.model import prompt as P          # noqa: E402
-from longrun.agent import agents as A          # noqa: E402
-from longrun.tools.promoted import agentcall   # noqa: E402
+from longrun.agent import prompts as PR          # noqa: E402
+from longrun.tools.promoted import agentcall     # noqa: E402
 
 RESULTS = []
 
@@ -35,30 +34,26 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
 
-A.REGISTRY.designate("probe-root", name="probe-root")
-A.REGISTRY.designate("probe-boss", name="probe-boss", reports_to="probe-root")
-A.REGISTRY.designate("probe-leaf", name="probe-leaf", reports_to="probe-boss")
+TXT = PR.CHAT_TOOL_PROMPT
 
-boss = P._provider_role({"id": "probe-boss"}, "/tmp", {})
-leaf = P._provider_role({"id": "probe-leaf"}, "/tmp", {})
-
-# ---- A) the rule is in the COORDINATOR prompt, not the leaf's --------------
-check("A1 a coordinator's prompt carries the RESET BEFORE DELEGATE rule",
-      "RESET BEFORE DELEGATE" in boss)
-check("A2 the leaf prompt does not carry it",
-      "RESET BEFORE DELEGATE" not in leaf)
-block = next((ln for ln in boss.splitlines()
-              if ln.startswith("RESET BEFORE DELEGATE")), "")
-check("A3 the rule names agentcall.launch + sessions.reset",
-      "agentcall.launch" in block and "sessions.reset" in block, block[:200])
-check("A4 the rule names sessions.peek with the cheap-ledger caveat",
-      "sessions.peek" in block and "never the full transcript" in block, block[:200])
-check("A5 the rule offers the three choices reset / compact / nothing",
-      "reset" in block and "compact" in block and "nothing" in block, block[:200])
+# ---- A) the rule lives in the UNIVERSAL Tools section (every session) ------
+check("A1 the Tools section carries the RESET BEFORE DELEGATE rule",
+      "RESET BEFORE DELEGATE" in TXT)
+check("A2 the section still teaches the reuse check (REUSE HYGIENE + peek)",
+      "REUSE HYGIENE" in TXT and "sessions.peek" in TXT)
+_m = re.search(r"PEEK first with `sessions\.peek` \(([^)]*)\)", TXT)
+rule = _m.group(1) if _m else ""
+check("A3 the rule names agentcall.launch + sessions.send + sessions.reset",
+      "agentcall.launch" in rule and "sessions.send" in rule
+      and "sessions.reset" in rule, rule[:260])
+check("A4 the rule keeps the cheap-ledger caveat",
+      "never the full transcript" in rule, rule[:260])
+check("A5 the rule offers reset / compact / nothing",
+      "reset" in rule and "compact" in rule and "nothing" in rule, rule[:260])
 check("A6 the rule keeps same-topic -> launch as-is",
-      "same topic" in block.lower() and "as-is" in block, block[:200])
+      "same topic" in rule.lower() and "as-is" in rule, rule[:260])
 check("A7 the rule is ONE concise line (<=420 chars)",
-      0 < len(block) <= 420, "len=%d" % len(block))
+      0 < len(rule) <= 420, "len=%d" % len(rule))
 
 # ---- B) the agentcall.launch description POINTS at the rule ---------------
 desc = ((agentcall.TOOL_SCHEMAS.get("agentcall.launch") or {}).get("description") or "")

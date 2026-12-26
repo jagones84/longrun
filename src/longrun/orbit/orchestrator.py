@@ -23,17 +23,20 @@ class Orchestrator:
         self._lock = threading.Lock()
         self._jobs = {}
 
-    def dispatch(self, targets, goal, model=None, mode="goal"):
+    def dispatch(self, targets, goal, model=None, mode="goal", sender=None,
+                 subjob=None, sender_session=None):
         goal = (goal or "").strip()
         if not goal:
             return {"ok": False, "error": "goal required", "jobs": []}
         targets = [t for t in (targets or []) if t]
         if not targets:
             return {"ok": False, "error": "no target session", "jobs": []}
-        jobs = [self._start(sid, goal, model, mode) for sid in targets]
+        jobs = [self._start(sid, goal, model, mode, sender, subjob, sender_session)
+                for sid in targets]
         return {"ok": True, "jobs": jobs, "count": len(jobs)}
 
-    def _start(self, sid, goal, model, mode):
+    def _start(self, sid, goal, model, mode, sender=None, subjob=None,
+               sender_session=None):
         srv = _server()
         # Fix2: never silently queue behind (or pile threads onto) a running
         # turn. The old code blocked on the session turn lock with no signal —
@@ -90,7 +93,9 @@ class Orchestrator:
                 gen = srv.chat_stream_gen(sess, goal, model, None,
                                           autonomous=_goal,
                                           goal_mode=_goal,
-                                          goal_started=(time.time() if _goal else None))
+                                          goal_started=(time.time() if _goal else None),
+                                          sender=sender, subjob=subjob,
+                                          sender_session=sender_session)
                 for _ in gen:      # drain the SSE generator: runs the whole turn
                     pass
             except Exception as exc:  # noqa: BLE001

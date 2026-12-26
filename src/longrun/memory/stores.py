@@ -26,6 +26,7 @@ from longrun.util.steering import (clear_abort, forget_steers, live_steers,
 from longrun.util.tracing import (forget_real_tokens, git_revision, git_dirty,
                                   real_prompt_tokens)
 from longrun.model import context_limits as ctx_limits
+from longrun.harness import recall_log as _rlog
 
 
 # ---------------------------------------------------------------- stores ----
@@ -1596,10 +1597,11 @@ def adopt_live_steers(sess):
                                idx=len(sess.get("messages", [])))
         except Exception:  # noqa: BLE001 — a ledger hiccup must never block the write
             pass
-        sess.setdefault("messages", []).append(
-            {"role": "user", "content": text,
-             "ts": it.get("ts") or round(time.time(), 3),
-             "steer": True, "steer_id": it.get("id")})
+        _rec = {"role": "user", "content": text,
+                "ts": it.get("ts") or round(time.time(), 3),
+                "steer": True, "steer_id": it.get("id")}
+        _rec.update(_rlog.sender_fields(it.get("sender")))
+        sess.setdefault("messages", []).append(_rec)
         have.add(str(it.get("id")))
     return sess
 
@@ -2054,14 +2056,13 @@ def history_log_path(sid):
 HISTORY_LOG_ENTRY_MAX = ctx_limits.get("history_log_max")
 
 
-def append_history_log(sess, role, text, kind="message"):
+def append_history_log(sess, role, text, kind="message", sender=None):
     """Append one interaction to the session's lossless history log.
 
     Called from the three persistence points (message, tool card, harness
-    inject), so every interaction the model saw is recoverable. Bounded per
-    entry (`HISTORY_LOG_ENTRY_MAX`, the offload ceiling) and fail-open: a logging
-    failure must never lose the turn. Returns the path, or "" when nothing was
-    written.
+    inject), so every interaction the model saw is recoverable. `sender` (a
+    dict or id; None for the operator) rides the header, so a grep answers WHO
+    sent a line. Bounded per `HISTORY_LOG_ENTRY_MAX`, fail-open; returns the path.
     """
     try:
         sid = str((sess or {}).get("id") or "")
@@ -2075,8 +2076,7 @@ def append_history_log(sess, role, text, kind="message"):
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         ensure_dirs()
         with open(path, "a", encoding="utf-8") as fh:
-            fh.write("=== %s|%s|%s|%s ===\n%s\n\n"
-                     % (stamp, role, kind, sid, body))
+            fh.write("%s\n%s\n\n" % (_rlog.header_line(stamp, role, kind, sid, sender), body))
         return path
     except Exception:  # noqa: BLE001 — the log must never break a turn
         return ""
@@ -2442,9 +2442,9 @@ def append_message(sess, role, content, reasoning=None, meta=None):
                            idx=len(sess.get("messages", [])))
         sess["messages"].append(msg)
         save_session(sess)
-    # Round 163 (arXiv:2611.25123): the same message also lands in the lossless
-    # plain-text log, so a detail compaction drops stays grep-able.
-    append_history_log(sess, role, content, kind="message")
+    # Round 163 lossless log; a peer's queued message carries its origin in meta.
+    append_history_log(sess, role, content, kind="message",
+                       sender=msg.get("sender") or msg.get("sender_session"))
     return msg
 
 

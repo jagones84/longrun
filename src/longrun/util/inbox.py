@@ -89,15 +89,25 @@ def deliver(sess_id, text, from_session=None, kind=None, sender=None, payload=No
                 "code": "not_found", "subject": sid,
                 "error": "no such session: %s" % sid}
     before = len(sess.get("messages") or [])
+    # 2026-12-27 (operator: "not revendicating a message shall always be preceded
+    # by who sent it"): a delivery that came from ANOTHER session must carry that
+    # identity, so the target transcript (and its live SSE) says WHO sent it
+    # instead of rendering it as the operator's own bubble ("YOU"). ONE
+    # derivation here covers every caller — `delivery.send`, `sessions.goal`,
+    # agentcall — because they all pass `from_session`.
+    _fs = str(from_session or "").strip()
+    _sender = sender
+    if _sender is None and _fs:
+        _sender = {"type": "session", "id": _fs}
     if _typed_event(kind):
-        return _deliver_typed(sid, body, before, str(kind), sender, payload)
+        return _deliver_typed(sid, body, before, str(kind), _sender, payload)
     if _busy(sid) or _recent_turn(sid):
-        return _queue(sid, body, before)
-    res = _turn(sid, body, before)
+        return _queue(sid, body, before, _sender)
+    res = _turn(sid, body, before, _fs)
     if res.get("mode") == "busy":
         # Lost the race between the probe and the dispatch: queue instead of
         # dropping the message.
-        return _queue(sid, body, before)
+        return _queue(sid, body, before, _sender)
     if res.get("ok"):
         _mark_turn(sid)
     return res
@@ -239,9 +249,9 @@ def _busy(sid):
         return False
 
 
-def _queue(sid, body, before):
+def _queue(sid, body, before, sender=None):
     from longrun.util import steering
-    depth = steering.push_steer(sid, body)
+    depth = steering.push_steer(sid, body, sender=sender)
     return {"ok": True, "mode": "steer", "session": sid, "messages": before,
             "queue_depth": depth}
 
@@ -262,11 +272,15 @@ def _goal_payload(body):
         return str(body or "").lstrip().lower().startswith("/goal")
 
 
-def _turn(sid, body, before):
+def _turn(sid, body, before, sender_session=""):
     try:
         from longrun.orbit import api as orbit_api
         _mode = "goal" if _goal_payload(body) else "chat"
-        res = orbit_api.dispatch_message(sid, body, mode=_mode) or {}
+        # `sender` (label) + `sender_session` (origin chat) ride the turn so the
+        # target transcript attributes the message instead of showing "YOU".
+        res = orbit_api.dispatch_message(sid, body, mode=_mode,
+                                         sender=sender_session,
+                                         sender_session=sender_session) or {}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "mode": "", "session": sid, "messages": before,
                 "error": "turn could not start: %s" % e}

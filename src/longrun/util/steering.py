@@ -23,13 +23,18 @@ import uuid
 from longrun.util import session_inbox as _ib
 
 
-def push_steer(sess_id, text, steer_id=None, kind="steer_add"):
+def push_steer(sess_id, text, steer_id=None, kind="steer_add", sender=None):
     """Queue a steering message for a running session. Returns the new depth.
 
     JAG-796: one typed event is BOTH the queue entry the loop drains and the
     durable record the transcript fold shows. A caller that needs the id up front
     (the HTTP endpoint echoes it) passes ``steer_id``; the append is idempotent
     on it, so the steer is recorded exactly ONCE.
+
+    ``sender`` (2026-12-27): the identity of whoever queued the steer — a dict
+    ``{"type","id"}`` for a delivery from another session, None for the
+    operator's own. It rides the event so the loop and the transcript fold can
+    attribute the message instead of rendering it as "YOU".
 
     W2: ``kind`` is the typed verb — ``steer_add`` (append a directive, the
     default) or ``steer_redirect`` (REPLACE the running turn's current directive
@@ -42,7 +47,7 @@ def push_steer(sess_id, text, steer_id=None, kind="steer_add"):
         return 0
     if kind not in _ib.STEER_KINDS:
         kind = "steer_add"
-    _ib.append(sess_id, kind, text=text, event_id=steer_id)
+    _ib.append(sess_id, kind, text=text, event_id=steer_id, sender=sender)
     return pending_count(sess_id)
 
 
@@ -133,7 +138,7 @@ def live_steers(sess_id):
     for e in _ib.events(sess_id):
         if e.get("kind") in _ib.STEER_KINDS and e.get("state") != "consumed":
             out.append({"id": e.get("id"), "text": e.get("text"),
-                        "ts": e.get("ts")})
+                        "ts": e.get("ts"), "sender": e.get("sender")})
     return out
 
 
