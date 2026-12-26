@@ -1,22 +1,24 @@
 # External-harness delegation (metaharness "paperclip" — see HARNESS_PATH.md).
 #
-# A session may carry `harness_path`: an agent HARNESS installed on this machine
-# (Claude Code, Codex CLI, ...). When `delegate` is true, THAT session's chat
-# turns run ON the named binary instead of the in-process model loop
-# (owner: src/longrun/harness/execution/external.py).
-#
-# OFF by default: a delegated turn spends the EXTERNAL harness's own quota, so
-# it is an explicit operator switch, never a surprise. Flip to true to arm it.
+# An EXTERNAL harness is offered as a PROVIDER: `config/providers.yaml` declares
+# one with `kind: harness` (e.g. Claude Code, Codex CLI) and the operator picks
+# it as the SESSION's model, exactly like an LLM. That session's chat turns then
+# run ON the named binary instead of the in-process model loop (owner:
+# src/longrun/harness/execution/external.py). The harness keeps its OWN
+# conversation: the session remembers the harness session id and RESUMES it turn
+# after turn.
 #
 # Drivers are CONFIG, not code. A harness whose basename has no named driver is
 # REFUSED with a reason, never guessed. `match:` lists harness basenames;
 # `"*"` is a catch-all and MUST be declared LAST. `argv:` holds the fixed
-# flags; the optional `*_flag` keys add the turn-dependent ones.
+# flags; the optional `*_flag` keys add the turn-dependent ones. A driver may
+# also declare its RESUME shape (`resume_flag`, or `resume_subcommand` for a
+# sub-command) and how to read the harness's OWN session id back out of its
+# machine output (`session_id_key` + `reply_key`, in one JSON object or JSONL).
 #
 # Operator overrides (gitignored) live in harness.local.yaml, same shape:
 # a top-level scalar replaces, a driver name replaces/adds ONE driver.
 # Edit from the WebUI Settings ▸ Config files panel too; both paths converge.
-delegate: false
 run_timeout_s: 600
 max_output_chars: 200000
 cwd: ""
@@ -24,35 +26,49 @@ extra_env: {}
 
 drivers:
   # Claude Code — `claude -p` (non-interactive). Verified live against 2.1.345:
-  #   claude -p --permission-prompts none [--output-format text] [--model M]
-  #          [--permission-mode acceptEdits] [--add-dir DIR]   ← prompt on stdin
-  # `--permission-prompts none` means an unattended turn never blocks on a
-  # prompt (anything that would ask is denied); `acceptEdits` auto-accepts file
-  # edits in the workspace. Open it up (e.g. permission: bypassPermissions) only
-  # if you intend the delegated harness to run commands unattended.
+  #   claude -p --permission-prompts none --output-format json
+  #          [--resume ID] [--model M] [--permission-mode acceptEdits] [--add-dir DIR]
+  #          ← prompt on stdin   → ONE JSON object: {"result": "...", "session_id": "..."}
+  # `--output-format json` lets the reply AND the resumable session id be read
+  # back from ONE object; `--resume ID` continues the SAME Claude conversation on
+  # the next turn. `--permission-prompts none` means an unattended turn never
+  # blocks on a prompt (anything that would ask is denied); `acceptEdits`
+  # auto-accepts file edits in the workspace. Open it up (e.g. permission:
+  # bypassPermissions) only if you intend the delegated harness to run commands
+  # unattended.
   claude:
     match: [claude]
     argv: ["-p", "--permission-prompts", "none"]
     output_format_flag: "--output-format"
-    output_format: "text"
+    output_format: "json"
     model_flag: "--model"
     permission_flag: "--permission-mode"
     permission: "acceptEdits"
     add_dir_flag: "--add-dir"
     prompt_via: "stdin"
+    resume_flag: "--resume"
+    session_id_key: "session_id"
+    reply_key: "result"
 
   # Codex CLI — `codex exec` (non-interactive). Verified live against 0.174.0:
-  #   codex exec --skip-git-repo-check --color never -c approval_policy="never"
-  #          [--model M] [--add-dir DIR]   ← prompt on stdin
-  #   ("If not provided as an argument ... read from stdin".) `approval_policy
-  #   never` is REQUIRED: `codex exec` runs non-interactively and immediately
-  #   rejects any approval request, so an on-request policy fails the turn.
-  # Sandbox stays Codex's own default (read-only); add `-s workspace-write` to
-  # argv if the delegated turn must edit the filesystem.
+  #   codex exec resume ID --skip-git-repo-check --color never
+  #          -c approval_policy="never" --json [--model M] [--add-dir DIR]
+  #          ← prompt on stdin   → JSONL events, each carrying "session_id"
+  # ("If not provided as an argument ... read from stdin".) `approval_policy
+  # never` is REQUIRED: `codex exec` runs non-interactively and immediately
+  # rejects any approval request, so an on-request policy fails the turn.
+  # `--json` emits one JSON object per line; the session id rides the events
+  # (read from the last one), the reply is joined from the "text" items. The
+  # resume form is a SOUS-COMMAND (`codex exec resume ID`), not a flag. Sandbox
+  # stays Codex's own default (read-only); add `-s workspace-write` to argv if
+  # the delegated turn must edit the filesystem.
   codex:
     match: [codex]
     argv: ["exec", "--skip-git-repo-check", "--color", "never",
-           "-c", 'approval_policy="never"']
+           "-c", 'approval_policy="never"', "--json"]
     model_flag: "--model"
     add_dir_flag: "--add-dir"
     prompt_via: "stdin"
+    resume_subcommand: "resume"
+    session_id_key: "session_id"
+    reply_key: "text"

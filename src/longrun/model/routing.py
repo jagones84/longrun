@@ -151,7 +151,10 @@ def _is_paid(ref):
     """True when `ref` resolves to a NON-local provider, i.e. a call that costs money.
 
     An unresolved ref is NOT paid: a llama.cpp roster alias or a test's synthetic
-    model never reaches a cloud provider through `providers.resolve`.
+    model never reaches a cloud provider through `providers.resolve`. A `kind:
+    harness` provider is NOT paid either: it spends the HARNESS's own account
+    (Claude Code / Codex login), never a Longrun key, so `allowed_models` must
+    not gate it — the operator picks it as a session model exactly like an LLM.
     """
     try:
         from longrun.model import providers
@@ -161,6 +164,8 @@ def _is_paid(ref):
     if not hit:
         return False
     p, _mid = hit
+    if p.get("kind") == "harness":
+        return False
     return not bool(p.get("local"))
 
 

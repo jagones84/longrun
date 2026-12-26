@@ -98,7 +98,7 @@ check("A1 LIVE_OPERATOR_FIELDS names the fields an operator can change mid-run",
       # set is a deliberate superset of the original two, so the pin follows the source.
       # 2026-12-13: `harness_path` added by the same test — it has its OWN attach/detach
       # endpoint and must survive a stale writer (stores.py:1299-1301).
-      stores.LIVE_OPERATOR_FIELDS == ("model", "workspace", "title", "harness_path"),
+      stores.LIVE_OPERATOR_FIELDS == ("model", "workspace", "title", "harness_session"),
       stores.LIVE_OPERATOR_FIELDS)
 
 stores.save_session({"id": "sessA", "model": "old:model", "workspace": "/old/ws",

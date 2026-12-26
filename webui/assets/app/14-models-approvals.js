@@ -130,7 +130,7 @@ async function loadModels() {
     const flat = [];
     (d.providers || []).forEach(p => (p.models || []).forEach(m => flat.push({
       ref: m.ref || (p.id + ":" + m.id), id: m.id, provider: p.id,
-      pname: p.name || p.id, local: !!p.local,
+      pname: p.name || p.id, local: !!p.local, kind: p.kind || "",
       configured: p.configured !== false,
       reachable: (typeof p.reachable === "boolean") ? p.reachable : null,
       available: p.available !== false,
@@ -240,7 +240,8 @@ function renderModelMenu(q) {
   _modelsCache.forEach(m => {
     if (query && !(m.ref.toLowerCase().includes(query) || m.id.toLowerCase().includes(query))) return;
     const g = groups[m.provider] = groups[m.provider] || { name: m.pname, local: m.local,
-      configured: m.configured, reachable: m.reachable, available: m.available, items: [] };
+      kind: m.kind, configured: m.configured, reachable: m.reachable,
+      available: m.available, items: [] };
     g.items.push(m);
   });
   Object.keys(groups)
@@ -248,9 +249,13 @@ function renderModelMenu(q) {
     .forEach(pid => {
       const g = groups[pid];
       const h = document.createElement("div"); h.className = "mh";
-      h.textContent = g.name + (g.local ? " · local" : "")
-        + (g.configured ? "" : " · no key")
-        + (g.reachable === false ? " · unreachable" : "");
+      // A harness provider is NOT an HTTP endpoint: "no key" / "unreachable" would
+      // be false. It is installed (its binary is on PATH) or it is not.
+      h.textContent = g.name + (g.kind === "harness"
+          ? (g.available ? " · harness" : " · harness (not installed)")
+          : ((g.local ? " · local" : "")
+             + (g.configured ? "" : " · no key")
+             + (g.reachable === false ? " · unreachable" : "")));
       box.appendChild(h);
       g.items.forEach(m => {
         const it = document.createElement("div");
@@ -261,17 +266,19 @@ function renderModelMenu(q) {
         // was shifted by one whenever a session override was set. Tag the MODEL rows
         // so the highlight and the scroll target address ONLY them.
         it.dataset.mref = m.ref;
+        const _harness = m.kind === "harness";
         const dot = document.createElement("span");
         dot.textContent = m.loaded ? "●" : (m.reachable === false ? "⊘" : (m.available ? "○" : "⊘"));
-        dot.title = m.reachable === false ? "configured, endpoint unreachable"
-          : (m.available ? "available" : "no key");
+        dot.title = _harness ? (m.available ? "installed — picking it runs this session on the CLI" : "not installed (its binary is not on PATH)")
+          : (m.reachable === false ? "configured, endpoint unreachable"
+             : (m.available ? "available" : "no key"));
         const nm = document.createElement("span");
         nm.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-        nm.textContent = m.id;
+        nm.textContent = _harness ? m.pname : m.id;
         const bg = document.createElement("span"); bg.className = "bg";
-        bg.textContent = m.loaded ? "loaded" : (m.ctx ? Math.round(m.ctx / 1024) + "k ctx" : "");
+        bg.textContent = _harness ? "harness" : (m.loaded ? "loaded" : (m.ctx ? Math.round(m.ctx / 1024) + "k ctx" : ""));
         it.append(dot, nm, bg);
-        it.title = m.ref;
+        it.title = _harness ? (m.pname + " — run this session on the external " + m.pname + " CLI") : m.ref;
         it.onclick = () => (compact ? chooseCompactionModel(m.ref) : chooseModel(m.ref));
         it.onmouseenter = () => { _modelHi = _modelItems.indexOf(m); paintModelHi(); };
         _modelItems.push(m);

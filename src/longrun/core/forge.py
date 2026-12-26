@@ -35,7 +35,6 @@ Usage:
   python3 forge.py architect [status|reports|writes] [--session SID] [--limit N]
                           | architect access SESSION on|off   # the exclusive-tool grants + ledger
   python3 forge.py harness [GROUP]      # every per-paper group: actions + where its JSON goes
-  python3 forge.py harness-path [probe|attach|detach|show|ls] ...  # point a session at an external harness CLI
   python3 forge.py docsguard            # the tracked docs' links + anchors (local, no server)
   python3 forge.py skills stale | skills value FILE.json | skills repair FILE.json --map old=new
   python3 forge.py harness-audit audit FILE.json   # the per-paper harness audit doc
@@ -576,8 +575,6 @@ ROUTES = {
     "api_runs":                     ("GET", "/api/runs"),
     "api_sessions":                 ("GET", "/api/sessions"),
     "api_sessions_post":            ("POST", "/api/sessions"),
-    "api_sessions_harness":         ("POST", "/api/sessions/<id>/harness"),
-    "api_sessions_harness_run":     ("POST", "/api/sessions/<id>/harness/run"),
     "api_subagent_collect":         ("POST", "/api/subagent/collect"),
     "api_subagent_spawn":           ("POST", "/api/subagent/spawn"),
     "api_tasks":                    ("GET", "/api/tasks"),
@@ -5234,13 +5231,8 @@ def cmd_sessions(args):
         cur = _current_session()
         for s in out.get("sessions", []):
             mark = "*" if cur and s.get("id") == cur else " "
-            # Metaharness paperclip: a session pointed at an external harness
-            # says so on its row — a HARNESS label, distinct from the LLM
-            # `model` the row's chat picker shows.
-            hp = str(s.get("harness_path") or "").strip()
-            tag = ("  [harness: %s]" % hp) if hp else ""
-            print("%s%-24s %4s msg  %s%s" % (mark, s.get("id"), s.get("messages"),
-                                           s.get("title") or "", tag))
+            print("%s%-24s %4s msg  %s" % (mark, s.get("id"), s.get("messages"),
+                                           s.get("title") or ""))
     elif args.action == "current":
         cur = _current_session()
         print(cur or "none — run `sessions new` or `sessions use ID`")
@@ -5269,22 +5261,15 @@ def cmd_sessions(args):
         print("current session: %s" % want)
     elif args.action == "new":
         ws = getattr(args, "workspace", None)
-        hp = str(getattr(args, "harness", None) or "").strip()
         if ws:
             # The SAME route the WebUI uses when the operator names a folder
             # (`GET /api/sessions/new`); POST /api/sessions has no workspace field.
             q = "/api/sessions/new?title=" + _q(args.value or "session") \
                 + "&workspace=" + _q(ws)
-            if hp:
-                q += "&harness_path=" + _q(hp)
             out = req("GET", q)
         else:
-            body = {"title": args.value}
-            if hp:
-                body["harness_path"] = hp
-            out = req(*_route("api_sessions_post"), body)
-        print(json.dumps({k: out.get(k) for k in ("id", "title", "messages",
-                                                  "harness_path")},
+            out = req(*_route("api_sessions_post"), {"title": args.value})
+        print(json.dumps({k: out.get(k) for k in ("id", "title", "messages")},
                          indent=2, ensure_ascii=False))
         if out.get("id"):
             # A new session becomes the current one: a following bare `chat` lands
@@ -6842,103 +6827,6 @@ def cmd_paperclip_bot(args):
     sys.exit(paperclip_main())
 
 
-def cmd_harness_path(args):
-    """Point a session at an external harness (metaharness paperclip).
-
-    probe <path>     validate + harmlessly probe a harness path (no server).
-    attach <SID> <path>
-                     probe first, then point the session at it (the server
-                     refuses a dead harness).
-    detach <SID>     clear the field: the session is a plain Longrun session.
-    show --session <SID>
-                     print the session's harness_path + HARNESS label.
-    ls               every session with a harness attached.
-    run <SID> <prompt>
-                     run ONE turn ON the attached harness now, and print its
-                     reply. Explicit: it runs even when chat delegation is off
-                     (config/harness.yaml `delegate: false`), because invoking
-                     it IS the request. Needs a driver for the harness basename.
-    drivers          list the drivers declared in config/harness.yaml (no server).
-
-    The label matters: `sessions ls` renders `[harness: <path>]` so an
-    operator sees a HARNESS is wired in — never confused with the LLM `model`
-    label the chat picker shows.
-    """
-    from longrun.core import harness_attach as _hattach
-    if args.action == "probe":
-        raw = str(args.value or "").strip()
-        if not raw:
-            print("usage: harness-path probe <path-or-binary-name>", file=sys.stderr)
-            sys.exit(2)
-        info = _hattach.probe_harness(raw)
-        print(json.dumps(info, indent=2, ensure_ascii=False))
-        sys.exit(0 if info.get("status") == "working" else 1)
-    elif args.action == "attach":
-        sid = str(args.value or "").strip()
-        raw = str(args.value2 or "").strip()
-        if not sid or not raw:
-            print("usage: harness-path attach <SID> <path-or-binary-name>",
-                  file=sys.stderr)
-            sys.exit(2)
-        info = _hattach.probe_harness(raw)
-        if info.get("status") == "dead" or not info.get("harness_path"):
-            print(json.dumps(info, indent=2, ensure_ascii=False))
-            print("error: harness not found or dead: %s" % raw, file=sys.stderr)
-            sys.exit(1)
-        out = req("POST", "/api/sessions/%s/harness" % sid,
-                  {"harness_path": info["harness_path"]})
-        if out.get("error"):
-            print("error:", out["error"], file=sys.stderr)
-            sys.exit(1)
-        print(json.dumps(out, indent=2, ensure_ascii=False))
-    elif args.action == "detach":
-        sid = str(args.value or "").strip()
-        if not sid:
-            print("usage: harness-path detach <SID>", file=sys.stderr)
-            sys.exit(2)
-        out = req("POST", "/api/sessions/%s/harness" % sid, {"harness_path": ""})
-        if out.get("error"):
-            print("error:", out["error"], file=sys.stderr)
-            sys.exit(1)
-        print(json.dumps(out, indent=2, ensure_ascii=False))
-    elif args.action == "show":
-        sid = str(getattr(args, "session", None) or _current_session() or "").strip()
-        if not sid:
-            _no_current_session()
-        out = req(*_route("api_sessions"))
-        row = next((s for s in out.get("sessions", []) if s.get("id") == sid), None)
-        if row is None:
-            print("error: session not found: %s" % sid, file=sys.stderr)
-            sys.exit(1)
-        hp = str(row.get("harness_path") or "")
-        print(json.dumps({"id": sid, "harness_path": hp,
-                          "label": _hattach.harness_label(hp), "model": row.get("model")},
-                         indent=2, ensure_ascii=False))
-    elif args.action == "ls":
-        out = req(*_route("api_sessions"))
-        rows = [s for s in out.get("sessions", []) if str(s.get("harness_path") or "").strip()]
-        rows.sort(key=lambda s: s.get("id") or "")
-        for s in rows:
-            print("%-24s %s" % (s.get("id"), _hattach.harness_label(s.get("harness_path"))))
-    elif args.action == "drivers":
-        from longrun.harness.execution import external as _ext
-        c = _ext.cfg()
-        print(json.dumps({"delegate": bool(c.get("delegate")),
-                          "run_timeout_s": c.get("run_timeout_s"),
-                          "max_output_chars": c.get("max_output_chars"),
-                          "drivers": _ext.drivers(c)}, indent=2, ensure_ascii=False))
-    elif args.action == "run":
-        sid = str(args.value or "").strip()
-        prompt = str(args.value2 or "").strip()
-        if not sid or not prompt:
-            print("usage: harness-path run <SID> <prompt>", file=sys.stderr)
-            sys.exit(2)
-        out = req("POST", "/api/sessions/%s/harness/run" % sid, {"prompt": prompt})
-        print(json.dumps(out, indent=2, ensure_ascii=False))
-        if out.get("error") or not out.get("ok"):
-            sys.exit(1)
-
-
 def cmd_harness(args):
     """List the per-paper groups from the PARSER, not from a hand-written block.
 
@@ -7720,13 +7608,8 @@ def _build_parser():
     p = sub.add_parser("swarm"); p.add_argument("goal"); p.add_argument("--n-workers", type=int, default=3); \
         p.add_argument("--max-steps", type=int, default=None); p.set_defaults(fn=cmd_swarm)
     sub.add_parser("paperclip-bot").set_defaults(fn=cmd_paperclip_bot)
-    p = sub.add_parser("harness-path"); p.add_argument("action", choices=["probe", "attach", "detach", "show", "ls", "run", "drivers"]); \
-        p.add_argument("value", nargs="?"); p.add_argument("value2", nargs="?"); \
-        p.add_argument("--session", default=None); \
-        p.set_defaults(fn=cmd_harness_path)
     p = sub.add_parser("sessions"); p.add_argument("action", choices=["ls", "new", "fork", "rm", "use", "current", "history", "card", "counterfactual", "counterfactual-chain", "model-counterfactual", "graph", "tree", "reset", "clear", "model", "export", "backtrace", "transport", "stopping", "audits"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--workspace"); \
-        p.add_argument("--harness", help="new: point the session at this external harness path"); \
         p.add_argument("--at"); p.add_argument("--title"); p.add_argument("--model"); \
         p.add_argument("--arg", action="append"); p.add_argument("--content"); \
         p.add_argument("--card", help="backtrace: the tool card handle (default: last failure)"); \

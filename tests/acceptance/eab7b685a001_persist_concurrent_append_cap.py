@@ -10,10 +10,11 @@ equal-base snapshots left 1 message on disk (prefix-adoption requires
 that fans work out must not silently drop 9 replies.
 
 C-002 512-CAP DISAGREEMENT: a 586-char existing dir probed `working` in
-`core/harness_attach.py` (no cap) but `memory/stores.py:set_session_harness`
-truncated to [:512], persisting a nonexistent path while the label said
-working. The probe must refuse >512 (dead + reason) so probe and store can
-never disagree; the 512 constant lives ONCE in `harness_attach.MAX_PATH_CHARS`.
+`core/harness_attach.py` (no cap) but the store truncated to [:512],
+persisting a nonexistent path while the label said working. The probe must
+refuse >512 (dead + reason); the 512 constant lives ONCE in
+`harness_attach.MAX_PATH_CHARS`. The session writer is now
+`set_session_harness_session` (the harness resume id, capped at 120).
 
 Deterministic: temp dirs, no server, no model, no network. Snapshots are
 all taken BEFORE any writer saves, so the pre-fix code fails by construction
@@ -117,15 +118,14 @@ check("C1 a 586-char dir probes dead (over the 512 cap), never working",
       _probe["status"] == "dead", _probe)
 check("C2 the probe names the cap as the reason",
       "512" in str(_probe.get("reason") or ""), _probe)
-check("C3 probe and store share ONE constant (no second 512 literal)",
-      getattr(S, "MAX_PATH_CHARS", None) is ha.MAX_PATH_CHARS,
-      getattr(S, "MAX_PATH_CHARS", None))
+check("C3 the probe cap constant lives once in harness_attach",
+      ha.MAX_PATH_CHARS == 512, ha.MAX_PATH_CHARS)
 S.get_or_create_session("cap-harness")
-_ref = S.set_session_harness("cap-harness", _long)
+_ref = S.set_session_harness_session("cap-harness", _long)
 _disk_c = S.load_session("cap-harness")
-check("C4 store round-trips consistently (stored == loaded, capped at 512)",
-      _ref is not None and (_disk_c or {}).get("harness_path") == _ref
-      and len(_ref) == 512, (_ref, (_disk_c or {}).get("harness_path")))
+check("C4 the resume-id writer caps at 120 (stored == loaded)",
+      _ref is not None and (_disk_c or {}).get("harness_session") == _ref
+      and len(_ref) == 120, (_ref, (_disk_c or {}).get("harness_session")))
 
 # ---- 512 boundary: exactly 512 is kept whole --------------------------------
 _exact = TMP
@@ -137,10 +137,11 @@ _probe_e = ha.probe_harness(_exact)
 check("D1 an exactly-512 path is NOT refused for length",
       "512" not in str(_probe_e.get("reason") or ""), _probe_e)
 S.get_or_create_session("cap-harness-512")
-_ref_e = S.set_session_harness("cap-harness-512", _exact)
+_exact_sid = "s" * 120
+_ref_e = S.set_session_harness_session("cap-harness-512", _exact_sid)
 _disk_e = S.load_session("cap-harness-512")
-check("D2 an exactly-512 path round-trips whole (no truncation)",
-      (_disk_e or {}).get("harness_path") == _exact, (_disk_e or {}).get("harness_path"))
+check("D2 an exactly-120 resume id round-trips whole (no truncation)",
+      (_disk_e or {}).get("harness_session") == _exact_sid, (_disk_e or {}).get("harness_session"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

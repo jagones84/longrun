@@ -14,9 +14,9 @@ can start them — the only entry point is `POST /api/harness/cycle` with
 `dry_run=false`, and `cycle.run` refuses before reaching them unless
 `whole.readiness()` is satisfied (POSIX non-root, pinned sha256 image present,
 fixed model, loopback gateway, docker reachable, `LONGRUN_HARNESS_ENABLED=1`).
-`external` is the exception, and it is still gated: the chat seam runs it only
-when the driver table sets `delegate: true`, and `POST
-/api/sessions/<id>/harness/run` sets that for one call. The acceptance tests
+`external` is the exception: there is no global on/off switch — the chat seam
+runs it only when the session's model IS a `kind: harness` provider
+(`config/providers.yaml`), which is the operator's explicit pick. The acceptance tests
 exercise this package by injecting a fake runner/editor call, which bypasses
 that readiness gate.
 """

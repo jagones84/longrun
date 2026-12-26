@@ -46,27 +46,27 @@ check("A6 a bare PATH name resolves to an absolute path",
       os.path.isabs(ha.normalize_harness_path("python3")), ha.normalize_harness_path("python3"))
 
 # ---- B: the label distinguishes HARNESS from model --------------------------
-check("B1 attached path renders a HARNESS label",
-      ha.harness_label("/home/u/.local/bin/claude") == "HARNESS: /home/u/.local/bin/claude")
-check("B2 detached renders no label", ha.harness_label("") == "" and ha.harness_label(None) == "")
+check("B1 the probe records the resolved absolute path",
+      good["harness_path"] == os.path.abspath(sys.executable), good)
+check("B2 a missing probe is dead with no version", missing["status"] == "dead" and missing["kind"] == "missing" and missing["version"] is None, missing)
 
 # ---- C: attach/detach round-trips on a real session -------------------------
 from longrun.memory import stores
 
 sess = stores.get_or_create_session("pin-harness")
 check("C1 a session can be created", bool(sess), sess)
-stores.set_session_harness("pin-harness", good["harness_path"] or sys.executable)
+stores.set_session_harness_session("pin-harness", "sess-abc-123")
 sess2 = stores.load_session("pin-harness")
-check("C2 attach persists the path", (sess2 or {}).get("harness_path") == (good["harness_path"] or sys.executable), (sess2 or {}).get("harness_path"))
-stores.set_session_harness("pin-harness", "")
+check("C2 the harness resume id persists", (sess2 or {}).get("harness_session") == "sess-abc-123", (sess2 or {}).get("harness_session"))
+stores.set_session_harness_session("pin-harness", "")
 sess3 = stores.load_session("pin-harness")
-check("C3 detach clears the path", (sess3 or {}).get("harness_path") == "", (sess3 or {}).get("harness_path"))
+check("C3 clearing removes the resume id", (sess3 or {}).get("harness_session") == "", (sess3 or {}).get("harness_session"))
 
 # ---- D: the slice is registered where the panel/CLI reach it ---------------
 from longrun.core import forge
 
-check("D1 forge ROUTES carries the harness endpoint", "api_sessions_harness" in getattr(forge, "ROUTES", {}))
-check("D2 forge has the harness-path command", hasattr(forge, "cmd_harness_path") or "harness-path" in str(getattr(forge, "ROUTES", {})), "")
+check("D1 forge ROUTES carries no harness endpoint (provider model instead)", "api_sessions_harness" not in getattr(forge, "ROUTES", {}))
+check("D2 forge has no harness-path command", not hasattr(forge, "cmd_harness_path"), "")
 
 doc = open(os.path.join(REPO, "HARNESS_PATH.md"), encoding="utf-8").read()
 check("D3 HARNESS_PATH.md collects at least 3 harnesses", doc.count("|") >= 6 and "openclaw" in doc.lower(), "")
