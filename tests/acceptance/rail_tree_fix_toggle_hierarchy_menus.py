@@ -112,6 +112,14 @@ check("boss-first invariant helper exists and emits ancestors before descendants
 check("every visible list goes through boss-first (onlyVisible + pinned bucket)",
       "const onlyVisible = list => _bossFirstList(list.filter" in js
       and js.count("sessions: _bossFirstList(pinGroup)") == 2)
+# Regression (operator 2026-12-26: "janitor is below architect but appear
+# above..in pinned"): _bossFirstList gated its map on orgRank, which excludes
+# kind:"session" agents — a system-session boss (Architect) was invisible, so
+# its report (Janitor) stayed above it in Pinned. Every listed session must
+# count as a potential ancestor; orgRank must not gate the map.
+check("boss-first map is NOT gated on orgRank (system-session bosses count)",
+      "if (orgRank[s.id] !== undefined) bySess[s.id] = s;" not in js
+      and "list.forEach(s => { bySess[s.id] = s; });" in js)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

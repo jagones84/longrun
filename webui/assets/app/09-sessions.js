@@ -1431,9 +1431,12 @@ async function _loadSessionsOnce() {
   // order sort/filter/drag produced. Applied via onlyVisible (teams,
   // projects, flat) and on the pinned bucket below.
   const _bossFirstList = list => {
+    // Every listed session is a potential ancestor — do NOT gate on orgRank:
+    // _orgRankMap excludes kind:"session" agents, so a system-session boss
+    // (e.g. Architect, Janitor's boss) was invisible here and its report
+    // stayed above it in Pinned (operator 2026-12-26).
     const bySess = {};
-    list.forEach(s => { if (orgRank[s.id] !== undefined) bySess[s.id] = s; });
-    if (!Object.keys(bySess).length) return list;
+    list.forEach(s => { bySess[s.id] = s; });
     const out = [], done = new Set(), busy = new Set();
     const emit = s => {
       if (!s || done.has(s.id) || busy.has(s.id)) return;
