@@ -19,8 +19,17 @@ idempotent writes), past the blocked cap the chain is FORGIVEN with a
 VISIBLE `REPEAT WARNING` and a durable `repeat.answered` event, and NO
 code path may stop a turn `same_call_repeat` again. Runaway cost is
 bounded by the content-blind budgets only: `chat_tool_steps` (256),
-`chat_tool_iters` (4200), keepgoing rounds, wall clock. FAILED repeats
-keep their stops (`failed_repeat` / `blocked_repeat`, untouched family).
+`chat_tool_iters` (4200), keepgoing rounds, wall clock.
+
+EXTENDED the same day (operator order): the FAILED family joins the
+contract. `failed_repeat` / `blocked_repeat` are abolished as stop
+reasons too: a failed repeat is refused with the RECORDED EXACT failure
+returned again (the verbatim lane kept only `obs[:300]` of it and the
+signature lane quoted only the signature's shape — both fixed: the
+record is the full observation), past the cap the chain is forgiven
+with a visible REPEAT WARNING (failed) and a durable
+`repeat.failed_answered` event. A genuine failing loop is bounded by
+the same budgets (section G).
 
 Contract (repeat_success_cap=3, blocked_repeat_cap=2):
   A  the Telegram pattern (status prose + todo.write/update + agent.list
@@ -33,7 +42,16 @@ Contract (repeat_success_cap=3, blocked_repeat_cap=2):
      `repeat.answered`, and is bounded by the NAMED budget: the turn
      stops `budget` (chat_tool_steps), never `same_call_repeat`; the
      stuck call's executions stay at cap+1 (closing rounds included).
-  E  a FAILED repeat still stops `failed_repeat` past its cap.
+  E  a FAILED repeat (signature lane, args varying) NEVER stops: past
+     its cap the chain is forgiven, the turn COMPLETES, the exact error
+     string is in the transcript, the warning is visible and the event
+     is recorded.
+  F  a verbatim FAILED repeat (blocked lane) with the cause BEYOND char
+     300 of the observation: the call executes once, every re-issue is
+     refused, the refusal carries the DISTINCTIVE cause string (the old
+     `[:300]` record lost it), and the turn COMPLETES.
+  G  an endless failing loop is bounded by the NAMED budget
+     (`chat_tool_steps`), never by `failed_repeat`.
 
 Deterministic: scripted model + stubbed gate, temp dirs, no network.
 Run: python3 tests/acceptance/741a6dd00165_*.py
@@ -119,6 +137,16 @@ def run_turn(sid, script):
         elif tool == "evolve.commit":
             body = '{"noop": true, "commit": "abc1234", "next": "evolve.merge"}'
         elif tool.startswith("shell"):
+            if cmd.startswith("echo longfail"):
+                return {"status": "error",
+                        "observation": ("[shell] exit=1 ok=False\n"
+                                        + "x" * 350
+                                        + "\nDISTINCTIVE-CAUSE-9f3: vault "
+                                          "sealed, permission denied"),
+                        "result": {"ok": False, "exit_code": 1, "stdout": "",
+                                   "stderr": "DISTINCTIVE-CAUSE-9f3: vault "
+                                             "sealed, permission denied",
+                                   "backend": "stub"}}
             if cmd.startswith("echo boom"):
                 return {"status": "error",
                         "observation": "[shell] exit=1 ok=False\nkaboom: same failure",
@@ -222,14 +250,52 @@ except Exception:  # noqa: BLE001
 check("D5 a durable repeat.answered event is recorded", len(_ev) >= 1,
       "events=%d" % len(_ev))
 
-# ---- E: a FAILED repeat still stops failed_repeat ----------------------------
+# ---- E: a FAILED repeat (signature lane) NEVER stops -----------------------
 def script_e(n):
-    return _tool("shell", {"command": "echo boom-%d" % n})
+    return _tool("shell", {"command": "echo boom-%d" % n}) if n < 8 else ANSWER
 
 
 evE, exE = run_turn("nostop-E", script_e)
-check("E1 failed repeat still stops failed_repeat (family untouched)",
-      stop_reason("nostop-E") == "failed_repeat", "stop=%s" % stop_reason("nostop-E"))
+check("E1 failed repeat does NOT stop failed_repeat",
+      stop_reason("nostop-E") != "failed_repeat", "stop=%s" % stop_reason("nostop-E"))
+check("E2 the turn COMPLETES (the answer lands)",
+      "done" in transcript("nostop-E"))
+check("E3 the EXACT error string is in the model's context",
+      "kaboom: same failure" in transcript("nostop-E"))
+check("E4 the REPEAT WARNING (failed) is visible in the turn",
+      "REPEAT WARNING (failed)" in transcript("nostop-E"))
+try:
+    _evf = EV.query_events(session="nostop-E", kind="repeat.failed_answered",
+                           limit=50)
+except Exception:  # noqa: BLE001
+    _evf = []
+check("E5 a durable repeat.failed_answered event is recorded",
+      len(_evf) >= 1, "events=%d" % len(_evf))
+
+# ---- F: verbatim FAILED repeat — the cause beyond char 300 survives --------
+LONGFAIL = _tool("shell", {"command": "echo longfail"})
+evF, exF = run_turn("nostop-F", lambda n: LONGFAIL if n < 8 else ANSWER)
+check("F1 verbatim failed repeat does NOT stop blocked_repeat",
+      stop_reason("nostop-F") != "blocked_repeat",
+      "stop=%s" % stop_reason("nostop-F"))
+check("F2 the failing call executed exactly once (re-issues refused)",
+      len([e for e in exF if e.endswith(":echo longfail")]) == 1,
+      "exec=%s" % exF)
+check("F3 the recorded cause BEYOND char 300 reaches the model again "
+      "(>=2 sightings: the failure + a refusal/warning)",
+      transcript("nostop-F").count("DISTINCTIVE-CAUSE-9f3") >= 2,
+      "sightings=%d" % transcript("nostop-F").count("DISTINCTIVE-CAUSE-9f3"))
+check("F4 the turn COMPLETES (the answer lands)",
+      "done" in transcript("nostop-F"))
+
+# ---- G: an endless failing loop is bounded by the budget, never the cap ----
+evG, exG = run_turn("nostop-G", script_e.__wrapped__ if hasattr(script_e, "__wrapped__") else (lambda n: _tool("shell", {"command": "echo boom-%d" % n})))
+check("G1 endless failing loop does NOT stop failed_repeat",
+      stop_reason("nostop-G") != "failed_repeat", "stop=%s" % stop_reason("nostop-G"))
+check("G2 the NAMED budget fires (stop_reason == budget: chat_tool_steps)",
+      stop_reason("nostop-G") == "budget", "stop=%s" % stop_reason("nostop-G"))
+check("G3 the REPEAT WARNING (failed) fired along the way",
+      "REPEAT WARNING (failed)" in transcript("nostop-G"))
 
 npass = sum(1 for r in RESULTS if r)
 print("\n%d/%d checks passed" % (npass, len(RESULTS)))

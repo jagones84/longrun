@@ -17,8 +17,10 @@ Contract (repeat_success_cap=3, blocked_repeat_cap=2):
      turn RECOVERS (`goal_reached`, never `same_call_repeat`)
   B  a pure successful loop still stops `same_call_repeat`, only past its OWN
      blocked cap (cap+1 executions, >=2 successful steers)
-  C  the failed chain is unchanged: a verbatim failed re-run is blocked and
-     the turn stops `blocked_repeat` past the failed cap
+  C  the failed chain keeps its own counter: a verbatim failed re-run is
+     blocked and steered; past the failed cap the chain is FORGIVEN with a
+     warning (2026-12-26: `blocked_repeat` no longer stops the turn — the
+     loop is bounded by the iteration budget instead)
   D  source shape: the successful branch increments its OWN per-hash counter
      (`_blocked_by_hash[_call_h]`), the failed branch keeps `_blocked_repeat`
 
@@ -153,15 +155,16 @@ check("B2 it was steered at least blocked_cap times before the stop",
 check("B3 the turn does NOT stop same_call_repeat past its own cap (abolished 2026-12-26)",
       stop_reason("a840-B") != "same_call_repeat", stop_reason("a840-B"))
 
-# ---- C: the failed chain still stops past the blocked cap -------------------
+# ---- C: the failed chain is forgiven past the blocked cap ------------------
 evC, exC = run_turn("a840-C", lambda n: FAIL)
 check("C1 the failed call executed once, then every re-run was refused",
       len([c for c in exC if c.endswith("failme")]) == 1, exC)
 check("C2 the failed chain was steered at least blocked_cap times",
       len(steers(evC, "it FAILED")) >= BLOCKED_CAP,
       "failed steers=%d" % len(steers(evC, "it FAILED")))
-check("C3 the turn stops blocked_repeat past the failed cap (unchanged)",
-      stop_reason("a840-C") == "blocked_repeat", stop_reason("a840-C"))
+check("C3 the turn NEVER stops blocked_repeat past the failed cap "
+      "(2026-12-26: forgiven; the iteration budget is the bound)",
+      stop_reason("a840-C") != "blocked_repeat", stop_reason("a840-C"))
 
 # ---- D: source shape — separate counters, failed branch untouched ----------
 with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8") as f:
@@ -176,10 +179,13 @@ check("D1 the successful branch has its OWN per-hash counter (separate from the 
 check("D2 the successful branch no longer increments the failed counter",
       "_blocked_repeat += 1" not in seg)
 _fseg = SRC[SRC.index("if _call_h == _last_failed_hash:"):SRC.index(_GATE)] if _GATE in SRC else ""
-check("D3 the failed branch is unchanged (own counter, same cap, same stop)",
+check("D3 the failed branch keeps its own counter and cap, but past the "
+      "cap it forgives (reset + record + warning) instead of stopping",
       "_blocked_repeat += 1" in _fseg
       and "_blocked_repeat > _blocked_repeat_cap" in _fseg
-      and '_kg_stop_reason = "blocked_repeat"' in _fseg)
+      and "_blocked_repeat = 0" in _fseg
+      and "_repeat_fail_record(" in _fseg
+      and '_kg_stop_reason = "blocked_repeat"' not in _fseg)
 check("D4 progress clears the successful chain for THAT call only (no stale accumulation)",
       "_blocked_by_hash.pop(_call_h, None)" in SRC[SRC.index("_same_obs_n[_call_h] ="):][:400])
 

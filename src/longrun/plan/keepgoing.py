@@ -51,8 +51,9 @@ DEFAULTS = {
     "repeat_progress_window": 3,
     "repeat_probe_progress": 3,
     # 2026-12-22 (session 76c7c41238a9, ASKME): the FAILED chain's ceiling —
-    # same tool + same error signature, counted across the whole turn, past
-    # this many failures stops the turn as `failed_repeat`. The verbatim
+    # same tool + same error signature, counted across the whole turn; past
+    # this many failures the chain is forgiven with a visible warning
+    # (2026-12-26: it no longer stops the turn as `failed_repeat`). The verbatim
     # guards (blocked/success caps) key on the call hash; a chain varying
     # its args (29 dummy `job.create` calls, one semantic error) changed
     # its hash every time and was bounded by nothing.

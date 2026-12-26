@@ -449,7 +449,10 @@ BLOCKED_REPEAT_CAP = 2
 
 
 def blocked_repeat_cap(cfg=None):
-    """How many verbatim re-runs of a FAILED call the harness refuses per turn.
+    """How many verbatim re-runs of a FAILED call the harness refuses per turn
+    before the chain is forgiven with a visible warning (2026-12-26: past
+    the cap the turn is NOT stopped — `blocked_repeat` is abolished as a
+    stop reason, like its successful twin).
 
     Measured 2026-12-18 (session 630119551a60, Refactor Engineer): ONE turn
     emitted 196 `CALL BLOCKED (repeat #N)` nudges over 47 minutes — 195 of them
@@ -728,7 +731,12 @@ FAILED_REPEAT_CAP = 3
 
 def failed_repeat_cap(cfg=None):
     """How many times ONE tool may fail with the SAME error signature in a
-    turn before the harness stops the turn (`failed_repeat`).
+    turn before the chain is forgiven with a visible warning.
+
+    (Until 2026-12-26 this cap stopped the turn as `failed_repeat`; the
+    operator abolished every repeat-guard stop — success or failure — so
+    past the cap the count restarts, the crossing is recorded, and the
+    turn continues under the content-blind budgets.)
 
     Measured 2026-12-21 (session 76c7c41238a9, ASKME): the model emitted
     `job.create` 29 times with only an `aim` (each aim text slightly
@@ -837,7 +845,9 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
                 "found_at: %s\n"
                 "last_seen: %s\n"
                 "session: %s\n"
-                "task_context: turn stopped by the failed_repeat cap\n"
+                "task_context: failed_repeat cap reached; the chain was "
+                "forgiven with a visible warning and the turn was NOT "
+                "stopped (2026-12-26 contract)\n"
                 "category: harness\n"
                 "severity: medium\n"
                 "status: open\n"
@@ -845,13 +855,16 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
                 "---\n"
                 "# Tool `%s` failed %d times with the same error in one turn\n"
                 "## Symptom\n"
-                "The failed_repeat cap stopped a turn: the model kept "
-                "re-issuing a failing call whose error never changed.\n"
+                "The failed_repeat cap was reached: the model kept "
+                "re-issuing a failing call whose error never changed; "
+                "the chain was forgiven with a visible warning carrying "
+                "the recorded exact failure, and the turn continued.\n"
                 "## Evidence\n"
                 "signature: %s\n"
                 "## Impact\n"
-                "Turn stopped deterministically instead of burning steps "
-                "on a chain no nudge was fixing.\n"
+                "The crossing is recorded so a misleading error text "
+                "can be fixed at the tool; the turn itself is bounded by "
+                "the step budget, not by this cap.\n"
                 "## Suspected cause\n"
                 "Model-side degradation or a tool contract the model "
                 "cannot satisfy from its context.\n"
@@ -2644,7 +2657,7 @@ def _repeat_block_note(tool, err, repeats, hints):
     return "\n".join([
         "SYSTEM (harness) — CALL BLOCKED (repeat #%d). It was NOT executed." % repeats,
         "You already ran exactly this `%s` and it FAILED:" % tool,
-        "  %s" % ((err or "").strip()[:300] or "(no error text)"),
+        "  %s" % ((err or "").strip() or "(no error text)"),
         "Re-running it verbatim will fail again. Do ONE of these NOW:",
         "  1) a DIFFERENT command / a different route to the same result;",
         "  2) READ the skill that covers this%s;"
@@ -2894,6 +2907,53 @@ def _repeat_record(sess, tool, repeats, lane):
     try:
         from longrun.core import events as _events
         _events.publish("repeat.answered", session=(sess or {}).get("id"),
+                        tool=tool, repeats=repeats, lane=lane)
+    except Exception:  # noqa: BLE001 — a trace must never break a turn
+        pass
+
+
+def _repeat_fail_warn_note(tool, repeats, recorded=""):
+    """VISIBLE warning for a FAILED-repeat chain past its cap.
+
+    2026-12-26 (operator order, the failed twin of the morning's contract):
+    a FAILED repeated call NEVER stops a turn either — `failed_repeat` and
+    `blocked_repeat` are abolished as stop reasons in every lane. Past the
+    cap the chain is forgiven (its count restarts), the crossing is recorded
+    (`_repeat_fail_record`), and the refusal/warning carries the RECORDED
+    EXACT failure below, unmasked and untruncated: a repeat record that
+    holds only a truncated slice or a digit-canonicalised signature starves
+    the model of the one thing it needs — the exact cause (measured: the
+    verbatim lane kept `obs[:300]`, the signature lane quoted only the
+    signature's shape and stopped before the failure's own observation was
+    even injected). Runaway cost is bounded by the content-blind budgets
+    (`chat_tool_steps`, `chat_tool_iters`, keepgoing rounds, wall clock).
+    """
+    return "\n".join([
+        "SYSTEM (harness) — REPEAT WARNING (failed): `%s` has failed %d "
+        "times with the same error in this turn." % (tool, repeats),
+        "The recorded EXACT failure, unmasked and untruncated — this is "
+        "the cause to act on:",
+        str(recorded or "").strip() or "(no recorded failure text)",
+        "This turn will NOT be stopped for repeating a failed call — no "
+        "repeat guard (success or failure) kills a turn here; the turn is "
+        "bounded only by the step/iteration budgets, which this warning "
+        "does not extend.",
+        "Change approach: fix the cause the error names, take a different "
+        "route, or finish with what you have.",
+    ])
+
+
+def _repeat_fail_record(sess, tool, repeats, lane):
+    """Durable `repeat.failed_answered` event for a forgiven failed chain.
+
+    Twin of `_repeat_record` (successful lane): the crossing leaves a
+    queryable trace instead of a corpse. Fail-open: a trace must never
+    break a turn.
+    """
+    try:
+        from longrun.core import events as _events
+        _events.publish("repeat.failed_answered",
+                        session=(sess or {}).get("id"),
                         tool=tool, repeats=repeats, lane=lane)
     except Exception:  # noqa: BLE001 — a trace must never break a turn
         pass
@@ -8610,6 +8670,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _blocked_by_path = {}          # path -> blocked repeats (own chain, per path)
 
     _fail_sig_n = Counter()        # (tool, error signature) -> failures this turn
+    _fail_obs_by_sig = {}          # error signature -> the RECORDED exact failure
+                                   # observation (full text, never truncated: the
+                                   # repeat warning replays it verbatim, 2026-12-26)
     # Round 168 (harness engineering): writes per FILE this turn (a DIFFERENT
     # edit every time is invisible to `_same_obs_n`), and the wall-clock stages
     # already announced to the model.
@@ -10479,20 +10542,28 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # 2026-12-18 (session 630119551a60, Refactor Engineer): the directive
                 # INTERPOLATES the count (`repeat #94`, `#95`, …) so no two copies are
                 # byte-identical and the I-2 bound can never suppress one — ONE turn
-                # emitted 196 of them over 47 minutes. Bound the chain: past the
-                # ceiling the model has ignored the directive N times, so name the
-                # truth once and END the turn instead of nagging it further.
+                # emitted 196 of them over 47 minutes.
+                # 2026-12-26 (operator order): past the ceiling the chain is
+                # FORGIVEN, never fatal — the `blocked_repeat` stop is
+                # abolished like its successful twin. The count restarts, the
+                # crossing is recorded (`repeat.failed_answered`), and the
+                # refusal below carries the visible REPEAT WARNING (failed)
+                # with the recorded EXACT failure. The nudge chain stays
+                # bounded by the forgiveness cycle and the step budget.
+                _fail_warn = ""
                 if _blocked_repeat > _blocked_repeat_cap:
-                    _kg_stop_reason = "blocked_repeat"
-                    on_event("chat.error", session=sess["id"],
-                             error="the model re-issued the same FAILED `%s` call %d "
-                                   "time(s); the turn stopped instead of repeating "
-                                   "the directive" % (tool, _blocked_repeat))
-                    break
+                    _crossed_n = _blocked_repeat
+                    _blocked_repeat = 0
+                    _repeat_fail_record(sess, tool, _crossed_n,
+                                        "blocked-failed")
+                    _fail_warn = "\n" + _repeat_fail_warn_note(
+                        tool, _crossed_n, _last_failed_err)
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_repeat_block_note(
-                    tool, _last_failed_err, _blocked_repeat,
-                    _skill_hints(tool + " " + (_last_failed_err or ""))),
+                    tool, _last_failed_err,
+                    _crossed_n if _fail_warn else _blocked_repeat,
+                    _skill_hints(tool + " " + (_last_failed_err or "")))
+                    + _fail_warn,
                     "nudge")
                 continue
             # 2026-12-23 (session `architect`, the A10 peek loop): the SUCCESSFUL
@@ -10815,7 +10886,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     approval=(res.get("approval") or {}).get("id"),
                     inline=True, summary=("error" if not ok else "")))
             except Exception as e:  # noqa: BLE001 — a tool failure must not kill chat
-                obs, ok = "tool error: %s" % e, False
+                obs, ok = "tool error: %s: %s" % (type(e).__name__, e), False
                 _tool_failed = True   # JAG-178: a raised tool error is a failure too
                 _gate_only = False    # a raised call error is a REAL failure
                 if len(_turn_trace) < 200:
@@ -10924,23 +10995,40 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # on an unrelated repeated read. Count failures by (tool, error
             # signature) across the whole turn instead: past the cap, name
             # the truth once, register it in autodebug, and END the turn.
+            # 2026-12-26 (operator order): END THE TURN is abolished — past
+            # the cap the chain is forgiven with a visible warning carrying
+            # the recorded exact failure (see the block below); the counter
+            # still counts, the autodebug entry is still written, but no
+            # repeat guard kills a turn any more.
             # A benign exit is the tool's explained ANSWER, not a failure
             # chain; a gate-only outcome never executed. A DIFFERENT error
             # from the same tool is a different signature and never feeds
             # this counter.
+            _fail_crossed = None
             if _tool_failed and not _gate_only and not _benign_exit:
                 _sig = failure_signature(tool, sub, obs)
                 _fail_sig_n[_sig] += 1
+                _fail_obs_by_sig[_sig] = obs
                 if _fail_sig_n[_sig] > _failed_repeat_cap:
-                    _kg_stop_reason = "failed_repeat"
-                    on_event("chat.error", session=sess["id"],
-                             error="the tool `%s` failed %d time(s) with the "
-                                   "same error in this turn (%s); the turn "
-                                   "stopped instead of retrying it again"
-                                   % (tool, _fail_sig_n[_sig], _sig))
+                    # 2026-12-26 (operator order): the FAILED signature
+                    # chain is FORGIVEN past the cap, never fatal — the
+                    # `failed_repeat` stop is abolished like its siblings.
+                    # The old stop also broke BEFORE this failure's own
+                    # observation was injected, so the model never saw the
+                    # exact cause in context (only a UI event quoting the
+                    # digit-canonicalised signature). Now: the count
+                    # restarts, the crossing is recorded (autodebug entry +
+                    # durable `repeat.failed_answered` event), and the
+                    # observation below carries the visible REPEAT WARNING
+                    # (failed) with the recorded EXACT failure. The turn
+                    # continues; the budgets bound the cost.
+                    _crossed_n = _fail_sig_n[_sig]
+                    _fail_sig_n[_sig] = 0
                     _register_failed_repeat_autodebug(
-                        sess["id"], tool, _sig, _fail_sig_n[_sig])
-                    break
+                        sess["id"], tool, _sig, _crossed_n)
+                    _repeat_fail_record(sess, tool, _crossed_n, "failed-sig")
+                    _fail_crossed = (tool, _crossed_n,
+                                     _fail_obs_by_sig[_sig])
             # JAG-431r4b: a gate-only outcome is neutral — do not feed the failure
             # streak (two approval timeouts must not trigger the "YOU ARE STUCK"
             # socratic nudge for a tool that never executed).
@@ -10959,7 +11047,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     # named the non-zero status as the ANSWER.
                     _last_failed_err = ""
                 else:
-                    _last_failed_err = obs[:300]
+                    # 2026-12-26: the FULL observation, never a [:300]
+                    # slice — the verbatim-refusal note and the failed
+                    # REPEAT WARNING replay this record, and a truncated
+                    # record starved the model of the exact cause.
+                    _last_failed_err = obs
                     _open_failures.setdefault(tool, obs[:200])
             else:
                 _last_failed_hash = None
@@ -11117,6 +11209,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _hz = ""
                 if _hz:
                     note = note + "\n" + _hz
+            if _fail_crossed:
+                note = note + "\n\n" + _repeat_fail_warn_note(
+                    _fail_crossed[0], _fail_crossed[1], _fail_crossed[2])
             msgs.append({"role": "assistant", "content": answer})
             _inject(note, "observation")
             continue
