@@ -64,11 +64,11 @@ def observe(counts, tool, args, limit=DEFAULT_LIMIT):
 
 def text(path, count):
     """The reconsider note. It names the evidence gap, never the solution."""
-    return ("SYSTEM (harness) — READ LOOP: you have read `%s` %d times this turn.\n"
+    return ("SYSTEM (harness) — READ LOOP: you have read `%s` repeatedly this turn.\n"
             "You already hold those bytes: another read of the same file, even "
             "with a different window, brings no new fact unless the file changed. "
             "Externalize progress instead of re-deriving it — close the todo step "
             "with its evidence, or note what you found — then make the edit, run "
             "the check, or take a different route. Do not keep re-reading this "
             "file without new evidence."
-            % (path, int(count)))
+            % path)

@@ -54,8 +54,10 @@ if have:
     check("varying-window re-reads of one path note at the limit",
           bool(notes[-1]) and "READ LOOP" in notes[-1], repr(notes))
     check("no note before the limit", not any(notes[:-1]), repr(notes))
-    check("note names the path and the count",
-          "src/x.py" in notes[-1] and "3" in notes[-1], notes[-1])
+    # 2026-12-27: the note carries no interpolated count (byte-identical
+    # across repeats so I-2 can suppress it; pin 5cc3409581e6).
+    check("note names the path and no interpolated count",
+          "src/x.py" in notes[-1] and "3 times" not in notes[-1], notes[-1])
 
     # A write to the path resets its count: re-reading after an edit is work.
     counts, note = rl.observe(counts, "fs.edit", {"path": "src/x.py"})
