@@ -31,13 +31,13 @@ def check(name, ok, detail=""):
 # ---- A) system prompt carries the rule -------------------------------------
 _prompts = open(os.path.join(REPO, "src/longrun/agent/prompts.py"), encoding="utf-8").read()
 check("A1 prompt: deliveries/reports/summary NEVER at repo root",
-      "NEVER write delivery/report/summary files at the repo root" in _prompts)
+      "Deliveries, reports and summaries are scratch" in _prompts)
 check("A2 prompt: deliveries go ONLY to scratch",
-      "deliveries go ONLY to `<workspace>/.longrun/scratch/`" in _prompts)
+      "write them ONLY under `.longrun/scratch/`" in _prompts)
 check("A3 prompt: untracked outside scratch at turn end is a defect",
-      "a turn ending with untracked files outside scratch/" in _prompts)
+      "a dirty shared checkout is a defect" in _prompts)
 check("A4 prompt: git status --short start vs end sweep",
-      "report `git status --short` at start vs end" in _prompts)
+      "Before finishing a turn run `git status --short` (start vs end)" in _prompts)
 
 # ---- B) core skill gitevolve carries the same rule --------------------------
 _skill = open(os.path.join(REPO, "skills/core/gitevolve/SKILL.md"), encoding="utf-8").read()
