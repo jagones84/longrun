@@ -37,6 +37,18 @@ image_caption_model: ""
 image_min_chars: 80       # OCR text shorter than this triggers the caption
 embed_model: "openrouter:openai/text-embedding-3-small"   # provider ref; set "" for lexical-only (bm25). Spec D 10a (2026-12-19): the cheapest paid OpenRouter embedding already in config/embedding.yaml ($0.02/Mtok vs gemini-embedding-001 $0.025) — indexing is bulk work, it gets the cheap tier.
 embed_batch: 32
+
+# ---- ONE derived index (J168.2.4 / P3, 2026-12-26) --------------------------
+# The two stores (per-workspace codebase, global knowledge) each keep their own
+# DB today. `single_index: true` makes them ALSO rebuildable into ONE derived DB
+# with FTS5 external-content (text stored once, in `chunks`), a SEPARATE
+# `chunk_vec` table (vectors droppable/rebuildable without rewriting chunks) and
+# an HONEST embed meta. A rebuild runs in a TEMP dir first and is proven by a
+# `VACUUM INTO` backup; legacy DBs are QUARANTINED (renamed), never deleted.
+# OFF by default: no live behaviour change until an explicit switch.
+single_index: false
+index_db: ""                # "" = <data home>/index/longrun-index.db
+legacy_quarantine: true      # rename legacy DBs instead of deleting them
 # Research summary model (b45a709c376e): operator-settable in Settings ▸ Models AND the
 # Knowledge panel picker (same endpoint POST /api/research/model, one writer).
 # "local:default" works out of the box on this machine (llama-swap router :8180,

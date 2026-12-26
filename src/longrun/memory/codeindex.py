@@ -7,8 +7,10 @@ SQLite **FTS5** (``bm25()`` + ``snippet()``); vectors are optional (``model.embe
 and make retrieval hybrid (bm25 + cosine fused with RRF).
 """
 import hashlib
+import json
 import os
 import sqlite3
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -438,3 +440,170 @@ def clear(ws):
             return {"ok": True, "workspace": os.path.realpath(ws)}
         finally:
             db.close()
+
+
+# --------------------------------------------------- ONE derived index (P3) --
+# J168.2.4 / P3 (A26 T6 proposal criteria 8-10; J167 research §4). The two index
+# stores keep their `vec` blob INLINE and a contentless FTS5 shadow. This section
+# builds ONE derived index with FTS5 EXTERNAL-CONTENT (the text lives once, in
+# `chunks`), a SEPARATE `chunk_vec` table (vectors droppable/rebuildable without
+# rewriting chunk rows) and an HONEST embed meta. A rebuild runs in a TEMP dir
+# first and is proven by a `VACUUM INTO` backup; legacy DBs are QUARANTINED
+# (renamed), never deleted. Opt-in: nothing here runs until `single_index: true`.
+
+_SINGLE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, mtime REAL, size INTEGER, hash TEXT, lang TEXT);
+CREATE TABLE IF NOT EXISTS chunks(
+    id INTEGER PRIMARY KEY, path TEXT, lang TEXT, kind TEXT, name TEXT,
+    start INTEGER, end INTEGER, tokens INTEGER, text TEXT);
+CREATE INDEX IF NOT EXISTS chunks_path ON chunks(path);
+CREATE TABLE IF NOT EXISTS chunk_vec(chunk_id INTEGER PRIMARY KEY, vec BLOB, dim INTEGER);
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+    text, name, path, content='chunks', content_rowid='id');
+CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+    INSERT INTO chunks_fts(rowid, text, name, path) VALUES (new.id, new.text, new.name, new.path);
+END;
+CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+    INSERT INTO chunks_fts(chunks_fts, rowid, text, name, path)
+        VALUES ('delete', old.id, old.text, old.name, old.path);
+END;
+CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE ON chunks BEGIN
+    INSERT INTO chunks_fts(chunks_fts, rowid, text, name, path)
+        VALUES ('delete', old.id, old.text, old.name, old.path);
+    INSERT INTO chunks_fts(rowid, text, name, path) VALUES (new.id, new.text, new.name, new.path);
+END;
+"""
+
+
+def single_index_enabled():
+    """True when the ONE derived index is switched on (config, live)."""
+    return bool(_cfg.load_config().get("single_index"))
+
+
+def single_index_path():
+    """The one derived index DB path (config `index_db`, else the data home)."""
+    p = str(_cfg.load_config().get("index_db") or "").strip()
+    if p:
+        return p
+    return os.path.join(paths.DATA_DIR, "index", "longrun-index.db")
+
+
+def init_single_index(db):
+    """Create the single-index schema (external-content FTS5 + separate chunk_vec)."""
+    db.executescript(_SINGLE_SCHEMA)
+    db.commit()
+    return True
+
+
+def embed_meta(db, embedded, total, excluded=None):
+    """Write HONEST embed meta: real counts + a named per-chunk exclusion list.
+
+    Replaces the stale bare `\"N of M\"` string with a structured record so a
+    reader can tell embedded from excluded, and WHY a chunk was excluded.
+    """
+    excluded = list(excluded or [])
+    err = {"embedded": int(embedded), "total": int(total),
+           "excluded": len(excluded)}
+    db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?,?)",
+               ("embed_error", json.dumps(err)))
+    db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?,?)",
+               ("embed_excluded", json.dumps(excluded)))
+    db.commit()
+    return err
+
+
+def _insert_single_chunks(db, path, lang, kind, pieces):
+    """Insert chunk pieces into the single-index `chunks` (FTS follows via triggers)."""
+    ids = []
+    for p in pieces or []:
+        text = p.get("text") or ""
+        if not text.strip():
+            continue
+        cur = db.execute(
+            "INSERT INTO chunks(path, lang, kind, name, start, end, tokens, text) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (path, lang, kind, p.get("name") or "", int(p.get("start") or 0),
+             int(p.get("end") or 0), max(1, len(text) // 4), text))
+        ids.append(cur.lastrowid)
+    return ids
+
+
+def rebuild_in_temp(ws, dest_dir=None):
+    """Rebuild the ONE derived index in a TEMP dir from sources alone.
+
+    Never writes the live data home: `dest_dir` (or a fresh temp dir) holds the
+    new DB. Returns `{db, files, chunks, size_kb}` — the parity numbers a switch
+    is judged on, measured on the rebuilt DB itself.
+    """
+    cfg = _cfg.load_config()
+    maxk = cfg.get("max_file_kb") or 512
+    dest_dir = dest_dir or tempfile.mkdtemp(prefix="longrun-index-")
+    os.makedirs(dest_dir, exist_ok=True)
+    dbp = os.path.join(dest_dir, "longrun-index.db")
+    if os.path.exists(dbp):
+        os.remove(dbp)
+    db = _sqlkit.connect(dbp)
+    try:
+        init_single_index(db)
+        ws = os.path.realpath(ws)
+        files = 0
+        for rel, abspath, lang, kind in _chunk.walk(
+                ws, cfg, exclude_tests=bool(cfg.get("exclude_tests", True))):
+            try:
+                st = os.stat(abspath)
+            except OSError:
+                continue
+            text = _chunk.read_text(abspath, maxk)
+            files += 1
+            if text is None:
+                db.execute("INSERT OR REPLACE INTO files(path, mtime, size, hash, lang) "
+                           "VALUES(?,?,?,?,?)", (abspath, st.st_mtime, st.st_size, "", lang))
+                continue
+            _insert_single_chunks(db, abspath, lang, kind,
+                                  _chunk.chunk_file(text, lang, kind, cfg))
+            db.execute("INSERT OR REPLACE INTO files(path, mtime, size, hash, lang) "
+                       "VALUES(?,?,?,?,?)",
+                       (abspath, st.st_mtime, st.st_size,
+                        hashlib.sha1(text.encode("utf-8", "replace")).hexdigest(), lang))
+        db.commit()
+        chunk_count = db.execute("SELECT count(*) c FROM chunks").fetchone()["c"]
+        db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?,?)",
+                   ("built_at", json.dumps(time.time())))
+        db.commit()
+        return {"db": dbp, "files": files, "chunks": chunk_count,
+                "size_kb": round(os.path.getsize(dbp) / 1024.0, 1)}
+    finally:
+        db.close()
+
+
+def backup_vacuum_into(src_db, dest_db):
+    """Prove a backup with `VACUUM INTO` (a consistent copy, no live lock)."""
+    try:
+        if os.path.exists(dest_db):
+            os.remove(dest_db)
+        db = _sqlkit.connect(src_db)
+        try:
+            db.execute("VACUUM INTO ?", (dest_db,))
+        finally:
+            db.close()
+        return {"ok": True, "from": src_db, "to": dest_db,
+                "size_kb": round(os.path.getsize(dest_db) / 1024.0, 1)}
+    except Exception as e:  # noqa: BLE001 — a failed backup is reported, never hidden
+        return {"ok": False, "from": src_db, "to": dest_db,
+                "error": "%s: %s" % (type(e).__name__, e)}
+
+
+def quarantine_legacy(paths_in):
+    """Rename legacy DBs aside (never delete); a missing path is a no-op."""
+    moved = []
+    for p in paths_in or []:
+        if not p or not os.path.isfile(p):
+            continue
+        dest = p + ".quarantined-%d" % int(time.time())
+        try:
+            os.replace(p, dest)
+            moved.append({"from": p, "to": dest})
+        except OSError:
+            continue
+    return {"quarantined": moved}
