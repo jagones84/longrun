@@ -999,10 +999,16 @@ def _read_continuation(path, content, first_line=1):
         _dflt = int(ctx_limits.get("fs_read_max_bytes"))
     except Exception:  # noqa: BLE001 — a hint is never worth a crash
         _dflt = 65536
+    # 2026-12-26 (operator, session telegram 07:57): the prose resume was
+    # ignored — an identical `fs.read {max_bytes:200}` was re-issued 4x on a
+    # 582735-byte file. The annotation must be a CALL the model can paste, so
+    # the hint now also spells the exact next `fs.read` (path + start_line),
+    # not only the number of the line to resume from.
     return {"total_bytes": total, "next_start_line": nxt,
             "hint": ("showing %d bytes (of %d); continue with start_line=%d, "
-                     "max_bytes omitted — default %d"
-                     % (len(content or ""), total, nxt, _dflt))}
+                     "max_bytes omitted — default %d; next call: "
+                     'fs.read {"path": "%s", "start_line": %d}'
+                     % (len(content or ""), total, nxt, _dflt, path, nxt))}
 
 
 def _fs_read(args, run_id):
