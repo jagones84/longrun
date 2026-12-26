@@ -98,8 +98,13 @@ with tempfile.TemporaryDirectory() as tmp:
 _INSTALL = open(os.path.join(REPO, "deploy", "install-watchdog.sh"),
                 encoding="utf-8").read()
 check("B1 the watchdog installer wires the post-step on the same tick",
-      "ExecStartPost=$REPO/deploy/longrun-stale-restart.sh" in _INSTALL
+      "ExecStartPost=/bin/bash $REPO/deploy/longrun-stale-restart.sh" in _INSTALL
       and "ExecStart=$PY $WATCHDOG" in _INSTALL)
+check("B2 the post-step script is executable in the repo (mode 100755)",
+      os.access(_SCRIPT, os.X_OK)
+      and subprocess.run(["git", "-C", REPO, "ls-files", "-s",
+                          "deploy/longrun-stale-restart.sh"],
+                         capture_output=True, text=True).stdout.startswith("100755"))
 
 # ------------------------------------------------------- C: diagnostics bound
 from longrun.core import diagnostics as DIAG  # noqa: E402
