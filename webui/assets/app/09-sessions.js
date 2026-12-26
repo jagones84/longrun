@@ -1241,6 +1241,41 @@ function sessionErrorCard(error) {
   card.append(heading, detail, button);
   box.replaceChildren(card);
 }
+/* 2026-12-26 (freeze incident): a failed sessions load RETRIES ON ITS OWN with
+ * backoff until the service answers. The error card alone left recovery to a
+ * human pressing "retry" — after a service restart every open page sat on the
+ * card (or on a blank rail) indefinitely, which read as lost data while the
+ * data sat intact on disk. Recovery is the client's job: keep trying, stop on
+ * the first success. An auth rejection is the one failure retry cannot fix —
+ * the card already routes that to Settings → Keys, so it never schedules. */
+let _sessRetryN = 0;
+let _sessRetryTimer = null;
+function _sessionsLoadingCard() {
+  const box = $("sessions");
+  if (!box) return;
+  const card = document.createElement("div");
+  card.className = "card";
+  const line = document.createElement("div");
+  line.className = "remaining";
+  line.textContent = "Loading sessions\u2026";
+  card.appendChild(line);
+  box.replaceChildren(card);
+}
+function _sessionsLoadFailed(error) {
+  sessionErrorCard(error);
+  if (/unauthorized|401|forbidden/i.test(String(error || ""))) return;
+  _sessRetryN += 1;
+  if (_sessRetryTimer) return;
+  const delay = Math.min(3000 * Math.pow(2, _sessRetryN - 1), 30000);
+  _sessRetryTimer = setTimeout(() => {
+    _sessRetryTimer = null;
+    loadSessions();
+  }, delay);
+}
+function _sessionsLoadRecovered() {
+  _sessRetryN = 0;
+  if (_sessRetryTimer) { clearTimeout(_sessRetryTimer); _sessRetryTimer = null; }
+}
 let _sessionsRefreshInFlight = null;
 let _sessionsRefreshAgain = false;
 function loadSessions() {
@@ -1269,6 +1304,11 @@ async function _loadSessionsOnce() {
   // 2026-12-05: the SAME rule for `running` (the marker a foreign turn's
   // `chat.run` just painted must survive this list's older `running:false`).
   const _runningReqEpoch = _runningEpoch;
+  // 2026-12-26: an empty rail while a load is in flight reads as "everything is
+  // gone" — paint the loading state, so a blank rail always means loading or
+  // error, never a silent void.
+  const _boxPre = $("sessions");
+  if (_boxPre && !_boxPre.children.length) _sessionsLoadingCard();
   try {
     [out] = await Promise.all([
       api("GET", "/api/sessions"),
@@ -1276,18 +1316,19 @@ async function _loadSessionsOnce() {
       loadSidebarOrder()
     ]);
   } catch (e) {
-    sessionErrorCard(e);
+    _sessionsLoadFailed(e);
     return;
   }
   // JAG-499: API errors and malformed payloads are not valid empty lists.
   if (out && out.error) {
-    sessionErrorCard(out.error);
+    _sessionsLoadFailed(out.error);
     return;
   }
   if (!out || !Array.isArray(out.sessions)) {
-    sessionErrorCard("Longrun returned an invalid sessions response.");
+    _sessionsLoadFailed("Longrun returned an invalid sessions response.");
     return;
   }
+  _sessionsLoadRecovered();
   if (out && Array.isArray(out.sessions)) {
     _pruneTodoOpenState(out.sessions);
     _pruneChatScrollState(out.sessions);
