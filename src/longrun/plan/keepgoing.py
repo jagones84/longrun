@@ -58,6 +58,13 @@ DEFAULTS = {
     # its args (29 dummy `job.create` calls, one semantic error) changed
     # its hash every time and was bounded by nothing.
     "failed_repeat_cap": 3,
+    # 2026-12-26 (session `architect`, measured live): ONE turn minted 43 jobs
+    # with aims like "dummy-placeholder-do-not-create-N" (J111–J185) — every
+    # create SUCCEEDED, so no repeat cap (which needs a FAILED signature) ever
+    # fired. A single session may hold at most this many NON-TERMINAL jobs open
+    # (created/blocked/running, counted from the job store by `assigned_by`).
+    # 0 turns the guard off.
+    "job_create_open_cap": 12,
     # J16.1: retries of a failed model/provider call before the turn closes with
     # the classified control cause. A provider failure never ends the run abruptly.
     "model_error_retries": 2,

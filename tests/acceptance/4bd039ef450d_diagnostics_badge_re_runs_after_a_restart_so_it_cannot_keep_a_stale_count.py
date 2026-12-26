@@ -75,8 +75,11 @@ check("B boot loads diagnostics (the initial snapshot exists)",
       'loadDiagnostics();' in boot)
 
 # ---- C) a changed served identity re-runs diagnostics ----------------------
-check("C the build watch refreshes diagnostics when the served identity changes",
-      'if (_seen === seen) return;' in feed and 'scheduleDiagnosticsRefresh();' in feed)
+check("C the build watch refreshes diagnostics (on a changed identity AND every tick)",
+      # 2026-12-26: the guard became `if (_seen !== seen) { … }` and the refresh
+      # moved AFTER it, so an UNCHANGED tick refreshes too (a diagnostics state
+      # that clears with no build/feed/focus signal must still clear the badge).
+      'if (_seen !== seen) {' in feed and 'scheduleDiagnosticsRefresh();' in feed)
 check("C2 the reload chip is revealed ONLY when the SHELL itself changed",
       'b !== _seenBuild && _bc) _bc.hidden = false;' in feed)
 check("C3 the watch also sees a restart that changed ONLY Python (`started_at`)",

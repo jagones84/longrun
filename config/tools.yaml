@@ -169,6 +169,12 @@ runtime:
   # semantic error) was bounded by nothing. A different error is a different
   # signature and never feeds the counter.
   failed_repeat_cap: 3
+  # 2026-12-26 (operator, live session `architect`): one turn minted 43 jobs
+  # ("dummy-placeholder-do-not-create-N") — every create SUCCEEDED, so no repeat
+  # cap fired. `job.create` now refuses a placeholder aim AND a session may hold
+  # at most this many NON-TERMINAL jobs open (created/blocked/running, counted
+  # from the job store by `assigned_by`). 0 turns the anti-flood guard off.
+  job_create_open_cap: 12
   # J16.1: how many times a failed model/provider call is retried before the
   # turn closes with the precise control cause. A provider failure is never the
   # abrupt end of a run: every failed round carries its error code and reason.
