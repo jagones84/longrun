@@ -18,7 +18,7 @@ import { _showAgentInOrganigram, _showJobInControl, _showJobThread, graph } from
 import { confirmDelete, openRulesDir, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { _winRestore, mountSparkle } from './17-settings-window.js';
 import { _csLabel, _inspSecOf } from './18-inspector.js';
-import { _modelShort, currentModel, loadModels, openModelMenu } from './14-models-approvals.js';
+import { _modelShort, currentModel, loadModels, openModelMenu, closeModelMenuHost } from './14-models-approvals.js';
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
 import { approveEdits, rejectEdits } from './21-diff-markdown.js';
 
@@ -1554,9 +1554,10 @@ function _gitReviewMsgs() {
 function _gitPickReviewModel(repo) {
   const host = $("gitRevModelHost");
   if (!host) return;
+  if (!host.hidden) { closeModelMenuHost(); return; }
   host.hidden = false;
   host.classList.add("model-menu");
-  host.style.cssText = "position:absolute;z-index:40;min-width:240px;max-height:340px;"
+  host.style.cssText = "position:absolute;z-index:40;min-width:240px;max-height:min(50dvh,340px);"
     + "overflow:auto;padding:4px;border:1px solid var(--line);border-radius:6px;"
     + "background:var(--panel,#12161d);box-shadow:0 8px 24px rgba(0,0,0,.45)";
   openModelMenu({

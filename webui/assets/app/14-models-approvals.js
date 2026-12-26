@@ -197,6 +197,17 @@ function renderModelMenu(q) {
   const cur = compact ? (_compactRef || "") : ((_mmHost && _mmHost.host) ? (_mmHost.current || "") : currentModel());
   const query = (q || "").toLowerCase();
   box.innerHTML = "";
+  if (_mmHost && _mmHost.host) {
+    const head = document.createElement("div"); head.className = "mm-head";
+    const ttl = document.createElement("span"); ttl.className = "mm-title";
+    ttl.textContent = "Choose model";
+    const x = document.createElement("button"); x.type = "button";
+    x.className = "mm-close"; x.textContent = "✕";
+    x.setAttribute("aria-label", "Close model picker");
+    x.title = "Close model picker";
+    x.onclick = (e) => { e.stopPropagation(); closeModelMenuHost(); };
+    head.append(ttl, x); box.appendChild(head);
+  }
   if (!compact && !(_mmHost && _mmHost.host)) {
     // 2026-12-16: a status row first — which model is in use, and WHY.
     // 2026-12-18: same mark as the button — a trailing " *" means the DECLARED
@@ -305,15 +316,15 @@ function modelKey(e) {
   if (e.key === "ArrowDown") { e.preventDefault(); _modelHi = Math.min(_modelHi + 1, _modelItems.length - 1); paintModelHi(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); _modelHi = Math.max(_modelHi - 1, 0); paintModelHi(); }
   else if (e.key === "Enter") { if (_modelItems[_modelHi]) { e.preventDefault(); const pick = (_mmMode === "compact") ? chooseCompactionModel : chooseModel; pick(_modelItems[_modelHi].ref); } }
-  else if (e.key === "Escape") { e.preventDefault(); const _b = (_mmHost && _mmHost.host) || $("modelMenu"); if (_b) _b.hidden = true; if (_mmHost) _mmHost = null; }
+  else if (e.key === "Escape") { e.preventDefault(); if (_mmHost && _mmHost.host) closeModelMenuHost(); else { const _b = $("modelMenu"); if (_b) _b.hidden = true; } }
 }
 function chooseModel(ref) {
   // 2026-12-11: a caller-supplied host (the AI Review picker) is NOT choosing the CHAT
   // model — it collects a reviewer ref. Hand it back and close, leaving sf_model and the
   // session's own model untouched (requirement 3: no behaviour change unless picked).
   if (_mmHost && _mmHost.host) {
-    const h = _mmHost; _mmHost = null;
-    h.host.hidden = true;
+    const h = _mmHost;
+    closeModelMenuHost();
     if (typeof h.onPick === "function") { try { h.onPick(ref); } catch (e) {} }
     return;
   }
@@ -345,16 +356,36 @@ function chooseModel(ref) {
    instead of switching the chat model. ONE component, two call sites: nothing is
    duplicated and the chat behaviour is untouched. */
 let _mmHost = null;          // {host, onPick} while a NON-chat caller owns the menu
+let _mmBackdrop = null;
+function closeModelMenuHost() {
+  if (_mmBackdrop) { _mmBackdrop.remove(); _mmBackdrop = null; }
+  if (_mmHost && _mmHost.host) _mmHost.host.hidden = true;
+  _mmHost = null;
+}
 function openModelMenu(opt) {
   const m = (opt && opt.host) || $("modelMenu");
   if (!m) return;
   // A caller-supplied host is created and removed by the caller; only the chat menu
   // lives in the layout, so only it is the persistent global.
   _mmHost = (opt && opt.host) ? { host: m, onPick: opt.onPick || null, current: opt.current || "" } : null;
+  if (_mmBackdrop) { _mmBackdrop.remove(); _mmBackdrop = null; }
+  if (_mmHost) {
+    _mmBackdrop = document.createElement("div");
+    _mmBackdrop.className = "mm-backdrop";
+    _mmBackdrop.setAttribute("aria-hidden", "true");
+    _mmBackdrop.onclick = () => closeModelMenuHost();
+    document.body.appendChild(_mmBackdrop);
+  }
   m.hidden = false; _mmMode = "chat"; renderModelMenu();
 }
 $("model-btn").onclick = (e) => { e.stopPropagation(); const m = $("modelMenu"); const open = m.hidden; m.hidden = !open; if (open) { _mmMode = "chat"; renderModelMenu(); } };
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && _mmHost && _mmHost.host && !_mmHost.host.hidden) { e.preventDefault(); closeModelMenuHost(); }
+});
 document.addEventListener("click", e => {
+  if (_mmHost && _mmHost.host && !_mmHost.host.hidden
+      && !_mmHost.host.contains(e.target)
+      && !(e.target.closest && e.target.closest("[data-git-review-model]"))) closeModelMenuHost();
   const m = $("modelMenu");
   // JAG-431r4b: the button's label is a <span> — e.target.id is "" when the label
   // is clicked, so this closer ran in the SAME bubble as the opener and instantly
@@ -2329,7 +2360,7 @@ async function loadImprovement() {
 /* ---- agent loop (tool-enabled, SSE) ---- */
 
 // M3: module exports
-export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, useDefaultModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
+export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, useDefaultModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, closeModelMenuHost, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
