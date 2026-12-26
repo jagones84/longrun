@@ -1759,6 +1759,55 @@ def note_from_issue(issue):
         return None
 
 
+#: One note per (session, ACTIVE-ISSUE signature): a set already announced is
+#: not re-sent; a CHANGED set is. Guarded by _AUTO_LOCK.
+_ISSUE_SIG: dict = {}
+#: How many issue codes the single note names before it says "(+N more)".
+_ISSUE_NOTE_CAP = 5
+
+
+def queue_active_issue_notes(session):
+    """Buffer ONE note naming the ACTIVE actionable issues for this session.
+
+    Operator 2026-12-27: the diagnostics issues reach the agent only as a WebUI
+    badge and a tool it must remember to call, so an agent that never calls
+    `harness.self {action:"diagnostics"}` never learns its infrastructure is
+    broken. This turns the SAME last-good report the badge reads into one
+    `[harness]` note, queued once at the NEXT turn's context — never mid-run, so
+    a live turn is never interrupted. Re-notifies only when the issue SET
+    changes (`_ISSUE_SIG`), never per turn. `collect_bounded` is the one owner of
+    the report and answers from the last-good cache, so this never blocks the
+    turn. Never raises.
+    """
+    if not session or not _auto_enabled():
+        return None
+    try:
+        report = collect_bounded(session_id=session)
+        issues = report.get("issues") if isinstance(report, dict) else None
+        actionable = [i for i in (issues or [])
+                      if str(i.get("severity") or "") in ("error", "warning")]
+        codes = sorted({str(i.get("code") or "diagnostic") for i in actionable})
+        with _AUTO_LOCK:
+            if not codes:
+                _ISSUE_SIG.pop(session, None)
+                return None
+            sig = "\n".join(codes)
+            if _ISSUE_SIG.get(session) == sig:
+                return None  # unchanged set: already announced, do not nag
+            _ISSUE_SIG[session] = sig
+        extra = len(codes) - _ISSUE_NOTE_CAP
+        text = ("Auto-diagnostics: %d active issue(s) — %s%s. Fix them with "
+                'harness.self {action:"diagnostics"}.' %
+                (len(codes), "; ".join(codes[:_ISSUE_NOTE_CAP]),
+                 (" (+%d more)" % extra) if extra > 0 else ""))
+        _auto_queue(session, "diagnostics.active_issues", text,
+                    {"code": "diagnostics.active_issues",
+                     "action": 'harness.self {action:"diagnostics"}'})
+        return text
+    except Exception:  # noqa: BLE001 — a note is additive, never load-bearing
+        return None
+
+
 def drain_auto_notes(session):
     """Return and CLEAR this session's buffered notes (list[str], maybe empty).
 
