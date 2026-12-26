@@ -65,6 +65,13 @@ DEFAULTS = {
     # (created/blocked/running, counted from the job store by `assigned_by`).
     # 0 turns the guard off.
     "job_create_open_cap": 12,
+    # 2026-12-26 (addendum 3): the per-SESSION creation budget — the GENERAL wall
+    # for a session that mints a NEW object every round (create → dispose →
+    # create). Every create is a new FACT, so the fact-free guard cannot see the
+    # loop, and `job_create_open_cap` stays low because the jobs are not held.
+    # Reuses the tool rate machinery under a per-session key; 0 cap turns it off.
+    "job_create_session_cap": 30,
+    "job_create_session_window_secs": 86400,
     # J16.1: retries of a failed model/provider call before the turn closes with
     # the classified control cause. A provider failure never ends the run abruptly.
     "model_error_retries": 2,

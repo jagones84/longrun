@@ -40,9 +40,11 @@ guard — success or failure — kills a turn any more):
      `_kg_stop_reason` assignment names a repeat guard any more, and the
      /api/tools whitelist persists the knob
   E  both renderers label the stop and the WebUI knob is a real field
-  F  `JobRegistry.create` refuses a duplicate of an identical job still
-     in "created" state with empty runs, naming the original; distinct
-     jobs and re-creating after delete still work
+  F  `JobRegistry.create` answers a duplicate of an identical job still
+     in "created" state with empty runs by REUSING it — an idempotent
+     success naming the original (never an error), on a NORMALISED aim
+     (trailing serial stripped, 2026-12-26 addendum 3); distinct jobs and
+     re-creating after delete still work
 
 Deterministic: no model, no network, no server.
 Run: python3 tests/acceptance/02640d43a46b_*.py
@@ -185,9 +187,11 @@ _r1 = JM.JOBS.create("compact the plan panel", coordinator="A12", agents=["A12"]
 check("F1 a first create works", _r1.get("ok") is True, _r1.get("error", ""))
 _j1 = (_r1.get("job") or {}).get("id")
 _r2 = JM.JOBS.create("compact the plan panel", coordinator="A12", agents=["A12"])
-check("F2 an identical created job is refused as a duplicate",
-      _r2.get("ok") is False and _r2.get("duplicate_of") == _j1
-      and "duplicate of job %s" % _j1 in (_r2.get("error") or ""), _r2.get("error", ""))
+check("F2 an identical created job is REUSED as an idempotent success "
+      "(never an error that instructs a retry)",
+      _r2.get("ok") is True and _r2.get("already_exists") is True
+      and _r2.get("existing") == _j1
+      and (_r2.get("job") or {}).get("id") == _j1, _r2.get("error", _r2))
 check("F3 the store still holds exactly one such job",
       len([j for j in JM.JOBS.list()["jobs"]
            if j.get("aim") == "compact the plan panel"]) == 1)

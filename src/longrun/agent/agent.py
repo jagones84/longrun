@@ -2732,6 +2732,47 @@ def _not_found_note(tool, sub, obs):
             "of calling again.\n\n%s" % (tool, who, list_tool, obs))
 
 
+def _is_nonretryable_result(sub):
+    """True when a failed result is a REFUSAL or a duplicate — re-issuing with
+    reworded arguments cannot change it (and, for a creating tool, IS the evasion).
+
+    A guard refusal (`code: "refused"` or `retryable: False`) and a duplicate
+    (`duplicate_of`, or the legacy "duplicate of job" text) both mean the call was
+    WELL-FORMED and the harness/store said NO — not that the arguments are wrong.
+    The generic failure note ("fix the arguments and call the tool again") must
+    never reach these: measured 2026-12-26, a cleaning turn mutated its aim
+    (`…-23/24/25`) to slip past the duplicate guard and minted 43 jobs — the note
+    itself fabricated the evasion.
+    """
+    if not isinstance(sub, dict):
+        return False
+    if sub.get("retryable") is False or sub.get("code") == "refused":
+        return True
+    if sub.get("duplicate_of") or sub.get("already_exists"):
+        return True
+    err = str(sub.get("error") or "")
+    return "duplicate of job" in err or "refusal, not an argument error" in err
+
+
+def _refused_note(tool, obs):
+    """The note for a guard REFUSAL / duplicate: NOT an argument error.
+
+    It names the ONE useful move (reuse/dispatch the existing object, or state the
+    real work) and forbids the move that loops: re-issuing the call with reworded
+    arguments. Distinct from `_stuck_note`, which still asks the model to re-read
+    the error and try another SYNTAX — for a refusal the syntax was already right.
+    """
+    return ("Observation for tool %s:\n%s\n\n"
+            "SYSTEM (harness): that call was REFUSED — this is NOT an argument "
+            "error, and re-issuing it with reworded arguments will not change the "
+            "answer (for a creating tool, mutating the payload to slip past the "
+            "guard is the exact loop the guard exists to stop). Do the ONE move "
+            "the error names — reuse or dispatch the existing object, or state "
+            "the real work — or move on and answer with what you have. Do NOT "
+            "re-issue the same call with different arguments."
+            % (tool, obs))
+
+
 def _stuck_note(tool, obs, fail_streak, repeats, hints):
     """JAG-178: a socratic "you are stuck" nudge. The harness does NOT solve the
     problem — it makes the model ask the RIGHT questions (syntax? skill? another
@@ -6741,7 +6782,7 @@ def _goal_rec_objective(sess):
         return ""
 
 
-def _failed_call_check_prompt(error):
+def _failed_call_check_prompt(error, refused=False):
     """The bounded verdict for a turn that ends right AFTER a failed tool call.
 
     The closure check above is driven by the PLAN: a turn with no open steps is
@@ -6749,7 +6790,22 @@ def _failed_call_check_prompt(error):
     failure it never looked at (measured 2026-10-30: `pmcp__gateway.describe`
     rejected twice, then a prose "done"). This asks the same self-verdict, with
     the failure in front of it.
+
+    `refused` marks a REFUSAL/duplicate (`_is_nonretryable_result`): the arguments
+    were well-formed and the harness/store said NO, so the note must NOT tell the
+    model to "fix the arguments and call the tool again" — that instruction is what
+    fabricated the evasion (a reworded aim slipping past a duplicate guard, 43 jobs
+    minted 2026-12-26).
     """
+    if refused:
+        return ("Closure check (harness — do not skip): your LAST tool call was "
+                "REFUSED (not an argument error) — %s. Re-issuing it with reworded "
+                "arguments cannot succeed. If the task still needs that resource, "
+                "do the ONE move the refusal names (reuse or dispatch the existing "
+                "object, or state the real work); if not, say plainly WHAT was "
+                "refused and why the result still stands, and end with "
+                "{\"action\":\"finish\",\"summary\":\"<the final result>\"}. Never "
+                "present a refused call as a success." % str(error or "")[:300])
     return ("Closure check (harness — do not skip): your LAST tool call FAILED — "
             "%s. If that call matters for what the user asked, fix the arguments "
             "(the error names the accepted ones) and call the tool again. If your "
@@ -8792,6 +8848,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _tool_repeat = 0
     _last_failed_hash = None  # JAG-183: last FAILED (tool,args) -> verbatim re-run blocked
     _last_failed_err = ""
+    # 2026-12-26 (addendum 3): whether that failure was a REFUSAL/duplicate, so the
+    # end-of-turn closure check names the truth instead of "fix the arguments".
+    _last_failed_refusal = False
     # Round 164 (arXiv:2611.25760): the turn's own tool record, so the final text
     # can be audited against what actually ran. Bounded: only the last 200 calls.
     _turn_trace = []
@@ -11303,12 +11362,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     # the FTA contract (`_open_failures`) — the tool's own hint already
                     # named the non-zero status as the ANSWER.
                     _last_failed_err = ""
+                    _last_failed_refusal = False
                 else:
                     # 2026-12-26: the FULL observation, never a [:300]
                     # slice — the verbatim-refusal note and the failed
                     # REPEAT WARNING replay this record, and a truncated
                     # record starved the model of the exact cause.
                     _last_failed_err = obs
+                    _last_failed_refusal = _is_nonretryable_result(sub)
                     _open_failures.setdefault(tool, obs[:200])
             else:
                 _last_failed_hash = None
@@ -11323,6 +11384,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # had already disclosed. The durable FTA record (`_open_failures`) is
                 # untouched, so an earlier real failure still surfaces at a done-claim.
                 _last_failed_err = ""
+                _last_failed_refusal = False
                 if ok:
                     # Only THAT tool's own success closes its failure: a later
                     # success of a different tool hides nothing (FTA, 2609.35732).
@@ -11391,6 +11453,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # _tool_failed and the streak above are untouched, so the
                 # failed_repeat cap still stops a chain.
                 note = _not_found_note(tool, sub, obs)
+            elif _tool_failed and not _gate_only and _is_nonretryable_result(sub):
+                # A REFUSAL/duplicate: the arguments were well-formed and the
+                # harness/store said NO. The generic failure note below ("fix the
+                # arguments and call the tool again") would send the model to
+                # mutate its payload — the evasion itself (2026-12-26: 43 jobs
+                # minted by a cleaning turn that reworded its aim past the guard).
+                # Name the truth and take priority over the socratic stuck-nudge,
+                # which still asks for a different SYNTAX the refusal already has.
+                note = _refused_note(tool, obs)
             elif len(obs) <= _obs_limit and (
                     _fail_streak >= 2 or _tool_repeat >= 1 or _same_obs_n[_call_h] >= 1):
                 note = _stuck_note(tool, obs, _fail_streak,
@@ -11534,7 +11605,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _failed_checked = True
                 _selfcheck_left -= 1
                 msgs.append({"role": "assistant", "content": answer})
-                _inject(_failed_call_check_prompt(_last_failed_err), "failed-call")
+                _inject(_failed_call_check_prompt(_last_failed_err,
+                                                  _last_failed_refusal),
+                        "failed-call")
                 continue
             if (_open_failures and not _fta_used and _claims_action(answer)
                     and not is_aborted(sess["id"])):
@@ -11993,7 +12066,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _failed_checked = True
                 _selfcheck_left -= 1
                 msgs.append({"role": "assistant", "content": answer})
-                _inject(_failed_call_check_prompt(_last_failed_err), "failed-call")
+                _inject(_failed_call_check_prompt(_last_failed_err,
+                                                  _last_failed_refusal),
+                        "failed-call")
                 continue
             if (_open_failures and not _fta_used and _claims_action(answer)
                     and not is_aborted(sess["id"])):

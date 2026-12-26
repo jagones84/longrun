@@ -94,7 +94,7 @@ from longrun.tools import tools as T
 r = T.execute("agentcall.read", {"agent": leaf["id"]}, run_id="sess-mid")
 check("B6 dispatcher routes a mid-level delegate read end to end",
       r.get("ok") is True, str(r.get("error") or "")[:80])
-r = T.execute("agentcall.launch", {"agent": leaf["id"], "aim": "x",
+r = T.execute("agentcall.launch", {"agent": leaf["id"], "aim": "launch a leaf peer",
                                    "stage_only": True}, run_id="sess-leaf")
 check("B7 dispatcher lets a leaf launch (peer opening, 2026-12-16)",
       r.get("ok") is True, str(r.get("error") or "")[:60])

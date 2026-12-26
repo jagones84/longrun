@@ -175,6 +175,16 @@ runtime:
   # at most this many NON-TERMINAL jobs open (created/blocked/running, counted
   # from the job store by `assigned_by`). 0 turns the anti-flood guard off.
   job_create_open_cap: 12
+  # 2026-12-26 (operator, addendum 3): the per-SESSION creation budget — the
+  # GENERAL wall for a session that mints a NEW object every round (create →
+  # dispose → create). Each create is a new FACT, so the fact-free/no_progress
+  # guard cannot see the loop, and `job_create_open_cap` stays low because the
+  # jobs are not held. A session may CREATE at most this many jobs per
+  # `job_create_session_window_secs`; past it every create is refused with its
+  # exact cause. Reuses the tool rate machinery (registry.rate_consume) under a
+  # per-session key. 0 turns the budget off.
+  job_create_session_cap: 30
+  job_create_session_window_secs: 86400
   # J16.1: how many times a failed model/provider call is retried before the
   # turn closes with the precise control cause. A provider failure is never the
   # abrupt end of a run: every failed round carries its error code and reason.

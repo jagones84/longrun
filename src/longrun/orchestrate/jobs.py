@@ -810,6 +810,35 @@ def aim_of(job):
     return str(job.get("aim") or job.get("goal") or "").strip()
 
 
+#: A trailing SERIAL/counter a loop mutates to defeat a duplicate check
+#: (`dummy-…-23`, `…_24`, `… #25`), and the GLUED form (`dummy8`, `aim7`). Both are
+#: stripped from an aim before the create-dedup compare, so varying only the number
+#: cannot mint a second job out of the same intent (measured 2026-12-26: a cleaning
+#: turn DECLARED "deleting dummy jobs" yet issued `create` with aims `…-23/24/25`,
+#: each a NEW job — the exact compare let every mutation through). A trailing
+#: SPACE-separated number is deliberately kept: it is an ordinal in prose
+#: ("phase 1"/"phase 2"), a genuine distinct brief, not a loop counter.
+_AIM_SERIAL_SEP_RE = re.compile(r"[-_.:#]+\d+$")
+_AIM_SERIAL_GLUE_RE = re.compile(r"([a-z])\d+$")
+
+
+def _normalize_aim(aim):
+    """`aim` reduced to its INTENT: case/space-folded, trailing serials stripped.
+
+    The base text is preserved (only a counter goes), so two briefs that differ in
+    more than a trailing serial never collapse; the dedup in `create` still requires
+    the SAME coordinator and worker set, and only an undispatched ("created", no
+    runs) job, so a real dispatch is never shadowed.
+    """
+    s = " ".join(str(aim or "").lower().split())
+    while True:
+        n = _AIM_SERIAL_SEP_RE.sub("", s).strip()
+        n = _AIM_SERIAL_GLUE_RE.sub(r"\1", n)
+        if n == s:
+            return s
+        s = n
+
+
 def readable_job(job):
     """A COPY of `job` whose briefs and results are readable — the store is untouched.
 
@@ -965,27 +994,37 @@ class JobRegistry:
             # turn re-issued the same create and filled the board with
             # J20-J30 — identical aim + coordinator + workers, all still
             # "created", never dispatched, zero cost. An identical job that
-            # is still sitting undispatched IS that job: refuse the copy
-            # and name the original, so the caller reuses it (job.get /
-            # job.dispatch) instead of minting another. A job that has run
+            # is still sitting undispatched IS that job. A job that has run
             # (runs non-empty) or moved on (done/failed/…) never blocks a
             # fresh identical create — re-running the same brief later is
             # legitimate.
+            #
+            # 2026-12-26 (operator, addendum 3): the compare uses a NORMALISED
+            # aim (trailing serial/counter stripped, `_normalize_aim`), so a
+            # loop that mutates its aim only by a number (`…-23/24/25`) can no
+            # longer slip past, and a duplicate returns an IDEMPOTENT SUCCESS
+            # naming the existing job — the same "already there is the goal
+            # state" shape `team.delete` uses — NEVER an error, because an
+            # error note instructs the model to "fix the arguments and call
+            # the tool again", and THAT is what fabricated the evasion.
             _want_coord = coordinator or agents[0]
+            _want_aim = _normalize_aim(aim)
             for _ex in d["jobs"].values():
                 if (_ex.get("status") == "created"
                         and not _ex.get("runs")
-                        and (_ex.get("aim") or "") == aim
+                        and _normalize_aim(aim_of(_ex)) == _want_aim
                         and (_ex.get("coordinator") or "") == (_want_coord or "")
                         and sorted(_ex.get("agents") or []) == sorted(agents)):
-                    return {"ok": False,
-                            "error": "duplicate of job %s: an identical job "
-                                     "(same aim, coordinator and workers) is "
-                                     "already created and never dispatched — "
-                                     "reuse %s (job.get / job.dispatch) or "
-                                     "delete it first" % (_ex["id"], _ex["id"]),
-                            "duplicate_of": _ex["id"],
-                            "job": readable_job(_ex)}
+                    return {"ok": True,
+                            "job": readable_job(_ex),
+                            "already_exists": True,
+                            "existing": _ex["id"],
+                            "note": "an identical job %s (same intent, "
+                                    "coordinator and workers) is already created "
+                                    "and never dispatched — REUSING it: run it "
+                                    "with job.dispatch {job:%r} or remove it with "
+                                    "job.delete {job:%r}. Do NOT create another."
+                                    % (_ex["id"], _ex["id"], _ex["id"])}
             d["seq"] += 1
             jid = "J%d" % d["seq"]
             # clean_deps computed pre-lock (J200 guard); reuse here.
