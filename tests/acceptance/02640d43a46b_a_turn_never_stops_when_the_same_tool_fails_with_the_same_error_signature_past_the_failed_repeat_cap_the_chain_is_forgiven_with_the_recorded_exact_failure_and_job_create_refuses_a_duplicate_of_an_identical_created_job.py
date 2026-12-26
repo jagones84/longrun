@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""02640d43a46b — a turn stops when the same tool fails with the same error
-signature past the failed-repeat cap, and job.create refuses a duplicate
-of an identical created job.
+"""02640d43a46b — the same tool failing with the same error signature past
+the failed-repeat cap no longer stops the turn (the chain is forgiven
+with the recorded exact failure), and job.create refuses a duplicate of
+an identical created job.
 
 Measured 2026-12-21 (session 76c7c41238a9, ASKME, turn 23:02-23:13 UTC):
 the real work landed (evolve commit 310cd7a9, merge 934d0a83), then the
@@ -24,22 +25,27 @@ Why the existing guards did not bound the FAILED chain:
     standing question whether the success cap covers job.get: it does;
     it fired exactly at cap on byte-identical observations.)
 
-Contract pinned here:
+Contract pinned here (C/D amended 2026-12-26, operator order: NO repeat
+guard — success or failure — kills a turn any more):
   A  `failed_repeat_cap` resolves like its siblings, flooring at 1
   B  `failure_signature` keys on (tool, structured failure kind/phase/
      error_type) or the error's first line — never on the args
-  C  the turn loop counts failures per signature across the WHOLE turn
-     and stops past the cap with reason `failed_repeat`, writing an
-     autodebug entry; gate-only and benign outcomes never feed it
-  D  the knob is config (tools.yaml + keepgoing DEFAULTS mirror), the
-     stop is a BLOCKING stop, and the /api/tools whitelist persists it
+  C  the turn loop counts failures per signature across the WHOLE turn;
+     past the cap the chain is FORGIVEN (count restarts), the observation
+     carries a visible REPEAT WARNING (failed) with the RECORDED EXACT
+     failure, a durable `repeat.failed_answered` event is recorded and an
+     autodebug entry is written; gate-only and benign outcomes never
+     feed it; the turn NEVER stops for it
+  D  the knob is config (tools.yaml + keepgoing DEFAULTS mirror), no
+     `_kg_stop_reason` assignment names a repeat guard any more, and the
+     /api/tools whitelist persists the knob
   E  both renderers label the stop and the WebUI knob is a real field
   F  `JobRegistry.create` refuses a duplicate of an identical job still
      in "created" state with empty runs, naming the original; distinct
      jobs and re-creating after delete still work
 
 Deterministic: no model, no network, no server.
-Run: python3 tests/acceptance/02640d43a46b_a_turn_stops_when_the_same_tool_fails_with_the_same_error_signature_past_the_failed_repeat_cap_and_job_create_refuses_a_duplicate_of_an_identical_created_job.py
+Run: python3 tests/acceptance/02640d43a46b_*.py
 """
 import os
 import re
@@ -127,29 +133,39 @@ _s10 = _sig("job.get", {"error": "job not found: J997"}, "") if _sig else None
 check("B7 an error echoing the varying arg (its id/number) is still ONE signature",
       bool(_s9) and _s9 == _s10, _s9)
 
-# ---- C) the call site STOPS the turn past the ceiling -----------------------
+# ---- C) past the ceiling the chain is FORGIVEN, never a stop ----------------
 check("C1 the cap is read once per turn from the runtime block",
       "_failed_repeat_cap = failed_repeat_cap(_runtime_cfg)" in SRC)
 check("C2 failures are counted per signature across the whole turn",
       "_fail_sig_n[_sig] += 1" in SRC and "_fail_sig_n = Counter()" in SRC)
 check("C3 the gate is failure-only (no gate-only, no benign exits)",
       "if _tool_failed and not _gate_only and not _benign_exit:" in SRC)
-check("C4 past the cap the turn stops with a typed reason",
-      '_kg_stop_reason = "failed_repeat"' in SRC
-      and "_fail_sig_n[_sig] > _failed_repeat_cap" in SRC)
-check("C5 the stop registers an autodebug entry",
+check("C4 past the cap the chain is forgiven (count restarts), warned and "
+      "recorded — and NO stop reason is assigned",
+      "_fail_sig_n[_sig] > _failed_repeat_cap" in SRC
+      and "_fail_sig_n[_sig] = 0" in SRC
+      and "_repeat_fail_record(" in SRC
+      and "_repeat_fail_warn_note(" in SRC
+      and '_kg_stop_reason = "failed_repeat"' not in SRC
+      and '_kg_stop_reason = "blocked_repeat"' not in SRC)
+check("C5 the crossing registers an autodebug entry",
       "_register_failed_repeat_autodebug(" in SRC
       and 'os.path.join(str(_paths.HOME_DIR), "autodebug")' in SRC)
+check("C6 the recorded failure is the FULL observation, never a slice",
+      "_fail_obs_by_sig[_sig] = obs" in SRC
+      and "_last_failed_err = obs[:300]" not in SRC
+      and '[:300]' not in SRC.split("def _repeat_block_note")[1].split("def ")[0])
 
 # ---- D) config + blocking-stop registration ---------------------------------
 check("D1 config/tools.yaml carries runtime.failed_repeat_cap",
       re.search(r"^\s{2}failed_repeat_cap:\s*3\b", TOOLS, re.M) is not None)
 check("D2 keepgoing DEFAULTS mirrors the same key and value",
       '"failed_repeat_cap": 3' in KG)
-check("D3 failed_repeat is a BLOCKING stop (no supervisor relaunch)",
+check("D3 the lifecycle list keeps the historical labels for past turns, "
+      "but the turn loop can no longer produce them",
       '"failed_repeat"' in LC
-      and LC.index('"failed_repeat"') > LC.index("_BLOCKED_STOPS")
-      and LC.index('"failed_repeat"') < LC.index("_BLOCKED_STOPS") + 200)
+      and '_kg_stop_reason = "failed_repeat"' not in SRC
+      and '_kg_stop_reason = "blocked_repeat"' not in SRC)
 check("D4 the /api/tools runtime whitelist persists the knob",
       '"failed_repeat_cap"' in API)
 

@@ -16,12 +16,18 @@ until a human interrupted the turn.
 Pinned here:
   A  the note really does interpolate the count (the reason I-2 cannot bound it)
   B  `blocked_repeat_cap` exists and resolves like its siblings, flooring at 1
-  C  the call site ENDS the turn past the ceiling instead of nudging again
+  C  the call site bounds the chain past the ceiling: until 2026-12-26 it
+     ENDED the turn (`blocked_repeat`); the operator then abolished every
+     repeat-guard stop, so past the ceiling the chain is now FORGIVEN
+     (count restarts, durable `repeat.failed_answered` record, visible
+     REPEAT WARNING (failed) on the refusal) and the turn is bounded by
+     the step budget — the chain still cannot run unbounded
   D  the knob is in config/tools.yaml AND the keepgoing DEFAULTS mirror
-  E  the new stop reason is labelled in BOTH the WebUI table and its Telegram twin
+  E  the (now historical) stop reason stays labelled in BOTH the WebUI
+     table and its Telegram twin, for past turns
 
 Deterministic: no model, no network, no server.
-Run: python3 tests/acceptance/30f307398483_one_turn_cannot_emit_an_unbounded_chain_of_blocked_repeat_nudges_because_the_directive_interpolates_the_count.py
+Run: python3 tests/acceptance/30f307398483_*.py
 """
 import os
 import re
@@ -88,15 +94,20 @@ check("C1 the cap is read once per turn from the runtime block",
       "_blocked_repeat_cap = blocked_repeat_cap(_runtime_cfg)" in SRC)
 check("C2 the repeat branch is gated on the cap",
       "if _blocked_repeat > _blocked_repeat_cap:" in SRC)
-check("C3 past the cap the turn stops with a typed reason",
-      '_kg_stop_reason = "blocked_repeat"' in SRC)
+check("C3 past the cap the chain is FORGIVEN, never a stop (2026-12-26)",
+      '_kg_stop_reason = "blocked_repeat"' not in SRC
+      and '_kg_stop_reason = "failed_repeat"' not in SRC)
 _g = "if _blocked_repeat > _blocked_repeat_cap:"
 _seg = SRC[SRC.index(_g):] if _g in SRC else ""
-check("C4 the stop happens BEFORE the next directive is injected",
-      bool(_seg) and "break" in _seg and "_inject(_repeat_block_note(" in _seg
-      and _seg.index("break") < _seg.index("_inject(_repeat_block_note("), _seg[:200])
-check("C5 the closing error states the real call and count",
-      'the model re-issued the same FAILED `%s` call %d' in SRC)
+check("C4 the forgiveness (reset + durable record) happens BEFORE the "
+      "directive is injected, in the same branch",
+      bool(_seg) and "_blocked_repeat = 0" in _seg
+      and "_repeat_fail_record(" in _seg
+      and "_inject(_repeat_block_note(" in _seg
+      and _seg.index("_repeat_fail_record(") < _seg.index("_inject(_repeat_block_note("),
+      _seg[:200])
+check("C5 the refusal carries the visible failed REPEAT WARNING",
+      "REPEAT WARNING (failed)" in SRC and "_repeat_fail_warn_note(" in SRC)
 
 # ---- D) the knob is config, with its DEFAULTS mirror ------------------------
 check("D1 config/tools.yaml carries runtime.blocked_repeat_cap",
