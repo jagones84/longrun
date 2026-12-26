@@ -4208,7 +4208,17 @@ class Handler(BaseHTTPRequestHandler):
             _ui_ver = shell_version(_ui_path)
             _ui_html = re.sub(r'(<link rel="stylesheet" href="(/assets/[^"?]+\.css))"',
                               lambda m: m.group(1) + "?v=" + _ui_ver + '"', _ui_html)
-            _ui_html = re.sub(r'(<script[^>]* src="(/assets/[^"?]+\.js))"',
+            # `<script type="module">` is DELIBERATELY skipped (2026-12-27). A versioned
+            # module URL diverges from the SAME module imported by a sibling with a bare
+            # relative specifier (`import … from "./09-sessions.js"`), so the browser
+            # instantiated EVERY app module TWICE — once at `/assets/app/09-sessions.js?v=…`
+            # (this rewrite) and once at `/assets/app/09-sessions.js` (the import). The
+            # duplicate ran each module body twice on the shared registry `R`, and the
+            # second `Object.defineProperty` threw `Cannot redefine property: _agents /
+            # _showJobDetail / esc / _attr` on every load. Module freshness is covered by
+            # the import graph (bare URLs, `no-cache` → 304) and `/sw.js` already precaches
+            # them at the bare path, so dropping the query costs nothing and de-duplicates.
+            _ui_html = re.sub(r'(<script(?![^>]*\btype="module")[^>]* src="(/assets/[^"?]+\.js))"',
                               lambda m: m.group(1) + "?v=" + _ui_ver + '"', _ui_html)
             return self._send(200, _ui_html, ctype="text/html; charset=utf-8")
         if path == "/api/setup/status":
