@@ -12,6 +12,10 @@ WorkingDirectory=@REPO@
 ExecStart=/usr/bin/python3 @REPO@/server.py --host 0.0.0.0 --port 8790
 # One source for provider keys and the server token; WebUI changes survive restarts.
 EnvironmentFile=-@REPO@/.env
+# 2026-12-26: a graceful stop is budgeted in the app (runtime.shutdown_budget_secs,
+# default 10 s); this is the outer wall — past it systemd kills the cgroup,
+# children/MCP clients included, so a wedged child can never stretch a restart.
+TimeoutStopSec=25
 Restart=always
 RestartSec=3
 

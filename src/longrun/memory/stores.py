@@ -860,6 +860,77 @@ def _rel_time(ts):
 
 _SESSION_SUMMARY_CACHE = {}   # path -> ((mtime_ns, size), summary_dict)
 _SESSION_SUMMARY_LOCK = threading.Lock()
+# 2026-12-26 (scale mandate): the cache above is per-process, so a restart
+# re-parsed EVERY transcript. Now PERSISTED as a metadata index (path ->
+# {stamp, row}): unchanged files serve from it, changed ones re-parse once.
+_SESSION_INDEX_PATH = os.path.join(DATA_DIR, "sessions_index.json")
+_SESSION_INDEX = None          # path -> {"stamp": [ns, size], "row": dict|None}
+_SESSION_INDEX_LOCK = threading.Lock()
+_SESSION_INDEX_DIRTY = 0
+_SESSION_INDEX_PERSISTED_AT = 0.0
+_SESSION_INDEX_PERSIST_MIN_GAP = 10.0
+_SESSION_INDEX_PERSIST_BATCH = 256
+
+
+def _session_index_load():
+    global _SESSION_INDEX
+    with _SESSION_INDEX_LOCK:
+        if _SESSION_INDEX is not None:
+            return _SESSION_INDEX
+        data = read_json(_SESSION_INDEX_PATH, None)
+        _SESSION_INDEX = data if isinstance(data, dict) else {}
+        return _SESSION_INDEX
+
+
+def _session_index_get(path, stamp):  # (hit, row) for THIS file version only
+    ent = _session_index_load().get(path)
+    if not isinstance(ent, dict):
+        return False, None
+    st = ent.get("stamp") or []
+    if len(st) == 2 and (st[0], st[1]) == stamp:
+        return True, ent.get("row")
+    return False, None
+
+
+def _session_index_put(path, stamp, row):
+    global _SESSION_INDEX_DIRTY
+    idx = _session_index_load()
+    with _SESSION_INDEX_LOCK:
+        idx[path] = {"stamp": [stamp[0], stamp[1]], "row": row}
+        _SESSION_INDEX_DIRTY += 1
+    # NO persist here: per-batch persists rewrote the whole index hundreds
+    # of times in a bulk build (195 s at 100k). Written once per list (prune).
+
+
+def _session_index_persist_maybe(force=False):
+    """Write the index out, debounced (batch or time gap, whichever first)."""
+    global _SESSION_INDEX_DIRTY, _SESSION_INDEX_PERSISTED_AT
+    now = time.time()
+    with _SESSION_INDEX_LOCK:
+        if not _SESSION_INDEX_DIRTY:
+            return
+        if (not force and _SESSION_INDEX_DIRTY < _SESSION_INDEX_PERSIST_BATCH
+                and now - _SESSION_INDEX_PERSISTED_AT
+                < _SESSION_INDEX_PERSIST_MIN_GAP):
+            return
+        snapshot = dict(_SESSION_INDEX or {})
+        _SESSION_INDEX_DIRTY = 0
+        _SESSION_INDEX_PERSISTED_AT = now
+    try:
+        write_json(_SESSION_INDEX_PATH, snapshot)
+    except Exception:  # noqa: BLE001 — the index is a cache; a lost write is fine
+        pass
+
+def _session_index_prune(seen_paths):  # drop entries whose file is gone
+    global _SESSION_INDEX_DIRTY
+    idx = _session_index_load()
+    with _SESSION_INDEX_LOCK:
+        for k in list(idx):
+            if k not in seen_paths:
+                idx.pop(k, None)
+                _SESSION_INDEX_DIRTY += 1
+    _session_index_persist_maybe()
+
 # 2026-11-16 (operator): a session that ran BEFORE the turn started recording
 # `sess["ctx"]` has no saturation. One background pass fills it from the same
 # assembler the Context panel uses (`context_usage`), cached IN MEMORY only — never
@@ -870,6 +941,10 @@ _CTX_BACKFILL_TRIED = {}      # sid -> the file stamp requested last
 _CTX_BACKFILL_LOCK = threading.Lock()
 _CTX_BACKFILL_Q = None        # queue.Queue, created with the single worker
 _CTX_BACKFILL_WORKER = None   # the thread handle, joined at interpreter exit
+# 2026-12-26 (scale mandate): a list used to enqueue a context assembly for
+# EVERY stale session at once (the whole store behind one worker after a
+# restart). Now at most this many per list; later polls take the next slice.
+_CTX_BACKFILL_PER_LIST = 8
 _CTX_BACKFILL_STOP = None     # threading.Event set by that hook
 
 
@@ -1161,6 +1236,7 @@ def list_sessions():
     _active = active_sessions()
     out = []
     seen_paths = set()
+    _bf_budget = _CTX_BACKFILL_PER_LIST
     try:
         for entry in sorted(os.scandir(SESSIONS_DIR), key=lambda e: e.name):
             if not entry.name.endswith(".json"):
@@ -1177,13 +1253,16 @@ def list_sessions():
             if cached and cached[0] == stamp:
                 row = cached[1]
             else:
-                s = read_json(p, None)
-                # JAG-533/SJ: a JSON in this directory that is NOT a session (a
-                # stray per-session ledger, a partial write, a hand-placed file)
-                # must never take the endpoint down. ONE file without "id" here
-                # raised KeyError and /api/sessions answered an EMPTY response,
-                # so the WebUI showed "Sessions unavailable" (live, 2026-10-22).
-                row = _session_summary_row(s)
+                _idx_hit, row = _session_index_get(p, stamp)
+                if not _idx_hit:
+                    s = read_json(p, None)
+                    # JAG-533/SJ: a JSON in this directory that is NOT a session (a
+                    # stray per-session ledger, a partial write, a hand-placed file)
+                    # must never take the endpoint down. ONE file without "id" here
+                    # raised KeyError and /api/sessions answered an EMPTY response,
+                    # so the WebUI showed "Sessions unavailable" (live, 2026-10-22).
+                    row = _session_summary_row(s)
+                    _session_index_put(p, stamp, row)
                 with _SESSION_SUMMARY_LOCK:
                     _SESSION_SUMMARY_CACHE[p] = (stamp, row)
             if not row:
@@ -1214,7 +1293,8 @@ def list_sessions():
                     row = {**row, "ctx_pct": _bf.get("pct"),
                            "ctx_tokens": _bf.get("tokens_used"),
                            "ctx_budget": _bf.get("budget_tokens")}
-                else:
+                elif _bf_budget > 0:
+                    _bf_budget -= 1
                     _ctx_backfill_request(row["id"], stamp)
             upd = row["updated"]
             out.append({
@@ -1239,6 +1319,7 @@ def list_sessions():
             for k in list(_SESSION_SUMMARY_CACHE):
                 if k not in seen_paths:
                     _SESSION_SUMMARY_CACHE.pop(k, None)
+        _session_index_prune(seen_paths)
     except FileNotFoundError:
         pass
     # 2026-11-16 (operator): Teamorg/Architect is granted by DEFAULT to a team's top

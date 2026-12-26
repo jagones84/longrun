@@ -21,8 +21,10 @@ occur … robust and 100% reliable for any type of restart from anywhere").
 A restart kills every running turn in every session, so a caller must never
 guillotine ANY session's work: the operator's rule is `Never kill an agent
 turn` (AGENTS.md). Every live turn parks at its next step boundary and the
-exit waits until the in-flight set is EMPTY — `runtime.restart_idle_wait_secs`
-is the OVERALL deadline as well as the poll slice: a drain that is still not
+exit waits until the in-flight set is EMPTY — the drain polls in slices and
+its OVERALL deadline is the shutdown budget (`runtime.shutdown_budget_secs`,
+2026-12-26; before, it was the 1800 s idle wait and a stop phase measured
+~39 s): a drain that is still not
 idle when the deadline elapses exits anyway (ledger `forced=True`, naming the
 still-live turns) and boot's durable checkpoint resume (`inflight.recover`)
 continues them by session id. Without the deadline a turn that never parks
@@ -108,6 +110,36 @@ def idle_wait_secs():
         return max(0.0, float(rt.get("restart_idle_wait_secs", DEFAULT_IDLE_WAIT)))
     except Exception:  # noqa: BLE001
         return float(DEFAULT_IDLE_WAIT)
+
+
+#: Hard ceiling for a graceful shutdown (seconds). 2026-12-26 (operator,
+#: measured): a `systemctl restart` spent ~39 s in the STOP phase because the
+#: drain deadline was the 1800 s idle wait — the process sat parked while
+#: turns finished at leisure and background children kept the cgroup alive.
+#: A graceful exit gets this budget to park turns at their step boundaries;
+#: past it the process exits anyway and the durable checkpoints resume the
+#: turns on boot. Never the 1800 s idle wait: that value bounds how long a
+#: SCHEDULED restart may defer, not how long a shutdown may take.
+DEFAULT_SHUTDOWN_BUDGET = 10.0
+_SHUTDOWN_BUDGET_MAX = 60.0
+
+
+def shutdown_budget_secs():
+    """Seconds a graceful shutdown may spend draining before it exits anyway."""
+    env = os.environ.get("LONGRUN_SHUTDOWN_BUDGET")
+    if env not in (None, ""):
+        try:
+            return min(_SHUTDOWN_BUDGET_MAX, max(0.0, float(env)))
+        except (TypeError, ValueError):
+            pass
+    try:
+        from longrun.tools import registry
+        rt = (registry.load_config() or {}).get("runtime") or {}
+        return min(_SHUTDOWN_BUDGET_MAX,
+                   max(0.0, float(rt.get("shutdown_budget_secs",
+                                         DEFAULT_SHUTDOWN_BUDGET))))
+    except Exception:  # noqa: BLE001 — a config read must never block a shutdown
+        return float(DEFAULT_SHUTDOWN_BUDGET)
 
 
 def _refuse_same_build():
@@ -213,7 +245,10 @@ def _drain_and_exit(path, sid, wait_secs):
     chunk = float(wait_secs or 0)
     if chunk <= 0:
         chunk = 1.0
-    deadline = time.monotonic() + idle_wait_secs()
+    # 2026-12-26: the drain's overall deadline is the SHUTDOWN budget, not the
+    # 1800 s idle wait — a restart whose stop phase can stretch to half an
+    # hour is the measured defect this fixes (see `shutdown_budget_secs`).
+    deadline = time.monotonic() + shutdown_budget_secs()
     waited = 0.0
     idle = True
     live = []

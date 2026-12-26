@@ -346,6 +346,40 @@ def _bad_session_id(sid):
     return not valid_sid(sid)
 
 
+def _boot_stale_remediation():
+    """2026-12-26: diagnostics self-remediation — a `service.stale` issue is
+    restarted away and re-verified by the harness itself, under
+    cooldown/attempt guards (core/stale_remediation.py). Never blocks boot."""
+    try:
+        from longrun.core import stale_remediation
+        stale_remediation.start_async()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _sessions_page(rows, qs):
+    """Additive cursor pagination for /api/sessions (SOTA for large
+    collections): None when no `limit` is requested (the caller serves the
+    full list, byte-identical to before); with `limit`/`after` (the last
+    row id of the previous page) the caller walks the SAME order in
+    bounded pages and learns the total + the next cursor."""
+    if not qs.get("limit"):
+        return None
+    lim = _int_arg(qs, "limit", 0)
+    if lim <= 0:
+        return None
+    start = 0
+    after = qs.get("after")
+    if after:
+        for i, r in enumerate(rows):
+            if r.get("id") == after:
+                start = i + 1
+                break
+    page = rows[start:start + lim]
+    return {"sessions": page, "total": len(rows),
+            "next_cursor": (page[-1].get("id") if len(page) == lim else None)}
+
+
 def _int_arg(qs, key, default):
     """Parse an integer query parameter with a safe fallback (JAG-229).
 
@@ -4421,12 +4455,25 @@ class Handler(BaseHTTPRequestHandler):
                 },
             })
         if path == "/api/sessions":
-            try:
-                from longrun.agent import architect as _lra
-                _lra.ensure_system_session()
-            except Exception:  # noqa: BLE001
-                pass
-            return self._send(200, {"sessions": annotate_naming(list_sessions())})
+            # 2026-12-26 (scale mandate): this route used to run the FULL
+            # resident ensure (identity migration + registry reads + a
+            # possible 3 MB transcript load) on EVERY poll. Boot already
+            # ensures every resident (`ensure_resident_sessions`); the route
+            # now pays that cost only when the architect row is actually
+            # missing from the list it just built.
+            _rows = list_sessions()
+            if not any(r.get("id") == "architect" for r in _rows):
+                try:
+                    from longrun.agent import architect as _lra
+                    _lra.ensure_system_session()
+                    _rows = list_sessions()
+                except Exception:  # noqa: BLE001
+                    pass
+            _rows = annotate_naming(_rows)
+            _page = _sessions_page(_rows, qs)
+            if _page is not None:
+                return self._send(200, _page)
+            return self._send(200, {"sessions": _rows})
         if path == "/api/sessions/new":
             # JAG-127: an explicitly requested folder must be honored — never silently
             # fall back to the default (that made a Z:/wrong path look like the
@@ -6131,7 +6178,7 @@ def main():
             # restart owns (never a literal here); past it the process exits
             # anyway — resume continues the (here named) live turns.
             _t0 = time.monotonic()
-            _budget = _restart.idle_wait_secs()
+            _budget = _restart.shutdown_budget_secs()  # 2026-12-26: STOP bound
             while not _shutdown.wait_idle(timeout=5.0):
                 if time.monotonic() - _t0 >= _budget:
                     _restart.ledger(
@@ -6167,6 +6214,7 @@ def main():
         _webui_guard.start_async()
     except Exception:  # noqa: BLE001
         pass
+    _boot_stale_remediation()
     try:
         server.serve_forever()
     finally:

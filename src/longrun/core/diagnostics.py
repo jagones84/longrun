@@ -1559,6 +1559,102 @@ def pending_notes(session=None):
         return []
 
 
+# ---------------------------------------------------------------------------
+# Bounded serving — Diagnostics is the harness's FIRST surface (John,
+# 2026-12-26): it must answer in ~1 s even under load, because every
+# self-healing decision depends on it. Measured before this: a single
+# collect() cost ~3 s in-process (2.4 s of it listing the backup tar) and
+# >30 s over HTTP on a saturated server, so Settings → Diagnostics showed
+# "Diagnostics unavailable" while the badge said "1 issue". The report is
+# therefore served from a last-good cache: a fresh-enough report returns
+# immediately; a recompute runs on ONE background thread; a caller waits at
+# most `diagnostics_deadline_secs` and then gets the last-good report
+# marked `stale` — never an unbounded wait, never a fabricated empty one.
+# ---------------------------------------------------------------------------
+_COLLECT_LOCK = threading.Lock()
+_COLLECT_CACHE: dict = {"key": None, "ts": 0.0, "report": None}
+_COLLECT_EVENT = threading.Event()
+_COLLECT_RUNNING: dict = {"on": False}
+
+
+def _diag_runtime() -> dict:
+    try:
+        import importlib
+        registry = importlib.import_module("longrun.core.registry")
+        return registry.section_config("runtime", {}) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def collect_bounded(session_id=None, model=None, host="127.0.0.1",
+                    collect_fn=None) -> dict:
+    """The /api/diagnostics serving path: cached, deadline-bounded.
+
+    `collect_fn` is a test seam (defaults to this module's collect()).
+    """
+    fn = collect_fn or collect
+    cfg = _diag_runtime()
+    _ttl_v = cfg.get("diagnostics_cache_secs")
+    ttl = float(_ttl_v) if isinstance(_ttl_v, (int, float)) else 5.0
+    _dl_v = cfg.get("diagnostics_deadline_secs")
+    deadline = float(_dl_v) if isinstance(_dl_v, (int, float)) else 3.0
+    key = (session_id, model, host)
+    now = time.monotonic()
+    with _COLLECT_LOCK:
+        if (_COLLECT_CACHE["report"] is not None
+                and _COLLECT_CACHE["key"] == key
+                and now - _COLLECT_CACHE["ts"] <= ttl):
+            return _COLLECT_CACHE["report"]
+        start = not _COLLECT_RUNNING["on"]
+        if start:
+            _COLLECT_RUNNING["on"] = True
+            _COLLECT_EVENT.clear()
+
+    def _work():
+        try:
+            report = fn(session_id=session_id, model=model, host=host)
+            with _COLLECT_LOCK:
+                _COLLECT_CACHE.update(
+                    {"key": key, "ts": time.monotonic(), "report": report})
+        except Exception:  # noqa: BLE001 — cache keeps the last good report
+            pass
+        finally:
+            with _COLLECT_LOCK:
+                _COLLECT_RUNNING["on"] = False
+            _COLLECT_EVENT.set()
+
+    if start:
+        threading.Thread(target=_work, daemon=True,
+                          name="diagnostics-collect").start()
+    _COLLECT_EVENT.wait(timeout=max(0.1, deadline))
+    with _COLLECT_LOCK:
+        report = _COLLECT_CACHE["report"] \
+            if _COLLECT_CACHE["key"] == key else None
+        running = _COLLECT_RUNNING["on"]
+    if report is not None:
+        if running:
+            report = dict(report)
+            report["stale"] = True
+            report["stale_reason"] = "diagnostics recompute in progress"
+        return report
+    return {
+        "ok": False,
+        "generated_at": time.time(),
+        "summary": {"errors": 0, "warnings": 1, "info": 0, "actionable": 1},
+        "issues": [{
+            "code": "diagnostics.unavailable",
+            "severity": "warning",
+            "scope": "global",
+            "title": "Diagnostics is still computing",
+            "message": "The first diagnostics report is still being computed; "
+                       "it lands within seconds and this panel refreshes.",
+            "source": "Diagnostics",
+            "action": "config",
+        }],
+        "computing": True,
+    }
+
+
 def note_from_issue(issue):
     """Queue ONE scrubbed note for a classified issue dict; returns the sentence.
 

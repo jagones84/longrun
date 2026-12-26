@@ -3484,7 +3484,7 @@ def handle(handler, method, path, qs, body):
             except Exception:  # noqa: BLE001 — diagnostics still work without listener metadata
                 host = "127.0.0.1"
             try:
-                report = diagnostics.collect(
+                report = diagnostics.collect_bounded(
                     session_id=qs.get("session"), model=qs.get("model"), host=host)
             except Exception:  # noqa: BLE001 — do not expose internals or fake an empty result
                 report = {
@@ -6605,7 +6605,84 @@ def git_review_ai(body) -> dict:
                              instructions=instr, model=b.get("model"), working=working)
 
 
+_GIT_LOG_CACHE: dict = {}
+_GIT_LOG_CACHE_LOCK = threading.Lock()
+
+
+def _git_log_cfg() -> dict:
+    """`runtime.git_log_*` (config-first, defaults in code only as fallback)."""
+    cfg = {"git_log_deadline_secs": 10.0, "git_log_cache_secs": 10.0}
+    try:
+        from longrun.tools import registry
+        got = registry.section_config("runtime", dict(cfg)) or {}
+        for key in cfg:
+            try:
+                cfg[key] = max(0.5, float(got.get(key)))
+            except (TypeError, ValueError):
+                pass
+    except Exception:  # noqa: BLE001 — a config read must never break the panel
+        pass
+    return cfg
+
+
+def _git_log_cached(key, ttl):
+    """The last-good payload for `key` (a copy), or None when absent/expired.
+
+    `ttl=None` means any age: the stale fallback, served only when a fresh
+    computation just failed, and always marked `stale` by the caller.
+    """
+    with _GIT_LOG_CACHE_LOCK:
+        ent = _GIT_LOG_CACHE.get(key)
+    if not ent:
+        return None
+    ts, payload = ent
+    if ttl is not None and time.monotonic() - ts > ttl:
+        return None
+    return dict(payload)
+
+
+def _git_log_done(key, out, partial=False):
+    """Cache a COMPLETE payload as the last-good for its key; return it."""
+    if not partial and isinstance(out, dict) and out.get("ok"):
+        with _GIT_LOG_CACHE_LOCK:
+            if len(_GIT_LOG_CACHE) > 64:
+                _GIT_LOG_CACHE.clear()
+            _GIT_LOG_CACHE[key] = (time.monotonic(), dict(out))
+    return out
+
+
 def git_log(qs=None) -> dict:
+    """Public entry: NEVER raises. A stage exception (a held git lock, a
+    subprocess timeout — repogit stages raise as well as returning
+    ok:False) serves the last-good payload marked `stale`, or the error
+    itself when nothing was ever computed."""
+    try:
+        return _git_log_impl(qs)
+    except Exception as exc:  # noqa: BLE001
+        try:
+            q = qs or {}
+            target = _git_target(q.get("session"), q.get("repo"))
+            if target.get("is_repo"):
+                from longrun.core import repogit as _rg
+                ws = target.get("workspace") or ""
+                is_main = (not ws) or os.path.realpath(
+                    target["root"]) == os.path.realpath(ws)
+                key = (os.path.realpath(target["root"]),
+                       _int(q.get("limit"), _rg.MAX_LOG),
+                       _int(q.get("skip"), 0), bool(is_main))
+                stale = _git_log_cached(key, None)
+                if stale is not None:
+                    stale["stale"] = True
+                    stale["stale_reason"] = "%s: %s" % (type(exc).__name__, exc)
+                    return stale
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": False, "commits": [],
+                "error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def _git_log_impl(qs=None) -> dict:
+
     """GET /api/git/log?session=&repo=&limit=&skip= — the history window the graph draws.
 
     `skip` walks OLDER commits: the page is still bounded by `repogit.MAX_LOG`, but
@@ -6628,8 +6705,30 @@ def git_log(qs=None) -> dict:
     # history. `target["workspace"]` names the main checkout the fence resolved.
     ws = target.get("workspace") or ""
     is_main = (not ws) or os.path.realpath(target["root"]) == os.path.realpath(ws)
+    # 2026-12-26 (measured: /api/git/log silent for >30 s while /api/git/status
+    # answered in 0.26 s on the same saturated server): the assembly is now
+    # TIME-BOUNDED with a last-good cache. A fresh cached payload (TTL) is
+    # served as-is; a computation checks the deadline between its stages and
+    # returns the commits with `partial` rather than hanging; a failed
+    # computation (a git lock, a subprocess timeout) serves the last-good
+    # payload marked `stale` instead of an error the panel cannot draw.
+    _gl_cfg = _git_log_cfg()
+    _gl_key = (os.path.realpath(target["root"]),
+               _int(q.get("limit"), repogit.MAX_LOG),
+               _int(q.get("skip"), 0), bool(is_main))
+    _gl_fresh = _git_log_cached(_gl_key, _gl_cfg["git_log_cache_secs"])
+    if _gl_fresh is not None:
+        return _gl_fresh
+    _gl_deadline = time.monotonic() + _gl_cfg["git_log_deadline_secs"]
     out = repogit.log(target["root"], limit=_int(q.get("limit"), repogit.MAX_LOG),
                       skip=_int(q.get("skip"), 0), refs=is_main)
+    if not out.get("ok"):
+        _gl_stale = _git_log_cached(_gl_key, None)
+        if _gl_stale is not None:
+            _gl_stale["stale"] = True
+            _gl_stale["stale_reason"] = out.get("error") or "git log failed"
+            return _gl_stale
+        return out
     if out.get("ok"):
         out["workchanges"] = repogit.workchanges(target["root"])
         # One WIP node per WORKTREE (GitLens' Multi-WIP), clean trees included — the
@@ -6643,6 +6742,11 @@ def git_log(qs=None) -> dict:
         # harness relays — a DIRTY tree with no live/known owner must SPEAK in the panel,
         # like a paused merge does.
         out["wip_warnings"] = repogit.wip_warnings(out["worktree_wip"])
+        if time.monotonic() > _gl_deadline:
+            # Deadline: the commits (the panel's core) are fresh; the
+            # remaining extras are skipped ONCE, marked, never hung on.
+            out["partial"] = True
+            return out
         # 2026-12-07 (operator: *"i rami non mergiati … che fine hanno fatto?"*): the
         # honest count of branches that still carry work NOT in the primary line, so
         # "0" reads as "everything is merged", never as "a branch vanished".
@@ -6671,7 +6775,7 @@ def git_log(qs=None) -> dict:
             _n = (out["notes"] or {}).get(str(_c.get("sha") or ""))
             if _n:
                 _c["note"] = _n
-    return out
+    return _git_log_done(_gl_key, out)
 
 
 def git_stage(body) -> dict:
