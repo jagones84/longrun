@@ -101,8 +101,15 @@ def deliver(sess_id, text, from_session=None, kind=None, sender=None, payload=No
         _sender = {"type": "session", "id": _fs}
     if _typed_event(kind):
         return _deliver_typed(sid, body, before, str(kind), _sender, payload)
-    if _busy(sid) or _recent_turn(sid):
-        return _queue(sid, body, before, _sender)
+    _is_busy = _busy(sid)
+    _is_recent = _recent_turn(sid)
+    if _is_busy or _is_recent:
+        res = _queue(sid, body, before, _sender)
+        if _is_recent and not _is_busy:
+            # Queued ONLY by the recent-turn window: no loop may ever drain
+            # this if that turn already ended — schedule the deferred wake.
+            _schedule_deferred_wake(sid)
+        return res
     res = _turn(sid, body, before, _fs)
     if res.get("mode") == "busy":
         # Lost the race between the probe and the dispatch: queue instead of
@@ -254,6 +261,99 @@ def _queue(sid, body, before, sender=None):
     depth = steering.push_steer(sid, body, sender=sender)
     return {"ok": True, "mode": "steer", "session": sid, "messages": before,
             "queue_depth": depth}
+
+
+_WAKE_KINDS = ("user_msg", "steer_add", "steer_redirect")
+_WAKE_LOCK = threading.Lock()
+_WAKE_SCHEDULED = set()
+
+
+def wake_pending(sid, kinds=None):
+    """Start ONE turn for pending user/steer events stranded by a finished turn.
+
+    The loop drains the inbox only at step boundaries inside a running turn;
+    a message queued after the last boundary (or queued by the recent-turn
+    window when no turn was active) would strand forever. This is the ONE
+    owner of the wake: idle + pending user/steer kinds -> drain them and
+    start one turn with the joined texts via _turn (the /goal payload rule
+    rides _turn). handoff alone never wakes; busy is a no-op. Never raises.
+    Returns {"ok", "mode", "count", "session"}.
+    """
+    sid = str(sid or "").strip()
+    if not sid:
+        return {"ok": False, "mode": "", "count": 0, "session": sid,
+                "error": "session required"}
+    try:
+        if _busy(sid):
+            return {"ok": True, "mode": "busy", "count": 0, "session": sid}
+        from longrun.util import session_inbox as _sib
+        _kinds = tuple(kinds) if kinds else _WAKE_KINDS
+        pend = _sib.pending(sid, kinds=_kinds)
+        if not pend:
+            return {"ok": True, "mode": "idle", "count": 0, "session": sid}
+        # Re-check busy right before draining: a turn may have started
+        # between the probe and here; its loop will drain at its boundary.
+        if _busy(sid):
+            return {"ok": True, "mode": "busy", "count": 0, "session": sid}
+        drained = _sib.drain(sid, kinds=_kinds)
+        texts = [str(e.get("text") or "") for e in drained if str(e.get("text") or "").strip()]
+        if not texts:
+            return {"ok": True, "mode": "idle", "count": 0, "session": sid}
+        body = "\n\n".join(texts)
+        res = _turn(sid, body, 0)
+        if res.get("mode") == "busy":
+            # Lost the race: re-queue loss-safely instead of dropping words.
+            from longrun.util import steering as _st
+            for t in texts:
+                _st.push_steer(sid, t)
+            return {"ok": True, "mode": "busy", "count": 0, "session": sid}
+        if not res.get("ok"):
+            from longrun.util import steering as _st
+            for t in texts:
+                _st.push_steer(sid, t)
+            return {"ok": False, "mode": "", "count": 0, "session": sid,
+                    "error": str(res.get("error") or "wake turn could not start")}
+        _mark_turn(sid)
+        return {"ok": True, "mode": "turn", "count": len(texts), "session": sid,
+                "job": str(res.get("job") or "")}
+    except Exception as e:  # noqa: BLE001 — a wake must never break teardown
+        return {"ok": False, "mode": "", "count": 0, "session": sid,
+                "error": "wake_pending failed: %s" % e}
+
+
+def _schedule_deferred_wake(sid):
+    """One deferred wake check per session, after the recent-turn window.
+
+    Deduped by sid: repeated queueing inside the window schedules at most
+    one thread. The thread sleeps window+0.5s, then wake_pending re-checks
+    busy+pending itself, so a turn that started meanwhile makes it a no-op.
+    """
+    sid = str(sid or "").strip()
+    if not sid:
+        return False
+    with _WAKE_LOCK:
+        if sid in _WAKE_SCHEDULED:
+            return False
+        _WAKE_SCHEDULED.add(sid)
+    delay = float(_RECENT_TURN_WINDOW) + 0.5
+
+    def _run():
+        try:
+            time.sleep(delay)
+            wake_pending(sid)
+        except Exception:  # noqa: BLE001 — a deferred wake must never raise
+            pass
+        finally:
+            with _WAKE_LOCK:
+                _WAKE_SCHEDULED.discard(sid)
+
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+        return True
+    except Exception:  # noqa: BLE001
+        with _WAKE_LOCK:
+            _WAKE_SCHEDULED.discard(sid)
+        return False
 
 
 def _goal_payload(body):
