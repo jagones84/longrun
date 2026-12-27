@@ -3063,7 +3063,7 @@ def self_tool(args, run_id):
             info["timeline"] = diag_mod.timeline(
                 (args or {}).get("session") or run_id,
                 limit=(args or {}).get("limit") or 300,
-                errors_only=bool((args or {}).get("errors_only") or (args or {}).get("errors")),
+                errors_only=bool((args or {}).get("errors_only")),
                 kind=(args or {}).get("kind"))
         else:
             info["error"] = ("unknown action %r — use info|diagnose|logs|context|"

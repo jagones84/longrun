@@ -106,6 +106,30 @@ def main():
     check("timeline refuses an empty session",
           diag.timeline("").get("ok") is False)
 
+    # 9. The reader is REACHABLE through the agent-facing CONTRACT — not only the
+    #    handler. Defect found and fixed 2026-12-28: `self_tool` handled `timeline`
+    #    but `self.timeline` was absent from the action enum and `_SUBTOOL_FIELDS`,
+    #    so `_build_canonical_schemas` never built it and NO agent could call it
+    #    (the handler-only test above stayed green while the surface was sealed).
+    from longrun.tools import registry as R
+    _enum = ((R.LEGACY_SCHEMAS["self"]["properties"].get("action") or {})
+             .get("enum") or [])
+    check("self.timeline is in the action enum", "timeline" in _enum, _enum)
+    check("self has a _SUBTOOL_FIELDS row for timeline",
+          "timeline" in R._SUBTOOL_FIELDS.get("self", {}),
+          R._SUBTOOL_FIELDS.get("self", {}))
+    _canon = R._build_canonical_schemas()
+    check("self.timeline is a canonical schema", "self.timeline" in _canon,
+          [k for k in _canon if k.startswith("self.")])
+    check("self.timeline declares session/limit/errors_only/kind",
+          {"session", "limit", "errors_only", "kind"}
+          <= set((_canon.get("self.timeline") or {}).get("properties") or {}),
+          sorted((_canon.get("self.timeline") or {}).get("properties") or {}))
+    check("self.timeline has guidance",
+          "self.timeline" in R._SUBTOOL_GUIDANCE)
+    check("self.timeline is a plan read-only tool",
+          "self.timeline" in R.PLAN_READ_ONLY_TOOLS)
+
     print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
     sys.exit(0 if all(RESULTS) else 1)
 
