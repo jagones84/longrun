@@ -97,7 +97,7 @@ inbox._busy = lambda sid: True
 inbox._recent_turn = lambda sid: False
 from longrun.util import steering  # noqa: E402
 _orig_push = steering.push_steer
-steering.push_steer = lambda sid, text, steer_id=None, kind="steer_add": (
+steering.push_steer = lambda sid, text, steer_id=None, kind="steer_add", sender=None: (
     pushed.append((sid, text, kind)) or 1)
 r = inbox.deliver(SID_STEER, "hello", kind=None)
 check("D1 a busy untyped delivery still queues a steer (kind default)",

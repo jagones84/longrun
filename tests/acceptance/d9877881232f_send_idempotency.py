@@ -48,9 +48,12 @@ FAKE = {ME: {"id": ME, "messages": []}, PEER: {"id": PEER, "messages": []}}
 calls = []
 
 
-def fake_dispatch(session, message, model=None, mode="chat"):
+def fake_dispatch(session, message, model=None, mode="chat", sender=None,
+                  sender_session=None):
     # 2026-12-13: `inbox._turn` calls `dispatch_message(sid, body, mode=_mode)`; the
     # double must accept `mode` or the delivery dies `TypeError: unexpected keyword`.
+    # 2026-12-27: `_turn` also passes `sender=` and `sender_session=` (the origin
+    # chat id), so the double accepts them too or the same TypeError kills the send.
     calls.append({"session": session, "message": message, "model": model})
     return {"ok": True, "count": 1,
             "jobs": [{"job": "job-" + session, "session": session, "state": "running"}]}
@@ -177,7 +180,8 @@ try:
           and r_nokey1.get("message_id") != r_nokey2.get("message_id"), len(calls) - _n0)
 
     # F: a FAILED first attempt must leave the key free for the retry
-    orbit_api.dispatch_message = lambda session, message, model=None, mode="chat": {
+    orbit_api.dispatch_message = lambda session, message, model=None, mode="chat", \
+        sender=None, sender_session=None: {
         "ok": False, "error": "provider down"}
     r7 = tools._sessions({"action": "send", "session": PEER, "message": "retry me",
                           "idempotency_key": "K5"}, ME)

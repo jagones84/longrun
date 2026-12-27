@@ -2201,15 +2201,14 @@ _SUBTOOL_GUIDANCE = {
     ),
     "sessions.send": (
         "Asynchronously send `message` (or `text`) to `session` (or `to`). A running "
-        "peer receives a steer; an idle peer gets a server-side chat turn. This returns "
-        "a `message_id` immediately so you can continue your work. Use `sessions.read` "
-        "to inspect the peer's live transcript and `sessions.wait` with that id to get "
-        "the final assistant reply after its turn ends. Pass `idempotency_key` to make "
-        "a retry safe: the same key to the same peer returns the original `message_id` "
-        "with `idempotent=true` and delivers nothing twice. Steering needs no "
-        "prior stop: a steer redirects at the next loop boundary and never aborts "
-        "the turn (`sessions.stop` is the halt, a separate flag). Reuse hygiene: "
-        "a NEW topic on an existing peer — apply RESET BEFORE DELEGATE (Tools section)."
+        "peer receives a steer; an idle peer gets a server-side chat turn. Returns a "
+        "`message_id` at once so you can continue. Use `sessions.read` for the peer's "
+        "live transcript and `sessions.wait` with that id for the final reply when its "
+        "turn ends. Pass `idempotency_key` to make a retry safe: the same key to the "
+        "same peer returns the original `message_id` with `idempotent=true` and "
+        "delivers nothing twice. A steer redirects at the next loop boundary, never "
+        "aborts a turn (`sessions.stop` halts). Reuse: a NEW topic on an existing peer "
+        "needs RESET BEFORE DELEGATE (Tools section)."
     ),
     "sessions.wait": (
         "Wait for a message sent by `sessions.send` to finish. Pass its exact "
