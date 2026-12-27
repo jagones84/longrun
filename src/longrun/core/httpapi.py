@@ -671,6 +671,10 @@ def _redeliver_stranded_steers(sess):
         from longrun.util import steering as _st, inbox as _inbox
         texts = [str(t) for t in (_st.take_stranded(sid) or []) if str(t).strip()]
         if not texts:
+            # No stranded steers — a pending user_msg may still strand here
+            # (queued after the last loop boundary). wake_pending is the
+            # ONE owner: idle+pending -> one turn, busy -> no-op.
+            _inbox.wake_pending(sid, kinds=("user_msg",))
             return
         res = _inbox.deliver(sid, "\n\n".join(texts))
         if not res.get("ok"):
