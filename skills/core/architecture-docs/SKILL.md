@@ -15,10 +15,12 @@ origin: longrun
 | `docs/diagrams/architecture.svg` | the README figure, exported from the high-level HTML | humans: README |
 | `docs/diagrams/longrun-architecture-inventory.html` + the generated block in `ARCHITECTURE.md` §Complete module inventory | the COMPLETE inventory: every project file by macro-area, down to every function/symbol — matrioska-expandable and searchable in the HTML, greppable text in the MD (spec points 4-5, 2026-12-19). Generated ONLY by `scripts/arch_inventory.py`; pin `d7138ea39e81` fails if a file or symbol is missing | humans + agents |
 
-Text first, picture second: a structural change updates `ARCHITECTURE.md`
-first and the diagrams are re-derived from it (Archify regeneration commands:
-`docs/ARCHITECTURE.md` §Diagrams; generator skills `archify` /
-`archify-diagrams`, external skill library — not in this repo).
+The architecture text and the technical specification are the SAME file, so a
+refresh updates both in ONE operation and lands them in the SAME commit — they
+cannot drift apart. Text first, picture second: a structural change updates
+`ARCHITECTURE.md` first and the diagrams are re-derived from it (Archify
+regeneration commands: `docs/ARCHITECTURE.md` §Diagrams; generator skills
+`archify` / `archify-diagrams`, external skill library — not in this repo).
 
 Standing prompt rule (canonical home: ENGINEERING_POLICY in `src/longrun/agent/prompts.py`): whenever the diagrams are updated or regenerated, the SVG is re-exported in the SAME change and the README keeps embedding that current SVG — diagram, SVG and README never go out of sync.
 
@@ -55,9 +57,11 @@ python3 scripts/arch_staleness.py [--json]   # exit 0 fresh · 1 stale · 2 atte
 
 Pure checker: `src/longrun/harness/checks/arch_staleness.py` (`audit(doc)`,
 report-only). The script is the only adapter: it reads `config/docs.yaml`,
-extracts stamps, measures `git rev-list --count <stamp>..HEAD` per file.
-Verdicts per file: `fresh` / `stale` (past threshold — "docs stale, update
-due") / `missing-stamp` / `unknown-distance`.
+extracts stamps, measures `git rev-list --count <stamp>..HEAD` per file and
+REPORTS the drift — how many commits the code has moved past each stamp
+(`commits_since=<n>`), not just a yes/no. Verdicts per file: `fresh` /
+`stale` (past threshold — "docs stale, update due") / `missing-stamp` /
+`unknown-distance`.
 
 ## Refresh procedure
 

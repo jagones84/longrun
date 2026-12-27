@@ -523,7 +523,7 @@ python3 forge.py docs status ; python3 forge.py docs unlock
 python3 forge.py tools ls           # tools, approvals, sandbox backend
 python3 forge.py agents ls          # team org chart
 python3 forge.py jobs ls            # coordinated jobs
-python3 forge.py --help             # every command (30+ subcommands)
+python3 forge.py --help             # every command (240 subcommands)
 ```
 
 **The current session.** The CLI remembers one session per machine, so a session you
