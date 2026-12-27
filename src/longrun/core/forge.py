@@ -2562,6 +2562,34 @@ def cmd_feedback_compute(args):
     _emit(feedback_compute, out)
 
 
+def cmd_state_check(args):
+    """Round 190 (arXiv:2612.11030): check the state an agent holds against its source, not only preserve it."""
+    from longrun.harness.checks import state_check
+    doc = _load_doc(args, "state-check audit|drift|advise FILE.json")
+    if args.action == "audit":
+        out = state_check.audit(doc.get("record") or doc)
+    elif args.action == "drift":
+        out = state_check.drift(doc.get("record") or doc)
+    else:
+        out = state_check.advise(doc.get("profile") or doc)
+    _emit(state_check, out)
+
+
+def cmd_harness_contract(args):
+    """Round 191 (arXiv:2612.33911): checkable evidence for a harness property, not a green unit test."""
+    from longrun.harness.checks import harness_contract
+    doc = _load_doc(args, "harness-contract classify|audit|coverage|advise FILE.json")
+    if args.action == "classify":
+        out = harness_contract.classify(doc.get("contract") or doc)
+    elif args.action == "audit":
+        out = harness_contract.audit(doc.get("record") or doc)
+    elif args.action == "coverage":
+        out = harness_contract.coverage(doc.get("record") or doc)
+    else:
+        out = harness_contract.advise(doc.get("profile") or doc)
+    _emit(harness_contract, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8008,6 +8036,18 @@ def _build_parser():
                    help="JSON: {feedback:[{informative, valid, non_redundant, retained}], "
                         "raw_compute?, task_demand?} or {record} or {profile}")
     p.set_defaults(fn=cmd_feedback_compute)
+    p = sub.add_parser("state-check",
+                       help="state check: verify the state an agent holds against its source, not only preserve it")
+    p.add_argument("action", choices=["audit", "drift", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {items:[{key, held, source, acted?, from_record?, source_edited?}]} or {profile}")
+    p.set_defaults(fn=cmd_state_check)
+    p = sub.add_parser("harness-contract",
+                       help="harness contract: checkable evidence for a harness property, not a green unit test")
+    p.add_argument("action", choices=["classify", "audit", "coverage", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {contracts:[{id, kind, status, assumptions?, reproduced?}]} or {contract} or {profile}")
+    p.set_defaults(fn=cmd_harness_contract)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
