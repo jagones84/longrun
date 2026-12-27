@@ -751,6 +751,7 @@ SECTIONS = [
             _i("limits.feed_events_max", "feed events per page", 1, 100000),
             _i("limits.prune_batch", "prune batch", 1, 10000000),
             _i("limits.tool_event_max", "tool event chars", 100, 1000000),
+            _i("limits.journal_max_chars", "run journal line chars", 100, 1000000),
             _i("limits.thread_digest_max", "thread digest chars", 100, 100000),
             _i("limits.thread_line_max", "thread line chars", 20, 10000),
             _i("limits.thread_groups_max", "thread groups", 10, 100000),

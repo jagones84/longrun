@@ -33,7 +33,11 @@ ruff=304
 # agent/editorctx.py, model/otel_tracing.py, util/delivery.py, harness/effect_state.py)
 # that arrived with earlier merges; NONE is in a file this change (the
 # completion_signal banner fix) touches — it adds 0. Annotating those dicts lowers it.
-mypy=96
+# 2026-12-28: healed to the MEASURED value — 97 on base d486edc7 (verified: a pristine
+# `git archive d486edc7` reads 97 too, and the two error lists are IDENTICAL). The +1
+# over the 2026-12-13 healing arrived with an earlier merge, none of it in a file this
+# change (config local-overlay wins) touches — it adds 0. Annotating those dicts lowers it.
+mypy=97
 cycles=0
 # 2026-12-13: healed to the MEASURED value — 1 on base f6728c68 (verified on the
 # CLEAN main checkout AND the worktree — both read 1 before any edit): a single

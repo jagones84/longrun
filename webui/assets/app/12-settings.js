@@ -167,12 +167,13 @@ function _syncConfigFileSaveState() {
   save.classList.toggle("dirty", dirty);
   save.title = dirty ? "save changed YAML after validation and backup" : "no changes to save";
 }
-/* evo/config-editor-banner: this editor edits the SHIPPED file, but the runtime
-   merges `<name>.local.yaml` ON TOP of it. The operator read 70/30/4 here against
-   72/55/14 in Settings ▸ Compaction and reported a broken sync: both were right,
-   nothing ever said which column wins. The banner states the provenance of the
-   effective value; it NEVER rewrites or merges the file — the textarea below
-   stays the shipped file, byte for byte. */
+/* evo/config-overlay-wins: for a file whose loader merges a sibling
+   `<name>.local.yaml` (OVERLAY_RULES), the editor READS and WRITES that overlay
+   — the winning file — so a save is effective at runtime AND survives a
+   restart and a `git pull` (the tracked base is never touched). The operator
+   used to edit the shipped base, whose value the overlay shadowed and a pull
+   could revert: that is the "my edit was gone after restart" report. The banner
+   states the provenance; it NEVER rewrites or merges the file itself. */
 const CFG_OVERLAY_MAX = 8;
 function _cfgOverlayOverridden(eff) {
   return Object.keys(eff).filter(k => {
@@ -217,13 +218,14 @@ function _cfgOverlayBanner(r) {
     ? '<li class="cfg-ov-more">+' + (keys.length - CFG_OVERLAY_MAX) + " more</li>" : "";
   box.innerHTML =
     '<div class="cfg-ov-hd">overridden by <code>' + esc(names) + "</code></div>" +
-    "<div>some values in this file are overridden by the local overlay <code>" + esc(names) +
-    "</code>. The runtime uses the <b>effective</b> value; this textarea edits the " +
-    "<b>shipped</b> file only — saving here does not change the effective value. " +
-    "Edit the overlay to change what runs.</div>" +
+    "<div>some values here are the <b>shipped</b> default, overridden by the " +
+    "<b>local overlay</b> <code>" + esc(names) + "</code>. The runtime uses the " +
+    "<b>effective</b> value; this <b>textarea</b> edits <code>" + esc(names) +
+    "</code>, the overlay that wins — saving here changes what runs, and the " +
+    "tracked shipped file is left untouched so the edit survives an update.</div>" +
     '<ul class="cfg-ov-list">' + rows + more + "</ul>" +
     '<button type="button" class="ghost" data-open-overlay="' + esc(name) +
-    '">open ' + esc(name) + " instead</button>";
+    '">open ' + esc(name) + "</button>";
   box.hidden = false;
   const openBtn = box.querySelector("[data-open-overlay]");
   if (openBtn) openBtn.onclick = () => _cfgOpenOverlay(name);
@@ -295,12 +297,13 @@ async function saveConfigFile() {
     if (!r || !r.ok) { if (msg) msg.textContent = "not saved — " + ((r && r.error) || "?"); return; }
     _cfgFileLoadedName = savedName;
     _cfgFileBaseline = savedText;
-    if (msg) msg.textContent = "saved " + r.name + " (" + r.bytes + " B) — reloaded: " +
+    const wroteTo = r.target || r.name;
+    if (msg) msg.textContent = "saved " + wroteTo + " (" + r.bytes + " B) — reloaded: " +
       ((r.reloaded || []).join(", ") || "no owning module (read per call)");
     if (info && ta.value === savedText) {
-      info.textContent = savedName + " · " + r.bytes + " B · saved " + new Date().toLocaleString();
+      info.textContent = wroteTo + " · " + r.bytes + " B · saved " + new Date().toLocaleString();
     }
-    toast("config saved: " + r.name, "ok");
+    toast("config saved: " + wroteTo, "ok");
   } catch (e) { if (msg) msg.textContent = String(e); }
   finally {
     _cfgFileSaving = false;

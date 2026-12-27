@@ -1575,9 +1575,14 @@ carries every key of its section (a dropped key reads as "saved" but reloads
 the old value, the exact failure this contract was written for); the overlay
 holds a DELTA vs the shipped file, never a frozen copy, so a later change to
 the shipped defaults still reaches the operator. The raw YAML editor
-(Settings ▸ Config) is the deliberate exception: it edits the shipped base
-files themselves (advanced keys with no form), exactly like hand-editing on
-the host — tracked, and owned by the operator's git judgement, not the sync.
+(Settings ▸ Config) follows the SAME rule since 2026-12-28 (`configfiles.py`
+`_overlay_path`): for an `OVERLAY_RULES` file it READS and WRITES the sibling
+overlay (`<name>.local.yaml`), the winning file the runtime merges, so a save
+there survives a restart, a `git pull` and a worktree merge exactly like a form
+save; it shows the shipped default beside the effective value and the editor's
+own source (`overlay`|`shipped`). Non-overlay files (advanced keys with no
+overlay) keep the old behaviour and edit the named file — before this date the
+editor wrote the tracked base and a `git pull` silently reverted the tune.
 
 **1:1 audit (2026-12-12).** The operator asked whether EVERY config parameter is
 WebUI-selectable and survives a restart. Measured: `market.yaml` and
