@@ -91,11 +91,32 @@ function applyBold(on) {
   const c = $("boldText"); if (c) c.checked = !!on;
 }
 let _diagLoadSeq = 0, _diagRefreshTimer = null;
+// How many times a still-computing diagnostics report is auto-retried. Capped so
+// a server that never finishes cannot become a permanent poll loop.
+let _diagComputingTries = 0;
 function scheduleDiagnosticsRefresh() {
   clearTimeout(_diagRefreshTimer);
   _diagRefreshTimer = setTimeout(loadDiagnostics, 180);
 }
 function renderDiagnostics(report) {
+  // A FIRST-ever report is still being computed (`diagnostics.collect_bounded`
+  // returns `computing: true`): that is transient, never a fault. Show it
+  // neutrally instead of letting the strict validator in `loadDiagnostics`
+  // relabel a correct answer as "Diagnostics report is invalid".
+  if (report && report.computing === true) {
+    const cbadge = $("settingsDiagBadge");
+    if (cbadge) { cbadge.hidden = true; cbadge.textContent = ""; }
+    const csum = $("diagSummary"), cbox = $("diagIssues");
+    if (!csum || !cbox) return;
+    csum.textContent = "computing…";
+    cbox.replaceChildren();
+    const note = document.createElement("div");
+    note.className = "card remaining";
+    note.textContent = "Diagnostics is still computing — the first report lands "
+      + "within seconds and this panel refreshes automatically.";
+    cbox.appendChild(note);
+    return;
+  }
   const issues = Array.isArray(report && report.issues)
     ? report.issues.filter(issue => issue && typeof issue === "object") : [];
   const counts = (report && report.summary) || {};
@@ -261,6 +282,21 @@ async function loadDiagnostics() {
       });
       return;
     }
+    if (report && report.computing === true) {
+      // The first-ever report is still being computed. This is a real, transient
+      // server state (`diagnostics.collect_bounded`), NOT an invalid report:
+      // render it neutrally and retry a few times so the panel heals itself
+      // without the operator pressing "run checks". Capped: a server that never
+      // finishes must not become a permanent poll loop.
+      renderDiagnostics(report);
+      if (_diagComputingTries < 6) {
+        _diagComputingTries += 1;
+        clearTimeout(_diagRefreshTimer);
+        _diagRefreshTimer = setTimeout(loadDiagnostics, 1500);
+      }
+      return;
+    }
+    _diagComputingTries = 0;
     if (!report || report.ok !== true || !Array.isArray(report.issues)
         || !report.summary || typeof report.summary !== "object") {
       renderDiagnostics({
@@ -307,7 +343,13 @@ async function loadHealth() {
   try {
     renderHealth(box, await api("GET", "/api/health"));
   } catch (e) {
-    box.innerHTML = '<div class="remaining">health unavailable: ' + esc(String(e)) + "</div>";
+    // A raw `AbortError: signal is aborted without reason` is a JavaScript token,
+    // not an explanation. The page abandons every request after 20 s; say that in
+    // plain words so a busy server reads as "retry", not as a broken harness.
+    const timedOut = /abort/i.test(String((e && e.name) || "") + " " + String(e));
+    box.innerHTML = '<div class="remaining">' + (timedOut
+      ? "health check timed out — the server was still busy; retry in a moment"
+      : "health unavailable: " + esc(String(e))) + "</div>";
   }
 }
 function renderHealth(box, h) {
