@@ -1721,7 +1721,10 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
     return {
         "ok": False,
         "generated_at": time.time(),
-        "summary": {"errors": 0, "warnings": 1, "info": 0, "actionable": 1},
+        # 2026-12-27: a still-computing placeholder is NOT an issue — the
+        # badge counts summary.actionable verbatim, so reporting 1 here
+        # showed a permanent fake "1 issue" while the first collect ran.
+        "summary": {"errors": 0, "warnings": 0, "info": 0, "actionable": 0},
         "issues": [{
             "code": "diagnostics.unavailable",
             "severity": "warning",
@@ -1783,9 +1786,12 @@ def queue_active_issue_notes(session):
         return None
     try:
         report = collect_bounded(session_id=session)
+        if isinstance(report, dict) and report.get("computing"):
+            return None
         issues = report.get("issues") if isinstance(report, dict) else None
         actionable = [i for i in (issues or [])
-                      if str(i.get("severity") or "") in ("error", "warning")]
+                      if str(i.get("severity") or "") in ("error", "warning")
+                      and str(i.get("code") or "") != "diagnostics.unavailable"]
         codes = sorted({str(i.get("code") or "diagnostic") for i in actionable})
         with _AUTO_LOCK:
             if not codes:

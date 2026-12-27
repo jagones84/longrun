@@ -3487,10 +3487,19 @@ def handle(handler, method, path, qs, body):
                 report = diagnostics.collect_bounded(
                     session_id=qs.get("session"), model=qs.get("model"), host=host)
             except Exception:  # noqa: BLE001 — do not expose internals or fake an empty result
+                # 2026-12-27: log the cause (never silent) and report a
+                # non-countable placeholder — actionable 0, so the badge
+                # never shows a fake issue for a failed compute.
+                try:
+                    import logging as _logging
+                    _logging.getLogger(__name__).exception(
+                        "diagnostics collect_bounded failed")
+                except Exception:  # noqa: BLE001 — logging must never break the route
+                    pass
                 report = {
                     "ok": False,
                     "generated_at": time.time(),
-                    "summary": {"errors": 0, "warnings": 1, "info": 0, "actionable": 1},
+                    "summary": {"errors": 0, "warnings": 0, "info": 0, "actionable": 0},
                     "issues": [{
                         "code": "diagnostics.unavailable",
                         "severity": "warning",
