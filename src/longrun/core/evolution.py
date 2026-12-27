@@ -1943,6 +1943,17 @@ def merge(name, push=False):
                     merge_commit=sha[:12])
     except Exception:  # noqa: BLE001 — a UI event must never fail the merge
         pass
+    # Post-merge gate (2026-12-27): a SELF source merge owes a restart+
+    # diagnose read-back. Record it durably; diagnostics surfaces it as
+    # service.stale until a post-merge process clears it (see post_merge).
+    if self_target() and out.get("ok"):
+        try:
+            from longrun.core import post_merge as _pm
+            _pm.record_pending(n, sha[:12])
+            out["post_merge"] = {"pending": "restart+diagnose",
+                                 "experiment": n, "merge_commit": sha[:12]}
+        except Exception:  # noqa: BLE001 — bookkeeping must never fail a merge
+            pass
     if push:
         rem = str(_cfg().get("remote") or "").strip()
         if not rem:

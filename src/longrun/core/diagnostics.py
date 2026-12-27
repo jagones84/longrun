@@ -989,7 +989,8 @@ def _newest_source(root: str) -> tuple[str, float] | None:
 
 
 def service_freshness_issues(repo_root: str | None = None,
-                             started: float | None = None) -> list[dict]:
+                             started: float | None = None,
+                             data_dir: str | None = None) -> list[dict]:
     """f115ff90e6ff: name a RUNNING service whose build is OLDER than the product on disk.
 
     The operator's standing rule — *"restart the app after any codebase mod"* — is
@@ -1013,6 +1014,31 @@ def service_freshness_issues(repo_root: str | None = None,
         return []
     if not started:
         return []
+    # Post-merge gate (2026-12-27): a SELF merge records a pending restart+
+    # diagnose obligation. Until a process started at/after the merge reads
+    # diagnostics, it surfaces as service.stale — the code the ONE stale
+    # watcher remediates — so a forgotten restart can never pass silently.
+    # A diagnose read alone never clears it; only the restart does.
+    try:
+        from longrun.core import post_merge as _pm
+        _pend = _pm.pending(data_dir)
+        if _pend is not None:
+            if float(started) >= float(_pend.get("at") or 0):
+                _pm.clear_pending(data_dir)
+            else:
+                return [_issue(
+                    "service.stale", "warning",
+                    "Post-merge restart pending for %r" % (_pend.get("name") or "?"),
+                    "Experiment %r merged at %s (commit %s) but this process "
+                    "started before it, so the live build does not include it. "
+                    "Restart the service and re-read diagnostics — the obligation "
+                    "clears only after that restart." % (
+                        _pend.get("name") or "?",
+                        _pend.get("at") or "?",
+                        _pend.get("merge_commit") or "?"),
+                    "service:post-merge", panel="diagnostics")]
+    except Exception:  # noqa: BLE001 — the gate must never break diagnostics
+        pass
     newest = _newest_source(repo_root or REPO_ROOT)
     if not newest:
         return []
