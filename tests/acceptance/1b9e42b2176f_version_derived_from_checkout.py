@@ -96,6 +96,15 @@ check("A4 no module outside the package root types a release version",
 check("A5 the self-evolution evo/* tags are EXCLUDED from the version",
       "--exclude=evo/*" in PKG and not (_newest or "").startswith("evo/"),
       "%r" % (_newest,))
+# The release ritual writes the fallback and the CHANGELOG section TOGETHER: the
+# published GitHub Release is built from that section (`.github/workflows/release.yml`
+# fails when it is missing), so a bump that moves `_BASE` but forgets the CHANGELOG
+# must be caught here, at the battery, not only at publish time.
+_chlog_newest = re.search(r"(?m)^## \[(\d+\.\d+\.\d+)\]", read("CHANGELOG.md"))
+_base_now = re.search(r'^_BASE = "(.*)"$', PKG, re.M).group(1)
+check("A6 the fallback equals the newest CHANGELOG release section",
+      _chlog_newest is not None and _chlog_newest.group(1) == _base_now,
+      "%s vs %s" % (_chlog_newest.group(1) if _chlog_newest else "(none)", _base_now))
 
 # ---- B: the transformation is pure and total -------------------------------
 check("B1 exactly on a tag -> the bare release",
