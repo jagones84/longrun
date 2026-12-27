@@ -6,6 +6,19 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-27
+
+The seventh tagged release. Twelve days of operator-driven maintenance since
+1.3.2: the numeric registries (jobs, teams, routines) now reuse the lowest free
+number like agents and todos instead of a runaway counter; agent deliveries
+carry the sending tool and the sessions rail nests reports under their boss;
+the AHE prediction gate is mandatory on the automated self-edit paths; a
+repeated successful tool call is blocked and steered instead of ending the
+turn; the session model dropdown, the handoff limits and the team-top Architect
+gate all report the runtime truth; and the operator-memory, devices, artifacts
+and browser-gate surfaces shipped. The acceptance battery stands at 1952/1952
+on the operator's real checkout.
+
 - **Org rail hierarchy + delivery tool provenance (operator screenshots 2026-12-26).** The sessions rail listed a team's agents flat, hiding who reports to whom; now rows nest under their direct boss by `reports_to` depth (indent), bosses are tinted accent with a different text colour/weight, and an always-visible fold arrow sits on the right immediately before the context ring to collapse/expand a boss's reports (pure UI state, `sf_org_collapsed_bosses`). Inter-agent deliveries stamp the sending tool into the envelope — `[message from session <id> via sessions.send]` / `via agentcall.steer` — via `util.delivery.send(..., via=...)`; no `via` keeps the plain envelope. Pin: `8396a32fbb85` (12/12); `0781960d877f` updated to the stamped envelope (15/15).
 - **Deliveries are scratch-only; clean-checkout sweep is now a stated rule (prompt + gitevolve skill).** Agents wrote delivery/report files at the shared-checkout root (`FIX-DELIVERY-FINAL.md` etc.), dirtying `Experimental-Refactor` — `guard_git` blocks git mutations, not `fs.write`. The system prompt scratch bullet now requires deliveries ONLY under `.longrun/scratch/` and an end-of-turn `git status --short` sweep (move/delete any untracked root file created); the `gitevolve` skill carries the same rule under Product-only commits. `.mcp-gateway/` (runtime state) is gitignored. Pin: `7ae644cc2936` (6/6).
 - **fs.write root guard hardening (J53, separate from the rule above):** `fs.write` refuses a NEW file directly at a git-checkout root (`fswrite.guard_new_root_write`); operator/architect/telegram exempt, existing files, nested/scratch paths and non-git (temp/test) workspaces unaffected. Pin: `a5182b618983`.
