@@ -279,9 +279,14 @@ function _turnBegin() {
 function _setTurnOrigin(sid, ts) {
   const n = Number(ts);
   if (!sid || !isFinite(n) || n <= 0) return null;
-  _turnOrigins[sid] = n;
+  // 2026-12-27 (turn timer): keep the EARLIEST origin per session — a later
+  // chat.run (a mid-turn re-begin) must never move the clock start forward
+  // (a 240s turn repainted as 20.0s). _turnEnd deletes the origin, so the
+  // next turn still starts fresh.
+  const existing = _turnOrigins[sid];
+  _turnOrigins[sid] = existing ? Math.min(existing, n) : n;
   _turnRebase(sid);   // the `chat.run` carrying the origin can land AFTER the clock opened
-  return n;
+  return _turnOrigins[sid];
 }
 /* Re-base the OPEN clock of `sid` onto its known origin. Used when the origin lands
    AFTER the clock opened (a mid-turn `chat.run`, a feed resume). No-op without a
@@ -290,6 +295,7 @@ function _turnRebase(sid) {
   const o = _turnOrigins[sid];
   if (!o || !_turnT0) return false;
   if ((_liveTurnSid || sessionId) !== sid) return false;   // never re-base another session
+  if (o * 1000 >= _turnT0) return false;   // never move the clock start forward (2026-12-27)
   _turnT0 = o * 1000; _turnElapsed = 0;
   if (_turnHeadEl && _turnHeadEl.isConnected) _turnHeadPing(); else _turnPaint();
   return true;

@@ -683,6 +683,17 @@ def register_active(sid, info=None, turn_id=None):
     if turn_id is not None:
         entry["turn_id"] = turn_id
     with _ACTIVE_CHAT_LOCK:
+        # 2026-12-27 (turn timer): while a turn is active its ORIGIN is the
+        # earliest started_ts — a re-registration must never move it forward
+        # (that reset the client "Worked for" clock mid-turn).
+        _cur = _ACTIVE_CHAT.get(sid) or {}
+        try:
+            _prev = float(_cur.get("started_ts") or 0)
+            _new = float(entry.get("started_ts") or 0)
+        except (TypeError, ValueError):
+            _prev = _new = 0.0
+        if _prev > 0 and (not _new or _new > _prev):
+            entry["started_ts"] = _prev
         _ACTIVE_CHAT[sid] = entry
 
 
@@ -938,6 +949,15 @@ def turn_begin(sid, started_ts=None):
     except (TypeError, ValueError):
         _origin = _now
     with _ACTIVE_CHAT_LOCK:
+        # 2026-12-27 (turn timer): a bare re-begin while this session's turn is
+        # already active must PRESERVE the first origin — api_v02/sync callers
+        # bracket mid-turn work with turn_begin(None), and stamping now reset
+        # the client clock (240s turn repainted as 20.0s). An explicit
+        # started_ts (a resumed turn) still wins.
+        if not started_ts:
+            _cur = _ACTIVE_CHAT.get(sid) or {}
+            if _cur.get("started_ts"):
+                _origin = float(_cur["started_ts"])
         # 2026-12-13: `t0` (registration time) beside `ts` (heartbeat), so the hard
         # ceiling in `_sweep_stale_locked` can bound a turn whose `ts` is kept fresh by
         # a foreign event for the same session.
