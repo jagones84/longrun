@@ -105,6 +105,13 @@ _base_now = re.search(r'^_BASE = "(.*)"$', PKG, re.M).group(1)
 check("A6 the fallback equals the newest CHANGELOG release section",
       _chlog_newest is not None and _chlog_newest.group(1) == _base_now,
       "%s vs %s" % (_chlog_newest.group(1) if _chlog_newest else "(none)", _base_now))
+# Keep a Changelog dates every release section, and the GitHub Release body is that
+# section verbatim: an undated or malformed heading is a silent drift no reader can
+# spot. Lock the shape (numeric version + ISO date) here.
+_chlog_dated = re.search(r"(?m)^## \[(\d+\.\d+\.\d+)\] — (\d{4}-\d{2}-\d{2})$",
+                         read("CHANGELOG.md"))
+check("A7 the newest release section carries an ISO date",
+      _chlog_dated is not None, _chlog_dated.groups() if _chlog_dated else "missing")
 
 # ---- B: the transformation is pure and total -------------------------------
 check("B1 exactly on a tag -> the bare release",
