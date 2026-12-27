@@ -1658,9 +1658,14 @@ _COLLECT_RUNNING: dict = {"on": False}
 
 
 def _diag_runtime() -> dict:
+    # 2026-12-28: the owner of `config/tools.yaml` reads is `longrun.tools.registry`
+    # (`section_config`), NOT `longrun.core.registry` — that module never existed,
+    # so the import raised, `{}` came back and every `runtime:` key below
+    # (`diagnostics_cache_secs`, `diagnostics_deadline_secs`) was silently ignored
+    # while the hardcoded fallbacks ran. Proof: `_diag_runtime()` returned `{}`
+    # against the shipped config.
     try:
-        import importlib
-        registry = importlib.import_module("longrun.core.registry")
+        from longrun.tools import registry
         return registry.section_config("runtime", {}) or {}
     except Exception:  # noqa: BLE001
         return {}

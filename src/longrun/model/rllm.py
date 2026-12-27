@@ -570,8 +570,14 @@ def router_in_model_path(role="chat"):
         return True
 
 
-def selfcheck_payload(host="127.0.0.1", port=8790, llm_probe=True):
-    """GET /api/selfcheck — one JSON object proving the chat path is healthy."""
+def selfcheck_payload(host="127.0.0.1", port=8790, llm_probe=True, llm_timeout=None):
+    """GET /api/selfcheck — one JSON object proving the chat path is healthy.
+
+    ``llm_timeout`` caps the live completion probe in seconds. ``None`` keeps the
+    historical 60 s, so the public ``/api/selfcheck`` contract is unchanged. A
+    caller that must answer inside a page's own request window — ``health.collect``
+    — passes a smaller value so a slow provider cannot hang the whole report.
+    """
     from longrun.core import server  # lazy: app-level VERSION / AUTH_TOKEN live in server
     t0 = time.time()
     roster = router_models()
@@ -580,7 +586,8 @@ def selfcheck_payload(host="127.0.0.1", port=8790, llm_probe=True):
     loaded_alias = next((m["alias"] for m in roster if m.get("loaded")), None)
     req_loaded = bool(requested and any(
         m["alias"] == requested and m["loaded"] for m in roster))
-    llm_ms = measure_llm_latency(loaded_alias or requested) if llm_probe else None
+    llm_ms = measure_llm_latency(loaded_alias or requested,
+                                 timeout=llm_timeout or 60) if llm_probe else None
     # Probe: the MODEL PATH decides (a cloud completion is the proof). Cheap read
     # (`llm=0`): the router is only required when it actually serves the chat model.
     healthy = (llm_ms is not None) if llm_probe else (

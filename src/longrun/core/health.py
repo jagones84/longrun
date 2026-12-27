@@ -200,6 +200,21 @@ def _webhooks_probe():
 
 # ------------------------------------------------------------------ report ---
 
+def _runtime_secs(key: str, default: float) -> float:
+    """A positive seconds value from `config/tools.yaml` `runtime`, else `default`.
+
+    Owner of the read is `longrun.tools.registry.section_config` (the same one
+    `api_v02` uses); never hardcode the bound.
+    """
+    try:
+        from longrun.tools import registry
+        cfg = registry.section_config("runtime", {}) or {}
+        v = cfg.get(key)
+        return float(v) if isinstance(v, (int, float)) and v > 0 else default
+    except Exception:  # noqa: BLE001 — a config read must never break health
+        return default
+
+
 def collect(probe: bool = True, host: str = "127.0.0.1", port: int = 8790,
             session: str | None = None, model: str | None = None,
             llm_probe: bool = True) -> dict:
@@ -240,16 +255,37 @@ def collect(probe: bool = True, host: str = "127.0.0.1", port: int = 8790,
     if probe:
         try:
             from longrun.model import rllm
-            llm = rllm.selfcheck_payload(host=host, port=port, llm_probe=llm_probe)
+            # Cap the live completion probe: the page aborts every request after
+            # 20 s, so an uncapped 60 s probe turned `/api/health` into a bare
+            # `AbortError` in the panel. The bound lives in `config/tools.yaml`.
+            llm = rllm.selfcheck_payload(
+                host=host, port=port, llm_probe=llm_probe,
+                llm_timeout=_runtime_secs("health_llm_probe_timeout_secs", 6.0))
         except Exception as exc:  # noqa: BLE001
             llm = {"status": "degraded", "error": str(exc)[:300]}
 
-    settings = {"summary": {}, "issues": []}
+    # `dict` annotation (not a literal inference): the four branches below assign
+    # differently-shaped dicts and `.get(...)` must stay `Any`, so mypy stops
+    # poisoning the `settings.get("summary")` reads further down.
+    settings: dict = {"summary": {}, "issues": []}
     try:
         from longrun.core import diagnostics
-        report = diagnostics.collect(session_id=session, model=model, host=host)
-        settings = {"summary": report.get("summary") or {},
-                    "issues": (report.get("issues") or [])[:20]}
+        # Bounded serving (`diagnostics.collect_bounded`): a cached last-good
+        # report returns at once and only the FIRST-ever report waits, capped at
+        # the diagnostics deadline. The old inline `collect()` blocked this
+        # endpoint for seconds cold, so the panel's own abort killed `/api/health`.
+        # A still-computing answer passes through as `computing`, never a fault.
+        report = diagnostics.collect_bounded(session_id=session, model=model,
+                                             host=host)
+        if report.get("computing"):
+            settings = {"summary": {"errors": 0, "warnings": 0, "info": 0,
+                                    "actionable": 0},
+                        "issues": [], "computing": True}
+        else:
+            settings = {"summary": report.get("summary") or {},
+                        "issues": (report.get("issues") or [])[:20]}
+            if report.get("stale"):
+                settings["stale"] = True
     except Exception as exc:  # noqa: BLE001
         settings = {"summary": {"errors": 1, "warnings": 0, "info": 0,
                                 "actionable": 1},
