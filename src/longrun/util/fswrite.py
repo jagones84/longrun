@@ -102,16 +102,47 @@ def retract_seq(d, key):
     forever (delete 50 agents, the next is still A51 — then A10000). Retracting
     to ``max(live n)`` means: deleting everything restarts at 1; deleting the
     top pulls the counter back; deleting from the middle changes nothing.
-    Existing ids are never touched, so no live id is ever reused — only the
-    counter stops running away. Call it inside the store lock after any pop.
+    Retraction only stops the counter running away — the create path calls
+    `free_number` to fill a freed MIDDLE slot. Call it inside the store lock
+    after any pop.
     """
-    try:
-        live = [int((r or {}).get("n") or 0)
-                for r in (d.get(key) or {}).values()]
-    except (TypeError, ValueError):
-        return d
+    live = []
+    for rec in (d.get(key) or {}).values():
+        try:
+            live.append(int((rec or {}).get("n") or 0))
+        except (TypeError, ValueError):
+            continue   # one malformed record must not disable the whole retract
     d["seq"] = max(live + [0])
     return d
+
+
+def free_number(d, key, *, start=1, reserved=(), exclude=None):
+    """The LOWEST number at or above ``start`` that no LIVE record holds.
+
+    The operator rule is "IDs reset after deletes — agent numbers, todos, jobs,
+    every object", but a registry that only ever did ``seq += 1`` never gave a
+    freed number back: measured 2026-12-27 on the live job store, ``seq`` 170
+    for 49 records — 121 holes nobody could reuse (a deleted J2 stayed gone,
+    the next job was J171). `retract_seq` fixes only the TOP (a delete of the
+    highest record); this fills a MIDDLE hole, which is what a create needs.
+
+    ``reserved`` holds numbers pinned by another rule (agents: A1, A8; a
+    non-int like the ``AX`` literal is ignored). ``exclude`` skips one record
+    by its key (an update that re-mints its own number). A record without an
+    int ``n`` reads as 0 and is ignored.
+    """
+    used = {int(r) for r in reserved if isinstance(r, int)}
+    for k, rec in (d.get(key) or {}).items():
+        if exclude is not None and k == exclude:
+            continue
+        try:
+            used.add(int((rec or {}).get("n") or 0))
+        except (TypeError, ValueError):
+            continue
+    n = max(1, int(start or 1))
+    while n in used:
+        n += 1
+    return n
 
 
 def write_json(path, obj, *, indent=2, ensure_ascii=False, sort_keys=False, bak=False):

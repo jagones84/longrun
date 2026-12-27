@@ -18,7 +18,7 @@ import threading
 import time
 
 from longrun.util import paths
-from longrun.util.fswrite import read_registry, retract_seq, write_json
+from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
 from longrun.model import context_limits as ctx_limits
 
@@ -212,8 +212,10 @@ class TeamRegistry:
             if any(str(t.get("name") or "").strip().lower() == nm.lower()
                    for t in d["teams"].values()):
                 return {"ok": False, "error": "team name already in use: %s" % nm}
-            d["seq"] += 1
-            n = d["seq"]
+            # 2026-12-27 (operator): lowest free number, not `seq + 1` — a
+            # deleted team gives its number back (fswrite.free_number).
+            n = free_number(d, "teams")
+            d["seq"] = n
             # JAG-535: architect picks the icon+colour semantically from the
             # palette (falling back to deterministic SHA1 symbol_for_name).
             sym, col = choose_icon(nm, description or "", symbol, color)

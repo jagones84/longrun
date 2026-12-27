@@ -162,7 +162,12 @@ check("v1454 the /fire ROUTE answers (no undefined helper) and maps ok->status",
 from longrun.core import events as _events  # noqa: E402
 
 made3 = R.create(worker, "busy-probe", 60)
-check("v1452 create allocates R3", made3["ok"] and made3["routine"]["id"] == "R3")
+# 2026-12-27 (operator): create mints the LOWEST free RN id, not `seq + 1`.
+# R1 was deleted just above, so the freed number is handed back.
+check("v1452 create reuses the lowest free RN id (R1 was freed by the DELETE above)",
+      made3["ok"] and made3["routine"]["id"] == "R1",
+      (made3.get("routine") or {}).get("id"))
+_r3 = (made3.get("routine") or {}).get("id") or "R3"
 _hold_ready, _let_go = threading.Event(), threading.Event()
 
 
@@ -194,11 +199,11 @@ finally:
     _let_go.set()
     _th.join(2.0)
 check("W4 a due routine is STILL DISPATCHED while its agent's session is busy (point 4)",
-      any(x.get("routine") == "R3" and x.get("state") == "dispatched" for x in busy_fired)
-      and not any(x.get("routine") == "R3" and x.get("state") == "busy-skip" for x in busy_fired))
+      any(x.get("routine") == _r3 and x.get("state") == "dispatched" for x in busy_fired)
+      and not any(x.get("routine") == _r3 and x.get("state") == "busy-skip" for x in busy_fired))
 check("W4 the fired cycle counts as a RUN, never a session-busy skip",
-      (R.get("R3") or {}).get("runs", 0) == 1 and (R.get("R3") or {}).get("skips", 0) == 0)
-R.delete("R3")
+      (R.get(_r3) or {}).get("runs", 0) == 1 and (R.get(_r3) or {}).get("skips", 0) == 0)
+R.delete(_r3)
 
 # --- v1453: a CRON cadence is an alternative to every_seconds ----------------
 _ep = time.mktime((2026, 3, 10, 7, 30, 0, 0, 0, -1))          # 2026-03-10 07:30 local
