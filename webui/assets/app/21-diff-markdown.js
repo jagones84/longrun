@@ -214,7 +214,12 @@ function _inlineImages(bubble) {
 function _markdownFilePath(href) {
   let ref = String(href || "").trim();
   if (!ref || ref[0] === "#" || ref.startsWith("//")) return "";
-  if (/^[a-z][a-z\d+.-]*:/i.test(ref)) return "";
+  // file:// links are local files: file:///abs and file://localhost/abs decode
+  // to the plain path (percent-decoded below); a foreign host is not local.
+  // Every other scheme stays a web link, untouched.
+  const fileM = ref.match(/^file:\/\/(?:localhost)?(\/.*)$/i);
+  if (fileM) ref = fileM[1];
+  else if (/^[a-z][a-z\d+.-]*:/i.test(ref)) return "";
   let path = ref.split(/[?#]/, 1)[0];
   try { path = decodeURIComponent(path); } catch (e) { return ""; }
   return _readable(path) ? path : "";
@@ -225,7 +230,7 @@ async function openInEditor(path, opts) {
   // right panel exactly where it was — the file opens in the dock, the camera
   // does not move.
   openPanel("files", { scroll: false });
-  await openFile(path, opts);
+  return await openFile(path, opts);
 }
 function showImage(url) {
   $("imgEl").src = url; $("imgCap").textContent = url;
@@ -403,7 +408,20 @@ function linkifyNodes(root, wantPreview) {
     a.href = "#";
   });
   root.querySelectorAll("a.filelink").forEach(a =>
-    a.onclick = e => { e.preventDefault(); openInEditor(a.dataset.p); });
+    a.onclick = async e => {
+      e.preventDefault();
+      const p = a.dataset.p;
+      const ok = await openInEditor(p);
+      if (!ok) {
+        // A bogus agent link must not stay a live-looking dead link: drop the
+        // anchor styling/href and say plainly that the path was not found.
+        a.classList.remove("filelink");
+        a.classList.add("filelink-dead");
+        a.removeAttribute("href");
+        a.title = "not found: " + p;
+        a.textContent = (a.textContent || p) + " (not found: " + p + ")";
+      }
+    });
   root.querySelectorAll("a.imglink").forEach(a =>
     a.onclick = e => {
       e.preventDefault();
