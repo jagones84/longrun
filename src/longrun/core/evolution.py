@@ -526,6 +526,14 @@ def status():
     # (`str(None)` == "None"). `resolve_target` stays the ONE decider of both facts.
     reason = "" if flag else (str(t.get("error") or "")
                               or ("the operator's `%s` switch is OFF" % _FLAG))
+    # 2026-12-28 (operator): `status` must NAME git problems a green summary hid —
+    # unmerged worktrees, branches ahead, dirty trees, worktree warnings. Reuses the
+    # ONE ownership table and unmerged-branch read; NEVER a second computation.
+    git = git_problems()
+    line = ("self-evolution %s (branch %s, %d experiment(s))"
+            % ("ON" if flag else "OFF", _current_branch(), len(_experiments_raw())))
+    if git.get("problems"):
+        line += " — git: " + "; ".join(git["problems"])
     return {
         "ok": True,
         "enabled": flag,
@@ -542,9 +550,8 @@ def status():
         "experiments": list_experiments(),
         "overlaps": overlaps(),
         "restore_points": restore_points(10),
-        "stdout": ("self-evolution %s (branch %s, %d experiment(s))"
-                   % ("ON" if flag else "OFF", _current_branch(),
-                      len(_experiments_raw()))),
+        "git": git,
+        "stdout": line,
     }
 
 
@@ -790,6 +797,73 @@ def list_experiments():
                      "path": wt.get(branch, ""), "live": bool(wt.get(branch))})
     rows.sort(key=lambda x: x["name"])
     return rows
+
+
+def git_problems(repo=None):
+    """Unmerged worktrees, branches ahead, dirty trees and git warnings — one read.
+
+    Operator 2026-12-28: `evolve{status}` described the evolution machinery but said
+    nothing about work git was carrying that the integration line did not have, so an
+    agent read a green status and never learned a worktree was dirty, a branch was
+    ahead, or a merge had left a problem. This REUSES the ONE ownership table
+    (`repogit.worktrees_report`) and the ONE unmerged-branch read
+    (`repogit.unmerged_branches`) — `ahead`/`dirty` are never computed a second time,
+    and the key names match those tables. Never raises (a git read must not break
+    `status`); an empty/absent repo reports `ok:false` with empty lists.
+    """
+    root = str(repo or repo_root() or "")
+    out = {"ok": True, "repo": root, "target": "", "dirty": [], "ahead": [],
+           "orphan": [], "warnings": [], "unmerged_branches": [],
+           "problems": [], "clean": True}
+    if not root or not os.path.isdir(root):
+        out["ok"] = False
+        return out
+    try:
+        from longrun.core import repogit
+        wr = repogit.worktrees_report(root)
+    except Exception:  # noqa: BLE001 — a git read never breaks status
+        out["ok"] = False
+        return out
+    out["target"] = str(wr.get("target") or "")
+    try:
+        for row in (wr.get("worktrees") or []):
+            if row.get("main"):
+                continue
+            br, path = str(row.get("branch") or ""), str(row.get("path") or "")
+            if int(row.get("dirty") or 0) > 0:
+                out["dirty"].append({"branch": br, "path": path,
+                                     "files": int(row.get("dirty") or 0)})
+            if int(row.get("ahead") or 0) > 0:
+                out["ahead"].append({"branch": br, "path": path,
+                                     "commits": int(row.get("ahead") or 0)})
+            if row.get("orphan") is True:
+                out["orphan"].append({"branch": br, "path": path})
+        out["warnings"] = [str(w.get("summary") or "")
+                           for w in (wr.get("warnings") or []) if w.get("summary")]
+        ub = repogit.unmerged_branches(root, primary=wr.get("target") or None)
+        for d in (ub.get("detail") or []):
+            miss = d.get("missing")
+            # A branch with `missing == 0` is already landed (superseded); only real
+            # pending work (unknown or non-zero) is worth naming here.
+            if miss is None or int(miss) > 0:
+                out["unmerged_branches"].append(
+                    {"branch": d.get("name"), "missing": miss, "note": d.get("note") or ""})
+    except Exception:  # noqa: BLE001
+        out["ok"] = False
+    out["clean"] = not (out["dirty"] or out["ahead"] or out["orphan"]
+                        or out["warnings"] or out["unmerged_branches"])
+    if out["dirty"]:
+        out["problems"].append("%d dirty worktree(s)" % len(out["dirty"]))
+    if out["ahead"]:
+        out["problems"].append("%d worktree(s) ahead of %s"
+                               % (len(out["ahead"]), out["target"] or "HEAD"))
+    if out["orphan"]:
+        out["problems"].append("%d orphaned worktree(s)" % len(out["orphan"]))
+    if out["warnings"]:
+        out["problems"].append("%d worktree warning(s)" % len(out["warnings"]))
+    if out["unmerged_branches"]:
+        out["problems"].append("%d unmerged branch(es)" % len(out["unmerged_branches"]))
+    return out
 
 
 @_targeted

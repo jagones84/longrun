@@ -192,9 +192,15 @@ def resolve_delivery(requested, budget, used_today):
 
 # ------------------------------------------------------------------- kinds --
 def run_health_check(config):
-    """diagnostics.collect() in-process -> one-line error/warning counts."""
+    """diagnostics.run_cadence() -> one-line error/warning counts.
+
+    Routes through `diagnostics.run_cadence` (not a bare `collect()`) so this
+    periodic trigger ALSO lands the fresh report in the ONE last-good cache the
+    next turn's `queue_active_issue_notes` reads — a WARNING found here reaches
+    the model as a `[harness]` note instead of being dropped in the run log.
+    """
     from longrun.core import diagnostics
-    report = diagnostics.collect()
+    report = diagnostics.run_cadence(reason="scheduler")
     s = report.get("summary") or {}
     return "errors=%s warnings=%s info=%s" % (
         s.get("errors", 0), s.get("warnings", 0), s.get("info", 0))
