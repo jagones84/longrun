@@ -240,6 +240,10 @@ LIMITS_DEFAULTS = {
     "memory_max_records": 300,
     "offload_keep_files": 200,
     "offload_keep_days": 30.0,
+    # 2026-12-28: the run journal (`util/runjournal.py`) keeps ONE line per
+    # runtime event; above this many chars the line keeps its head and a marker,
+    # so a single giant payload cannot bloat the durable reconstruction file.
+    "journal_max_chars": 20000,
     # --- editing (`tools/tools.py`) ---
     "fs_edit_max_edits": 50,
     "fs_edit_stale_guard": True,

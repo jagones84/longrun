@@ -258,6 +258,17 @@ class RunTrace:
                 "INSERT INTO runs(id, kind, goal, model, ts) VALUES(?,?,?,?,?)",
                 (self.id, kind, self.goal, model, self.ts))
             db().commit()
+        # 2026-12-28: the run START is a durable timeline boundary. Published here
+        # so it also lands in the session's run journal (`util/runjournal.py`) via
+        # the one `events.publish` hook — an agent reading the journal sees a run
+        # open before its first span. Payload key is `run_kind`: a payload `kind`
+        # would override the event's own envelope kind in `publish`.
+        try:
+            from longrun.core import events as _events
+            _events.publish("run.start", run=self.id, session=session,
+                            run_kind=kind, model=model, goal=self.goal or None)
+        except Exception:  # noqa: BLE001 — tracing must never break a run
+            pass
         # Tier SHADOW (Jev pilot, 2026-12-21): log the difficulty tier a
         # local jevlike scorer WOULD choose for this run, next to the
         # model actually routed. Shadow only, fail-open inside observe();
@@ -401,6 +412,17 @@ class RunTrace:
                  (round(cost, 6) if cost is not None else None), status,
                  self.model, json.dumps(spans, ensure_ascii=False), self.id))
             db().commit()
+        # 2026-12-28: the run END boundary — the journal's closing line for this
+        # run, carrying the final status + token totals. A non-`done` status is an
+        # `error` (a failed run) so the reader's errors-only view keeps it.
+        sev = "error" if status in ("error", "failed") else "info"
+        try:
+            from longrun.core import events as _events
+            _events.publish("run.end", run=self.id, session=self.session,
+                            run_kind=self.kind, status=status, severity=sev,
+                            tokens_in=self.tokens_in, tokens_out=self.tokens_out)
+        except Exception:  # noqa: BLE001 — tracing must never break a run
+            pass
 
     def summary(self):
         return {"run_id": self.id, "kind": self.kind, "goal": self.goal,

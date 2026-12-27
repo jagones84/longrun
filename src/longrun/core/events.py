@@ -724,6 +724,33 @@ _DEDUPE_KINDS = frozenset((
 _last_pub = {"sig": None, "event": None}
 _turn_event_context = threading.local()
 
+# 2026-12-28: run -> session memo. Tool/approval/harness events name their `run`
+# but not the session, and the run journal (`util/runjournal.py`) is PER-SESSION —
+# so `publish` needs the pairing to route them into the right file. The pairing is
+# LEARNED from each `run.start` (which carries both) and fills every later event
+# that names only the run: one home, no emitter edits. Bounded to the durable log's
+# own window (`EVENTS_KEEP`) so a long-lived service never grows it without end.
+_RUN_SESSIONS: dict = {}
+_RUN_SESSIONS_LOCK = threading.Lock()
+_RUN_SESSIONS_MAX = max(256, int(EVENTS_KEEP))
+
+
+def bind_run(run_id, session):
+    """Remember which session a run belongs to (learned from `run.start`)."""
+    rid, sid = str(run_id or ""), str(session or "")
+    if not rid or not sid:
+        return
+    with _RUN_SESSIONS_LOCK:
+        _RUN_SESSIONS[rid] = sid
+        while len(_RUN_SESSIONS) > _RUN_SESSIONS_MAX:
+            _RUN_SESSIONS.pop(next(iter(_RUN_SESSIONS)), None)
+
+
+def run_session(run_id):
+    """The session a run belongs to, or None when not yet learned."""
+    with _RUN_SESSIONS_LOCK:
+        return _RUN_SESSIONS.get(str(run_id or ""))
+
 
 def set_turn_event_context(session, turn_id):
     _turn_event_context.value = (session, turn_id) if turn_id else None
@@ -762,6 +789,17 @@ def publish(kind, **data):
     (checkpoints, approvals, ...) are stored under `<kind>_id` instead.
     """
     global _feed_seq
+    # 2026-12-28: route a run-named event to its session. Tool/approval/harness
+    # events carry `run` but not `session`; the run journal is per-session, so fill
+    # it from the memo learned at `run.start`. Do this BEFORE the turn-context
+    # check so a run-named tool event still gets its `turn_id`.
+    _run = data.get("run")
+    if _run and not data.get("session"):
+        _sid = run_session(_run)
+        if _sid:
+            data["session"] = _sid
+    if kind == "run.start" and _run:
+        bind_run(_run, data.get("session"))
     context = getattr(_turn_event_context, "value", None)
     if context and data.get("session") == context[0]:
         data.setdefault("turn_id", context[1])
@@ -858,6 +896,18 @@ def publish(kind, **data):
                 _fn(event)
             except Exception:  # noqa: BLE001 — a subscriber must never break the feed
                 pass
+    # 2026-12-28: the durable RUN JOURNAL — ONE append-only file per session
+    # (`data/sessions/<sid>.journal.jsonl`, `util/runjournal.py`) that reconstructs
+    # the run instant-by-instant: turns, tool calls, delegations, and every
+    # warning/error/tool failure. Written HERE, at the single event choke point,
+    # OUTSIDE every lock and fail-open, so a broken journal can never stall the
+    # live feed; streaming frames are filtered inside the store. This is the
+    # operator's reconstruction + auto-bugfind spine.
+    try:
+        from longrun.util import runjournal as _rj
+        _rj.append_event(event)
+    except Exception:  # noqa: BLE001 — the journal must never break the feed
+        pass
     return event
 
 
