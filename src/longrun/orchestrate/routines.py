@@ -16,7 +16,7 @@ import os
 import threading
 import time
 
-from longrun.util.fswrite import read_registry, retract_seq, write_json
+from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util import paths
 from longrun.util.paths import REPO_ROOT as REPO
 
@@ -284,7 +284,9 @@ class RoutineRegistry:
         on = _enabled_arg(enabled, disabled, default=True)
         with _LOCK:
             d = _load()
-            d["seq"] += 1
+            # 2026-12-27 (operator): lowest free number, not `seq + 1` — a
+            # deleted routine gives its number back (fswrite.free_number).
+            d["seq"] = free_number(d, "routines")
             now = time.time()
             rec = {"id": "R%d" % d["seq"], "n": d["seq"], "agent": aid, "aim": aim,
                    "name": str(name or "").strip()[:80],

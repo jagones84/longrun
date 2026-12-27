@@ -241,8 +241,8 @@ check("D9 the roster keeps the undecided state and resolves it once per list",
       and 'r["allow_architect"] = bool(eff[r["id"]])' in STORES)
 
 # ---- E: teams already are T<n> objects ---------------------------------------
-check("E1 a team is created with the next T<n> id",
-      '"id": "T%d" % n' in TEAMS and 'd["seq"] += 1' in TEAMS)
+check("E1 a team is created with the lowest free T<n> id",
+      '"id": "T%d" % n' in TEAMS and 'free_number(d, "teams")' in TEAMS)
 check("E2 it has the same lifecycle as every other object",
       "def update(self, ref" in TEAMS and "def delete(self, ref)" in TEAMS
       and "def set_members(self, ref, aids)" in TEAMS)
