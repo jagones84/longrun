@@ -372,7 +372,11 @@ def _boot_diagnostics_background(host=None):
 
         def _warm():
             try:
-                diagnostics.collect_bounded(host=host or "127.0.0.1")
+                # 2026-12-28: the SAME entry point every cadence trigger uses
+                # (`diagnostics.run_cadence`) — it runs the collect and lands the
+                # report in the one last-good cache the next turn reads, so a
+                # boot-time WARNING reaches the next turn as a `[harness]` note.
+                diagnostics.run_cadence(reason="boot", host=host or "127.0.0.1")
             except Exception:  # noqa: BLE001 — a warm-up must never break boot
                 pass
 

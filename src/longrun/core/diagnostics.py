@@ -1770,6 +1770,42 @@ def collect_bounded(session_id=None, model=None, host="127.0.0.1",
     }
 
 
+def run_cadence(reason="periodic", host="127.0.0.1", session_id=None,
+                model=None) -> dict:
+    """Run diagnostics on a cadence TRIGGER and land it where the NEXT turn reads.
+
+    Operator 2026-12-28: diagnostics could only be run by a WebUI poll or a live
+    turn, so a WARNING found by an external trigger (after a landed change, on
+    boot, periodically) had nowhere to go and the next turn started blind. This
+    runs `collect()` ONCE and writes the fresh report into the ONE last-good
+    cache `collect_bounded` serves — so the next turn's `queue_active_issue_notes`
+    announces the warnings as a `[harness]` note. NO second store: the note queue
+    is unchanged. Callers: the boot hook, the periodic scheduler and the
+    post-merge path. Never raises (a trigger is best-effort).
+    """
+    try:
+        report = collect(session_id=session_id, model=model, host=host)
+    except Exception:  # noqa: BLE001 — a cadence run must never break its caller
+        return {}
+    try:
+        key = (session_id, model, host)
+        now = time.monotonic()
+        with _COLLECT_LOCK:
+            _COLLECT_CACHE.update({"key": key, "ts": now, "report": report})
+            _COLLECT_GLOBAL.update({"ts": now, "report": report})
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from longrun.core.events import publish
+        s = report.get("summary") or {}
+        publish("diagnostics.cadence", reason=str(reason or ""),
+                errors=int(s.get("errors") or 0),
+                warnings=int(s.get("warnings") or 0))
+    except Exception:  # noqa: BLE001 — a cadence event is additive
+        pass
+    return report
+
+
 def note_from_issue(issue):
     """Queue ONE scrubbed note for a classified issue dict; returns the sentence.
 

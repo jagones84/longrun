@@ -47,6 +47,11 @@ the gate escalates to a human instead of retrying — thrash is not progress.
   applied to PART of a surface is partial, and the evidence says which part.
 - Abstraction: when a fix teaches a general lesson, the lesson lands in
   this skill / the gate config, not only in the one file that broke.
+- Health after ANY modification, not only runtime: step 5 runs the health tool
+  when runtime changed; the rule is broader — run the repo's health/diagnostic
+  tool after any change + restart, refuse the land while it reports diagnostic
+  errors, and prove the change on the REAL surface (a live turn, a rendered
+  page), never by tests alone — tests prove code, not the shipped behavior.
 - Smart tests: few pins, each locking a measured failure mode
   (RED before the fix, GREEN after), never a pin that restates the code.
 - Failures are data with a shape: kind, phase, error type — a bare string

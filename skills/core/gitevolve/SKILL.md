@@ -81,6 +81,22 @@ A dependent moves in the same commit — code, pin and spec together — with on
 line saying why. An unupdated consumer is a defect. Unrelated breakage is
 reported, not fixed in the same diff, unless ordered.
 
+## First fix the CAUSE, then the error (2026-12-28)
+
+A diagnostic error is a SYMPTOM of a hole in the harness that let it escape its
+own auto-detection. Fix the CLASS first, not only the instance.
+
+- **Order.** (1) Name the harness cause that let the error pass uncaught — a
+  missing cadence, an unwatched path, a check that never ran — and close it with
+  a general, architectural fix, so the whole class is caught next time. (2) THEN
+  fix the specific error. An instance-only patch is a defect: the next one
+  returns through the same hole.
+- **A land is NOT accepted with a diagnostic error standing.** The health/
+  diagnostic read (and `evolve{status}`) must be free of design errors before
+  merge — a green battery next to a live diagnostic error is not a green land.
+- The general fix lands in the HARNESS (a check, a cadence, a gate), never only
+  in the one file that broke (see preship, "abstraction").
+
 ## The harness itself (`self:true`)
 
 Target `src/longrun/**`,`webui/**`, gated by `approvals.allow_nucleous_write`; merge branch `Experimental-Refactor`, `master` = operator-only BACKUP. No test change on a SELF source change = refused at merge; code stays OLD until `harness{action:"restart"}`. After the restart PROVE it (`restart_verify.py` 4/4 + `forge.py status` exit 0) then one real turn on the live surface — done only when the change is SEEN working in general, before any prune. The worktree is the repair base if the boot fails and the watchdog rolls back. `watchdog.py` HARD-LOCKED. `merge` keeps the branch: then `abandon` (never abandon UNMERGED).
