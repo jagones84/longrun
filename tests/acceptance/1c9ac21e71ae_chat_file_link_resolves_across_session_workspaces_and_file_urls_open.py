@@ -93,6 +93,10 @@ check("B2 a file://localhost/abs link resolves",
 _rc = A.fs_read({"path": ".env", "session": "sessA"})
 check("C1 a hard-denied path is still refused after resolution",
       str(_rc.get("error") or "").startswith("denied"), _rc)
+# A file:// URL to the denied file resolves to it, then the deny still fires.
+_rc2 = A.fs_read({"path": "file://" + os.path.join(WS_B, ".env"), "session": "sessA"})
+check("C2 a file:// URL to a denied path is still refused",
+      str(_rc2.get("error") or "").startswith("denied"), _rc2)
 
 # D — a nonexistent bare name errors honestly, with no fabricated content.
 _rd = A.fs_read({"path": "no_such_file_xyz.md", "session": "sessA"})
@@ -107,6 +111,10 @@ with open(os.path.join(_out, "secret.txt"), "w", encoding="utf-8") as _f:
 _re = A.fs_read({"path": os.path.join(_out, "secret.txt"), "session": "sessA"})
 check("E1 a path outside the union of roots is still refused",
       _re.get("error") == "path outside allowed roots", _re)
+# A file:// URL to an outside path is refused the same way (the strip never widens).
+_re2 = A.fs_read({"path": "file://" + os.path.join(_out, "secret.txt"), "session": "sessA"})
+check("E2 a file:// URL outside the union of roots is still refused",
+      _re2.get("error") == "path outside allowed roots", _re2)
 
 print("---")
 ok = sum(RESULTS)

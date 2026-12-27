@@ -5236,27 +5236,34 @@ def _ws_root(qs=None) -> str:
     return _browse_roots()[0]
 
 
-def _session_workspace_roots(qs=None) -> list[str]:
+def _session_workspace_roots() -> list[str]:
     """Every existing session workspace, realpath'd and de-duplicated.
 
     A chat link is opened with the VIEWING session's id, but the file was written
     by ANOTHER agent in ANOTHER workspace (operator: chat hyperlinks do not open).
     The folders come from the session store — never from the client — the SAME
     enumeration the `scope=sessions` artifacts route uses (`stores.list_sessions`).
+    A workspace that IS the filesystem root is skipped: it would widen every read
+    to the whole disk, which no link needs.
     """
     import os as _os
     out = []
     try:
         from longrun.memory import stores as _stores
-        for row in _stores.list_sessions():
-            ws = row.get("workspace")
-            if not ws:
-                continue
-            p = _os.path.realpath(_os.path.expanduser(str(ws)))
-            if _os.path.isdir(p) and p not in out:
-                out.append(p)
+        rows = _stores.list_sessions()
     except Exception:  # noqa: BLE001 — an unreadable store contributes no root
         return []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        ws = row.get("workspace")
+        if not ws:
+            continue
+        p = _os.path.realpath(_os.path.expanduser(str(ws)))
+        if p == _os.path.dirname(p):
+            continue  # the filesystem root
+        if _os.path.isdir(p) and p not in out:
+            out.append(p)
     return out
 
 
@@ -5271,7 +5278,7 @@ def _fs_allowed_roots(qs=None) -> list[str]:
             roots.append(workspace)
         # The UNION of every session's workspace: a link written by agent X opens
         # when the operator views it in session Y (2026-12-27).
-        for _sws in _session_workspace_roots(q):
+        for _sws in _session_workspace_roots():
             if not any(_path_is_within(_sws, root) for root in roots):
                 roots.append(_sws)
     return roots
@@ -5391,7 +5398,7 @@ def _link_roots(qs=None) -> list[str]:
     except Exception:  # noqa: BLE001 — a lookup hint must never be fatal
         pass
     try:
-        for _sws in _session_workspace_roots(qs):
+        for _sws in _session_workspace_roots():
             add(_sws)
     except Exception:  # noqa: BLE001 — a lookup hint must never be fatal
         pass
@@ -5417,8 +5424,13 @@ def _find_by_tail(rel, qs=None) -> str:
     if len(parts) < 2 or ".." in parts:
         return ""
     want = "/" + "/".join(parts)
+    allowed = _fs_allowed_roots(qs)
     for root in _link_roots(qs):
         if not _os.path.isdir(root):
+            continue
+        # Only a root the DOOR may serve can answer (2026-12-27): a match outside
+        # the allowed roots would shadow a valid one and be refused anyway.
+        if not any(_path_is_within(root, a) for a in allowed):
             continue
         queue, scanned, best, best_ts = [root], 0, "", 0.0
         while queue and scanned < FS_LINK_SCAN_MAX:
@@ -5458,18 +5470,29 @@ def _find_by_basename(name, qs=None) -> str:
 
     A one-component link (`report.md`) is ambiguous in general, but the operator's
     link was written by an agent whose file exists in SOME session workspace: search
-    that union plus the repo, deterministically (newest match, then shortest path),
-    bounded like `_find_by_tail`.
+    that union plus the repo, bounded like `_find_by_tail`. The FIRST root that holds
+    a match wins (the same first-root-wins rule `_find_by_tail` uses); within it an
+    EXACT-case match beats a case-insensitive one, then newest mtime, then shortest
+    path — so a case-only sibling never shadows the file the link actually names.
     """
     import os as _os
     want = str(name or "").replace("\\", "/").strip()
     if not want or "/" in want or ".." in want:
         return ""
     want_l = want.lower()
+    allowed = _fs_allowed_roots(qs)
     for root in _link_roots(qs):
         if not _os.path.isdir(root):
             continue
-        queue, scanned, best, best_ts = [root], 0, "", 0.0
+        # Only a root the DOOR may serve can answer: a match outside the allowed
+        # roots would shadow a valid one and then be refused (a repo `.env`
+        # beating a workspace `.env`), so the caller would see "outside roots"
+        # instead of the real in-workspace file (2026-12-27).
+        if not any(_path_is_within(root, a) for a in allowed):
+            continue
+        queue, scanned = [root], 0
+        best_exact, best_exact_ts = "", 0.0
+        best_ci, best_ci_ts = "", 0.0
         while queue and scanned < FS_LINK_SCAN_MAX:
             cur = queue.pop(0)
             try:
@@ -5488,16 +5511,24 @@ def _find_by_basename(name, qs=None) -> str:
                     if e.name.lower() not in FS_TREE_SKIP:
                         queue.append(e.path)
                     continue
-                if e.name.lower() != want_l:
+                exact = e.name == want
+                if not exact and e.name.lower() != want_l:
                     continue
                 try:
                     ts = e.stat().st_mtime
                 except OSError:
                     ts = 0.0
-                if ts > best_ts or (ts == best_ts and (not best or len(e.path) < len(best))):
-                    best, best_ts = e.path, ts
-        if best:
-            return best
+                if exact:
+                    if ts > best_exact_ts or (ts == best_exact_ts
+                                              and (not best_exact or len(e.path) < len(best_exact))):
+                        best_exact, best_exact_ts = e.path, ts
+                elif ts > best_ci_ts or (ts == best_ci_ts
+                                         and (not best_ci or len(e.path) < len(best_ci))):
+                    best_ci, best_ci_ts = e.path, ts
+        if best_exact:
+            return best_exact
+        if best_ci:
+            return best_ci
     return ""
 
 
@@ -5511,8 +5542,13 @@ def _link_path(path, qs=None) -> str:
     the caller's own "not a file" message stays the one thing the operator sees.
     """
     import os as _os
+    allowed = _fs_allowed_roots(qs)
+
+    def _ok(q):
+        return bool(q) and _os.path.isfile(q) and any(_path_is_within(q, a) for a in allowed)
+
     p = _resolve_fs_arg(path, qs)
-    if p and _os.path.isfile(p):
+    if _ok(p):
         return p
     raw = _strip_file_url(path)
     if raw and not _os.path.isabs(_os.path.expanduser(raw)) and "://" not in raw:
