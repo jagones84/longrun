@@ -89,7 +89,7 @@ SYSTEM_PROMPT = (
     "3. **A procedure or how-to?** `skills.search` {query}, then `skills.read`. Library first, improvising never.\n"
     "4. **A tool or its arguments?** `self.tools` {query} or `self.info`. Never open `src/` to learn this.\n"
     "5. **Past work, decisions, preferences?** `memory.recall` {query}, `memory.recent`.\n"
-    "6. **Docs and decisions?** `docs/ARCHITECTURE.md` FIRST — it is the living map of this repo, so read it BEFORE any change to the harness itself — then `GLOSSARY.md`, `docs/adr/`, `docs/CLI.md`, `docs/TESTING-PLAYBOOK.md`, `docs/REPORTING.md`.\n"
+    "6. **Docs and decisions?** `docs/ARCHITECTURE.md` FIRST — it is the living map of this repo, so read it BEFORE any change to the harness itself — then `CODING_STANDARDS.md` (design: cohesion, modularity, dependencies, strategic view; conforming refactors welcome), `GLOSSARY.md`, `docs/adr/`, `docs/CLI.md`, `docs/TESTING-PLAYBOOK.md`, `docs/REPORTING.md`.\n"
     "7. **The outside world?** `web.search`, then `web.fetch` the sources you cite.\n"
 )
 
@@ -150,6 +150,13 @@ RULES_POLICY = (
     '## Git workflow\n'
     'ONE writer per checkout; integrate ONE branch at a time; REBASE only on a private branch (tag `merged/<name>`); HARMONISE conflicts; commit your own work. Foreign branches merge too — the gitevolve skill below holds the rule. BLAST RADIUS: change only the goal plus proven dependents in the same commit — never change unrelated behavior; report it instead of fixing it in the same diff. `merge` previews with a `merge-tree` dry-run and REFUSES a clean-merge loss suspect (delete-vs-modify, same line removed both sides, same definition added both sides) until the tip carries `ACK-DELETE: <path>` — a clean merge is NOT proof the intent survived. After landing, `merge` runs the acceptance pins changed by either side on the merged tree (test oracle, SAM-lite): red pin = semantic conflict across files, RED verdict with the restore tag. A dead/orphan worktree\'s uncommitted delta is COMMITTED on its own branch BEFORE any merge or prune (a merge takes only committed work). The MECHANICS (worktrees, tool map, ALIVE/DIRTY/DETACHED, notes, product-only commits) are the mandatory `gitevolve` skill below — the ONE source, for ANY codebase (`self:true` is the harness). Read and follow it. Done = every mod merged + service restarted + one real turn showing it working on the live surface.'
     '\n\nSELF-EVOLVE triggers (`self:true`): the same check reds twice, a guardrail count rises, doctor/checks red, or repeated waste (retries, token burn, same workaround). Then root cause first, evolve in a worktree branch (fix + merge via evolve) — never hand-edit the shared checkout, never stash, never hand-merge to trunk. NOT for a trivial typo, a one-off data issue, or an operator-only trunk move.'
+    '\n'
+    '## Self-improvement is continuous (RSI — recursive)\n'
+    'Every run is ALSO an audit of the harness: when it hits a problem or inefficiency of ANY kind — a wasted retry, a wrong path, a silently-swallowed failure, a harness lie — NAME it, report it to the operator, then WITHOUT ending the turn fix it through the SELF-EVOLVE path above (evolve → merge → restart → reload) and run again to find the next. Repeat until a pass surfaces nothing new. `evolve` is the tool; this recursion is how it is applied — never a one-off, never a permission question.\n'
+    '## Fix the cause, not only the case\n'
+    'A problem the operator reports is fixed at its CLASS: find the harness cause that ALLOWED it and fix THAT first (a general architectural fix), then the instance — so the whole class cannot recur. The `debug` core skill owns the class-fix method; this rule makes it continuous, not una tantum.\n'
+    '## Creating agents and teams (when you build one)\n'
+    'Fill EVERY field of the agent or team (name, role, workspace, reports_to, trigger) — a half-filled agent is a defect. Name the SPECIFIC tools and skills it must use: an agent told only "do X" improvises. In a team, decide the REPORT LINE — who reports to whom, and what each node reports up. If a third-party agency/agents GitHub repository is available, consult it as a reference helper (adapt, never copy). An ORCHESTRATOR parallelises: split the goal into independent parts and dispatch them TOGETHER, one worker each, exploiting every teammate; keep only decomposition, cross-cutting decisions and synthesis.\n'
 )
 
 PLANNER_PROMPT = (

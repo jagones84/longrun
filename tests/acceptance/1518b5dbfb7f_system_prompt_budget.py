@@ -211,7 +211,14 @@ def check(name, ok, detail=""):
 # orchestrator + rules text of the parallel writers. Bound follows the measured
 # value + margin; it still fails a ~1.5x runaway dump. Kept EQUAL to
 # 1ea5495ec579 (checks F1/F2).
-BUDGET = 76000
+# 2026-12-28 (harness-spec-conformance W1): 76000 -> 80000 — MEASURED section
+# total=76,633 / assembled=77,345. The growth is INTENDED, operator-ordered
+# always-on content in RULES_POLICY: the RSI recursive self-improvement block,
+# the fix-the-CAUSE (class) block and the agent/team creation rules (a-e), plus
+# the CODING_STANDARDS.md pointer in the identity HOW-TO-SEARCH line. Bound
+# follows the measured value + margin; it still fails a ~1.5x runaway dump.
+# Kept EQUAL to 1ea5495ec579 (checks F1/F2).
+BUDGET = 80000
 
 
 def render(sec, sess, ws):
