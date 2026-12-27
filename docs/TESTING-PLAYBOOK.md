@@ -46,10 +46,16 @@ Written down so a future session does not have to rediscover it.
 Static layer — the ONLY canonical regression set:
 
 ```bash
-bash tests/battery.sh                          # FAST gate: ~12s, heavy tests skipped, PARALLEL
-LONGRUN_BATTERY_FULL=1 bash tests/battery.sh   # FULL suite (~1min)
+bash tests/battery.sh                          # FAST gate: heavy tests skipped, tests PARALLEL
+LONGRUN_BATTERY_FULL=1 bash tests/battery.sh   # FULL suite
 LONGRUN_BATTERY_JOBS=1 bash tests/battery.sh   # force sequential (debug a flaky test)
 ```
+
+Host protection (2026-12-27): ONE battery per host (a flock — a second run fails fast
+with the holder named; `LONGRUN_BATTERY_WAIT=1` queues). The default job count leaves
+desktop headroom (`nproc/3`, floor 2, cap 12), the whole tree runs `nice`d, and the
+whisper/XTTS worker-boot tests run LAST in a single-worker phase so their real model
+loads never overlap the sweep. `LONGRUN_BATTERY_WORKERS=0` skips that phase.
 
 **Run the gate on the FINAL tree.** A runtime change also needs the service restarted on that
 tree; project rules §"The testing head verifies ONLY what it can reach — check before you
