@@ -8975,6 +8975,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # already announced to the model.
     _edit_counts = {}
     _read_counts = {}
+    _osc_state = None
     _time_warned = set()
     # JAG-272: a weak model can emit NONSENSE turns forever (malformed JSON /
     # unknown action / a bare promise). Without a cap it burned the whole iteration
@@ -11452,7 +11453,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # DIFFERENT edits to the same file is invisible to `_stuck_note`,
             # which only sees an identical call) and the wall-clock budget the
             # model is otherwise never told about until the turn is cut off.
-            _loop_note, _read_note, _time_note = "", "", ""
+            _loop_note, _read_note, _time_note, _osc_note = "", "", "", ""
             if not _gate_only:
                 try:
                     from longrun.harness import edit_loop as _el
@@ -11477,6 +11478,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                     _rl_path, _rl_count)
                         except Exception:  # noqa: BLE001 — registering must never break a turn
                             pass
+                except Exception:  # noqa: BLE001 — a note must never kill a turn
+                    pass
+                try:
+                    from longrun.harness import oscillation_loop as _ol
+                    _osc_state, _osc_note = _ol.observe(_osc_state, tool, args)
                 except Exception:  # noqa: BLE001 — a note must never kill a turn
                     pass
             try:
@@ -11595,6 +11601,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 note = note + "\n\n" + _loop_note
             if _read_note:
                 note = note + "\n\n" + _read_note
+            if _osc_note:
+                note = note + "\n\n" + _osc_note
             if _time_note:
                 note = note + "\n\n" + _time_note
             # Round 163 (arXiv:2611.26553, ROGUE-AI): a note attached to the tool
