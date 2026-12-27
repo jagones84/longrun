@@ -163,11 +163,14 @@ job_states = {"job-peer-idle": {
 
 
 def _fake_dispatch(session: str, message: str, model: str | None = None,
-                   mode: str = "chat") -> dict:
+                   mode: str = "chat", sender=None, sender_session=None) -> dict:
     # 2026-12-13: production calls dispatch_message(sid, body, mode=_mode)
     # (inbox._turn; `mode` selects chat vs goal turns). The double predated the
     # `mode` keyword and blew up with TypeError, so every idle-peer send died
     # with "turn could not start" and no message_id existed (F2/F6/F8/F9).
+    # 2026-12-27: `inbox._turn` now also passes `sender=` and `sender_session=`
+    # (the origin chat id); the double must accept both or the same TypeError
+    # returns and F2/F6/F8/F9 go red again.
     dispatched.append({"session": session, "message": message, "model": model,
                        "mode": mode})
     return {"ok": True, "count": 1,

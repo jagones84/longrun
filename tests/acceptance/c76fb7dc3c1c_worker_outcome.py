@@ -91,7 +91,7 @@ attempts = {"n": 0}
 
 
 def _always_blocked(sid, message, model=None, jid=None, sender=None, subjob=None,
-                    parent_event=None):
+                    parent_event=None, sender_session=None):
     attempts["n"] += 1
     return "I could not finish.\nSTATUS: BLOCKED: no device attached"
 
@@ -123,7 +123,7 @@ done_n = {"n": 0}
 
 
 def _one_done(sid, message, model=None, jid=None, sender=None, subjob=None,
-              parent_event=None):
+              parent_event=None, sender_session=None):
     done_n["n"] += 1
     return "built it, tests pass.\nSTATUS: DONE"
 
@@ -163,7 +163,7 @@ err_n = {"n": 0}
 
 
 def _provider_error(sid, message, model=None, jid=None, sender=None, subjob=None,
-                    parent_event=None):
+                    parent_event=None, sender_session=None):
     err_n["n"] += 1
     return stores.ERROR_PREFIX + "The model provider returned a server error."
 
