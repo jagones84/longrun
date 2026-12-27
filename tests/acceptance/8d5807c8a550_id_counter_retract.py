@@ -7,9 +7,11 @@ the highest LIVE `n` inside every delete path:
 
   - deleting everything restarts at 1;
   - deleting the top pulls the counter back (next create reuses the number);
-  - deleting from the middle changes nothing (the number stays dead — a new
-    object must never inherit a deleted id's transcript history);
-  - no live id is ever renamed or reused.
+  - deleting from the middle leaves `seq` alone — the CREATE path fills that
+    hole separately via `fswrite.free_number` (operator 2026-12-27: "the number
+    shall follow the same rules as agents … not increase indefinitely when old
+    ones disappear"; pinned by the registry_ids_reuse pin).
+  - no live id is ever renamed.
 
 Sessions are uuid-hex (no counter) and todos already gap-fill per plan,
 so only agents/jobs/routines/teams needed the fix.
@@ -58,6 +60,10 @@ check("U2 empty registry retracts to 0 (next is 1)", d2["seq"] == 0, d2["seq"])
 d3 = {"x": 1}
 FW.retract_seq(d3, "missing-key")
 check("U3 unknown key leaves the doc alone", d3 == {"x": 1, "seq": 0} or d3.get("seq") == 0, d3)
+d4 = {"jobs": {"J1": {"n": 1}, "J2": {"n": "bad"}}, "seq": 5}
+FW.retract_seq(d4, "jobs")
+check("U4 one malformed n does not disable the whole retract",
+      d4["seq"] == 1, d4["seq"])
 
 # ---- agents: full wipe restarts at A2 (A1 is the reserved supervisor) ----
 sids = ["v620-s%d" % i for i in range(3)]

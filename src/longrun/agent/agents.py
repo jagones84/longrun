@@ -23,7 +23,7 @@ import threading
 import time
 
 from longrun.util import paths
-from longrun.util.fswrite import read_registry, retract_seq, safe_id, write_json
+from longrun.util.fswrite import free_number, read_registry, retract_seq, safe_id, write_json
 
 _LOCK = threading.RLock()
 AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
@@ -68,19 +68,11 @@ def _free_number(d, exclude=None):
     for 150 sessions, 95 holes nobody could reuse. The operator rule is "IDs reset
     after resets/deletes — agent numbers, todos, jobs, every object", so a new
     agent takes the first free number; `seq` stays the highest one in use.
+    Delegates to `fswrite.free_number` (same rule jobs/routines/teams use);
+    `start=2` keeps A1 for the supervisor and `reserved` pins the fixed ids.
     """
-    used = set(PINNED_AGENT_IDS.values())
-    for sid, rec in (d.get("agents") or {}).items():
-        if exclude and sid == exclude:
-            continue
-        try:
-            used.add(int((rec or {}).get("n") or 0))
-        except (TypeError, ValueError):
-            continue
-    n = 2                     # A1 is the harness supervisor, reserved
-    while n in used:
-        n += 1
-    return n
+    return free_number(d, "agents", start=2,
+                       reserved=PINNED_AGENT_IDS.values(), exclude=exclude)
 
 
 class AgentRegistry:
