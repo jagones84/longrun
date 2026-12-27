@@ -31,7 +31,7 @@ from longrun.util.dag import validate as _dag_validate    # G3: pre-schedule top
 from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was local, JAG-533)
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
-from longrun.util.fswrite import read_registry, retract_seq, write_json
+from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
 
 _LOCK = threading.RLock()
@@ -1025,7 +1025,11 @@ class JobRegistry:
                                     "with job.dispatch {job:%r} or remove it with "
                                     "job.delete {job:%r}. Do NOT create another."
                                     % (_ex["id"], _ex["id"], _ex["id"])}
-            d["seq"] += 1
+            # 2026-12-27 (operator): the id is the LOWEST free number, not
+            # `seq + 1` — a deleted job gives its number back, same rule as
+            # agents/routines/teams (`fswrite.free_number`). A monotonic counter
+            # left 121 holes in the live store (seq 170, 49 jobs) nobody reused.
+            d["seq"] = free_number(d, "jobs")
             jid = "J%d" % d["seq"]
             # clean_deps computed pre-lock (J200 guard); reuse here.
             # JAG-292: inter-job dependencies. A job may declare `blocked_by` — a

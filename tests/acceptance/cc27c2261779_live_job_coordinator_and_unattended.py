@@ -69,10 +69,12 @@ plan_sessions = []
 
 
 def _fake_stream(sess, message, model, mark=None, autonomous=False, jid=None,
-                 sender=None, subjob=None, plan_only=False, parent_event=None):
+                 sender=None, subjob=None, plan_only=False, parent_event=None,
+                 sender_session=None):
     # 2026-12-13: `jobs._run_agent` now passes `parent_event` (the job-activity
     # bridge d22ec1e9); this double must accept it or every delegated turn dies
     # `TypeError: unexpected keyword 'parent_event'` and no brief ever lands.
+    # 2026-12-27: `_run_agent` also forwards `sender_session=`; accept it too.
     if "You are the COORDINATOR" in (message or ""):
         plan_sessions.append(sess["id"])
     server.append_message(sess, "user", message,

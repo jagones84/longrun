@@ -48,9 +48,12 @@ calls = []
 
 
 def _fake_stream(sess, message, model, mark=None, autonomous=False, jid=None,
-                 sender=None, subjob=None, plan_only=False, parent_event=None):
+                 sender=None, subjob=None, plan_only=False, parent_event=None,
+                 sender_session=None):
     # 2026-12-13: `jobs._run_agent` passes `parent_event` (bridge d22ec1e9);
     # without it every delegated turn died TypeError and the job closed error.
+    # 2026-12-27: `_run_agent` also forwards `sender_session=`; accept it or the
+    # same TypeError returns.
     calls.append({"sid": sess["id"], "sender": sender, "subjob": subjob})
     server.append_message(sess, "user", message,
                           meta=({"sender": sender, "subjob": subjob}

@@ -115,8 +115,14 @@ check("C3 the HTTP response KEEPS `kind` (the API contract 2afeb5909a01 pins)",
 
 # ---- D. cross-check: the drain-time chat.steer speaks the same vocabulary ----
 _agent = _read("src/longrun/agent/agent.py")
-check("D1 the drain-time chat.steer also speaks `redirect` (one event, one vocabulary)",
-      'on_event("chat.steer", session=sid, text=txt, applied=True, redirect=True)' in _agent)
+# 2026-12-27: the redirect branch now also carries the sender (`sender=`,
+# `sender_session=`), so the exact-string form has an extra suffix. Whitespace-
+# normalised, the SAME call must still pass `redirect=True` AND carry the sender,
+# so removing `redirect=True` from that branch fails here as it always did.
+_agent_flat = " ".join(_agent.split())
+check("D1 the drain-time chat.steer also speaks `redirect` and carries the sender",
+      'on_event("chat.steer", session=sid, text=txt, applied=True, redirect=True, '
+      'sender=_snd_id, sender_session=_snd_id)' in _agent_flat)
 
 print("---")
 okc = sum(RESULTS)

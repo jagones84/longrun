@@ -71,10 +71,13 @@ turns = []
 steers = []
 
 
-def _fake_dispatch(session, message, model=None, mode="chat"):
+def _fake_dispatch(session, message, model=None, mode="chat", sender=None,
+                   sender_session=None):
     # 2026-12-13: `inbox._turn` now calls `dispatch_message(sid, body, mode=_mode)`
     # (the `/goal` payload is the CALLER's fact, 2026-12-12). The double must accept
     # `mode`, or every delivery dies `TypeError: unexpected keyword argument 'mode'`.
+    # 2026-12-27: `_turn` also passes `sender=` and `sender_session=` (the origin
+    # chat id); the double accepts them too or the same TypeError returns.
     turns.append((session, message))
     if busy.get("fail"):
         return {"ok": False, "jobs": [], "error": "boom"}
@@ -89,7 +92,7 @@ from longrun.util import steering                 # noqa: E402
 from longrun.core import events as events_mod     # noqa: E402
 
 orbit_api.dispatch_message = _fake_dispatch
-steering.push_steer = lambda sid, text, steer_id=None: (steers.append((sid, text)) or len(steers))
+steering.push_steer = lambda sid, text, steer_id=None, sender=None: (steers.append((sid, text)) or len(steers))
 events_mod.turn_active = lambda sid: bool(busy.get("on"))
 
 r = inbox.deliver("", "x")
