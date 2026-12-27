@@ -2852,6 +2852,10 @@ _REPEAT_NEXT_CALL = {
                       "`sessions.read` — do not re-list"),
     "job.get": ("wait on the dispatched job with `agentcall.wait {job:<id>}` "
                 "(bounded — never poll `job.get` in a loop)"),
+    "sessions.peek": ("wait bounded ONCE on the reply you already dispatched "
+                      "with `sessions.wait {session:<id>}` (or `agentcall.wait`), "
+                      "or read the full transcript ONCE with `sessions.read` — "
+                      "do not re-peek to poll"),
 }
 
 
@@ -2860,9 +2864,19 @@ _REPEAT_NEXT_CALL = {
 # the same observation (review critical, 2026-12-25 iteration 2).
 _OBS_VOLATILE_KEY_RE = re.compile(
     r"\b(age|elapsed|duration|runtime|took|ts|timestamp|time|date|"
-    r"started_at|updated_at|created_at|last_seen|run_id|session_id|"
-    r"trace_id|request_id|run)\b[\"']?(\s*[:=]\s*)"
+    r"started_at|updated_at|created_at|last_seen|last_event_at|ended_at|at|"
+    r"run_id|session_id|trace_id|request_id|run)\b[\"']?(\s*[:=]\s*)"
     r"(\"[^\"]*\"|'[^']*'|[^\s,;}\]]+)", re.I)
+# Peek/lifecycle dressing (2026-12-27, session telegram): threads.render
+# emits `<msg 138-146 · 9 items · id=gN>` whose range/count advance on every
+# poll of a RUNNING peer, and lifecycle.render emits goal
+# steps/open/done/unproven/turns counters that tick while it runs. Neither
+# is material state (a real todo completion flips `[doing]`->`[done]` in the
+# ledger text, which stays unmasked) — masking only these known shapes
+# keeps rows/hashes/percentages material per the iteration-2 rule.
+_OBS_MSG_RANGE_RE = re.compile(r"(<msg\s+)\d+-\d+(\s*·\s*)\d+(\s+items?\s*·)")
+_OBS_GOAL_COUNTERS_RE = re.compile(
+    r"\b(steps|open|done|unproven|turns)\b([\"']?\s*[:=]\s*)(\d+)", re.I)
 _OBS_DATE_RE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?"
     r"(Z|[+-]\d{2}:?\d{2})?)?\b")
@@ -2887,6 +2901,9 @@ def _obs_identity(obs):
     """
     text = str(obs or "")
     text = _OBS_VOLATILE_KEY_RE.sub(lambda m: m.group(1) + m.group(2) + "<v>", text)
+    text = _OBS_MSG_RANGE_RE.sub(r"\1<v>\2<v>\3", text)
+    text = _OBS_GOAL_COUNTERS_RE.sub(
+        lambda m: m.group(1) + m.group(2) + "<v>", text)
     text = _OBS_DATE_RE.sub("<v>", text)
     text = _OBS_TIME_RE.sub("<v>", text)
     text = _OBS_UUID_RE.sub("<v>", text)
@@ -3139,9 +3156,21 @@ def _repeat_warn_note(tool, repeats, blocked_n=0):
         lines.append("This chain was FORGIVEN at refusal #%d — its count "
                      "restarted, but re-emitting the same call wastes a step "
                      "and changes nothing." % blocked_n)
+        # 2026-12-27 (operator, session telegram): classify the crossing as a
+        # harness-error signal about the agent's OWN loop, in one line it
+        # cannot miss — 'waiting bounded' narration while re-emitting
+        # peek/list is the loop this names.
+        lines.append("SELF-OBSERVATION (harness error in YOUR loop): `%s` "
+                     "refused #%d — recursive self observation and fix: name "
+                     "the loop in one line, then take the named next call; "
+                     "never re-emit with 'waiting' narration."
+                     % (tool, blocked_n))
     nxt = _REPEAT_NEXT_CALL.get(str(tool or ""))
     if nxt:
         lines.append("Productive next call: " + nxt + ".")
+    elif blocked_n:
+        lines.append("Productive next call: a DIFFERENT call that actually "
+                     "addresses the question.")
     lines += [
         "It is answered from the RECORDED result (cache/receipt above) and "
         "will NOT be re-executed. This turn will NOT be stopped for "
@@ -3198,6 +3227,9 @@ def _repeat_fail_warn_note(tool, repeats, recorded=""):
         "The recorded EXACT failure, unmasked and untruncated — this is "
         "the cause to act on:",
         str(recorded or "").strip() or "(no recorded failure text)",
+        "SELF-OBSERVATION (harness error in YOUR loop): recursive self "
+        "observation and fix — name the loop in one line, fix the cause "
+        "the error names, and take a different route; never re-emit.",
         "This turn will NOT be stopped for repeating a failed call — no "
         "repeat guard (success or failure) kills a turn here; the turn is "
         "bounded only by the step/iteration budgets, which this warning "
@@ -3207,12 +3239,14 @@ def _repeat_fail_warn_note(tool, repeats, recorded=""):
     ])
 
 
-def _repeat_fail_record(sess, tool, repeats, lane):
+def _repeat_fail_record(sess, tool, repeats, lane, signature=None):
     """Durable `repeat.failed_answered` event for a forgiven failed chain.
 
     Twin of `_repeat_record` (successful lane): the crossing leaves a
     queryable trace instead of a corpse. Fail-open: a trace must never
-    break a turn.
+    break a turn. 2026-12-27: mechanically registers the autodebug entry
+    too (deduped by signature slug) — the blocked-failed lane previously
+    left only the event, depending on the model to file by hand.
     """
     try:
         from longrun.core import events as _events
@@ -3220,6 +3254,12 @@ def _repeat_fail_record(sess, tool, repeats, lane):
                         session=(sess or {}).get("id"),
                         tool=tool, repeats=repeats, lane=lane)
     except Exception:  # noqa: BLE001 — a trace must never break a turn
+        pass
+    try:
+        _register_failed_repeat_autodebug(
+            (sess or {}).get("id") or "unknown", tool,
+            signature or "%s|%s" % (tool, lane), int(repeats or 1))
+    except Exception:  # noqa: BLE001 — registering must never break a turn
         pass
 
 
@@ -11468,7 +11508,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _fail_sig_n[_sig] = 0
                     _register_failed_repeat_autodebug(
                         sess["id"], tool, _sig, _crossed_n)
-                    _repeat_fail_record(sess, tool, _crossed_n, "failed-sig")
+                    _repeat_fail_record(sess, tool, _crossed_n, "failed-sig",
+                                        signature=_sig)
                     _fail_crossed = (tool, _crossed_n,
                                      _fail_obs_by_sig[_sig])
             # JAG-431r4b: a gate-only outcome is neutral — do not feed the failure
