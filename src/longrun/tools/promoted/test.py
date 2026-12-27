@@ -302,6 +302,23 @@ def run_battery(args, repo):
         shutil.rmtree(tmp, ignore_errors=True)
     passed, total, failures = _parse_gate(out)
 
+    # Host serialisation (2026-12-27): the battery takes a host-wide flock, so at most
+    # ONE battery runs per host. A second caller gets exit 3 and a message naming the
+    # holder instead of silently piling a second sweep on the desktop. Surface it as a
+    # clear verdict rather than "no parseable summary".
+    if rc == 3 and "already holds the host lock" in (out or ""):
+        return {
+            "ok": False,
+            "passed": 0,
+            "failed": 0,
+            "duration_s": duration_s,
+            "failures": [],
+            "summary": "another battery already holds the host lock — this run did not start",
+            "error": "battery_locked",
+            "returncode": rc,
+            "output_tail": _tail(out),
+        }
+
     if timed_out:
         return {
             "ok": False,
