@@ -447,6 +447,51 @@ def _int_arg(qs, key, default):
     return _as_int(qs.get(key, default), default)
 
 
+def _history_window(sess, limit):
+    """Tail window of the RENDERABLE transcript for `GET /api/history?limit=N`.
+
+    2026-12-28 (operator: chat window). Two costs ride every `/api/history`
+    payload and the first paint needs neither. The `internal` rows are the
+    mid-turn durable flushes: the renderer skips them outright
+    (`10-session-actions.js` `if (m.internal) return;`), `threads` and
+    `orchestrate.scan` ignore them — measured on the longest local session they
+    were 158 KB of 561 KB (28%), and the last 60 renderable messages already
+    held ALL 26 of its visible rows. So `limit=N` keeps the last N non-internal
+    messages, snapped back to a turn boundary, and drops the cards/injects that
+    belong to the discarded turns.
+
+    Full parity rests on three invariants: every returned message carries its
+    ABSOLUTE `index`; `tool_cards[].after` / `injects[].after` stay absolute
+    (never rebased); and `turn_base` counts the turn groups that precede the
+    window, so the renderer keeps Turn.N labels and rewind absolute. A turn
+    group opens on a non-internal `user` message (`03-pwa.js` `who()`), which
+    is why the window snaps to one. The default route (no `limit`) returns the
+    session untouched, so the CLI and Orbit — same endpoint — are unaffected.
+    """
+    msgs = sess.get("messages") or []
+    vis = [i for i, m in enumerate(msgs)
+           if isinstance(m, dict) and not m.get("internal")]
+    keep = vis[-limit:] if limit < len(vis) else vis
+    offset = keep[0] if keep else len(msgs)
+    _opens = [i for i in vis
+              if isinstance(msgs[i], dict) and msgs[i].get("role") == "user"]
+    _snap = [u for u in _opens if u <= offset]
+    if _snap:
+        offset = _snap[-1]
+        keep = [i for i in vis if i >= offset]
+    out = dict(sess)
+    out["messages"] = [dict(msgs[i], index=i) for i in keep]
+    out["tool_cards"] = [c for c in (sess.get("tool_cards") or [])
+                         if c.get("after") is None or c.get("after") >= offset]
+    out["injects"] = [r for r in (sess.get("injects") or [])
+                      if r.get("after") is None or r.get("after") >= offset]
+    out["total"] = len(msgs)
+    out["offset"] = offset
+    out["has_more"] = any(i < offset for i in vis)
+    out["turn_base"] = sum(1 for i in _opens if i < offset)
+    return out
+
+
 def _chat_failure_issue(error, session, model):
     """Publish only a safe classification of a failed model request."""
     from longrun.core import diagnostics
@@ -4585,6 +4630,12 @@ class Handler(BaseHTTPRequestHandler):
                 if card is None:
                     return self._send(404, {"error": "no card with that handle"})
                 return self._send(200, {"session": sid, "card": card})
+            # 2026-12-28 (operator: chat window): `?limit=N` returns a tail window
+            # of the renderable transcript; the default (no/invalid limit) returns
+            # the session untouched, so the CLI and Orbit are unaffected.
+            limit = _int_arg(qs, "limit", 0)
+            if limit > 0:
+                return self._send(200, _history_window(sess, limit))
             return self._send(200, sess)
         if path == "/api/events":
             # JAG-262: filtered event-log history for post-mortem. Answers "what
