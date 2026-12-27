@@ -1649,6 +1649,12 @@
      OVER the timer. Reserve the corner on the summary of the turns that actually
      carry the control, so the timer and the justification stop before the button. */
   .tgroup:has(> .tgroup-rw:not([hidden])) > summary { padding-right: 34px; }
+  /* 2026-12-28 (operator: chat window): the "load older messages" row shown when
+     `/api/history?limit=` trimmed the tail. Full-width dashed rail, above Turn.1. */
+  .tgroup-more { display: block; width: 100%; margin: 6px 0; padding: 6px 10px;
+    background: none; border: 1px dashed var(--dim); border-radius: var(--r-sm);
+    color: var(--dim); cursor: pointer; font: inherit; font-size: 12px; text-align: center; }
+  .tgroup-more:hover { color: var(--acc); border-color: var(--acc); }
   /* 2026-12-14 (operator: TRAE-style nesting): a sequential batch of tool calls
      + harness rows between two prose rows. Same fold rhythm as a turn: one
      summary row when folded, cards indented when open. */

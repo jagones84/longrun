@@ -2,7 +2,7 @@
 
 // M3: cross-module imports
 import { $, TOKEN, curAns, curJob, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId, setCurJob} from './01-core.js';
-import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _placeWork, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup} from './02-chat-todos.js';
+import { _activeNodeId, _activeScope, _chatNodes, _chatSections, _cmpStr, _flushHistoryGraphEvents, _turnGroup, _turnGroupKids, _headGroup, _logAppend, _openSection, _placeWork, _restoreGroupCycle, _setRailBadge, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveNodeId, _setActiveScope, _setTurnGroup, _setTurnN, _setTurnNBase} from './02-chat-todos.js';
 import { _jumpLogToBottom, _nearBottom, _stick, buildDotRail, who, _setStick} from './03-pwa.js';
 import { _attachSources, _draftClear, _draftSwap, _historyGraphPending, _historyReplaySession, _historySeq, _markSayWork, _restoreChatScrollState, _restoreTodoOpenState, _setTurnOrigin, _turnClockDrop, _turnClockRelease, _turnEnd, toolCard, updateToolCard, _bumpHistorySeq, _setHistoryReplaySession} from './04-toolcards.js';
 import { _attachments, _goalVerdictRow, _reconcilePendingUser, _renderAttach, _repaintChatNodes, _resetChatTree, _syncAttachmentBusyUI, _turnFoot, chatNodeAdd, harnessInject, hitlCard, renderQueue, renderThink, _setAttachments} from './05-transcript.js';
@@ -403,6 +403,20 @@ function pickCurrentDir() {
    todo node it belongs to, then reopens the sections that already hold content.
    loadPlan()/loadCtx() refresh the todo list and the context strip. So a chat
    whose live feed dropped or reordered an event comes back consistent. */
+/* 2026-12-28 (operator: chat window). The transcript load fetched the WHOLE
+   session doc and replayed all of it — measured on the longest local session that
+   was 561 KB, of which 158 KB (28%) were `internal` mid-turn flushes the renderer
+   skips outright and the cards/injects of turns already scrolled away, none of it
+   needed for the first paint. `loadHistory` now asks the server for a bounded
+   WINDOW of the renderable tail (`?limit=`, snapped to a turn boundary) and
+   `_turnNBase` keeps the Turn.N labels and rewind absolute. 300 leaves every
+   session we have today untouched (the longest renders 26 messages) yet still
+   drops the `internal` rows, so the saving is real on day one and the window only
+   ever trims a session that has genuinely outgrown the screen. It is MONOTONIC for
+   the tab: once the reader has asked for older turns the transcript never shrinks
+   back under them. */
+let _historyLimit = 300;
+function loadOlderHistory() { _historyLimit += 300; loadHistory(); }
 function reloadChat() {
   if (!sessionId) return;
   loadHistory(); loadPlan(); loadCtx();
@@ -439,7 +453,7 @@ async function loadHistory() {
   // titles) and used to run one after another (~40 + 43 + threads ms). Start them
   // together and await in the order the code consumes them — the side-effect order below
   // is unchanged, and every one is generation-guarded by _stale() as before.
-  const _pHist = api("GET", "/api/history?session=" + encodeURIComponent(_historySid));
+  const _pHist = api("GET", "/api/history?session=" + encodeURIComponent(_historySid) + "&limit=" + _historyLimit);
   const _pGraph = api("GET", "/api/sessions/" + encodeURIComponent(_historySid) + "/graph").catch(() => null);
   const _pTitles = loadThreadTitles(_historySid);
   // 2026-12-26 (operator: "the turn time … resets at restart … shall be continuous"):
@@ -489,8 +503,18 @@ async function loadHistory() {
   // cards/injects — and order it by TIMESTAMP. The stored `after` is unreliable after
   // a compaction (the message count resets, so two turns' items interleave); ts does
   // not lie. Items without a ts fall back to the ts of the message at their `after`.
-  const nMsgs = (s.messages || []).length;
-  const _mts = (s.messages || []).map(m => (typeof m.ts === "number" ? m.ts : null));
+  // 2026-12-28 (operator: chat window): the payload is now a WINDOW of the
+  // transcript (`?limit=`), so a message's POSITION in `s.messages` is no longer
+  // its ABSOLUTE index. `_history_window` stamps every returned row with its
+  // absolute `index` and keeps `tool_cards[].after` / `injects[].after` absolute —
+  // so the stream must key on the ABSOLUTE index, or a windowed load would order
+  // a card/inject against the wrong message (`_tsAt` scans `_mts`, indexed here by
+  // absolute index; `nMsgs` is the session TOTAL, what `after == null` means).
+  const _msgs = s.messages || [];
+  const _abs = (m, i) => (typeof m.index === "number" ? m.index : i);
+  const nMsgs = (typeof s.total === "number" ? s.total : _msgs.length);
+  const _mts = [];
+  _msgs.forEach((m, i) => { _mts[_abs(m, i)] = (typeof m.ts === "number" ? m.ts : null); });
   const _tsAt = (a) => {
     for (let k = Math.max(0, a | 0); k < _mts.length; k++) if (_mts[k] != null) return _mts[k];
     return null;
@@ -500,8 +524,9 @@ async function loadHistory() {
   // so collect them to avoid rendering the SAME compaction twice.
   const _compactTexts = new Set(((s.injects || []).filter(r => (r.kind || "") === "compact"))
     .map(r => String(r.text || "")));
-  (s.messages || []).forEach((m, i) => {
+  _msgs.forEach((m, i) => {
     if (m.internal) return;
+    const _i = _abs(m, i);
     if (m.role === "system") {
       // A harness/summary system message is a CONTROL artifact, never an AI answer.
       // It is replayed ONCE as a labelled, collapsed card (not a chat bubble), and
@@ -509,11 +534,11 @@ async function loadHistory() {
       // rendered as a normal assistant reply at the tail — the junk the operator saw.
       const txt = String(m.content || "");
       if (txt && !_compactTexts.has(txt)) {
-        evs.push({ key: (typeof m.ts === "number" ? m.ts : -1), i, t: "s", v: m });
+        evs.push({ key: (typeof m.ts === "number" ? m.ts : -1), i: _i, t: "s", v: m });
       }
       return;
     }
-    evs.push({ key: _mts[i], i, t: "m", v: m });
+    evs.push({ key: _mts[_i], i: _i, t: "m", v: m });
   });
   (s.tool_cards || []).forEach(c => evs.push({
     key: (typeof c.ts === "number" ? c.ts : _tsAt(c.after == null ? nMsgs : c.after)),
@@ -529,6 +554,12 @@ async function loadHistory() {
   // means a step's work is reopened at the BOTTOM whenever its last section is no
   // longer the last element — so the newest work is never buried "up" in an old card.
   _paintHistoryStart();   // 2026-11-01: empty the log only NOW (see its docstring)
+  // 2026-12-28 (operator: chat window): a windowed payload starts at the turn
+  // `s.turn_base` groups into the session, so seed the label counter AND the base
+  // `applyThreadTitles` / `rewindTurnGroup` offset by — the first group painted
+  // here is then labelled and rewound as its ABSOLUTE turn, not as Turn.1.
+  _setTurnN(s.turn_base || 0);
+  _setTurnNBase(s.turn_base || 0);
   evs.forEach(e => {
     if (e.t === "m") {
       const m = e.v;
@@ -662,6 +693,17 @@ async function loadHistory() {
   _repaintChatNodes();   // JAG-465: fill labels/status of every row from the graph
   linkifyAll();
   buildDotRail();   // JAG-267: rebuild the user-message dot rail for this session
+  // 2026-12-28 (operator: chat window): when the server trimmed the tail, offer the
+  // way BACK to the hidden turns — a window must never hide history with no path to
+  // it. Root-level, above the first group, so it reads as "older content above".
+  if (s.has_more) {
+    const _more = document.createElement("button");
+    _more.className = "tgroup-more";
+    _more.type = "button";
+    _more.textContent = "\u2B06 load older messages";
+    _more.onclick = loadOlderHistory;
+    $("log").prepend(_more);
+  }
   // JAG-296: a deep-link from Orbit (`?node=<nid>`) jumps to that exact task section
   // once the transcript is replayed. Applied ONCE, then cleared.
   // JAG-431r10: it also opens the RH Plan panel and reveals/flashes that task row

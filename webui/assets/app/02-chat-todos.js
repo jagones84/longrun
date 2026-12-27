@@ -29,6 +29,13 @@ let _chatNodes = {}, _chatSections = {}, _activeScope = null, _activeNodeId = nu
    tasks the CURRENT chat displays even when the session's stored graph is empty. */
 let _chatData = new Map();
 let _turnGroup = null, _turnN = 0;
+/* 2026-12-28 (operator: chat window): the number of turn groups that PRECEDE the
+   rendered window. `/api/history?limit=N` returns a TAIL of the transcript, so the
+   k-th Turn group on screen is really Turn.(k+base). `_turnN` is seeded with it (a
+   freshly created group is labelled absolutely); `applyThreadTitles` and
+   `rewindTurnGroup` offset their DOM index by it, or a windowed load would relabel
+   Turn.6 as Turn.1 and rewind the wrong turn. Zero unless the window actually trimmed. */
+let _turnNBase = 0;
 /* JAG-431j/m: the ledger's TURN groups of THIS session, in order (each carries its
    id, agent title, request text and the rewind anchor). The k-th turn group on screen
    maps to the k-th turn group in the ledger. */
@@ -186,7 +193,7 @@ function applyThreadTitles() {
       }
     }
     // 3. last resort: position match only when counts are identical
-    if (!lg && same && _threadGroups[i] && !used[_threadGroups[i].id]) lg = _threadGroups[i];
+    if (!lg && same && _threadGroups[i + _turnNBase] && !used[_threadGroups[i + _turnNBase].id]) lg = _threadGroups[i + _turnNBase];
     // 3b. 72e626dcba52 (operator: TURN.2 stayed blank): a group whose first item is a
     // [harness] system message has NO user request, so match 2 never fires and
     // the group stays untitled even though the ledger HAS its title. Fall back
@@ -204,7 +211,7 @@ function applyThreadTitles() {
       // ALREADY-USED ledger entry and stayed "Turn.N". Align on the groups that
       // carry a request: the i-th rendered group IS the i-th such ledger group.
       const turnLedger = (_threadGroups || []).filter(g => g && g.id && _normTxt(g.req));
-      const cand = turnLedger[i];   // i = the i-th RENDERED turn group (no .head here)
+      const cand = turnLedger[i + _turnNBase];   // i = the i-th RENDERED turn group (no .head here)
       if (cand && !used[cand.id] && (cand.title || cand.summary)) lg = cand;
     }
     if (!lg) lg = {};
@@ -220,13 +227,13 @@ function applyThreadTitles() {
       req_from: (ch.req_from != null ? ch.req_from
                 : (lg.req_from != null ? lg.req_from : null)),
     };
-    _turnGroupPaint(det, i + 1);
+    _turnGroupPaint(det, _turnNBase + i + 1);
   });
   _updateTreeTools();
 }
 /* JAG-431m: rewind to just before a turn (its first user request). */
 function rewindTurnGroup(n) {
-  const det = $("log").querySelectorAll("details.tgroup:not(.head)")[n - 1];
+  const det = $("log").querySelectorAll("details.tgroup:not(.head)")[n - 1 - _turnNBase];
   const st = (det && det._chapter) || {};
   const rf = (st.req_from != null ? st.req_from : null);
   if (rf == null) { who("ai", "⚠ this turn has no rewind point"); return; }
@@ -773,7 +780,7 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _placeWork, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _placeWork, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setTurnNBase, _setNowLast, _setSysInjectEl, setCursorEl};
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveNodeId(v) { _activeNodeId = v; return v; }
@@ -783,6 +790,10 @@ function _setChatData(v) { _chatData = v; return v; }
 function _setChatSections(v) { _chatSections = v; return v; }
 function _setTurnGroup(v) { _turnGroup = v; return v; }
 function _setTurnN(v) { _turnN = v; return v; }
+/* 2026-12-28 (operator: chat window): seed the turn-number base for a windowed
+   transcript. Called right after `_resetChatTree()` (which zeroes it with `_turnN`)
+   on every load, with the server's `turn_base`. */
+function _setTurnNBase(v) { _turnNBase = v; return v; }
 function _setNowLast(v) { _nowLast = v; return v; }
 function _setSysInjectEl(v) { _sysInjectEl = v; return v; }
 function setCursorEl(v) { cursorEl = v; return v; }
