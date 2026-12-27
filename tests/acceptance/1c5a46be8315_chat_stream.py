@@ -127,7 +127,7 @@ check("sidebar task click both shows the detail AND jumps",
 check("the sidebar todo advertises the jump", "click to show details and jump the chat to this step" in html)
 
 # --- chronological stream on reload --------------------------------------------
-_lh = between(html, "const _mts = (s.messages || [])", "es.forEach(e =>")
+_lh = between(html, "const _mts = [];", "// Setting `_activeNodeId`")
 check("loadHistory builds one ts-ordered stream", "evs.sort((A, B) =>" in _lh)
 check("cards/injects fall back to the ts at their `after`", "_tsAt(" in _lh)
 check("user turns stay top-level (chronology anchor)",

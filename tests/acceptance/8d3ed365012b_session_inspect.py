@@ -60,6 +60,7 @@ check("A4 it documents list + read + send + wait (+ compact/reset, b4c7176b0330,
       # idle, the goal verdict + plan counts, todo counters and the last turn's
       # correct-end identifier, from the session document (no transcript read).
       _actions == {"list", "read", "send", "wait", "compact", "reset",
+                   "reset_all",
                    "card", "counterfactual", "model_counterfactual",
                    "counterfactual_chain", "peek", "goal", "stop",
                    "lifecycle"},

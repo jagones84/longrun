@@ -77,8 +77,10 @@ check("C2 every priority tool survives the live cap",
 # ---- D) docs and reach agree ------------------------------------------------
 check("D1 `sessions.peek` stays advertised in the guidance table",
       '"sessions.peek":' in REG)
-check("D2 the config names the raised cap (25 -> 30)",
-      re.search(r"native_tools_max:\s*30\b", TOOLS) is not None)
+_cfgcap = re.search(r"native_tools_max:\s*(\d+)", TOOLS)
+check("D2 the config names an explicit cap, matching the live cap and >= the priority list",
+      _cfgcap is not None and int(_cfgcap.group(1)) == (cap or 0)
+      and int(_cfgcap.group(1)) >= len(_prio))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

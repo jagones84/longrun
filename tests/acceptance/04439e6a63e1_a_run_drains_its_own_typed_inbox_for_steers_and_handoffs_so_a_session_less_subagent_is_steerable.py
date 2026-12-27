@@ -69,7 +69,10 @@ kinds = [g[0] for g in got]
 check("B1 the drain returns steers AND the handoff, FIFO",
       kinds == ["steer_add", "steer_redirect", "handoff"], kinds)
 check("B2 the handoff carries its sender id (rendered as an observation)",
-      got[-1] == ("handoff", "child finished: marker LT-S5", "sub_1"), got[-1])
+      # 2026-12-28: the drain row grew a FOURTH element — the child's structured
+      # payload (pin a61eb1fc3227, `0bc5335b`). The sender id stays the 3rd.
+      got[-1][:3] == ("handoff", "child finished: marker LT-S5", "sub_1")
+      and len(got[-1]) == 4 and isinstance(got[-1][3], dict), got[-1])
 check("B3 the drained events are no longer pending",
       _sib.pending(st.inbox_id) == [])
 
@@ -100,7 +103,7 @@ for _r in (parent, child, grand, bystander):
 # ---- E: the source contracts -------------------------------------------------
 API = _read("src/longrun/core/api_v02.py")
 check("E1 the run loop drains the run inbox at a step boundary",
-      "for _k, _t, _from in _drain_run_inbox(st):" in API
+      "for _k, _t, _from, _pay in _drain_run_inbox(st):" in API
       and 'if _k == "handoff":' in API)
 check("E2 the control route carries a `steer` action addressing the run inbox",
       'str(action or "") == "steer"' in API and "push_run_steer(rid," in API)
