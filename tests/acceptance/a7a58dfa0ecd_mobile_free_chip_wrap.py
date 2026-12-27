@@ -136,7 +136,7 @@ check("C4 coarse pointer: the row wraps",
 # ---- D: the free-ordinal fallback in applyThreadTitles -----------------------
 check("D1 fallback comment names the operator defect", "TURN.2 stayed blank" in html)
 check("D2 fallback filters the ledger to titled groups",
-      re.search(r"turnLedger\[i\];   // i = the i-th RENDERED turn group", html) is not None)
+      re.search(r"turnLedger\[i \+ _turnNBase\];   // i = the i-th RENDERED turn group", html) is not None)
 check("D3 fallback is guarded (used + title/summary)",
       re.search(r"cand && !used\[cand\.id\] && \(cand\.title \|\| cand\.summary\)\) lg = cand", html) is not None)
 

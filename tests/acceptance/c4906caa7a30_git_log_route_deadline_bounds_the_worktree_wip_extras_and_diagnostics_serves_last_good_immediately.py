@@ -196,7 +196,9 @@ check("F3 the log derives workchanges from that ONE scan (wip=)",
 check("F2 the diagnostics cache is warmed at boot, for the route's own key",
       "_boot_diagnostics_background(server.server_address[0])" in _HTTP
       and "diagnostics-warm" in _HTTP
-      and "diagnostics.collect_bounded(host=host or" in _HTTP)
+      # 2026-12-28: the warm now rides `run_cadence` (it lands the report AND
+      # queues issue notes for the next turn) — same cache KEY, same one store.
+      and 'diagnostics.run_cadence(reason="boot", host=host or' in _HTTP)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
