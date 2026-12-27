@@ -10,13 +10,13 @@ as 'sync is broken'.
 
 This is a STATIC pin on webui/ (same style as the other webui pins): it reads the
 two shipped files as TEXT and asserts the shape of the contract, no browser.
-  - the banner SAYS the runtime uses the effective value and the textarea only
-    edits the shipped file (the words that stop the misreading);
+  - the banner SAYS the runtime uses the effective value and the textarea edits
+    the winning local overlay (the words that stop the misreading);
   - the code FEATURE-DETECTS `overlay_present` (+ `effective`), so it works
     before and after the backend half lands;
   - with no overlay it renders NOTHING (hidden + emptied — zero visual noise);
-  - the editor still edits the shipped file: the banner never writes the
-    textarea or the file.
+  - the banner never writes the textarea or the file (it only states where the
+    value comes from).
 
 Run: python3 tests/acceptance/71a737fca991_config_editor_states_overlay_provenance.py
 """
@@ -56,9 +56,10 @@ for words in ("effective", "shipped", "overridden", "local overlay", "textarea")
 check("banner says the runtime uses the effective value",
       re.search(r"runtime uses the[^<]*<b>effective</b>|runtime uses .*effective", banner, re.I)
       is not None, "the operator is not told which value wins")
-check("banner says the textarea edits the shipped file only",
-      re.search(r"textarea edits the", banner, re.I) is not None and
-      re.search(r"shipped</b> file only", banner, re.I) is not None,
+check("banner says the textarea edits the WINNING local overlay",
+      re.search(r"textarea", banner, re.I) is not None and
+      re.search(r"local overlay", banner, re.I) is not None and
+      re.search(r"overlay that wins", banner, re.I) is not None,
       "the operator is not told what the textarea writes")
 check("banner names the overlay FILE (overlay_name, with a fallback)",
       "overlay_name" in banner and ".local.yaml" in banner, "no overlay file named")

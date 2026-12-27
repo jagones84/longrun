@@ -15,7 +15,13 @@ Safety rules:
   * the submitted text MUST parse as YAML; a parse error is rejected before
     anything is written;
   * the previous version is copied to ``data/config-backups/`` first;
-  * writes are atomic (temp file in the same directory + ``os.replace``).
+  * writes are atomic (temp file in the same directory + ``os.replace``);
+  * a file whose loader merges a sibling overlay (``OVERLAY_RULES`` below) is
+    READ from and WRITTEN to that overlay ``config/<name>.local.yaml``, never
+    the tracked base: the edit then wins at runtime AND survives a restart, a
+    ``git pull`` and a worktree merge, because the tracked base is untouched.
+    The base file a `git pull` rewrites can therefore never revert a WebUI edit
+    again — the exact loss the operator reported on compaction thresholds.
 """
 
 import os
@@ -70,8 +76,22 @@ def list_files():
 
 
 def read_file(name):
-    """Read one config file. Returns ``{ok, name, text, mtime}``."""
+    """Read one config file. Returns ``{ok, name, text, mtime, source}``.
+
+    For a file whose loader merges a sibling overlay (``OVERLAY_RULES``), the
+    WINNING text is the overlay once it exists — that is the file a save writes
+    and the one the runtime resolves — so the editor shows THAT, not the shipped
+    base the overlay shadows. ``source`` says which file was read
+    (``"overlay"`` / ``"shipped"``), so the textarea never shows a value the
+    runtime ignores.
+    """
     path = _path(name)
+    oname = overlay_name(name)
+    source = "shipped"
+    if oname:
+        opath = os.path.join(CONFIG_DIR, oname)
+        if os.path.isfile(opath):
+            path, source = opath, "overlay"
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
@@ -80,7 +100,8 @@ def read_file(name):
     except OSError as e:
         return {"ok": False, "error": "cannot read %s: %s" % (name, e)}
     return {"ok": True, "name": name, "text": text,
-            "mtime": int(os.stat(path).st_mtime)}
+            "mtime": int(os.stat(path).st_mtime), "source": source,
+            "overlay_name": oname}
 
 
 # Files that REALLY have a user overlay next to them (`<name>.local.yaml`), and
@@ -113,6 +134,12 @@ def overlay_name(name):
         return None
     base = name[:-5] if name.endswith(".yaml") else name[:-4]
     return base + ".local.yaml"
+
+
+def _overlay_path(name):
+    """Absolute path of the sibling overlay for an ``OVERLAY_RULES`` file, else None."""
+    oname = overlay_name(name)
+    return _path(oname) if oname else None
 
 
 def _flatten(data, prefix=""):
@@ -340,10 +367,22 @@ def _yaml_parse(text):
 def write_file(name, text):
     """Validate + atomically write one config file, then hot-reload its module.
 
-    Returns ``{ok, name, bytes, mtime, reloaded, backup}``; on a validation or
-    IO error returns ``{ok: False, error}`` and leaves the file untouched.
+    A file whose loader merges a sibling overlay (``OVERLAY_RULES``) is written
+    to that overlay ``config/<name>.local.yaml``, NOT to the tracked base: the
+    edit then WINS at runtime (the loader merges the overlay on top) and
+    survives a restart, a ``git pull`` and a worktree merge, because the
+    tracked base — the file a pull rewrites — is never touched. Every other
+    file is written as named. ``read_file`` reads the same overlay back, so
+    what the editor shows is exactly what this save writes.
+
+    Returns ``{ok, name, target, overlay, bytes, mtime, reloaded, backup}``; on
+    a validation or IO error returns ``{ok: False, error}`` and leaves every
+    file untouched.
     """
     path = _path(name)
+    overlay = _overlay_path(name)
+    if overlay:
+        path = overlay
     if not isinstance(text, str):
         return {"ok": False, "error": "text must be a string"}
     if len(text.encode("utf-8")) > MAX_BYTES:
@@ -358,7 +397,7 @@ def write_file(name, text):
         return {"ok": False, "error": "the top level must be a mapping (key: value)"}
     existed = os.path.exists(path)
     if existed:
-        _backup(name, path)
+        _backup(os.path.basename(path), path)
         # Keep the file's original newline style: `read_file` decodes CRLF to LF
         # (universal newlines), so a save would otherwise rewrite every line of a
         # Windows-authored file and produce a whole-file diff.
@@ -385,7 +424,8 @@ def write_file(name, text):
                     pass
     except OSError as e:
         return {"ok": False, "error": "cannot write %s: %s" % (name, e)}
-    return {"ok": True, "name": name, "bytes": len(text.encode("utf-8")),
+    return {"ok": True, "name": name, "target": os.path.basename(path),
+            "overlay": bool(overlay), "bytes": len(text.encode("utf-8")),
             "mtime": int(os.stat(path).st_mtime), "reloaded": refresh(name),
             "backup": existed}
 

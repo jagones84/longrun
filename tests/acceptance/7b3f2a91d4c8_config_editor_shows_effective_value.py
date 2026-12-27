@@ -21,7 +21,9 @@ Contract pinned here:
   C a partially-overridden file keeps every non-overridden leaf on 'shipped', so
     'effective' can never be read as 'the overlay replaced the file';
   D a file that reads no sibling overlay at all reports no overlay_name;
-  E `write_file` still writes ONLY the named file (the fix is read-side only).
+  E a raw-editor save of an overlay file writes the SIBLING overlay (the winning
+    file), never the tracked base, so the edit is effective at runtime AND
+    survives a `git pull`; the editor reads the same overlay back.
 
 Deterministic and offline: a throwaway CONFIG_DIR, no service, no model, no
 network. The real `config/` is never touched (CONFIG_DIR is redirected).
@@ -120,18 +122,27 @@ try:
           and r["effective"]["trigger_pct"]["effective"] == 70,
           r["effective"].get("trigger_pct"))
 
-    # E: write_file still writes only the named file.
-    with open(os.path.join(TMP, "compaction.local.yaml"), "w", encoding="utf-8") as f:
-        f.write("compaction:\n  trigger_pct: 72\n")
-    before = open(os.path.join(TMP, "compaction.local.yaml"), encoding="utf-8").read()
-    configfiles.write_file("compaction.yaml",
-                           "compaction:\n  trigger_pct: 71\n")
-    after = open(os.path.join(TMP, "compaction.local.yaml"), encoding="utf-8").read()
-    check("E1 write_file edits ONLY the named file", before == after,
-          "overlay was rewritten")
+    # E: a raw-editor save of an OVERLAY_RULES file writes the SIBLING overlay
+    # (it wins at runtime AND survives a `git pull`); the tracked base is never
+    # touched, and read_file shows the same overlay back.
+    with open(os.path.join(TMP, "compaction.yaml"), "w", encoding="utf-8") as f:
+        f.write("compaction:\n  trigger_pct: 70\n  target_pct: 30\n")
+    base_before = open(os.path.join(TMP, "compaction.yaml"), encoding="utf-8").read()
+    r = configfiles.write_file("compaction.yaml",
+                               "compaction:\n  trigger_pct: 71\n")
+    check("E1 the save targets the overlay, never the tracked base",
+          r.get("overlay") is True and r.get("target") == "compaction.local.yaml", r)
+    check("E2 the tracked base file is byte-identical after the save",
+          open(os.path.join(TMP, "compaction.yaml"), encoding="utf-8").read() == base_before,
+          "the tracked base was rewritten")
+    check("E3 the sibling overlay carries the new value",
+          "trigger_pct: 71" in open(os.path.join(TMP, "compaction.local.yaml"),
+                                    encoding="utf-8").read())
+    check("E4 read_file shows the overlay it just wrote",
+          configfiles.read_file("compaction.yaml").get("source") == "overlay")
     r = configfiles.effective_file("compaction.yaml")
-    check("E2 and the next read still resolves the OVERLAY over it",
-          r["effective"]["trigger_pct"]["effective"] == 72,
+    check("E5 and the next read resolves the OVERLAY (71)",
+          r["effective"]["trigger_pct"]["effective"] == 71,
           r["effective"].get("trigger_pct"))
     # ---- F. by_identity wrappers are NOT single-key roots (live, 2026-12-15) --
     # providers.yaml carries FOUR root keys and its providers wrapper is a LIST;
