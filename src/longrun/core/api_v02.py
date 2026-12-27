@@ -269,14 +269,16 @@ def run_steer(rid, text, kind="steer_add"):
 def _drain_run_inbox(st):
     """Take the run's pending inbox items at a step boundary.
 
-    Returns ``[(kind, text, sender_id)]``. Steers apply to the next step; a
-    ``handoff`` (a child that finished) is injected as an OBSERVATION, never a
-    user bubble.
+    Returns ``[(kind, text, sender_id, payload)]``. Steers apply to the next step;
+    a ``handoff`` (a child that finished) is injected as an OBSERVATION, never a
+    user bubble. The payload carries a delegated job's STRUCTURED result (A4), so
+    the run surfaces it, not only the digest text.
     """
     try:
         from longrun.util import session_inbox as _sib
         return [(str(e.get("kind") or "steer_add"), str(e.get("text") or ""),
-                 str((e.get("sender") or {}).get("id") or ""))
+                 str((e.get("sender") or {}).get("id") or ""),
+                 (e.get("payload") if isinstance(e.get("payload"), dict) else {}))
                 for e in _sib.drain(run_inbox_id(st),
                                     kinds=("steer_add", "steer_redirect", "handoff"))]
     except Exception:  # noqa: BLE001 — a drain hiccup must not kill a run
@@ -2045,10 +2047,16 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
             # to the next step; a `handoff` from a finished child is an
             # OBSERVATION. A redirect REPLACES the current directive; an append
             # adds to it. Never mid-tool: this is the boundary.
-            for _k, _t, _from in _drain_run_inbox(st):
+            for _k, _t, _from, _pay in _drain_run_inbox(st):
                 if _k == "handoff":
-                    hist.append({"role": "user", "content":
-                                 "[handoff from %s] %s" % (_from or "a detached task", _t)})
+                    _h = "[handoff from %s] %s" % (_from or "a detached task", _t)
+                    _r = (_pay or {}).get("result")
+                    if _r:
+                        # A4: surface the delegated job's structured result, not
+                        # only the digest — ONE renderer with the chat loop.
+                        from longrun.orchestrate.jobs import render_delegated_result
+                        _h += render_delegated_result(_r)
+                    hist.append({"role": "user", "content": _h})
                 elif _k == "steer_redirect":
                     hist.append({"role": "user", "content":
                                  "[user redirect — REPLACE your current plan with this] " + _t})

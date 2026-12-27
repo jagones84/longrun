@@ -883,6 +883,36 @@ def readable_job(job):
     return out
 
 
+def render_delegated_result(result):
+    """Render a delegated job's STRUCTURED results for the calling agent (A4).
+
+    `_notify` rides the typed handoff's payload with `_results_payload(job)`, so
+    a delegated agent's OUTPUT reaches the caller as a structured result, never
+    only as the bounded prose digest (operator symptom, J161.1: the caller had
+    to open the job thread to read what its worker produced). Bounded by
+    `context.tool_obs_limit` — the same cap a tool observation obeys — so a huge
+    worker result cannot devastate the caller's context; the full text still
+    lives in the job record the notice already names.
+
+    ONE renderer: both the chat loop (`agent._drain_inbound`) and the run loop
+    (`api_v02._drain_run_inbox`) call this, so a handoff renders identically.
+    """
+    import json as _json
+    try:
+        from longrun.model import context_limits as _ctx
+        _limit = int(_ctx.get("tool_obs_limit") or 16000)
+    except Exception:  # noqa: BLE001 — a bound is best-effort, never fatal
+        _limit = 16000
+    try:
+        _txt = _json.dumps(result, ensure_ascii=False, default=str)
+    except Exception:  # noqa: BLE001 — a non-serialisable payload still renders
+        _txt = str(result)
+    if _limit > 0 and len(_txt) > _limit:
+        _txt = (_txt[:_limit] + "\n…[delegated result truncated at %d chars — "
+                "the full text is in the job record]" % _limit)
+    return "\n\n[delegated result]\n" + _txt
+
+
 class JobRegistry:
     """Create, inspect and run jobs (JN)."""
 
@@ -2183,8 +2213,14 @@ class JobRegistry:
                     _notice = self._notice_text(job)
                     _payload = {"job": str(jid), "status": job.get("status"),
                                 "text": _notice}
-                    if job.get("result"):
-                        _payload["result"] = job.get("result")
+                    # A4: the delegated agent's OUTPUT must reach the calling
+                    # agent as a STRUCTURED result, never only the prose digest
+                    # above. A team job keeps NO top-level `result` (its
+                    # deliverable lives under `runs`), so the previous
+                    # `if job.get("result")` never fired — every job dropped it.
+                    _structured = self._results_payload(job)
+                    if _structured:
+                        _payload["result"] = _structured
                     res = inbox_mod.deliver(
                         sid, _notice, kind="handoff",
                         sender={"type": "job", "id": str(jid)},
@@ -2280,6 +2316,28 @@ class JobRegistry:
         if job.get("error"):
             lines.append("Error: %s" % _clip(str(job.get("error")), 300))
         return "\n".join(lines)[:1800]
+
+    @staticmethod
+    def _results_payload(job):
+        """The STRUCTURED per-agent results of a finished job (A4).
+
+        Distinct from `_notice_text`: that is the bounded PROSE digest; this is
+        the machine-readable twin that rides the typed handoff's payload, so a
+        delegated agent's output reaches the calling agent as a STRUCTURED
+        result, never only a message. ``{agent_id: {state, result}}`` for every
+        ``done``/``failed`` run that produced output; ``{}`` when there is none.
+        """
+        out = {}
+        for aid, run in list((job.get("runs") or {}).items()):
+            if not isinstance(run, dict):
+                continue
+            if str(run.get("state")) not in ("done", "failed"):
+                continue
+            body = run.get("result") or run.get("error") or ""
+            if not body:
+                continue
+            out[str(aid)] = {"state": str(run.get("state")), "result": str(body)}
+        return out
 
     @staticmethod
     def _session_of(ref):

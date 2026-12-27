@@ -3297,9 +3297,18 @@ def _drain_inbound(sess, msgs, inject, on_event):
             _st.push_abort(sid, str((ev.get("payload") or {}).get("reason") or "stop"))
             continue
         if kind == "handoff":
-            inject("[handoff from %s] %s" % (
-                str((ev.get("sender") or {}).get("id") or "a detached task"), txt),
-                "observation")
+            _from = str((ev.get("sender") or {}).get("id") or "a detached task")
+            _body = "[handoff from %s] %s" % (_from, txt)
+            # A4: the delegated job's STRUCTURED result rides the payload
+            # (`jobs._notify` -> `_results_payload`), so the caller gets the
+            # machine-readable worker output, not only the prose digest. Bounded
+            # by the same cap a tool observation obeys; ONE renderer with the
+            # run loop (`jobs.render_delegated_result`).
+            _res = (ev.get("payload") or {}).get("result")
+            if _res:
+                from longrun.orchestrate.jobs import render_delegated_result
+                _body += render_delegated_result(_res)
+            inject(_body, "observation")
             continue
         # 2026-12-27: a steer queued by ANOTHER session carries its identity, so
         # the live `chat.steer` event names the sender instead of the WebUI
