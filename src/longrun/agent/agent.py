@@ -2865,8 +2865,19 @@ _REPEAT_NEXT_CALL = {
 _OBS_VOLATILE_KEY_RE = re.compile(
     r"\b(age|elapsed|duration|runtime|took|ts|timestamp|time|date|"
     r"started_at|updated_at|created_at|last_seen|last_event_at|ended_at|at|"
-    r"run_id|session_id|trace_id|request_id|run)\b[\"']?(\s*[:=]\s*)"
+    r"run_id|session_id|trace_id|request_id|run|msgs|runs_today|created)"
+    r"\b[\"']?(\s*[:=]\s*)"
     r"(\"[^\"]*\"|'[^']*'|[^\s,;}\]]+)", re.I)
+# Listing counters that tick BY CONSTRUCTION on every poll (2026-12-27,
+# session architect): `sessions.list` renders `msgs=<n>` and
+# `ctx=<pct>% (<used>/<budget> tok)` per row — the CALLER's own row grows
+# with every round-trip of the turn itself, so identity never repeated,
+# `_same_obs_n` reset forever and `agent.list`/`sessions.list` loops were
+# never recognised as repeats (measured live). Both are dressing: the
+# material fact of a listing is WHICH sessions exist and their state text,
+# which stays unmasked.
+_OBS_CTX_RE = re.compile(
+    r"(\bctx[\"']?\s*[:=]\s*)\d+(?:\.\d+)?%\s*\(\d+/\d+\s*tok\)", re.I)
 # Peek/lifecycle dressing (2026-12-27, session telegram): threads.render
 # emits `<msg 138-146 · 9 items · id=gN>` whose range/count advance on every
 # poll of a RUNNING peer, and lifecycle.render emits goal
@@ -2901,6 +2912,7 @@ def _obs_identity(obs):
     """
     text = str(obs or "")
     text = _OBS_VOLATILE_KEY_RE.sub(lambda m: m.group(1) + m.group(2) + "<v>", text)
+    text = _OBS_CTX_RE.sub(r"\1<v>", text)
     text = _OBS_MSG_RANGE_RE.sub(r"\1<v>\2<v>\3", text)
     text = _OBS_GOAL_COUNTERS_RE.sub(
         lambda m: m.group(1) + m.group(2) + "<v>", text)

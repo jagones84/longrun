@@ -4447,6 +4447,47 @@ def _sessions(args, run_id):
                            "not reset — reset is for a NEW topic only."
                            % target),
                 "stderr": "", "backend": "host", "sandboxed": False}
+    if action in ("reset_all", "reset-all", "wipe_all"):
+        # 2026-12-27 (operator): "reset all sessions" in ONE call, as an
+        # ADDITION to single `sessions.reset` (unchanged above). Same rules
+        # per session (`_may_manage` + `clear_session`, from_turn for self);
+        # peers first, the CALLER's own session LAST so the result is built
+        # before its turn is aborted; a refusal/failure is reported per
+        # session and never stops the rest.
+        from longrun.memory.stores import clear_session
+        caller = str(run_id or "").strip()
+        _ids = []
+        for _r in (server.list_sessions() or []):
+            _sid = str((_r or {}).get("id") or "").strip()
+            if _sid and _sid not in _ids:
+                _ids.append(_sid)
+        _ordered = [s for s in _ids if s != caller]
+        if caller in _ids:
+            _ordered.append(caller)
+        _done, _skipped, _failures = [], [], []
+        for _sid in _ordered:
+            _ok, _why = _may_manage(run_id, _sid)
+            if not _ok:
+                _skipped.append({"session": _sid,
+                                 "error": "reset refused: %s" % _why})
+                continue
+            _got = clear_session(_sid, from_turn=(caller == _sid))
+            if _got is None:
+                _failures.append({"session": _sid,
+                                  "error": "no such session: %s" % _sid})
+            else:
+                _done.append(_sid)
+        _ok_all = not _failures
+        return {"ok": _ok_all, "exit_code": 0 if _ok_all else 1,
+                "count": len(_done), "reset": _done, "skipped": _skipped,
+                "failures": _failures,
+                "stdout": ("reset_all: reset %d session(s) %s; skipped %d %s; "
+                           "failed %d %s. Caller reset last (its turn is aborted "
+                           "by the reset). Single-session reset stays `sessions.reset`."
+                           % (len(_done), _done, len(_skipped),
+                              [s["session"] for s in _skipped], len(_failures),
+                              [f["session"] for f in _failures])),
+                "stderr": "", "backend": "host", "sandboxed": False}
     if action == "compact":
         # Same permission; the compaction policy (threshold vs force) is the ONE
         # shared by context.compact, so the two doors cannot disagree.

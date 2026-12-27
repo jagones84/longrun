@@ -145,5 +145,20 @@ check("F1 _REPEAT_NEXT_CALL names sessions.wait for sessions.peek",
       and "sessions.wait" in A._REPEAT_NEXT_CALL["sessions.peek"],
       getattr(A, "_REPEAT_NEXT_CALL", {}).get("sessions.peek"))
 
+# ---- G) listing counters that tick by construction (2026-12-27, architect) --
+# sessions.list renders msgs=<n> + ctx=<pct>% (<used>/<budget> tok) per row;
+# the caller's own row grows every round-trip, so identity never repeated.
+check("G1 sessions.list msgs/ctx dressing masked",
+      A._obs_identity("Architect (A1) | msgs=129 | ctx=11.1% (116115/1044480 tok) | RUNNING")
+      == A._obs_identity("Architect (A1) | msgs=131 | ctx=11.2% (116515/1044480 tok) | RUNNING"))
+check("G2 agent.list runs_today/created dressing masked",
+      A._obs_identity('{"id": "A43", "runs_today": 1, "created": 1797422373.426}')
+      == A._obs_identity('{"id": "A43", "runs_today": 2, "created": 1797422400.1}'))
+check("G3 a NEW session row still differs (material)",
+      A._obs_identity("Architect (A1) | msgs=1 | RUNNING")
+      != A._obs_identity("Architect (A1) | msgs=1 | RUNNING\n  Newbie (A9) | msgs=0 | idle"))
+check("G4 prompts.py carries the pre-flight reuse line in the anti-loop bullet",
+      "Pre-flight (before emitting any call)" in PROMPTS)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
