@@ -746,7 +746,7 @@
   #sessions.rail-lvl1 .sess:not(.boss),
   #sessions.rail-lvl2 .sess,
   #sessions.rail-lvl3 .sgroup { display: none !important; }
-  .sess .t, .sgroup-h .gname { cursor: grab; }
+  .sess .t, .sgroup-h .gname { cursor: grab; -webkit-touch-callout: none; user-select: none; }
   .sess.dragging .t, .sgroup.dragging .gname { cursor: grabbing; user-select: none; }
   .sess.drop-before { box-shadow: inset 0 2px var(--acc); }
   .sess.drop-after { box-shadow: inset 0 -2px var(--acc); }

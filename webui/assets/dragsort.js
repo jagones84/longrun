@@ -302,6 +302,28 @@
         document.removeEventListener("touchcancel", cancel, true);
       };
     }, { passive: true });
+    /* Touch long-press must arm the drag, not open the context menu: on touch
+       the browser fires `contextmenu` before HOLD_MS arms the drag, so the
+       row/header menu won and the item could never be moved. Suppress only
+       touch-originated contextmenu (capture phase, before ancestor handlers);
+       a genuine mouse right-click (pointerType mouse/undefined, no recent
+       touch) still reaches the menus. Registered last so the pointerdown
+       slice above stays the one the team-click pin reads. */
+    var lastTouchAt = 0;
+    handle.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "touch") lastTouchAt = Date.now();
+    }, true);
+    handle.addEventListener("touchstart", function () {
+      lastTouchAt = Date.now();
+    }, { passive: true, capture: true });
+    handle.addEventListener("contextmenu", function (e) {
+      var touchOrigin = e.pointerType === "touch" ||
+        (active && active.pointerType === "touch") ||
+        (Date.now() - lastTouchAt < 1500);
+      if (!touchOrigin) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
   }
 
   global.DragSort = {
