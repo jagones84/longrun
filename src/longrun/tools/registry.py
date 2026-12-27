@@ -504,14 +504,14 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["info", "diagnose", "logs", "context", "tools",
-                                "diagnostics", "failures", "sj", "trace"],
+                                "diagnostics", "failures", "sj", "trace", "timeline"],
                        "description": "what to report (default: info)"},
             "session": {"type": "string",
-                        "description": "session id for action=logs|context|diagnostics|sj|trace (default: this run's session)"},
+                        "description": "session id for action=logs|context|diagnostics|sj|trace|timeline (default: this run's session)"},
             "job": {"type": "string",
                     "description": "action=sj: one Session Job id (e.g. 'SJ1'); omit for every job of the session"},
-            "limit": {"type": "integer", "description": "max rows for action=logs (default 100) or action=diagnostics (default 50)"},
-            "kind": {"type": "string", "description": "event kind filter for action=logs"},
+            "limit": {"type": "integer", "description": "max rows for action=logs (default 100), action=diagnostics (default 50) or action=timeline (default 300)"},
+            "kind": {"type": "string", "description": "event kind filter for action=logs or action=timeline"},
             # Round 60: `self.failures` reads `since` (the register's window); the
             # namespace did not declare it, so the canonical `self.failures` schema
             # advertised `limit` alone and every windowed read was answered with
@@ -545,6 +545,14 @@ LEGACY_SCHEMAS = {
                                          "embedding backend is already warm (a search "
                                          "never pays the model load); false is "
                                          "keyword-only")},
+            # 2026-12-28: `self.timeline` reads `errors_only` (the warning/error/
+            # tool-failure view of the run journal); the namespace must declare
+            # every field the handler reads, or the canonical schema drops it and
+            # the shape checker answers a real argument as unknown (round 60).
+            "errors_only": {"type": "boolean",
+                            "description": ("action=timeline: only the warning/error/"
+                                            "tool-failure rows of the run journal "
+                                            "(default false: the whole timeline)")},
         },
     },
     "reconcile": {
@@ -1512,6 +1520,9 @@ _SUBTOOL_FIELDS = {
         "diagnostics": ["session", "model", "code", "source", "limit"],
         "failures": ["limit", "since"],
         "sj": ["session", "job"], "trace": ["session"],
+        # 2026-12-28: the run-reconstruction reader (`util/runjournal.py`); the
+        # fields it reads must be declared by the namespace (round 60 / F1).
+        "timeline": ["session", "limit", "errors_only", "kind"],
     },
     "skills": {
         "list": [], "search": ["query", "limit", "semantic"], "read": ["name"],
@@ -2455,6 +2466,7 @@ _SUBTOOL_GUIDANCE = {
     "self.failures": "Rank the failure register across the live sessions: tool, family, severity, the fix and (when one exists) the check; optional `limit` and `since` (ISO date/time or epoch — read only the sessions and records written at or after it, for a post-adoption check).",
     "self.sj": "List this session's Session Jobs (SJ…): deps, status and output; optional `job` for one and `session`.",
     "self.trace": "Show what the HARNESS did in a session: gates fired, context spent, replies repeated; optional `session`.",
+    "self.timeline": "Reconstruct ONE session's run instant by instant from the durable run journal: the turns, every tool call with its inputs/outputs, the delegations and every warning/error/tool failure, and the files it points at (the lossless message log and each run's manifest); optional `session`, `limit` (default 300), `kind` and `errors_only`.",
     "skills.list": "List every skill in the skills tree with its one-line description. No arguments.",
     "skills.audit": "Audit the skill library read-only: duplicate descriptions, near-duplicate names, missing descriptions, oversized SKILL.md.",
     "skills.retire": "Retire machine-created skills that were never opened into skills/_retired/; `days` sets the age bar, dry run unless `confirm=true`.",
@@ -4624,7 +4636,7 @@ PLAN_READ_ONLY_TOOLS = frozenset({
     "ruleaudit.list", "ruleaudit.scan",
     "self.context", "self.diagnose", "self.diagnostics", "self.failures", "self.info",
     "self.logs",
-    "self.sj", "self.tools", "self.trace",
+    "self.sj", "self.timeline", "self.tools", "self.trace",
     "sessions.list", "sessions.read", "sessions.wait",
     "skills.audit", "skills.list", "skills.read", "skills.search",
     "sysprobe.cpu", "sysprobe.disk", "sysprobe.mem", "sysprobe.runtime",

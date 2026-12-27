@@ -500,6 +500,11 @@ limits:
   # session's history log. It must stay >= the archived body `context.recover`
   # returns byte for byte (027ba2197f6a), so the persisted half is not lossier than before.
   tool_event_max: 4000
+  # Max CHARS of ONE `data/sessions/<sid>.journal.jsonl` line (util/runjournal.py).
+  # The run journal is the durable, append-only reconstruction of a session's
+  # runtime events (tool calls, delegations, harness gates, warnings/errors); above
+  # this the line keeps its head and a marker, so one giant payload cannot bloat it.
+  journal_max_chars: 20000
   thread_digest_max: 1500         # chars of a thread digest
   thread_line_max: 240            # chars of one line inside a digest
   thread_groups_max: 2000         # thread groups kept

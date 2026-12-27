@@ -3058,9 +3058,16 @@ def self_tool(args, run_id):
             # turns they cost and whether the model answered twice (the loop signature).
             # Born from reading a 435-message transcript by hand on 2026-11-01.
             info["trace"] = diag_mod.harness_trace((args or {}).get("session") or run_id)
+        elif action == "timeline":
+            # 2026-12-28: the durable run journal reconstructs the whole run (util/runjournal.py).
+            info["timeline"] = diag_mod.timeline(
+                (args or {}).get("session") or run_id,
+                limit=(args or {}).get("limit") or 300,
+                errors_only=bool((args or {}).get("errors_only")),
+                kind=(args or {}).get("kind"))
         else:
             info["error"] = ("unknown action %r — use info|diagnose|logs|context|"
-                             "tools|diagnostics|failures|sj|trace" % action)
+                             "timeline|tools|diagnostics|failures|sj|trace" % action)
     info["action"] = action
     return info
 

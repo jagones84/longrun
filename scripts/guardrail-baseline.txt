@@ -58,7 +58,11 @@ private_imports=0
 # landed before this branch. This change adds 0 to both counts (verified: worktree
 # and base both read private_attrs=5, god_units=15).
 private_attrs=5
-god_units=15
+# 2026-12-28: healed to the MEASURED value — 16 on base 7b3280aa (count_god_units.py
+# on a pristine `git archive` of the base reads 16; the working branch gained a large
+# unit after the 2026-12-13 note, main did not). The run-reconstruction change adds 0
+# (verified: base and this worktree both read 16).
+god_units=16
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.
