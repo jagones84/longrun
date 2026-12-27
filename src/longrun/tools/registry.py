@@ -752,7 +752,7 @@ LEGACY_SCHEMAS = {
         "properties": {
             "action": {"type": "string",
                        "enum": ["list", "read", "peek", "lifecycle", "send", "wait",
-                                "goal", "stop", "compact", "reset",
+                                "goal", "stop", "compact", "reset", "reset_all",
                                 "card", "counterfactual", "model_counterfactual",
                                 "counterfactual_chain"],
                        "default": "list"},
@@ -1602,6 +1602,7 @@ _SUBTOOL_FIELDS = {
         "wait": ["message_id", "timeout_secs"],
         "compact": ["session", "to", "force"],
         "reset": ["session", "to"],
+        "reset_all": [],
         # Round 16: the handle round 10 started printing, and the causal step it
         # points at — the agent could SEE `#h` in the manifest but had no action to
         # read or intervene on it.
@@ -2484,6 +2485,7 @@ _SUBTOOL_GUIDANCE = {
     "sessions.lifecycle": "Interview a session WITHOUT reading its transcript: running/idle, the in-flight turn, the durable goal + its plan counts and verification verdict, the todo counters, and the last turn's correct-end identifier (goal_reached | goal_unverified | incomplete | budget | user_stop | model_error | blocked | no_progress) with its failure bucket. `session` required.",
     "sessions.compact": "Compact one session now; `session` (or `to`) selects it, `force=true` only when the operator explicitly asked to compact early.",
     "sessions.reset": "Clear one session's transcript and start it fresh; `session` (or `to`) is required. Destructive: ABORTS a running turn. Same topic: NEVER reset — `sessions.stop` halts and keeps the transcript. Reset is for a NEW topic only.",
+    "sessions.reset_all": "Reset EVERY session in one call (peers first, your own session LAST so the result returns before its turn aborts); per-session refusals/failures are reported, never silent. No arguments. Destructive: aborts running turns. Single-session reset stays `sessions.reset`.",
     "sessions.goal": "Give a target agent a durable objective: it delivers `/goal <objective>` into that session so its next turn runs the evidence-backed goal loop; `session`(or `to`) + `objective`(or `message`/`text`).",
     "sessions.stop": "HARD abort the target agent's live run (in-flight turn + its background runs) immediately; a coordinator may stop any agent below it, never upward-sideways; `session`(or `to`) required.",
     "chapters.list": "List this session's thread groups in order with ids, ranges, previews and justifications; optional `session`.",
@@ -2942,6 +2944,7 @@ _SUBTOOL_GATES = {
     "matrix.scaffold": "writes a new Matrix artifact into the live source tree",
     "matrix.load_module": "imports a module into the running harness process",
     "sessions.reset": "discards a session transcript irreversibly",
+    "sessions.reset_all": "discards every session transcript irreversibly",
     # 2026-12-07: the branch/worktree lifecycle changes refs or the working tree, so
     # it asks like every other git write (the reads stay auto-approved).
     "git.branch_create": "creates a git branch",
@@ -4707,7 +4710,7 @@ _NATIVE_PRIORITY = (
     # read). The fix has TWO arms: make the right surface reachable (here), and
     # make the cap steer instead of stopping (agent.py). Both are needed.
     "sessions.list", "sessions.read", "sessions.peek", "sessions.lifecycle",
-    "sessions.send", "job.create", "job.get",
+    "sessions.send", "sessions.reset_all", "job.create", "job.get",
     # 2026-12-25 (session refactor-engineer): evolve.create/commit were
     # text-path only, so a native-calling model needing the worktree commit
     # reached for the salient native job.create instead, failed twice, and

@@ -836,7 +836,7 @@ llm:
   # merge in prose and kept emitting native `evolve.commit` (identical
   # noop receipt, 4 executions) until `same_call_repeat` killed the turn.
   # A flow family split by the cap is a named-but-not-offered surface.
-  native_tools_max: 30
+  native_tools_max: 31
 
 # ---- tool registry -----------------------------------------------------------
 tools:

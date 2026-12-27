@@ -6,6 +6,9 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **`sessions.reset_all` (addition, operator 2026-12-27):** reset EVERY session in one call — peers first, the caller's own session LAST (result built before its turn aborts), per-session refusals/failures reported, same `_may_manage` rule per session. Single-session `sessions.reset` unchanged. Registered like its siblings (schema enum, fields, guidance, destructive label, native priority; `native_tools_max` 30→31). Pin: `887f8f684538` (10/10).
+- **Repeat-guard identity masks listing counters (same turn):** `_obs_identity` now masks `msgs=`, `ctx=<pct>% (<used>/<budget> tok)`, `runs_today` and `created` — counters that tick by construction on every poll (the caller's own `msgs` grows each round-trip), so identical `agent.list`/`sessions.list` calls never repeated and the cap never fired. Material differences (new row, changed hash/count) still differ. The anti-loop prompt bullet gains one pre-flight line (extend, not duplicate). Pin: `9f8ddd4b6e5b` G1–G4.
+
 ## [1.3.3] — 2026-12-27
 
 The seventh tagged release. Twelve days of operator-driven maintenance since
