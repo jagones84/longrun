@@ -5236,6 +5236,37 @@ def _ws_root(qs=None) -> str:
     return _browse_roots()[0]
 
 
+def _session_workspace_roots() -> list[str]:
+    """Every existing session workspace, realpath'd and de-duplicated.
+
+    A chat link is opened with the VIEWING session's id, but the file was written
+    by ANOTHER agent in ANOTHER workspace (operator: chat hyperlinks do not open).
+    The folders come from the session store — never from the client — the SAME
+    enumeration the `scope=sessions` artifacts route uses (`stores.list_sessions`).
+    A workspace that IS the filesystem root is skipped: it would widen every read
+    to the whole disk, which no link needs.
+    """
+    import os as _os
+    out = []
+    try:
+        from longrun.memory import stores as _stores
+        rows = _stores.list_sessions()
+    except Exception:  # noqa: BLE001 — an unreadable store contributes no root
+        return []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        ws = row.get("workspace")
+        if not ws:
+            continue
+        p = _os.path.realpath(_os.path.expanduser(str(ws)))
+        if p == _os.path.dirname(p):
+            continue  # the filesystem root
+        if _os.path.isdir(p) and p not in out:
+            out.append(p)
+    return out
+
+
 def _fs_allowed_roots(qs=None) -> list[str]:
     """Return browse roots plus a trusted session workspace, never client root input."""
     import os as _os
@@ -5245,7 +5276,28 @@ def _fs_allowed_roots(qs=None) -> list[str]:
         workspace = _ws_root(q)
         if workspace and not any(_path_is_within(workspace, root) for root in roots):
             roots.append(workspace)
+        # The UNION of every session's workspace: a link written by agent X opens
+        # when the operator views it in session Y (2026-12-27).
+        for _sws in _session_workspace_roots():
+            if not any(_path_is_within(_sws, root) for root in roots):
+                roots.append(_sws)
     return roots
+
+
+def _strip_file_url(raw) -> str:
+    """`file:///abs` and `file://localhost/abs` -> `/abs`; anything else unchanged.
+
+    An agent's markdown link may be a `file://` URL; the reply linkifier passes it
+    to the resolver unchanged, where it is neither absolute nor relative and died
+    as a dead browser link (2026-12-27).
+    """
+    s = str(raw or "").strip()
+    if s[:7].lower() != "file://":
+        return s
+    s = s[7:]
+    if s[:10].lower() == "localhost/":
+        s = s[9:]
+    return s
 
 
 def _resolve_fs_arg(path, qs=None) -> str:
@@ -5261,7 +5313,7 @@ def _resolve_fs_arg(path, qs=None) -> str:
     Returns "" for an empty path; the sandbox check still runs afterwards.
     """
     import os as _os
-    raw = str(path or "").strip()
+    raw = _strip_file_url(path)
     if not raw:
         return ""
     p = _os.path.expanduser(raw)
@@ -5345,6 +5397,11 @@ def _link_roots(qs=None) -> list[str]:
         add(_ws_root(qs))
     except Exception:  # noqa: BLE001 — a lookup hint must never be fatal
         pass
+    try:
+        for _sws in _session_workspace_roots():
+            add(_sws)
+    except Exception:  # noqa: BLE001 — a lookup hint must never be fatal
+        pass
     for root in list(roots):
         d = _os.path.dirname(root)
         for _ in range(8):
@@ -5352,7 +5409,7 @@ def _link_roots(qs=None) -> list[str]:
                 break
             add(d)
             d = _os.path.dirname(d)
-    return roots[:5]
+    return roots[:8]
 
 
 def _find_by_tail(rel, qs=None) -> str:
@@ -5367,8 +5424,13 @@ def _find_by_tail(rel, qs=None) -> str:
     if len(parts) < 2 or ".." in parts:
         return ""
     want = "/" + "/".join(parts)
+    allowed = _fs_allowed_roots(qs)
     for root in _link_roots(qs):
         if not _os.path.isdir(root):
+            continue
+        # Only a root the DOOR may serve can answer (2026-12-27): a match outside
+        # the allowed roots would shadow a valid one and be refused anyway.
+        if not any(_path_is_within(root, a) for a in allowed):
             continue
         queue, scanned, best, best_ts = [root], 0, "", 0.0
         while queue and scanned < FS_LINK_SCAN_MAX:
@@ -5403,6 +5465,73 @@ def _find_by_tail(rel, qs=None) -> str:
     return ""
 
 
+def _find_by_basename(name, qs=None) -> str:
+    """The absolute path of a file whose NAME equals `name`, else "".
+
+    A one-component link (`report.md`) is ambiguous in general, but the operator's
+    link was written by an agent whose file exists in SOME session workspace: search
+    that union plus the repo, bounded like `_find_by_tail`. The FIRST root that holds
+    a match wins (the same first-root-wins rule `_find_by_tail` uses); within it an
+    EXACT-case match beats a case-insensitive one, then newest mtime, then shortest
+    path — so a case-only sibling never shadows the file the link actually names.
+    """
+    import os as _os
+    want = str(name or "").replace("\\", "/").strip()
+    if not want or "/" in want or ".." in want:
+        return ""
+    want_l = want.lower()
+    allowed = _fs_allowed_roots(qs)
+    for root in _link_roots(qs):
+        if not _os.path.isdir(root):
+            continue
+        # Only a root the DOOR may serve can answer: a match outside the allowed
+        # roots would shadow a valid one and then be refused (a repo `.env`
+        # beating a workspace `.env`), so the caller would see "outside roots"
+        # instead of the real in-workspace file (2026-12-27).
+        if not any(_path_is_within(root, a) for a in allowed):
+            continue
+        queue, scanned = [root], 0
+        best_exact, best_exact_ts = "", 0.0
+        best_ci, best_ci_ts = "", 0.0
+        while queue and scanned < FS_LINK_SCAN_MAX:
+            cur = queue.pop(0)
+            try:
+                entries = list(_os.scandir(cur))
+            except OSError:
+                continue
+            for e in entries:
+                scanned += 1
+                if scanned >= FS_LINK_SCAN_MAX:
+                    break
+                try:
+                    is_dir = e.is_dir(follow_symlinks=False)
+                except OSError:
+                    continue
+                if is_dir:
+                    if e.name.lower() not in FS_TREE_SKIP:
+                        queue.append(e.path)
+                    continue
+                exact = e.name == want
+                if not exact and e.name.lower() != want_l:
+                    continue
+                try:
+                    ts = e.stat().st_mtime
+                except OSError:
+                    ts = 0.0
+                if exact:
+                    if ts > best_exact_ts or (ts == best_exact_ts
+                                              and (not best_exact or len(e.path) < len(best_exact))):
+                        best_exact, best_exact_ts = e.path, ts
+                elif ts > best_ci_ts or (ts == best_ci_ts
+                                         and (not best_ci or len(e.path) < len(best_ci))):
+                    best_ci, best_ci_ts = e.path, ts
+        if best_exact:
+            return best_exact
+        if best_ci:
+            return best_ci
+    return ""
+
+
 def _link_path(path, qs=None) -> str:
     """Resolve a chat/editor LINK: the plain resolution, then a bounded search.
 
@@ -5413,14 +5542,24 @@ def _link_path(path, qs=None) -> str:
     the caller's own "not a file" message stays the one thing the operator sees.
     """
     import os as _os
+    allowed = _fs_allowed_roots(qs)
+
+    def _ok(q):
+        return bool(q) and _os.path.isfile(q) and any(_path_is_within(q, a) for a in allowed)
+
     p = _resolve_fs_arg(path, qs)
-    if p and _os.path.isfile(p):
+    if _ok(p):
         return p
-    raw = str(path or "").strip()
+    raw = _strip_file_url(path)
     if raw and not _os.path.isabs(_os.path.expanduser(raw)) and "://" not in raw:
         found = _find_by_tail(raw, qs)
         if found:
             return found
+        # A bare filename: search the union of session workspaces (2026-12-27).
+        if "/" not in raw.replace("\\", "/"):
+            found = _find_by_basename(raw, qs)
+            if found:
+                return found
     return p
 
 
