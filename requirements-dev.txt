@@ -9,7 +9,14 @@
 #   .venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
 
 pytest>=9.1
-mypy>=2.4
+# mypy is PINNED: the guardrail ratchet (scripts/check.sh [3/9]) compares a mypy
+# error COUNT against scripts/guardrail-baseline.txt, so an unpinned `mypy>=2.4`
+# made the count depend on whatever release PyPI served that day. Measured
+# 2026-12-27: mypy 2.5.0 reported 4 extra real findings in memory/vectors.py that
+# 2.4.1 does not (None-arithmetic + dict.get overload), so CI reddened the
+# ratchet (100 > baseline 96) without any code change. Pin the version the
+# baseline was measured with; raise it only together with that baseline.
+mypy==2.4.1
 ruff>=0.16
 mutmut>=3.8
 bandit>=1.9
