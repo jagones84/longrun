@@ -96,6 +96,9 @@ def _stub(text):
 
 
 def main(argv):
+    if "--help" in argv[1:] or "-h" in argv[1:]:
+        print(__doc__.strip())
+        return 0
     args = [a for a in argv[1:] if a != "--print"]
     if not args:
         print(__doc__.strip())

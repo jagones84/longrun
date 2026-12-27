@@ -11584,6 +11584,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                 _register_read_loop_autodebug(
                                     sess.get("id") or "unknown",
                                     _rl_path, _rl_count)
+                                # 2026-12-27 (autodebug round 2): this lane
+                                # fired post-live (19:23 telegram) with no
+                                # classification — append the same one-line
+                                # self-observation directive the repeat warn
+                                # notes carry, with the exact read count.
+                                _read_note += (
+                                    "\nSELF-OBSERVATION (harness error in "
+                                    "YOUR loop): `%s` re-read %d times "
+                                    "(reads_this_turn=%d) — recursive self observation and fix: name the loop in "
+                                    "one line, externalize progress, then "
+                                    "make the edit or take a different "
+                                    "route; never re-read with 'waiting' "
+                                    "narration." % (_rl_path, _rl_count,
+                                                   _rl_count))
                         except Exception:  # noqa: BLE001 — registering must never break a turn
                             pass
                 except Exception:  # noqa: BLE001 — a note must never kill a turn
