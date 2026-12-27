@@ -66,12 +66,14 @@ check("Markdown anchors are classified as local file links",
       and "_markdownFilePath(a.getAttribute(\"href\"))" in linkifier)
 check("local Markdown file links prevent navigation and open the editor",
       'root.querySelectorAll("a.filelink")' in linkifier
-      and "e.preventDefault(); openInEditor(a.dataset.p);" in linkifier)
+      and "e.preventDefault();" in linkifier
+      and "await openInEditor(p)" in linkifier)
 check("absolute and percent-encoded local paths are normalized",
       "decodeURIComponent" in helper_body
       and "ref.split(/[?#]/, 1)" in helper_body)
-check("non-web schemes, including file URLs, and fragments stay untouched",
-      "^[a-z][a-z\\d+.-]*:" in helper_body
+check("file:// local URLs decode to paths; other schemes and fragments stay untouched",
+      "^file:" in helper_body
+      and "^[a-z][a-z\\d+.-]*:" in helper_body
       and 'ref[0] === "#"' in helper_body
       and "protocol" not in helper_body)
 check("plain-text file paths remain linkified",

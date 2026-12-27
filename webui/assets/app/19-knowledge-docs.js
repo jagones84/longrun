@@ -711,10 +711,11 @@ function _fmtSize(n) {
 
 async function openFile(path, opts) {
   _openFile = { path: path };
-  if (window.SparkEditor) { window.SparkEditor.open(path, opts); return; }
+  if (window.SparkEditor) return await window.SparkEditor.open(path, opts);
   // JAG-514: the old extra Files card (and its inline status line) is gone —
   // a failed editor load must still say so, through the toast.
   toast("editor not available", "err");
+  return false;
 }
 
 async function saveFile() { if (window.SparkEditor) window.SparkEditor.save(); }
