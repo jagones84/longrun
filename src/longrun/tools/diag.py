@@ -11,6 +11,7 @@ Consumed by the `self` tool (action=diagnose|logs|context|tools). Pure module:
 no dependency on the server at import time (lazy imports only).
 """
 
+import json
 import os
 import re
 import shutil
@@ -139,8 +140,11 @@ def health(host="127.0.0.1", port=8790) -> dict:
 def log_tail(session=None, limit=100, kind=None) -> dict:
     """The harness's own execution history, from the durable event log.
 
-    There is no plain-text log file: the event store (`data/events.db`) IS the
-    structured log (every turn, tool call, approval, error). Newest first.
+    The event store (`data/events.db`) is the STRUCTURED, pruned replay buffer
+    (every turn, tool call, approval, error) — bounded by `limits.events_keep`.
+    For the durable, per-session reconstruction use `timeline` (the run journal
+    `data/sessions/<sid>.journal.jsonl`); for the model turns and full tool
+    outputs use the lossless message log `data/sessions/<sid>.log`. Newest first.
     """
     try:
         from longrun.core import events
@@ -154,6 +158,118 @@ def log_tail(session=None, limit=100, kind=None) -> dict:
         lines.append("%s %-22s %s" % (t, r.get("kind"), extra if extra else ""))
     return {"ok": True, "source": "events.db", "count": len(lines),
             "session": session, "lines": lines}
+
+
+# ---------------------------------------------------------------- timeline ----
+
+def _journal_summary(kind, data) -> str:
+    """One plain line for a journal record — what an agent reads without decoding."""
+    d = data if isinstance(data, dict) else {}
+    k = str(kind or "")
+    if k in ("tool.call", "tool.result", "tool.blocked", "tool.output"):
+        tool = str(d.get("tool") or "")
+        if k == "tool.result":
+            return "%s ok=%s" % (tool, d.get("ok"))
+        if k == "tool.blocked":
+            return "%s BLOCKED: %s" % (tool, str(d.get("reason") or "")[:100])
+        if k == "tool.call":
+            args = d.get("args")
+            return "%s %s" % (tool, (json.dumps(args, ensure_ascii=False, default=str)[:140]
+                                     if args else ""))
+        return tool
+    if k in ("run.start", "run.end"):
+        return "%s run=%s %s" % (d.get("run_kind") or "", d.get("run") or "",
+                                 d.get("status") or "")
+    if k in ("subagent.spawned", "subagent.start"):
+        return "child run=%s %s" % (d.get("run_id") or d.get("subagent_id") or "",
+                                    str(d.get("goal") or "")[:110])
+    if k in ("turn.failure", "chat.error", "harness.error", "model.error", "lane.error"):
+        return "%s: %s" % (d.get("error_type") or d.get("code") or "",
+                           str(d.get("error") or "")[:140])
+    return json.dumps(d, ensure_ascii=False, default=str)[:140]
+
+
+def timeline(session, limit=300, errors_only=False, kind=None) -> dict:
+    """Reconstruct ONE session's run, instant by instant, from the run journal.
+
+    Operator request (2026-12-28): ONE file must let any agent rebuild what
+    happened — the turns, the tool calls with their inputs/outputs, the
+    delegations, and every warning/error/tool failure — with no confusion.
+    `data/sessions/<sid>.journal.jsonl` (`util/runjournal.py`, format
+    `longrun-run-journal/1`) is that file. This reader returns its spine (oldest
+    first) and NAMES the files it points at, so the full tool-output bodies and
+    each run's conditions are one hop away. Reads files only: no model, no write.
+    """
+    if not session:
+        return {"ok": False, "error": "session id required"}
+    try:
+        from longrun.util import runjournal as _rj
+    except Exception as e:  # noqa: BLE001 — a reader must degrade, never raise
+        return {"ok": False, "error": "run journal unavailable: %s" % e}
+    try:
+        recs = _rj.read(session, limit=limit, kind=kind, errors_only=errors_only)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": "cannot read run journal: %s" % e}
+    entries: list = []
+    counts: dict = {}
+    runs: dict = {}
+    delegations: dict = {}
+    for r in recs:
+        d = r.get("data") if isinstance(r.get("data"), dict) else {}
+        ts = float(r.get("ts") or 0.0)
+        k = str(r.get("kind") or "")
+        counts[k] = counts.get(k, 0) + 1
+        entries.append({"ts": ts,
+                        "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts)),
+                        "clock": time.strftime("%H:%M:%S", time.localtime(ts)),
+                        "kind": k, "sev": r.get("sev") or "info",
+                        "summary": _journal_summary(k, d), "data": d})
+        _run = d.get("run") or (d.get("run_id") if k.startswith("subagent") else None)
+        if _run and str(_run) not in runs:
+            runs[str(_run)] = {"run": str(_run), "manifest_path": None, "status": None}
+        if k in ("subagent.spawned", "subagent.start"):
+            _rid = str(d.get("run_id") or d.get("subagent_id") or "")
+            if _rid:
+                delegations[_rid] = {"run_id": d.get("run_id"),
+                                     "subagent_id": d.get("subagent_id"),
+                                     "goal": str(d.get("goal") or "")[:200],
+                                     "role": d.get("role")}
+    # Reference the two files this spine points at (one hop to the full bodies).
+    journal_file = _rj.journal_path(session)
+    message_log_file = ""
+    try:
+        from longrun.memory import stores as _stores
+        message_log_file = _stores.history_log_path(session)
+    except Exception:  # noqa: BLE001
+        message_log_file = ""
+    # Each run's manifest pins its CONDITIONS (model, prompt digest, sandbox).
+    try:
+        from longrun.util import tracing as _tracing
+        for rid, rec in runs.items():
+            rec["manifest_path"] = _tracing.manifest_path(rid)
+            man = _tracing.read_manifest(rid) or {}
+            rec["status"] = (man.get("status") if isinstance(man, dict) else None)
+    except Exception:  # noqa: BLE001
+        pass
+    errs = [e for e in entries if e["sev"] in ("error", "warning")]
+    return {
+        "ok": True, "session": session, "format": _rj.FORMAT,
+        "journal_file": journal_file, "message_log_file": message_log_file,
+        "count": len(entries), "by_kind": dict(sorted(counts.items(), key=lambda kv: -kv[1])),
+        "errors": len([e for e in entries if e["sev"] == "error"]),
+        "warnings": len([e for e in entries if e["sev"] == "warning"]),
+        "runs": list(runs.values()),
+        "delegations": list(delegations.values()),
+        "events": entries,
+        "problems": errs,
+        "reading": ("Read `events` top to bottom: it is the whole run in order. "
+                    "`problems` holds every warning/error/tool failure of this session "
+                    "(the debug + auto-bugfind view). Full tool-output bodies live in "
+                    "`message_log_file` (grep it with the `context` grep action); each "
+                    "run's conditions (model, prompt digest) live in `runs[].manifest_path`. "
+                    "A delegation appears as a `subagent.spawned`/`subagent.start` row and "
+                    "its child's own work carries the same `session`."),
+    }
 
 
 # ----------------------------------------------------------------- context ----
