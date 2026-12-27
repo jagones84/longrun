@@ -1227,6 +1227,10 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // row's ⋮ menu, at the pointer. It used to be assigned twice (the second handler
   // silently replaced the pointer placement) — one handler owns the gesture.
   d.oncontextmenu = e => {
+    // Touch long-press arms DragSort (dragsort.js suppresses it in capture);
+    // a touch-originated contextmenu here would steal the drag. Mouse
+    // right-click (no touch pointerType) still opens this menu.
+    if (e.pointerType === "touch") { e.preventDefault(); return false; }
     if (e.target.closest && e.target.closest("input, textarea, [contenteditable], a, .sess-menu")) return;
     e.preventDefault(); e.stopPropagation();
     openSessMenu(d, s, ag, e);
@@ -1679,6 +1683,7 @@ async function _loadSessionsOnce() {
       };
       // Right-click on the project header opens the SAME ⋮ menu.
       head.oncontextmenu = e => {
+        if (e.pointerType === "touch") { e.preventDefault(); return false; }
         if (e.target.closest && e.target.closest("input, textarea, [contenteditable], a")) return;
         e.preventDefault();
         openProjMenu(head, g, e);
@@ -1817,6 +1822,7 @@ async function _loadSessionsOnce() {
       };
       // 2026-11-16 (operator): right-click on the team header opens the SAME ⋮ menu.
       head.oncontextmenu = e => {
+        if (e.pointerType === "touch") { e.preventDefault(); return false; }
         if (e.target.closest && e.target.closest("input, textarea, [contenteditable], a")) return;
         e.preventDefault();
         openTeamMenu(head, g, e);
