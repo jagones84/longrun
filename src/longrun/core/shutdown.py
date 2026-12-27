@@ -123,9 +123,20 @@ def run_all(timeout=5.0):
         hooks = list(_HOOKS)
     ran, failed = [], []
     t0 = time.monotonic()
+    # 2026-12-28 (measured: a `systemctl restart` idled 5.00 s while every other
+    # stop was <1 s — ONE registered loop stopper was handed the WHOLE `timeout`
+    # for its join and consumed it). The budget is for the SWEEP, not per
+    # stopper: each hook gets a bounded slice of the ONE deadline, so no single
+    # loop can hold the shutdown for the full budget. Boot order is preserved
+    # (the owner pin `9b44f31c1854` requires it) and a fast sweep still exits as
+    # soon as every hook has answered.
+    budget = max(0.1, float(timeout or 0))
+    deadline = t0 + budget
+    slice_s = max(0.5, budget / max(1, len(hooks)))
     for name, fn in hooks:
+        left = min(slice_s, deadline - time.monotonic())
         try:
-            fn(timeout)
+            fn(left if left > 0 else 0.1)
             ran.append(name)
         except Exception as exc:  # noqa: BLE001 — shutdown must never fail
             failed.append("%s: %s" % (name, exc))

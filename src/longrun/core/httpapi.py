@@ -380,6 +380,38 @@ def _boot_diagnostics_background(host=None):
                          name="diagnostics-warm").start()
     except Exception:  # noqa: BLE001
         pass
+    # 2026-12-28: the read-path warm rides the SAME boot hook (one call site in
+    # `main()`, so its body stays inside the cohesion budget).
+    _boot_readcache_background()
+
+
+def _boot_readcache_background():
+    """2026-12-28: prime the read-path caches on a daemon thread after the port
+    serves, so the operator's FIRST open after a restart is not a cold stall.
+
+    Measured (2026-12-27): after a restart `/api/sessions` took 1.1 s on its
+    first call (it walks every session and rebuilds the in-memory summary cache,
+    reading the big transcripts the persisted index does not yet cover) and
+    `/api/git/log` took 2.7 s (its first window runs the git subprocesses).
+    Both are pure reads whose results the next real request reuses, so doing
+    them once at boot moves the cost off the operator's click. Never blocks
+    boot; a failure here changes nothing.
+    """
+    def _warm():
+        try:
+            list_sessions()
+        except Exception:  # noqa: BLE001 — a warm-up must never break boot
+            pass
+        try:
+            api_v02.git_log({})
+        except Exception:  # noqa: BLE001 — a warm-up must never break boot
+            pass
+    try:
+        import threading
+        threading.Thread(target=_warm, daemon=True,
+                         name="readcache-warm").start()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _sessions_page(rows, qs):
