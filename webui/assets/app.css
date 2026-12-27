@@ -2974,6 +2974,18 @@
       width: 100% !important; height: calc(100dvh / var(--zoom, 1)) !important;
       max-height: calc(100dvh / var(--zoom, 1)) !important; border-radius: 0 !important; }
   }
+  /* 2026-12-28 (operator: *"Clicking on write in the chat thread, I got this problem
+     graphical outcome"*). Opened on a phone, the header rendered as a one-character-wide
+     vertical column of the file name: the title carried `word-break:break-all`, so an
+     unbroken slug wrapped one cluster per line, and without `min-width:0` the flex
+     child could not shrink below that column while the buttons kept their width. The
+     header row is a BAR and never wraps (JAG-427: a bar stays ONE row), so the flexible
+     title gives up width by TRUNCATING with an ellipsis; `min-width:0` is what lets a
+     `nowrap` flex child shrink past its min-content. The full path stays readable on the
+     `#diffSub` line right below. */
+  #diffTitle { font-weight: 600; flex: 1 1 0; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #diffStat { flex: 0 0 auto; white-space: nowrap; }
   #diffWrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex;
     padding-right: 14px; }
   #diffBody { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--line);

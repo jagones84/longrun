@@ -6,18 +6,78 @@
 #   LONGRUN_BATTERY_JOBS=1 bash tests/battery.sh   # force sequential (debugging)
 #   LONGRUN_BATTERY_TESTS="c686a8cdf7b6_stop_kills_work" bash tests/battery.sh  # only these (+ UI guard)
 #   LONGRUN_BATTERY_UI=0 bash tests/battery.sh     # drop the UI guard from a targeted run
+#   LONGRUN_BATTERY_WAIT=1 bash tests/battery.sh   # queue for the host lock instead of failing fast
+#   LONGRUN_BATTERY_WORKERS=0 bash tests/battery.sh # skip the serialised worker-boot phase
+#   LONGRUN_BATTERY_DRYRUN=1 bash tests/battery.sh  # print the plan (jobs/priority/tests), run nothing
 #   bash tests/battery_tmp.sh      # the targeted launcher (overwritten per fix)
 #
 # JAG-449: the heavy tests (real vector-index builds / doc ingestion) are ~50s
 # together and are SKIPPED by default so the gate stays quick. Every test gets its
 # OWN throwaway LONGRUN_* dirs, so the suite is safe to run in parallel; only the
 # .pyc cache is shared (python writes it atomically).
+#
+# HOST PROTECTION (2026-12-27 incident: a 12-way sweep on nproc=20 pinned all cores,
+# filled swap and OOM'd the GPU graphics context — NVRM NV_ERR_NO_MEMORY — while the
+# X11/GNOME desktop shared the same cores). Four guards, in this file:
+#   1. one battery per HOST (flock on a host-scoped lock file, derived not hard-coded);
+#   2. a default job count with desktop headroom (nproc/3, floor 2, cap 12);
+#   3. the real whisper/XTTS worker-boot tests in their OWN class, run in a dedicated
+#      SINGLE-WORKER phase, never in the parallel sweep (WORKER_TESTS below);
+#   4. the whole process tree re-execs under nice/ionice so the desktop wins.
+# The run also records peak load / memory pressure beside the summary.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Absolute path to THIS script, captured BEFORE the cd: the priority re-exec below
+# re-invokes it, and a relative "$0" would no longer resolve from $ROOT.
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$ROOT" || exit 1
 # Exported so the xargs subshells (parallel `_run_one`) see it: `_isolated_py`
 # builds the tripwire PYTHONPATH from `$ROOT`.
 export ROOT
+
+# ---------------------------------------------------------------- priority ----
+# The X11/GNOME desktop shares these cores AND this memory, so the gate must LOSE
+# every race for the CPU. Re-exec this process (and thus every child it spawns: the
+# xargs sweep, the worker-boot phase) under nice/ionice. The `LONGRUN_BATTERY_NICED`
+# guard makes the re-exec happen exactly once.
+if [ "${LONGRUN_BATTERY_NICED:-0}" != "1" ]; then
+  _NICE="${LONGRUN_BATTERY_NICE:-10}"
+  _IONICE=""
+  command -v ionice >/dev/null 2>&1 && _IONICE="ionice -c2 -n7"
+  # shellcheck disable=SC2086  # $_IONICE is a deliberate two-word command
+  LONGRUN_BATTERY_NICED=1 exec nice -n "$_NICE" $_IONICE bash "$SELF" "$@"
+fi
+
+# ------------------------------------------------------------- host lock ------
+# At most ONE battery per HOST, across every worktree and every caller (CLI,
+# tools/promoted/test.py, an agent). flock is held open on fd 9 for the life of the
+# run; the kernel drops it when the process dies, so a crashed holder leaves NO
+# stale lock to reap by hand. Fail-fast by default: the message NAMES the holder
+# instead of a silent wait. LONGRUN_BATTERY_WAIT=1 queues instead (bounded by
+# LONGRUN_BATTERY_WAIT_SECS, default 900). Exit code 3 = lock held elsewhere.
+LOCK_BASE="${LONGRUN_BATTERY_LOCK_DIR:-${XDG_RUNTIME_DIR:-$HOME/.longrun}}"
+mkdir -p "$LOCK_BASE" 2>/dev/null || true
+LOCK_FILE="$LOCK_BASE/longrun-battery.lock"
+HOLDER_FILE="$LOCK_BASE/longrun-battery.holder"
+if ! : >"$LOCK_FILE" 2>/dev/null; then
+  echo "=== battery: host lock not writable ($LOCK_FILE) — continuing with NO host lock ===" >&2
+else
+  exec 9>"$LOCK_FILE"
+  if [ "${LONGRUN_BATTERY_WAIT:-0}" = "1" ]; then
+    if ! flock -w "${LONGRUN_BATTERY_WAIT_SECS:-900}" 9; then
+      echo "=== battery: gave up waiting for the host lock ($LOCK_FILE) ==="
+      exit 3
+    fi
+  elif ! flock -n 9; then
+    _holder="$(cat "$HOLDER_FILE" 2>/dev/null || echo unknown)"
+    echo "=== battery: another battery already holds the host lock ($LOCK_FILE) ==="
+    echo "    holder: $_holder"
+    echo "    Wait for it to finish, or set LONGRUN_BATTERY_WAIT=1 to queue."
+    exit 3
+  fi
+  printf 'pid=%s root=%s started=%s\n' "$$" "$ROOT" "$(date -u +%FT%TZ)" > "$HOLDER_FILE" 2>/dev/null || true
+  trap '[ -n "${HOLDER_FILE:-}" ] && rm -f "$HOLDER_FILE" 2>/dev/null' EXIT
+fi
 
 # Per-run RESULTS dir (2026-12-06): a DATED folder under `tests/` (where the tests
 # live), gitignored and recreated on EVERY run. The run's summary, progress log and
@@ -95,6 +155,17 @@ LOCAL_MODEL_TESTS=""
 # A local-model test is not "slow": it is out of scope for the gate. Kept as an
 # explicit list so the rule is auditable; add a stem here, not a silent skip.
 
+# HOST-HEAVY WORKER TESTS (2026-12-27 incident). These boot the REAL speech stack —
+# `longrun.util.stt_worker` (whisper) and `longrun.util.tts_worker` (coqui XTTS) —
+# which load multi-hundred-MB / GB models. Inside a 12-way sweep their loads ran on
+# CPU and pinned all 20 cores (measured: 98% util, swap full, /proc/pressure/memory
+# full, NVRM NV_ERR_NO_MEMORY OOM'ing the GPU graphics context). They are therefore
+# REMOVED from the parallel sweep and run in a dedicated SINGLE-WORKER phase below:
+# same files, same assertions, serialised — never skipped (LONGRUN_BATTERY_WORKERS=0
+# opts out for a deliberate one-off run). Add a stem here, not a silent skip.
+WORKER_TESTS="c29df57eb4d4_stt_worker_env 5fed7baae438_stt_idle_exit 330a143e0ca8_voice_finds_what_is_installed 3bd1def3e794_voice_upload_auth b73e24d88657_stt_language 4bace32f5c24_voice_stt_tts_status_has_one_source_of_truth"
+HOST_WORKERS="${LONGRUN_BATTERY_WORKERS:-1}"
+
 # NON-TEST modules living beside the tests (2026-12-07): the battery discovers
 # acceptance modules BY CONTENT (`tests/acceptance/*.py`), not by a `v*` prefix,
 # because a test ID is now a content-derived hash (`scripts/new_test.py`) instead
@@ -137,8 +208,10 @@ d4e47fcad01a_webui_script_balance 3203876b9031_webui_inline_js_parses"
 # print GREEN and prove nothing.
 ONLY="${LONGRUN_BATTERY_TESTS:-}"
 LIST=""
+WORKER_LIST=""
 SKIP=0
 LM_SKIP=0
+W_SKIP=0
 if [ -n "$ONLY" ]; then
   MISSING=""
   for name in $ONLY; do
@@ -183,6 +256,18 @@ else
     case " $LOCAL_MODEL_TESTS " in
       *" $name "*)
         LM_SKIP=$((LM_SKIP + 1))
+        continue
+        ;;
+    esac
+    # Host-heavy worker-boot tests leave the parallel sweep for the single-worker
+    # phase (HOST_WORKERS=0 drops them entirely). See WORKER_TESTS above.
+    case " $WORKER_TESTS " in
+      *" $name "*)
+        if [ "$HOST_WORKERS" = "1" ]; then
+          WORKER_LIST="$WORKER_LIST $t"
+        else
+          W_SKIP=$((W_SKIP + 1))
+        fi
         continue
         ;;
     esac
@@ -312,18 +397,44 @@ _run_one() {
 export -f _run_one
 export PYC RES
 
-JOBS="${LONGRUN_BATTERY_JOBS:-$(nproc 2>/dev/null || echo 4)}"
-# More workers only add CPU / filesystem contention on the DGX. Measured
-# 2026-10-31 (442 tests, nproc=20, back-to-back): 12 workers -> 141-160 s;
-# 18 -> 170 s and 20 -> 166 s, both WITH a failure (3e36b8de83ca_compact_bounded asserts a
-# 3 s wall budget and loses it under starvation). Twelve is the cap.
-if [ -z "${LONGRUN_BATTERY_JOBS:-}" ] && [ "$JOBS" -gt 12 ]; then
-  JOBS=12
+# JOB COUNT WITH DESKTOP HEADROOM (2026-12-27): the old default `min(nproc,12)` assumed
+# the box was the battery's alone. It is not — the X11/GNOME desktop shares the cores
+# and the unified memory, so a 12-way sweep on nproc=20 pinned all 20 cores and OOM'd
+# the GPU. The default now leaves two thirds of the box free: nproc/3, floor 2, cap 12.
+# An EXPLICIT LONGRUN_BATTERY_JOBS still wins (the operator asked for it).
+if [ -n "${LONGRUN_BATTERY_JOBS:-}" ]; then
+  JOBS="$LONGRUN_BATTERY_JOBS"
+else
+  _NCPU="$(nproc 2>/dev/null || echo 4)"
+  [ "$_NCPU" -ge 1 ] 2>/dev/null || _NCPU=4
+  JOBS=$((_NCPU / 3))
+  [ "$JOBS" -lt 2 ] && JOBS=2
+  [ "$JOBS" -gt 12 ] && JOBS=12
 fi
+
+# DRYRUN: print the plan (jobs, priority, the two phases) and run NOTHING. It runs
+# AFTER the lock and the priority re-exec, so it also proves serialisation and niceness.
+if [ "${LONGRUN_BATTERY_DRYRUN:-0}" = "1" ]; then
+  echo "DRYRUN"
+  echo "PARALLEL_JOBS=$JOBS"
+  echo "PRIORITY nice_cfg=${LONGRUN_BATTERY_NICE:-10} nice_eff=$(ps -o ni= -p "$$" | tr -d ' ')"
+  for t in $LIST; do echo "PARALLEL $(basename "$t" .py)"; done
+  for t in $WORKER_LIST; do echo "SERIAL $(basename "$t" .py)"; done
+  exit 0
+fi
+
 # shellcheck disable=SC2086
-printf 'RUN   jobs=%s tests=%s started=%s\n' \
-  "$JOBS" "$(printf '%s\n' $LIST | wc -l)" "$(date -u +%FT%TZ)" >> "$PROGRESS"
-printf '%s\n' $LIST | xargs -P "$JOBS" -I {} bash -c '_run_one "$@"' _ {}
+printf 'RUN   jobs=%s tests=%s serial=%s started=%s\n' \
+  "$JOBS" "$(printf '%s\n' $LIST | wc -l)" "$(printf '%s\n' $WORKER_LIST | wc -l)" \
+  "$(date -u +%FT%TZ)" >> "$PROGRESS"
+[ -n "$LIST" ] && printf '%s\n' $LIST | xargs -P "$JOBS" -I {} bash -c '_run_one "$@"' _ {}
+# SINGLE-WORKER PHASE: the host-heavy worker-boot tests, one at a time, so their real
+# whisper/XTTS model loads never overlap each other or the parallel sweep.
+if [ -n "$WORKER_LIST" ]; then
+  printf 'PHASE serial-workers jobs=1 tests=%s started=%s\n' \
+    "$(printf '%s\n' $WORKER_LIST | wc -l)" "$(date -u +%FT%TZ)" >> "$PROGRESS"
+  printf '%s\n' $WORKER_LIST | xargs -P 1 -I {} bash -c '_run_one "$@"' _ {}
+fi
 if [ "${LONGRUN_BATTERY_TIMINGS:-0}" = "1" ] && [ -f "$RES/timing" ]; then
   echo "=== slowest tests (ms) ==="
   sort -nr "$RES/timing" | head -10
@@ -367,6 +478,14 @@ done
 
 rm -rf "$TMP"
 
+# LOAD / MEMORY PRESSURE (2026-12-27): record what the run cost the HOST beside the
+# result, so a run that starved the desktop is visible instead of a bare GREEN.
+LOAD1="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo n/a)"
+PSI_MEM="$(grep -m1 '^some' /proc/pressure/memory 2>/dev/null | sed 's/^some //' || echo n/a)"
+SWAP="$(free -m 2>/dev/null | awk '/^Swap:/{print $3"/"$2"M"}' || echo n/a)"
+printf 'LOAD  load1=%s mem_pressure_some=%s swap=%s cpus=%s\n' \
+  "$LOAD1" "${PSI_MEM:-n/a}" "${SWAP:-n/a}" "$(nproc 2>/dev/null || echo '?')" >> "$PROGRESS"
+
 printf 'DONE  pass=%s total=%s fail=%s crashes=%s %s\n' \
   "$pass" "$total" "$fail" "$crashes" "$(date -u +%FT%TZ)" >> "$PROGRESS"
 
@@ -378,8 +497,8 @@ mkdir -p "$STAMP_DIR"
 MODE="full"
 [ "${LONGRUN_BATTERY_FULL:-0}" = "1" ] || MODE="fast"
 [ -n "$ONLY" ] && MODE="targeted"
-printf 'date=%s mode=%s pass=%s total=%s fail=%s crashes=%s tests=%s\n' \
-  "$(date -u +%FT%TZ)" "$MODE" "$pass" "$total" "$fail" "$crashes" "${ONLY:-all}" \
+printf 'date=%s mode=%s pass=%s total=%s fail=%s crashes=%s tests=%s load1=%s\n' \
+  "$(date -u +%FT%TZ)" "$MODE" "$pass" "$total" "$fail" "$crashes" "${ONLY:-all}" "$LOAD1" \
   > "$STAMP_DIR/battery-last-run.txt"
 if [ "$MODE" = "full" ]; then
   cp "$STAMP_DIR/battery-last-run.txt" "$STAMP_DIR/battery-last-full.txt"
@@ -395,6 +514,8 @@ if [ "$fail" -eq 0 ]; then
   NOTE=""
   [ "$SKIP" -gt 0 ] && NOTE="$NOTE · $SKIP heavy skipped (LONGRUN_BATTERY_FULL=1 to run)"
   [ "$LM_SKIP" -gt 0 ] && NOTE="$NOTE · $LM_SKIP local-model test(s) excluded"
+  [ -n "$WORKER_LIST" ] && NOTE="$NOTE · $(printf '%s\n' $WORKER_LIST | wc -l) worker test(s) serialised"
+  [ "$W_SKIP" -gt 0 ] && NOTE="$NOTE · $W_SKIP worker test(s) skipped (LONGRUN_BATTERY_WORKERS=0)"
   echo "=== battery: $pass/$total GREEN$NOTE ==="
 else
   echo "=== battery: $pass/$total FAIL=$fail$([ "$crashes" -gt 0 ] && echo " · $crashes CRASHED") ==="
