@@ -2836,6 +2836,24 @@ _SESSIONS_SURFACE_HINT = ("read a session's TODOs/thread with `sessions.peek` "
                           "`sessions.lifecycle`, or the full transcript with "
                           "`sessions.read`")
 
+#: Productive next call per repeated readonly tool (2026-12-27, session
+#: telegram: `agent.list` re-emitted after dispatching J4 instead of waiting
+#: on it). One home next to `_SESSIONS_SURFACE_HINT`; unknown tools keep the
+#: generic route text in `_repeat_success_block_note`.
+_REPEAT_NEXT_CALL = {
+    "agent.list": ("you already hold the roster; the productive next calls are "
+                   "`agentcall.launch {agents:[<A-id>],aim:...}` for a teammate, "
+                   "`sessions.peek {session:<A-id>}` before reuse, or "
+                   "`job.get`/`agentcall.wait` on the job you dispatched — "
+                   "do not re-list"),
+    "sessions.list": ("read a session with `sessions.peek {session:<id>}`, "
+                      "check its running/idle + goal verdict with "
+                      "`sessions.lifecycle`, or the full transcript with "
+                      "`sessions.read` — do not re-list"),
+    "job.get": ("wait on the dispatched job with `agentcall.wait {job:<id>}` "
+                "(bounded — never poll `job.get` in a loop)"),
+}
+
 
 # Volatile fields are masked by KEY (age/elapsed/run-id/...), never by shape:
 # masking every number or hex id made a changed row count or hash look like
@@ -2962,7 +2980,7 @@ def _mutated_path_keys(tool, args, sess=None, tracked=()):
     return keys
 
 
-def _repeat_success_block_note(tool, repeats, hints):
+def _repeat_success_block_note(tool, repeats, hints, blocked_n=0):
     """The SUCCESSFUL twin of `_repeat_block_note` (2026-12-23).
 
     A verbatim call whose observation already came back byte-identical
@@ -2974,21 +2992,35 @@ def _repeat_success_block_note(tool, repeats, hints):
     never read). Block THIS call and steer to a DIFFERENT route; the turn
     continues, and it stops only if the steer is ignored past the cap.
     """
-    if str(tool or "").startswith("sessions."):
+    if str(tool or "") in _REPEAT_NEXT_CALL:
+        route = " — " + _REPEAT_NEXT_CALL[str(tool)]
+    elif str(tool or "").startswith("sessions."):
         route = " — to " + _SESSIONS_SURFACE_HINT
     else:
         route = " that actually addresses the question"
-    return "\n".join([
+    lines = [
         "SYSTEM (harness) — CALL BLOCKED. It was NOT executed.",
         "You already called `%s` and got the IDENTICAL observation — re-running it "
         "cannot return anything new." % tool,
+    ]
+    if blocked_n:
+        # 2026-12-27 (session telegram): interpolate the per-hash blocked
+        # count, harmonised with the failed lane's `repeat #N` — no two
+        # consecutive steers for the same hash are byte-identical, so the
+        # steer escalates instead of re-anchoring the loop. Legacy direct
+        # calls (blocked_n=0) stay byte-identical for the I-2 bound
+        # (pin 5cc3409581e6).
+        lines.append("This is refusal #%d for this exact call in this chain — "
+                     "the count only grows while you re-emit it." % blocked_n)
+    lines += [
         "Do NOT repeat it. Do ONE of these NOW:",
         "  1) a DIFFERENT call%s;" % route,
         "  2) READ the skill that covers this%s;"
         % ((" — e.g. " + ", ".join(hints)) if hints else " (check your system prompt)"),
         "  3) if it is truly blocked, answer the user with ONE precise question.",
         "Do NOT repeat the same call.",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def _read_resume_call(cached, path=""):
@@ -3024,7 +3056,7 @@ def _read_resume_call(cached, path=""):
     ])
 
 
-def _repeat_cached_note(tool, repeats, cached, hints, path=""):
+def _repeat_cached_note(tool, repeats, cached, hints, path="", blocked_n=0):
     """Block note for a READ-ONLY repeat, with the cached observation.
 
     Same first line as `_repeat_success_block_note` (pins and renderers key
@@ -3037,19 +3069,28 @@ def _repeat_cached_note(tool, repeats, cached, hints, path=""):
     only re-anchors the model on it, so the note hands the exact resume CALL
     instead of the cached bytes (`_read_resume_call`).
     """
-    note = _repeat_success_block_note(tool, repeats, hints)
+    note = _repeat_success_block_note(tool, repeats, hints, blocked_n=blocked_n)
     body = str(cached or "").strip()
     resume = _read_resume_call(body, path)
     if resume:
         return note + "\n" + resume
-    if body:
+    if body and blocked_n <= 1:
+        # 2026-12-27: the cached body rides ONLY the first refusal of a
+        # chain — later refusals would re-echo bytes the model already
+        # holds and re-anchor the loop (same principle as
+        # `_read_resume_call`). Legacy direct calls (blocked_n=0) keep
+        # today's shape for pin 5cc3409581e6.
         note += ("\nThe observation below is CACHED from your last identical "
                  "call — it is byte-identical to what you already hold:\n"
                  + body[:8000])
+    elif body:
+        note += ("\nThe cached observation from your first refusal in this "
+                 "chain is NOT re-echoed — you already hold those exact "
+                 "bytes. Use them, or take the next call named above.")
     return note
 
 
-def _repeat_receipt_note(tool, repeats, recorded, hints):
+def _repeat_receipt_note(tool, repeats, recorded, hints, blocked_n=0):
     """Block note for an IDEMPOTENT-WRITE repeat, with the recorded receipt.
 
     Same first line as `_repeat_success_block_note` (pins and renderers key
@@ -3062,16 +3103,21 @@ def _repeat_receipt_note(tool, repeats, recorded, hints):
     step (which the receipt itself names, for tools that carry one) is the
     only productive move left.
     """
-    note = _repeat_success_block_note(tool, repeats, hints)
+    note = _repeat_success_block_note(tool, repeats, hints, blocked_n=blocked_n)
     body = str(recorded or "").strip()
-    if body:
+    if body and blocked_n <= 1:
         note += ("\nThe observation below is the RECORDED RECEIPT of your "
                  "earlier identical call — it already succeeded with exactly "
                  "this result and was NOT re-run:\n" + body[:8000])
+    elif body:
+        note += ("\nThe RECORDED RECEIPT from your first refusal in this "
+                 "chain is NOT re-echoed — it already succeeded with "
+                 "exactly that result, which you hold. Take the next "
+                 "call named above.")
     return note
 
 
-def _repeat_warn_note(tool, repeats):
+def _repeat_warn_note(tool, repeats, blocked_n=0):
     """VISIBLE warning for a successful-repeat chain past the blocked cap.
 
     2026-12-26 (operator order, THIRD recurrence of the `same_call_repeat`
@@ -3085,16 +3131,26 @@ def _repeat_warn_note(tool, repeats):
     `chat_tool_iters`, keepgoing rounds) — so the productive move is to
     change approach or finish, not to test whether the harness blinks.
     """
-    return "\n".join([
+    lines = [
         "SYSTEM (harness) — REPEAT WARNING: `%s` has been refused repeatedly "
         "with an identical result." % tool,
+    ]
+    if blocked_n:
+        lines.append("This chain was FORGIVEN at refusal #%d — its count "
+                     "restarted, but re-emitting the same call wastes a step "
+                     "and changes nothing." % blocked_n)
+    nxt = _REPEAT_NEXT_CALL.get(str(tool or ""))
+    if nxt:
+        lines.append("Productive next call: " + nxt + ".")
+    lines += [
         "It is answered from the RECORDED result (cache/receipt above) and "
         "will NOT be re-executed. This turn will NOT be stopped for "
         "repeating a successful call — repetition of a success is never "
         "fatal here; the turn is bounded only by the step/iteration "
         "budgets, which this warning does not extend.",
         "Change approach, use the result you already hold, or finish.",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def _repeat_record(sess, tool, repeats, lane, signature=None):
@@ -5210,9 +5266,11 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                 repeat_guard["blocked_prog"][_rkey] = frozenset(
                                     repeat_guard["progress_hashes"])
                                 _probe = True
+                    _blocked_n_h = 0
                     if _eff >= _cap_h and not _probe:
                         repeat_guard["blocked_by_hash"][_bh] = (
                             repeat_guard["blocked_by_hash"].get(_bh, 0) + 1)
+                        _blocked_n_h = repeat_guard["blocked_by_hash"][_bh]
                         # 2026-12-25: snapshot facts at FIRST refusal of
                         # this hash (the read key below already did; the
                         # post-batch gate otherwise snapshots at first
@@ -5246,14 +5304,17 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     if _ro:
                         return {"tool": tool, "ok": False, "blocked": True,
                                 "obs": _repeat_cached_note(
-                                    tool, _eff, _cached_obs, _skill_hints(tool))}
+                                    tool, _eff, _cached_obs, _skill_hints(tool),
+                                    blocked_n=_blocked_n_h)}
                     if _rcpt:
                         return {"tool": tool, "ok": False, "blocked": True,
                                 "obs": _repeat_receipt_note(
-                                    tool, _eff, _cached_obs, _skill_hints(tool))}
+                                    tool, _eff, _cached_obs, _skill_hints(tool),
+                                    blocked_n=_blocked_n_h)}
                     return {"tool": tool, "ok": False, "blocked": True,
                             "obs": _repeat_success_block_note(
-                                tool, _eff, _skill_hints(tool))}
+                                tool, _eff, _skill_hints(tool),
+                                blocked_n=_blocked_n_h)}
         tool = _card_tool_name(_raw_tool, args)   # JAG-535: one tool, one name in the card
         # HD-4: capture the call's event id so its result can name it (`caused_by`).
         _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
@@ -10773,7 +10834,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 if _batch_warns:
                     obs = (obs or "") + "\n" + _repeat_warn_note(
                         ", ".join(sorted(set(_batch_warns))),
-                        _blocked_repeat_cap + 1)
+                        _blocked_repeat_cap + 1,
+                        blocked_n=_blocked_repeat_cap + 1)
                 # 2026-11-05: the batch builder ALREADY ends the text with its own
                 # Continue line ("… delegate, or report the result"). Appending the
                 # generic one here sent two different instructions in one message.
@@ -10948,6 +11010,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     if _call_h not in _blocked_prog:
                         _blocked_prog[_call_h] = frozenset(_progress_hashes)
                     _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
+                    _bn = _blocked_by_hash[_call_h]
                     if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
                         # 2026-12-26 (operator order, THIRD recurrence):
                         # past the blocked cap a SUCCESSFUL repeat is
@@ -10972,18 +11035,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         _inject(_repeat_cached_note(
                             tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
                             _skill_hints(tool),
-                            args.get("path") if isinstance(args, dict) else ""),
+                            args.get("path") if isinstance(args, dict) else "",
+                            blocked_n=_bn),
                             "nudge")
                     elif tool in _repeat_receipt:
                         _inject(_repeat_receipt_note(
                             tool, _same_obs_n[_call_h], _call_obs.get(_call_h),
-                            _skill_hints(tool)), "nudge")
+                            _skill_hints(tool), blocked_n=_bn), "nudge")
                     else:
                         _inject(_repeat_success_block_note(
-                            tool, _same_obs_n[_call_h], _skill_hints(tool)), "nudge")
+                            tool, _same_obs_n[_call_h], _skill_hints(tool),
+                            blocked_n=_bn), "nudge")
                     if _repeat_warn:
                         _inject(_repeat_warn_note(
-                            tool, _same_obs_n[_call_h]), "nudge")
+                            tool, _same_obs_n[_call_h], blocked_n=_bn), "nudge")
                     continue
             # Per-PATH twin (iteration 2): an fs.read whose WINDOW varies each
             # round has a new call hash every time, so the branch above never
@@ -10998,6 +11063,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     if _rp_key not in _blocked_prog:
                         _blocked_prog[_rp_key] = frozenset(_progress_hashes)
                     _blocked_by_path[_rp_block] = _blocked_by_path.get(_rp_block, 0) + 1
+                    _bn_rp = _blocked_by_path[_rp_block]
                     _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
                     _rep_n = max(_read_norm_n.get(_rp_block, 0), _read_overlap_n.get(_rp_block, 0))
                     _read_warn = False
@@ -11020,10 +11086,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_repeat_cached_note(
                         tool, _rep_n, _read_last_obs.get(_rp_block),
                         _skill_hints(tool),
-                        args.get("path") if isinstance(args, dict) else ""),
+                        args.get("path") if isinstance(args, dict) else "",
+                        blocked_n=_bn_rp),
                         "nudge")
                     if _read_warn:
-                        _inject(_repeat_warn_note(tool, _rep_n), "nudge")
+                        _inject(_repeat_warn_note(tool, _rep_n, blocked_n=_bn_rp), "nudge")
                     continue
             work_steps += 1
             _total_work_steps += 1
