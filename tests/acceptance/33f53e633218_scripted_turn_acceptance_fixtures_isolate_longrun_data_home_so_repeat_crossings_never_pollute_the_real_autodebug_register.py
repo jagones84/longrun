@@ -38,6 +38,8 @@ def check(name, ok, detail=""):
 FIXTURES = [
     "263d18e43c30_repeat_guard_progress_gate_legit_rhythm_and_repeated_reads_do_not_stop_a_progressing_turn.py",
     "741a6dd00165_a_successful_repeat_can_never_kill_a_turn_cache_receipt_warning_event_budgets_only.py",
+    "d093011acec5_a_varying_max_bytes_fs_read_loop_on_one_path_is_blocked_pre_dispatch_and_unrelated_progress_does_not_reset_the_blocked_chain_but_an_edit_to_the_path_re_allows_reads.py",
+    "ee2f020cb216_a_turn_that_only_re_reads_identical_bytes_amid_rotating_harness_injections_stops_no_progress_by_the_fact_free_cap_never_by_a_repeat_stop.py",
 ]
 
 # A) static: both fixtures isolate the data home before importing longrun.

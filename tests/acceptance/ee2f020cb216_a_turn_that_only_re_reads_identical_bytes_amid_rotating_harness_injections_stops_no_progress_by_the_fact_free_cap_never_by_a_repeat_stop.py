@@ -46,6 +46,8 @@ for _k in ("CONFIG_DIR", "SESSIONS_DIR", "GRAPH_DIR", "EDITS_DIR", "RUNS_DIR",
     _p = os.path.join(TMP, _k.lower())
     os.environ["LONGRUN_" + _k] = _p
     os.makedirs(_p, exist_ok=True)
+os.environ["LONGRUN_DATA_HOME"] = os.path.join(TMP, "home")
+os.makedirs(os.environ["LONGRUN_DATA_HOME"], exist_ok=True)
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 os.environ["LONGRUN_OFFLINE"] = "1"
 os.environ["LONGRUN_CHAT_TOOL_STEPS"] = "60"
