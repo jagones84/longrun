@@ -3013,6 +3013,20 @@ def status(repo):
                 staged.append(dict(row, status=_CODES.get(x, "M")))
             if y != " ":
                 unstaged.append(dict(row, status=_CODES.get(y, "M")))
+    # Scratch deliveries count as written: `.longrun/scratch/` is gitignored,
+    # so plain `git status` never lists a delivery written there, while a
+    # repo-root file does show up — pushing agents to dirty the checkout.
+    # List ignored untracked files under scratch explicitly (deduped).
+    _seen = {r.get("path") for r in untracked}
+    _scr = _run(repo, ["-c", "core.quotepath=false", "ls-files", "-z",
+                       "--others", "--ignored", "--exclude-standard",
+                       "--", ".longrun/scratch"])
+    if _scr.get("ok"):
+        for _p in (_scr.get("out") or "").split("\0"):
+            _p = _p.strip()
+            if _p and _p not in _seen:
+                untracked.append({"path": _p, "status": "U"})
+                _seen.add(_p)
     _merge_counts(staged, _numstat(repo, cached=True))
     _merge_counts(unstaged, _numstat(repo))
     for rows in (staged, unstaged, untracked, conflicted):
