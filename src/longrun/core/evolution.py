@@ -2524,7 +2524,7 @@ def prompt_section_text(sess=None, ws=None):
             "`gitevolve` skill below: ONE source, follow it.\n")
     generic = [
         "- ONE tool, `evolve`: `status` -> `create{name}` -> edit+test INSIDE worktree -> `commit{name, summary, changes, why}` -> `review` BEFORE merge -> `merge` (or `abandon`). Target = workspace repo (or `repo:<path>`); `self:true` = harness. SELF source change with NO test change is refused. **Integrate ONE branch at a time** with `evolve{action:'merge'}` — it lands `git merge --no-ff`; **REBASE is the EXCEPTION** (private branch only, tags `merged/<name>`).",
-        "- CONFLICTS ARE HARMONISED: `rebase{name, resolve:true}` leaves the branch OPEN with the files named; reconcile BOTH intents via the common ancestor, then `continue{name}` (refuses on markers) or `abort{name}`.",
+        "- CONFLICTS ARE HARMONISED in the worktree (`rebase{name, resolve:true}` leaves it OPEN) — reconcile both intents via the common ancestor, then `continue{name}` or `abort{name}`; the full flow is the `gitevolve` skill below.",
         "- COMMITTED work only: `merge` takes nothing else, and a turn owning a worktree must not END DIRTY (commit, or `git.note_add` the remainder). WEBUI: keep the active page; visual proof via Chrome DevTools MCP or `not verified`.",
     ]
     if flag:

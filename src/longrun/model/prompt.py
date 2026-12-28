@@ -85,9 +85,8 @@ CAPABILITY_RULE = (
     "When the user asks about YOUR OWN capabilities \u2014 which tools you have, "
     "whether a tool exists, where your rules or memory live, what you can do \u2014 "
     "answer FROM YOUR PROMPT: the `Tool registry` block above, `self.info` (the tool `self`), or "
-    "`skills.list` (skills{action:'list'}). When asked which MODEL or provider you are, or whether "
-    "you run locally, answer from the `Runtime` section or `self.info.llm` (the model that answered "
-    "the last turn is `self.info.llm.last_run_model`). NEVER run `shell.exec`/`git.run` (ls, find, "
+    "`skills.list` (skills{action:'list'}); the `Runtime` section names the model and provider you "
+    "answer on (`self.info.llm`). NEVER run `shell.exec`/`git.run` (ls, find, "
     "git status) to answer a question about yourself: that inspects the machine, not you."
 )
 
