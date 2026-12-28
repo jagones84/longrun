@@ -1,0 +1,10 @@
+# Example counterpart of config/editor_context.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/editor_context.local.yaml (or edit via WebUI Settings) to override.
+
+ttl_secs: 900
+max_selection_chars: 8000
+max_diagnostics: 30
+max_file_chars: 400
+max_message_chars: 300

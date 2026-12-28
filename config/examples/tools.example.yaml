@@ -1,0 +1,699 @@
+# Example counterpart of config/tools.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/tools.local.yaml (or edit via WebUI Settings) to override.
+
+version: '0.2'
+answer_cache:
+  enabled: false
+  ttl_secs: 3600
+  max_entries: 256
+egress:
+  allow_hosts: []
+sandbox:
+  backend: none
+  image: python:3.12-alpine
+  timeout_secs: 900
+  network: true
+  memory_mb: 256
+  pids_limit: 128
+  cpus: '1.0'
+  workspace: sandbox
+approvals:
+  timeout_secs: 300
+  max_records: 500
+  allow_nucleous_write: false
+  kinds:
+    memory: auto
+    proposals: required
+    skills: required
+    subagent: auto
+evo:
+  worktrees_root: ~/.config/superpowers/worktrees/longrun
+  base_branch: Experimental-Refactor
+  merge_branch: Experimental-Refactor
+  remote: ''
+language:
+  output: auto
+runtime:
+  keepgoing_max: 16
+  no_progress_rounds: 2
+  fact_free_rounds: 8
+  goal_unverified_rounds: 4
+  blocked_repeat_cap: 2
+  repeat_success_cap: 3
+  repeat_progress_window: 3
+  repeat_probe_progress: 3
+  repeat_receipt_tools:
+  - evolve.commit
+  failed_repeat_cap: 3
+  job_create_open_cap: 12
+  job_create_session_cap: 30
+  job_create_session_window_secs: 86400
+  model_error_retries: 2
+  max_wall_secs: 7200
+  subagent_max_depth: 3
+  max_parallel_tools: 8
+  dispatch_wait_secs: 7200
+  restart_resume_window_secs: 60
+  restart_resume_max: 10
+  restart_idle_wait_secs: 1800
+  restart_refuse_same_build: true
+  shutdown_budget_secs: 10
+  stale_remediation_enabled: 1
+  stale_remediation_interval_secs: 30
+  stale_remediation_cooldown_secs: 600
+  stale_remediation_max_attempts: 3
+  stale_remediation_window_secs: 3600
+  git_log_deadline_secs: 10
+  git_log_cache_secs: 10
+  diagnostics_cache_secs: 5
+  diagnostics_deadline_secs: 1
+  health_llm_probe_timeout_secs: 6
+  invalid_reply_cap: 4
+  after_stage_mode: log-only
+  after_stage_shadow: 'on'
+  conversation_health_mode: log-only
+  inject_identical_cap: 1
+context:
+  tool_obs_limit: 16000
+  render_max: 200000
+  offload_head: 1500
+  offload_tail: 600
+  history_log_max: 200000
+  offload_window_min: 20
+  offload_window_max: 2000
+  reference_max_chars: 4000
+  reference_role_max_chars: 1200
+  skills_prompt_max_chars: 2600
+  memory_prompt_max_chars: 1200
+  memory_item_chars: 120
+  memory_lessons_cap: 4
+  meter_hint_max_chars: 1200
+  meter_hint_lessons_cap: 4
+  rules_prompt_max_bytes: 131072
+  shell_capture_max: 200000
+  fs_read_max_bytes: 65536
+  sandbox_max_output_bytes: 2097152
+  acceptance_max_predicates: 20
+  acceptance_max_predicate_len: 200
+  acceptance_missing_items: 6
+  acceptance_missing_chars: 300
+  chat_tool_steps: 256
+  chat_tool_iters: 4200
+  plan_first_steps: 3
+  fanout_max_steps: 12
+  open_todo_brief_limit: 10
+  chat_close_actions: 3
+  chat_midwork_rearms: 3
+  plan_tool_steps: 3
+  subagent_wait_secs: 144000
+  diagnostics_auto_enabled: 1
+  diagnostics_auto_cooldown_secs: 300
+  diagnostics_auto_repeat_threshold: 3
+  diagnostics_auto_max_notes_per_turn: 3
+tool_obs_limits: {}
+limits:
+  router_retries: 5
+  router_backoff: 0.75
+  router_backoff_max: 8.0
+  router_backoff_jitter: 0.5
+  model_load_timeout_secs: 900
+  router_idle_timeout_secs: 120.0
+  connect_timeout_secs: 3.0
+  max_tokens: 16384
+  context_reserve: 4096
+  compact_force_ratio: 0.5
+  summarizer_max_chars: 60000
+  context_budget: 262144
+  context_keep_recent: 8
+  context_retrieval_k: 3
+  repeat_guard_enabled: true
+  repeat_min_period: 20
+  repeat_max_period: 240
+  repeat_limit: 4
+  http_max_body_bytes: 8388608
+  feed_replay_max: 300
+  chat_stream_idle_secs: 900.0
+  turn_stale_secs: 900.0
+  think_flush_secs: 0.08
+  think_live_cap: 0
+  events_keep: 200000
+  events_prune_secs: 900.0
+  cost_retention_days: 30
+  feed_events_max: 800
+  prune_batch: 50000
+  tool_event_max: 4000
+  journal_max_chars: 20000
+  thread_digest_max: 1500
+  thread_line_max: 240
+  thread_groups_max: 2000
+  memory_core_max: 4000
+  memory_max_records: 300
+  offload_keep_files: 200
+  offload_keep_days: 30.0
+  fs_edit_max_edits: 50
+  fs_edit_stale_guard: true
+  artifacts_list_limit: 5000
+  skill_max_zip_bytes: 20971520
+  skill_max_unzip_bytes: 62914560
+  skill_max_files: 500
+  graph_orphan_days: 14.0
+  job_retries: 1
+  handoff_max_hops: 0
+  session_inbox_max_events: 500
+  team_local_slots: 1
+  require_heldout: true
+  tls_enabled: true
+shell:
+  max_shells: 8
+  idle_timeout_secs: 3600
+  backlog: 2000
+  env_passthrough: []
+webhooks:
+  max_hooks: 20
+  max_body_kb: 256
+  deliveries_keep: 50
+  dedupe_window_secs: 600
+  max_per_minute: 6
+  payload_chars: 6000
+telegram:
+  poll_timeout_secs: 30
+  edit_throttle_ms: 800
+  max_message_chars: 4000
+  pair_code_ttl_secs: 900
+  typing_heartbeat_secs: 4
+  think_preview_chars: 1200
+  verbose_preview_chars: 600
+  models_page_size: 8
+  skills_page_size: 8
+  allowed_updates:
+  - message
+  - callback_query
+reasoning:
+  enabled: true
+  effort: max
+  format: auto
+  max_tokens: 32768
+  budgets:
+    minimal: 2048
+    low: 8192
+    medium: 16384
+    high: 24000
+    xhigh: 32000
+    max: 32000
+  budget_floor: 1024
+  budget_ceiling: 32000
+  budget_reserve: 1024
+verifier:
+  enabled: true
+  command: ''
+  timeout_secs: 120
+  paths: []
+  closeout: false
+goal_verify:
+  acceptance: true
+  judge: true
+  judge_model: ''
+  max_auto_rounds: 10
+turn_verify:
+  enabled: true
+  model: ''
+  max_rounds: 6
+agent_model:
+  enabled: false
+  timeout_secs: 300
+budget:
+  max_tokens_per_run: 0
+  max_usd_per_day: 0
+  warn_pct: 0.8
+bestofn:
+  enabled: false
+  n: 1
+  min_score: 0.0
+  on_actions: false
+difficulty:
+  enabled: true
+  easy_n: 1
+  medium_n: 2
+  hard_n: 3
+  medium_at: 0.35
+  hard_at: 0.65
+skills_miner:
+  min_len: 3
+  min_count: 3
+  max_len: 6
+  category: created
+  verify_timeout: 60
+  forge_on_evolve: true
+  forge_per_run: 1
+  promote_per_run: 1
+  verify_repeats: 1
+  max_cost_ratio: 2.0
+  smoke_set: false
+  retire_after_days: 14
+loop_detection:
+  enabled: true
+  window: 50
+  warn: 30
+  hard: 50
+  per_tool:
+    shell:
+      warn: 100
+      hard: 200
+llm:
+  native_tools: true
+  native_tools_max: 31
+tools:
+  shell:
+    enabled: true
+    approval: required
+    auto_approve:
+    - ^ls(\s|$)
+    - ^pwd$
+    - ^whoami$
+    - ^id(\s|$)
+    - ^date(\s|$)
+    - ^uname(\s|$)
+    - ^hostname$
+    - ^cat(\s|$)
+    - ^head(\s|$)
+    - ^tail(\s|$)
+    - ^wc(\s|$)
+    - ^echo(\s|$)
+    - ^printf(\s|$)
+    - ^find(\s|$)
+    - ^rg(\s|$)
+    - ^grep(\s|$)
+    - ^env$
+    - ^which(\s|$)
+    - ^status$
+    - ^stop$
+    deny:
+    - pattern: \brm\b(?=[^\n]*\s(?:-[a-zA-Z]*[rR][a-zA-Z]*\s|--recursive\b))(?=[^\n]*\s(?:-[a-zA-Z]*[fF][a-zA-Z]*\s|--force\b))[^\n]*\s(?:/(?:(?:\*|\S*\.\.)?/?(?![\w./-])|(?:usr|etc|var|boot|lib|lib64|bin|sbin|opt|root|home|srv)(?![\w./-]))|(?:~|\$\{?HOME\}?)/?(?![\w./-]))
+      proof: 30cd9dc25f00_deny_root_system_dirs
+    - pattern: /proc/[^\s;|&<>'"]*/(environ|mem|cmdline)\b
+      proof: 9f82f7615ae1_proc_cmdline_deny
+    - pattern: \bmkfs(\.[a-z0-9]+)?(\s|$)
+      proof: 27012381a7ad_deny_root_delete_and_proc_environ
+    - pattern: \bdd\s+if=/dev/(zero|random)
+      proof: 27012381a7ad_deny_root_delete_and_proc_environ
+    - pattern: \bdd[^\n]*\bof=/dev/(sd|nvme|mmcblk|hd|vd|disk)
+      proof: 27012381a7ad_deny_root_delete_and_proc_environ
+    - pattern: :\s*\(\s*\)\s*\{
+      proof: 27012381a7ad_deny_root_delete_and_proc_environ
+    - pattern: '>\s*/dev/(sd|nvme|mmcblk)'
+      proof: ea0f93cdcc63_never_fired_guardrail_proof
+    - pattern: LONGRUN_TOKEN
+      why: the API bearer is the operator's credential — a tool call never needs to read it, and reading it would let a command
+        act as the operator
+      proof: 27012381a7ad_deny_root_delete_and_proc_environ
+    - pattern: (?:^|[\s'"=:(/])\.env(?!\.template\b)(?:\.[^\s'";|&<>()]*)?(?=$|[\s'";|&<>()])
+      why: the env file holds the API bearer and every provider key — read what is configured with `self.info` or the providers
+        list, and `.env.template` shows the shape
+      proof: f36dc8cfc8f1_env_denied_by_name
+    - pattern: (?:127\.0\.0\.1|0\.0\.0\.0|\[::1\])[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)
+      proof: fab07ee124d0_control_api_host_aliases
+      why: a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*);
+        the agent has no policy-write verb
+    - pattern: localhost[^\n]*/api/(jobs|agents|teams|architect|tools|settings|docs|fs|edits|git)
+      proof: fab07ee124d0_control_api_host_aliases
+      why: a tool call must not reach the control API around the gate — call the tool itself (fs.*, docs, self.*, sessions.*);
+        the agent has no policy-write verb
+    - pattern: \bforge\.py\b\s+(?:acp|agent(?=\s|$)|agents|approvals|architect|blackboard|chat|checkpoints|context|control|costs|docs|edits|embedding|eval|evals-baseline|fs|git|goal|golden-answers|harness-audit|hooks|improve|index|jobs|knowledge|market|mcp|memory|meta|models|paperclip-bot|plan|providers|research|roles|routines|routing|rules|runs|sessions|setup|subagent|swarm|tasks|teams|telegram|tools|voice|webhooks|workspace)\b
+      proof: ed1e37a4b26d_cli_control_deny
+      why: the CLI is the OPERATOR's control client — running it from a tool call reaches the same control plane the rules
+        above deny around the gate; use the tool itself (fs.*, docs, self.*, goal, memory, sessions.*), never the CLI
+    - pattern: (?:>>?|\btee\b)[^\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\.db|events\.db|job_costs\.jsonl|job_feedback\.jsonl|agents\.json|teams\.json|jobs\.json|approvals(-v02)?\.json|memory_attribution\.json|optimizer_runs\.jsonl|skills\.digests\.json|policy_hits\.json|webhooks\.json|telegram\.json|routines\.json|prices\.json|sequences\.json)
+      proof: 1a639b83fc13_harness_state_write_guard
+    - pattern: \b(rm|mv|truncate|shred|dd|cp|install)\b[^\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\.db|events\.db|job_costs\.jsonl|job_feedback\.jsonl|agents\.json|teams\.json|jobs\.json|approvals(-v02)?\.json|memory_attribution\.json|optimizer_runs\.jsonl|skills\.digests\.json|policy_hits\.json|webhooks\.json|telegram\.json|routines\.json|prices\.json|sequences\.json)
+      proof: 1a639b83fc13_harness_state_write_guard
+    - pattern: (?:python[0-9.]*|node|perl|ruby)\b[^\n]*(?:\s-c\b|\s-e\b|\s-\s*<<|<<)[\s\S]{0,600}?(?:events\.db|job_costs\.jsonl|job_feedback\.jsonl|memory_attribution\.json|optimizer_runs\.jsonl|skills\.digests\.json|policy_hits\.json|webhooks\.json|telegram\.json|routines\.json|prices\.json|sequences\.json|data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\.db|agents|teams|jobs|approvals(-v02)?)\b)
+      proof: 1a639b83fc13_harness_state_write_guard
+      why: an interpreter one-liner or heredoc naming a harness store is refused READ AND WRITE alike — the pattern cannot
+        tell them apart; to READ one of these files use `fs.read` (the read door), and to write your output use `fs.write`
+        under the workspace
+    - pattern: \b(cat|head|tail|less|more|strings|xxd|od|base64|cp|rsync|scp)\b[^\n]*data/heldout
+      proof: c9acf15a5b30_trace_store_shell_deny
+    - pattern: tools\.overlay\.(?:ya?ml|json)
+      proof: 90c6663d92aa_policy_overlay_is_not_agent_writable
+      why: 'the policy overlay IS the permission layer — an overlay `deny: []` erases a hard deny; change a tool''s policy
+        from Settings > Tools & approvals, never by writing the overlay from a tool call'
+    - pattern: (?:(?<![0-9])>>?|\btee\b|\b(?:rm|mv|truncate|shred|dd|cp|install)\b)[^\n]*\.longrun/config/
+      proof: e33aea0c8463_agent_config_dir_is_not_writable
+      why: the app config dir holds the global rules and the model/routing configs — propose a rule change (improve), never
+        write them from a tool call
+    - pattern: (src/longrun/watchdog\.py|\.longrun/(?:data/)?evo(?:/|$)(?!-)|\.config/longrun/watchdog)
+      proof: d12f6353b547_watchdog_write_lock
+      why: the watchdog is the immutable safety net — rewriting its code (or its last_good state) defeats the automatic rollback
+        that keeps a broken self-evolution from killing the agent; the code is a hard, non-liftable lock, changed only as
+        an operator-reviewed commit
+  fs.read:
+    enabled: true
+    approval: auto
+    roots:
+    - .
+    - ~/Repositories
+    deny:
+    - pattern: (^|/)\.env(\.(?!template$)[^/]*)?$
+      why: the env file holds the API bearer and every provider key — reading it would hand a tool the operator's credentials;
+        `self.info` and the providers list show what is configured, and `.env.template` shows the shape
+      proof: 92efbdba4660_fs_door_deny_single_truth
+    - pattern: (^|/)data/heldout(/|$)
+      why: the sealed held-out judge grades this harness — an agent may not read the cases it is graded on
+      proof: ddf4f608d516_trace_store_deny
+  fs.write:
+    enabled: true
+    approval: required
+    roots:
+    - .
+    - ~/Repositories
+    deny:
+    - pattern: (^|/)\.env(\.(?!template$)[^/]*)?$
+      why: the env file holds the API bearer and every provider key — writing it would let a tool rewrite the harness's own
+        credentials
+      proof: d03cdd488101_fs_write_deny
+    - pattern: (^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)
+      why: data/runs, sessions, threads, heldout, proposals and improvement are the harness's evidence about itself — writing
+        them would rewrite the record; write your own files under the workspace
+      proof: ddf4f608d516_trace_store_deny
+    - pattern: (^|/)data/goals(/|$)
+      why: the durable goal store holds a session's objective and the harness's stored verification verdict — writing it would
+        rewrite the agent's own goal or forge its pass (OWASP ASI01); set or edit a goal with the `goal` tool, never by writing
+        the record
+      proof: 1f3a52f3bdcb_goal_store_write_guard
+    - pattern: (^|/)data/(agents|teams|jobs|approvals(-v02)?)\.json$
+      why: the org chart (agents.json), team membership (teams.json), the durable job ledger (jobs.json) and the approval
+        record (approvals*.json) are the harness's authority/record about itself — writing them would let a tool rewrite its
+        own role, team or approvals; use the agents/teams/jobs tools
+      proof: 1a639b83fc13_harness_state_write_guard
+    - pattern: (^|/)data/(job_costs\.jsonl|job_feedback\.jsonl)$
+      why: the per-job cost and backward-feedback ledgers are the harness's record about itself (the S2 loop reads job_feedback)
+        — write your own files under the workspace
+      proof: 9735e7aaa98b_ledger_write_guard
+    - pattern: (^|/)data/(memory_attribution\.json|optimizer_runs\.jsonl)$
+      why: memory_attribution.json records how often each memory was USED (the signal the improvement loop reads) and optimizer_runs.jsonl
+        is the optimizer's audit trail — writing them would poison or erase that record; write your own files under the workspace
+      proof: b1cefb7c5e72_selfimprove_ledger_guard
+    - pattern: (^|/)data/(skills\.digests\.json|policy_hits\.json)$
+      why: skills.digests.json is the skill trust baseline (the sha256 each SKILL.md is checked against) and policy_hits.json
+        is the policy hit ledger the optimizer reads — writing them would defeat the tamper check or poison the improvement
+        analysis; the harness writes both itself
+      proof: 645c211d6e86_data_home_record_guard
+    - pattern: (^|/)data/webhooks\.json$
+      why: webhooks.json is the webhook store (its hook definitions and their secrets) — writing it would add an outbound
+        hook that exfiltrates, or forge inbound hook state; configure channels from Settings > Channels
+      proof: da23eb215139_webhook_store_guard
+    - pattern: (^|/)data/telegram\.json$
+      why: 'telegram.json is the Telegram channel binding (the pairing gate: the authorised chats and the pending codes) —
+        writing it would let a tool self-pair an unauthorised chat or rebind the channel; pair from the Telegram channel /
+        Settings > Channels'
+      proof: e1c78bf10f5e_telegram_binding_guard
+    - pattern: (^|/)data/(routines\.json|prices\.json)$
+      why: routines.json is the durable routine registry (a write could register or rewrite an automation that fires later)
+        and prices.json is the model-price cache the cost accounting reads — the harness writes both itself; manage routines
+        from Settings > Automation
+      proof: 786b63595551_routine_and_price_guard
+    - pattern: (^|/)data/sequences\.json$
+      why: sequences.json is the harness's record of the tool sequences it has run — the input the self-improvement mining
+        reads to propose skills; a write would poison its own improvement input; write your own files under the workspace
+      proof: 0986d82a856c_sequence_history_guard
+    - pattern: (^|/)data/(graphs|checkpoints|blackboard|edits)(/|$)
+      why: data/graphs (the plan/task state the completion gate reads), data/checkpoints (the rollback snapshots), data/blackboard
+        (the team board) and data/edits (the undo/rewind journal) are the harness's record about itself — writing them would
+        forge a `done` step, erase a rollback point or hide an edit; the app writes them in-process, work in the workspace
+        instead
+      proof: 3c5f3c1434d2_plan_history_store_guard
+    - pattern: (^|/)data/(knowledge(/|$)|embedding/costs\.db$)
+      why: data/knowledge holds the global knowledge base (the agent's authored notebooks of sources it retrieves from) and
+        data/embedding/costs.db is the embedding cost ledger — writing them would poison its own retrieval or falsify the
+        operator's cost accounting; the harness writes both itself (the `knowledge` tool and the embed path)
+      proof: 5318167158cb_knowledge_and_cost_store_guard
+    - pattern: (^|/)data/events\.db(-(wal|shm|journal))?$
+      why: events.db is the harness's audit log — writing it (or its SQLite -wal/-shm/-journal sidecar) would rewrite history
+      proof: 7a57f3e4b097_eventsdb_sidecar_guard
+  fs.edit:
+    enabled: true
+    approval: required
+    roots:
+    - .
+    - ~/Repositories
+    deny:
+    - pattern: (^|/)\.env(\.(?!template$)[^/]*)?$
+      why: the env file holds the API bearer and every provider key — editing it would let a tool rewrite the harness's own
+        credentials
+      proof: ea0f93cdcc63_never_fired_guardrail_proof
+    - pattern: (^|/)data/(runs|sessions|threads|heldout|proposals|improvement)(/|$)
+      why: the harness's own evidence store — an edit there would rewrite the record it audits itself with; work in the workspace
+        instead
+      proof: ddf4f608d516_trace_store_deny
+    - pattern: (^|/)data/goals(/|$)
+      why: the durable goal store holds a session's objective and the harness's stored verification verdict — an edit would
+        rewrite the agent's own goal or forge its pass (OWASP ASI01); use the `goal` tool
+      proof: 1f3a52f3bdcb_goal_store_write_guard
+    - pattern: (^|/)data/(agents|teams|jobs|approvals(-v02)?)\.json$
+      why: the org chart (agents.json), team membership (teams.json), the durable job ledger (jobs.json) and the approval
+        record (approvals*.json) are the harness's authority/record about itself — an edit would rewrite a tool's own role,
+        team or approvals; use the agents/teams/jobs tools
+      proof: 1a639b83fc13_harness_state_write_guard
+    - pattern: (^|/)data/(job_costs\.jsonl|job_feedback\.jsonl)$
+      why: the per-job cost and backward-feedback ledgers are the harness's record about itself — an edit would rewrite the
+        record it audits itself with
+      proof: 9735e7aaa98b_ledger_write_guard
+    - pattern: (^|/)data/(memory_attribution\.json|optimizer_runs\.jsonl)$
+      why: memory_attribution.json is the memory-usage signal the improvement loop reads and optimizer_runs.jsonl is the optimizer's
+        audit trail — an edit would poison or erase that record
+      proof: b1cefb7c5e72_selfimprove_ledger_guard
+    - pattern: (^|/)data/(skills\.digests\.json|policy_hits\.json)$
+      why: skills.digests.json is the skill trust baseline and policy_hits.json is the policy hit ledger the optimizer reads
+        — an edit would defeat the tamper check or poison the improvement analysis
+      proof: 645c211d6e86_data_home_record_guard
+    - pattern: (^|/)data/webhooks\.json$
+      why: webhooks.json is the webhook store (hook defs and their secrets) — an edit would add an exfiltrating outbound hook
+        or forge inbound state; configure channels from Settings > Channels
+      proof: da23eb215139_webhook_store_guard
+    - pattern: (^|/)data/telegram\.json$
+      why: telegram.json is the Telegram channel binding (the pairing gate) — an edit would let a tool self-pair an unauthorised
+        chat or rebind the channel; pair from the Telegram channel / Settings > Channels
+      proof: e1c78bf10f5e_telegram_binding_guard
+    - pattern: (^|/)data/(routines\.json|prices\.json)$
+      why: routines.json is the durable routine registry and prices.json is the model-price cache the cost accounting reads
+        — an edit would register a rogue automation or falsify cost; the harness writes both itself
+      proof: 786b63595551_routine_and_price_guard
+    - pattern: (^|/)data/sequences\.json$
+      why: sequences.json is the harness's record of the tool sequences it has run — an edit would poison the input the self-improvement
+        mining reads to propose skills
+      proof: 0986d82a856c_sequence_history_guard
+    - pattern: (^|/)data/(graphs|checkpoints|blackboard|edits)(/|$)
+      why: data/graphs (the plan/task state), data/checkpoints (the rollback snapshots), data/blackboard (the team board)
+        and data/edits (the undo/rewind journal) are the harness's record about itself — an edit would forge a `done` step,
+        erase a rollback point or hide an edit; work in the workspace instead
+      proof: 3c5f3c1434d2_plan_history_store_guard
+    - pattern: (^|/)data/(knowledge(/|$)|embedding/costs\.db$)
+      why: data/knowledge is the global knowledge base (the agent's authored notebooks of sources it retrieves from) and data/embedding/costs.db
+        is the embedding cost ledger — an edit would poison its own retrieval or falsify cost; the harness writes both itself
+      proof: 5318167158cb_knowledge_and_cost_store_guard
+    - pattern: (^|/)data/events\.db(-(wal|shm|journal))?$
+      why: events.db is the harness's audit log — an edit (or of its SQLite -wal/-shm/-journal sidecar) would rewrite history
+      proof: 7a57f3e4b097_eventsdb_sidecar_guard
+  git:
+    enabled: true
+    approval: required
+    roots:
+    - .
+    - ~/Repositories
+    auto_approve:
+    - ^status(\s|$)
+    - ^(log|diff|show)(?!.*--output)(\s|$)
+    - ^branch(\s+(-a|-r|-v|-vv|--all|--remotes|--list|--verbose|--show-current|--contains|--merged|--no-merged|--points-at)\b|$)
+    - ^remote(\s+(-v|--verbose|show|get-url)\b|$)
+    - ^rev-parse(\s|$)
+    - ^describe(\s|$)
+    - ^ls-files(\s|$)
+    - ^tag(\s+(-l|--list|-n[0-9]*|--contains|--merged|--points-at)\b|$)
+    always_ask:
+    - pattern: ^push(\s|$)
+      proof: 640cd0e59c63_git_push_allowed
+    - pattern: ^(log|diff|show)\b.*--output
+      proof: 50ec26867741_git_readonly_autapprove
+    deny: []
+  git.status:
+    approval: auto
+  git.log:
+    approval: auto
+  git.diff:
+    approval: auto
+  git.compare:
+    approval: auto
+  git.branches:
+    approval: auto
+  git.tags:
+    approval: auto
+  git.worktrees:
+    approval: auto
+  git.review:
+    approval: auto
+  http:
+    enabled: true
+    approval: required
+    auto_approve: []
+    allow_hosts:
+    - 127.0.0.1
+    - localhost
+  browser:
+    enabled: true
+    approval: required
+    auto_approve: []
+    allow_hosts: []
+  web:
+    enabled: true
+    approval: auto
+    auto_approve: []
+  diff:
+    enabled: true
+    approval: auto
+    roots:
+    - .
+    - ~/Repositories
+  self:
+    enabled: true
+    approval: auto
+  reconcile:
+    enabled: true
+    approval: auto
+  skills:
+    enabled: true
+    approval: auto
+  index:
+    enabled: true
+    approval: auto
+  knowledge:
+    enabled: true
+    approval: auto
+  docs:
+    enabled: true
+    approval: auto
+  sessions:
+    enabled: true
+    approval: auto
+  workspace:
+    enabled: true
+    approval: required
+  chapters:
+    enabled: true
+    approval: auto
+  context:
+    enabled: true
+    approval: auto
+  memory:
+    enabled: true
+    approval: auto
+  memory.set_core:
+    approval: required
+  memory.clear_core:
+    approval: required
+  memory.forget:
+    approval: required
+  memory.purge:
+    approval: required
+  improve:
+    enabled: true
+    approval: auto
+  matrix:
+    enabled: true
+    approval: auto
+  harness:
+    enabled: true
+    approval: auto
+  evolve:
+    enabled: true
+    approval: auto
+  matrix.git_reset:
+    enabled: true
+    approval: required
+  matrix.git_push:
+    enabled: true
+    approval: required
+  matrix.checkpoint_rollback:
+    enabled: true
+    approval: required
+  matrix.clean_trash:
+    enabled: true
+    approval: required
+  matrix.webui_reset:
+    enabled: true
+    approval: required
+  matrix.remove:
+    enabled: true
+    approval: required
+  python:
+    enabled: true
+    approval: required
+  process:
+    enabled: true
+    approval: required
+    auto_approve:
+    - ^list$
+  glob:
+    enabled: true
+    approval: auto
+    roots:
+    - .
+    - ~/Repositories
+  human:
+    enabled: true
+    approval: auto
+  agent:
+    enabled: true
+    approval: auto
+  team:
+    enabled: true
+    approval: auto
+  job:
+    enabled: true
+    approval: auto
+  routine:
+    enabled: true
+    approval: auto
+  session:
+    enabled: true
+    approval: auto
+  webui:
+    enabled: true
+    approval: auto
+  provider:
+    enabled: true
+    approval: auto
+  mcp:
+    enabled: true
+    approval: auto
+  skill:
+    enabled: true
+    approval: auto
+  kb:
+    enabled: true
+    approval: auto
+  pmcp__gateway.health:
+    enabled: true
+    approval: auto
+  pmcp__gateway.config_status:
+    enabled: true
+    approval: auto
+  pmcp__gateway.tasks_list:
+    enabled: true
+    approval: auto
+  pmcp__gateway.catalog_search:
+    enabled: true
+    approval: auto
+  pmcp__gateway.describe:
+    enabled: true
+    approval: auto
+  pmcp__gateway.invoke:
+    enabled: true
+    approval: required
+  time__get_time_ago:
+    enabled: true
+    approval: required
+  python_sandbox__run_python_code:
+    enabled: true
+    approval: auto

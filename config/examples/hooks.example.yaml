@@ -1,0 +1,11 @@
+# Example counterpart of config/hooks.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/hooks.local.yaml (or edit via WebUI Settings) to override.
+
+hooks:
+- event: PreToolUse
+  matcher: ^(git|shell|python)(\..+)?$
+  command: python3 scripts/hooks/guard_git.py
+  timeout_secs: 10
+  block_on_fail: true

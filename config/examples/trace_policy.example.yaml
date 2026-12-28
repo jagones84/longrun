@@ -1,0 +1,9 @@
+# Example counterpart of config/trace_policy.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/trace_policy.local.yaml (or edit via WebUI Settings) to override.
+
+enabled: true
+delegation_revalidation: true
+consent_budget: 12
+intent_fence: true

@@ -1,0 +1,99 @@
+# Example counterpart of config/compaction.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/compaction.local.yaml (or edit via WebUI Settings) to override.
+
+compaction:
+  trigger_pct: 70
+  target_pct: 30
+  keep_recent: 4
+  keep_recent_min_tokens: 15000
+  overflow_note: true
+  summarizer:
+    mode: llm
+    input_max_chars: 40000
+    output_max_chars: 6000
+    max_parts: 24
+    instruction: 'Summarize the OLDER turns above. Write your reasoning in a private
+
+      <analysis>...</analysis> block FIRST. Output NOTHING of it after
+
+      </analysis> — that block is stripped before this summary is inserted, so
+
+      put facts and quote-worthy text in the sections, never in the scratchpad.
+
+
+      Target about 1000 tokens. Do NOT aim for 10x compression: a summary that
+
+      keeps the WHY is worth more than a short one that loses it. Reply in the
+
+      same language as the transcript.
+
+
+      Use EXACTLY these headings, in EXACTLY this order, even when a section is
+
+      empty (write "none"):
+
+
+      ## USER MESSAGES (verbatim)
+
+      Quote the user''s own words, in order, character-for-character. Never
+
+      paraphrase, never translate, never tidy the spelling. Keep their
+
+      preferences and any commitment they stated (what was agreed to do or NOT
+
+      do).
+
+
+      ## MUST SURVIVE VERBATIM
+
+      Copy exactly, with no edits: file paths, shell commands, error strings,
+
+      test names, versions, numbers, ids, acceptance criteria. If it must be
+
+      typed again later without a typo, it belongs here.
+
+
+      ## DECISIONS AND REJECTED ALTERNATIVES
+
+      Each decision with its one-line reason, and each alternative that was
+
+      REJECTED with the reason it was rejected. A decision without its why gets
+
+      silently reversed on the next turn.
+
+
+      ## FILES TOUCHED AND WHY
+
+      The path and the reason it changed. NEVER the file contents — they are
+
+      re-readable; the reason is not.
+
+
+      ## ERRORS AND THEIR FIX
+
+      What failed (the error, short) and what resolved it. This is what stops
+
+      the next turn from re-running a dead branch.
+
+
+      ## CURRENT STATE AND NEXT ACTION
+
+      Where things stand, then ONE concrete next step, specific enough to execute
+
+      without re-deriving anything.
+
+
+      ## OPEN QUESTIONS / PENDING
+
+      Anything still owed to the user, any question waiting on them, any TODO.
+
+
+      ## DROPPED
+
+      One line naming what you left out and why (e.g. repeated tool chatter,
+
+      narration). Drop NARRATION and REPEATED TOOL OUTPUT first. Never drop the
+
+      oldest decisions — the oldest decisions are where the WHY lives.'

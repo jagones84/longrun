@@ -1,0 +1,14 @@
+# Example counterpart of config/cascade.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/cascade.local.yaml (or edit via WebUI Settings) to override.
+
+enabled: true
+small: ''
+large: ''
+interactive: true
+escalate:
+  failure_streak: 2
+  same_obs: 2
+  invalid_streak: 2
+  wall_seconds: 0

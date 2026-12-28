@@ -1,0 +1,15 @@
+# Example counterpart of config/market.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/market.local.yaml (or edit via WebUI Settings) to override.
+
+catalogs: []
+allow_hosts:
+- registry.modelcontextprotocol.io
+- clawhub.ai
+cache_ttl: 3600
+featured_limit: 6
+stale_days: 7
+registry_max: 0
+max_sync_pages: 600
+remote_search_limit: 50

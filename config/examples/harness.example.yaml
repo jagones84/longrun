@@ -1,0 +1,44 @@
+# Example counterpart of config/harness.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/harness.local.yaml (or edit via WebUI Settings) to override.
+
+run_timeout_s: 600
+max_output_chars: 200000
+cwd: ''
+extra_env: {}
+drivers:
+  claude:
+    match:
+    - claude
+    argv:
+    - -p
+    - --permission-prompts
+    - none
+    output_format_flag: --output-format
+    output_format: json
+    model_flag: --model
+    permission_flag: --permission-mode
+    permission: acceptEdits
+    add_dir_flag: --add-dir
+    prompt_via: stdin
+    resume_flag: --resume
+    session_id_key: session_id
+    reply_key: result
+  codex:
+    match:
+    - codex
+    argv:
+    - exec
+    - --skip-git-repo-check
+    - --color
+    - never
+    - -c
+    - approval_policy="never"
+    - --json
+    model_flag: --model
+    add_dir_flag: --add-dir
+    prompt_via: stdin
+    resume_subcommand: resume
+    session_id_key: session_id
+    reply_key: text

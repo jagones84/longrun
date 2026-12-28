@@ -1,0 +1,14 @@
+# Example counterpart of config/docs.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/docs.local.yaml (or edit via WebUI Settings) to override.
+
+arch_staleness:
+  threshold_commits: 20
+  files:
+  - docs/ARCHITECTURE.md
+  - docs/diagrams/architecture.svg
+  - docs/diagrams/longrun-architecture.html
+  - docs/diagrams/longrun-architecture-detail.html
+  - docs/diagrams/longrun-turn-workflow.html
+  - docs/diagrams/longrun-architecture-inventory.html
