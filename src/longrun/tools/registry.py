@@ -2214,9 +2214,9 @@ _SUBTOOL_GUIDANCE = {
     "sessions.send": (
         "Asynchronously send `message` (or `text`) to `session` (or `to`). A running "
         "peer receives a steer; an idle peer gets a server-side chat turn. Returns a "
-        "`message_id` at once so you can continue. Use `sessions.read` for the peer's "
-        "live transcript and `sessions.wait` with that id for the final reply when its "
-        "turn ends. Pass `idempotency_key` to make a retry safe: the same key to the "
+        "`message_id` at once so you can continue. On peer finish a typed "
+        "handoff reaches YOUR session (no polling); `sessions.wait` still "
+        "reads it inline. Use `sessions.read` for the live transcript. Pass `idempotency_key` to make a retry safe: the same key to the "
         "same peer returns the original `message_id` with `idempotent=true` and "
         "delivers nothing twice. A steer redirects at the next loop boundary, never "
         "aborts a turn (`sessions.stop` halts). Reuse: a NEW topic on an existing peer "
