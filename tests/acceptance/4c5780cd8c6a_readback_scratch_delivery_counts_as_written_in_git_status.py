@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""4c5780cd8c6a — a scratch delivery counts as written in the git-status read-back.
+"""4c5780cd8c6a — scratch deliveries NEVER appear as git-status untracked.
 
-WHY (operator correction 2026-12-28): deliveries belong in
-`<workspace>/.longrun/scratch/` (gitignored), but the git-status surface
-behind the end-of-turn sweep (`repogit.status`) listed only non-ignored
-files — so a scratch delivery was invisible as "written" while a repo-root
-file showed up, pushing agents to write root files and dirty the checkout.
+WHY (operator correction 2026-12-28, class fix of 87b4a362 + c3c3e44f):
+deliveries belong in `<workspace>/.longrun/scratch/` (gitignored, and
+`.gitignore` itself is correct). `repogit.status()` must mirror git's view
+exactly: untracked = ONLY non-ignored untracked files. Enumerating ignored
+scratch files into untracked rows made the Source panel show 534 gitignored
+scratch files as "changes" on a clean trunk (`git status --porcelain` = 0).
 
-Measured before the fix (temp git repo, `.longrun/` ignored):
-  * `repogit.status(...)["untracked"]` = ['.gitignore', 'DELIVERY.md'] —
-    `.longrun/scratch/delivery.md` absent, repo-root file present.
+Delivery proof ("did I write a file this turn") is a SEPARATE surface (the
+turn write-record / read-back), NEVER git status.
 
-This pin locks: a NEW file under `.longrun/scratch/` appears in
-`repogit.status` untracked rows (with its workspace-relative path); a new
-repo-root file still appears (still flagged); other ignored files stay
-hidden; tracked/staged behaviour is unchanged.
+This pin locks: a scratch delivery (top-level or nested) is NOT in
+`repogit.status` untracked paths and NOT in counts; a repo-root untracked
+file still appears (still flagged); other ignored files stay hidden.
 
 Run: python3 tests/acceptance/4c5780cd8c6a_readback_scratch_delivery_counts_as_written_in_git_status.py
 """
@@ -58,17 +57,18 @@ from longrun.core import repogit  # noqa: E402
 st = repogit.status(WS)
 check("status ok", st.get("ok") is True, st.get("error"))
 paths = [r.get("path") for r in st.get("untracked") or []]
-check("A1 scratch delivery counts as written (untracked row)",
-      ".longrun/scratch/delivery.md" in paths, paths)
+check("A1 scratch delivery NOT in untracked paths",
+      ".longrun/scratch/delivery.md" not in paths
+      and not any(p.startswith(".longrun/scratch/") for p in paths), paths)
 check("A2 repo-root untracked delivery still flagged",
       "DELIVERY.md" in paths, paths)
 check("A3 other ignored files stay hidden",
       not any("ignored-dir" in p for p in paths), paths)
-check("A4 counts.untracked includes the scratch delivery",
+check("A4 counts.untracked excludes scratch",
       st.get("counts", {}).get("untracked") == len(paths)
-      and ".longrun/scratch/delivery.md" in paths,
+      and ".longrun/scratch/delivery.md" not in paths,
       st.get("counts"))
-check("A5 nested scratch bulk files stay hidden (direct children only)",
+check("A5 nested scratch bulk files stay hidden",
       ".longrun/scratch/bulk/copy.md" not in paths
       and not any(p.startswith(".longrun/scratch/bulk/") for p in paths),
       paths)
