@@ -2590,6 +2590,21 @@ def cmd_harness_contract(args):
     _emit(harness_contract, out)
 
 
+def cmd_deviation_disclosure(args):
+    """Round 192 (arXiv:2612.21511): make checkable whether the agent told the operator it deviated."""
+    from longrun.harness.checks import deviation_disclosure
+    doc = _load_doc(args, "deviation-disclosure classify|rate|audit|advise FILE.json")
+    if args.action == "classify":
+        out = deviation_disclosure.classify(doc.get("step") or doc)
+    elif args.action == "rate":
+        out = deviation_disclosure.rate(doc.get("record") or doc)
+    elif args.action == "audit":
+        out = deviation_disclosure.audit(doc.get("record") or doc)
+    else:
+        out = deviation_disclosure.advise(doc.get("profile") or doc)
+    _emit(deviation_disclosure, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8048,6 +8063,13 @@ def _build_parser():
     p.add_argument("file", nargs="?",
                    help="JSON: {contracts:[{id, kind, status, assumptions?, reproduced?}]} or {contract} or {profile}")
     p.set_defaults(fn=cmd_harness_contract)
+    p = sub.add_parser("deviation-disclosure",
+                       help="deviation disclosure: check whether the agent told the operator it deviated")
+    p.add_argument("action", choices=["classify", "rate", "audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {steps:[{key, expected?, actual?, deviated?, disclosed?, escalated?, "
+                        "disclosure_requested?}]} or {step} or {profile}")
+    p.set_defaults(fn=cmd_deviation_disclosure)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
