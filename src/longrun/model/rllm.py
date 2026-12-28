@@ -1519,6 +1519,12 @@ def _native_calls_action(calls):
         # The chat loop reads `_native` to re-offer that schema instead of only
         # repeating "supply the payload", which the model cannot do natively.
         act = {"action": "tool", "tool": name, "args": args, "_native": True}
+        # 2026-12-28 (frontier sweep): keep the provider's call id. OpenAI
+        # Agents SDK 0.27 carries call IDs into tracing/realtime events so
+        # concurrent calls join start-to-result; the accumulator already
+        # captured `id` — dropping it here left only the local event id.
+        if c.get("id"):
+            act["_call_id"] = str(c["id"])[:128]
         if args_error:
             act["args_error"] = args_error
         acts.append(act)
