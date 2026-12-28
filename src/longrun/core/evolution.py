@@ -1671,6 +1671,70 @@ def _badge_files_tracked():
         (r["out"] or "").splitlines())
 
 
+def _arch_files_tracked():
+    """True when the SELF repo ships BOTH the arch generator and its doc.
+
+    The arch inventory is a DERIVED artifact of the whole tree (files +
+    symbols), so a merge that adds a checker or a test file makes it stale by
+    construction (measured 2026-12-28: two red pins after two such merges —
+    d7138ea39e81, db8293674e3d). Same guard shape as the badge: the
+    generator is only run when it is TRACKED, so a generic target never
+    executes a same-named file.
+    """
+    r = _git(["ls-files", "--", "docs/ARCHITECTURE.md", "scripts/arch_inventory.py"])
+    return {"docs/ARCHITECTURE.md", "scripts/arch_inventory.py"} <= set(
+        (r["out"] or "").splitlines())
+
+
+#: The derived doc set the arch generator writes and the merge stages. ONE list
+#: so a new generated file is added here once (SSOT).
+_ARCH_DERIVED = (
+    "docs/ARCHITECTURE.md",
+    "docs/diagrams/architecture.svg",
+    "docs/diagrams/longrun-architecture.html",
+    "docs/diagrams/longrun-architecture-detail.html",
+    "docs/diagrams/longrun-turn-workflow.html",
+    "docs/diagrams/longrun-architecture-inventory.html",
+)
+
+
+def _run_arch_sync():
+    """Regenerate the arch inventory on the staged merge; stage what changed.
+
+    Mirror of `_run_badge_sync`: the merge is staged (`--no-commit`) so the
+    generator reads the MERGED tree, and only the derived files it rewrote are
+    staged into the same merge commit. A failure aborts the merge, so a broken
+    generator can never land a half-regenerated doc set.
+
+    Note: the generator stamps with the CURRENT HEAD, which is still the
+    pre-merge tip here; the content (file/symbol inventory) is what the pins
+    check, and `arch_staleness.py` tolerates the one-commit lag (threshold 20).
+    """
+    import subprocess
+    try:
+        p = subprocess.run(
+            [sys.executable, os.path.join("scripts", "arch_inventory.py")],
+            cwd=repo_root(), capture_output=True, text=True, timeout=180,
+            env=dict(os.environ, LONGRUN_OFFLINE="1"))
+    except Exception as e:  # noqa: BLE001 — a hung/missing script is a red sync, not a crash
+        return False, "arch_inventory could not run: %s" % e
+    if p.returncode != 0:
+        detail = ((p.stderr or "") + (p.stdout or "")).strip()
+        return False, detail[-500:] or "arch_inventory exited %d" % p.returncode
+    staged = []
+    for rel in _ARCH_DERIVED:
+        d = _git(["diff", "--quiet", "--", rel])
+        if d["code"] == 1:
+            a = _git(["add", "--", rel])
+            if not a["ok"]:
+                return False, "staging %s failed: %s" % (rel, a["err"] or a["out"])
+            staged.append(rel)
+        elif not d["ok"]:
+            return False, "checking %s failed: %s" % (rel, d["err"] or d["out"])
+    return True, ((p.stdout or "").strip()[-400:] or "no change") + (
+        " | staged: " + ", ".join(staged) if staged else "")
+
+
 def _run_badge_sync():
     """Run tests/badge_sync.py on the staged merge; stage README if it changed.
 
@@ -1710,8 +1774,9 @@ def merge(name, push=False):
     is a tagged commit before anything changes. Refuses when the switch is off, on
     a protected branch (`master`), or off the configured merge branch. A conflict
     is aborted and reported — the tree is left untouched. SELF merges also sync
-    README's derived test badge INTO the merge commit (see the badge step below);
-    a badge failure aborts exactly like a conflict.
+    the DERIVED artifacts INTO the merge commit: README's test badge and, when
+    the repo ships the pair, the architecture inventory (`_run_badge_sync`,
+    `_run_arch_sync`); either sync failing aborts exactly like a conflict.
     """
     if not enabled():
         return _refused("merge")
@@ -1869,7 +1934,8 @@ def merge(name, push=False):
     # repo's own script, so a generic target must never execute a same-named
     # file, and a repo without the pair keeps the exact old one-command merge.
     _badge = self_target() and _badge_files_tracked()
-    if _badge:
+    _arch = self_target() and _arch_files_tracked()
+    if _badge or _arch:
         m = _git(["merge", "--no-ff", "--no-commit", branch])
     else:
         m = _git(["merge", "--no-ff", "-m", msg, branch])
@@ -1908,10 +1974,11 @@ def merge(name, push=False):
                 % (_wt, merge_branch, n, n))
         return out
     _badge_out = ""
-    if _badge and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
+    _arch_out = ""
+    if (_badge or _arch) and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
         # A real merge is staged. No MERGE_HEAD = "already up to date": nothing
-        # was merged, so no badge sync and NO commit may be minted here.
-        if _badge_files_tracked():
+        # was merged, so no derived sync and NO commit may be minted here.
+        if _badge and _badge_files_tracked():
             # Re-checked on the merged index: a branch that DELETES README or
             # badge_sync.py merges without a sync instead of failing on a
             # script that is no longer there.
@@ -1923,6 +1990,17 @@ def merge(name, push=False):
                         "error": ("badge sync failed integrating %r — merge "
                                   "aborted, tree unchanged: %s" % (n, _bdetail))}
             _badge_out = _bdetail
+        if _arch and _arch_files_tracked():
+            # Same re-check: a branch that DELETES the generator or its doc
+            # merges without a sync instead of failing on a script gone.
+            _aok, _adetail = _run_arch_sync()
+            if not _aok:
+                _git(["merge", "--abort"])
+                return {"ok": False, "name": n, "branch": merge_branch,
+                        "restore": rp.get("tag"),
+                        "error": ("arch sync failed integrating %r — merge "
+                                  "aborted, tree unchanged: %s" % (n, _adetail))}
+            _arch_out = _adetail
         c = _git(["commit", "-m", msg])
         if not c["ok"]:
             # e.g. a pre-commit hook refused the merge commit (the old
@@ -1944,6 +2022,8 @@ def merge(name, push=False):
         out["deletion_ack"] = sorted(_acked)
     if _badge_out:
         out["badge_sync"] = _badge_out
+    if _arch_out:
+        out["arch_sync"] = _arch_out
     # The static gate's outcome is DECLARED, never assumed: a skip (ruff absent,
     # git diff failed) and a truncated file list both ride the merge result, so a
     # permanently missing ruff cannot silently disable the check unnoticed.
