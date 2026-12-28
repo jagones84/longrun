@@ -5380,6 +5380,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         # HD-4: capture the call's event id so its result can name it (`caused_by`).
         _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
                             args=_card_args(_raw_tool, args), inline=True,
+                            call_id=(it.get("_call_id") if isinstance(it, dict) else None),
                             say=_say_for(it))  # JAG-536: no echo action; say once
         try:
             res = av02.gated_call(tool, args, run_id=sess["id"],
@@ -7998,7 +7999,7 @@ def normalize_action(act):
             for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                       "agent", "to",
                       "model", "max_steps", "calls", "tool_calls",
-                      "_native", "args_error"):
+                      "_native", "args_error", "_call_id"):
                 if k in act and k not in inner:
                     inner[k] = act[k]
             return inner
@@ -8012,7 +8013,7 @@ def normalize_action(act):
             for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                       "agent", "to",
                       "model", "max_steps", "calls", "tool_calls",
-                      "_native", "args_error"):
+                      "_native", "args_error", "_call_id"):
                 if k in act and k not in inner:
                     inner[k] = act[k]
             return inner
@@ -8031,6 +8032,10 @@ def normalize_action(act):
             # one that merely forgot a payload it was shown.
             if act.get("_native"):
                 _out["_native"] = True
+            # 2026-12-28: provider call id (rllm._native_calls_action) — kept
+            # so tool.call/tool.result events join on it. Never synthesized.
+            if isinstance(act.get("_call_id"), str) and act["_call_id"]:
+                _out["_call_id"] = act["_call_id"][:128]
             return _out
         return act
     # 2026-11-29 (session b7329cccf94c, agent A54): the SAME conflation, one shape
@@ -8049,7 +8054,7 @@ def normalize_action(act):
         for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                   "agent", "to",
                   "model", "max_steps", "calls", "tool_calls",
-                  "_native", "args_error"):
+                  "_native", "args_error", "_call_id"):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return inner
@@ -8064,7 +8069,7 @@ def normalize_action(act):
         for k in ("thought", "note", "todos", "steps", "aim", "goal", "detail",
                   "agent", "to",
                   "model", "max_steps", "calls", "tool_calls",
-                  "_native", "args_error"):
+                  "_native", "args_error", "_call_id"):
             if k in act and k not in inner:
                 inner[k] = act[k]
         return normalize_action(inner)
@@ -11210,6 +11215,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # HD-4: capture the call's event id so its result can name it (`caused_by`).
             _call_ev = on_event("tool.call", session=sess["id"], tool=tool,
                                 args=_card_args(_raw_tool, args), inline=True,
+                                call_id=act.get("_call_id") if isinstance(act, dict) else None,
                                 say=(_round_say or None))  # JAG-536: no echo action
             # HA-2: default to "not benign" for THIS iteration — the flag is set only
             # when the tool executed with an explained non-zero exit (below). It is
