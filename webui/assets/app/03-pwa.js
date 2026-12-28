@@ -432,6 +432,26 @@ function fallbackCopy(text, done) {
   try { document.execCommand("copy"); } catch {}
   document.body.removeChild(ta); done && done();
 }
+/* 2026-12-28 (operator TURN.3): a copy icon at the RIGHT end of every chat-thread
+   item — harness messages, tool calls, expandable folds — copying ALL text relevant
+   to that item. ONE builder for every renderer, reusing `copyBtn` above (the one
+   clipboard path; never a second navigator.clipboard helper). `getText` is read at
+   CLICK time, so a fold whose body fills in after render (tool output, streamed
+   thought) copies its full current content, never a render-time snapshot or the
+   truncated preview. The click is swallowed (preventDefault + stopPropagation):
+   the button usually sits INSIDE a <summary>, and copying must never toggle the
+   fold it sits in. */
+function itemCopyBtn(getText, label) {
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "copy itemcopy"; btn.textContent = "⧉";
+  btn.title = label || "copy this item";
+  btn.setAttribute("aria-label", label || "copy this item");
+  btn.onclick = (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    copyBtn(btn, typeof getText === "function" ? String(getText() == null ? "" : getText()) : String(getText == null ? "" : getText));
+  };
+  return btn;
+}
 /* A folder path in the Rules panel: COPY it. The editor tree is rooted at the
    session workspace, so a folder outside it (e.g. `~/.longrun/config`) could never
    be revealed — the click did nothing. The text stays visible, the toast confirms. */
@@ -502,12 +522,18 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
     // hnote below, unchanged.
     try {
       const card = _jobNotice((_steered ? "🎯" : "") + "⚙ ", body);
-      if (card) { _logAppend(card); _linkJobsIn(card); scroll(); return card; }
+      if (card) {
+        const _sum = card.querySelector(".hnote-job-h");
+        if (_sum) _sum.appendChild(itemCopyBtn(() => body, "copy this harness message"));
+        _logAppend(card); _linkJobsIn(card); scroll(); return card;
+      }
     } catch (e) {}
     const n = document.createElement("div");
     n.className = "hnote";
     n.setAttribute("role", "status");
-    n.textContent = (_steered ? "🎯" : "") + "⚙ " + body;
+    const _hnoteText = (_steered ? "🎯" : "") + "⚙ " + body;
+    n.textContent = _hnoteText;
+    n.appendChild(itemCopyBtn(() => _hnoteText, "copy this harness message"));
     _logAppend(n);
     _linkJobsIn(n);
     scroll();
@@ -592,7 +618,7 @@ function _retryTurn(raw, display) {
 }
 
 // M3: module exports
-export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _pinLogBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
+export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _pinLogBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, itemCopyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
 
 // M3: globals for inline handlers / classic assets
 window.authHeaders = authHeaders;
