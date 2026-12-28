@@ -82,16 +82,18 @@ def _fm_match(text):
     heading) instead of anchored at byte 0; the body after the heading is
     never mistaken for frontmatter.
     """
-    head = re.split(r"(?m)^# ", str(text or ""), maxsplit=1)[0]
-    lines = head.splitlines(keepends=True)
+    text = str(text or "")
+    lines = text.splitlines(keepends=True)
     start = fm_start = None
     off = 0
     for line in lines:
+        if start is None and line.startswith("# "):
+            return None
         if line.strip() == "---":
             if start is None:
                 start, fm_start = off, off + len(line)
             else:
-                return (head[fm_start:off], start, off + len(line))
+                return (text[fm_start:off], start, off + len(line))
         off += len(line)
     return None
 
