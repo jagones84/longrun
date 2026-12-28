@@ -59,6 +59,13 @@ def fake_dispatch(session, message, model=None, mode="chat", sender=None,
             "jobs": [{"job": "job-" + session, "session": session, "state": "running"}]}
 
 
+def _peer_calls():
+    # 2026-12-28: sessions.send now pushes a completion handoff to the idle
+    # sender (a real turn via the same dispatch) — count PEER dispatches
+    # only, so the handoff turn is not mistaken for a duplicate delivery.
+    return sum(1 for c in calls if c.get("session") == PEER)
+
+
 def _map(sender):
     with open(tools._idem_path(sender), "r", encoding="utf-8") as f:
         return json.load(f)
@@ -124,10 +131,10 @@ try:
     # B: idle peer -> one server-side turn, then nothing
     r1 = tools._sessions({"action": "send", "session": PEER, "message": "do it",
                           "idempotency_key": "K1"}, ME)
-    _n1 = len(calls)
+    _n1 = _peer_calls()
     r2 = tools._sessions({"action": "send", "session": PEER, "message": "do it",
                           "idempotency_key": "K1"}, ME)
-    _n2 = len(calls)
+    _n2 = _peer_calls()
     check("B1 the first send starts exactly one peer turn",
           r1.get("ok") is True and r1.get("mode") == "turn" and r1.get("message_id")
           and _n1 == 1, (r1.get("mode"), _n1))
@@ -160,24 +167,24 @@ try:
 
     # D: different keys are different messages
     events._ACTIVE_CHAT.clear()
-    _n0 = len(calls)
+    _n0 = _peer_calls()
     r5 = tools._sessions({"action": "send", "session": PEER, "message": "one",
                           "idempotency_key": "K3"}, ME)
     r6 = tools._sessions({"action": "send", "session": PEER, "message": "two",
                           "idempotency_key": "K4"}, ME)
     check("D1 two different keys deliver twice with two ids",
-          len(calls) - _n0 == 2 and r5.get("idempotent") is not True
+          _peer_calls() - _n0 == 2 and r5.get("idempotent") is not True
           and r6.get("idempotent") is not True
-          and r5.get("message_id") != r6.get("message_id"), len(calls) - _n0)
+          and r5.get("message_id") != r6.get("message_id"), _peer_calls() - _n0)
 
     # E: no key -> unchanged behaviour
-    _n0 = len(calls)
+    _n0 = _peer_calls()
     r_nokey1 = tools._sessions({"action": "send", "session": PEER, "message": "plain"}, ME)
     r_nokey2 = tools._sessions({"action": "send", "session": PEER, "message": "plain"}, ME)
     check("E1 a send without a key is not deduplicated (2 deliveries, no flag)",
-          len(calls) - _n0 == 2 and "idempotent" not in r_nokey1
+          _peer_calls() - _n0 == 2 and "idempotent" not in r_nokey1
           and "idempotent" not in r_nokey2
-          and r_nokey1.get("message_id") != r_nokey2.get("message_id"), len(calls) - _n0)
+          and r_nokey1.get("message_id") != r_nokey2.get("message_id"), _peer_calls() - _n0)
 
     # F: a FAILED first attempt must leave the key free for the retry
     orbit_api.dispatch_message = lambda session, message, model=None, mode="chat", \

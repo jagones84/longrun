@@ -26,6 +26,7 @@ from longrun.util import paths as _paths
 _SENDS = {}
 _LOCK = threading.Lock()
 _SENDS_KEEP = 256
+_WATCHING = set()
 
 # `sessions.send` idempotency (I-3): a retried send (same sender, same target,
 # same `idempotency_key`) returns the ORIGINAL message_id with
@@ -121,6 +122,72 @@ def _register(rec):
     return message_id
 
 
+def _watch_send(message_id):
+    """Awaiter watcher (2026-12-28): push completion to the sender, no polling.
+
+    sessions.send used to be fire-and-forget: the sender only learned the
+    peer finished by polling sessions.wait, so a sender that stopped polling
+    never saw the result (Architect/A2, operator screenshot was delivery).
+    One daemon thread per send reuses wait_on (the ONE completion reader)
+    and delivers ONE typed handoff via inbox.deliver(kind="handoff") — the
+    same path job completions use. Never raises.
+    """
+    try:
+        while True:
+            res = wait_on(message_id, timeout_secs=30)
+            state = str(res.get("state") or "")
+            if state == "running":
+                with _LOCK:
+                    if message_id not in _SENDS:
+                        return
+                continue
+            break
+        with _LOCK:
+            rec = dict(_SENDS.get(message_id) or {})
+            if rec.get("handoff_delivered"):
+                return
+            rec["handoff_delivered"] = True
+            _SENDS[message_id] = rec
+        sender = str(rec.get("from_session") or "").strip()
+        peer = str(rec.get("session") or "").strip()
+        if not sender or sender == "unknown" or not peer or sender == peer:
+            return
+        reply = str(res.get("reply") or "")[:4000]
+        if state == "done":
+            body = ("[sessions.send completion] peer session %s finished "
+                    "(message_id=%s).\n%s" % (peer, message_id,
+                    reply or "(peer completed without a final text reply)"))
+        else:
+            body = ("[sessions.send completion] peer session %s ended with "
+                    "state=%s (message_id=%s): %s" % (peer, state or "unknown",
+                    message_id, str(res.get("error") or "")[:500]))
+        from longrun.util import inbox as inbox_mod
+        inbox_mod.deliver(sender, body, kind="handoff",
+                          sender={"type": "session", "id": peer},
+                          payload={"message_id": message_id, "session": peer,
+                                   "job": rec.get("job"), "state": state,
+                                   "via": "sessions.send"})
+    except Exception:  # noqa: BLE001 — a watcher must never break the peer turn
+        pass
+    finally:
+        with _LOCK:
+            _WATCHING.discard(message_id)
+
+
+def _start_watcher(message_id):
+    with _LOCK:
+        if message_id in _WATCHING:
+            return False
+        _WATCHING.add(message_id)
+    try:
+        threading.Thread(target=_watch_send, args=(message_id,), daemon=True).start()
+        return True
+    except Exception:  # noqa: BLE001
+        with _LOCK:
+            _WATCHING.discard(message_id)
+        return False
+
+
 def send(target, text, from_session=None, idempotency_key="", via=""):
     """Hand `text` to `target`: steer a running turn, start one when idle.
 
@@ -185,6 +252,13 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
         rec["active_token"] = active_info.get("tok")
         rec["observed_active"] = True
     _register(rec)
+    # 2026-12-28: sessions.send registers the sender as awaiter — completion
+    # is PUSHED as a typed handoff, so the sender never has to poll.
+    _handoff = bool(str(via or "").strip() == "sessions.send"
+                    and from_session and str(from_session) != "unknown"
+                    and str(from_session) != target)
+    if _handoff:
+        _start_watcher(message_id)
     if key:
         # Recorded only AFTER a real delivery, so a failed dispatch leaves
         # the key free for the caller's retry.
@@ -192,14 +266,20 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
     if rec["mode"] == "steer":
         return {"ok": True, "session": target, "mode": "steer",
                 "message_id": message_id, "queue_depth": rec["queue_depth"],
+                "handoff": _handoff,
                 "stdout": ("delivered into the peer's RUNNING turn (queue depth %d). "
-                           "%s" % (rec["queue_depth"],
+                           "Completion handoff: a typed handoff event will be delivered "
+                           "to your session when the peer turn finishes — no polling "
+                           "needed (sessions.wait still works). %s" % (rec["queue_depth"],
                                    inbox_mod.report("steer", session=target,
                                                     message_id=message_id)))}
     return {"ok": True, "session": target, "mode": "turn",
             "job": rec.get("job"), "message_id": message_id,
+            "handoff": _handoff,
             "stdout": ("peer was idle: started a server-side turn (%s). "
-                       "%s" % (rec.get("job"),
+                       "Completion handoff: a typed handoff event will be delivered "
+                       "to your session when the peer turn finishes — no polling "
+                       "needed (sessions.wait still works). %s" % (rec.get("job"),
                                inbox_mod.report("turn", session=target,
                                                 job=rec.get("job") or "",
                                                 message_id=message_id)))}
