@@ -4461,9 +4461,10 @@ def _sessions(args, run_id):
             _sid = str((_r or {}).get("id") or "").strip()
             if _sid and _sid not in _ids:
                 _ids.append(_sid)
+        # 2026-12-28: never clear the CALLER mid-turn (aborted its own turn,
+        # then empty-reply fallback closed it). Exclude caller -> skipped_self.
         _ordered = [s for s in _ids if s != caller]
-        if caller in _ids:
-            _ordered.append(caller)
+        _skipped_self = caller if caller in _ids else None
         _done, _skipped, _failures = [], [], []
         for _sid in _ordered:
             _ok, _why = _may_manage(run_id, _sid)
@@ -4480,13 +4481,14 @@ def _sessions(args, run_id):
         _ok_all = not _failures
         return {"ok": _ok_all, "exit_code": 0 if _ok_all else 1,
                 "count": len(_done), "reset": _done, "skipped": _skipped,
+                "skipped_self": _skipped_self,
                 "failures": _failures,
                 "stdout": ("reset_all: reset %d session(s) %s; skipped %d %s; "
-                           "failed %d %s. Caller reset last (its turn is aborted "
-                           "by the reset). Single-session reset stays `sessions.reset`."
+                           "failed %d %s. Caller excluded (skipped_self=%s, "
+                           "never reset mid-turn). Single-session reset stays `sessions.reset`."
                            % (len(_done), _done, len(_skipped),
                               [s["session"] for s in _skipped], len(_failures),
-                              [f["session"] for f in _failures])),
+                              [f["session"] for f in _failures], _skipped_self)),
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action == "compact":
         # Same permission; the compaction policy (threshold vs force) is the ONE

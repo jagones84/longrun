@@ -33,7 +33,7 @@ _BLOCKED_STOPS = ("blocked", "delegation_failed", "blocked_repeat",
                   "same_call_repeat", "failed_repeat")
 _STALE_STOPS = ("no_progress", "stalled", "stale", "loop")
 _INCOMPLETE_STOPS = ("incomplete", "open_todos", "goal_incomplete")
-_ERROR_STOPS = ("error", "model_error")
+_ERROR_STOPS = ("error", "model_error", "empty_reply")
 
 
 def is_blocked_stop(stop_reason):
@@ -55,8 +55,15 @@ def end_class(outcome, stop_reason, goal=None, running=False):
     # The GOAL verdict comes first: a goal_reached turn whose ledger row also says
     # `outcome=error` (a bookkeeping failure after the check passed) is still a
     # reached/unverified goal, never a model error.
+    if stop == "empty_reply":
+        return END_ERROR
     if stop == "goal_reached":
-        return (END_GOAL_REACHED if (goal or {}).get("verified")
+        _g = goal or {}
+        # 2026-12-28: stale verified with complete=False / steps=0 is NOT reached.
+        _bad = (_g.get("complete") is False
+                or ("steps" in _g and _g.get("steps") is not None
+                    and int(_g.get("steps") or 0) <= 0))
+        return (END_GOAL_REACHED if (_g.get("verified") and not _bad)
                 else END_GOAL_UNVERIFIED)
     if stop in ("goal_unverified", "goal_unverified_retry"):
         return END_GOAL_UNVERIFIED

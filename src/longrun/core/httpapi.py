@@ -566,7 +566,15 @@ def goal_verified(sid):
     try:
         from longrun.plan import goal as goal_mod
         rec = goal_mod.load(sid) or {}
-        return bool((rec.get("verification") or {}).get("verified"))
+        if not bool((rec.get("verification") or {}).get("verified")):
+            return False
+        # 2026-12-28: re-judge stored verdict against CURRENT plan. A pursued
+        # goal with steps=0 / complete=False is not verified (stale verdict
+        # after reset_all/emptied plan). A completed goal keeps its verdict.
+        if str(rec.get("status") or "") == "completed":
+            return True
+        _prog = goal_mod.progress(sid)
+        return bool(_prog.get("complete")) and int(_prog.get("steps") or 0) > 0
     except Exception:  # noqa: BLE001 — a goal read must never break the loop
         return None
 
@@ -1336,14 +1344,18 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
             # `_emit` (core/sse.py), so the failure is reachable.
             try:
                 _coalesce.flush()  # JAG-265: emit any coalesced CoT tail before closing
+                _missing_reply = None
                 if detached:
-                    missing = ensure_reply_persisted(
+                    _missing_reply = ensure_reply_persisted(
                         sess, since, error="stream ended without a reply", model=target)
-                    if missing:
+                    if _missing_reply:
                         _worker_failed = True
                         publish("chat.error", session=sess["id"], turn_id=turn_id,
                                 error="stream ended without a reply", stored=True)
-                _goal_end(sess, goal_mode)   # G-1: complete only on real plan evidence
+                # 2026-12-28: an empty-reply fallback must not run the goal
+                # verifier/completion — it can only turn a failure into success.
+                if not _missing_reply:
+                    _goal_end(sess, goal_mode)   # G-1: complete only on real plan evidence
             except Exception:
                 _worker_failed = True
                 raise
