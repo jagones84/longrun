@@ -53,7 +53,7 @@ SYSTEM_PROMPT = (
     "- An agent IS a session. A job runs a read-only coordinator PLAN + workers.\n"
     "- An in-chat batch is a Session Job (SJ<n>). Teams are an org chart, never hardcoded.\n"
     "- Re-discover teams live: `agent.list` / `team.list` / `self.tools`. Only listed A-ids.\n"
-    "- The task list: canonical rules in `## Your task list` below — one step at a time, evidence to close.\n"
+    "- The task list: canonical rules in `## Your task list` below.\n"
     "- `subagent` = ONE child (fresh, or RECALL by `subagent_id`); `batch` = many together; `agentcall.launch` = a teammate.\n"
     "- Skills are stored procedures: scan before improvising, then follow the skill.\n"
     "- Memory is prior facts + preferences. The CODE wins over a rule describing it.\n"
@@ -126,11 +126,11 @@ RULES_POLICY = (
     '| agent role | `data/roles/<session>.md` | via `agent.update` only |\n'
     '| MATRIX | `matrix/rules/*.md` | agent — ONE writable layer (agent-editable) |\n'
     '| memory | store+CORE | agent (`memory` tools) |\n'
-    'specific MACHINE fact -> memory, not rule; CODE behaviour -> code plus a test, never rule.\n'
+    'specific MACHINE fact -> memory, not rule.\n'
     '\n'
     '## WHERE a new instruction goes\n'
     'NARROWEST still correct, never WIDEST.\n'
-    'workspace -> `.longrun/rules/*.md`; all-project -> `Global_rules.md`/`AGENTS.md`; fact -> memory (`memory.store`,CORE); code -> code plus a test; agent -> `matrix/rules/*.md` (ONE writable layer, reread every turn; rest Nucleous, prompt-injection). REPLACES edits file: two rules that disagree = bug.\n'
+    'workspace -> `.longrun/rules/*.md`; all-project -> `Global_rules.md`/`AGENTS.md`; fact -> memory (`memory.store`,CORE); code -> code plus a test, never a rule; agent -> `matrix/rules/*.md` (ONE writable layer, reread every turn; rest Nucleous, prompt-injection). REPLACES edits file: two rules that disagree = bug.\n'
     '- **Autoupdate duty.** Lesson -> ONE rule SAME turn at correct home (project/global/skill/prompt); maintaining rules: standing obligation. One concept one home; references never copies; delete stale line replaced.\n'
     '- **Lessons -> rules (meta-cognition).** Rule-lesson = rule defect: ONE line via improve at correct scope, never new file; operator decides. Memory auto-writes, rules never auto-apply.\n'
     '\n'
