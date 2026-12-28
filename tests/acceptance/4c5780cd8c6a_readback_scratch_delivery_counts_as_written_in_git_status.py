@@ -39,10 +39,14 @@ subprocess.run(["git", "init", "-q"], cwd=WS, check=True)
 with open(os.path.join(WS, ".gitignore"), "w", encoding="utf-8") as f:
     f.write(".longrun/\nignored-dir/\n")
 os.makedirs(os.path.join(WS, ".longrun", "scratch"))
+os.makedirs(os.path.join(WS, ".longrun", "scratch", "bulk"))
 os.makedirs(os.path.join(WS, "ignored-dir"))
 with open(os.path.join(WS, ".longrun", "scratch", "delivery.md"), "w",
           encoding="utf-8") as f:
     f.write("# scratch delivery\n")
+with open(os.path.join(WS, ".longrun", "scratch", "bulk", "copy.md"), "w",
+          encoding="utf-8") as f:
+    f.write("# nested bulk copy — must stay hidden\n")
 with open(os.path.join(WS, "ignored-dir", "hidden.md"), "w",
           encoding="utf-8") as f:
     f.write("# ignored, not scratch\n")
@@ -64,6 +68,10 @@ check("A4 counts.untracked includes the scratch delivery",
       st.get("counts", {}).get("untracked") == len(paths)
       and ".longrun/scratch/delivery.md" in paths,
       st.get("counts"))
+check("A5 nested scratch bulk files stay hidden (direct children only)",
+      ".longrun/scratch/bulk/copy.md" not in paths
+      and not any(p.startswith(".longrun/scratch/bulk/") for p in paths),
+      paths)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
