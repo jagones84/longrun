@@ -69,7 +69,10 @@ bash tests/battery.sh     # full deterministic gate; trust its reported count
   that bought nothing. The operator pays the tokens.
 - PROACTIVELY report every inefficiency you noticed in the CODEBASE while working —
   a duplicated source of truth, a stale cache, an unenforced rule, a silent failure —
-  and propose the concrete fix. A finding with a proposed fix IS a deliverable.
+  and APPLY its fix in the same turn (evolve/delegate/autodebug), cited by
+  branch/commit/entry: a finding is APPLIED in the same turn, and prose-only
+  proposals are forbidden as a closing deliverable. If genuinely blocked or
+  operator-only, say plainly NOT applied, why, and what was filed instead.
 - Never hide a defect you saw and did not fix: name it, say why out of scope,
   leave it as an explicit open item.
 
@@ -79,7 +82,9 @@ bash tests/battery.sh     # full deterministic gate; trust its reported count
   its own linked git worktree, never one after another. `<base>` is the checkout's
   OWN integration branch — READ it, never assume another repository's name.
 - Every worker brief demands a linked worktree, the delta COMMITTED there on its
-  branch, and the branch name + commit id in the reply. Prose is not a deliverable:
+  branch, and the branch name + commit id in the reply — test inside the worktree BEFORE commit
+  (never commit-then-test); deep diagnosis/isolation before fix
+  (reproduce first, `debug` skill). Prose is not a deliverable:
   the integrator verifies the COMMIT, not the message, and lands it ONE branch at a
   time with `evolve{action:'merge', name:<n>}` — the tool is the ONLY writer of the
   integration checkout. A hand-run merge there is REFUSED by

@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""dceb18132588 — directives 0-9 canonical rules no duplication (2026-12-28).
+
+WHY: operator directives 0-9 require canonical prompt/rule corrections:
+fix the error CLASS (not only the instance) with why it was not noticed
+alone, continuous autonomy instead of shall-I-fix, and AGENTS.md closing
+wording that findings are APPLIED in the same turn (never prose-only
+proposals), each stated once at its canonical home.
+
+Run: python3 tests/acceptance/dceb18132588_directives_0_9_canonical_rules_no_duplication.py
+"""
+import os
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)) if detail and not ok else ""))
+
+
+def read(rel):
+    with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
+        return fh.read()
+
+
+PROMPTS = read("src/longrun/agent/prompts.py")
+AGENTS = read("AGENTS.md")
+
+check("A1 prompts.py abstract-fix bullet names the error CLASS",
+      "error CLASS" in PROMPTS)
+check("A2 prompts.py abstract-fix bullet asks why not noticed alone",
+      "not noticed alone" in PROMPTS)
+check("A3 prompts.py autonomy bullet forbids shall-I-fix",
+      "shall-I-fix" in PROMPTS)
+check("A4 prompts.py autonomy bullet says fix without asking",
+      "without asking" in PROMPTS)
+check("B1 AGENTS.md no longer says 'propose the concrete fix'",
+      "propose the concrete fix" not in AGENTS)
+check("B2 AGENTS.md states findings are APPLIED in the same turn",
+      "APPLIED in the same turn" in AGENTS)
+check("B3 AGENTS.md forbids prose-only proposals",
+      "prose-only" in AGENTS and "forbidden" in AGENTS)
+check("B4 AGENTS.md states blocked/operator-only fallback",
+      "NOT applied" in AGENTS and "what was filed" in AGENTS)
+check("C1 AGENTS.md: test inside worktree BEFORE commit",
+      "test inside the worktree BEFORE commit" in AGENTS)
+check("C2 AGENTS.md: deep diagnosis/isolation before fix",
+      "deep diagnosis/isolation before fix" in AGENTS)
+check("D1 'error CLASS' occurs exactly once in prompts.py",
+      PROMPTS.count("error CLASS") == 1, PROMPTS.count("error CLASS"))
+check("D2 'shall-I-fix' occurs exactly once in prompts.py",
+      PROMPTS.count("shall-I-fix") == 1, PROMPTS.count("shall-I-fix"))
+check("D3 'APPLIED in the same turn' occurs exactly once in AGENTS.md",
+      AGENTS.count("APPLIED in the same turn") == 1,
+      AGENTS.count("APPLIED in the same turn"))
+check("D4 'not noticed alone' occurs exactly once in prompts.py",
+      PROMPTS.count("not noticed alone") == 1,
+      PROMPTS.count("not noticed alone"))
+
+print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
+sys.exit(0 if all(RESULTS) else 1)
