@@ -725,6 +725,45 @@ def repeat_receipt_tools(cfg=None):
     return tools
 
 
+#: MINTING tools (`*.create`): each successful execution creates a NEW object
+#: with a FRESH id, so its observation never repeats verbatim and the
+#: identical-observation guard above can never fire (measured 2026-12-28:
+#: `job.create` re-issued ~12x minted J24-J33 until the open-job cap stopped
+#: it as a side effect). A verbatim re-issue of a minting call in the same
+#: turn is therefore answered from its RECORDED result (receipt on success,
+#: exact failure on failure) WITHOUT executing again — a repeated create
+#: must never mint a second object. A different args hash is a different
+#: intent and proceeds. Operators may ADD names via the `repeat_mint_tools`
+#: config list.
+REPEAT_MINT_TOOLS = frozenset({
+    "agent.create", "evolve.create", "job.create", "routine.create",
+    "session.create", "team.create",
+})
+
+
+def repeat_mint_tools(cfg=None):
+    """The minting-tool set for the repeat circuit breaker (see above)."""
+    tools = set(REPEAT_MINT_TOOLS)
+    try:
+        extra = None
+        if isinstance(cfg, dict):
+            extra = cfg.get("repeat_mint_tools")
+        if extra is None:
+            from longrun.plan import keepgoing as _kgcfg
+            extra = (_kgcfg.cfg() or {}).get("repeat_mint_tools")
+        if isinstance(extra, (list, tuple)):
+            tools.update(str(t) for t in extra if str(t).strip())
+    except Exception:  # noqa: BLE001 — a config read must never break a turn
+        pass
+    return tools
+
+
+def _is_mint_tool(tool, mint_set):
+    """True when `tool` (canonical or wire `ns__verb` form) is a minting tool."""
+    t = str(tool or "")
+    return t in (mint_set or ()) or t.replace("__", ".") in (mint_set or ())
+
+
 #: Fallback for `failed_repeat_cap()`, like `REPEAT_SUCCESS_CAP` is for its sibling.
 FAILED_REPEAT_CAP = 3
 
@@ -3146,6 +3185,42 @@ def _repeat_receipt_note(tool, repeats, recorded, hints, blocked_n=0):
     return note
 
 
+def _repeat_mint_note(tool, recorded, failed=False):
+    """Block note for a verbatim MINTING repeat: recorded result, no execution.
+
+    Same first line as `_repeat_success_block_note` (pins and renderers key
+    on it). A minting call's second verbatim execution would create a second
+    object, so it is answered from the RECORDED result of the first — the
+    receipt naming the object that exists (success) or the exact failure
+    (refusal) — and never re-executed in this turn.
+    """
+    lines = ["SYSTEM (harness) — CALL BLOCKED. It was NOT executed."]
+    if failed:
+        lines += [
+            "You already ran exactly this `%s` in this turn and it FAILED. "
+            "The recorded EXACT failure:" % tool,
+            str(recorded or "").strip() or "(no recorded failure text)",
+            "Re-emitting the identical call returns this recorded failure "
+            "without executing — a repeated mint must never re-attempt the "
+            "same refused create or create a second object.",
+            "Do ONE of these NOW: a DIFFERENT call that addresses the "
+            "question (dispatch/delete/wait on the object that exists), or "
+            "answer the user with ONE precise question.",
+        ]
+    else:
+        lines += [
+            "You already ran exactly this `%s` in this turn and it "
+            "SUCCEEDED. Its recorded receipt:" % tool,
+            str(recorded or "").strip() or "(no recorded receipt)",
+            "A verbatim re-issue would mint a SECOND object, so it is "
+            "answered from the recorded receipt above and NOT executed again.",
+            "Use the object the receipt names (dispatch/get/delete/wait on "
+            "it), or make a DIFFERENT call with different arguments if a "
+            "second, distinct object is truly the work.",
+        ]
+    return "\n".join(lines)
+
+
 def _repeat_warn_note(tool, repeats, blocked_n=0):
     """VISIBLE warning for a successful-repeat chain past the blocked cap.
 
@@ -5291,10 +5366,18 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                 _ro = _raw_tool in (repeat_guard.get("readonly") or ())
                 # 2026-12-25 (receipt lane, batch twin of the single lane).
                 _rcpt = _raw_tool in (repeat_guard.get("receipt") or ())
+                _mint_blocked = None
                 _cap_h = 1 if _rcpt else repeat_guard["cap"]
                 _cached_obs = None
                 with repeat_guard["lock"]:
                     repeat_guard["hash_tool"][_bh] = _raw_tool
+                    if _is_mint_tool(_raw_tool, repeat_guard.get("mint") or ()):
+                        _mf = repeat_guard.get("mint_failed") or {}
+                        _ms = repeat_guard.get("mint_seen") or {}
+                        if _bh in _mf:
+                            _mint_blocked = (True, _mf[_bh])
+                        elif _bh in _ms:
+                            _mint_blocked = (False, _ms[_bh])
                     _eff = (repeat_guard["same_obs_n"].get(_bh, 0)
                             + repeat_guard["reserved"].get(_bh, 0))
                     if _is_read:
@@ -5354,6 +5437,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                 _cached_obs = repeat_guard["read_last_obs"].get(_rp)
                         elif _rcpt:
                             _cached_obs = repeat_guard["call_obs"].get(_bh)
+                    elif _mint_blocked is not None:
+                        _blocked_now = True
                     else:
                         repeat_guard["reserved"][_bh] = (
                             repeat_guard["reserved"].get(_bh, 0) + 1)
@@ -5362,6 +5447,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                 repeat_guard["reserved_read"].get(_rp, 0) + 1)
                         _blocked_now = False
                 if _blocked_now:
+                    if _mint_blocked is not None:
+                        return {"tool": tool, "ok": False, "blocked": True,
+                                "obs": _repeat_mint_note(tool, _mint_blocked[1],
+                                                          failed=_mint_blocked[0])}
                     if _ro:
                         return {"tool": tool, "ok": False, "blocked": True,
                                 "obs": _repeat_cached_note(
@@ -5444,6 +5533,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     repeat_guard["chain_prog"].pop(_bh, None)
                     repeat_guard["blocked_prog"].pop(_bh, None)
                 _batch_record_read(repeat_guard, _raw_tool, args, sess, obs)
+        if repeat_guard is not None and _bh and _is_mint_tool(_raw_tool, repeat_guard.get("mint") or ()):
+            with repeat_guard["lock"]:
+                if ok:
+                    repeat_guard.setdefault("mint_seen", {})[_bh] = obs
+                elif status == "executed":
+                    repeat_guard.setdefault("mint_failed", {})[_bh] = obs
         return {"tool": tool, "ok": ok, "obs": obs}
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
@@ -9062,6 +9157,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # the harness instead of finishing).
     _call_obs = {}                 # hash -> the last observation of that call
     _same_obs_n = Counter()        # hash -> how many times the SAME obs repeated
+    _mint_seen = {}                # minting hash -> recorded successful receipt
+    _mint_failed = {}              # minting hash -> recorded exact failure
     # Per-PATH normalized-obs repeats (fs.read with varying args/windows can
     # carry the same fact under a different call hash every round).
     _read_norm_obs = {}            # path -> (normalized obs, repeat count)
@@ -9193,6 +9290,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _repeat_probe_progress = repeat_probe_progress(_runtime_cfg)
     _repeat_readonly = repeat_readonly_tools(_runtime_cfg)
     _repeat_receipt = repeat_receipt_tools(_runtime_cfg)
+    _repeat_mint = repeat_mint_tools(_runtime_cfg)
     # The FAILED twin of the two ceilings above: same tool + same error
     # signature, counted across the whole turn — varying args and
     # interleaved successes do not reset it (2026-12-21, ASKME).
@@ -10857,6 +10955,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "blocked_by_path": _blocked_by_path,
                     "blocked_repeat_cap": _blocked_repeat_cap,
                     "readonly": _repeat_readonly, "receipt": _repeat_receipt,
+                    "mint": _repeat_mint, "mint_seen": _mint_seen,
+                    "mint_failed": _mint_failed,
                     "probe_progress": _repeat_probe_progress,
                 }
                 try:
@@ -11015,6 +11115,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # repeated ON PURPOSE — refusing it broke legitimate work and told the
             # model "it FAILED", which was false. A successful repeat is caught by
             # the SOFT nudge below, and only when its observation also repeats.
+            if _is_mint_tool(tool, _repeat_mint) and (_call_h in _mint_failed or _call_h in _mint_seen):
+                _mint_failed_hit = _call_h in _mint_failed
+                msgs.append({"role": "assistant", "content": answer})
+                _inject(_repeat_mint_note(
+                    tool,
+                    (_mint_failed if _mint_failed_hit else _mint_seen)[_call_h],
+                    failed=_mint_failed_hit), "nudge")
+                continue
             if _call_h == _last_failed_hash:
                 _blocked_repeat += 1
                 # 2026-12-18 (session 630119551a60, Refactor Engineer): the directive
@@ -11546,6 +11654,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _fail_streak_tool, _fail_streak, tool, _tool_failed,
                 gate_only=_gate_only)
             _fail_streak_tool = (tool if _tool_failed and not _gate_only else None)
+            if _is_mint_tool(tool, _repeat_mint) and not _gate_only:
+                if _tool_failed:
+                    _mint_failed[_call_h] = obs
+                elif ok:
+                    _mint_seen[_call_h] = obs
             # JAG-183: remember the (tool,args) of a FAILED call so the next verbatim
             # re-issue is blocked (a SUCCESS clears it — only failed calls are frozen).
             if _tool_failed and not _gate_only:
@@ -12511,6 +12624,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # call (a still-owed real action) still runs unchanged.
             if _closing_tc and _kg.tool_hash(*_closing_tc) == _last_failed_hash:
                 _closing_tc = None
+            if _closing_tc and _is_mint_tool(_closing_tc[0], _repeat_mint):
+                _ct_mh = _kg.tool_hash(*_closing_tc)
+                if _ct_mh in _mint_seen or _ct_mh in _mint_failed:
+                    _closing_tc = None
             # 2026-12-26 (operator order, third recurrence): the closing
             # path must honour the SUCCESSFUL-repeat refusal too. It runs
             # a still-owed action — but a verbatim call the main loop has
