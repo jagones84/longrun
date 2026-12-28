@@ -11,6 +11,9 @@ Operator (2026-11-29):
   1) *"on mouse on sui commit si apre la finestra ma se è troppo lungo … da mobile appena
      cerco di scrollare con le dita scompare"* — the card clipped its body (`overflow:
      hidden`), took no pointer and hid on any scroll / on leaving the row.
+  2) 2026-12-28 *"can't pan and zoom when that commit detail is opened"* — the card's
+     `touch-action: pan-y` forbade pinch-zoom and horizontal pan on it, so a gesture
+     started on the card did nothing; it is now `manipulation` (B10).
 
 Deterministic, reads `webui/index.html` as text (no browser).
 Run: python3 tests/acceptance/f3cfc9ee05c8_git_follows_context_and_tip_scroll.py
@@ -163,6 +166,9 @@ check("B8 the long press does not also toggle the commit",
       'if (row.dataset.tiplock) { delete row.dataset.tiplock; return; }' in UI)
 check("B9 the native context menu is suppressed while the card is open",
       'row.addEventListener("contextmenu", ev => { if (_gitTipRow === row) ev.preventDefault(); });' in UI)
+check("B10 the open card still lets the page pan and pinch-zoom (manipulation, not pan-y)",
+      "touch-action: manipulation" in tip and "touch-action: pan-y" not in tip,
+      tip[-240:])
 
 print("---")
 okc = sum(results)
