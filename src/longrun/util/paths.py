@@ -342,7 +342,52 @@ def backup_file():
     return os.path.join(backup_dir(), "longrun-15min-latest.tar.gz")
 
 
+def backup_manifest_file():
+    """Tiny sidecar next to the snapshot naming its top-level members.
+
+    Written by the backup script (`scripts/backup-data-15min.sh`) at snapshot
+    time, so a reader answers "what is inside?" in O(1) instead of decompressing
+    the whole ~500 MB gzip.
+    """
+    return backup_file() + ".manifest.json"
+
+
 _BACKUP_ENTRIES_MEMO: dict = {"stamp": None, "entries": []}
+
+
+def _backup_entries_write_manifest(stamp, entries):
+    """Best-effort persist of the (stamp, entries) cache beside the snapshot.
+
+    Never raises: a read-only backup folder or a race with the rotating script
+    must not break the caller — the cache is an optimisation, not truth.
+    """
+    import json
+    try:
+        tmp = backup_manifest_file() + ".tmp.%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"mtime_ns": int(stamp[0]), "size": int(stamp[1]),
+                       "entries": list(entries)}, fh)
+        os.replace(tmp, backup_manifest_file())
+    except Exception:  # noqa: BLE001 — the sidecar is an optimisation only
+        pass
+
+
+def _backup_entries_from_manifest(stamp, limit):
+    """The sidecar's entries when it matches the live snapshot, else None."""
+    import json
+    try:
+        with open(backup_manifest_file(), "r", encoding="utf-8") as fh:
+            man = json.load(fh)
+        if (int(man.get("mtime_ns", -1)), int(man.get("size", -1))) != (int(stamp[0]), int(stamp[1])):
+            return None
+        seen = []
+        for name in man.get("entries") or []:
+            top = str(name).split("/", 1)[0].strip()
+            if top and top not in (".", "..") and top not in seen:
+                seen.append(top)
+        return sorted(seen)[:limit] or None
+    except Exception:  # noqa: BLE001 — a missing/bad sidecar falls back to the tar
+        return None
 
 
 def backup_entries(limit=40):
@@ -353,10 +398,13 @@ def backup_entries(limit=40):
     (or an unreadable) snapshot. The file is replaced atomically, so a read
     never sees a half-written tar.
 
-    Memoised on the file's (mtime, size) stamp: listing a ~1 GB tar.gz took
-    ~2.4 s and Diagnostics calls this on EVERY report, which alone made
-    /api/diagnostics miss its ~1 s budget (measured 2026-12-26). The
-    snapshot rotates every 15 minutes; an unchanged stamp serves the memo.
+    Memoised on the file's (mtime, size) stamp, and the snapshot is left with a
+    tiny `.manifest.json` sidecar: the tar orders `data` before `config` and
+    `config/config.json` is the LAST member, so ANY listing decompresses the
+    whole ~500 MB gzip. On a boot that saturates the disk that read starved
+    /api/diagnostics for 137 s (measured 2026-12-28). The sidecar answers in
+    O(1); it is validated against the stamp so a stale one is ignored and the
+    tar is read (and the sidecar rewritten) as the fallback.
     """
     try:
         _st = os.stat(backup_file())
@@ -365,24 +413,27 @@ def backup_entries(limit=40):
         return []
     if _BACKUP_ENTRIES_MEMO["stamp"] == _stamp:
         return list(_BACKUP_ENTRIES_MEMO["entries"][:limit])
-    import tarfile
-    try:
-        with tarfile.open(backup_file(), "r:gz") as tf:
-            seen = []
-            for m in tf.getmembers():
-                top = m.name.split("/", 1)[0].strip()
-                if not top or top in (".", ".."):
-                    continue
-                if top not in seen:
-                    seen.append(top)
-                    if len(seen) >= limit:
-                        break
-            entries = sorted(seen)
-            _BACKUP_ENTRIES_MEMO["stamp"] = _stamp
-            _BACKUP_ENTRIES_MEMO["entries"] = entries
-            return list(entries)
-    except Exception:  # noqa: BLE001 — a missing/corrupt snapshot is [], never an error
-        return []
+    entries = _backup_entries_from_manifest(_stamp, limit)
+    if entries is None:
+        import tarfile
+        try:
+            with tarfile.open(backup_file(), "r:gz") as tf:
+                seen = []
+                for m in tf:
+                    top = m.name.split("/", 1)[0].strip()
+                    if not top or top in (".", ".."):
+                        continue
+                    if top not in seen:
+                        seen.append(top)
+                        if len(seen) >= limit:
+                            break
+                entries = sorted(seen)
+        except Exception:  # noqa: BLE001 — a missing/corrupt snapshot is [], never an error
+            return []
+        _backup_entries_write_manifest(_stamp, entries)
+    _BACKUP_ENTRIES_MEMO["stamp"] = _stamp
+    _BACKUP_ENTRIES_MEMO["entries"] = entries
+    return list(entries[:limit])
 
 
 def home_status():
