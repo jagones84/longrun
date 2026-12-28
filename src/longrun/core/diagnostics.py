@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -14,6 +15,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from longrun.util.paths import DATA_DIR, REPO_ROOT
+
+log = logging.getLogger("longrun.diagnostics")
 
 _SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 _SAFE_REF = re.compile(r"^[A-Za-z0-9._:/~+-]{1,180}$")
@@ -581,11 +584,19 @@ def validate_provider_config(config: dict, env: Mapping[str, str],
     return issues
 
 
-def run_checks(checks: list[tuple[str, Callable[[], list[dict]]]]) -> list[dict]:
-    """Run all diagnostics independently; a broken check becomes one safe finding."""
+def run_checks(checks: list[tuple[str, Callable[[], list[dict]]]],
+               timings: dict | None = None) -> list[dict]:
+    """Run all diagnostics independently; a broken check becomes one safe finding.
+
+    `timings`, when given, is filled with the wall-clock milliseconds each check
+    took (name -> ms). It is the measurement behind the cadence line: a healthy
+    boot runs every check in single-digit seconds, so a check that takes minutes
+    is the ONE fact the operator needs to see, and it is otherwise invisible.
+    """
     issues = []
     for name, check in checks or []:
         source = _safe_label(name, "settings")
+        _t0 = time.monotonic()
         try:
             result = check()
             if isinstance(result, list):
@@ -600,6 +611,15 @@ def run_checks(checks: list[tuple[str, Callable[[], list[dict]]]]) -> list[dict]
                 "diagnostics.check_failed", "warning", "Settings check could not complete",
                 "Longrun could not inspect this settings area. Review it in Settings.",
                 source, action="config"))
+        finally:
+            if timings is not None:
+                ms = round((time.monotonic() - _t0) * 1000.0, 1)
+                timings[name] = ms
+                # A check that takes minutes says WHY a cadence report lands late
+                # (a boot warm served "still computing" for minutes with no line
+                # naming the check). Two seconds is far above every healthy check.
+                if ms >= 2000.0:
+                    log.warning("diagnostics: check %r took %.1f ms", name, ms)
     return issues
 
 
@@ -1783,10 +1803,14 @@ def run_cadence(reason="periodic", host="127.0.0.1", session_id=None,
     is unchanged. Callers: the boot hook, the periodic scheduler and the
     post-merge path. Never raises (a trigger is best-effort).
     """
+    if reason == "boot":
+        print("[diagnostics] cadence start reason=boot", flush=True)
+    _t0 = time.monotonic()
     try:
         report = collect(session_id=session_id, model=model, host=host)
     except Exception:  # noqa: BLE001 — a cadence run must never break its caller
         return {}
+    _elapsed = time.monotonic() - _t0
     try:
         key = (session_id, model, host)
         now = time.monotonic()
@@ -1803,6 +1827,11 @@ def run_cadence(reason="periodic", host="127.0.0.1", session_id=None,
                 warnings=int(s.get("warnings") or 0))
     except Exception:  # noqa: BLE001 — a cadence event is additive
         pass
+    if reason == "boot" or _elapsed >= 5.0:
+        _ms = ((report.get("metrics") or {}).get("check_ms") or {})
+        _slow = {k: v for k, v in _ms.items() if isinstance(v, (int, float)) and v >= 2000.0}
+        print("[diagnostics] cadence done reason=%s elapsed=%.1fs%s"
+              % (reason, _elapsed, (" slow_ms=%s" % _slow) if _slow else ""), flush=True)
     return report
 
 
@@ -2083,14 +2112,18 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("service freshness", service_freshness_issues),
         ("worktrees", worktree_issues),
     ]
-    issues = _dedupe(run_checks(checks))
+    timings: dict = {}
+    issues = _dedupe(run_checks(checks, timings))
     return {
         "ok": True,
         "generated_at": time.time(),
         "summary": summarize(issues),
         "issues": issues,
         # A measurement, not a finding: compaction quality rides BESIDE the
-        # issue list, never inside it (see compaction_metrics).
+        # issue list, never inside it (see compaction_metrics). `check_ms` is the
+        # same kind of number: how long each settings check took, so a boot that
+        # takes minutes says WHICH check held it.
         "metrics": {"compaction": compaction_metrics(),
-                    "scheduler": _scheduler_metrics()},
+                    "scheduler": _scheduler_metrics(),
+                    "check_ms": timings},
     }
