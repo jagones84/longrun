@@ -26,16 +26,19 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail and not ok else ""))
 
 
-_skill = open(os.path.join(REPO, "skills/core/gitevolve/SKILL.md"), encoding="utf-8").read()
+with open(os.path.join(REPO, "skills/core/gitevolve/SKILL.md"), encoding="utf-8") as _f:
+    _skill = _f.read()
+_bullet = next((ln for ln in _skill.splitlines()
+                if "gitignored paths cannot be delivered via an evolve worktree" in ln.lower()), "")
 
 check("A1 gitevolve: gitignored paths cannot be delivered via an evolve worktree",
-      "gitignored paths cannot be delivered via an evolve worktree" in _skill.lower())
+      bool(_bullet))
 check("A2 gitevolve: names .longrun/rules/ as a gitignored example",
-      ".longrun/rules/" in _skill)
+      ".longrun/rules/" in _bullet)
 check("A3 gitevolve: names the sanctioned door rules.save",
-      "rules.save" in _skill)
+      "rules.save" in _bullet)
 check("A4 gitevolve: names the sanctioned door improve.propose(scope=project)",
-      "improve.propose(scope=project)" in _skill)
+      "improve.propose(scope=project)" in _bullet)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
