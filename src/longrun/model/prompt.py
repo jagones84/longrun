@@ -673,10 +673,13 @@ def _provider_self_evolve(sess, ws, ctx):
         base = evolution.prompt_section_text(sess=sess, ws=ws)
     except Exception:  # noqa: BLE001 — the prompt must never break on this block
         base = ""
-    # The MANDATORY `gitevolve` skill (frontmatter `always: true`) is injected in FULL so
-    # the git/evolve procedure is ALWAYS in the prompt: the built-in `## Git workflow`
-    # pointer, the architect role and the tool descriptions all defer to it (one
-    # source). See `memory/skills.py::mandatory_bodies`.
+    # The MANDATORY skills (frontmatter `always: true`) are injected always-on so the
+    # git/evolve (and autodebug, report-to-user) procedure is ALWAYS in the prompt: the
+    # built-in `## Git workflow` pointer, the architect role and the tool descriptions all
+    # defer to it (one source). Each skill CAPS its always-on footprint at its
+    # `<!-- always-end -->` marker — the head rides every prompt, the rest of the same
+    # file loads on demand via `skills.read` (keeps the prompt small, loses nothing).
+    # See `memory/skills.py::mandatory_bodies`.
     try:
         from longrun.memory import skills
         body = skills.mandatory_bodies()

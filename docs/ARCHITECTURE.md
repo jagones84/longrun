@@ -602,8 +602,9 @@ Structural problems the harness's OWN agents hit while working — a tool that l
 arguments, a retry loop, a contradictory harness message, a wrong method picked twice — go to
 ONE register OUTSIDE every repo: `<data home>/autodebug/`, one file per problem, never
 committed. The format and the protocol live in the mandatory skill
-`skills/core/autodebug/SKILL.md`, injected VERBATIM into every system prompt by
-`memory/skills.mandatory_bodies()`. A fix closes an entry with `status: fixed` + the evidence
+`skills/core/autodebug/SKILL.md`, injected always-on into every system prompt by
+`memory/skills.mandatory_bodies()` (the head above the skill's `<!-- always-end -->`
+marker; the rest of the same file loads on demand via `skills.read`). A fix closes an entry with `status: fixed` + the evidence
 and a rename to `--FIXED-<YYYYMMDD>` (a non-problem: `--OBSOLETE-<YYYYMMDD>`), and the rename
 REQUIRES a guard — `pin:` (a regression pin that goes red without the fix) or `pin_exempt:`
 with a concrete reason.
@@ -1018,7 +1019,8 @@ and `evolve{action:'abort'}` gives up; a plain `rebase`/`merge` still aborts and
 the files. A branch with nothing pending leaves the plan. The strategy itself (one
 capability per branch, small blast radius, check overlaps/plan before merging, restart
 discipline, never `master`) is the mandatory `gitevolve` skill (`skills/core/gitevolve/`,
-frontmatter `always: true`), injected verbatim into every system prompt — the single
+frontmatter `always: true`), injected always-on into every system prompt (its head, up to the
+`<!-- always-end -->` marker; the rest loads on demand) — the single
 source the built-in `## Git workflow` pointer, the `architect.md` role and the `git`/
 `evolve` tool descriptions defer to.
 
@@ -1049,7 +1051,7 @@ prompt text), the `evolve` tool
 (`status`/`prepare`/`create`/`list`/`diff`/`commit`/`review`/`overlaps`/`plan`/
 `rebase`/`continue`/`abort`/`merge`/`abandon`/`rollback`; `config/tools.yaml`
 `tools.evolve` row; the STRATEGY is the mandatory `gitevolve` skill under `skills/core/`,
-injected in full), the `evo:`
+injected always-on up to its `<!-- always-end -->` marker), the `evo:`
 config block (worktrees root, branches, remote — a LISTED section: `registry`
 `DEFAULT_CONFIG` + `_merge_into`, or the block is silently dropped), the
 `self-evolve` prompt section

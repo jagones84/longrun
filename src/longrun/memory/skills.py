@@ -1024,8 +1024,9 @@ def matching_skills_block(message, limit=3, floor=None):
 
     It rides the CURRENT user turn (`agent.user_turn_context`), never the system
     prompt: the system prompt + committed transcript stay byte-stable for the
-    prefix cache. Only the CORE skills are injected in full (`mandatory_bodies`,
-    `always: true`) — a `category == "core"` hit is skipped here, never duplicated.
+    prefix cache. Only the CORE skills are injected always-on (`mandatory_bodies`,
+    `always: true`, up to the skill's `<!-- always-end -->` marker) — a
+    `category == "core"` hit is skipped here, never duplicated.
     Returns "" when nothing scores: no noise, no cost.
     """
     try:
@@ -1068,12 +1069,17 @@ def matching_skills_block(message, limit=3, floor=None):
 
 
 def mandatory_bodies():
-    """The FULL text of every CORE skill whose frontmatter declares `always: true`.
+    """The always-on text of every CORE skill whose frontmatter declares `always: true`.
 
-    A MANDATORY skill is injected VERBATIM into the chat system prompt (see
+    A MANDATORY skill is injected into the chat system prompt (see
     `model/prompt.py::_provider_self_evolve`), so the model always has the procedure —
     no discovery round-trip, and the prompt, the architect role and the tool
     descriptions can then POINT at it instead of restating it (one source, no drift).
+
+    A skill may CAP its always-on footprint: everything ABOVE the `<!-- always-end -->`
+    marker rides every prompt, the rest of the same file loads on demand via
+    `skills.read`. A skill with no marker injects its whole body. So the file keeps ONE
+    home and the skill itself decides what is always-on vs on-demand.
 
     Only `skills/core/` is scanned: the first-party, tracked skills. A user's 200-skill
     library adds nothing here (its skills load on demand via `skills.read`).
@@ -1095,7 +1101,7 @@ def mandatory_bodies():
             continue
         fm = re.match(r"\A---\s*\n(.*?)\n---\s*\n", text, re.S)
         if fm and re.search(r"^always:\s*true\s*$", fm.group(1), re.M):
-            body = text[fm.end():].strip()
+            body = text[fm.end():].split("<!-- always-end -->", 1)[0].strip()
             if body:
                 out.append(body)
     return "\n\n".join(out)
