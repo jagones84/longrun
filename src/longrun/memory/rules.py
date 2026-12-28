@@ -431,12 +431,9 @@ def rules_prompt_block(max_bytes=None, ws=None):
     c = collect(ws)
     pp = prompt_paths(c["workspace"])
 
-    def _scope(title, sc, extra=None):
+    def _scope(title, sc):
         head = "### %s\n- loaded: %s\n" % (
             title, ", ".join(sc["files"]) or "(none yet)")
-        if extra:
-            head += "- folder (every .md with always-apply on): %s\n" % ", ".join(
-                d + "/*.md" for d in extra)
         body = (sc["text"] or "").strip()
         return head + (body if body else "_(no rules set here yet)_")
 
@@ -458,7 +455,7 @@ def rules_prompt_block(max_bytes=None, ws=None):
     chunks = []
     if (c["project"]["text"] or "").strip():
         chunks.append(_scope("PROJECT rules (workspace: %s)" % c["workspace"],
-                             c["project"], pp["project_extra_dirs"]))
+                             c["project"]))
     block = intro + ("\n" + "\n\n".join(chunks) if chunks else "\n_(project rules: none set yet)_")
     if len(block) > cap:
         keep = max(0, cap - 16)
