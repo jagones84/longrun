@@ -1566,7 +1566,7 @@ function connectFeed() {
   es.addEventListener("session.cleared", e => { const d = JSON.parse(e.data);
     if (d.session) _forgetTodoOpenState(d.session);
     if (d.session) _forgetChatScrollState(d.session);
-    push("🧹 session cleared"); if (!d.session || d.session === sessionId) { $("log").innerHTML = ""; loadHistory(); loadPlan(); } loadSessions(); });
+    push("🧹 session cleared"); if (!d.session || d.session === sessionId) { $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadPlan(); } loadSessions(); });
   es.addEventListener("session.renamed", e => { loadSessions(); });
   // JAG-431r8: a Turn.N title/summary written by the agent (the `chapters` tool)
   // now repaints the group labels/summaries LIVE — it used to need a reload.
