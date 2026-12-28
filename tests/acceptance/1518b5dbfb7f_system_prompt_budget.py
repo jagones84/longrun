@@ -218,6 +218,12 @@ def check(name, ok, detail=""):
 # the CODING_STANDARDS.md pointer in the identity HOW-TO-SEARCH line. Bound
 # follows the measured value + margin; it still fails a ~1.5x runaway dump.
 # Kept EQUAL to 1ea5495ec579 (checks F1/F2).
+# 2026-12-29 (evo/prompt-trim-skills): the always-on mandatory skill bodies are now
+# CAPPED at each skill's `<!-- always-end -->` marker (`mandatory_bodies` injects only the
+# head; the rest of the same file loads on demand via `skills.read`, nothing deleted).
+# MEASURED section total 71,216 -> 57,564 on a clean tmp workspace (-13,652 = gitevolve
+# worktrees+merge head, autodebug register+fix-protocol head). The 80000 ceiling is kept
+# (still fail-safe: a ~1.4x runaway dump now exceeds it); no ceiling was lowered.
 BUDGET = 80000
 
 
