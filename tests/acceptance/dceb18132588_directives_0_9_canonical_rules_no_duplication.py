@@ -69,6 +69,12 @@ check("F1 prompts.py contains 'meta-cognition' exactly once",
       PROMPTS.count("meta-cognition") == 1, PROMPTS.count("meta-cognition"))
 check("F2 prompts.py contains 'rule defect' exactly once",
       PROMPTS.count("rule defect") == 1, PROMPTS.count("rule defect"))
+check("G1 prompts.py anti-loop bullet: never re-emit same tool+args, exactly once",
+      PROMPTS.count("NEVER re-emit the same tool+args") == 1,
+      PROMPTS.count("NEVER re-emit the same tool+args"))
+check("G2 prompts.py team-description sync line, exactly once",
+      PROMPTS.count("stale description is a defect") == 1,
+      PROMPTS.count("stale description is a defect"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
