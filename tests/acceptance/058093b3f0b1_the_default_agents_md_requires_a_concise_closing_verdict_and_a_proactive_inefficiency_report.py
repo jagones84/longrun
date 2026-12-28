@@ -17,7 +17,7 @@ Contract:
   A the section exists with the exact heading
   B it demands the verdict WORD (DONE / NOT DONE) and the evidence
   C it demands the ineffICIENCY of the turn be named
-  D it demands a PROPOSED fix, not just a complaint
+  D it demands an APPLIED fix in the same turn, never a prose-only proposal
   E token efficiency is stated as part of the job
   F it sits AFTER '## Non-negotiables' and BEFORE '## Parallel work'
 
@@ -64,8 +64,10 @@ check("C1 it names the inefficiency of the turn",
       "inefficien" in SECTION.lower())
 check("C2 it names wasted work explicitly",
       "wasted work" in SECTION.lower())
-check("D1 it demands a PROPOSED fix, not just a complaint",
-      "propose" in SECTION.lower())
+check("D1 it demands an APPLIED fix in the same turn, prose-only forbidden, NOT applied fallback",
+      "APPLIED in the same turn" in SECTION
+      and "prose-only" in SECTION.lower()
+      and "NOT applied" in SECTION)
 check("D2 a finding plus its fix is called a deliverable",
       "deliverable" in SECTION.lower())
 check("E1 token efficiency is stated as part of the job",
