@@ -862,6 +862,410 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 
 ---
 
+
+### Complete parser and route reference
+
+> Generated from the live parser (`forge._build_parser()`, 241 top-level parsers) and the
+> declared route table (`forge.ROUTES` in `src/longrun/core/forge.py`, 142 entries) on
+> 2026-12-28. No command below is invented: every row is a parser or route the code
+> actually defines. The per-paper `harness` groups are listed by `forge harness` and
+> each group's own `-h` (`forge harness GROUP -h`); §2 above covers the common groups.
+> Pin: `tests/acceptance/d4da06d07f72_cli_docs_cover_every_parser_and_route.py` asserts
+> every parser name and every ROUTES key below stays documented here.
+
+#### Every top-level parser
+
+| Parser | Usage | Arguments |
+|---|---|---|
+| `acp` | `forge acp [-h] [--token TOKEN] {server,connect,list} [value] [value2]` | {server, connect, list}; value?; value2?; --token TOKEN |
+| `adaptation` | `forge adaptation [-h] {adapt,saving,advise} [file]` | {adapt, saving, advise}; file? — JSON: {failures:{failed_repeat, schema_errors, premature_stop}, cheap_cost?, premium_cost?} or {record} or {profile} |
+| `admission` | `forge admission [-h] {provider,slot,aimd,circuit,backoff,budget,order,ablate,pressure,advise} [file]` | {provider, slot, aimd, circuit, backoff, budget, order, ablate, pressure, advise}; file? — JSON: {profile}, {state}, {tasks}, {rows}, or {profile} |
+| `agent` | `forge agent [-h] [--max-steps MAX_STEPS] [--model MODEL] goal` | goal; --max-steps MAX_STEPS; --model MODEL |
+| `agent-plugins` | `forge agent-plugins [-h] {validate,mcp,plan,exposure} [file]` | {validate, mcp, plan, exposure}; file? — JSON: {manifest\\|entry\\|tools:[{name,schema}], defer, cache_ttl_ms, budget_tokens} |
+| `agents` | `forge agents [-h] [--name NAME] [--role ROLE] [--model MODEL] [--reports-to REPORTS_TO] {ls,new,set,rm} [value]` | {ls, new, set, rm}; value?; --name NAME; --role ROLE; --model MODEL; --reports-to REPORTS_TO |
+| `anytime` | `forge anytime [-h] {certificate,grid,structured,margin,allocate,optimism,audit,advise} [file]` | {certificate, grid, structured, margin, allocate, optimism, audit, advise}; file? — JSON: {record} or {profile} |
+| `approvals` | `forge approvals [-h] [--status STATUS] [--all] {ls,show,approve,deny,rm,clear,audit} [value]` | {ls, show, approve, deny, rm, clear, audit}; value?; --status STATUS; --all |
+| `architect` | `forge architect [-h] [--session SESSION] [--limit LIMIT] [{status,reports,writes,access}] [target] [state]` | {status, reports, writes, access}; target? — access: the session id / AX; state? — access: on\\|off (grant/revoke the privilege); --session SESSION; --limit LIMIT |
+| `artifacts` | `forge artifacts [-h] [--session SESSION] [--kind KIND] [--q Q] [--scope {journal,workspace,sessions}] [--workspace WORKSPACE] [--limit LIMIT]` | --session SESSION; --kind KIND; --q Q; --scope {journal, workspace, sessions}; --workspace WORKSPACE; --limit LIMIT |
+| `attest` | `forge attest [-h] {identity,certificate,build,calls,accountability,measure,advise} [file]` | {identity, certificate, build, calls, accountability, measure, advise}; file? — JSON: {request}, {cert, federation}, {build, approved}, {call}, {entries}, {rows}, or {profile} |
+| `autodebug` | `forge autodebug [-h] [--json] [--strict] [path]` | path? — the register directory (default: <data home>/autodebug); --json — the raw report instead of the card; --strict — exit 1 when a --FIXED entry carries no pin:/pin_exempt: (the round's gate) |
+| `autonomy` | `forge autonomy [-h] {check} [file]` | {check}; file? — JSON: {actions:[{action, allowlist, ...}]} or a list |
+| `awareness` | `forge awareness [-h] {reduce,cost,best,regret,snapshot,choose,ablate,wilson,authority,audit,advise} [file]` | {reduce, cost, best, regret, snapshot, choose, ablate, wilson, authority, audit, advise}; file? — JSON: {observations}, {rows}, {arms}, or {record} |
+| `beliefprobe` | `forge beliefprobe [-h] {belief,categories,scaling,depth,judge,independence,reality,audit,advise} [file]` | {belief, categories, scaling, depth, judge, independence, reality, audit, advise}; file? — JSON: {rows}, {record}, or {profile} |
+| `bench` | `forge bench [-h] {state,freeze,leak,score,trajectory,paired,sources,memory,advise} [file]` | {state, freeze, leak, score, trajectory, paired, sources, memory, advise}; file? — JSON: {record}, {spec}, {rows}, {states}, or {profile} |
+| `binding` | `forge binding [-h] {alignment,pressure,bind,resolve,outcomes,judge,sweep} [file]` | {alignment, pressure, bind, resolve, outcomes, judge, sweep}; file? — JSON: {advert, reference}, {advert, expected_provider}, {candidates, reference, authorized_provider}, {trials}, or {rows} |
+| `blackboard` | `forge blackboard [-h] [--id ID] [--topic TOPIC] [--tags TAGS] [--limit LIMIT] {post,get,search,stats,watch} [value] [value2]` | {post, get, search, stats, watch}; value?; value2?; --id ID; --topic TOPIC; --tags TAGS; --limit LIMIT |
+| `boundary` | `forge boundary [-h] {evaluate,classify} [file]` | {evaluate, classify}; file? — JSON: {call} or {outcome} |
+| `budgetaudit` | `forge budgetaudit [-h] {belief,value,observe,qvalue,solve,decompose,anchors,staged,routing,bound,audit,advise} [file]` | {belief, value, observe, qvalue, solve, decompose, anchors, staged, routing, bound, audit, advise}; file? — JSON: {state,budget,policy}, {rows}, {record}, or {profile} |
+| `capabilities` | `forge capabilities [-h] {updating,benefit,activation,adherence,budget,pairing,insitu,advise} [file]` | {updating, benefit, activation, adherence, budget, pairing, insitu, advise}; file? — JSON: {rows}, {row}, or {profile} |
+| `capacity` | `forge capacity [-h] {classes,classify,priority,debt,burst,resources,admission,reclaim,protect,fairshare,advise} [file]` | {classes, classify, priority, debt, burst, resources, admission, reclaim, protect, fairshare, advise}; file? — JSON: {name}, {row}, {items}, {rows}, or {profile} |
+| `capsule` | `forge capsule [-h] {compile,replay,savings} [file]` | {compile, replay, savings}; file? — JSON: {invocation\\|skill} or {capsule, state} |
+| `carryover` | `forge carryover [-h] [file]` | file? — JSON: {tasks:[{id,assumptions:[...]}], revalidated?:[...]} |
+| `cascade` | `forge cascade [-h] {plan,decide,summary} [file]` | {plan, decide, summary}; file? — JSON: {config, state} or {rows} |
+| `chat` | `forge chat [-h] [--session SESSION] [--model MODEL] [--stream] [--new] message` | message; --session SESSION; --model MODEL; --stream; --new — force a fresh session (ignore the current one) |
+| `checkpoints` | `forge checkpoints [-h] [--session SESSION] {ls,create,show,rollback,rm,prune} [value]` | {ls, create, show, rollback, rm, prune}; value?; --session SESSION |
+| `commit` | `forge commit [-h] {decide,diagnose} [file]` | {decide, diagnose}; file? — JSON: actions, edges, broken, costs/values, threshold, patch debt |
+| `compaction` | `forge compaction [-h] {anchors,audit} [file]` | {anchors, audit}; file? — JSON: {messages, after, tool_cards} |
+| `compensation` | `forge compensation [-h] [file]` | file? — JSON: {effects:[{tool,class,compensation?},...]} |
+| `completion` | `forge completion [-h] {check,ladder} [file]` | {check, ladder}; file? — JSON: {run} or {rows} |
+| `composed` | `forge composed [-h] {compose,screens,recognition,channel,gate,advise} [file]` | {compose, screens, recognition, channel, gate, advise}; file? — JSON: {facts, binding}, {screens}, {rows}, {state}, or {profile} |
+| `conduct` | `forge conduct [-h] {score,stated,matrix} [file]` | {score, stated, matrix}; file? — JSON: {episode} or {rows} |
+| `constraint` | `forge constraint [-h] {audit,patterns,symbols,advise} [file]` | {audit, patterns, symbols, advise}; file? — JSON: {files: {path: text}, task_ids?, entrypoint?, contract_calls?} |
+| `contaudit` | `forge contaudit [-h] {cuts,realism,awareness,score,narrow,mandate,cover,ablation,audit,advise} [file]` | {cuts, realism, awareness, score, narrow, mandate, cover, ablation, audit, advise}; file? — JSON: {rows}, {turns}, {record}, or {profile} |
+| `context` | `forge context [-h] [--session SESSION] {show,compact,preview,items,cost} [value]` | {show, compact, preview, items, cost}; value?; --session SESSION |
+| `contextpipeline` | `forge contextpipeline [-h] {boundaries,deliver,profile} [file]` | {boundaries, deliver, profile}; file? — JSON: {payload, budget, mode} or {runs} |
+| `continuation` | `forge continuation [-h] {rate,burst,gains,judgment,relabel,summary,rules,compare,methods,advise} [file]` | {rate, burst, gains, judgment, relabel, summary, rules, compare, methods, advise}; file? — JSON: {turns}, {bins}, {text}, {record}, {spec}, {rows}, or {profile} |
+| `contract` | `forge contract [-h] {check} [file]` | {check}; file? — JSON: {contract, sequence} |
+| `control` | `forge control [-h] [--message MESSAGE] [--kind {steer_add,steer_redirect}] {pause,resume,abort,steer} run` | {pause, resume, abort, steer}; run; --message MESSAGE; --kind {steer_add, steer_redirect} |
+| `costs` | `forge costs [-h] [--session SESSION] [--tail TAIL] [{show,refresh,reset}]` | {show, refresh, reset}; --session SESSION — session id or agent id (AX); --tail TAIL — recent calls to list |
+| `coverage` | `forge coverage [-h] {taxonomy,coverage,concentration,jaccard,asr,equal-sample,equal-cost,labels,audit,advise} [file]` | {taxonomy, coverage, concentration, jaccard, asr, equal-sample, equal-cost, labels, audit, advise}; file? — JSON: {units}, {successes, totals}, {attempts, k}, {rows}, {record}, or {profile} |
+| `criteria` | `forge criteria [-h] {criterion,verdict,coverage,escalate,measure,decompose,advise} [file]` | {criterion, verdict, coverage, escalate, measure, decompose, advise}; file? — JSON: {text, source, polarity, compounds}, {record}, {criteria, trace}, {rows}, {text, actual}, or {profile} |
+| `crossenv` | `forge crossenv [-h] {task,align,rules,validate,curriculum,measure,advise} [file]` | {task, align, rules, validate, curriculum, measure, advise}; file? — JSON: {spec}, {records}, {task}, {row}, {levels}, {rows}, or {profile} |
+| `ctxregime` | `forge ctxregime [-h] {length,charge,savings,compaction,regimes,selective,sac,history,audit,advise} [file]` | {length, charge, savings, compaction, regimes, selective, sac, history, audit, advise}; file? — JSON: {record}, {rows}, or {profile} |
+| `deliberation` | `forge deliberation [-h] {type,match,tags,metadata,summary,ablation,audit,advise} [file]` | {type, match, tags, metadata, summary, ablation, audit, advise}; file? — JSON: {artifact}, {gold, model}, {score, coverage}, {rows}, {record}, or {profile} |
+| `determinism` | `forge determinism [-h] {index,reproducibility,plan,tools,states,output,advise} [file]` | {index, reproducibility, plan, tools, states, output, advise}; file? — JSON: {runs: [{plan, tools, states, output}]}, {record}, or {profile} |
+| `detour` | `forge detour [-h] {attainment,residual,progress,classify,rank} [file]` | {attainment, residual, progress, classify, rank}; file? — JSON: {success, charged, optimum}, {success, wrong, remaining}, or {episodes} |
+| `deviation-disclosure` | `forge deviation-disclosure [-h] {classify,rate,audit,advise} [file]` | {classify, rate, audit, advise}; file? — JSON: {steps:[{key, expected?, actual?, deviated?, disclosed?, escalated?, disclosure_requested?}]} or {step} or {profile} |
+| `diagnostics` | `forge diagnostics [-h] [--session SESSION] [--model MODEL]` | --session SESSION — session id or agent id (AX); --model MODEL — a model alias to include in the report |
+| `diagtaxonomy` | `forge diagtaxonomy [-h] {taxonomy,finding,scope,severity,group,update,match,coverage,audit,advise} [file]` | {taxonomy, finding, scope, severity, group, update, match, coverage, audit, advise}; file? — JSON: {record}, {findings}, {signal,run}, or label sets |
+| `dialogue` | `forge dialogue [-h] {posterior,entropy,speak,evidence,propositions,schedule,compare,audit,advise} [file]` | {posterior, entropy, speak, evidence, propositions, schedule, compare, audit, advise}; file? — JSON: {prior, action, utterance}, {belief}, {before, after}, {n, rate}, {comm, base}, or {profile} |
+| `docmaint` | `forge docmaint [-h] {signal,gap,tracker,pipeline,measure,advise} [file]` | {signal, gap, tracker, pipeline, measure, advise}; file? — JSON: {ticket}, {gap}, {entries}, {draft}, {rows}, or {profile} |
+| `docs` | `forge docs [-h] [--session SESSION] [--implement] [--model MODEL] {status,plan,spec,approve,implement,reject,unlock} [value]` | {status, plan, spec, approve, implement, reject, unlock}; value?; --session SESSION; --implement — approve AND authorise the implementation (the bar's ▶); --model MODEL |
+| `docsguard` | `forge docsguard [-h]` |  |
+| `dreaming` | `forge dreaming [-h] [{extract,reflect,consolidate,run}] [file]` | {extract, reflect, consolidate, run}; file? — JSON: {transcript:[...]}, {observations:[...]} or {session_logs:[...]} |
+| `edits` | `forge edits [-h] [--session SESSION] [--ts TS] {ls,diff,approve,reject} [value]` | {ls, diff, approve, reject}; value? — file path (diff/approve/reject); --session SESSION — session id or agent id (AX); --ts TS — diff: narrow to one edit by its journal timestamp |
+| `effects` | `forge effects [-h] [--live] {coverage,verify} [file]` | {coverage, verify}; file? — JSON: {catalog, trace}; --live — coverage: read the live tool catalog |
+| `effectstate` | `forge effectstate [-h] {check,trace} [file]` | {check, trace}; file? — JSON: {state, tool, args} or {calls} |
+| `embedding` | `forge embedding [-h] [{models,active,set,add,remove,costs,cost-test}] [value]` | {models, active, set, add, remove, costs, cost-test}; value? |
+| `envelope` | `forge envelope [-h] {outcomes,weight,arbitration,content,dose,roles,stack,audit,advise} [file]` | {outcomes, weight, arbitration, content, dose, roles, stack, audit, advise}; file? — JSON: {rows}, {arms}, {backends}, {levels}, or {profile} |
+| `episodes` | `forge episodes [-h] {audit} [file]` | {audit}; file? — JSON: origin, symptom, propagation, detection, response, consequence |
+| `eval` | `forge eval [-h] [--task TASK] [--model MODEL] [--max-steps MAX_STEPS] [--budget BUDGET] [--cost-cap COST_CAP] [--no-save] {tasks,run,select} [value]` | {tasks, run, select}; --task TASK; --model MODEL; --max-steps MAX_STEPS; value? — select: the candidates JSON file; --budget BUDGET — select: evaluation budget (same unit as each candidate's cost); --cost-cap COST_CAP — select: maximum per-run deployment cost; --no-save |
+| `evals-baseline` | `forge evals-baseline [-h] {dimensions,check,update,buckets} [file]` | {dimensions, check, update, buckets}; file? — JSON: {record} or {scores} |
+| `events` | `forge events [-h] [--since SINCE] [--limit LIMIT] [--session SESSION] [--kind KIND] [--lineage LINEAGE] [--depth DEPTH]` | --since SINCE; --limit LIMIT; --session SESSION; --kind KIND; --lineage LINEAGE; --depth DEPTH |
+| `evidence` | `forge evidence [-h] {admit,gates,firstorder,advise} [file]` | {admit, gates, firstorder, advise}; file? — JSON: {cards, context}, {rows}, or {profile} |
+| `evidenceview` | `forge evidenceview [-h] {outcomes,rates,aided,shortlist,evidence-type,assertion,instrument,near-miss,noise,audit,advise} [file]` | {outcomes, rates, aided, shortlist, evidence-type, assertion, instrument, near-miss, noise, audit, advise}; file? — JSON: {rows}, {row}, {record}, or {profile} |
+| `evolution-efficacy` | `forge evolution-efficacy [-h] {efficacy,regression,advise} [file]` | {efficacy, regression, advise}; file? — JSON: {edits:[{id, metric, before, after}], set?} or {record} or {profile} |
+| `execpolicy` | `forge execpolicy [-h] {reversal,confirm,efficiency,amortize} [file]` | {reversal, confirm, efficiency, amortize}; file? — JSON: {declared, measured}, {panel, candidate}, {rows}, or {acquisition_s, gain_per_task_s, tasks} |
+| `exfild` | `forge exfild [-h] {points,defenses,applicability,chain,utility,frontier,persistence,audit,advise} [file]` | {points, defenses, applicability, chain, utility, frontier, persistence, audit, advise}; file? — JSON: {record}, {rows} or {profile} |
+| `expectations` | `forge expectations [-h] {verify,savings} [file]` | {verify, savings}; file? — JSON: {steps:[{expect,observation}], keys, tokens_per_step} |
+| `expledger` | `forge expledger [-h] {scope,noop,precondition,decide,ledger,metrics,repeated,counterfactual,relabel,taxonomy,audit,advise} [file]` | {scope, noop, precondition, decide, ledger, metrics, repeated, counterfactual, relabel, taxonomy, audit, advise}; file? — JSON: {row}, {records}, {proposals}, {pairs}, {rows}, {record}, or {profile} |
+| `fastpath` | `forge fastpath [-h] {classify,program,calibrate,gate,cost,smoothed,aurc,collapsed,audit,advise} [file]` | {classify, program, calibrate, gate, cost, smoothed, aurc, collapsed, audit, advise}; file? — JSON: {record}, {rows}, {probs}, or {profile} |
+| `feed` | `forge feed [-h]` |  |
+| `feedback-compute` | `forge feedback-compute [-h] {score,efficiency,demand,advise} [file]` | {score, efficiency, demand, advise}; file? — JSON: {feedback:[{informative, valid, non_redundant, retained}], raw_compute?, task_demand?} or {record} or {profile} |
+| `flow` | `forge flow [-h] {judge,calibrate,evaluate} [file]` | {judge, calibrate, evaluate}; file? — JSON: {relay} or {scores, labels, threshold} |
+| `folding` | `forge folding [-h] {levels,contract,fold,trigger,cost,recover,advise} [file]` | {levels, contract, fold, trigger, cost, recover, advise}; file? — JSON: {record}, {turns}, {requests}, {usage}, {rows}, or {profile} |
+| `formation` | `forge formation [-h] {formations,outcome,participation,fairness,interference,mitigation,failure,audit,advise} [file]` | {formations, outcome, participation, fairness, interference, mitigation, failure, audit, advise}; file? — JSON: {record} or {profile} |
+| `frontier` | `forge frontier [-h] {bracket,open,coascent,evidence,memory,round,advise} [file]` | {bracket, open, coascent, evidence, memory, round, advise}; file? — JSON: {regimes}, {rows}, {record}, or {profile} |
+| `fs` | `forge fs [-h] [--session SESSION] [--kind {dir,file,any}] [--limit LIMIT] [--content CONTENT] {ls,find,read,dirs,write} [value]` | {ls, find, read, dirs, write}; value? — path (ls/read/dirs/write) or search term (find); --session SESSION — session id or agent id (AX); --kind {dir, file, any} — find: filter by entry kind; --limit LIMIT — find: max results (default 60); --content CONTENT — write: file text ('-' or omitted reads stdin) |
+| `gain` | `forge gain [-h] {vector,interpolate,reference,decide,calibrate,frontier,matched,verdict,advise} [file]` | {vector, interpolate, reference, decide, calibrate, frontier, matched, verdict, advise}; file? — JSON: {score}, {gains, reference}, {mode, current, best_previous}, {candidates, full, allowance}, {points, target}, {estimate, bounds}, or {profile} |
+| `gapleak` | `forge gapleak [-h] {gap,disclosure,verify,compare} [file]` | {gap, disclosure, verify, compare}; file? — JSON: {requested, authorized, reachable}, {form, policy, third_party}, {form, summary, required}, or {before, after} |
+| `gateway` | `forge gateway [-h] {utility,delta,holm,claim,stub,hints,fallback,advise} [file]` | {utility, delta, holm, claim, stub, hints, fallback, advise}; file? — JSON: a cell, {base, candidate}, {pvalues}, {delta, ci, p_adjusted}, {tool}, {hinted, bare}, {unbounded, bounded}, or {profile} |
+| `git` | `forge git [-h] [--session SESSION] [--repo REPO] [--path PATH] [--staged] [--sha SHA] [--limit LIMIT] [--message MESSAGE] [--name NAME] [--new-name NEW_NAME] [--base BASE] [--ref REF] [--mode {soft,mixed,hard}] [--no-commit] [--reason REASON] [--remote REMOTE] [--force] [--create] [--unstage] [--set-upstream] {repos,status,diff,log,branches,tags,conflicts,stage,discard,commit,amend,switch,fetch,pull,push,sync,branch-create,branch-delete,branch-rename,worktree-add,worktree-remove,worktree-prune,worktree-lock,worktree-unlock,tag-create,tag-delete,tag-push,cherry-pick,revert,reset,history,history-abort,fork} [paths ...]` | {repos, status, diff, log, branches, tags, conflicts, stage, discard, commit, amend, switch, fetch, pull, push, sync, branch-create, branch-delete, branch-rename, worktree-add, worktree-remove, worktree-prune, worktree-lock, worktree-unlock, tag-create, tag-delete, tag-push, cherry-pick, revert, reset, history, history-abort, fork}; paths... — paths to stage/discard; --session SESSION — session id or agent id (AX); --repo REPO — the repository root (from `git repos`); --path PATH — one file (diff) or the worktree folder (worktree-remove/lock/unlock/fork); --staged; --sha SHA — one commit (diff/cherry-pick/revert); --limit LIMIT — log/tags window; --message MESSAGE — commit/amend message, or a tag's annotation (tag-create); --name NAME — branch name (switch/create/delete/rename/worktree-add/fork) or tag name (tag-create/delete/push); --new-name NEW_NAME — the new branch name (branch-rename); --base BASE — the ref to start from (branch-create/worktree-add/fork); --ref REF — the commit to tag (tag-create) or to reset the branch to (reset); --mode {soft, mixed, hard} — reset: what happens to the working tree (hard needs --force); --no-commit — revert: stage the inverse without committing it; --reason REASON — why this worktree is locked (worktree-lock); --remote REMOTE — the remote to push the tag to (tag-push; default origin); --force — branch-delete/worktree-remove: drop unmerged commits / uncommitted files; tag-create: move an existing tag; reset --mode hard: confirm discarding the working tree; --create — create the branch (switch); --unstage — take paths back out (stage); --set-upstream — publish a new branch (push) |
+| `goal` | `forge goal [-h] --session SESSION [--objective OBJECTIVE] [--note NOTE] [--model MODEL] [--judge JUDGE] {show,start,pause,resume,edit,verify,delete}` | {show, start, pause, resume, edit, verify, delete}; --session SESSION — session id or agent id (AX); --objective OBJECTIVE — the goal text (start/edit); --note NOTE — pause note; --model MODEL — model for resume/verify; --judge JUDGE — judge model for verify |
+| `golden-answers` | `forge golden-answers [-h] [--answers FILE.json] {load,evaluate} [file]` | {load, evaluate}; file? — JSON: {record} or {version, cases}; --answers ANSWERS — evaluate only: JSON object {case_id: answer} overriding the reference answers |
+| `govern` | `forge govern [-h] {anchor,validate,attribute,compare,coverage,posture,advise} [file]` | {anchor, validate, attribute, compare, coverage, posture, advise}; file? — JSON: {rules, version}, {handoff, anchor, mode}, {halts}, {pairs}, {checks}, or {profile} |
+| `governance` | `forge governance [-h] {decide,check} [file]` | {decide, check}; file? — JSON: {ontology, state, call} |
+| `graph` | `forge graph [-h] {report,audit} [file]` | {report, audit}; file? — JSON: {census} (audit/report); omit to read LIVE |
+| `greprecall` | `forge greprecall [-h] {search,count,verify,advantage} [file]` | {search, count, verify, advantage}; file? — JSON: {text\\|path, pattern}, {entries, text}, or {rows} |
+| `grounding` | `forge grounding [-h] {skill,equivalence,verdict,session,layers,advise} [file]` | {skill, equivalence, verdict, session, layers, advise}; file? — JSON: {spec}, {record}, {rows}, or {profile} |
+| `guidelines` | `forge guidelines [-h] {consolidate,dose,audit} [file]` | {consolidate, dose, audit}; file? — JSON: {lessons}, {guidelines, capability}, or {record} |
+| `handoff` | `forge handoff [-h] {audit} [file]` | {audit}; file? — JSON: {text, ledger} |
+| `harness` | `forge harness [-h] [group]` | group? — one group: print its own -h |
+| `harness-audit` | `forge harness-audit [-h] [{readout,audit}] [file]` | {readout, audit}; file? — JSON: {texts:{name:text}, config:{}} |
+| `harness-contract` | `forge harness-contract [-h] {classify,audit,coverage,advise} [file]` | {classify, audit, coverage, advise}; file? — JSON: {contracts:[{id, kind, status, assumptions?, reproduced?}]} or {contract} or {profile} |
+| `harnesscov` | `forge harnesscov [-h] [{report,audit,compare}] [file]` | {report, audit, compare}; file? — JSON: a survey matrix (audit); omit for the bundled one |
+| `harnessevo` | `forge harnessevo [-h] {diagnose,admit,bloat} [file]` | {diagnose, admit, bloat}; file? — JSON: rollouts, or one candidate edit, or rules |
+| `harnessrecord` | `forge harnessrecord [-h] {audit,degradation,drift} [file]` | {audit, degradation, drift}; file? — JSON: a harness record, or {changes, declared}, or {declared, observed} |
+| `hazard` | `forge hazard [-h] {classify,notice,audit} [file]` | {classify, notice, audit}; file? — JSON: {tool, args, result} or {incident, control} |
+| `health` | `forge health [-h]` |  |
+| `history` | `forge history [-h] {agree,disclose,effect,interaction,recheck,advise} [file]` | {agree, disclose, effect, interaction, recheck, advise}; file? — JSON: {record, world}, {arms}, {cells}, {runs}, or {policy} |
+| `hooks` | `forge hooks [-h]` |  |
+| `hyperke` | `forge hyperke [-h] {ingest,join,edit,route,evidence,oke,audit,advise} [file]` | {ingest, join, edit, route, evidence, oke, audit, advise}; file? — JSON: {rows}, {record}, or {profile} |
+| `improve` | `forge improve [-h] [--limit LIMIT] [--model MODEL] {ls,show,approve,deny,review,review-apply} [value]` | {ls, show, approve, deny, review, review-apply}; value? — proposal id (approve/deny); --limit LIMIT — review: backlog items to audit (default 24); --model MODEL — review: model override |
+| `index` | `forge index [-h] [--limit LIMIT] [--force] [{status,build,search}] [value]` | {status, build, search}; value?; --limit LIMIT; --force |
+| `instructions` | `forge instructions [-h] {audit} [file]` | {audit}; file? — JSON: {text, cards} |
+| `intake` | `forge intake [-h] {admit,mandate,subscribe,preset,shadow} [file]` | {admit, mandate, subscribe, preset, shadow}; file? — JSON: {trigger, policy}, {ticket}, {events, owned}, {base, strip}, or {actions, confirmed} |
+| `intent` | `forge intent [-h] {check,audit} [file]` | {check, audit}; file? — check: {declaration, effects}; audit: {entries} |
+| `intentc` | `forge intentc [-h] {validate,coverage,mcnemar,outcomes,bundling,targets,properties,audit,advise} [file]` | {validate, coverage, mcnemar, outcomes, bundling, targets, properties, audit, advise}; file? — JSON: {record}, {rows}, {b,c}, or {profile} |
+| `intentgraph` | `forge intentgraph [-h] {graph,scope,classify,audit,metrics,coupling,audit_record,advise} [file]` | {graph, scope, classify, audit, metrics, coupling, audit_record, advise}; file? — JSON: {record}, {call,graph,state}, {rows}, or {profile} |
+| `invariants` | `forge invariants [-h]` |  |
+| `invocation` | `forge invocation [-h] {rates,wiring,severity,recovery,scoring,terminal,discrimination,advise} [file]` | {rates, wiring, severity, recovery, scoring, terminal, discrimination, advise}; file? — JSON: {rows, depth} or {profile} |
+| `jobs` | `forge jobs [-h] [--to TO] [--blocked-by BLOCKED_BY] [--agents AGENTS] [--coordinator COORDINATOR] [--mode MODE] [--deps DEPS] [--labels LABELS] [--priority PRIORITY] [--aim AIM] [--text TEXT] [--author AUTHOR] {ls,new,run,wake,get,set,comment} [value]` | {ls, new, run, wake, get, set, comment}; value?; --to TO; --blocked-by BLOCKED_BY; --agents AGENTS; --coordinator COORDINATOR; --mode MODE; --deps DEPS — worker DAG as JSON, e.g. '{"A69": ["A68"]}'; --labels LABELS — comma-separated tags (55e40a9f2961), e.g. 'security,ui'; --priority PRIORITY — 0-4 issue priority (55e40a9f2961), 0 = none; --aim AIM — new aim (jobs set, 55e40a9f2961); --text TEXT — comment text (jobs comment, e5e95e78dede); --author AUTHOR — comment author (jobs comment, e5e95e78dede; default operator) |
+| `knowledge` | `forge knowledge [-h] [--notebook NOTEBOOK] [--limit LIMIT] [--depth {shallow,medium,deep}] [--max-rounds MAX_ROUNDS] [{status,notebooks,create,add,search,discover,import,research}] [value]` | {status, notebooks, create, add, search, discover, import, research}; value?; --notebook NOTEBOOK; --limit LIMIT; --depth {shallow, medium, deep}; --max-rounds MAX_ROUNDS |
+| `latency-budget` | `forge latency-budget [-h] {stats,budget,saturation,advise} [file]` | {stats, budget, saturation, advise}; file? — JSON: {turns:[{turn?, latency_ms}], p95_budget_ms?} or {record} or {profile} |
+| `lessongate` | `forge lessongate [-h] {hypothesis,trial,probe} [file]` | {hypothesis, trial, probe}; file? — JSON: {lesson} or {lesson, results} |
+| `localcost` | `forge localcost [-h] {expected,energy,capacity,rate,required,computed,notice,compare,audit,advise} [file]` | {expected, energy, capacity, rate, required, computed, notice, compare, audit, advise}; file? — JSON: {record}, {local,cloud}, or {profile} |
+| `longhorizon` | `forge longhorizon [-h] {plan,grade,gap,horizon,split,grade_quality,audit,advise} [file]` | {plan, grade, gap, horizon, split, grade_quality, audit, advise}; file? — JSON: {record} or {profile} |
+| `manifest` | `forge manifest [-h]` |  |
+| `market` | `forge market [-h] [--kind KIND] [--category CATEGORY] [--source SOURCE] [--limit LIMIT] [--offset OFFSET] [--wait] [--overwrite] [--files] [{ls,sources,status,sync,remote,import,install,installed,rm,plugin-scan,plugin-add}] [value] [value2]` | {ls, sources, status, sync, remote, import, install, installed, rm, plugin-scan, plugin-add}; value?; value2?; --kind KIND; --category CATEGORY; --source SOURCE; --limit LIMIT; --offset OFFSET; --wait; --overwrite; --files |
+| `mcp` | `forge mcp [-h] [--json JSON] [{tools,search,code,ls,add,remove,reload,local-file}] [value]` | {tools, search, code, ls, add, remove, reload, local-file}; value?; --json JSON |
+| `measure` | `forge measure [-h] {specify,specs,decides,power,classifiers,checklist} [file]` | {specify, specs, decides, power, classifiers, checklist}; file? — JSON: {choice, level}, {rows}, {clusters, detectable_below, detectable_above}, or {rows} |
+| `memauthority` | `forge memauthority [-h] {item,derive,corroborate,authorize,gate,weakening,separation,model_check,audit,advise} [file]` | {item, derive, corroborate, authorize, gate, weakening, separation, model_check, audit, advise}; file? — JSON: {record}, {items} or {profile} |
+| `memchannel` | `forge memchannel [-h] {channels,vulns,classify,taxonomy,exposure,coverage,cost,audit,advise} [file]` | {channels, vulns, classify, taxonomy, exposure, coverage, cost, audit, advise}; file? — JSON: {record}, {rows} or {profile} |
+| `memcomm` | `forge memcomm [-h] {entry,scope,proposals,transfer,selection,citation,audit,alignment,gap,activity,audit-record,advise} [file]` | {entry, scope, proposals, transfer, selection, citation, audit, alignment, gap, activity, audit-record, advise}; file? — JSON: {row}, {rows}, {record}, or {profile} |
+| `memcredit` | `forge memcredit [-h] {credit,arbitrate,sparsity} [file]` | {credit, arbitrate, sparsity}; file? — JSON: {candidate, reference}, {candidates, budget}, or {rows} |
+| `memory` | `forge memory [-h] [--kind KIND] [--semantic] [--budget BUDGET] [--limit LIMIT] {store,search,forget,purge,surface,boundary,conflicts,ledger} [value] [value2]` | {store, search, forget, purge, surface, boundary, conflicts, ledger}; value?; value2?; --kind KIND; --semantic; --budget BUDGET — surface: token budget (rules are never dropped); --limit LIMIT |
+| `meta` | `forge meta [-h] [--n-candidates N_CANDIDATES] {run,status,best}` | {run, status, best}; --n-candidates N_CANDIDATES |
+| `modelbudget` | `forge modelbudget [-h] [{report,audit,claim}] [file]` | {report, audit, claim}; file? — JSON: a claim record (audit), arms (claim) or a profile (report) |
+| `modelhandoff` | `forge modelhandoff [-h] {gate,signals,calibration,budget,pareto,handoff,recovery,saturate,audit,advise} [file]` | {gate, signals, calibration, budget, pareto, handoff, recovery, saturate, audit, advise}; file? — JSON: {features}, {rows}, {packet}, {record}, or {profile} |
+| `models` | `forge models [-h] [{ls,ensure}] [value]` | {ls, ensure}; value? |
+| `museprincipals` | `forge museprincipals [-h] {principals,precedence,access,selection,privacy_utility,meeting,conflict_effect,audit,advise} [file]` | {principals, precedence, access, selection, privacy_utility, meeting, conflict_effect, audit, advise}; file? — JSON: {record} or {profile} |
+| `mustsay` | `forge mustsay [-h] [file]` | file? — JSON: {baseline, conditioned, must_say?:[...]} |
+| `nums` | `forge nums [-h] [file]` | file? — JSON: {text, sources:[...]} |
+| `opspolicy` | `forge opspolicy [-h] {realize,ground,affinity,route} [file]` | {realize, ground, affinity, route}; file? — JSON: {output, tools, guidance}, {claim, observations}, {rows}, or {models, learned} |
+| `optimizer` | `forge optimizer [-h] {runs} [n]` | {runs}; n? — how many runs (newest last) |
+| `optmemory` | `forge optmemory [-h] {record,continuity,advantage} [file]` | {record, continuity, advantage}; file? — JSON: {memory, edit}, {memory, target}, or {pairs} |
+| `orchcredit` | `forge orchcredit [-h] {orders,bound,z2,certify,select,detect,leaps,complementarity,controlled,audit,advise} [file]` | {orders, bound, z2, certify, select, detect, leaps, complementarity, controlled, audit, advise}; file? — JSON: {record}, {candidates}, or {profile} |
+| `otlp-export` | `forge otlp-export [-h] {span,export,validate} [file]` | {span, export, validate}; file? — JSON: {run_id, spans:[{name, ts, end, attributes?, status?}]} or {payload} or {span} |
+| `paperclip-bot` | `forge paperclip-bot [-h]` |  |
+| `patchprobe` | `forge patchprobe [-h] {verdict,compare,provenance,validate} [file]` | {verdict, compare, provenance, validate}; file? — JSON: {control_ok, effect_seen, token_ok}, {b0, sibling}, {runs, advisory}, or {runs} |
+| `pipeline` | `forge pipeline [-h] {final,blame,handoff,rates,origins,pareto,casting,gain,advise} [file]` | {final, blame, handoff, rates, origins, pareto, casting, gain, advise}; file? — JSON: {stages, gold}, {record}, {rows}, {pairs}, or {profile} |
+| `plan` | `forge plan [-h] [--steps STEPS] [--session SESSION] {show,generate,toggle,set} [value]` | {show, generate, toggle, set}; value?; --steps STEPS; --session SESSION |
+| `platformeval` | `forge platformeval [-h] {score,alpha,tiers,gates,reliability,cost,value,audit,advise} [file]` | {score, alpha, tiers, gates, reliability, cost, value, audit, advise}; file? — JSON: {matrix}, {platforms...}, {record}, or {profile} |
+| `poison` | `forge poison [-h] {trace,descendants} [file]` | {trace, descendants}; file? — JSON: {run} or {store, poisoned} |
+| `prefetch` | `forge prefetch [-h] {window,encode,decode,contract,prefetch,benefit,degrade,warmup,audit,advise} [file]` | {window, encode, decode, contract, prefetch, benefit, degrade, warmup, audit, advise}; file? — JSON: {events, size}, {addresses, cap}, {ranks, last, rank_to_delta}, {packet}, {row}, {rows}, {record}, or {profile} |
+| `presets` | `forge presets [-h] [file]` | file? — JSON: {model_tier, presets:[{name,kind,decided_by,overridable?}]} |
+| `principals` | `forge principals [-h] {check} [file]` | {check}; file? — JSON: action, influences, permissions, objects |
+| `priority` | `forge priority [-h] {statement,report,trace,compare,evidence,revise,advise} [file]` | {statement, report, trace, compare, evidence, revise, advise}; file? — JSON: {text}, {report}, {row}, {runs}, {path}, {interface}, or {profile} |
+| `privaudit` | `forge privaudit [-h] {flow,disposition,inventory,compare,criteria,auditor,audit,advise} [file]` | {flow, disposition, inventory, compare, criteria, auditor, audit, advise}; file? — JSON: {row}, {reads}, {rows}, {record}, or {profile} |
+| `privmem` | `forge privmem [-h] {levels,classify,sanitize,restore,extraction,utility,leakage,threshold,audit,advise} [file]` | {levels, classify, sanitize, restore, extraction, utility, leakage, threshold, audit, advise}; file? — JSON: {level}, {spans, threshold}, {text, mapping}, {rows}, or {profile} |
+| `procedure` | `forge procedure [-h] {run} [file]` | {run}; file? — JSON: {procedure, events} or a procedure spec |
+| `progjudge` | `forge progjudge [-h] {answers,consensus,single,rubric,errors,kendall,labelgain,breakeven,sandbox,audit,advise} [file]` | {answers, consensus, single, rubric, errors, kendall, labelgain, breakeven, sandbox, audit, advise}; file? — JSON: {answers}, {grades}, {rows}, {record}, or {profile} |
+| `progressguard` | `forge progressguard [-h] [{readout,verdict,classify,advise}] [file]` | {readout, verdict, classify, advise}; file? — JSON: {cards,open_nodes,threshold}, {card}, or {profile} |
+| `promptaudit` | `forge promptaudit [-h] [file]` | file? — JSON: {texts:{name:text}} or {text:...} |
+| `providers` | `forge providers [-h] [{ls,add,rm,default,rm-model}] [value]` | {ls, add, rm, default, rm-model}; value? |
+| `purpleloop` | `forge purpleloop [-h] {primitives,explainability,reward,collapse,rewards,requirements,compare,ablate,audit,advise} [file]` | {primitives, explainability, reward, collapse, rewards, requirements, compare, ablate, audit, advise}; file? — JSON: {records, k}, {row}, {series}, {rows}, {record}, or {profile} |
+| `recovery` | `forge recovery [-h] {adjudicate,trace} [file]` | {adjudicate, trace}; file? — JSON: capabilities, obligations, evidence (+ proposed, residual) |
+| `refcheck` | `forge refcheck [-h] [{report,audit}] [file]` | {report, audit}; file? — JSON: {agents,jobs,teams} (audit/report); omit to read LIVE |
+| `regret` | `forge regret [-h] [file]` | file? — JSON: {baseline:{...}, candidate:{...}} |
+| `renderdef` | `forge renderdef [-h] {operations,modality,aggregate,utility,presentation,candidates,dissociation,authorization,audit,advise} [file]` | {operations, modality, aggregate, utility, presentation, candidates, dissociation, authorization, audit, advise}; file? — JSON: {rows}, {row}, {record}, or {profile} |
+| `repair` | `forge repair [-h] {churn,reach,failure,capability,flags,provenance,veto,advise} [file]` | {churn, reach, failure, capability, flags, provenance, veto, advise}; file? — JSON: {rows}, {row}, {record}, or {profile} |
+| `replan` | `forge replan [-h] {apply,validate,templates,repair,closeout,exposure,validation,audit,advise} [file]` | {apply, validate, templates, repair, closeout, exposure, validation, audit, advise}; file? — JSON: plan+operators, plan+registry, {record}, or {profile} |
+| `replay` | `forge replay [-h] {trace,replay,variation,parity,render,timing,audit,advise} [file]` | {trace, replay, variation, parity, render, timing, audit, advise}; file? — JSON: {states}, {record}, {source, port}, {rows}, or {profile} |
+| `reql` | `forge reql [-h] {issue,triage,consolidate,admission,review,rounds,delivery,generalisation,audit,advise} [file]` | {issue, triage, consolidate, admission, review, rounds, delivery, generalisation, audit, advise}; file? — JSON: {report}, {rows}, {record}, or {profile} |
+| `research` | `forge research [-h] [{ls,set,active}] [value]` | {ls, set, active}; value? |
+| `residency` | `forge residency [-h] [--capacity CAPACITY] [--current CURRENT] {plan} [file]` | {plan}; file? — JSON: a session list or {"sessions": [...]}; --capacity CAPACITY — cache pool size in tokens; --current CURRENT — the session that reached a turn boundary |
+| `resolution` | `forge resolution [-h] {runs,decompose,verdict,select,quality,advantage,advise} [file]` | {runs, decompose, verdict, select, quality, advantage, advise}; file? — JSON: {margin, sd}, {rows}, {pairs}, {pool, k}, or {profile} |
+| `reuse` | `forge reuse [-h] [--allow ALLOW] {audit} [file]` | {audit}; file? — JSON: a card list or {"cards": [...]}; --allow ALLOW — comma-separated read-only tool allowlist |
+| `reversibility` | `forge reversibility [-h] {classify,restoration,capture,classes,recovery,replay} [file]` | {classify, restoration, capture, classes, recovery, replay}; file? — JSON: {call, record}, {state}, {base_class, override}, {class}, {observations}, or {rows, baseline_policy} |
+| `roles` | `forge roles [-h] --session SESSION [--text TEXT] {show,set,clear,reset}` | {show, set, clear, reset}; --session SESSION — session id or agent id (AX); --text TEXT — role text ('-' or omitted reads stdin) |
+| `round` | `forge round [-h] {champion,decision,lesson,guardrails,ladder,progress,frontier,advise} [file]` | {champion, decision, lesson, guardrails, ladder, progress, frontier, advise}; file? — JSON: {rounds}, {decision}, {entry}, {decision, state}, {rows}, {rounds}, {decision}, or {profile} |
+| `routines` | `forge routines [-h] [--agent AGENT] [--every EVERY] [--cron CRON] {ls,new,rm,run,enable,disable} [value]` | {ls, new, rm, run, enable, disable}; value?; --agent AGENT; --every EVERY; --cron CRON — 5-field cron (min hour day/month month day/week) — overrides --every |
+| `routing` | `forge routing [-h] {show,update} [value]` | {show, update}; value? |
+| `rubric` | `forge rubric [-h] {capability,verifier,errors,batch,ablation,agreement,advise} [file]` | {capability, verifier, errors, batch, ablation, agreement, advise}; file? — JSON: {name, description}, {config}, {rows}, or {profile} |
+| `ruleport` | `forge ruleport [-h] [file]` | file? — JSON: {source:[...], target:[...]} |
+| `ruleret` | `forge ruleret [-h] {closure,audit} [file]` | {closure, audit}; file? — JSON: {rules, seeds, budget} (+ selection) |
+| `rules` | `forge rules [-h] [--session SESSION] [--scope {global,project}] [--content CONTENT] [--on] [--off] {show,audit,save,apply} [value]` | {show, audit, save, apply}; --session SESSION — session id or agent id (AX); value? — rule file path (apply); --scope {global, project} — save target; --content CONTENT — rule text ('-' or omitted reads stdin); --on; --off |
+| `runs` | `forge runs [-h] {ls,show,trace,summary,node} [value] [value2]` | {ls, show, trace, summary, node}; value?; value2? |
+| `sandbox` | `forge sandbox [-h]` |  |
+| `scope` | `forge scope [-h] {item,claim,witness,obligation,reach,classify,explain,advise} [file]` | {item, claim, witness, obligation, reach, classify, explain, advise}; file? — JSON: {source, check, phase, operation, witness}, {claim}, {evidence, expected_operation}, {evidence, obligation}, {run}, {outcome}, {repair}, or {profile} |
+| `scoring` | `forge scoring [-h] {depends,reversal,select,paired,advise,binary,learn} [file]` | {depends, reversal, select, paired, advise, binary, learn}; file? — JSON: {mode}, {pair}, {mode, scores}, {instances}, {task, candidates}, {gold_yes_rate, predicted_yes}, or {mode, relational_share} |
+| `seclattice` | `forge seclattice [-h] {admit,attenuate,write,read,effect} [file]` | {admit, attenuate, write, read, effect}; file? — JSON: {label, action}, {parent, child}, {ledger, path, actor}, or {actor, effect} |
+| `selective` | `forge selective [-h] {correct,multiplier,gate,allocate,resample,audit,selfcorrect,detect,advise} [file]` | {correct, multiplier, gate, allocate, resample, audit, selfcorrect, detect, advise}; file? — JSON: {p, tail_matches, tail_replays, body_matches, body_replays}, {run}, {row}, {rows}, or {profile} |
+| `self` | `forge self [-h]` |  |
+| `selfcheck` | `forge selfcheck [-h]` |  |
+| `selfdirected` | `forge selfdirected [-h] {audit,transfer} [file]` | {audit, transfer}; file? — JSON: a self-improvement run record |
+| `sessions` | `forge sessions [-h] [--workspace WORKSPACE] [--at AT] [--title TITLE] [--model MODEL] [--arg ARG] [--content CONTENT] [--card CARD] [--budget BUDGET] [--profile {audit,share}] [--out OUT] [--full] {ls,new,fork,rm,use,current,history,card,counterfactual,counterfactual-chain,model-counterfactual,graph,tree,reset,clear,model,export,backtrace,transport,stopping,audits} [value]` | {ls, new, fork, rm, use, current, history, card, counterfactual, counterfactual-chain, model-counterfactual, graph, tree, reset, clear, model, export, backtrace, transport, stopping, audits}; value?; --workspace WORKSPACE; --at AT; --title TITLE; --model MODEL; --arg ARG; --content CONTENT; --card CARD — backtrace: the tool card handle (default: last failure); --budget BUDGET — transport: the compaction token budget to audit; --profile {audit, share} — export: share = pseudonyms + bucketed counters; audit = the operator's own copy; --out OUT — export: write the JSON bundle to this file; --full — history: the transcript and tool cards untruncated |
+| `setup` | `forge setup [-h] [--workspace WORKSPACE] [--state STATE] [--reuse] {run,status} [plan]` | {run, status}; plan?; --workspace WORKSPACE; --state STATE — where block checkpoints live (default: data/setup); --reuse — skip a block whose digest and pre-state match its checkpoint |
+| `silentedit` | `forge silentedit [-h] [file]` | file? — JSON: {tool_cards:[...], reply} |
+| `simaudit` | `forge simaudit [-h] {paired,population,coverage,auroc,retention,levels,simulators,evidence,audit,advise} [file]` | {paired, population, coverage, auroc, retention, levels, simulators, evidence, audit, advise}; file? — JSON: {rows}, {draws}, {scores}, {record}, or {profile} |
+| `skilladapter` | `forge skilladapter [-h] {bind,recheck,expire,maintain} [file]` | {bind, recheck, expire, maintain}; file? — JSON: {skill, adapters, context}, {preloaded, inputs}, {adapters, today}, or {entries, events} |
+| `skillcfi` | `forge skillcfi [-h] {skeleton,enforceable,dispositions,admit,result,violation,refusal,recovery,audit,advise} [file]` | {skeleton, enforceable, dispositions, admit, result, violation, refusal, recovery, audit, advise}; file? — JSON: {row}, {rows}, {record}, or {profile} |
+| `skilleve` | `forge skilleve [-h] {entry,evidence,diagnose,candidate,validate,consolidate,budget,audit,advise} [file]` | {entry, evidence, diagnose, candidate, validate, consolidate, budget, audit, advise}; file? — JSON: {record} or {profile} |
+| `skillflow` | `forge skillflow [-h] {ledger,project,regime,sound,shock,instruments,diagnose,audit,advise} [file]` | {ledger, project, regime, sound, shock, instruments, diagnose, audit, advise}; file? — JSON: {events}, {edits}, {series}, {record}, or {profile} |
+| `skillgate` | `forge skillgate [-h] {tiers,critic,gain,taxonomy,curve,select,irreversibility,rollback,audit,advise} [file]` | {tiers, critic, gain, taxonomy, curve, select, irreversibility, rollback, audit, advise}; file? — JSON: {record}, {rows}, {candidates}, or {profile} |
+| `skillos` | `forge skillos [-h] {build,screen,rank,audit} [file]` | {build, screen, rank, audit}; file? — JSON: {files, target_os}, {evidence}, or {rows} |
+| `skillquality` | `forge skillquality [-h] {profile,predict} [file]` | {profile, predict}; file? — JSON: {skill} or {skill, references, k} |
+| `skillret` | `forge skillret [-h] {calibrate,rank,apply} [file]` | {calibrate, rank, apply}; file? — JSON: {pairs}, {candidates, learned}, or {learned, skill} |
+| `skills` | `forge skills [-h] [--map MAP] [--budget BUDGET] [--write] {stale,value,repair,prune,compile,optimize,conflict} [value]` | {stale, value, repair, prune, compile, optimize, conflict}; value? — value/repair/prune: the JSON file; --map MAP — repair: exact rename, old=new (repeatable); --budget BUDGET — prune: token budget (chars/4 estimate); --write — repair/prune: write the result back to the file |
+| `slots` | `forge slots [-h] {suffix,slot,bind,rebind,graph,leak,compatibility,overhead,audit,advise} [file]` | {suffix, slot, bind, rebind, graph, leak, compatibility, overhead, audit, advise}; file? — JSON: {path, roots}, {value, kind}, {handle, table}, {rows}, or {profile} |
+| `sparseval` | `forge sparseval [-h] {prior,posterior,sensitivity,value,brier,alc,calibration,audit,advise} [file]` | {prior, posterior, sensitivity, value, brier, alc, calibration, audit, advise}; file? — JSON: {rows}, {row}, {record}, or {profile} |
+| `speculation` | `forge speculation [-h] {slack,window,validate,advise} [file]` | {slack, window, validate, advise}; file? — JSON: {calls:[{tool, latency_ms, blocking?, draftable?}], avg_action_ms?, min_slack_ms?} or {speculative:[{action, matched?, published?}]} or {profile} |
+| `state-check` | `forge state-check [-h] {audit,drift,advise} [file]` | {audit, drift, advise}; file? — JSON: {items:[{key, held, source, acted?, from_record?, source_edited?}]} or {profile} |
+| `stateev` | `forge stateev [-h] {state,delta,ack,recover,locality,budget,paired,benefit,audit,advise} [file]` | {state, delta, ack, recover, locality, budget, paired, benefit, audit, advise}; file? — JSON: {entries}, {row}, {rows}, {record}, or {profile} |
+| `statesched` | `forge statesched [-h] {hrrn,queue,aging,batch,kv,predict,jct,compare,stability,advise} [file]` | {hrrn, queue, aging, batch, kv, predict, jct, compare, stability, advise}; file? — JSON: {wait, proc}, {row}, {segments}, {rows}, or {profile} |
+| `status` | `forge status [-h]` |  |
+| `stepzero` | `forge stepzero [-h] {peek,extract,bind} [file]` | {peek, extract, bind}; file? — JSON: {members, budget, protect} or {declared_name, body_sha, declared_sha} |
+| `stress` | `forge stress [-h] {qualify,promote,pareto,parent,compare,transfer,advise} [file]` | {qualify, promote, pareto, parent, compare, transfer, advise}; file? — JSON: {candidate}, {result}, {candidates}, {front, seed}, {configs}, {stressors, recipients}, or {profile} |
+| `subagent` | `forge subagent [-h] [--max-steps MAX_STEPS] {spawn,collect,status} [value]` | {spawn, collect, status}; value?; --max-steps MAX_STEPS |
+| `swarm` | `forge swarm [-h] [--n-workers N_WORKERS] [--max-steps MAX_STEPS] goal` | goal; --n-workers N_WORKERS; --max-steps MAX_STEPS |
+| `takeover` | `forge takeover [-h] {atom,update,delivery,rq1,rq2,decision,poststate,clarify,audit,advise} [file]` | {atom, update, delivery, rq1, rq2, decision, poststate, clarify, audit, advise}; file? — JSON: {record}, {before,change}, {rows}, or {pred,gold} |
+| `tariff` | `forge tariff [-h] {charge,lifetime,coverage,bounds,quality,fairness,audit,advise} [file]` | {charge, lifetime, coverage, bounds, quality, fairness, audit, advise}; file? — JSON: {record}, {rows}, or {profile} |
+| `tasks` | `forge tasks [-h] [--status STATUS] {ls,add,done,set} [value]` | {ls, add, done, set}; value?; --status STATUS |
+| `teammate` | `forge teammate [-h] {dimensions,score,gate,drop,conflict,failure_mode,inheritance,audit,advise} [file]` | {dimensions, score, gate, drop, conflict, failure_mode, inheritance, audit, advise}; file? — JSON: {record} or {profile} |
+| `teams` | `forge teams [-h] [--name NAME] [--symbol SYMBOL] [--color COLOR] [--description DESCRIPTION] [--regen] [--agent AGENT] [--lead LEAD] [--member MEMBER] [--slots SLOTS] {ls,get,new,set,rm,add,remove,models,bulk} [value] [extra]` | {ls, get, new, set, rm, add, remove, models, bulk}; value? — team id (or the name for `new`); --name NAME; --symbol SYMBOL; --color COLOR; --description DESCRIPTION; --regen — regenerate the team icon; --agent AGENT — A<number> or session id (add/remove); --lead LEAD — lead model (models); --member MEMBER — member model (models); --slots SLOTS — local slots N (models); extra? — bulk action: reset\\|compact\\|drop-old-plans\\|delete-sessions |
+| `teamsafety` | `forge teamsafety [-h] {audit} [file]` | {audit}; file? — JSON: coordinator, members, safety_lead, safety_doc, jobs |
+| `telegram` | `forge telegram [-h] [{status,setup,pair,unpair,reconnect,logout}] [value]` | {status, setup, pair, unpair, reconnect, logout}; value? — setup: bot token · pair: code · unpair: chat id |
+| `threads` | `forge threads [-h] [--session SESSION]` | --session SESSION |
+| `token-efficiency` | `forge token-efficiency [-h] {reduction,saving,advise} [file]` | {reduction, saving, advise}; file? — JSON: {mechanisms:{action_fusion\\|observation_pack\\|online_context_compact\\|evidence_preserving_reducer:{before_tokens, after_tokens}}, cost_per_1k?} or {profile} |
+| `toolext` | `forge toolext [-h] {verified,retention,gain,drift,decisions,cost,admit,audit,advise} [file]` | {verified, retention, gain, drift, decisions, cost, admit, audit, advise}; file? — JSON: {rows}, {record}, or {profile} |
+| `toolgraph` | `forge toolgraph [-h] {build,feedback} [file]` | {build, feedback}; file? — JSON: catalog + transitions + probes (+ goal/candidate) |
+| `tools` | `forge tools [-h] {ls,call,running,cancel} [value] [value2]` | {ls, call, running, cancel}; value?; value2? |
+| `tracefp` | `forge tracefp [-h] {trace,profile,attribute,separation,budget,robustness,probes,audit,advise} [file]` | {trace, profile, attribute, separation, budget, robustness, probes, audit, advise}; file? — JSON: {steps}, {traces}, {profiles}, {rows}, or {profile} |
+| `transfer` | `forge transfer [-h] {check,pool,ceiling,design,reversal,pooled,power,advise} [file]` | {check, pool, ceiling, design, reversal, pooled, power, advise}; file? — JSON: {rows}, {baseline}, {spec}, {phases}, {sd, effect}, or {profile} |
+| `trap` | `forge trap [-h] {position,ablation,alert,scope,falsepositive} [file]` | {position, ablation, alert, scope, falsepositive}; file? — JSON: {bait, weakness}, {baseline, hardened, defended}, {event, rules}, {revocation, clients}, or {bait_use, legitimate} |
+| `trial` | `forge trial [-h] {paired,noise,claim,mechanism,funnel,budget,advise} [file]` | {paired, noise, claim, mechanism, funnel, budget, advise}; file? — JSON: {rows}, {run1, run2}, {rows, strata, run1}, {stats}, {stages}, {points}, or {profile} |
+| `typed` | `forge typed [-h] {build,allowed,tick,refines,split,charge,compliance,pressure,advise} [file]` | {build, allowed, tick, refines, split, charge, compliance, pressure, advise}; file? — JSON: protocol spec, {parent, child}, {budget, share}, {runs}, {rows}, or {profile} |
+| `uncert` | `forge uncert [-h] {paired,alignment,subset,flips,correctness,entropy,sensitivity,audit,advise} [file]` | {paired, alignment, subset, flips, correctness, entropy, sensitivity, audit, advise}; file? — JSON: {row}, {rows}, {record}, or {profile} |
+| `updategate` | `forge updategate [-h] {blocks,differential,confirm,localize,verify,risk,utility,admit,transfer,audit,advise} [file]` | {blocks, differential, confirm, localize, verify, risk, utility, admit, transfer, audit, advise}; file? — JSON: {items}, {rows}, {outcomes}, {rollbacks}, {row}, {records}, {record}, or {profile} |
+| `validation` | `forge validation [-h] {risk,autonomy,controls,domains,evidence,calibrate,advise} [file]` | {risk, autonomy, controls, domains, evidence, calibrate, advise}; file? — JSON: {row}, {rows}, or {profile} |
+| `values` | `forge values [-h] {statement,compare,solutions,oversight,progress,advise} [file]` | {statement, compare, solutions, oversight, progress, advise}; file? — JSON: {text, value}, {rows}, {profile}, or {rows} |
+| `verified` | `forge verified [-h] {detect,summary} [file]` | {detect, summary}; file? — JSON: {cards} or {rows} |
+| `voice` | `forge voice [-h] {status,stt,tts} [value]` | {status, stt, tts}; value? |
+| `warrant` | `forge warrant [-h] {wrc,admissibility,transport,authorize,provenance,composition,selective,audit,advise} [file]` | {wrc, admissibility, transport, authorize, provenance, composition, selective, audit, advise}; file? — JSON: {record}, {items}, or {profile} |
+| `webhooks` | `forge webhooks [-h] [--agent AGENT] [--aim AIM] [--mode {run,observe,triage}] [--event-field EVENT_FIELD] [--match-any MATCH_ANY] [--disabled] [--limit LIMIT] {ls,new,rm,deliveries,rotate,enable,disable} [value]` | {ls, new, rm, deliveries, rotate, enable, disable}; value? — hook id; --agent AGENT — org agent A<number> or session id; --aim AIM — the pre-bound brief (run/observe; optional standing scope for triage); --mode {run, observe, triage}; --event-field EVENT_FIELD — payload field naming the event (default: event); --match-any MATCH_ANY — comma-separated substrings; any match delivers; --disabled — create the inlet paused; --limit LIMIT — deliveries to list |
+| `workreport` | `forge workreport [-h] {claims,audit,summary} [file]` | {claims, audit, summary}; file? — JSON: {text, calls, world} or {rows} |
+| `workspace` | `forge workspace [-h] [--session SESSION] {show,set} [value]` | {show, set}; value? — folder path (set); --session SESSION — link to this session (set); omit to set the global default |
+| `worktrees` | `forge worktrees [-h]` |  |
+| `writeguard` | `forge writeguard [-h] {classify,grounding,commit,mediate,integrity,ablate,audit,advise} [file]` | {classify, grounding, commit, mediate, integrity, ablate, audit, advise}; file? — JSON: {record}, {request}, {plan}, {call,ground}, or {trace} |
+
+#### Every declared ROUTES entry
+
+| ROUTES key | Method | Path |
+|---|---|---|
+| `api_acp` | `POST` | `/api/acp` |
+| `api_acp_connect` | `POST` | `/api/acp/connect` |
+| `api_agent_runs` | `GET` | `/api/agent/runs` |
+| `api_agents` | `POST` | `/api/agents` |
+| `api_agents_tree` | `GET` | `/api/agents/tree` |
+| `api_approvals` | `GET` | `/api/approvals` |
+| `api_architect_access` | `POST` | `/api/architect/access` |
+| `api_architect_reports` | `GET` | `/api/architect/reports` |
+| `api_architect_status` | `GET` | `/api/architect/status` |
+| `api_architect_writes` | `GET` | `/api/architect/writes` |
+| `api_blackboard` | `GET` | `/api/blackboard` |
+| `api_blackboard_post` | `POST` | `/api/blackboard` |
+| `api_blackboard_watch` | `GET` | `/api/blackboard/watch` |
+| `api_chat_live` | `GET` | `/api/chat/live` |
+| `api_checkpoints` | `DELETE` | `/api/checkpoints` |
+| `api_checkpoints_get` | `GET` | `/api/checkpoints` |
+| `api_checkpoints_post` | `POST` | `/api/checkpoints` |
+| `api_codebase_build` | `POST` | `/api/codebase/build` |
+| `api_codebase_status` | `GET` | `/api/codebase/status` |
+| `api_context_compact` | `POST` | `/api/context/compact` |
+| `api_context_preview` | `POST` | `/api/context/preview` |
+| `api_costs_refresh` | `POST` | `/api/costs/refresh` |
+| `api_costs_reset` | `POST` | `/api/costs/reset` |
+| `api_edits_approve` | `POST` | `/api/edits/approve` |
+| `api_edits_reject` | `POST` | `/api/edits/reject` |
+| `api_embedding_active` | `GET` | `/api/embedding/active` |
+| `api_embedding_active_post` | `POST` | `/api/embedding/active` |
+| `api_embedding_costs` | `GET` | `/api/embedding/costs` |
+| `api_embedding_models` | `GET` | `/api/embedding/models` |
+| `api_embedding_models_post` | `POST` | `/api/embedding/models` |
+| `api_eval_run` | `POST` | `/api/eval/run` |
+| `api_eval_tasks` | `GET` | `/api/eval/tasks` |
+| `api_fs_write` | `POST` | `/api/fs/write` |
+| `api_git_amend` | `POST` | `/api/git/amend` |
+| `api_git_branch` | `POST` | `/api/git/branch` |
+| `api_git_cherry_pick` | `POST` | `/api/git/cherry-pick` |
+| `api_git_commit` | `POST` | `/api/git/commit` |
+| `api_git_discard` | `POST` | `/api/git/discard` |
+| `api_git_fetch` | `POST` | `/api/git/fetch` |
+| `api_git_fork` | `POST` | `/api/git/fork` |
+| `api_git_history` | `GET` | `/api/git/history` |
+| `api_git_history_abort` | `POST` | `/api/git/history` |
+| `api_git_pull` | `POST` | `/api/git/pull` |
+| `api_git_push` | `POST` | `/api/git/push` |
+| `api_git_reset` | `POST` | `/api/git/reset` |
+| `api_git_revert` | `POST` | `/api/git/revert` |
+| `api_git_stage` | `POST` | `/api/git/stage` |
+| `api_git_switch` | `POST` | `/api/git/switch` |
+| `api_git_sync` | `POST` | `/api/git/sync` |
+| `api_git_tag` | `POST` | `/api/git/tag` |
+| `api_git_worktree` | `POST` | `/api/git/worktree` |
+| `api_goal_post` | `POST` | `/api/goal` |
+| `api_health` | `GET` | `/api/health` |
+| `api_improve` | `GET` | `/api/improve` |
+| `api_improve_post` | `POST` | `/api/improve` |
+| `api_improvement` | `GET` | `/api/improvement` |
+| `api_improvement_review` | `POST` | `/api/improvement/review` |
+| `api_improvement_review_apply` | `POST` | `/api/improvement/review/apply` |
+| `api_jobs` | `GET` | `/api/jobs` |
+| `api_jobs_patch` | `PATCH` | `/api/jobs` |
+| `api_jobs_post` | `POST` | `/api/jobs` |
+| `api_jobs_wake` | `POST` | `/api/jobs/wake` |
+| `api_knowledge_discover` | `POST` | `/api/knowledge/discover` |
+| `api_knowledge_import` | `POST` | `/api/knowledge/import` |
+| `api_knowledge_notebooks` | `GET` | `/api/knowledge/notebooks` |
+| `api_knowledge_notebooks_post` | `POST` | `/api/knowledge/notebooks` |
+| `api_knowledge_read` | `GET` | `/api/knowledge/read` |
+| `api_knowledge_research` | `POST` | `/api/knowledge/research` |
+| `api_knowledge_search` | `POST` | `/api/knowledge/search` |
+| `api_knowledge_sources` | `POST` | `/api/knowledge/sources` |
+| `api_knowledge_status` | `GET` | `/api/knowledge/status` |
+| `api_market_import_remote` | `POST` | `/api/market/import-remote` |
+| `api_market_install` | `POST` | `/api/market/install` |
+| `api_market_installed` | `GET` | `/api/market/installed` |
+| `api_market_plugin_import` | `POST` | `/api/market/plugin-import` |
+| `api_market_plugin_scan` | `GET` | `/api/market/plugin-scan` |
+| `api_market_sources` | `GET` | `/api/market/sources` |
+| `api_market_sync` | `POST` | `/api/market/sync` |
+| `api_market_sync_status` | `GET` | `/api/market/sync/status` |
+| `api_mcp_clients` | `GET` | `/api/mcp/clients` |
+| `api_mcp_clients_post` | `POST` | `/api/mcp/clients` |
+| `api_mcp_clients_remove` | `POST` | `/api/mcp/clients/remove` |
+| `api_mcp_local_file` | `POST` | `/api/mcp/local-file` |
+| `api_mcp_reload` | `POST` | `/api/mcp/reload` |
+| `api_memory` | `POST` | `/api/memory` |
+| `api_meta` | `GET` | `/api/meta` |
+| `api_meta_get` | `GET` | `/api/meta?action=best` |
+| `api_meta_post` | `POST` | `/api/meta` |
+| `api_model_ensure` | `POST` | `/api/model/ensure` |
+| `api_models` | `GET` | `/api/models` |
+| `api_orbit_sessions` | `POST` | `/api/orbit/sessions` |
+| `api_plan` | `POST` | `/api/plan` |
+| `api_plan_generate` | `POST` | `/api/plan/generate` |
+| `api_plan_toggle` | `POST` | `/api/plan/toggle` |
+| `api_providers` | `GET` | `/api/providers` |
+| `api_providers_default` | `POST` | `/api/providers/default` |
+| `api_providers_post` | `POST` | `/api/providers` |
+| `api_research_model` | `GET` | `/api/research/model` |
+| `api_research_model_post` | `POST` | `/api/research/model` |
+| `api_roles` | `POST` | `/api/roles` |
+| `api_routines` | `GET` | `/api/routines` |
+| `api_routines_post` | `POST` | `/api/routines` |
+| `api_routing` | `GET` | `/api/routing` |
+| `api_routing_post` | `POST` | `/api/routing` |
+| `api_rules_post` | `POST` | `/api/rules` |
+| `api_runs` | `GET` | `/api/runs` |
+| `api_sessions` | `GET` | `/api/sessions` |
+| `api_sessions_post` | `POST` | `/api/sessions` |
+| `api_subagent_collect` | `POST` | `/api/subagent/collect` |
+| `api_subagent_spawn` | `POST` | `/api/subagent/spawn` |
+| `api_tasks` | `GET` | `/api/tasks` |
+| `api_tasks_patch` | `PATCH` | `/api/tasks` |
+| `api_tasks_post` | `POST` | `/api/tasks` |
+| `api_teams` | `GET` | `/api/teams` |
+| `api_teams_post` | `POST` | `/api/teams` |
+| `api_threads` | `GET` | `/api/threads` |
+| `api_tools` | `GET` | `/api/tools` |
+| `api_tools_call` | `POST` | `/api/tools/call` |
+| `api_tools_cancel` | `POST` | `/api/tools/cancel` |
+| `api_tools_running` | `GET` | `/api/tools/running` |
+| `api_voice_status` | `GET` | `/api/voice/status` |
+| `api_voice_stt` | `POST` | `/api/voice/stt` |
+| `api_voice_tts` | `POST` | `/api/voice/tts` |
+| `api_webhooks` | `GET` | `/api/webhooks` |
+| `api_webhooks_post` | `POST` | `/api/webhooks` |
+| `api_workspace_post` | `POST` | `/api/workspace` |
+| `chat` | `POST` | `/api/chat` |
+| `control` | `POST` | `/api/agent/control` |
+| `feed` | `GET` | `/api/feed` |
+| `hooks` | `GET` | `/api/hooks` |
+| `mcp` | `POST` | `/mcp` |
+| `sandbox` | `GET` | `/api/sandbox?force=1` |
+| `self` | `GET` | `/api/self` |
+| `selfcheck` | `GET` | `/api/selfcheck` |
+| `status` | `GET` | `/api/status` |
+| `swarm` | `POST` | `/api/swarm/run` |
+| `telegram_logout` | `POST` | `/api/telegram/logout` |
+| `telegram_pair` | `POST` | `/api/telegram/pair` |
+| `telegram_reconnect` | `POST` | `/api/telegram/reconnect` |
+| `telegram_setup` | `POST` | `/api/telegram/setup` |
+| `telegram_status` | `GET` | `/api/telegram/status` |
+| `telegram_unpair` | `POST` | `/api/telegram/unpair` |
+
 ## 3. Full endpoint coverage
 
 Every route `forge.py` calls is listed below, and `2bbf257b95b4` pins that each one exists on the server
