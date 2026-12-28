@@ -350,6 +350,39 @@ function linkifyNodes(root, wantPreview) {
   // 2026-12-04: the bubble decides ONCE whether its images become thumbnails.
   // Omitted => OFF (the hyperlink default), so every existing caller stays plain.
   wantPreview = !!wantPreview;
+  // cb90b1a63502: a filelink is minted PROVISIONALLY and only STAYS a link once
+  // the backend resolves it to a real file (GET /api/fs/resolve — the same judge
+  // /api/fs/read uses). Unresolved demotes to plain text: a bare nonexistent
+  // name (ROLE.md) must never render as a live-looking dead link, and an
+  // absolute in-workspace path normalises to its workspace-relative editor path.
+  // The cache lives on the function so a streaming re-render does not re-ask.
+  const _rcache = linkifyNodes._rc || (linkifyNodes._rc = new Map());
+  const _resolveLink = (path) => {
+    const key = String(path || "");
+    if (!key) return Promise.resolve(null);
+    if (_rcache.has(key)) return _rcache.get(key);
+    let pr;
+    if (typeof api !== "function") pr = Promise.resolve(key); // no backend door (headless pins): keep the provisional link
+    else {
+      const sid = typeof sessionId !== "undefined" && sessionId ? "&session=" + encodeURIComponent(sessionId) : "";
+      pr = api("GET", "/api/fs/resolve?path=" + encodeURIComponent(key) + sid)
+        .then(r => (r && r.ok && r.path) ? r.path : null)
+        .catch(() => null);
+    }
+    _rcache.set(key, pr);
+    return pr;
+  };
+  const _demote = (a) => {
+    if (!a || !a.parentNode) return;
+    a.parentNode.replaceChild(document.createTextNode(a.textContent || a.dataset.p || ""), a);
+  };
+  const _gate = (a, path) => {
+    _resolveLink(path).then(resolved => {
+      if (!a.parentNode) return;
+      if (resolved) a.dataset.p = resolved;
+      else _demote(a);
+    });
+  };
   const re = new RegExp("(" + URL_RE.source + ")|(" + READABLE_RE.source + ")", "gi");
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
@@ -393,6 +426,7 @@ function linkifyNodes(root, wantPreview) {
         else if (_isVideo(p) && wantPreview) { a.className = "imglink"; a.dataset.u = p; a.dataset.k = "video"; }
         else { a.className = "filelink"; a.dataset.p = p; }
         a.textContent = p;
+        if (a.className === "filelink") _gate(a, p);  // cb90b1a63502: provisional until resolved
         frag.appendChild(a);
         last = m.index + m[0].length;
       }
@@ -406,6 +440,7 @@ function linkifyNodes(root, wantPreview) {
     a.classList.add("filelink");
     a.dataset.p = path;
     a.href = "#";
+    _gate(a, path);  // cb90b1a63502: markdown anchors gate like text-minted ones
   });
   root.querySelectorAll("a.filelink").forEach(a =>
     a.onclick = async e => {
@@ -413,13 +448,9 @@ function linkifyNodes(root, wantPreview) {
       const p = a.dataset.p;
       const ok = await openInEditor(p);
       if (!ok) {
-        // A bogus agent link must not stay a live-looking dead link: drop the
-        // anchor styling/href and say plainly that the path was not found.
-        a.classList.remove("filelink");
-        a.classList.add("filelink-dead");
-        a.removeAttribute("href");
-        a.title = "not found: " + p;
-        a.textContent = (a.textContent || p) + " (not found: " + p + ")";
+        // cb90b1a63502: a file deleted after render demotes to PLAIN TEXT —
+        // never a live-looking anchor carrying a "(not found: ...)" suffix.
+        _demote(a);
       }
     });
   root.querySelectorAll("a.imglink").forEach(a =>
