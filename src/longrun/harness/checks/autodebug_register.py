@@ -83,11 +83,21 @@ def _fm_match(text):
     never mistaken for frontmatter.
     """
     head = re.split(r"(?m)^# ", str(text or ""), maxsplit=1)[0]
-    return re.search(r"^---\s*\n(.*?)\n---\s*\n", head, re.S | re.M)
+    lines = head.splitlines(keepends=True)
+    start = fm_start = None
+    off = 0
+    for line in lines:
+        if line.strip() == "---":
+            if start is None:
+                start, fm_start = off, off + len(line)
+            else:
+                return (head[fm_start:off], start, off + len(line))
+        off += len(line)
+    return None
 
 
 def _preamble(text):
-    """Text before the frontmatter block (the whole head when there is none).
+    """Text before the frontmatter block; empty when there is no block and no heading.
 
     Only this region may supply fallback keys: a `prediction_fixes:` mention
     in the body must never satisfy the strict gate.
@@ -95,8 +105,9 @@ def _preamble(text):
     text = str(text or "")
     m = _fm_match(text)
     if m:
-        return text[:m.start()]
-    return re.split(r"(?m)^# ", text, maxsplit=1)[0]
+        return text[:m[1]]
+    parts = re.split(r"(?m)^# ", text, maxsplit=1)
+    return parts[0] if len(parts) > 1 else ""
 
 
 def _frontmatter(text):
@@ -105,11 +116,11 @@ def _frontmatter(text):
     if not m:
         return {}, str(text or "")
     out = {}
-    for line in m.group(1).splitlines():
+    for line in m[0].splitlines():
         if ":" in line and not line.lstrip().startswith("#"):
             k, _, v = line.partition(":")
             out[k.strip().lower()] = v.strip().strip('"').strip("'")
-    return out, str(text)[m.end():]
+    return out, str(text)[m[2]:]
 
 
 def _sections(body):
