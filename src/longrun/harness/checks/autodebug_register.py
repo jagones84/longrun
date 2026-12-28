@@ -131,10 +131,17 @@ def parse(text, name=""):
     pin = re.search(r"^pin:\s*(\S.*)$", str(text or ""), re.M)
     exempt = re.search(r"^pin_exempt:\s*(\S.*)$", str(text or ""), re.M)
     pred_exempt = re.search(r"^prediction_exempt:\s*(\S.*)$", str(text or ""), re.M)
+    # Same whole-file fallback as pin: a split-frontmatter entry (prediction
+    # lines BEFORE the first ---) yields an empty fm, so fm-only lookup
+    # counted a compliant fix as unpredicted (20261227-1200-…--FIXED-20261228).
+    _pf = re.search(r"^prediction_fixes:\s*(\S.*)$", str(text or ""), re.M)
+    _pr = re.search(r"^prediction_risks:\s*(\S.*)$", str(text or ""), re.M)
     pred_fixes = [s.strip() for s in
-                  str(fm.get("prediction_fixes") or "").split(";") if s.strip()]
+                  str(fm.get("prediction_fixes") or (_pf.group(1) if _pf else "")).split(";")
+                  if s.strip()]
     pred_risks = [s.strip() for s in
-                  str(fm.get("prediction_risks") or "").split(";") if s.strip()]
+                  str(fm.get("prediction_risks") or (_pr.group(1) if _pr else "")).split(";")
+                  if s.strip()]
     state, closed_day = str(fm.get("status") or "").strip().lower(), ""
     if _FIXED in str(name):
         state, closed_day = "fixed", str(name).split(_FIXED, 1)[1][:8]
