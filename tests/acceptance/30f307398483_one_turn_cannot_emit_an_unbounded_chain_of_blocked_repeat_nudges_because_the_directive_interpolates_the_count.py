@@ -101,9 +101,10 @@ check("C3 past the cap the chain is FORGIVEN, never a stop (2026-12-26)",
       and '_kg_stop_reason = "failed_repeat"' not in SRC)
 _g = "if _blocked_repeat > _blocked_repeat_cap:"
 _seg = SRC[SRC.index(_g):] if _g in SRC else ""
-check("C4 the forgiveness (reset + durable record) happens BEFORE the "
-      "directive is injected, in the same branch",
-      bool(_seg) and "_blocked_repeat = 0" in _seg
+check("C4 past the cap the hash is BROKEN (no reset + durable record) BEFORE the "
+      "directive is injected, in the same branch (2026-12-28)",
+      bool(_seg) and "_broken.add(_call_h)" in _seg
+      and "_blocked_repeat = 0" not in _seg
       and "_repeat_fail_record(" in _seg
       and "_inject(_repeat_block_note(" in _seg
       and _seg.index("_repeat_fail_record(") < _seg.index("_inject(_repeat_block_note("),
