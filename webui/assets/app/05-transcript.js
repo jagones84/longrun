@@ -10,7 +10,7 @@
 // M3: cross-module imports
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _seqPaint, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setTurnNBase, _setNowLast} from './02-chat-todos.js';
-import { _stampWho, buildDotRail, scroll, who } from './03-pwa.js';
+import { _stampWho, buildDotRail, itemCopyBtn, scroll, who } from './03-pwa.js';
 import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, _turnClockHold, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
@@ -143,6 +143,7 @@ function _goalVerdictRow(el, ok, detail) {
     flat.className = "verdictrow vflat " + (ok ? "ok" : "warn");
     flat.innerHTML = '<span class="vtag">harness Verifier</span><span class="vstate"></span>';
     flat.querySelector(".vstate").textContent = state;
+    flat.appendChild(itemCopyBtn(() => state, "copy this verdict"));
     el.parentNode.insertBefore(flat, el.nextSibling);
     return flat;
   }
@@ -150,6 +151,7 @@ function _goalVerdictRow(el, ok, detail) {
   det.className = "verdictrow " + (ok ? "ok" : "warn");
   det.innerHTML = '<summary><span class="vtag">harness Verifier</span><span class="vstate"></span></summary><pre class="vbody" hidden></pre>';
   det.querySelector(".vstate").textContent = state;
+  det.querySelector("summary").appendChild(itemCopyBtn(() => state + "\n" + lines.join("\n"), "copy this verdict"));
   const body = det.querySelector(".vbody");
   body.textContent = lines.join("\n");
   body.hidden = false;
@@ -336,6 +338,7 @@ function harnessInject(d) {
     n.className = "hnote";
     n.setAttribute("role", "status");
     n.textContent = "⚠ " + text;
+    n.appendChild(itemCopyBtn(() => "⚠ " + text, "copy this harness message"));
     _logAppend(n);
     scroll();
     return;
@@ -351,7 +354,9 @@ function harnessInject(d) {
     const n = document.createElement("div");
     n.className = "hnote audit";
     n.setAttribute("role", "status");
-    n.textContent = "\u26a0 report audit: " + text.replace(/^harness:\s*/i, "");
+    const _auditText = "\u26a0 report audit: " + text.replace(/^harness:\s*/i, "");
+    n.textContent = _auditText;
+    n.appendChild(itemCopyBtn(() => _auditText, "copy this harness message"));
     _logAppend(n);
     scroll();
     return;
@@ -371,6 +376,7 @@ function harnessInject(d) {
     n.setAttribute("role", "status");
     n.innerHTML = '<span class="vtag">harness Verifier</span> <span class="vtxt"></span>';
     n.querySelector(".vtxt").textContent = body;
+    n.appendChild(itemCopyBtn(() => "harness Verifier " + body, "copy this harness message"));
     _logAppend(n);
     scroll();
     return;
@@ -394,6 +400,9 @@ function harnessInject(d) {
   det.querySelector(".hrole").textContent =
     _harnessScope(kind) + " · " + (d.role || (kind === "system" || kind === "compacted history" ? "system" : "user"));
   det.querySelector(".hbody").textContent = text;   // verbatim wire content
+  // 2026-12-28 (operator TURN.3): copy at the right end of the chip's summary row —
+  // for the system-prompt chip this copies the FULL prompt from the fold body.
+  det.querySelector("summary").appendChild(itemCopyBtn(() => det.querySelector(".hbody").textContent || "", "copy this harness message"));
   // 2026-12-23 (operator: "why two harness messages?"): the SYSTEM-prompt chip is
   // LATEST-ONLY, exactly like the persisted record (`publish_system_prompt` drops
   // every prior `system` inject). A new chip REPLACES the previous one, so the live

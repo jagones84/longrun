@@ -6,7 +6,7 @@
 // M3: cross-module imports
 import { $, _fullJ, curAns, curThink, sessionId, setCurThink, setCurAns, _linkJobs, _linkJobsIn, _wireJobChips } from './01-core.js';
 import { _activeScope, _logAppend, _nowLast, _openSessionAt, _placeWork, _updateNowBar, _xlinkBtn, cursorEl, _setNowLast, setCursorEl, _setActiveScope, _turnGroup } from './02-chat-todos.js';
-import { _nearBottom, _pinLogBottom, _setStick, _stick, scroll, updateJump, who } from './03-pwa.js';
+import { _nearBottom, _pinLogBottom, _setStick, _stick, itemCopyBtn, scroll, updateJump, who } from './03-pwa.js';
 import { _turnDurLabel, flushThink } from './05-transcript.js';
 import { api, send } from './08-slash-send.js';
 import { loadHistory } from './10-session-actions.js';
@@ -888,6 +888,7 @@ function _proseFold(label, text, opts) {
   const det = document.createElement("details");
   det.className = "think" + (opts.live ? " live" : "") + (opts.cls ? " " + opts.cls : "");
   let t = String(text == null ? "" : text);
+  const _full = t;   // the copy source: the FULL prose, never the capped preview
   if (opts.maxLen && t.length > opts.maxLen) t = t.slice(0, opts.maxLen) + "…";
   det.innerHTML = '<summary><span class="tc-ic" aria-hidden="true">' + TOOL_SVG.thought + "</span>"
     + esc(label || "Thought") + (opts.live ? '<span class="tdot"></span>' : "") + "</summary>";
@@ -895,6 +896,11 @@ function _proseFold(label, text, opts) {
   body.className = "t";
   body.textContent = t;
   det.appendChild(body);
+  // 2026-12-28 (operator TURN.3): copy at the right end of the fold. A LIVE fold
+  // streams into `body`, so the getter prefers dataset.full, then the live body
+  // text — the copy always carries everything the fold holds right now.
+  det.dataset.full = _full;
+  det.querySelector("summary").appendChild(itemCopyBtn(() => det.dataset.full || body.textContent || "", "copy this thought"));
   return det;
 }
 /* A REFRESH rebuilds the parent card from the durable transcript and the child's
@@ -1243,6 +1249,17 @@ function toolCard(tool, args, opts) {
     `<details class="tcfold tcout-fold"${opts.child ? "" : " open"}><summary class="tcfold-h">output</summary><pre class="tc-out"></pre></details>` +
     `</div></div>`;
   const d = wrap.firstElementChild;
+  // 2026-12-28 (operator TURN.3): copy icon at the right end of the tool-call row.
+  // Read at CLICK time from the live folds — name + FULL arguments + FULL output,
+  // never the truncated preview and never a render-time snapshot (output streams
+  // in after the card is born).
+  const _head = d.querySelector(".toolcard-head");
+  if (_head) _head.appendChild(itemCopyBtn(() => {
+    const parts = [name];
+    const a = d.querySelector(".tc-args"); if (a && a.textContent) parts.push("arguments:\n" + a.textContent);
+    const o = d.querySelector(".tc-out"); if (o && o.textContent) parts.push("output:\n" + o.textContent);
+    return parts.join("\n\n");
+  }, "copy this tool call"));
   _wireToolName(d, name, args);
   // JAG-425 (#1): the header toggles the card — make it a real keyboard-accessible
   // disclosure (Enter/Space) instead of a click-only <div>.
