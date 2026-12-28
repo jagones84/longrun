@@ -9937,7 +9937,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                               goal_mode=goal_mode,
                               goal_complete=(taskgraph.goal_complete(_g)
                                              if goal_mode else None),
-                              goal_verified=(goal_verified(sess["id"]) if goal_mode else None),
+                              goal_verified=(goal_verified(sess["id"]) if goal_mode else None), goal_steps=(len([n for n in _nodes if n.get('status') in taskgraph.OPEN_STATUSES]) + sum(1 for n in _nodes if n.get('status')=='done') if goal_mode else None), empty_reply=(_kg_stop_reason == 'empty_reply'),
                               # The bound lives in config (`runtime.goal_unverified_rounds`);
                               # `None` lets keepgoing read it, so no literal is duplicated here.
                               goal_unverified_rounds=None)
@@ -12134,7 +12134,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                           goal_mode=goal_mode,
                           goal_complete=(taskgraph.goal_complete(_g)
                                          if goal_mode else None),
-                          goal_verified=(goal_verified(sess["id"]) if goal_mode else None))
+                          goal_verified=(goal_verified(sess["id"]) if goal_mode else None), goal_steps=(len([n for n in taskgraph.plan_nodes(_g) if n.get('status') in taskgraph.OPEN_STATUSES]) + sum(1 for n in taskgraph.plan_nodes(_g) if n.get('status')=='done') if goal_mode else None), empty_reply=(_kg_stop_reason == 'empty_reply'))
             # JAG-266: on a pivot, grant ONE sync round (remind the model it left
             # todos open) instead of stopping silently; after it, stop as user_pivot.
             # 2026-11-16: same guard as the budget branch — a stale plan the turn
@@ -12808,7 +12808,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         except Exception:  # noqa: BLE001
             _nodes, _done = [], 0
         content = (("Plan updated: %d/%d steps completed. Tell me how to proceed "
-                    "or let me continue." % (_done, len(_nodes))) if _nodes else "Done.")
+                    "or let me continue." % (_done, len(_nodes))) if _nodes else
+                    "⚠ Empty reply from the model — no answer was produced, so this turn is not complete.")
+        if not _nodes and not _kg_stop_reason:
+            _kg_stop_reason = "empty_reply"
+            _turn_stop = "empty_reply"
+            try:
+                _turn_stats["stop_reason"] = "empty_reply"
+            except Exception:  # noqa: BLE001 — a stats stamp must never break the close
+                pass
         meta = {"model": model, "synthesised": True,
                 "reason": "model emitted JSON instead of a prose reply"}
     # Round 102 (A54 r101 item 5): a reply the transport CUT as a repetition loop was
@@ -13008,7 +13016,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _spent = _costs_mod.for_run(sess["id"], getattr(trace, "id", None)) or {}
         except Exception:  # noqa: BLE001 — pricing is optional
             _spent = {}
-        runmetrics.finish(sess["id"], outcome=("user_abort" if is_aborted(sess["id"]) else "done"),
+        runmetrics.finish(sess["id"], outcome=("user_abort" if is_aborted(sess["id"]) else ("error" if _kg_stop_reason in ("empty_reply", "model_error") or (meta or {}).get("error") else "done")),
                           # 2026-11-15: the LOOP iterations, not `_kg_rounds`. Every
                           # turn that finished inside its first tool budget reported
                           # `iterations: 0` (114 of 149 measured turns) because

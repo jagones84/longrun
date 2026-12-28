@@ -153,7 +153,8 @@ def tool_hash(tool, args):
 
 def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=False,
            steer=False, override=None, goal_mode=False, goal_complete=None,
-           goal_verified=None, goal_unverified_rounds=0):
+           goal_verified=None, goal_unverified_rounds=0, goal_steps=None,
+           empty_reply=False):
     """Decide whether to continue. Returns {"continue": bool, "reason": str|None}.
 
     Priority order (the first one that triggers wins): user_stop, goal_reached (verified) / goal_unverified,
@@ -186,6 +187,18 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
     now = time.time() if now is None else float(now)
     if aborted:
         return {"continue": False, "reason": "user_stop"}
+    # 2026-12-28: an empty-reply fallback is a model/transport failure, never
+    # success — it must not close as done/goal_reached even on a complete plan.
+    if empty_reply:
+        return {"continue": False, "reason": "empty_reply"}
+    # A verified verdict with steps==0 (stale verdict, emptied/reset plan) is
+    # not evidence anything was done: never goal_reached.
+    if goal_steps is not None:
+        try:
+            if int(goal_steps) <= 0:
+                goal_verified = False
+        except (TypeError, ValueError):
+            goal_verified = False
     if open_nodes <= 0:
         if goal_mode:
             if goal_complete:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""887f8f684538 — sessions.reset_all resets all sessions peers first caller last.
+"""887f8f684538 — sessions.reset_all resets all managed peers; caller excluded (2026-12-28).
 
 WHY (measured 2026-12-27, session architect): the operator asked to "reset
 all sessions"; doing it by hand needed 18 separate `sessions.reset` calls and
@@ -100,11 +100,12 @@ finally:
     _srv.list_sessions = _orig_list
 
 order = [c[0] for c in CALLS]
-check("A2 peers first, caller LAST",
-      order[-1:] == [ROOT_SID] and set(order[:-1]) == {MID_SID, LOW_SID},
+check("A2 caller excluded (skipped_self), peers reset",
+      ROOT_SID not in order and set(order) == {MID_SID, LOW_SID}
+      and out.get("skipped_self") == ROOT_SID,
       (order, out))
-check("A2b caller cleared from_turn=True, peers not",
-      dict(CALLS).get(ROOT_SID) is True
+check("A2b caller never cleared, peers cleared from_turn=False",
+      ROOT_SID not in dict(CALLS)
       and dict(CALLS).get(MID_SID) is False
       and dict(CALLS).get(LOW_SID) is False, CALLS)
 skipped = [s.get("session") for s in (out.get("skipped") or [])]
@@ -113,14 +114,14 @@ check("A3 sideways session skipped/refused, not reset",
 check("A4a managed transcripts actually cleared",
       not (stores.load_session(MID_SID) or {}).get("messages")
       and not (stores.load_session(LOW_SID) or {}).get("messages")
-      and not (stores.load_session(ROOT_SID) or {}).get("messages"),
+      and bool((stores.load_session(ROOT_SID) or {}).get("messages")),
       [(s, (stores.load_session(s) or {}).get("messages")) for s in
        (ROOT_SID, MID_SID, LOW_SID)])
 check("A4b skipped session keeps its transcript",
       bool((stores.load_session(OTHER_SID) or {}).get("messages")))
 check("A4c result reports reset/skipped counts",
-      out.get("ok") is True and out.get("count") == 3
-      and set(out.get("reset") or []) == {ROOT_SID, MID_SID, LOW_SID}
+      out.get("ok") is True and out.get("count") == 2
+      and set(out.get("reset") or []) == {MID_SID, LOW_SID}
       and not out.get("failures"), out)
 
 # --- A5 per-session failure reported, others still reset ---------------------
@@ -145,9 +146,9 @@ finally:
     _srv.list_sessions = _orig_list
 
 failed = [f.get("session") for f in (out2.get("failures") or [])]
-check("A5 failure for MID reported, LOW+ROOT still reset, caller last",
-      failed == [MID_SID] and set(out2.get("reset") or []) == {LOW_SID, ROOT_SID}
-      and CALLS[-1:] == [ROOT_SID] and out2.get("ok") is False,
+check("A5 failure for MID reported, LOW still reset, caller excluded",
+      failed == [MID_SID] and set(out2.get("reset") or []) == {LOW_SID}
+      and ROOT_SID not in CALLS and out2.get("skipped_self") == ROOT_SID and out2.get("ok") is False,
       (failed, out2, CALLS))
 
 # --- A6 single reset unchanged ----------------------------------------------

@@ -191,7 +191,13 @@ def edit(session_id, objective):
 
 
 def complete(session_id, reason=""):
-    """Mark an existing goal as completed (None when there is no goal)."""
+    """Mark an existing goal as completed (None when there is no goal).
+
+    Unconditional setter BY DESIGN: a claim over a non-empty incomplete plan
+    is reported "reopened" by status(); the VERIFIER paths (verify() +
+    httpapi.goal_verified) are what must never produce verified/completed
+    with steps=0 or complete=False (2026-12-28).
+    """
     rec = load(session_id)
     if not rec:
         return None
@@ -896,7 +902,7 @@ def status(session_id):
     # open todos behind must not be re-flagged as unverified (that is the state that
     # kept the bar reading "active" and the session in goal mode).
     if (ver and ver.get("verified") and eff != "completed" and not plan.get("complete")
-            and int(plan.get("total") or 0) > 0):
+            and (int(plan.get("total") or 0) > 0 or int(plan.get("steps") or 0) <= 0)):
         ver = dict(ver, verified=False,
                    missing=(ver.get("missing") or [])
                    + ["the plan reopened: %d/%d steps open" % (plan["open"], plan["steps"])])
