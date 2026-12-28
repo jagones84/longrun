@@ -4124,7 +4124,13 @@
     border: 1px solid var(--line-2); background: var(--panel2); color: var(--txt);
     font-size: 12px; box-shadow: 0 14px 38px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
     pointer-events: auto; overflow: visible; overscroll-behavior: contain;
-    touch-action: pan-y; -webkit-user-select: text; user-select: text; }
+    /* 2026-12-28 (operator: "can't pan and zoom when that commit detail is opened"):
+       `pan-y` USED to forbid pinch-zoom and horizontal pan on the card, so a pinch
+       started on it did nothing (felt worst once the page was already zoomed, the
+       card covering most of the visible area). `manipulation` allows pan + pinch
+       zoom (only double-tap zoom stays off); the body still scrolls, pan-y is part
+       of it, so the long-message scroll and the read behaviour are untouched. */
+    touch-action: manipulation; -webkit-user-select: text; user-select: text; }
   #gitTip[hidden] { display: none; }
   #gitTip .gittip-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
     font-size: 11px; color: var(--dim); margin-bottom: 8px; }
