@@ -65,6 +65,10 @@ check("E1 prompts.py contains 'Autoupdate duty' exactly once",
 check("E2 prompts.py contains 'standing obligation' exactly once",
       PROMPTS.count("standing obligation") == 1,
       PROMPTS.count("standing obligation"))
+check("F1 prompts.py contains 'meta-cognition' exactly once",
+      PROMPTS.count("meta-cognition") == 1, PROMPTS.count("meta-cognition"))
+check("F2 prompts.py contains 'rule defect' exactly once",
+      PROMPTS.count("rule defect") == 1, PROMPTS.count("rule defect"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

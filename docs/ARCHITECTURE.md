@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=288e33ae date=2026-12-28 -->
+<!-- arch-stamp: commit=f3b459de date=2026-12-28 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
