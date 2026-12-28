@@ -1594,7 +1594,7 @@ def adopt_live_steers(sess):
             continue
         try:
             threads_mod.record(sess, node=None, role="user", text=text,
-                               idx=len(sess.get("messages", [])))
+                               idx=len(sess.get("messages", [])), steer=True)
         except Exception:  # noqa: BLE001 — a ledger hiccup must never block the write
             pass
         _rec = {"role": "user", "content": text,

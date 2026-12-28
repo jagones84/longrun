@@ -189,8 +189,15 @@ def _digest(g, text):
     g["digest"] = (g.get("digest", "") + add)[:MAX_DIGEST]
 
 
-def _feed(doc, node, role, text, idx):
-    """Append ONE item to the ledger, opening/extending the right group."""
+def _feed(doc, node, role, text, idx, steer=False):
+    """Append ONE item to the ledger, opening/extending the right group.
+
+    A STEER is applied cooperatively INSIDE the running turn (at the next step
+    boundary), so it never opens a turn group of its own — it nests in the
+    current one like any mid-turn item. Only a real request opens a turn, so N
+    steers into one running turn stay ONE group (operator 2026-12-28: each steer
+    rendered as its own Turn.N with a 0.0s timer).
+    """
     groups = doc["groups"]
     last = groups[-1] if groups else None
     is_user = (role == "user")
@@ -200,7 +207,8 @@ def _feed(doc, node, role, text, idx):
         else:
             g = _open(doc, "task", node, idx)
     else:
-        if is_user or last is None or last.get("kind") == "task":
+        opens_turn = (is_user and not steer) or last is None or last.get("kind") == "task"
+        if opens_turn:
             g = _open(doc, "turn", None, idx)
         else:
             g = last
@@ -333,9 +341,12 @@ def _doc_for(sid, sess=None):
     return doc
 
 
-def record(sess, node=None, role=None, text="", idx=None):
+def record(sess, node=None, role=None, text="", idx=None, steer=False):
     """File ONE persisted item into the session's ledger (call BEFORE the store
     writes it, so a first-time backfill does not see the item twice).
+
+    `steer=True` marks a mid-turn steer: it nests in the running turn group
+    instead of opening one (see `_feed`).
 
     Never raises: a ledger failure must never break a chat turn.
     """
@@ -349,7 +360,7 @@ def record(sess, node=None, role=None, text="", idx=None):
             doc = _doc_for(sid, sess)
             if doc is None:
                 doc = _new_doc(sid)
-            _feed(doc, node, role, text, idx)
+            _feed(doc, node, role, text, idx, steer=steer)
             _cap(doc)
             _save(doc)
     except Exception:  # noqa: BLE001 — the ledger is best-effort
