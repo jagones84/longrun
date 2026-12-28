@@ -1,0 +1,10 @@
+# Example counterpart of config/documents.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/documents.local.yaml (or edit via WebUI Settings) to override.
+
+documents:
+  root: .longrun/documents
+  plans: plans
+  specs: specs
+  max_bytes: 262144

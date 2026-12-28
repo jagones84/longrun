@@ -1,0 +1,39 @@
+# Example counterpart of config/preship.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/preship.local.yaml (or edit via WebUI Settings) to override.
+
+base: HEAD
+max_attempts: 3
+runtime_prefixes:
+- src/
+- webui/
+- config/
+steps:
+  guardrail:
+    command:
+    - bash
+    - scripts/check.sh
+    - --fast
+    required: true
+  targeted_tests:
+    files:
+    - tests/acceptance/192aa5d8d385_tool_verdict.py
+    - tests/acceptance/a632572b94c1_checker_conformance.py
+    - tests/acceptance/01666a0748be_preship_gate_blocks_ship_on_a_red_required_step_and_passes_only_with_an_independent_review.py
+    - tests/acceptance/287f17aaa3ae_a_tool_failure_is_structured_with_kind_phase_and_error_type_and_never_crashes_the_run.py
+    - tests/acceptance/b7e10be3ad59_preship_gate_script_runs_the_configured_steps_and_writes_structured_evidence.py
+    required: true
+  health:
+    command:
+    - python3
+    - src/longrun/harness/checks/restart_verify.py
+    required_when_runtime: true
+secret_patterns:
+- ''
+- ''
+- ''
+- ''
+secret_allow_paths:
+- ''
+- ''

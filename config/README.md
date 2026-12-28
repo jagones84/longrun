@@ -73,3 +73,39 @@ repository**. Cloning Longrun into any folder leaves that folder clean of your d
 The core needs only **Python 3.10+ and PyYAML**. Everything in `requirements.txt`
 beyond PyYAML is optional and unlocks extras (document extraction, semantic search);
 the launcher installs PyYAML for you.
+
+## 3. Example counterparts (`config/examples/`)
+
+Every tracked shipped config has a sanitized example counterpart in `config/examples/<name>.example.yaml` with the **same top-level keys** (checked by `tests/acceptance/c98438427f19_every_tracked_config_has_a_sanitized_example_counterpart_with_same_top_level_keys.py`). Examples carry shipped defaults or placeholders only — no secrets, no machine-specific paths. Copy one to `config/<name>.local.yaml` (or edit via the WebUI) to override.
+
+| Tracked config | Example counterpart |
+|---|---|
+| `config/cascade.yaml` | `config/examples/cascade.example.yaml` |
+| `config/compaction.yaml` | `config/examples/compaction.example.yaml` |
+| `config/decisions.yaml` | `config/examples/decisions.example.yaml` |
+| `config/devices.yaml` | `config/examples/devices.example.yaml` |
+| `config/docs.yaml` | `config/examples/docs.example.yaml` |
+| `config/documents.yaml` | `config/examples/documents.example.yaml` |
+| `config/editor_context.yaml` | `config/examples/editor_context.example.yaml` |
+| `config/embedding.yaml` | `config/examples/embedding.example.yaml` |
+| `config/harness.yaml` | `config/examples/harness.example.yaml` |
+| `config/hooks.yaml` | `config/examples/hooks.example.yaml` |
+| `config/index.yaml` | `config/examples/index.example.yaml` |
+| `config/jobs.yaml` | `config/examples/jobs.example.yaml` |
+| `config/market.yaml` | `config/examples/market.example.yaml` |
+| `config/market_taxonomy.yaml` | `config/examples/market_taxonomy.example.yaml` |
+| `config/mcp_clients.yaml` | `config/examples/mcp_clients.example.yaml` |
+| `config/preship.yaml` | `config/examples/preship.example.yaml` |
+| `config/prices.yaml` | `config/examples/prices.example.yaml` |
+| `config/providers.yaml` | `config/examples/providers.example.yaml` |
+| `config/rerank.yaml` | `config/examples/rerank.example.yaml` |
+| `config/routing.yaml` | `config/examples/routing.example.yaml` |
+| `config/scheduler.yaml` | `config/examples/scheduler.example.yaml` |
+| `config/subagents.yaml` | `config/examples/subagents.example.yaml` |
+| `config/tools.yaml` | `config/examples/tools.example.yaml` |
+| `config/trace_policy.yaml` | `config/examples/trace_policy.example.yaml` |
+| `config/voice.yaml` | `config/examples/voice.example.yaml` |
+| `config/mcp_clients.yaml` (local JSON schema) | `config/examples/mcp_clients.local.example.json` |
+| `config/providers.yaml` (user overlay) | `config/examples/providers.local.example.yaml` |
+
+Also shipped defaults documented here: `config/devices.yaml`, `config/docs.yaml`, `config/harness.yaml`, `config/preship.yaml`, `config/scheduler.yaml`, `config/voice.yaml`.

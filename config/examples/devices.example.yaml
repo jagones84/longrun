@@ -1,0 +1,20 @@
+# Example counterpart of config/devices.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/devices.local.yaml (or edit via WebUI Settings) to override.
+
+devices:
+- name: phone
+  ssh_alias: phone
+  actions:
+  - status
+  - battery
+  - location
+  allow_notify: false
+- name: tablet
+  ssh_alias: tab
+  actions:
+  - status
+  - battery
+  allow_notify: false
+timeout_seconds: 20

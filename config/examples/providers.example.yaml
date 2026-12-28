@@ -1,0 +1,178 @@
+# Example counterpart of config/providers.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/providers.local.yaml (or edit via WebUI Settings) to override.
+
+version: '1'
+env_files:
+- .env
+default: deepseek:deepseek-flash
+providers:
+- id: openrouter
+  name: OpenRouter
+  kind: openrouter
+  base_url: https://openrouter.ai/api/v1
+  api_key_env: ''
+  models:
+  - id: ~z-ai/glm-flash-latest
+  - id: z-ai/glm-5.3-flash
+  - id: z-ai/glm-5.3-flash:batch
+  - id: ~z-ai/glm-latest
+  - id: z-ai/glm-5.3
+  - id: meta/muse-spark-1.3-contributor
+    context_length: 1048576
+  - id: meta/muse-ember-1.1
+    context_length: 1048576
+  - id: ~deepseek/deepseek-flash-latest
+  - id: ~deepseek/deepseek-v4-flash-latest
+  - id: deepseek/deepseek-v4.1-flash
+  - id: deepseek/deepseek-v4.1-flash:batch
+  - id: deepseek/deepseek-v4-flash-0731
+  - id: deepseek/deepseek-v4-pro-0813
+  - id: ~deepseek/deepseek-pro-latest
+  - id: upstage/solar-mini-4-5
+    context_length: 524288
+  - id: z-ai/glm-5.2
+    context_length: 1048576
+  - id: deepseek/deepseek-v4-pro
+    context_length: 1048576
+  - id: deepseek/deepseek-v4-flash
+    context_length: 1048576
+  - id: deepseek/deepseek-v4.1-flash-1017
+    context_length: 1048576
+  - id: upstage/solar-pro-4-contributor
+    context_length: 524288
+  - id: inclusionai/ling-3.0-flash
+    context_length: 262144
+  - id: deepseek/deepseek-v4-flash-vision-exp
+    context_length: 1048576
+  - id: xiaomi/mimo-v2.6-flash-mopd
+    context_length: 1048576
+  - id: upstage/solar-pro4
+    context_length: 524288
+  - id: tencent/hy4
+    context_length: 1048576
+  - id: minimax/minimax-m3.1-flash
+    context_length: 1048576
+  - id: google/gemini-3.8-flash
+    context_length: 1048576
+  - id: google/gemini-3.7-flash
+    context_length: 1048576
+  - id: z-ai/glm-5
+    context_length: 204800
+  - id: google/gemma-4-31b-it
+    context_length: 262144
+  - id: z-ai/glm-5.1
+    context_length: 204800
+  - id: amazon/ergo-1.0
+    context_length: 1048576
+  - id: radixark/daisyrose-27b
+    context_length: 262144
+  - id: google/gemma-4-26b-a4b-it
+    context_length: 262144
+  - id: mistralai/mistral-nemo
+    context_length: 131072
+  - id: xiaomi/mimo-v2.6-pro
+    context_length: 1048576
+  - id: moonshotai/kimi-k3.1-pro
+    context_length: 1048576
+  - id: deepseek/deepseek-chat
+    context_length: 163840
+  - id: thinkingmachines/inkling-2-small
+    context_length: 1048576
+  - id: qwen/qwen4-max
+    context_length: 1000000
+  - id: voyageai/rerank-2.5-lite
+    rerank: true
+  - id: cohere/rerank-5-fast
+    rerank: true
+  - id: voyageai/rerank-2.5
+    rerank: true
+  - id: cohere/rerank-5-pro
+    rerank: true
+- id: deepseek
+  name: DeepSeek (original API)
+  kind: deepseek
+  base_url: https://api.deepseek.com/v1
+  api_key_env: ''
+  models:
+  - id: deepseek-flash
+    context_length: 1048576
+    vision: true
+  - id: deepseek-v4-pro
+    context_length: 1048576
+  - id: deepseek-chat
+    context_length: 1048576
+- id: openai
+  name: OpenAI
+  kind: openai
+  base_url: https://api.openai.com/v1
+  api_key_env: ''
+  models:
+  - id: gpt-6-astra
+    context_length: 1050000
+  - id: gpt-5.6-sol
+    context_length: 1050000
+  - id: gpt-5.6-terra
+    context_length: 1050000
+  - id: gpt-5.6-luna
+    context_length: 1050000
+- id: anthropic
+  name: Anthropic (Claude)
+  kind: anthropic
+  base_url: https://api.anthropic.com/v1
+  api_key_env: ''
+  models:
+  - id: claude-fable-5.1
+    context_length: 1000000
+  - id: claude-fable-5
+    context_length: 1000000
+  - id: claude-opus-4-8
+    context_length: 1000000
+  - id: claude-sonnet-5
+    context_length: 1000000
+  - id: claude-haiku-4-5
+    context_length: 200000
+- id: google
+  name: Google (Gemini)
+  kind: openai
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  api_key_env: ''
+  models:
+  - id: gemini-3.8-flash
+    context_length: 1048576
+  - id: gemini-3.1-pro-preview
+    context_length: 1048576
+  - id: gemini-3.1-flash-lite
+    context_length: 1048576
+- id: claude-code
+  name: Claude Code
+  kind: harness
+  harness: claude
+  models: []
+- id: codex
+  name: Codex CLI
+  kind: harness
+  harness: codex
+  models: []
+- id: cohere
+  name: Cohere (embeddings)
+  kind: openai
+  base_url: https://api.cohere.ai/compatibility/v1
+  api_key_env: ''
+  embed_only: true
+  models: []
+- id: voyage
+  name: Voyage AI (embeddings)
+  kind: openai
+  base_url: https://api.voyageai.com/v1
+  api_key_env: ''
+  embed_only: true
+  models: []
+- id: jina
+  name: Jina AI (embeddings)
+  kind: openai
+  base_url: https://api.jina.ai/v1
+  api_key_env: ''
+  embed_only: true
+  models: []

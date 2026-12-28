@@ -1,0 +1,8 @@
+# Example counterpart of config/mcp_clients.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/mcp_clients.local.yaml (or edit via WebUI Settings) to override.
+
+env_files:
+- .env
+clients: {}

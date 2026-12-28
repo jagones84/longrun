@@ -1,0 +1,59 @@
+# Example counterpart of config/routing.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/routing.local.yaml (or edit via WebUI Settings) to override.
+
+allowed_models: []
+roles:
+  chat:
+    model: deepseek:deepseek-flash
+    fallbacks:
+    - openrouter:z-ai/glm-5.3-flash
+  agent:
+    model: openrouter:z-ai/glm-5.3-flash
+    fallbacks:
+    - deepseek:deepseek-flash
+  subagent:
+    model: deepseek:deepseek-flash
+    fallbacks:
+    - openrouter:z-ai/glm-5.3-flash
+  summarizer:
+    model: openrouter:z-ai/glm-5.3-flash
+    fallbacks:
+    - deepseek:deepseek-flash
+  team_lead:
+    model: openrouter:z-ai/glm-5.3-flash
+    fallbacks:
+    - deepseek:deepseek-flash
+  team_member:
+    model: deepseek:deepseek-flash
+    fallbacks:
+    - openrouter:z-ai/glm-5.3-flash
+  architect:
+    model: deepseek:deepseek-flash
+    fallbacks:
+    - openrouter:z-ai/glm-5.3-flash
+  generate:
+    model: openrouter:z-ai/glm-5.3-flash
+    fallbacks:
+    - deepseek:deepseek-flash
+  reviewer:
+    model: openrouter:meta/muse-ember
+    fallbacks:
+    - openrouter:z-ai/glm-5.3-flash
+  optimizer:
+    model: openrouter:z-ai/glm-5.3-flash
+    fallbacks:
+    - deepseek:deepseek-flash
+  decision:
+    model: ''
+default_fallbacks: []
+decision:
+  enabled: true
+  jevlike_path: ~/Repositories/third-parties/jevlike
+quota_cooldown: true
+difficulty_routing:
+  enabled: false
+  tiers: {}
+step_kinds: {}
+step_policy: {}

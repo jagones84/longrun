@@ -1,0 +1,54 @@
+# Example counterpart of config/index.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/index.local.yaml (or edit via WebUI Settings) to override.
+
+enabled: true
+max_file_kb: 512
+doc_max_kb: 25600
+chunk_lines: 60
+chunk_max_chars: 12000
+overlap_lines: 8
+ignore:
+- '*.min.js'
+- '*.min.css'
+- '*.map'
+- '*.lock'
+- '*.svg'
+- '*.ipynb'
+- '*.png'
+- '*.jpg'
+- '*.jpeg'
+- '*.gif'
+knowledge_max_file_kb: 25600
+knowledge_ignore: []
+url_max_kb: 51200
+image_caption_model: ''
+image_min_chars: 80
+embed_model: openrouter:openai/text-embedding-3-small
+embed_batch: 32
+single_index: false
+index_db: ''
+legacy_quarantine: true
+research_model: local:default
+knowledge_auto_preview_chars: 2400
+knowledge_route_terms: 10
+knowledge_route_min_cov: 0.5
+knowledge_route_min_margin: 0.15
+knowledge_lex_window_mult: 5
+knowledge_lex_window_min: 30
+knowledge_semantic_window_mult: 3
+knowledge_semantic_window_min: 20
+knowledge_min_cos: 0.3
+knowledge_read_chars: 20000
+knowledge_read_max_chars: 50000
+knowledge_bm25_text: 1.0
+knowledge_bm25_name: 3.0
+knowledge_bm25_path: 2.0
+knowledge_tool_max_chars: 24000
+knowledge_tool_k_max: 12
+embed_timeout_s: 30
+codeindex_fresh_window_s: 15
+autoidx_startup_delay_s: 4.0
+autoidx_poll_min_s: 10.0
+autoidx_poll_max_s: 60.0

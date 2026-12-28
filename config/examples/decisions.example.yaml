@@ -1,0 +1,11 @@
+# Example counterpart of config/decisions.yaml (directives 4+5, 2026-12-28).
+# Same top-level keys/structure as the tracked file; values are the shipped
+# defaults or placeholders. No secrets, no machine-specific paths.
+# Copy to config/decisions.local.yaml (or edit via WebUI Settings) to override.
+
+enabled: false
+mode: null
+speculative:
+  enabled: false
+  k: 2
+  readonly_only: true
