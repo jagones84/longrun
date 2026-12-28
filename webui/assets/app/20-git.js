@@ -2971,9 +2971,9 @@ function _gitRender() {
       // nuts"*): resolving by sha alone AFTER the repaint could return the OTHER
       // copy, so the two measurements described different elements and the delta
       // slammed the scroller to the top. Sha stays as the guard.
-      const _sec = _row.closest("[data-git-sec]");
-      _gitAnchorSec = _sec ? _sec.getAttribute("data-git-sec") : null;
-      _gitAnchorIdx = _sec ? Array.from(_sec.querySelectorAll(".gitgrow[data-sha]")).indexOf(_row) : -1;
+      const _sec = typeof _row.closest === "function" ? _row.closest("[data-git-sec]") : null;
+      _gitAnchorSec = _sec && typeof _sec.getAttribute === "function" ? _sec.getAttribute("data-git-sec") : null;
+      _gitAnchorIdx = _sec && typeof _sec.querySelectorAll === "function" ? Array.from(_sec.querySelectorAll(".gitgrow[data-sha]")).indexOf(_row) : -1;
       _gitAnchorTop = _row.getBoundingClientRect().top;
     }
   }
@@ -2982,7 +2982,7 @@ function _gitRender() {
     // Re-find the anchor in the SAME section at the SAME row index, sha as guard;
     // the panel-wide sha lookup remains only as the fallback for a changed list.
     const _sec2 = _gitAnchorSec
-      ? Array.from(p.querySelectorAll("[data-git-sec]")).find(s => s.getAttribute("data-git-sec") === _gitAnchorSec)
+      ? Array.from(p.querySelectorAll("[data-git-sec]")).find(s => typeof s.getAttribute === "function" && s.getAttribute("data-git-sec") === _gitAnchorSec)
       : null;
     const _rows2 = _sec2 ? Array.from(_sec2.querySelectorAll(".gitgrow[data-sha]")) : [];
     const _hit = (_gitAnchorIdx >= 0 && _rows2[_gitAnchorIdx]
