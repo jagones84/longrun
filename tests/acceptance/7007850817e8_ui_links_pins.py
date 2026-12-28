@@ -123,8 +123,9 @@ check("A4 every fs handler resolves the path argument",
       # + 8845e46d2150 the same route's `scope=sessions` (it resolves every session's
       # folder through the SAME allow-list)
       # + 0f32a4aaf861 `/api/fs/structured` (the YAML/JSON tree view)
-      # + f96cb51739dc `/api/fs/slides` (the .pptx slide canvas) = 9.
-      and API.count("_fs_allowed_roots(q)") == 9
+      # + f96cb51739dc `/api/fs/slides` (the .pptx slide canvas)
+      # + cb90b1a63502 `/api/fs/resolve` (the chat linkifier's resolve door) = 10.
+      and API.count("_fs_allowed_roots(q)") == 10
       and "_fs_allowed_roots(b)" in API, "")
 
 # --- A4: the README is accurate (positioning + dependencies) -----------------
