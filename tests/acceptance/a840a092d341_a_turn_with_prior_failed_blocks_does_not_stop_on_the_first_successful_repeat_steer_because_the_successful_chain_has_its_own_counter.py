@@ -180,10 +180,11 @@ check("D2 the successful branch no longer increments the failed counter",
       "_blocked_repeat += 1" not in seg)
 _fseg = SRC[SRC.index("if _call_h == _last_failed_hash:"):SRC.index(_GATE)] if _GATE in SRC else ""
 check("D3 the failed branch keeps its own counter and cap, but past the "
-      "cap it forgives (reset + record + warning) instead of stopping",
+      "cap it breaks the hash (no reset + record + warning) instead of stopping (2026-12-28)",
       "_blocked_repeat += 1" in _fseg
       and "_blocked_repeat > _blocked_repeat_cap" in _fseg
-      and "_blocked_repeat = 0" in _fseg
+      and "_broken.add(_call_h)" in _fseg
+      and "_blocked_repeat = 0" not in _fseg
       and "_repeat_fail_record(" in _fseg
       and '_kg_stop_reason = "blocked_repeat"' not in _fseg)
 # 2026-12-27: the no-new-lines reread predicate (5cc3409581e6) sits between
