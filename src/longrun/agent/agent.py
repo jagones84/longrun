@@ -5378,6 +5378,8 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                             _mint_blocked = (True, _mf[_bh])
                         elif _bh in _ms:
                             _mint_blocked = (False, _ms[_bh])
+                    if _bh in (repeat_guard.get("broken") or ()) or ("readpath:" + str(_rp) in (repeat_guard.get("broken") or ()) if _is_read else False):
+                        _mint_blocked = (False, repeat_guard["call_obs"].get(_bh) or repeat_guard.get("read_last_obs", {}).get(_rp) or "")
                     _eff = (repeat_guard["same_obs_n"].get(_bh, 0)
                             + repeat_guard["reserved"].get(_bh, 0))
                     if _is_read:
@@ -9159,6 +9161,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _same_obs_n = Counter()        # hash -> how many times the SAME obs repeated
     _mint_seen = {}                # minting hash -> recorded successful receipt
     _mint_failed = {}              # minting hash -> recorded exact failure
+    _broken = set()                # hashes past the refusal cap: answered from the
+                                   # recorded result for the rest of the turn, never
+                                   # re-executed, counter never reset (2026-12-28)
     # Per-PATH normalized-obs repeats (fs.read with varying args/windows can
     # carry the same fact under a different call hash every round).
     _read_norm_obs = {}            # path -> (normalized obs, repeat count)
@@ -10956,7 +10961,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     "blocked_repeat_cap": _blocked_repeat_cap,
                     "readonly": _repeat_readonly, "receipt": _repeat_receipt,
                     "mint": _repeat_mint, "mint_seen": _mint_seen,
-                    "mint_failed": _mint_failed,
+                    "mint_failed": _mint_failed, "broken": _broken,
                     "probe_progress": _repeat_probe_progress,
                 }
                 try:
@@ -10984,17 +10989,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         continue
                     if _hash_tool.get(_sh) in _repeat_readonly:
                         continue
-                    _blocked_by_hash[_sh] = 0
-                    _chain_prog[_sh] = frozenset(_progress_hashes)
+                    _broken.add(_sh)
                     _bt = _hash_tool.get(_sh) or "?"
                     _batch_warns.append(_bt)
                     _repeat_record(sess, _bt, _sn, "batch")
                 for _bp_path, _bp_n in list(_blocked_by_path.items()):
                     if _bp_n <= _blocked_repeat_cap:
                         continue
-                    _blocked_by_path[_bp_path] = 0
-                    _chain_prog["readpath:" + _bp_path] = frozenset(
-                        _progress_hashes)
+                    _broken.add("readpath:" + _bp_path)
                     _batch_warns.append("fs.read:" + _bp_path)
                     _repeat_record(sess, "fs.read", _bp_n, "batch-path", signature="fs.read|batch-path|" + str(_bp_path))
                 if _batch_warns:
@@ -11115,6 +11117,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # repeated ON PURPOSE — refusing it broke legitimate work and told the
             # model "it FAILED", which was false. A successful repeat is caught by
             # the SOFT nudge below, and only when its observation also repeats.
+            if _call_h in _broken:
+                msgs.append({"role": "assistant", "content": answer})
+                _inject(_repeat_cached_note(
+                    tool, _same_obs_n.get(_call_h, 0), _call_obs.get(_call_h),
+                    _skill_hints(tool),
+                    args.get("path") if isinstance(args, dict) else "",
+                    blocked_n=0), "nudge")
+                continue
             if _is_mint_tool(tool, _repeat_mint) and (_call_h in _mint_failed or _call_h in _mint_seen):
                 _mint_failed_hit = _call_h in _mint_failed
                 msgs.append({"role": "assistant", "content": answer})
@@ -11139,7 +11149,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _fail_warn = ""
                 if _blocked_repeat > _blocked_repeat_cap:
                     _crossed_n = _blocked_repeat
-                    _blocked_repeat = 0
+                    _broken.add(_call_h)
                     _repeat_fail_record(sess, tool, _crossed_n,
                                         "blocked-failed")
                     _fail_warn = "\n" + _repeat_fail_warn_note(
@@ -11186,6 +11196,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _blocked_by_hash[_call_h] = _blocked_by_hash.get(_call_h, 0) + 1
                     _bn = _blocked_by_hash[_call_h]
                     if _blocked_by_hash[_call_h] > _blocked_repeat_cap:
+                        _broken.add(_call_h)
                         # 2026-12-26 (operator order, THIRD recurrence):
                         # past the blocked cap a SUCCESSFUL repeat is
                         # FORGIVEN, never fatal — the 2026-12-25 progress
@@ -11229,6 +11240,13 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # sees it — but the per-path normalized-observation count does.
             # Separate counters: this branch never writes `_same_obs_n`.
             elif tool == "fs.read" and isinstance(args, dict) and args.get("path") and (_read_norm_n.get(_norm_path_key(args.get("path"), sess), 0) >= _repeat_success_cap or _read_overlap_n.get(_norm_path_key(args.get("path"), sess), 0) >= _repeat_success_cap):
+                if ("readpath:" + _norm_path_key(args.get("path"), sess)) in _broken:
+                    msgs.append({"role": "assistant", "content": answer})
+                    _inject(_repeat_cached_note(
+                        tool, _read_norm_n.get(_norm_path_key(args.get("path"), sess), 0),
+                        _read_last_obs.get(_norm_path_key(args.get("path"), sess)),
+                        _skill_hints(tool), args.get("path"), blocked_n=0), "nudge")
+                    continue
                 if not _read_probe_ok:
                     _rp_block = _norm_path_key(args.get("path"), sess)
                     _rp_key = "readpath:" + _rp_block
@@ -11242,6 +11260,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _rep_n = max(_read_norm_n.get(_rp_block, 0), _read_overlap_n.get(_rp_block, 0))
                     _read_warn = False
                     if _blocked_by_path[_rp_block] > _blocked_repeat_cap:
+                        _broken.add(_rp_key)
                         # 2026-12-26 (operator order, THIRD recurrence —
                         # session telegram 07:59, THIS lane): same rule as
                         # the generic lane — a successful re-read is
@@ -12623,6 +12642,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # Drop it so the round asks for prose instead; every OTHER closing
             # call (a still-owed real action) still runs unchanged.
             if _closing_tc and _kg.tool_hash(*_closing_tc) == _last_failed_hash:
+                _closing_tc = None
+            if _closing_tc and _kg.tool_hash(*_closing_tc) in _broken:
                 _closing_tc = None
             if _closing_tc and _is_mint_tool(_closing_tc[0], _repeat_mint):
                 _ct_mh = _kg.tool_hash(*_closing_tc)
