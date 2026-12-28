@@ -60,6 +60,11 @@ check("D3 'APPLIED in the same turn' occurs exactly once in AGENTS.md",
 check("D4 'not noticed alone' occurs exactly once in prompts.py",
       PROMPTS.count("not noticed alone") == 1,
       PROMPTS.count("not noticed alone"))
+check("E1 prompts.py contains 'Autoupdate duty' exactly once",
+      PROMPTS.count("Autoupdate duty") == 1, PROMPTS.count("Autoupdate duty"))
+check("E2 prompts.py contains 'standing obligation' exactly once",
+      PROMPTS.count("standing obligation") == 1,
+      PROMPTS.count("standing obligation"))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
