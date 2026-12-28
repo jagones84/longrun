@@ -64,6 +64,21 @@ for seg in ("git branch -d evo/x", "git branch -D evo/x",
     check("shell `%s` BLOCKED and names evolve.abandon" % seg,
           code == BLOCK and "evolve.abandon" in out, (code, out))
 
+# ---- review hardening: combined delete flags, bare create, rename/copy ----
+for seg in ("git branch -df evo/x", "git branch -fd evo/x"):
+    code, out = decide(MAIN, "branch", seg)
+    check("shell `%s` BLOCKED and names evolve.abandon (not create)" % seg,
+          code == BLOCK and "evolve.abandon" in out and "evolve.create" not in out,
+          (code, out))
+code, out = decide(MAIN, "branch", "git branch evo/newthing")
+check("shell `git branch evo/newthing` BLOCKED and names evolve.create",
+      code == BLOCK and "evolve.create" in out, (code, out))
+for seg in ("git branch -m old new", "git branch -c old new"):
+    code, out = decide(MAIN, "branch", seg)
+    check("shell `%s` BLOCKED and names no wrong door" % seg,
+          code == BLOCK and "evolve.create" not in out and "evolve.abandon" not in out,
+          (code, out))
+
 # ---- shell door: worktree add -> evolve.create (still BLOCKED) ----
 code, out = decide(MAIN, "worktree", "git worktree add /tmp/wt-new -b evo/new")
 check("shell `git worktree add` BLOCKED and names evolve.create",

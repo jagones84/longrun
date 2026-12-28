@@ -290,9 +290,19 @@ def _sanctioned_door(s, seg):
             return ("evolve.abandon",
                     "remove the experiment worktree and branch")
     if s == "branch":
-        if any(t in ("-d", "-D", "--delete") for t in rest):
+        def _is_delete(t):
+            if t in ("-d", "-D", "--delete") or t.startswith("--delete="):
+                return True
+            # combined short flags: `-df`, `-fd` delete too
+            return (t.startswith("-") and not t.startswith("--")
+                    and any(c in t[1:] for c in "dD"))
+        if any(_is_delete(t) for t in rest):
             return ("evolve.abandon",
                     "remove the experiment worktree and branch")
+        # rename/copy/set-upstream/edit-description have no single evolve door
+        if any(t in _BRANCH_WRITE or t.startswith("--set-upstream")
+               for t in rest):
+            return None
         if any(not t.startswith("-") for t in rest):
             return ("evolve.create", "create the experiment worktree")
     return None
