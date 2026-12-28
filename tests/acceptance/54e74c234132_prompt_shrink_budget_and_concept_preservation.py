@@ -28,7 +28,7 @@ NAMES = ["SYSTEM_PROMPT", "PMCP_PROMPT", "RULES_POLICY", "MEMORY_POLICY",
          "SKILLS_POLICY", "CHAT_TOOL_PROMPT", "TASK_POLICY", "VERIFY_POLICY",
          "HONESTY_POLICY", "SECURITY_POLICY", "ENGINEERING_POLICY"]
 TOTAL = sum(len(getattr(P, n)) for n in NAMES)
-BUDGET = 39200  # shrunk 2026-12-28: baseline 39992, first tranche 39168
+BUDGET = 38900  # shrunk 2026-12-28: baseline 39992, tranche1 39168, tranche2 38859
 check("A1 assembled static prompt within shrunk budget", TOTAL <= BUDGET,
       "total=%d budget=%d" % (TOTAL, BUDGET))
 check("A2 shrink actually happened vs baseline 39992", TOTAL < 39992,
