@@ -73,8 +73,8 @@ check("B2 normal fm prediction_risks still works",
 check("B3 normal entry not unpredicted",
       R.report([e2])["counts"]["unpredicted"] == 0, R.report([e2])["counts"])
 
-# _frontmatter() anchors at the file start, so a leading stray line makes fm empty;
-# the whole-file fallback then takes the first match (same as pin:).
+# The delimited block is found anywhere in the head, so it wins over a stray
+# preamble line; the preamble fallback only fires when the block lacks the key.
 BOTH = """prediction_fixes: stray-before-delimiter
 ---
 id: both-entry
@@ -85,8 +85,21 @@ prediction_risks: fm-risk
 # t
 """
 e3 = R.parse(BOTH, "both-entry--FIXED-20261228.md")
-check("C1 fallback takes first whole-file match when fm is empty",
-      e3["prediction_fixes"] == ["stray-before-delimiter"], e3["prediction_fixes"])
+check("C1 delimited frontmatter wins over stray preamble",
+      e3["prediction_fixes"] == ["fm-value"], e3["prediction_fixes"])
+
+# A prediction mention in the BODY (after the heading) must never satisfy the
+# gate — the fallback only scans the preamble before the block.
+BODY_ONLY = """---
+id: body-only-entry
+status: fixed
+---
+# t
+prediction_fixes: body-mention
+"""
+e4 = R.parse(BODY_ONLY, "body-only-entry--FIXED-20261228.md")
+check("D1 body-only prediction mention stays unpredicted",
+      R.report([e4])["counts"]["unpredicted"] == 1, R.report([e4])["counts"])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)

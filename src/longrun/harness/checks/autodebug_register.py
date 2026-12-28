@@ -74,9 +74,34 @@ def _day(stamp):
     return "".join(ch for ch in str(stamp or "")[:10] if ch.isdigit())
 
 
+def _fm_match(text):
+    """The first delimited frontmatter block before the first heading, or None.
+
+    A split-frontmatter entry carries stray key lines before the block, so the
+    block is searched for anywhere in the head (text before the first `# `
+    heading) instead of anchored at byte 0; the body after the heading is
+    never mistaken for frontmatter.
+    """
+    head = re.split(r"(?m)^# ", str(text or ""), maxsplit=1)[0]
+    return re.search(r"^---\s*\n(.*?)\n---\s*\n", head, re.S | re.M)
+
+
+def _preamble(text):
+    """Text before the frontmatter block (the whole head when there is none).
+
+    Only this region may supply fallback keys: a `prediction_fixes:` mention
+    in the body must never satisfy the strict gate.
+    """
+    text = str(text or "")
+    m = _fm_match(text)
+    if m:
+        return text[:m.start()]
+    return re.split(r"(?m)^# ", text, maxsplit=1)[0]
+
+
 def _frontmatter(text):
     """(frontmatter dict, body) — tolerant: no block means no keys."""
-    m = re.match(r"\A---\s*\n(.*?)\n---\s*\n", str(text or ""), re.S)
+    m = _fm_match(text)
     if not m:
         return {}, str(text or "")
     out = {}
@@ -131,11 +156,14 @@ def parse(text, name=""):
     pin = re.search(r"^pin:\s*(\S.*)$", str(text or ""), re.M)
     exempt = re.search(r"^pin_exempt:\s*(\S.*)$", str(text or ""), re.M)
     pred_exempt = re.search(r"^prediction_exempt:\s*(\S.*)$", str(text or ""), re.M)
-    # Same whole-file fallback as pin: a split-frontmatter entry (prediction
-    # lines BEFORE the first ---) yields an empty fm, so fm-only lookup
-    # counted a compliant fix as unpredicted (20261227-1200-…--FIXED-20261228).
-    _pf = re.search(r"^prediction_fixes:\s*(\S.*)$", str(text or ""), re.M)
-    _pr = re.search(r"^prediction_risks:\s*(\S.*)$", str(text or ""), re.M)
+    # Fallback restricted to the preamble before the frontmatter block: a
+    # split-frontmatter entry (prediction lines BEFORE the first ---) yields
+    # an empty fm, so fm-only lookup counted a compliant fix as unpredicted
+    # (20261227-1200-…--FIXED-20261228). A body mention must never satisfy
+    # the gate, so the search never scans past the block.
+    _pre = _preamble(text)
+    _pf = re.search(r"^prediction_fixes:\s*(\S.*)$", _pre, re.M)
+    _pr = re.search(r"^prediction_risks:\s*(\S.*)$", _pre, re.M)
     pred_fixes = [s.strip() for s in
                   str(fm.get("prediction_fixes") or (_pf.group(1) if _pf else "")).split(";")
                   if s.strip()]
