@@ -1,6 +1,6 @@
 ---
 name: report-to-user
-description: "How to report to the user/operator: intermediate and final messages concise, schematic, complete and human-readable; the user's instruction prevails except for safety; every report names what does not work and proposes upgrades. Triggers: report, reply, final message, status update, summary, report to user."
+description: "How to report to the user/operator: intermediate and final messages concise, schematic, complete and human-readable; the user's instruction prevails except for safety; every report names what does not work and applies the upgrade in the same turn. Triggers: report, reply, final message, status update, summary, report to user."
 origin: longrun
 always: true
 ---
@@ -39,10 +39,14 @@ current instruction, and the override is named in the report.
 ## What does not work — and the upgrade
 
 Every final report on real work includes, concisely, what was found broken
-or weak along the way — including things outside the task's scope — each
-with a concrete upgrade proposal (what to change, where, why it pays). A
-finding with a proposed fix is a deliverable; a defect seen and not reported
-is a defect hidden. Nothing found = say nothing: never pad the section with
-generic suggestions. Long proposal reports keep their own format in
-`docs/REPORTING.md`; the closing-turn rules in `AGENTS.md` stay the local
-enforcement — this skill is the general discipline behind both, not a copy.
+or weak along the way — including things outside the task's scope. A finding
+with an upgrade is APPLIED in the same turn (evolve worktree, delegate, or
+autodebug fix) and cited by branch/commit/entry — never delivered as prose
+only: prose-only proposals are forbidden as a closing deliverable. The only
+exception: genuinely blocked or operator-only — then say plainly NOT applied,
+why, and what was filed instead (autodebug id / delegate aim). A defect seen
+and not reported is a defect hidden. Nothing found = say nothing: never pad
+the section with generic suggestions. Long proposal reports keep their own
+format in `docs/REPORTING.md`; the closing-turn rules in `AGENTS.md` stay the
+local enforcement — this skill is the general discipline behind both, not a
+copy.
