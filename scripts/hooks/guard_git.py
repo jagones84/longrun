@@ -274,6 +274,40 @@ def _shell_read_only(sub, seg):
     return False
 
 
+def _sanctioned_door(s, seg):
+    """The exact `evolve` tool that replaces a blocked hand-run operation.
+
+    2026-12-28 (J26.1): the generic \"isolate it in a linked worktree\" text
+    never named the door, so agents guessed wrong tools for many turns.
+    Returns (tool, what-it-does) or None when no single door fits.
+    """
+    rest = _rest_after(seg, s)
+    if s == "worktree":
+        verbs = [t.lower() for t in rest if not t.startswith("-")]
+        if verbs and verbs[0] == "add":
+            return ("evolve.create", "create the experiment worktree")
+        if verbs and verbs[0] in ("remove", "prune"):
+            return ("evolve.abandon",
+                    "remove the experiment worktree and branch")
+    if s == "branch":
+        def _is_delete(t):
+            if t in ("-d", "-D", "--delete") or t.startswith("--delete="):
+                return True
+            # combined short flags: `-df`, `-fd` delete too
+            return (t.startswith("-") and not t.startswith("--")
+                    and any(c in t[1:] for c in "dD"))
+        if any(_is_delete(t) for t in rest):
+            return ("evolve.abandon",
+                    "remove the experiment worktree and branch")
+        # rename/copy/set-upstream/edit-description have no single evolve door
+        if any(t in _BRANCH_WRITE or t.startswith("--set-upstream")
+               for t in rest):
+            return None
+        if any(not t.startswith("-") for t in rest):
+            return ("evolve.create", "create the experiment worktree")
+    return None
+
+
 def _decide_op(target, sub, seg, main, linked):
     s = (sub or "").lower()
     if not s:
@@ -305,6 +339,12 @@ def _decide_op(target, sub, seg, main, linked):
             return _block("`git stash` (beyond list/show) on the SHARED checkout is "
                           "forbidden — stash inside a linked worktree "
                           "(`git -C <worktree> …`). See the gitevolve skill.")
+        door = _sanctioned_door(s, seg)
+        if door:
+            return _block("`git %s` mints/moves a ref on the SHARED checkout — isolate it "
+                          "in a linked worktree (`git -C <worktree> …`); the sanctioned "
+                          "door is `%s` (%s). See the gitevolve skill."
+                          % (s, door[0], door[1]))
         return _block("`git %s` mints/moves a ref on the SHARED checkout — isolate it "
                       "in a linked worktree (`git -C <worktree> …`). "
                       "See the gitevolve skill." % s)
@@ -343,11 +383,23 @@ def _guard_git(args, tool, main, linked, here):
     if verb in TRUNK_BLOCKED_VERBS:
         if target != main and target in linked:
             return 0
+        door = {"worktree_add": ("evolve.create", "create the experiment worktree"),
+                "branch_create": ("evolve.create", "create the experiment worktree")}.get(verb)
+        if door:
+            return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "
+                          "worktree; the sanctioned door is `%s` (%s). "
+                          "See the gitevolve skill." % (verb, door[0], door[1]))
         return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "
                       "worktree or use the `evolve` tool. See the gitevolve skill." % verb)
     if verb in DESTRUCTIVE_VERBS:
         if target != main and target in linked:
             return 0
+        door = {"worktree_remove": ("evolve.abandon", "remove the experiment worktree and branch"),
+                "branch_delete": ("evolve.abandon", "remove the experiment worktree and branch")}.get(verb)
+        if door:
+            return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "
+                          "worktree; the sanctioned door is `%s` (%s). "
+                          "See the gitevolve skill." % (verb, door[0], door[1]))
         return _block("`git.%s` on the SHARED checkout is forbidden — isolate in a linked "
                       "worktree or use the `evolve` tool. See the gitevolve skill." % verb)
     return 0
