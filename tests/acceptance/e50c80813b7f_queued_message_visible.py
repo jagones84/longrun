@@ -151,7 +151,12 @@ check("B5 the own-turn binder still renders a turn this tab did not start",
 
 # --- C: a user turn is a boundary -------------------------------------------
 check("C1 who() closes the task scope for a user turn",
-      "_setActiveNodeId(null); _setActiveScope(null);\n    _turnGroupClose(); _turnGroupAppend(d, chapter);" in WHO)
+      # 2026-12-28: a STEER nests in the running turn (never a boundary), so the
+      # scope close + turn group are guarded on the steer prefix; a real request
+      # still closes the scope exactly as before.
+      "_setActiveNodeId(null); _setActiveScope(null);" in WHO
+      and "if (_steered) { _turnGroupAppend(d, chapter); }" in WHO
+      and "_turnGroupClose(); _turnGroupAppend(d, chapter);" in WHO)
 # 2026-12-14 (operator: no todo grouping in chat): there is no section to reuse or
 # move any more — `_openSection` only tracks the node id and hands work to the
 # current turn's container. The boundary rule this pin owns is unchanged: a user

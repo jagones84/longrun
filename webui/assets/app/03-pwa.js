@@ -558,16 +558,24 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   // own message (which buried it mid-transcript: "my message is not in the chat").
   if (role === "user") {
     _setActiveNodeId(null); _setActiveScope(null);
-    _turnGroupClose(); _turnGroupAppend(d, chapter);
-    // 2026-11-16: a new turn header starts at a real request, not at a UI notice
-    // (`rawText` is only set by the send path and by the history replay).
-    // 2026-12-14: the Turn.N group IS the turn — one header per turn, carrying the
-    // Worked-for timer in its own summary (see `_turnHeadPing` +
-    // `_turnGroupAppendWithTurn`): every user message is its OWN turn with its own group.
-    // 2026-12-16: `_turnStart` refuses to re-zero a turn that is already open (a
-    // mid-turn bubble must not reset the clock), so only a REAL new turn pings —
-    // otherwise the live header would rebind to the mid-turn bubble's own group.
-    if (rawText != null && _turnStart(d)) _turnGroupAppendWithTurn();
+    // 2026-12-28 (operator: steers to a running peer each rendered as their own
+    // Turn.N with a 0.0s timer): a STEER is applied cooperatively INSIDE the
+    // running turn at the next step boundary — it is never a turn boundary. It
+    // nests in the current turn group and opens NO clock; only a real request
+    // closes the previous turn and opens its own group.
+    if (_steered) { _turnGroupAppend(d, chapter); }
+    else {
+      _turnGroupClose(); _turnGroupAppend(d, chapter);
+      // 2026-11-16: a new turn header starts at a real request, not at a UI notice
+      // (`rawText` is only set by the send path and by the history replay).
+      // 2026-12-14: the Turn.N group IS the turn — one header per turn, carrying the
+      // Worked-for timer in its own summary (see `_turnHeadPing` +
+      // `_turnGroupAppendWithTurn`): every user message is its OWN turn with its own group.
+      // 2026-12-16: `_turnStart` refuses to re-zero a turn that is already open (a
+      // mid-turn bubble must not reset the clock), so only a REAL new turn pings —
+      // otherwise the live header would rebind to the mid-turn bubble's own group.
+      if (rawText != null && _turnStart(d)) _turnGroupAppendWithTurn();
+    }
     buildDotRail();
   } else { _logAppend(d, chapter); }
   _chatSearchScheduleRefresh();
