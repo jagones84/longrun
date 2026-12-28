@@ -1729,7 +1729,7 @@ function openTempImage(name, url) {
 }
 
 window.SparkEditor = {
-  open: (p, opts) => { open(p, opts); },
+  open: (p, opts) => open(p, opts),  // cb90b1a63502: RETURN the promise — openFile() awaits this boolean; dropping it made every successful open report failure
   save,
   refresh,
   refreshAll,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""487cfb4e2df5 — chat file:// markdown links open in editor; dead filelinks are marked.
+"""487cfb4e2df5 — chat file:// markdown links open in editor; dead filelinks demote to plain text.
 
 WHY: agents emit `[x](file:///abs/path)` markdown links and bare readable paths.
 `_markdownFilePath` rejected every scheme, so file:// links stayed dead browser
@@ -7,8 +7,9 @@ links; and the `.filelink` click fired `openInEditor` fire-and-forget, so a path
 that does not exist (other workspace / bogus agent link) looked live and died
 silently. This pin runs the REAL extracted JS headlessly (the 980d55dc160a lane):
 file:// decodes to a plain path, http(s)/other schemes stay rejected, openFile
-returns SparkEditor.open's boolean, and a failed click marks the anchor dead
-(`filelink-dead` + `not found: <path>`) instead of leaving a live-looking link.
+returns SparkEditor.open's boolean, and a failed click demotes the anchor to
+plain text (cb90b1a63502 supersedes the old `filelink-dead` + suffix marking:
+an unresolved token is never a link, and a failed open leaves no suffix).
 
 Run: python3 tests/acceptance/487cfb4e2df5_chat_file_markdown_links_open_in_editor_and_dead_filelinks_are_marked_not_found.py
 """
@@ -212,17 +213,16 @@ if (l1) { const r = l1.onclick(ev()); clickOk = (r && typeof r.then === "functio
 out.success = { calls: _editorCalls.slice(), stillFilelink: l1 ? l1.classList.contains("filelink") : null,
                 dead: l1 ? l1.classList.contains("filelink-dead") : null, text: l1 ? l1.textContent : null };
 
-// failure path: click on a bogus path marks the anchor dead, visibly
+// failure path: click on a bogus path demotes the anchor to plain text
 _editorResult = false; _editorCalls = [];
 let b2 = bubbleWith("file:///home/me/gone.md", "gone.md");
 linkifyNodes(b2, false);
 const l2 = _qsa(b2, "a.filelink")[0] || null;
 if (l2) { const r = l2.onclick(ev()); if (r && typeof r.then === "function") await r; }
 out.failure = { calls: _editorCalls.slice(),
-                dead: l2 ? l2.classList.contains("filelink-dead") : null,
-                filelink: l2 ? l2.classList.contains("filelink") : null,
-                title: l2 ? l2.title : null, text: l2 ? l2.textContent : null,
-                href: l2 ? l2.getAttribute("href") : null };
+                anchors: _qsa(b2, "a").length,
+                filelinks: _qsa(b2, "a.filelink").length,
+                text: b2.textContent };
 
 // openFile returns the editor boolean (no editor -> false)
 _editorResult = true;
@@ -268,12 +268,11 @@ check("successful click opens in the editor and stays a live filelink",
       M["success"]["calls"] == ["/home/me/proj/README.md"]
       and M["success"]["stillFilelink"] is True and M["success"]["dead"] is False
       and "not found" not in (M["success"]["text"] or ""), M["success"])
-check("failed click marks the anchor dead + visible 'not found: <path>'",
+check("failed click demotes to plain text (no anchor, no 'not found' suffix)",
       M["failure"]["calls"] == ["/home/me/gone.md"]
-      and M["failure"]["dead"] is True and M["failure"]["filelink"] is False
-      and M["failure"]["title"] == "not found: /home/me/gone.md"
-      and "not found: /home/me/gone.md" in (M["failure"]["text"] or "")
-      and M["failure"]["href"] is None, M["failure"])
+      and M["failure"]["anchors"] == 0 and M["failure"]["filelinks"] == 0
+      and "not found" not in (M["failure"]["text"] or "")
+      and "gone.md" in (M["failure"]["text"] or ""), M["failure"])
 check("openFile returns the SparkEditor.open result",
       M["openFileOk"] is True and M["openFileFail"] is False
       and M["openInEditorFail"] is False,

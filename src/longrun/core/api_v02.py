@@ -3532,6 +3532,8 @@ def handle(handler, method, path, qs, body):
             return _r(handler, 200, fs_find(qs))
         if path == "/api/fs/read":  # JAG-124: read a text file into the editor
             return _r(handler, 200, fs_read(qs))
+        if path == "/api/fs/resolve":  # cb90b1a63502: chat linkifier asks BEFORE minting a link
+            return _r(handler, 200, fs_resolve(qs))
         if path == "/api/fs/structured":  # 0f32a4aaf861: YAML/JSON as a display tree
             return _r(handler, 200, fs_structured(qs))
         if path == "/api/fs/sheet":  # EV-45: table preview for a spreadsheet
@@ -5578,6 +5580,41 @@ def _link_path(path, qs=None) -> str:
             if found:
                 return found
     return p
+
+
+def fs_resolve(qs=None) -> dict:
+    """GET /api/fs/resolve — does this chat path token name a real, openable file?
+
+    The chat linkifier asks BEFORE minting a clickable editor link
+    (cb90b1a63502): a token that does not resolve stays plain text, so a bare
+    nonexistent name (`ROLE.md`) never renders as a live-looking dead link.
+    Resolution is the SAME judge /api/fs/read uses (`_link_path` +
+    `_safe_fs_path` + `_fs_deny`), so a link that resolves here opens there.
+    Returns the workspace-RELATIVE path when the file sits inside the session
+    workspace (the editor's own coordinate), else the absolute path.
+    """
+    import os as _os
+    import re as _re
+    q = qs or {}
+    raw = _strip_file_url(q.get("path"))
+    if not raw:
+        return {"ok": False, "error": "empty path"}
+    # A trailing :line (`docs/guide.md:12`) names a line OF the file, not a
+    # different file: strip it for resolution; the caller keeps its text.
+    _m = _re.match(r"^(.*\.[A-Za-z0-9]+):\d+(?::\d+)?$", raw)
+    if _m:
+        raw = _m.group(1)
+    p = _safe_fs_path(_link_path(raw, q), _fs_allowed_roots(q))
+    if not p or not _os.path.isfile(p):
+        return {"ok": False, "error": "not a file: %s" % raw}
+    _deny = _fs_deny(p)
+    if _deny:
+        return {"ok": False, "error": "denied: %s" % _deny}
+    _ws = _ws_root(q)
+    _rel = p
+    if _ws and _path_is_within(p, _ws):
+        _rel = _os.path.relpath(p, _ws)
+    return {"ok": True, "path": _rel}
 
 
 def _fs_deny(path, tool="fs.read"):
