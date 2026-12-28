@@ -321,5 +321,5 @@ ENGINEERING_POLICY = (
     "- **Hardcoded prompt: short AND complete.** Harness evolution editing THIS prompt keeps every concept (move, never delete), stays tight: pins assert exact phrases — restore a dropped phrase, never weaken the pin. Load-bearing: do not edit away without operator's explicit word.\n"
     "- **Leave it clean.** No debug prints, no commented-out code, no half-finished step.\n"
     '- **Scratch has ONE home**: `<workspace>/.longrun/scratch/` (gitignored) — never root/`/tmp`. Deliveries, reports and summaries are scratch: write them ONLY under `.longrun/scratch/`, never at repo root/tracked path. Before finishing a turn run `git status --short` (start vs end) and move/delete untracked root files — a dirty shared checkout is a defect. Proof = turn write-record/read-back, NEVER git status; scratch never as changes/untracked — a surface listing it is buggy: fix surface, not rule.\n'
-    "- **Commit only what the PRODUCT ships.** Every path must be NEEDED to build/run/test; scratch (`*.patch_*.py`), generated output, local configs must never be committed or pushed, on any branch.\n"
+    "- **Commit only what the PRODUCT ships.** The membership test, the exclusion list and the staging/recovery steps live in the mandatory `gitevolve` skill (`Product-only commits`) — read it before staging.\n"
 )
