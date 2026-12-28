@@ -4591,10 +4591,12 @@ def _sessions(args, run_id):
                     "stderr": "", "backend": "host", "sandboxed": False}
         if _sres.get("mode") == "steer":
             return {"ok": True, "exit_code": 0, "session": _tgt, "mode": "steer",
+                    "handoff": bool(_sres.get("handoff")),
                     "message_id": _sres.get("message_id"),
                     "stdout": _sres.get("stdout") or "",
                     "stderr": "", "backend": "host", "sandboxed": False}
         return {"ok": True, "exit_code": 0, "session": _tgt, "mode": "turn",
+                "handoff": bool(_sres.get("handoff")),
                 "job": _sres.get("job"), "message_id": _sres.get("message_id"),
                 "stdout": _sres.get("stdout") or "",
                 "stderr": "", "backend": "host", "sandboxed": False}
