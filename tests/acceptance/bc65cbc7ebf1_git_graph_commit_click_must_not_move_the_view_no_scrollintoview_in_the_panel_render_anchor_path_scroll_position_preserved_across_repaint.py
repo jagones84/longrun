@@ -21,6 +21,12 @@ Contract pinned here (text-level, deterministic, no browser):
   5. The DELIBERATE scrollIntoView uses elsewhere in the panel (explicit
      "open the Changes/Review section" actions, not the graph click path)
      are untouched.
+  6. The anchor is re-identified after the repaint by its SECTION plus ROW
+     INDEX, with the sha kept as a guard (2026-12-28: a sha is NOT unique in
+     the panel — the SAME commit is drawn as a to-sync row under Changes AND
+     as its node in the Graph, so resolving by sha alone after the repaint
+     could return the OTHER copy and slam the scroller — *"the view camera
+     goes nuts"* when re-clicking a commit to close its files).
 
 Run: python3 tests/acceptance/bc65cbc7ebf1_git_graph_commit_click_must_not_move_the_view_no_scrollintoview_in_the_panel_render_anchor_path_scroll_position_preserved_across_repaint.py
 """
@@ -59,6 +65,11 @@ check("3 raw scrollTop restored when the anchor is off-screen",
       "scrollTop = _gitScrollTop" in (SEG[paint:] if paint > 0 else ""))
 check("4 selected row looked up before the repaint (click case measured)",
       "querySelector('.gitgrow[data-sha=\"" in pre and "_gitAnchorTop = " in pre)
+post = SEG[paint:] if paint > 0 else ""
+check("6 anchor captured by section + row index before the repaint",
+      "_gitAnchorSec" in pre and "_gitAnchorIdx" in pre)
+check("6 re-found by the same section row index after the repaint (sha as guard)",
+      "_rows2[_gitAnchorIdx]" in post and "=== _gitAnchorSha" in post)
 check("5 deliberate section-opener scrollIntoView uses remain",
       GIT.count("scrollIntoView") >= 2, "count=%d" % GIT.count("scrollIntoView"))
 

@@ -2945,6 +2945,7 @@ function _gitRender() {
     return null;
   })();
   let _gitAnchorSha = GIT_STATE.sha || "", _gitAnchorTop = null;
+  let _gitAnchorSec = null, _gitAnchorIdx = -1;
   const _gitScrollTop = _gitScroller ? _gitScroller.scrollTop : null;
   if (_gitScroller) {
     // Measure the anchor row BEFORE the repaint in every case — the selected
@@ -2961,12 +2962,33 @@ function _gitRender() {
           const b = r.getBoundingClientRect();
           return b.bottom > _vr.top && b.top < _vr.bottom;
         });
-    if (_row) { _gitAnchorSha = _row.dataset.sha; _gitAnchorTop = _row.getBoundingClientRect().top; }
+    if (_row) {
+      _gitAnchorSha = _row.dataset.sha;
+      // A sha is NOT unique in the panel: the SAME commit is drawn TWICE, as a
+      // to-sync row under Changes AND as its node in the Graph. So the anchor is
+      // identified by its SECTION plus its ROW POSITION inside it (2026-12-28,
+      // operator: re-clicking a commit to close its files — *"the view camera goes
+      // nuts"*): resolving by sha alone AFTER the repaint could return the OTHER
+      // copy, so the two measurements described different elements and the delta
+      // slammed the scroller to the top. Sha stays as the guard.
+      const _sec = _row.closest("[data-git-sec]");
+      _gitAnchorSec = _sec ? _sec.getAttribute("data-git-sec") : null;
+      _gitAnchorIdx = _sec ? Array.from(_sec.querySelectorAll(".gitgrow[data-sha]")).indexOf(_row) : -1;
+      _gitAnchorTop = _row.getBoundingClientRect().top;
+    }
   }
   p.innerHTML = html;
   if (_gitScroller) {
-    const _hit = _gitAnchorSha
-      ? p.querySelector('.gitgrow[data-sha="' + _gitAnchorSha + '"]') : null;
+    // Re-find the anchor in the SAME section at the SAME row index, sha as guard;
+    // the panel-wide sha lookup remains only as the fallback for a changed list.
+    const _sec2 = _gitAnchorSec
+      ? Array.from(p.querySelectorAll("[data-git-sec]")).find(s => s.getAttribute("data-git-sec") === _gitAnchorSec)
+      : null;
+    const _rows2 = _sec2 ? Array.from(_sec2.querySelectorAll(".gitgrow[data-sha]")) : [];
+    const _hit = (_gitAnchorIdx >= 0 && _rows2[_gitAnchorIdx]
+                  && _rows2[_gitAnchorIdx].dataset.sha === _gitAnchorSha)
+      ? _rows2[_gitAnchorIdx]
+      : (_gitAnchorSha ? p.querySelector('.gitgrow[data-sha="' + _gitAnchorSha + '"]') : null);
     if (_hit && _gitAnchorTop != null) {
       _gitScroller.scrollTop += _hit.getBoundingClientRect().top - _gitAnchorTop;
     } else if (_gitScrollTop != null) {
