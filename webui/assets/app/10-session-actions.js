@@ -517,6 +517,7 @@ async function loadHistory() {
   _msgs.forEach((m, i) => { _mts[_abs(m, i)] = (typeof m.ts === "number" ? m.ts : null); });
   const _tsAt = (a) => {
     for (let k = Math.max(0, a | 0); k < _mts.length; k++) if (_mts[k] != null) return _mts[k];
+    for (let k = Math.min(a | 0, _mts.length - 1); k >= 0; k--) if (_mts[k] != null) return _mts[k];
     return null;
   };
   const evs = [];
@@ -546,9 +547,24 @@ async function loadHistory() {
   (s.injects || []).forEach(r => evs.push({
     key: (typeof r.ts === "number" ? r.ts : _tsAt(r.after == null ? nMsgs : r.after)),
     i: (r.after == null ? nMsgs : r.after), t: "i", v: r }));
+  // 2026-12-28 (operator: thread out of order after reset_all + reload): a null
+  // key used to sort as Infinity, so a ts-less mid-thread turn sank to the END
+  // of the thread. Inherit the nearest known ts by ABSOLUTE index (previous,
+  // else next) instead, keeping the index as the stable key.
+  {
+    const _byIdx = evs.slice().sort((x, y) => x.i - y.i);
+    let _prev = null;
+    for (const e of _byIdx) { if (e.key != null) _prev = e.key; else if (_prev != null) e.key = _prev; }
+    let _next = null;
+    for (let k = _byIdx.length - 1; k >= 0; k--) { const e = _byIdx[k]; if (e.key != null) _next = e.key; else if (_next != null) e.key = _next; }
+  }
+  const _kindRank = {m: 0, c: 1, i: 2, s: 3};
   evs.sort((A, B) => {
     const ak = (A.key == null ? Infinity : A.key), bk = (B.key == null ? Infinity : B.key);
-    return (ak !== bk) ? (ak - bk) : (A.i - B.i);
+    if (ak !== bk) return ak - bk;
+    if (A.i !== B.i) return A.i - B.i;
+    // Equal (key, index): deterministic kind rank, never insertion order.
+    return ((_kindRank[A.t] != null ? _kindRank[A.t] : 4) - (_kindRank[B.t] != null ? _kindRank[B.t] : 4));
   });
   // Setting `_activeNodeId` and letting `_logAppend` -> `_openSection` place each item
   // means a step's work is reopened at the BOTTOM whenever its last section is no

@@ -1306,6 +1306,21 @@
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 28px; min-height: 24px; padding: 0 7px; border-radius: 6px; cursor: pointer; }
   .msg .copy:hover { color: var(--txt); border-color: var(--acc); }
+  /* 2026-12-28 (operator TURN.3): the per-item copy icon at the RIGHT end of every
+     chat-thread item (tool call, thought fold, harness chip/note, verdict row).
+     Same affordance box as `.msg .copy`; `margin-left: auto` pins it to the end of
+     the flex summary/head row it sits in. Quiet until the row is hovered/focused. */
+  .itemcopy { margin-left: auto; flex: 0 0 auto; opacity: 0; transition: opacity .12s; }
+  .itemcopy:hover { color: var(--txt); border-color: var(--acc); }
+  .toolcard:hover .itemcopy, .toolcard:focus-within .itemcopy,
+  details.think:hover .itemcopy, details.think:focus-within .itemcopy,
+  .hinj:hover .itemcopy, .hinj:focus-within .itemcopy,
+  .hnote:hover .itemcopy, .hnote:focus-within .itemcopy,
+  .verdictrow:hover .itemcopy, .verdictrow:focus-within .itemcopy,
+  .hnote-job:hover .itemcopy, .hnote-job:focus-within .itemcopy { opacity: 1; }
+  /* the audit/verifier notes are block (pre-wrap) rows, not flex: float the icon
+     to the right end of the first line instead of trailing the text. */
+  .hnote.audit .itemcopy, .hnote.verifier .itemcopy { float: right; }
   /* 2026-11-22 ROUND 169: a tool call is ONE 28px line on the dotted rail (glyph · verb ·
      file · meta · time). No card, no chevron: the verb is the disclosure, the FILE NAME is
      the primary action (open the file, or the diff for an edit), and the action icons stay
