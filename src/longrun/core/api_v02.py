@@ -1987,6 +1987,31 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         except Exception as e:  # noqa: BLE001 — graph must never break the run
             _publish("graph.error", run=st.id, error=str(e))
     last_sig, repeated = None, 0
+    # 6352140d9b35: signatures already nudged once for no-progress. The first
+    # identical repeat is not executed; the model gets a strategy-change nudge.
+    # A repeat of the SAME signature after its nudge stops the run (bounded).
+    _no_progress_nudged = set()
+
+    def _preserve_last_state(_act, _action):
+        _obs = ""
+        _note = ""
+        for _e in reversed(st.trace or []):
+            if not isinstance(_e, dict):
+                continue
+            if not _obs and _e.get("observation"):
+                _obs = str(_e["observation"])[:500]
+            if not _note and isinstance(_e.get("detail"), str) and _e["detail"].strip():
+                _note = _e["detail"].strip()[:500]
+            if _obs and _note:
+                break
+        if not _note and isinstance(_act, dict) and isinstance(_act.get("detail"), str):
+            _note = _act["detail"].strip()[:500]
+        _state = {"last_action": _action, "last_observation": _obs,
+                  "last_note": _note, "last_tool": (_act.get("tool") if isinstance(_act, dict) else None)}
+        st.last_state = _state
+        st.last_error = _obs or _note or ("no progress: %r repeated" % (_action,))
+        return _state
+
     # M5: per-run frequency guard (one instance, dies with the run).
     freq = _ToolFreq.from_config()
     freq_warned = set()
@@ -2340,25 +2365,35 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                     repeated += 1
                 else:
                     repeated, last_sig = 1, sig
-            if repeated >= 2:
-                # BUG-005 (2026-12-13): the guard used to report only the
-                # repeated ACTION name, never the cause, so the operator had
-                # to open the trace to learn what actually failed. Carry the
-                # last observation into the summary and a dedicated field.
-                last_obs = ""
-                for entry in reversed(st.trace):
-                    if isinstance(entry, dict) and entry.get("observation"):
-                        last_obs = str(entry["observation"])[:200]
-                        break
+            if repeated >= 2 and not _malformed:
+                _state = _preserve_last_state(act, action)
+                if sig not in _no_progress_nudged:
+                    _no_progress_nudged.add(sig)
+                    _nudge = ("NO_PROGRESS: the same action was repeated without new "
+                              "information. Do not repeat it. Change strategy: try a "
+                              "different tool/action, inspect the last observation, "
+                              "or finish with what you have. Last state: %s" % (_state,))
+                    _publish("agent.no_progress_nudged", run=st.id, action=action, last_state=_state)
+                    try:
+                        on_event("agent.no_progress_nudged", run=st.id, action=action, observation=_nudge)
+                    except Exception:
+                        pass
+                    st.trace.append({"i": i + 1, "thought": thought, "action": action,
+                                     "observation": _nudge, "no_progress_nudge": True,
+                                     "detail": str(act.get("detail") or "")})
+                    hist.append({"role": "user", "content": _nudge})
+                    continue
+                last_obs = str(_state.get("last_observation") or "")[:200]
                 summary = "no progress: %r repeated; concluding run (%s)" % (
                     action, last_obs or "no observation")
-                st.last_error = last_obs
+                st.last_error = last_obs or str(_state.get("last_note") or "")
+                st.last_state = _state
                 st.summary, st.status, st.termination = summary, "done", "no_progress"
                 on_event("agent.finish", run=st.id, summary=summary,
-                         termination=st.termination, no_progress=True)
-                _publish("agent.no_progress", run=st.id, action=action)
+                         termination=st.termination, no_progress=True, last_state=_state, last_error=st.last_error)
+                _publish("agent.no_progress", run=st.id, action=action, last_state=_state)
                 st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
-                                 "summary": summary})
+                                 "summary": summary, "last_state": _state})
                 _record_metrics()
                 return _result(st, goal, model, hist)
 
@@ -2378,6 +2413,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                                    "instead of repeating the same kind of call."
                                    % (_n, _d["count"], freq.window)})
                     if _d["decision"] == "hard_stop":
+                        _state = _preserve_last_state(act, action)
                         summary = "loop capped: %s called %d times (window %d)" % (
                             _n, _d["count"], freq.window)
                         st.summary, st.status, st.termination = summary, "done", "no_progress"
@@ -2655,6 +2691,8 @@ def _result(st, goal, model, history=None):
         prm_report = None
     return {"run_id": st.id, "goal": goal, "model": model, "status": st.status,
             "termination": st.termination,
+            "last_error": getattr(st, "last_error", None),
+            "last_state": getattr(st, "last_state", None),
             "summary": st.summary, "trace": st.trace, "prm": prm_report,
             "failures": failed_tool_calls(st.trace),
             "acceptance": getattr(st, "acceptance", None),

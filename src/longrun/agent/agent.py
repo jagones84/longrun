@@ -4680,11 +4680,16 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                     % (sid, goal[:120], _sub.rec_path(sid), sid, out[:4000]))
         # JAG-320: say FAILED plainly (the old text said "finished" even on
         # failure) and forbid closing the delegated step on the back of it.
-        return ("Subagent %s FAILED: %s. This delegated step is NOT done — retry "
+        _ls = res.get("last_state") if isinstance(res.get("last_state"), dict) else {}
+        _le = str(res.get("last_error") or _ls.get("last_observation") or _ls.get("last_note") or "")
+        _ls_txt = (" Last state: %s" % _le[:300]) if _le else ""
+        if _ls.get("last_action"):
+            _ls_txt += " Last action: %r" % (_ls.get("last_action"),)
+        return ("Subagent %s FAILED: %s. Full record: %s.%s This delegated step is NOT done — retry "
                 "the delegation (recall the same child with "
                 '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}), do '
                 "the work yourself, or mark the step blocked."
-                % (sid, str(res.get("error") or "unknown")[:200], sid))
+                % (sid, str(res.get("error") or "unknown")[:200], _sub.rec_path(sid), _ls_txt, sid))
     except Exception as e:  # noqa: BLE001 — delegation must never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,

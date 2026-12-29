@@ -129,7 +129,11 @@ check("B2 the guard still announces agent.no_progress",
 # ---- C: a refusal does not reset the repeat counter -----------------------
 # ONE valid action, a refusal, the SAME valid action: the refusal must not be
 # read as "progress", so the two valid actions are still one repeat.
+# nudge-then-stop (6352140d9b35): 1st valid runs, refusal doesn't count,
+# 2nd valid is nudged (not executed), 3rd valid stops. If refusal reset,
+# 3rd would be 2nd (nudge) and _done() would complete.
 out3, ev3 = _run([_note("the one valid action"), _bad(),
+                 _note("the one valid action"),
                  _note("the one valid action"), _done()])
 check("C1 a refused action in between does not reset the repeat count",
       out3.get("termination") == "no_progress",

@@ -107,7 +107,11 @@ check("B1 the same executable action twice is still no_progress",
       out2.get("termination") == "no_progress", out2.get("termination"))
 
 # ---- C: a refusal does not reset the repeat counter -----------------------
+# nudge-then-stop (6352140d9b35): 1st valid runs, 2nd valid is nudged (not
+# executed), 3rd valid stops. If the refusal reset the count, the 3rd valid
+# would be only the 2nd after the reset (a nudge) and _done() would complete.
 out3, ev3 = _run([_note("the one valid action"), _bad(),
+                  _note("the one valid action"),
                   _note("the one valid action"), _done()])
 check("C1 a refused action in between does not reset the repeat count",
       out3.get("termination") == "no_progress",
