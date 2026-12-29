@@ -1331,7 +1331,12 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                      /* J16.1: the model/provider call failed past its retries; the
                         run closed with the classified cause, not a silent death. */
                      model_error: "⚠ model call failed" };
-function stopLabel(reason) {
+function stopLabel(reason, goalTurn) {
+  // 46f8c2b9c0e8: goal_reached is also the plain-turn token. Only a GOAL
+  // turn (goalTurn === true, stamped on the message meta) may consult the
+  // goal verdict; a plain turn always reads work complete. goalTurn
+  // undefined (legacy messages) keeps the previous behaviour.
+  if (reason === "goal_reached" && goalTurn === false) return "✓ work complete";
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
   // 2026-12-12 (operator): a goal whose INDEPENDENT check did not pass must never read
   // as reached — the footer printed "✓ goal reached" over a "✕ not verified" badge.

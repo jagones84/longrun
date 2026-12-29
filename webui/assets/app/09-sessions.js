@@ -11,7 +11,7 @@ import { api, loadSlashCatalog } from './08-slash-send.js';
 import { loadHistory, newSession, newSessionIn, openRewindDlg, resetChat } from './10-session-actions.js';
 import { ctxNa, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
-import { _docBarForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
+import { _docBarForget, goalForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
 import { _ensureAvailableModel, _sessList, _sessModel, _sessPath, _sessTitle, modelLabel, _setSessList} from './14-models-approvals.js';
 import { _namingBtn, _namingEpoch, _namingSeen, _runningEpoch, _runningSeen, _saveUnread, attachIfRunning, clearDone, closeAside, compactBarClear, doneSessions, namingSessions, refreshSendBtn, renderRuns, runningSessions, setRunning, turnSSE, updateDoneTitle } from './15-feed.js';
 import { confirmDelete, loadRules, uiAsk, uiConfirm } from './16-tools-panels.js';
@@ -127,6 +127,7 @@ function selectSession(s) {
      and the re-read is one request, so it stays in the switch's critical set instead of
      the deferred panel fill. */
   _docBarForget();
+  goalForget();       // 46f8c2b9c0e8: never answer goalVisible() for the previous session
   loadDocBar();       // a81b48468504: the plan/spec bar follows the session
   // (the rest of the side-panel fill is chained after loadHistory() — see _loadSessionPanels)
   // 2026-11-11: a message left in this session's queue while it was busy is

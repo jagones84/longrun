@@ -46,7 +46,7 @@ def is_blocked_stop(stop_reason):
     return end_class(None, stop_reason) == END_BLOCKED
 
 
-def end_class(outcome, stop_reason, goal=None, running=False):
+def end_class(outcome, stop_reason, goal=None, running=False, goal_turn=None):
     """The ONE correct-end identifier for a finished (or in-flight) turn."""
     if running:
         return END_RUNNING
@@ -58,6 +58,12 @@ def end_class(outcome, stop_reason, goal=None, running=False):
     if stop == "empty_reply":
         return END_ERROR
     if stop == "goal_reached":
+        # 46f8c2b9c0e8: goal_reached is also the plain-turn "task list empty"
+        # token. Only a GOAL turn's goal_reached may be unverified; an
+        # explicit non-goal turn is work complete. goal_turn=None (legacy
+        # callers/pins) keeps the goal semantics byte-identically.
+        if goal_turn is False:
+            return END_GOAL_REACHED
         _g = goal or {}
         # 2026-12-28: stale verified with complete=False / steps=0 is NOT reached.
         _bad = (_g.get("complete") is False
@@ -163,6 +169,7 @@ def _last_end(sid):
         return None
     return {"outcome": rec.get("outcome"),
             "stop_reason": rec.get("stop_reason"),
+            "goal_turn": rec.get("goal_turn"),
             "failure_cause": rec.get("failure_cause"),
             "ended_at": rec.get("ended"),
             "duration_s": rec.get("duration_s"),
@@ -212,7 +219,8 @@ def live_row(sid):
         row = {"status": "running" if turn else "idle",
                "end": end_class((last or {}).get("outcome"),
                                 (last or {}).get("stop_reason"), goal,
-                                bool(turn))}
+                                bool(turn),
+                                goal_turn=(last or {}).get("goal_turn"))}
         if len(_LIVE_ROW_MEMO) > 512:      # bounded: a listing never grows without end
             _LIVE_ROW_MEMO.clear()
         _LIVE_ROW_MEMO[sid] = (_stamp, dict(row))
@@ -251,7 +259,8 @@ def _snapshot(sid, sess=None):
             "todos": _todos(sid),
             "last_end": last,
             "end": end_class((last or {}).get("outcome"),
-                             (last or {}).get("stop_reason"), goal, running),
+                             (last or {}).get("stop_reason"), goal, running,
+                             goal_turn=(last or {}).get("goal_turn")),
             "at": round(time.time(), 3)}
 
 
