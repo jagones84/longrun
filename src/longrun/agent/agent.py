@@ -7587,6 +7587,46 @@ def _review_for_effort(sess, request, since, state, effort):
     return None, "lite"
 
 
+def _readback_since(sess, message, goal_mode=False, resume_ts=None):
+    """Start instant for the deliverable read-back of this turn.
+
+    Ordinary turn: now (the mtime rule — files from before this turn are inputs,
+    never reported as written by it). Continuation turn (REMAINS / goal resume /
+    restart-resumed): the START OF THE CHAIN — the ts of the first user message
+    of the continuation chain in the transcript, or the resume checkpoint's
+    `started_ts`. A previous round of the same chain already wrote the
+    deliverable; judging from this turn's start made `nothing_written` falsely
+    claim "you have written NO file" for a file that exists on disk.
+    """
+    if resume_ts:
+        try:
+            return float(resume_ts)
+        except (TypeError, ValueError):
+            pass
+    _CONT = ("remains", "goal")
+    def _is_cont(m):
+        return isinstance(m, dict) and str(m.get("sender") or "") in _CONT
+    try:
+        msgs = [m for m in (sess.get("messages") or []) if isinstance(m, dict)]
+    except Exception:  # noqa: BLE001 — a read-back clock must never break a turn
+        return time.time()
+    _ui = [i for i, m in enumerate(msgs) if m.get("role") == "user"]
+    if not _ui:
+        return time.time()
+    _last = _ui[-1]
+    if not (_is_cont(msgs[_last]) or goal_mode):
+        return time.time()
+    _idx = _last
+    while _idx >= 2 and _is_cont(msgs[_idx]):
+        if msgs[_idx - 1].get("role") != "assistant" or msgs[_idx - 2].get("role") != "user":
+            break
+        _idx -= 2
+    try:
+        return float(msgs[_idx].get("ts") or time.time())
+    except (TypeError, ValueError):
+        return time.time()
+
+
 def _deliverable_review_text(sess, request, since, state):
     """Mechanical read-back of what this turn WROTE, once per turn (or None).
 
@@ -7610,6 +7650,15 @@ def _deliverable_review_text(sess, request, since, state):
     # `paths` absent (a direct caller that does not track it) means NO filtering.
     _own = state.get("paths")
     _opaque = bool(state.get("opaque", True))
+    # Continuation chain: a previous round may have written the deliverable
+    # before THIS turn started; read back from the chain start, never later
+    # than the caller's `since`.
+    try:
+        _chain = float(state.get("chain_since") or 0)
+    except (TypeError, ValueError):
+        _chain = 0.0
+    if _chain and _chain < float(since or 0):
+        since = _chain
     had_files = False
     # 2026-12-01 (R-3 / LongHorizon-Harness arXiv:2608.01964 + AHE arXiv:2604.25850): a
     # plan step closed on the model's WORD alone is a CLAIM, not proof — the graph
@@ -9129,9 +9178,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # Deliverable read-back (one shot): before the turn closes, the artifacts it
     # WROTE are described back to it — sheets, empty ranges, `charts=0`, page
     # counts. A status check cannot see a blank sheet; this can.
-    _deliv_since = time.time()
+    _deliv_since = _readback_since(sess, message, goal_mode=goal_mode,
+                                   resume_ts=_turn_origin)
     _deliv_state = {"left": 1, "wrote": False, "opaque": False, "paths": set(),
-                    "cite_left": 1, "since": _deliv_since}
+                    "cite_left": 1, "since": _deliv_since,
+                    "chain_since": _deliv_since}
     _verify_gate_used = False   # one round when the turn closes without opening its output
     _delivery_floor_used = False  # one extra round when a stop leaves nothing written
     # 2026-12-05: one harness-granted round to WRITE the task list when a long turn
