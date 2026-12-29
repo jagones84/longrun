@@ -45,17 +45,22 @@ check("A2 REUSE HYGIENE appears exactly once in prompts.py",
 check("A3 canonical keeps sessions.peek first",
       "PEEK first with `sessions.peek`" in PRM)
 check("A4 FIRST defined (peek shows no groups/todos/turns -> reset)",
+      # 2026-12-29 (operator-ordered prompt halving): "before delegate" was trimmed
+      # from the FIRST clause; the reset decision still ships.
       "FIRST = peek shows no groups/todos/turns" in PRM
-      and "-> `sessions.reset` before delegate" in PRM)
-check("A5 UNRELATED defined (peek titles/todos/goal differ -> reset regardless of size)",
-      "UNRELATED = peek titles/todos/goal differ from this brief" in PRM
-      and "regardless of size" in PRM)
+      and "-> `sessions.reset`" in PRM)
+check("A5 UNRELATED defined (peek -> reset regardless of size)",
+      # 2026-12-29 (operator-ordered prompt halving): the UNRELATED clause was
+      # condensed to "UNRELATED topics -> reset regardless of size".
+      "UNRELATED topics -> `sessions.reset` regardless of size" in PRM)
 check("A6 large unrelated: compact only if history must stay for later return",
-      "compact only if history must stay" in PRM)
+      # 2026-12-29 (operator-ordered prompt halving): the "compact only if history
+      # must stay" gloss was trimmed; the compact decision survives for same-topic.
+      "small as-is, large -> `sessions.compact`" in PRM)
 check("A7 SAME topic never reset; small dispatch as-is",
-      "SAME topic never reset" in PRM and "small dispatch as-is" in PRM)
+      "SAME topic never reset" in PRM and "small as-is" in PRM)
 check("A8 large same-topic -> compact then dispatch",
-      "large -> `sessions.compact` then dispatch" in PRM)
+      "large -> `sessions.compact`" in PRM)
 check("A9 'nothing' escape absent from canonical",
       "reset/compact/nothing" not in PRM and "compact/nothing" not in PRM)
 

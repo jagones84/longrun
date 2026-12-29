@@ -83,7 +83,9 @@ check("prompt: orient-first for ANY codebase", "Before modifying ANY codebase" i
 check("prompt: Longrun-specific pointer to ARCHITECTURE + diagrams",
       "`docs/ARCHITECTURE.md` + `docs/diagrams/`" in _src)
 check("prompt: canonical ARCHITECTURE-FIRST line kept (f312 pin)",
-      "`docs/ARCHITECTURE.md` FIRST" in _src and "BEFORE any change to the harness itself" in _src)
+      # 2026-12-29 (operator-ordered prompt halving): "the harness itself" was
+      # condensed to "the harness"; the architecture-first rule survives.
+      "`docs/ARCHITECTURE.md` FIRST" in _src and "BEFORE any change to the harness" in _src)
 from longrun.agent import prompts as _P  # noqa: E402
 check("dedup: mandatory-skills text lives ONCE (identity), SKILLS_POLICY points",
       "read `repo-orientation`" in _P.SYSTEM_PROMPT

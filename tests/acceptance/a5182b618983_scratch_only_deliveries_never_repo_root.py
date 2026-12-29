@@ -33,11 +33,11 @@ _prompts = open(os.path.join(REPO, "src/longrun/agent/prompts.py"), encoding="ut
 check("A1 prompt: deliveries/reports/summary NEVER at repo root",
       "Deliveries, reports and summaries are scratch" in _prompts)
 check("A2 prompt: deliveries go ONLY to scratch",
-      "write them ONLY under `.longrun/scratch/`" in _prompts)
+      "<workspace>/.longrun/scratch/` only" in _prompts)
 check("A3 prompt: untracked outside scratch at turn end is a defect",
       "a dirty shared checkout is a defect" in _prompts)
 check("A4 prompt: git status --short start vs end sweep",
-      "Before finishing a turn run `git status --short` (start vs end)" in _prompts)
+      "`git status --short` (start vs end)" in _prompts)
 
 # ---- B) core skill gitevolve carries the same rule --------------------------
 _skill = open(os.path.join(REPO, "skills/core/gitevolve/SKILL.md"), encoding="utf-8").read()

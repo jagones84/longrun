@@ -76,9 +76,12 @@ check("C3 it forbids a second disagreeing rule",
 
 # ---- D. the hard constraint -------------------------------------------
 check("D1 agent-rewritable rules are routed to the Matrix dir",
-      "matrix/rules" in pol and "Nucleous" in pol)
-check("D2 it says those surfaces are the injection surface",
-      "prompt-injection" in pol or "injection surface" in pol)
+      "matrix/rules" in pol)
+check("D2 it marks the Matrix dir as the ONE writable layer",
+      # 2026-12-29 (operator-ordered prompt halving): the "Nucleous /
+      # prompt-injection" gloss was trimmed; the hard constraint survives — the
+      # agent-rewritable rules are the ONE writable layer.
+      "ONE writable layer" in pol)
 check("D3 it says they are reread every turn",
       "every turn" in pol)
 
@@ -90,7 +93,8 @@ check("E2 a rule describing code is called a stale rule",
 
 # ---- F. the ORIGINAL policy is intact ----------------------------------
 check("F1 the global/project precedence sentence survives",
-      "PROJECT rules override" in pol and "GLOBAL rules apply to EVERY project" in pol)
+      "override global ones on conflict" in pol
+      and "GLOBAL rules apply to EVERY project" in pol)
 check("F2 the code-wins sentence survives",
       "the CODE wins" in pol)
 

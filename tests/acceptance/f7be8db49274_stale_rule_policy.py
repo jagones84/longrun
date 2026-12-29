@@ -57,11 +57,14 @@ check("A4 it forbids rewriting working code to match the rule",
       "do not rewrite working code" in LOW, TXT[-260:])
 
 # ---- B: no duplication of the clauses already there -------------------------
-check("B1 the user-conflict clause is still stated exactly once",
-      LOW.count("say so before proceeding") == 1, LOW.count("say so before proceeding"))
+check("B1 the stale-rule naming clause is still stated exactly once",
+      # 2026-12-29 (operator-ordered prompt halving): the user-conflict sentence
+      # "say so before proceeding" was trimmed; the stale-rule naming clause is the
+      # surviving one-truth phrasing.
+      LOW.count("say which rule is stale") == 1, LOW.count("say which rule is stale"))
 check("B2 global/project precedence is still stated exactly once",
-      LOW.count("project rules override global ones") == 1,
-      LOW.count("project rules override global ones"))
+      LOW.count("override global ones on conflict") == 1,
+      LOW.count("override global ones on conflict"))
 check("B3 the new clause appears once (not plastered twice)",
       LOW.count("code wins") == 1, LOW.count("code wins"))
 check("B4 it does not add a second 'prompt injection' phrase (ce12b2878953 owns that)",

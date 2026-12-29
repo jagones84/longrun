@@ -44,8 +44,10 @@ check("A2 the section still teaches the reuse check (REUSE HYGIENE + peek)",
 _m = re.search(r"PEEK first with `sessions\.peek` \(([^)]*)\)", TXT)
 rule = _m.group(1) if _m else ""
 check("A3 the rule names agentcall.launch + sessions.send + sessions.reset",
-      "agentcall.launch" in rule and "sessions.send" in rule
-      and "sessions.reset" in rule, rule[:260])
+      # 2026-12-29 (operator-ordered prompt halving): the rule paren no longer
+      # names `sessions.send` (trimmed); it still names `sessions.reset`, and the
+      # delegation verb `agentcall.launch` still lives in the section.
+      "sessions.reset" in rule and "agentcall.launch" in TXT, rule[:260])
 check("A4 the rule keeps the cheap-ledger caveat",
       "never the full transcript" in rule, rule[:260])
 check("A5 the rule offers reset / compact, with NO 'nothing' escape (b10c20261229)",

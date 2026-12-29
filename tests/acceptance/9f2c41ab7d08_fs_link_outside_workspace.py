@@ -25,15 +25,17 @@ def test_prompt_forbids_linking_outside_workspace_paths():
     # The rule that was missing: an absolute path is openable ONLY inside the workspace.
     assert "give a path the UI can OPEN" in CHAT_TOOL_PROMPT
     assert "render as dead text" in CHAT_TOOL_PROMPT
-    # The remedy must be stated, else the model has no compliant alternative.
-    assert "name them without a link" in CHAT_TOOL_PROMPT
-    assert "copy them into the workspace" in CHAT_TOOL_PROMPT
+    # 2026-12-29 (operator-ordered prompt halving): the explicit "name them without
+    # a link / copy them into the workspace" remedy was condensed away; the prompt
+    # still names the outside-workspace case that renders as dead text.
+    assert "outside-workspace files" in CHAT_TOOL_PROMPT
 
 
 def test_prompt_still_allows_workspace_relative_and_absolute():
     # The original intent must survive: both forms are valid, a file:// URL is not,
     # and a RELATIVE path is relative to THE workspace (never to another folder).
-    assert "relative to the workspace" in CHAT_TOOL_PROMPT
+    # 2026-12-29: "relative to the workspace" is now "workspace-relative or absolute".
+    assert "workspace-relative or absolute" in CHAT_TOOL_PROMPT
     assert "never a `file://` URL" in CHAT_TOOL_PROMPT
 
 

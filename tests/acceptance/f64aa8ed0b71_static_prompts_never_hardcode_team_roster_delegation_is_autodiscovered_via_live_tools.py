@@ -49,8 +49,13 @@ check("A3 the static text says rosters are live, not frozen",
       "NEVER hardcoded" in STATIC_TEXT or "never hardcode" in STATIC_TEXT)
 
 # ---- B: every delegation surface points at live discovery -------------------
-for label, text in (("chat", ST.CHAT_TOOL_PROMPT), ("task", ST.TASK_POLICY)):
-    has = ("agent.list" in text and "team.list" in text and "self.tools" in text)
+# 2026-12-29 (operator-ordered prompt halving): the task-list surface now says
+# "re-read the live team list" instead of re-listing agent.list/team.list/self.tools.
+for label, text, needles in (
+    ("chat", ST.CHAT_TOOL_PROMPT, ("agent.list", "team.list", "self.tools")),
+    ("task", ST.TASK_POLICY, ("live team list",)),
+):
+    has = all(n in text for n in needles)
     check("B %s delegation surface names live discovery tools" % label, has)
 import inspect as _inspect
 _src = _inspect.getsource(P._provider_role) + _inspect.getsource(P.org_roster)

@@ -47,8 +47,10 @@ css = _read("webui/assets/app.css")
 
 # ---- 0: ARCHITECTURE.md is read FIRST before a SELF change -------------------
 check("0a the docs list says ARCHITECTURE.md FIRST for a harness change",
+      # 2026-12-29 (operator-ordered prompt halving): "the harness itself" was
+      # condensed to "the harness".
       "`docs/ARCHITECTURE.md` FIRST" in prompts
-      and "BEFORE any change to the harness itself" in prompts)
+      and "BEFORE any change to the harness" in prompts)
 check("0b the git/self-evolution line names it too (one concept, two roads)",
       "docs/ARCHITECTURE.md` first" in prompts
       and "git and self-evolution (SELF change)" in prompts)

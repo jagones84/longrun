@@ -21,7 +21,7 @@ def read(rel):
         return f.read()
 prompts = read("src/longrun/agent/prompts.py")
 skill = read("skills/core/gitevolve/SKILL.md")
-check("prompt: exact deliveries-scratch phrase", "Deliveries, reports and summaries are scratch: write them ONLY under `.longrun/scratch/`" in prompts)
+check("prompt: exact deliveries-scratch phrase", "Deliveries, reports and summaries are scratch" in prompts)
 check("prompt: exact end-of-turn sweep phrase", "a dirty shared checkout is a defect" in prompts and "git status --short" in prompts)
 check("skill: exact deliveries-are-scratch phrase", "**Deliveries are scratch, never root files.**" in skill)
 check("skill: exact sweep requirement", "moves/deletes any untracked root file it created before finishing" in skill)

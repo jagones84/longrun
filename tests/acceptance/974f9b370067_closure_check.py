@@ -72,7 +72,9 @@ check("F4d a finish WITH open work faces the check (15e18ffa8fb9 done-gate); a c
 # ---- F5: prompt teaches the contract by default -------------------------------------
 _AP = _ag.CHAT_PROMPT if hasattr(_ag, "CHAT_PROMPT") else _SRC
 check("F5 prompt teaches finish-as-verdict plus the check",
-      '"finish"' in _AP and "verdict your own" in _AP)
+      # 2026-12-29 (operator-ordered prompt halving): "verdict your own last
+      # response" was condensed; the finish-as-verdict contract survives.
+      '"finish"' in _AP and "close the turn yourself" in _AP)
 
 print("---")
 passed = sum(results)

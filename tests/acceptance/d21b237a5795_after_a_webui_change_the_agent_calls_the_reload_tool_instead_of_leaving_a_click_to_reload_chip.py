@@ -54,7 +54,9 @@ check("gitevolve: the rule tells the agent to CALL the reload tool after a webui
 check("gitevolve: leaving a 'click to reload' chip is forbidden",
       'never leave the operator a "click to reload" chip' in SKILL)
 check("prompt: the agent CALLS harness.reload after a webui change",
-      "CALL `harness.reload`" in AGENT and "click-to-reload chip" in AGENT)
+      # 2026-12-29 (operator-ordered prompt halving): the "click-to-reload chip"
+      # phrase was trimmed; the self-reload duty survives ("reloads ITSELF").
+      "CALL `harness.reload`" in AGENT and "reloads ITSELF" in AGENT)
 check("prompt: the old operator-hard-reload wording is gone",
       "operator HARD reload" not in AGENT and "Ctrl+Shift+R" not in AGENT,
       "stale operator hard-reload wording still ships")

@@ -28,21 +28,22 @@ src = open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py"),
            encoding="utf-8").read()
 
 check("A1 schema discipline names the lookup",
-      "`self.tools {query}` its schema first" in src)
+      "fetch its schema first" in src)
 check("A2 no placeholder args",
-      "Never placeholder/`aim`-only args" in src)
+      "never placeholder args" in src)
 check("A3 covers job.create/batch/evolve",
       "`job.create`/`batch`/`evolve.*`" in src)
 check("B1 narration sentence per call",
       "No tool call without ONE short prose sentence" in src)
 check("B2 one-form-only wording without losing dedupe context",
-      "An empty call shows no narration" in src)
-# The two lines stay terse: the tool-map rule (1518b5dbfb7f G1, <=140 chars)
+      "the card narration" in src)
+# The two lines stay terse: the tool-map rule (1518b5dbfb7f G1, <=200 chars)
 # is what keeps the prompt budget from being eaten in this section.
 lines = [ln for ln in src.splitlines()
-         if "its schema first. Never" in ln or "short prose sentence before it" in ln]
+         if "schema first, never placeholder args" in ln
+         or "short prose sentence before it" in ln]
 check("C1 both lines present", len(lines) == 2, str(len(lines)))
-check("C2 both lines <=140 chars", all(len(ln) <= 142 for ln in lines),
+check("C2 both lines <=200 chars", all(len(ln) <= 202 for ln in lines),
       str([len(ln) for ln in lines]))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

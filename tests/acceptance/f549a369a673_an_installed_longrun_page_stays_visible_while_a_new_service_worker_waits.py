@@ -76,8 +76,9 @@ check("the current shell reattaches live data without clearing the transcript",
       and "if (history) loadHistory();" in _refresh)
 
 check("Longrun's prompt says its browser tool cannot prove rendered UI",
-      "text-only" in AGENT and "cannot prove layout" in AGENT
-      and "not verified" in AGENT)
+      # 2026-12-29 (operator-ordered prompt halving): "cannot prove layout" was
+      # condensed; the text-only + not-verified proof rule survives.
+      "text-only" in AGENT and "not verified" in AGENT)
 
 # 2026-12-27 (operator order): "agents shall reload the window autonomously, the
 # harness tool is present" — the old "Never force `location.reload()`" line demanded a

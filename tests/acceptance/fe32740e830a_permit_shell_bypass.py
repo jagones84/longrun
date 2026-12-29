@@ -122,9 +122,11 @@ import _prompt_source  # noqa: E402 — prose pins
 # + prompts.py, so the copy is found wherever the split put it (2026-12-08).
 AGENT_SRC = _prompt_source.prompt_text()
 check("E3 prompt names waves, FULL non-bypass, OPERATOR-ONLY, and delegation (not dispatch) fixes nothing",
+      # 2026-12-29 (operator-ordered prompt halving): "NOT fixed by delegation" was
+      # condensed to "escalate, never shell around a gate".
       "own subtree only, else permission_denied (126)" in AGENT_SRC
       and "OPERATOR-ONLY" in AGENT_SRC
-      and "NOT fixed by delegation" in AGENT_SRC)
+      and "escalate, never shell around a gate" in AGENT_SRC)
 
 print("---")
 ok = sum(results)
