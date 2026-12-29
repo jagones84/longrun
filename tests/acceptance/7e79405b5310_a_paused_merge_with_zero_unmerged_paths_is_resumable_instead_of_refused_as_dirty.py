@@ -29,7 +29,7 @@ src = open(os.path.join(REPO, "src", "longrun", "core", "evolution.py"), encodin
 check("A1 the paused-merge detection exists", "_paused_merge = (bool(dirty)" in src)
 check("A2 it requires MERGE_HEAD", 'rev-parse", "--verify", "--quiet", "MERGE_HEAD"' in src)
 check("A3 it requires ZERO unmerged paths", '_UNMERGED_XY = ("UU", "AA", "DD", "AU", "UA", "DU", "UD")' in src and "xy in _UNMERGED_XY" in src)
-check("A4 the dirty refusal is skipped for a paused merge", "if dirty and not _paused_merge:" in src)
+check("A4 the dirty refusal is skipped for a paused merge", "if (dirty and not _paused_merge) or (_merge_head and _untracked):" in src)
 check("A5 the merge call is skipped for a paused merge", "if _paused_merge:" in src and "m = {\"ok\": True" in src)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
