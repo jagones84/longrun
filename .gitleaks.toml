@@ -1,0 +1,28 @@
+# Longrun — gitleaks config.
+#
+# WHY: the repo must pass `gitleaks detect` clean. A handful of committed TEST
+# FIXTURES deliberately contain FAKE credentials — they are the INPUTS the
+# secret-scrubber and redaction tests feed in to assert the values ARE scrubbed
+# (e.g. `SECRET = "wh-5eed-9876543210"`, `KEY = "s3cr3t-signing-key"`,
+# `curl -H "Authorization: Bearer abcdef0123456789"`). They are not secrets.
+# `trash/*.sh` are historical throwaway scripts, never source.
+#
+# The allowlist is PATH-scoped and narrow: it silences exactly the known-fake
+# fixtures, so a REAL secret committed anywhere (including a new test) still
+# fails the scan.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures with deliberate fake credentials (redaction inputs) + historical scratch scripts"
+paths = [
+  '''trash/verify_.*\.sh$''',
+  '''tests/acceptance/(3afafa57f327|v1145)_policy_hit_samples\.py$''',
+  '''tests/acceptance/(b2046555e216|v1147)_unknown_arg_samples\.py$''',
+  '''tests/acceptance/(29bf71f5ec10|v951)_scrub_file_secrets\.py$''',
+  '''tests/acceptance/1131f0262cf7_.*\.py$''',
+  '''tests/acceptance/38ff30299a15_sessions_wait_reply\.py$''',
+  '''tests/acceptance/(ed78b89afce3|v1604)_proven_guardrail_removal\.py$''',
+  '''tests/acceptance/v654_models_apply_modes\.py$''',
+]
