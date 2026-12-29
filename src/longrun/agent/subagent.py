@@ -681,6 +681,13 @@ def _verdict(result):
             # "truncated": the work was not cut mid-step, it was parked.
             return False, "subagent interrupted by harness restart (parked)"
         err = "subagent truncated: termination=%s" % term
+        if term == "no_progress":
+            _ls = result.get("last_state") if isinstance(result.get("last_state"), dict) else {}
+            _le = str(result.get("last_error") or _ls.get("last_observation") or _ls.get("last_note") or "")
+            if _le:
+                err += "; last state: %s" % _le[:300]
+            if _ls.get("last_action"):
+                err += "; last action: %r" % (_ls.get("last_action"),)
         # 8606f9f5ef99: a child truncated at the step cap usually SAID where
         # it stopped — its last note. Surface a bounded excerpt so the
         # delegating parent sees the state without opening the graph trace.
@@ -876,6 +883,8 @@ def _shrink(result):
         # (the anti-spin guard) means there is no usable output, so a Session Job
         # must not treat the disk record as a satisfied dependency (SJ, 2026-10-22).
         "termination": result.get("termination"),
+        "last_state": result.get("last_state") if isinstance(result.get("last_state"), dict) else None,
+        "last_error": str(result.get("last_error") or ((result.get("last_state") or {}).get("last_observation") if isinstance(result.get("last_state"), dict) else "") or "")[:500] or None,
         "error": str(result.get("error") or _err)[:500],
         "summary": str(result.get("summary") or "")[:_MAX_SUMMARY],
         "steps": len(result.get("trace") or []),
