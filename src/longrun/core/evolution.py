@@ -1889,10 +1889,21 @@ def merge(name, push=False):
     # space), zero unmerged paths, no untracked. Anything unstaged/untracked
     # makes _paused_merge False so the DIRTY refusal below names the files —
     # otherwise unrelated work would be swept into the merge commit.
+    _merge_head = _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]
+    # `st` above uses --untracked-files=no, so ?? rows are invisible there.
+    # A paused merge may resume ONLY on its exact staged content: any
+    # untracked file on top disqualifies it (measured by the real-repo pin
+    # paused_merge_resume_real_repo.py case (c) — the ?? row was silently
+    # ignored and the merge was treated as staged-only clean).
+    _st_u = _git(["status", "--porcelain"])
+    _untracked = [ln[3:].strip() for ln in (_st_u["out"] or "").splitlines()
+                  if ln.startswith("??")]
     _paused_merge = (bool(dirty)
-                     and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]
+                     and _merge_head
+                     and not _untracked
                      and _paused_merge_rows((st["out"] or "").splitlines()))
-    if dirty and not _paused_merge:
+    if (dirty and not _paused_merge) or (_merge_head and _untracked):
+        dirty = dirty + [u for u in _untracked if u not in dirty] if _merge_head else dirty
         return {"ok": False, "name": n, "branch": merge_branch, "dirty": dirty,
                 "error": ("the integration checkout %r is DIRTY (%d file(s): %s) — commit "
                           "inside a worktree or run evolve{action:'restore_trunk'} to drop "
@@ -2033,7 +2044,7 @@ def merge(name, push=False):
         return out
     _badge_out = ""
     _arch_out = ""
-    if (_badge or _arch) and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
+    if (_badge or _arch or _paused_merge) and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
         # A real merge is staged. No MERGE_HEAD = "already up to date": nothing
         # was merged, so no derived sync and NO commit may be minted here.
         if _badge and _badge_files_tracked():
