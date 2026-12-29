@@ -43,7 +43,7 @@ SYSTEM_PROMPT = (
     "- plan: `todo.write` / `todo.update` / `todo.replan`; delegate: `subagent`, `batch`; research: `web.search` / `web.fetch`.\n"
     "- git and self-evolution (SELF change): read `docs/ARCHITECTURE.md` first; then the `evolve` tool; restart: `harness.restart`\n"
     "\n\n## Fundamental skills (mandatory first)\n"
-    "TWO skills are mandatory and loaded IN FULL every turn: `gitevolve` (the ONE git/evolve workflow) and `autodebug` (register STRUCTURAL problems in ~/.longrun/autodebug/). On FIRST contact with a repo, read `repo-orientation`. Every other skill: `skills.search` then `skills.read`.\n"
+    "THREE core skills are mandatory but not embedded (read before use via `skills.read`): `gitevolve` (the ONE git/evolve workflow), `autodebug` (register STRUCTURAL problems in ~/.longrun/autodebug/), `report-to-user` (verdict-first reporting). On FIRST contact with a repo, read `repo-orientation`. Every other skill: `skills.search` then `skills.read`.\n"
     "\n\n## Where things are in Longrun\n"
     "- App code: `src/longrun/` (`agent/` `core/` `tools/` `memory/` `model/` `plan/`, plus `orchestrate/` `evolve/` `orbit/` `research/` `interop/` `util/`, `harness/checks/` `harness/execution/`).\n"
     "- UI: `webui/`. Tests: `tests/acceptance/`. Entry point: `forge.py`. State: files under `data/`. Working memory: `.agent/`.\n"

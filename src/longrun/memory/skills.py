@@ -1069,42 +1069,42 @@ def matching_skills_block(message, limit=3, floor=None):
 
 
 def mandatory_bodies():
-    """The always-on text of every CORE skill whose frontmatter declares `always: true`.
+    """Compact REFERENCE to the mandatory core skills — never their bodies.
 
-    A MANDATORY skill is injected into the chat system prompt (see
-    `model/prompt.py::_provider_self_evolve`), so the model always has the procedure —
-    no discovery round-trip, and the prompt, the architect role and the tool
-    descriptions can then POINT at it instead of restating it (one source, no drift).
-
-    A skill may CAP its always-on footprint: everything ABOVE the `<!-- always-end -->`
-    marker rides every prompt, the rest of the same file loads on demand via
-    `skills.read`. A skill with no marker injects its whole body. So the file keeps ONE
-    home and the skill itself decides what is always-on vs on-demand.
-
-    Only `skills/core/` is scanned: the first-party, tracked skills. A user's 200-skill
-    library adds nothing here (its skills load on demand via `skills.read`).
+    The `always: true` core skills stay mandatory, but embedding their
+    heads every turn cost 10,117 chars (measured 2026-12-29). The prompt
+    now carries only name + when/why + the `skills.read` door; the full
+    procedure is read on demand from SKILL.md (one home, no drift).
+    Only skills/core/ is scanned; a missing skill drops its line.
     """
-    out = []
+    _REF = {
+        "gitevolve": "`gitevolve` — the ONE git/evolve workflow (status -> create -> test -> commit -> review -> merge): `skills.read` it before any git/evolve work.",
+        "autodebug": "`autodebug` — register STRUCTURAL problems in ~/.longrun/autodebug/: `skills.read` it when a tool/harness problem is hit.",
+        "report-to-user": "`report-to-user` — verdict first (DONE / NOT DONE), then evidence, then open items: `skills.read` it for every user-facing report.",
+    }
+    present = set()
     core = os.path.join(SKILLS_DIR, "core")
     try:
         names = sorted(os.listdir(core))
     except OSError:
-        return ""
+        names = []
     for name in names:
-        p = os.path.join(core, name, "SKILL.md")
-        if not os.path.isfile(p):
+        path = os.path.join(core, name, "SKILL.md")
+        if not os.path.isfile(path):
             continue
         try:
-            with open(p, encoding="utf-8", errors="replace") as f:
+            with open(path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
         except OSError:
             continue
         fm = re.match(r"\A---\s*\n(.*?)\n---\s*\n", text, re.S)
         if fm and re.search(r"^always:\s*true\s*$", fm.group(1), re.M):
-            body = text[fm.end():].split("<!-- always-end -->", 1)[0].strip()
-            if body:
-                out.append(body)
-    return "\n\n".join(out)
+            present.add(name)
+    lines = [_REF[n] for n in ("gitevolve", "autodebug", "report-to-user") if n in present]
+    lines += ["`%s` — mandatory core skill: `skills.read` it before use." % n for n in sorted(present) if n not in _REF]
+    if not lines:
+        return ""
+    return ("## Mandatory core skills — read before use, not embedded\n" + "\n".join("- " + ln for ln in lines))
 
 
 _SKILL_STOP = {
