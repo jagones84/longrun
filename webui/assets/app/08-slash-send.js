@@ -465,7 +465,7 @@ async function send(text, display, atts) {
   if (_moved) toast("sent in the chat you left — open it to follow the reply", "warn");
   // 2026-11-11: this bubble must survive a transcript repaint whose snapshot was
   // taken before the server appended the message (see `_pendingUser`).
-  _pendingUserAdd(turnSession, (_splitAttBlock(msg).rest || "").trim());
+  const _pendingId = _pendingUserAdd(turnSession, (_splitAttBlock(msg).rest || "").trim());
   // 2026-11-16: the 8th arg is the MODEL-FACING text — the ↻ retry re-sends it
   // verbatim (attachments included) while the bubble keeps the clean display.
   const _uNode = _moved ? null
@@ -604,7 +604,7 @@ async function send(text, display, atts) {
         // load). The optimistic bubble (`_pendingUserAdd` + `who("user", …)` above)
         // was never dropped when the send failed, so `_reconcilePendingUser`
         // re-painted it forever. Drop the pending entry and mark the bubble failed.
-        _pendingDrop(turnSession, (_splitAttBlock(msg).rest || "").trim());
+        _pendingDrop(turnSession, (_splitAttBlock(msg).rest || "").trim(), _pendingId);
         if (_uNode) {
           try {
             _uNode.classList.add("failed");

@@ -44,7 +44,7 @@ check("B4 the verdict still names the restart (not 'truncated')",
       "parked" in err and "truncated" not in err, err)
 
 # ---- C: the auto-resume sweep (2026-12-29) --------------------------------
-check("C1 subagent.py defines resume_parked", "def resume_parked(before=None, max_n=3)" in sub)
+check("C1 subagent.py defines resume_parked", "def resume_parked(before=None, max_n=3, background=False" in sub)
 check("C2 it scans for termination == 'parked'", 'rec.get("termination") != "parked"' in sub)
 check("C3 it re-enters through the resume() door", "res = resume(sid, goal" in sub)
 check("C4 it is bounded and fail-open", "max_n" in sub and "never break boot" in sub)

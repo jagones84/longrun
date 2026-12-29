@@ -7663,13 +7663,23 @@ def _readback_since(sess, message, goal_mode=False, resume_ts=None):
     if not _ui:
         return time.time()
     _last = _ui[-1]
-    if not (_is_cont(msgs[_last]) or goal_mode):
+    # Finding 5: a fresh NON-continuation last user message starts a new
+    # turn — return now regardless of goal_mode (goal_mode alone does not
+    # make a fresh message part of an earlier chain).
+    if not _is_cont(msgs[_last]):
         return time.time()
-    _idx = _last
-    while _idx >= 2 and _is_cont(msgs[_idx]):
-        if msgs[_idx - 1].get("role") != "assistant" or msgs[_idx - 2].get("role") != "user":
+    # Finding 4: walk backwards over USER messages (by index in _ui),
+    # skipping interleaved system/tool entries, instead of stepping by 2
+    # over raw positions. Require an assistant reply between consecutive
+    # user messages so the chain only extends across completed rounds.
+    _pos = len(_ui) - 1
+    while _pos > 0 and _is_cont(msgs[_ui[_pos]]):
+        _prev = _ui[_pos - 1]
+        _cur = _ui[_pos]
+        if not any(msgs[k].get("role") == "assistant" for k in range(_prev + 1, _cur)):
             break
-        _idx -= 2
+        _pos -= 1
+    _idx = _ui[_pos]
     try:
         return float(msgs[_idx].get("ts") or time.time())
     except (TypeError, ValueError):

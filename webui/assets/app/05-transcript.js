@@ -24,24 +24,33 @@ import { esc } from './19-knowledge-docs.js';
 import { _attr } from './20-git.js';
 import { _carryPreviewRequest, _inlineImages, _isImage, _previewRequested, renderAnswerBubble } from './21-diff-markdown.js';
 
-let _pendingUser = [];   // [{sid, text, ts}] newest last
+let _pendingUser = [];   // [{sid, text, ts, id}] newest last
+let _pendingSeq = 0;
 function _pendingUserAdd(sid, text, ts) {
   text = String(text || "").trim();
-  if (!text) return;
-  _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000) });
+  if (!text) return null;
+  const id = "p" + (++_pendingSeq) + "-" + Date.now().toString(36);
+  _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000), id: id });
   if (_pendingUser.length > 8) _pendingUser.shift();   // bounded: the last turns only
+  return id;
 }
 /* 2026-12-29: a send the server REFUSED must not leave its optimistic entry
    behind — `_reconcilePendingUser` would re-paint it on every history load
    (operator screenshot: a YOU bubble for a message that reached nobody). */
-function _pendingDrop(sid, text) {
+function _pendingDrop(sid, text, id) {
+  // Finding 9: prefer stable pending id captured at add-time; text re-derived
+  // from _splitAttBlock may differ from stored text.
+  if (id) {
+    const j = _pendingUser.findIndex(p => p.id === id);
+    if (j >= 0) _pendingUser.splice(j, 1);
+    return;
+  }
+  // Finding 6: only most recent matching entry for EXACT sid; falsy sid wipes nothing.
   const t = String(text || "").trim();
-  if (!t) return;
+  if (!t || !sid) return;
   for (let i = _pendingUser.length - 1; i >= 0; i--) {
     const p = _pendingUser[i];
-    if ((!p.sid || !sid || p.sid === sid) && String(p.text || "").trim() === t) {
-      _pendingUser.splice(i, 1);
-    }
+    if (p.sid === sid && String(p.text || "").trim() === t) { _pendingUser.splice(i, 1); return; }
   }
 }
 function _userBubblesText() {
@@ -69,8 +78,12 @@ function _reconcilePendingUser(sid) {
     if ((_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
     if (!p.sid && (_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
     if (p.sid && p.sid !== sid) continue;
-    if (_userBubblePresent(p.text)) { _pendingUser.splice(i, 1); continue; }
-    if (p._painted) { _pendingUser.splice(i, 1); continue; }
+    // Finding 7: do NOT splice a painted entry on first reconcile — the
+    // bubble would vanish until the server persists the message. Keep the
+    // entry until expiry (120s above); if a repaint dropped the bubble
+    // before the server snapshot includes it, paint it again.
+    if (_userBubblePresent(p.text)) continue;
+    if (p._painted) { who("user", p.text, p.ts); continue; }
     p.sid = sid;
     p._painted = true;
     who("user", p.text, p.ts);   // the painted snapshot predates the send: keep it
@@ -751,7 +764,11 @@ function flushQueue(sid) {
   // an item that already FAILED to send was put back at the front and re-flushed
   // on the next `done` — for ever. A failed item stays in the queue, flagged,
   // and is never auto-flushed again (the operator re-sends or removes it).
-  if (q[0] && q[0]._failed) return;
+  // Finding 8: a failed head must not block the queue forever — park it
+  // (move to end, keep _failed) and flush the next live item instead.
+  let _guard = 0;
+  while (q[0] && q[0]._failed && _guard++ < q.length) { q.push(q.shift()); }
+  if (q[0] && q[0]._failed) { _qSave(s); renderQueue(); return; }  // all failed
   const it = _qNorm(q.shift()); _qSave(s); renderQueue();
   if (it.raw) {
     // 2026-12-08 (operator: *"if i send the queued message it doesn't disappear from
