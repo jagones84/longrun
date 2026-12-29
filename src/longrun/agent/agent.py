@@ -8846,7 +8846,7 @@ def _turn_flags(autonomous=False, goal_mode=False, plan_only=False, headless=Fal
 
 def _emit_final_reply(on_event, sess, content, hitl=None, node=None, ts=None,
                       duration_s=None, iterations=None, steps=None, tokens=None,
-                      stop_reason=None):
+                      stop_reason=None, goal_turn=None):
     """Announce the CANONICAL reply of a turn — the one that was persisted.
 
     ONE owner for "what the chat shows live". The streamed `chat.delta`s carry the
@@ -8870,7 +8870,7 @@ def _emit_final_reply(on_event, sess, content, hitl=None, node=None, ts=None,
                  hitl=bool(hitl), reason=(hitl or {}).get("reason") or "",
                  node=node, ts=ts, duration_s=duration_s,
                  iterations=iterations, steps=steps, tokens=tokens,
-                 stop_reason=stop_reason)
+                 stop_reason=stop_reason, goal_turn=goal_turn)
     except Exception:  # noqa: BLE001 — the reply is persisted; the live echo is best-effort
         pass
 
@@ -13221,7 +13221,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                    "iterations": int(iters),
                    "steps": int(_total_work_steps),
                    "tokens": int(_total_prompt + _total_completion),
-                   "stop_reason": _turn_stop or None}
+                   "stop_reason": _turn_stop or None,
+                   "goal_turn": bool(goal_mode)}
     meta = {"model": model, "node": _cur_node()}
     # The reply to persist: the model's prose when the last message was prose with its
     # call appended (the call already ran), else the synthetic "still an action" note.
@@ -13501,7 +13502,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                           usd=_spent.get("usd") if _spent.get("calls") else None,
                           model=model, difficulty=_diff_level,
                           # the SAME clock the persisted summary prints
-                          duration_s=_turn_stats.get("duration_s"))
+                          duration_s=_turn_stats.get("duration_s"),
+                          goal_turn=bool(goal_mode))
         publish("run.metrics", session=sess["id"], metrics=runmetrics.get(sess["id"]))
     except Exception:  # noqa: BLE001 — metrics must never break a turn
         pass

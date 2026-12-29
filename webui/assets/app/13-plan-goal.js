@@ -57,6 +57,10 @@ function planGoal() {
 // Nothing here is stored client-side, so a reload or another tab shows the same
 // goal — and a paused goal still refuses a `/goal` turn server-side.
 let goalRec = null;
+// 46f8c2b9c0e8: forget the goal synchronously on a session switch, so the bar
+// and the footer label can never answer for the PREVIOUS session while the
+// async loadGoal() for the new one is still in flight.
+function goalForget() { goalRec = null; renderGoal(); }
 // JAG-2 (space): the verdict DETAIL is collapsed by default and opens on demand.
 let _goalVerdictOpen = false;
 
@@ -1632,7 +1636,7 @@ async function resetPlan() {
    buttons for one store. One control: resetPlan(). */
 
 // M3: module exports
-export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, goalVerdictOk, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, _refMenu, _openAgentRef, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
+export { PLAN_MARK, PLAN_WHY, _planTitle, loadPlan, dedupePlan, planGoal, goalRec, _goalVerdictOpen, goalVisible, goalVerdictOk, goalForget, renderGoal, renderGoalVerdict, goalVerdictToggle, goalVerdictClose, loadGoal, _docState, _docPendingCard, _renderDocCard, _docFailCard, DOC_WAIT_MS, _runDocCommand, _docBarForget, loadDocBar, docOpen, docApprove, docImplement, docReject, docUnlock, goalAct, goalToggle, _gbPlaceDropup, goalMenuToggle, goalMenuClose, goalVerify, goalEdit, goalEditCancel, goalEditSave, goalDelete, curRunId, graph, graphFresh, listRunId, countNodes, planSummary, setRun, loadGraph, _applyChatGraphEvent, _applyGraphPanelEvent, applyGraphEvent, planNodes, renderTaskList, _taskGo, renderGraph, dropPlan, dropAllOldPlans, _closeTodoCtx, _todoCtx, _lastPlanNode, _planRing, _showInConstellation, _showAgentInOrganigram, showConstellation, _focusPlanNode, showNodeDetail, _showJobDetail, _showJobThread, _jobFocusSession, _showJobInControl, _refMenu, _openAgentRef, graphNodeAction, addTask, replanGraph, _commandTarget, clearSession, resetPlan, _setGoalVerdictOpen, setCurRunId, setGraph};
 
 // M3: registry for 01-core (leaf module)
 Object.defineProperty(R, "_showJobDetail", { get: () => _showJobDetail });

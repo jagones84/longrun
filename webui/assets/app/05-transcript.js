@@ -129,7 +129,8 @@ function _turnFoot(el, m) {
   const bits = [];
   // The stop line ("✓ work complete", "⏸ stopped with open steps", …) used to be a
   // `plan.stopped` bubble that vanished on reload; it is part of this summary now.
-  if (stop) bits.push(stopLabel(stop));
+  const goalTurn = (m.goal_turn != null) ? m.goal_turn : meta.goal_turn;
+  if (stop) bits.push(stopLabel(stop, goalTurn));
   if (dur != null) bits.push("turn took " + _turnDurLabel(dur));
   if (iters != null) bits.push(Number(iters) + (Number(iters) === 1 ? " round" : " rounds"));
   if (steps != null) bits.push(Number(steps) + (Number(steps) === 1 ? " step" : " steps"));
