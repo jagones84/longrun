@@ -666,3 +666,33 @@ def _written_in(obj):
             return v.strip()
     return ""
 
+
+#: Words/phrases that mark a job aim / peer message as a PLACEHOLDER.
+PLACEHOLDER_MARKERS = (
+    "dummy", "placeholder", "do not create", "dont create", "tbd",
+    "lorem ipsum", "xxx", "yyy", "zzz", "asdf",
+)
+MIN_PLACEHOLDER_CHARS = 8
+MIN_PLACEHOLDER_WORDS = 2
+
+
+def placeholder_reason(text):
+    """The EXACT reason `text` is a placeholder/label, or "" when plausible.
+
+    Conservative: refused only when below the size floor, or when with every
+    placeholder marker removed fewer than TWO real words remain.
+    """
+    text = str(text or "")
+    words = [w for w in text.split() if w]
+    if len(text) < MIN_PLACEHOLDER_CHARS or len(words) < MIN_PLACEHOLDER_WORDS:
+        return ("it is %d char(s)/%d word(s) — a label, not a task"
+                % (len(text), len(words)))
+    lowered = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    stripped = lowered
+    for marker in PLACEHOLDER_MARKERS:
+        stripped = stripped.replace(marker, " ")
+    leftover = [w for w in stripped.split() if not w.isdigit() and len(w) > 1]
+    if len(leftover) < 2:
+        return ("apart from placeholder words it names no WORK (%r)" % text[:60])
+    return ""
+

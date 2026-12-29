@@ -80,6 +80,11 @@ def _heading_value(line):
     return _clean(re.sub(r"\([^)]*\)", " ", raw))
 
 
+def _is_empty_body(body):
+    first = re.split(r"[.;\u2014]", body, maxsplit=1)[0]
+    return first.strip().lower().strip("` .!") in _EMPTY_WORDS
+
+
 def parse_remains(text):
     """The open items listed in the answer's ``**REMAINS**`` block.
 
@@ -101,12 +106,12 @@ def parse_remains(text):
     items = []
     for raw in block:
         stripped = raw.strip()
-        if re.match(r"^\*{2}[A-Z][A-Z /]{2,}\*{2}", stripped):
-            break  # a following bold heading (DONE / VERIFIED) closes the block
+        if re.match(r"^\*{2}[A-Z][A-Z /]{2,}\*{2}", stripped) or re.match(r"^#{1,6}\s", stripped):
+            break  # a following heading (bold ALL-CAPS or any ATX) closes the block
         body = _clean(re.sub(r"^[-*\u2022\d]+[.)]?\s*", "", stripped))
         if not body:
             continue
-        if body.lower().strip("` .!") in _EMPTY_WORDS:
+        if _is_empty_body(body):
             continue
         items.append(body[:400])
     return items
