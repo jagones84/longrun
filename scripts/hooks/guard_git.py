@@ -210,6 +210,57 @@ def _merge_head_exists(target):
     return rc == 0 and bool(out)
 
 
+def _configured_merge_branch(target):
+    """The integration branch `evolve.merge` targets, or None if unknown.
+
+    Resolution mirrors evolution._cfg_self(): the LONGRUN_EVO_MERGE env var
+    wins, else the `evo.merge_branch` key in <repo>/config/tools.yaml, else
+    the shipped default. The guard is a standalone hook (no longrun imports),
+    so the yaml is read with a tiny line scan — only the first `merge_branch:`
+    under a top-level `evo:` block counts.
+    """
+    env = (os.environ.get("LONGRUN_EVO_MERGE") or "").strip()
+    if env:
+        return env
+    try:
+        cfg = os.path.join(_norm(target) if target else "", "config", "tools.yaml")
+        in_evo = False
+        with open(cfg) as f:
+            for ln in f:
+                if not ln.strip() or ln.lstrip().startswith("#"):
+                    continue
+                if not ln[0].isspace():
+                    in_evo = ln.strip().rstrip(":") == "evo"
+                    continue
+                if in_evo:
+                    m = re.match(r"\s*merge_branch\s*:\s*(\S+)", ln)
+                    if m:
+                        return m.group(1).strip("\"'")
+    except Exception:  # noqa: BLE001 — unreadable config falls through to default
+        pass
+    return "Experimental-Refactor"
+
+
+def _on_merge_branch(target):
+    """True only when `target` is checked out on the configured merge branch.
+
+    Tightens the bare `git merge --abort` door: a paused merge on ANY other
+    branch of the shared checkout stays blocked. NOTE the missing check:
+    this hook cannot apply evolution.abort_op's ancestor test (MERGE_HEAD
+    must be an ancestor of evo/<name>) — a shell `git merge --abort` carries
+    no experiment name to test against. The sanctioned, ancestor-checked
+    path is the `evolve` tool (`evolve.abort`); the shell door below is only
+    the narrow recovery for a paused INTEGRATION merge on the merge branch
+    itself, where aborting merely restores the pre-merge state.
+    """
+    if not target:
+        return False
+    rc, out = _run_git(["rev-parse", "--abbrev-ref", "HEAD"], _norm(target))
+    if rc != 0 or not out or out == "HEAD":
+        return False
+    return out == _configured_merge_branch(target)
+
+
 def _rest_after(seg, sub):
     """Tokens after the SUB word of a shell segment (first match, lowercase)."""
     toks = seg.replace("`", " ").split()
@@ -360,12 +411,19 @@ def _decide_op(target, sub, seg, main, linked):
         if _is_linked(target, main, linked):
             return 0  # a linked worktree is the owner's to change
         if s == "merge" and _rest_after(seg, "merge") == ["--abort"] \
-                and _merge_head_exists(target or main):
+                and _merge_head_exists(target or main) \
+                and _on_merge_branch(target or main):
             # Sanctioned exit from a PAUSED integration merge: evolve.merge can
             # leave MERGE_HEAD on the shared checkout when a later gate refuses.
             # Bare `--abort` (no branch/refspec) only undoes that paused merge
             # back to its pre-merge state — it mints no ref and lands no work.
-            # No MERGE_HEAD = nothing paused = still blocked below.
+            # Tightened to the CONFIGURED merge branch (evo.merge_branch /
+            # LONGRUN_EVO_MERGE): a paused merge on any other branch of the
+            # shared checkout stays blocked. No MERGE_HEAD = nothing paused =
+            # still blocked below. NOTE: this hook cannot apply abort_op's
+            # ancestor check (MERGE_HEAD ancestor of evo/<name>) — a shell
+            # abort carries no experiment name; the ancestor-checked path is
+            # the `evolve` tool (`evolve.abort`).
             return 0
         if s in ("commit", "add"):
             return _block("the SHARED checkout is READ-ONLY for agents — commit inside a "

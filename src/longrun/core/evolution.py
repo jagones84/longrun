@@ -403,6 +403,34 @@ def _branch_exists(name, cwd=None):
                  "refs/heads/%s" % name], cwd)["ok"]
 
 
+#: Porcelain XY codes for paths git could not merge cleanly.
+_UNMERGED_XY = ("UU", "AA", "DD", "AU", "UA", "DU", "UD")
+
+
+def _paused_merge_rows(rows):
+    """True only when every porcelain row is the merge's own STAGED content.
+
+    A paused merge (MERGE_HEAD, zero unmerged paths) has already staged its
+    result in the index, so each row must be index-status only: first column
+    non-space, second column space. Any unstaged (second column non-space),
+    unmerged, or untracked (`??`) row means the dirty set is not exactly that
+    staged merge content — committing MERGE_HEAD would sweep unrelated work
+    into the merge commit, so the caller must refuse as DIRTY instead.
+    """
+    rows = [ln for ln in rows if ln.strip()]
+    if not rows:
+        return False
+    for ln in rows:
+        if len(ln) < 2:
+            return False
+        xy = ln[:2]
+        if xy in _UNMERGED_XY or xy == "??":
+            return False
+        if xy[0] == " " or xy[1] != " ":
+            return False
+    return True
+
+
 def _tag_exists(name, cwd=None):
     return _git(["rev-parse", "--verify", "--quiet",
                  "refs/tags/%s" % name], cwd)["ok"]
@@ -1856,10 +1884,14 @@ def merge(name, push=False):
     # checkout), so the merge could never be finished. When a merge is PAUSED with
     # zero unmerged paths it is a RESUMABLE merge, not uncommitted work: fall
     # through to the staged-MERGE_HEAD commit path below.
+    # The dirty set must be EXACTLY the merge's own staged content: every
+    # porcelain row index-status only (first column non-space, second column
+    # space), zero unmerged paths, no untracked. Anything unstaged/untracked
+    # makes _paused_merge False so the DIRTY refusal below names the files —
+    # otherwise unrelated work would be swept into the merge commit.
     _paused_merge = (bool(dirty)
                      and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]
-                     and not [ln for ln in (st["out"] or "").splitlines()
-                              if ln[:2] in ("UU", "AA", "DD", "AU", "UA", "DU", "UD")])
+                     and _paused_merge_rows((st["out"] or "").splitlines()))
     if dirty and not _paused_merge:
         return {"ok": False, "name": n, "branch": merge_branch, "dirty": dirty,
                 "error": ("the integration checkout %r is DIRTY (%d file(s): %s) — commit "
@@ -2275,6 +2307,11 @@ def abort_op(name):
     n = _valid_name(name)
     if not n:
         return {"ok": False, "error": "invalid experiment name %r" % name}
+    # Verify the named experiment FIRST: an unknown name must never reach the
+    # shared-checkout paused-merge path below (it could otherwise abort a
+    # merge that has nothing to do with the requested experiment).
+    if not _branch_exists(EVO_PREFIX + n):
+        return {"ok": False, "error": "unknown experiment %r (no branch)" % n}
     path = _worktree_path(n)
     op = _in_progress(path) if os.path.isdir(path) else ""
     if not op:
