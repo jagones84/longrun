@@ -3750,6 +3750,30 @@ def _goal_unverified_nudge(sess: dict) -> str:
             "and close that gap with evidence.")
 
 
+def _no_progress_recovery_text(sess: dict) -> str:
+    """2026-12-29 (operator): a fact-free/stale stop with OPEN steps auto-continues.
+
+    The turn does NOT close: counters are reset by the caller and this nudge
+    names the spin so the next round changes strategy instead of repeating
+    the identical call. Bounded by keepgoing `no_progress_recoveries`.
+    """
+    try:
+        graph = taskgraph.load(sess["id"]) or {}
+        open_nodes = [n for n in taskgraph.plan_nodes(graph)
+                      if n.get("status") in taskgraph.OPEN_STATUSES]
+        n_open = len(open_nodes)
+    except Exception:  # noqa: BLE001
+        n_open = 0
+    return (
+        "NO_PROGRESS RECOVERY — the last rounds produced no new fact (identical "
+        "re-reads / re-polls), so instead of closing the turn the harness "
+        "auto-continues: %d task(s) are still OPEN. Change strategy NOW: do not "
+        "re-emit the same call; take the named next call for the current step "
+        "(mark it doing, act, mark done with evidence), or split/block the "
+        "step with the exact blocker. Closing with steps open is not an option."
+        % n_open)
+
+
 def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
     """Keep an explicit goal active until its current plan has evidence."""
     graph = taskgraph.load(sess["id"]) or {}
@@ -9081,6 +9105,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     _kg_stop_reason = None
     _kg_prev = None
     _kg_stale = 0
+    _np_recoveries = 0  # 2026-12-29 bounded no_progress auto-continue recoveries used
     _kg_fact_mark = 0   # len(_progress_hashes) at the last keepgoing boundary
     # JAG-402: dedicated budget for CLOSING open todos before a final answer is
     # accepted. The model must not stop with open todos: every step must be
@@ -10006,6 +10031,33 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             elif _fact_attempts > _fact_att_mark:
                 _fact_stale += 1
             if _fact_stale >= _fact_free_cap:
+                # 2026-12-29 (operator): with steps OPEN this is a RECOVERY,
+                # not a close — reset the spin counters, nudge a strategy
+                # change, keep working. Bounded by keepgoing config
+                # `no_progress_recoveries`; past it the honest stop below
+                # stands and the verifier judges the close.
+                _np_open = []
+                try:
+                    _np_open = [n for n in taskgraph.plan_nodes(
+                        taskgraph.load(sess["id"]) or {})
+                        if n.get("status") in taskgraph.OPEN_STATUSES]
+                except Exception:  # noqa: BLE001
+                    _np_open = []
+                try:
+                    _np_max = int((_kg.cfg() or {}).get(
+                        "no_progress_recoveries", 0) or 0)
+                except Exception:  # noqa: BLE001
+                    _np_max = 0
+                if _np_open and _np_recoveries < _np_max:
+                    _np_recoveries += 1
+                    _fact_stale = 0
+                    _kg_stale = 0
+                    _fact_mark = len(_progress_hashes)
+                    _fact_att_mark = _fact_attempts
+                    on_event("turn.no_progress_recovery", session=sess["id"],
+                             rounds=_np_recoveries, open=len(_np_open))
+                    _inject(_no_progress_recovery_text(sess), "continue")
+                    continue
                 _kg_stop_reason = "no_progress"
                 on_event("turn.no_progress", session=sess["id"],
                          rounds=_fact_stale, iters=iters,
@@ -10064,7 +10116,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                               goal_verified=(goal_verified(sess["id"]) if goal_mode else None), goal_steps=(len([n for n in _nodes if n.get('status') in taskgraph.OPEN_STATUSES]) + sum(1 for n in _nodes if n.get('status')=='done') if goal_mode else None), empty_reply=(_kg_stop_reason == 'empty_reply'),
                               # The bound lives in config (`runtime.goal_unverified_rounds`);
                               # `None` lets keepgoing read it, so no literal is duplicated here.
-                              goal_unverified_rounds=None)
+                              goal_unverified_rounds=None, no_progress_recoveries_used=_np_recoveries)
             if not goal_mode:
                 # 2026-11-16: a STALE plan only earns a continuation when the turn
                 # actually touched it. A one-line request answered with zero tools
@@ -10135,6 +10187,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                      open=len(_open), total=len(_nodes), difficulty=_diff_level)
             if _dec.get("reason") == "pivot_sync":
                 _inject(_pivot_sync_text(len(_open), _open_todo_brief(sess)[1]), "pivot")
+            elif _dec.get("reason") == "no_progress_recovery":
+                _np_recoveries += 1
+                _kg_stale = 0
+                _fact_stale = 0
+                _inject(_no_progress_recovery_text(sess), "continue")
             elif goal_mode and _dec.get("reason") == "goal_recovery":
                 _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
             elif goal_mode and _dec.get("reason") == "goal_unverified_retry":
@@ -12305,7 +12362,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                           goal_mode=goal_mode,
                           goal_complete=(taskgraph.goal_complete(_g)
                                          if goal_mode else None),
-                          goal_verified=(goal_verified(sess["id"]) if goal_mode else None), goal_steps=(len([n for n in taskgraph.plan_nodes(_g) if n.get('status') in taskgraph.OPEN_STATUSES]) + sum(1 for n in taskgraph.plan_nodes(_g) if n.get('status')=='done') if goal_mode else None), empty_reply=(_kg_stop_reason == 'empty_reply'))
+                          goal_verified=(goal_verified(sess["id"]) if goal_mode else None), goal_steps=(len([n for n in taskgraph.plan_nodes(_g) if n.get('status') in taskgraph.OPEN_STATUSES]) + sum(1 for n in taskgraph.plan_nodes(_g) if n.get('status')=='done') if goal_mode else None), empty_reply=(_kg_stop_reason == 'empty_reply'), no_progress_recoveries_used=_np_recoveries)
             # JAG-266: on a pivot, grant ONE sync round (remind the model it left
             # todos open) instead of stopping silently; after it, stop as user_pivot.
             # 2026-11-16: same guard as the budget branch — a stale plan the turn
@@ -12349,6 +12406,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _dec = {"continue": True, "reason": "failed_delegation"}
             if _dec["continue"]:
                 _kg_rounds += 1
+                if _dec.get("reason") == "no_progress_recovery":
+                    _np_recoveries += 1
+                    _kg_stale = 0
+                    _fact_stale = 0
                 if _dec.get("reason") in ("close_todos", "failed_delegation"):
                     # JAG-402's forcing is paid from its OWN budget (`_close_todo_max`,
                     # 4 rounds): charging it to the continuation budget as well threw
@@ -12380,6 +12441,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs.append({"role": "assistant", "content": answer})
                 if _dec.get("reason") == "pivot_sync":
                     _inject(_pivot_sync_text(len(_open), _open_todo_brief(sess)[1]), "pivot")
+                elif _dec.get("reason") == "no_progress_recovery":
+                    _inject(_no_progress_recovery_text(sess), "continue")
                 elif goal_mode and _dec.get("reason") == "goal_recovery":
                     _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
                 elif _dec.get("reason") == "failed_delegation":
