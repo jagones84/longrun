@@ -55,15 +55,29 @@ check("legacy bare boss ids are not treated as scoped folds",
 m = re.search(r"function _orgFoldKey.*?function _toggleOrgBoss", js, re.S)
 node = shutil.which("node")
 if m and node:
-    helpers = m.group(0).split("function _toggleOrgBoss")[0]
+    helpers = m.group(0)  # includes _toggleOrgBoss body start; cut at its closing comment instead
+    # helpers+toggle: take up to the ctx comment after _toggleOrgBoss
+    m2 = re.search(r"function _orgFoldKey.*?/\* Every rail row", js, re.S)
+    helpers = m2.group(0).rsplit("/* Every rail row",1)[0] if m2 else m.group(0)
     script = (
-        "const _store={}; const localStorage={getItem:k=>(k in _store?_store[k]:null),"
+        "const _store={sf_org_collapsed_bosses: JSON.stringify(['legacyBoss'])}; "
+        "const localStorage={getItem:k=>(k in _store?_store[k]:null),"
         "setItem:(k,v)=>{_store[k]=String(v);}};\n"
         + helpers
-        + "\n_orgSetCollapsed(new Set(['bossA1']), '__pinned__');\n"
+        + "\n"
+        + "function _mkRow(gk,sid,anc){const r={dataset:{groupKey:gk,orgAncestors:anc,orgName:sid},"
+        + "classList:{_s:new Set(),toggle(c,f){f?this._s.add(c):this._s.delete(c);},contains(c){return this._s.has(c);}},"
+        + "style:{},querySelector:()=>null,closest:()=>null};return r;}\n"
+        + "const bossRow=_mkRow('__pinned__','bossA1',''); const kidPinned=_mkRow('__pinned__','kid','bossA1');"
+        + "const kidT6=_mkRow('T6','kid','bossA1');\n"
+        + "const sec={querySelectorAll:(sel)=>[bossRow,kidPinned,kidT6]};\n"
+        + "bossRow.closest=()=>sec; kidPinned.closest=()=>sec; kidT6.closest=()=>sec;\n"
+        + "const folded=_toggleOrgBoss(bossRow,'bossA1');\n"
         + "const pinned=_orgCollapsed('__pinned__'); const t6=_orgCollapsed('T6');\n"
-        + "console.log(JSON.stringify({pinnedHas:pinned.has('bossA1'),"
-        + "t6Has:t6.has('bossA1'), key:_orgFoldKey('T6','bossA1')}));\n"
+        + "const legacyInPinned=_orgCollapsed('__pinned__').has('legacyBoss');\n"
+        + "console.log(JSON.stringify({pinnedHas:pinned.has('bossA1'),t6Has:t6.has('bossA1'),"
+        + "key:_orgFoldKey('T6','bossA1'),kidPinnedHidden:kidPinned.classList.contains('orghidden'),"
+        + "kidT6Hidden:kidT6.classList.contains('orghidden'),legacyInPinned:legacyInPinned,folded:folded}));\n"
     )
     try:
         out = subprocess.run([node, "-e", script], capture_output=True,
@@ -73,6 +87,11 @@ if m and node:
         check("functional: fold in __pinned__ does not leak into T6",
               data.get("pinnedHas") is True and data.get("t6Has") is False
               and data.get("key") == "T6|bossA1", str(data) + out.stderr[:200])
+        check("functional: _toggleOrgBoss repaints only its own group",
+              data.get("kidPinnedHidden") is True and data.get("kidT6Hidden") is False
+              and data.get("folded") is True, str(data))
+        check("functional: legacy bare boss id ignored in scoped read",
+              data.get("legacyInPinned") is False, str(data))
     except Exception as e:  # noqa: BLE001
         check("functional: fold in __pinned__ does not leak into T6", False, repr(e))
 else:

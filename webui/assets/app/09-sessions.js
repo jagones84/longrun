@@ -897,7 +897,6 @@ function _orgCollapsed(groupKey) {
   try {
     const raw = JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]");
     const all = new Set(Array.isArray(raw) ? raw : []);
-    if (groupKey == null) return all;
     const prefix = (groupKey || "__none__") + "|";
     const out = new Set();
     all.forEach(k => { if (typeof k === "string" && k.startsWith(prefix)) out.add(k.slice(prefix.length)); });
