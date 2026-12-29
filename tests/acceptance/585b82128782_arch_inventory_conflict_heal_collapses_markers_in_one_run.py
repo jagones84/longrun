@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""585b82128782 — arch inventory heals git conflict markers in one run.
+
+WHY: autodebug 20261229-2050 — every evolve branch that regenerated the
+arch inventory conflicted on merge in docs/ARCHITECTURE.md +
+docs/diagrams/* (only the arch-stamp line differed), and re-running
+scripts/arch_inventory.py LEFT the conflict hunk in place:
+restamp_set did STAMP_RE.subn(..., count=1), so a conflicted stamp pair
+was never harmonised and the tree kept <<<<<<< markers until hand-cleared.
+
+This pin builds a temp tree whose generated docs carry conflict markers
+around two stamp lines (plus one body hunk in a non-regenerated SVG),
+runs the generator ONCE, and asserts: no markers remain, exactly one
+fresh stamp per stamped file, the body hunk collapsed to its first
+(HEAD) side, and `--check` passes.
+
+Run: python3 tests/acceptance/585b82128782_arch_inventory_conflict_heal_collapses_markers_in_one_run.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)) if detail and not ok else ""))
+
+
+def _run(cmd, cwd):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=60)
+
+
+CONFLICT_MD = """<<<<<<< HEAD
+<!-- arch-stamp: commit=aaaa111 date=2026-01-01 -->
+=======
+<!-- arch-stamp: commit=bbbb222 date=2026-01-02 -->
+>>>>>>> evo/some-branch
+# Longrun Architecture
+
+## Complete module inventory
+
+<!-- arch-inventory:begin -->
+stale
+<!-- arch-inventory:end -->
+"""
+
+CONFLICT_SVG = """<?xml version="1.0"?>
+<<<<<<< HEAD
+<!-- arch-stamp: commit=aaaa111 date=2026-01-01 -->
+<text>head-body</text>
+=======
+<!-- arch-stamp: commit=bbbb222 date=2026-01-02 -->
+<text>branch-body</text>
+>>>>>>> evo/some-branch
+<svg></svg>
+"""
+
+CONFLICT_HTML = """<!DOCTYPE html>
+<<<<<<< HEAD
+<!-- arch-stamp: commit=aaaa111 date=2026-01-01 -->
+=======
+<!-- arch-stamp: commit=bbbb222 date=2026-01-02 -->
+>>>>>>> evo/some-branch
+<html><body>stale</body></html>
+"""
+
+DOCS_YAML = """arch_staleness:
+  threshold_commits: 20
+  files:
+    - docs/ARCHITECTURE.md
+    - docs/diagrams/architecture.svg
+    - docs/diagrams/longrun-architecture-inventory.html
+"""
+
+
+def build_tree(root):
+    os.makedirs(os.path.join(root, "scripts"))
+    os.makedirs(os.path.join(root, "config"))
+    os.makedirs(os.path.join(root, "docs", "diagrams"))
+    os.makedirs(os.path.join(root, "src"))
+    shutil.copy(os.path.join(REPO, "scripts", "arch_inventory.py"),
+                os.path.join(root, "scripts", "arch_inventory.py"))
+    with open(os.path.join(root, "config", "docs.yaml"), "w", encoding="utf-8") as f:
+        f.write(DOCS_YAML)
+    with open(os.path.join(root, "src", "sample.py"), "w", encoding="utf-8") as f:
+        f.write("def hello():\n    return 1\n")
+    with open(os.path.join(root, "docs", "ARCHITECTURE.md"), "w", encoding="utf-8") as f:
+        f.write(CONFLICT_MD)
+    with open(os.path.join(root, "docs", "diagrams", "architecture.svg"), "w", encoding="utf-8") as f:
+        f.write(CONFLICT_SVG)
+    with open(os.path.join(root, "docs", "diagrams",
+                           "longrun-architecture-inventory.html"), "w", encoding="utf-8") as f:
+        f.write(CONFLICT_HTML)
+    _run(["git", "init", "-q"], root)
+    _run(["git", "add", "-A"], root)
+    _run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+          "commit", "-qm", "seed"], root)
+
+
+MARKERS = ("<<<<<<<", ">>>>>>>", "\n=======\n")
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="arch-heal-")
+    try:
+        build_tree(tmp)
+        script = os.path.join(tmp, "scripts", "arch_inventory.py")
+        r = _run([sys.executable, script, "--stamp", "abc1234"], tmp)
+        check("one generator run on conflicted tree exits 0",
+              r.returncode == 0, (r.stdout + r.stderr)[:400])
+
+        stamped = ["docs/ARCHITECTURE.md",
+                   "docs/diagrams/architecture.svg",
+                   "docs/diagrams/longrun-architecture-inventory.html"]
+        texts = {}
+        for rel in stamped:
+            with open(os.path.join(tmp, rel), encoding="utf-8") as f:
+                texts[rel] = f.read()
+        check("no conflict markers remain in any stamped file",
+              all(not any(m in t for m in MARKERS) for t in texts.values()),
+              [rel for rel, t in texts.items() if any(m in t for m in MARKERS)])
+        check("exactly one fresh stamp per stamped file",
+              all(t.count("arch-stamp:") == 1 and "commit=abc1234" in t
+                  for t in texts.values()),
+              {rel: t.count("arch-stamp:") for rel, t in texts.items()})
+        svg = texts["docs/diagrams/architecture.svg"]
+        check("body hunk collapsed to first (HEAD) side",
+              "head-body" in svg and "branch-body" not in svg, svg[:300])
+        check("inventory body regenerated (sample.py listed)",
+              "src/sample.py" in texts["docs/ARCHITECTURE.md"]
+              and "src/sample.py" in
+              texts["docs/diagrams/longrun-architecture-inventory.html"])
+
+        r2 = _run([sys.executable, script, "--check"], tmp)
+        check("--check passes after the healing run",
+              r2.returncode == 0, (r2.stdout + r2.stderr)[:400])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
+    return 0 if all(RESULTS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
