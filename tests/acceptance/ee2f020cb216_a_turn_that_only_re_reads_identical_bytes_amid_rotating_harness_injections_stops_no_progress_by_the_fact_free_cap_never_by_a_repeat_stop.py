@@ -136,8 +136,13 @@ check("H2 never a repeat stop, never the steps budget",
 check("H3 the durable turn.no_progress event fired",
       any(k == "turn.no_progress" for k, _d in evH),
       "events=%s" % [k for k, _d in evH][-6:])
-check("H4 the stop is prompt (fact_free_rounds=8, far under the iters cap)",
-      nH <= 12, "model_rounds=%d" % nH)
+# 2026-12-29 (operator): empty-plan fact-free stops now earn bounded
+# recoveries (no_progress_recoveries=3 x fact_free_rounds=8) before the
+# honest stop — the spin still ends as no_progress, just after the nudge
+# rounds instead of on the first cap. Bound: 8 + 3*8 + slack, far under
+# the iters cap (120 in this pin's env).
+check("H4 the stop is bounded (fact_free x (1+recoveries), under iters cap)",
+      nH <= 40, "model_rounds=%d" % nH)
 
 # ---- I: re-reads interleaved with NEW FACTS complete -------------------------
 def script_i(n):

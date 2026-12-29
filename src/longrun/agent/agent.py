@@ -3764,14 +3764,22 @@ def _no_progress_recovery_text(sess: dict) -> str:
         n_open = len(open_nodes)
     except Exception:  # noqa: BLE001
         n_open = 0
+    if n_open:
+        return (
+            "NO_PROGRESS RECOVERY — the last rounds produced no new fact (identical "
+            "re-reads / re-polls), so instead of closing the turn the harness "
+            "auto-continues: %d task(s) are still OPEN. Change strategy NOW: do not "
+            "re-emit the same call; take the named next call for the current step "
+            "(mark it doing, act, mark done with evidence), or split/block the "
+            "step with the exact blocker. Closing with steps open is not an option."
+            % n_open)
     return (
         "NO_PROGRESS RECOVERY — the last rounds produced no new fact (identical "
-        "re-reads / re-polls), so instead of closing the turn the harness "
-        "auto-continues: %d task(s) are still OPEN. Change strategy NOW: do not "
-        "re-emit the same call; take the named next call for the current step "
-        "(mark it doing, act, mark done with evidence), or split/block the "
-        "step with the exact blocker. Closing with steps open is not an option."
-        % n_open)
+        "re-reads / re-polls / refused repeats), so instead of closing the turn "
+        "the harness auto-continues. Change strategy NOW: do not re-emit the "
+        "same call — take the named next call for the request (if it needs "
+        "several steps, todo.write them first), or deliver the final result "
+        "in plain prose if the work is actually done.")
 
 
 def _goal_recovery_nudge(sess: dict, stale: bool = False) -> str:
@@ -10048,14 +10056,20 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         "no_progress_recoveries", 0) or 0)
                 except Exception:  # noqa: BLE001
                     _np_max = 0
-                if _np_open and _np_recoveries < _np_max:
+                # 2026-12-29 (operator): recovery also fires with NO open
+                # steps — an empty-plan turn spinning on identical refusals
+                # (the 05:32 screenshot) must get the strategy-change nudge
+                # and bounded extra rounds, not a bare no_progress stop.
+                # The nudge text adapts (0 open -> write the plan / answer).
+                if _np_recoveries < _np_max:
                     _np_recoveries += 1
                     _fact_stale = 0
                     _kg_stale = 0
                     _fact_mark = len(_progress_hashes)
                     _fact_att_mark = _fact_attempts
                     on_event("turn.no_progress_recovery", session=sess["id"],
-                             rounds=_np_recoveries, open=len(_np_open))
+                             rounds=_np_recoveries, open=len(_np_open),
+                             empty_plan=not _np_open)
                     _inject(_no_progress_recovery_text(sess), "continue")
                     continue
                 _kg_stop_reason = "no_progress"
