@@ -333,6 +333,7 @@ _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit c
   LONGRUN_EDITS_DIR="$2/edits" \
   LONGRUN_RUNS_DIR="$2/runs" \
   LONGRUN_ROLES_DIR="$2/roles" \
+  LONGRUN_REMAINS_DIR="$2/remains" \
   LONGRUN_COSTS_DIR="$2/costs" \
   LONGRUN_THREADS_DIR="$2/threads" \
   LONGRUN_PRICES_FILE="$2/prices.json" \
@@ -353,8 +354,8 @@ _run_one() {
   start_ms="$(date +%s%3N)"
   printf 'START %-42s %s\n' "$name" "$(date -u +%FT%TZ)" >> "$PROGRESS"
   mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
-           "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/home" "$d/workspaces" \
-           "$d/matrix_src" "$d/matrix_dot"
+           "$d/roles" "$d/remains" "$d/costs" "$d/threads" "$d/data" "$d/home" \
+           "$d/workspaces" "$d/matrix_src" "$d/matrix_dot"
   _isolated_py "$t" "$d"
   test_status=$?
   # 2026-11-18 (release gate): a test killed by a SIGNAL (rc>128 — the 7 SIGSEGV of

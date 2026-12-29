@@ -20,7 +20,8 @@ from longrun.core.events import (active_sessions, forget_session_runtime,
                                  owns_turn, publish, session_active, turn_lock)
 from longrun.util.fswrite import read_json, write_json, write_text
 from longrun.util.paths import (DATA_DIR, SESSIONS_DIR, THREADS_DIR,
-                                GOALS_DIR, ROLES_DIR, REPO_ROOT as REPO, JOBSEQ_FILE)
+                                GOALS_DIR, ROLES_DIR, REMAINS_DIR,
+                                REPO_ROOT as REPO, JOBSEQ_FILE)
 from longrun.util.steering import (clear_abort, forget_steers, live_steers,
                                    push_abort)
 from longrun.util.tracing import (forget_real_tokens, git_revision, git_dirty,
@@ -350,6 +351,7 @@ SESSION_FILE_STORES = (
     (SESSIONS_DIR, ".reports.jsonl"),       # the work-report ledger (round 164)
     (GOALS_DIR, ".json"),                   # goals/<sid>.json — the goal record (2d08bad6d39f)
     (ROLES_DIR, ".md"),                     # roles/<sid>.md — the per-session ROLE.md (2d08bad6d39f)
+    (REMAINS_DIR, ".json"),                 # remains/<sid>.json — the REMAINS-loop round counter (2026-12-29)
 )
 # NOT swept, deliberately: `costs/<sid>.json` is a HISTORICAL ledger aggregated
 # across the whole directory (`tools/promoted/cost.py`), so an old session's row

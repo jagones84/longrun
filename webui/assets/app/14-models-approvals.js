@@ -493,8 +493,8 @@ async function loadRemainsPill() {
   try {
     const r = await api("GET", "/api/tools");
     const x = (r && r.turn_verify) || {};
-    _paintRemainsPill(el, !!x.remains_enabled);
-    if ($("tvRemains")) $("tvRemains").checked = !!x.remains_enabled;
+    _paintRemainsPill(el, !!x.remains_loop);
+    if ($("tvRemains")) $("tvRemains").checked = !!x.remains_loop;
     if ($("tvRemainsMax")) $("tvRemainsMax").value = (x.remains_max_rounds ?? 3);
   } catch (_) { _paintRemainsPill(el, false); }
 }
@@ -503,17 +503,17 @@ async function toggleRemainsLoop() {
   try {
     const cur = await api("GET", "/api/tools");
     const x = (cur && cur.turn_verify) || {};
-    const next = !x.remains_enabled;
+    const next = !x.remains_loop;
     const r = await api("POST", "/api/tools", {turn_verify: {
       enabled: x.enabled !== false,
       model: x.model || "",
       max_rounds: (x.max_rounds ?? 2),
-      remains_enabled: next,
+      remains_loop: next,
       remains_max_rounds: (x.remains_max_rounds ?? 3),
     }});
     if (!r || r.ok === false) throw new Error((r && r.error) || "save failed");
     const y = (r && r.turn_verify) || {};
-    _paintRemainsPill(el, ("remains_enabled" in y) ? !!y.remains_enabled : next);
+    _paintRemainsPill(el, ("remains_loop" in y) ? !!y.remains_loop : next);
     if ($("tvRemains")) $("tvRemains").checked = next;
     toast("remains loop: " + (next ? "on" : "off"), next ? "ok" : "warn");
   } catch (e) { toast("remains loop not saved — " + String(e), "err"); }

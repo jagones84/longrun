@@ -4909,6 +4909,16 @@ def _update_policy(body):
                 tv["max_rounds"] = max(0, int(src["max_rounds"]))
             except (TypeError, ValueError):
                 pass
+        # 2026-12-29: the OPTIONAL REMAINS loop (same turn_verify section). ON
+        # starts a fresh turn from the agent's own non-empty **REMAINS** block;
+        # `remains_max_rounds` bounds the chain.
+        if "remains_loop" in src:
+            tv["remains_loop"] = bool(src["remains_loop"])
+        if src.get("remains_max_rounds") is not None:
+            try:
+                tv["remains_max_rounds"] = max(0, int(src["remains_max_rounds"]))
+            except (TypeError, ValueError):
+                pass
         registry.save_config(cfg)
         registry.load_config(reload=True)
         _publish("tools.update", turn_verify=dict(tv))
