@@ -99,8 +99,8 @@ check("C1 a multi-line truncated read keeps the LINE resume",
 sess = {"id": "sess-c71289ed51dd"}
 oneline = "Z" * (int(agent.CHAT_TOOL_OBS_LIMIT) + 5000)
 ref = agent.offload_observation(sess, "evolve.review", oneline)
-check("D1 a one-line offload ref spells the BYTE window",
-      "start_byte" in ref and '"start_line":1' not in ref, ref[:300])
+check("D1 a one-line offload ref spells the LINE window (file is wrapped, 399beebc3909)",
+      '"start_line":1' in ref and "start_byte" not in ref, ref[:300])
 
 # ---- E · the offload file is complete; multi-line keeps the line window ----
 root = os.path.join(TMP, "data", "offload", "sess-c71289ed51dd")
@@ -109,8 +109,8 @@ full = ""
 if files:
     with open(os.path.join(root, files[0]), encoding="utf-8") as f:
         full = f.read()
-check("E1 the offload file holds the FULL one-line payload", full == oneline,
-      (len(full), len(oneline)))
+check("E1 the offload file holds the FULL payload (wrapped, 399beebc3909)",
+      full.replace("\n", "") == oneline, (len(full), len(oneline)))
 multi2 = "x" * int(agent.CHAT_TOOL_OBS_LIMIT) + "\nEND-MARKER\n" + ("y" * 12000)
 ref2 = agent.offload_observation({"id": "sess-c71289ed51dd-2"}, "shell", multi2)
 check("E2 a multi-line offload ref keeps the LINE window",
@@ -126,8 +126,8 @@ while p2 and g2 < 200:
     if not r.get("truncated"):
         break
     st = r.get("next_start_byte", st + 1)
-check("F1 the offloaded one-line file is fully recoverable by byte offset",
-      "".join(got) == oneline, (len("".join(got)), len(oneline)))
+check("F1 the offloaded one-line file is fully recoverable by byte offset (wrapped)",
+      "".join(got).replace("\n", "") == oneline, (len("".join(got)), len(oneline)))
 
 print("%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

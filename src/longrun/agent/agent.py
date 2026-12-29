@@ -3850,6 +3850,31 @@ def _clean_offload(text):
     return t
 
 
+def _readable_offload_text(clean):
+    """Return the text to write for an offload, readable on disk.
+
+    A single LONG line (e.g. a 33k-char minified JSON `evolve.review` result)
+    is intact on disk but looks truncated in an editor and cannot be read
+    back by line. Pretty-print it when it is JSON (lossless round-trip:
+    ``json.loads`` of the file equals the original object); otherwise
+    hard-wrap at 200 chars (removing the inserted newlines restores the
+    exact payload). Multi-line payloads are returned byte-identical — a
+    reader may expect them raw, and reformatting them would change data.
+    """
+    if "\n" in clean or len(clean) <= 2000:
+        return clean
+    try:
+        obj = json.loads(clean)
+    except Exception:  # noqa: BLE001 — not JSON; fall through to wrapping
+        obj = None
+    if isinstance(obj, (dict, list)):
+        pretty = json.dumps(obj, indent=2, ensure_ascii=False)
+        if "\n" in pretty:
+            return pretty
+        clean = pretty
+    return "\n".join(clean[i:i + 200] for i in range(0, len(clean), 200))
+
+
 def offload_observation(sess, tool, text, tail=None):
     """JAG-88 (harness layer L2 — context budgeting): keep big tool outputs OUT
     of the model's context but NEVER lose them.
@@ -3875,12 +3900,13 @@ def offload_observation(sess, tool, text, tail=None):
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(tool))[:40] or "tool"
     fallback = ("Observation for tool %s:\n%s%s"
                 % (tool, clean[:CHAT_TOOL_OBS_LIMIT], tail))
+    written = _readable_offload_text(clean)
     try:
         outdir = os.path.join(DATA_DIR, "offload", sess["id"])
         os.makedirs(outdir, exist_ok=True)
         path = os.path.join(outdir, "%03d_%s.txt" % (seq, safe))
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write(clean)
+            fh.write(written)
     except Exception:  # noqa: BLE001 — offload must never kill the turn
         return fallback
     # 725f250ea9e0: the offload dir is a store, so its WRITER bounds it — the same rule as
@@ -3893,7 +3919,7 @@ def offload_observation(sess, tool, text, tail=None):
         _stores.prune_offload(session_id=sess["id"])
     except Exception:  # noqa: BLE001 — a sweep must never kill the turn
         pass
-    lines = clean.count("\n") + 1
+    lines = written.count("\n") + 1
     head = clean[:_OFFLOAD_HEAD]
     # The window a read-back may ask for must FIT the observation budget, or the
     # read comes back oversized and is offloaded AGAIN: the note telling the model
