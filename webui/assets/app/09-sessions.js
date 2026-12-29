@@ -885,23 +885,46 @@ function _orgInfo(ag) {
     ancestors,
   };
 }
-function _orgCollapsed() {
-  try { return new Set(JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]")); }
-  catch (e) { return new Set(); }
+/* J30.1: fold state is scoped PER RAIL GROUP ("groupKey|bossSession").
+   A fold made in Pinned must never hide rows in a team group: the old
+   global boss-session set hid every T6 member when A1/A25 was folded
+   in Pinned, and the undo arrow was not in T6. Legacy bare boss ids
+   (no "|") are ignored on read and dropped on write - self-healing. */
+function _orgFoldKey(groupKey, bossSession) {
+  return (groupKey || "__none__") + "|" + bossSession;
 }
-function _orgSetCollapsed(set) {
-  try { localStorage.setItem("sf_org_collapsed_bosses", JSON.stringify([...set])); } catch (e) {}
+function _orgCollapsed(groupKey) {
+  try {
+    const raw = JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]");
+    const all = new Set(Array.isArray(raw) ? raw : []);
+    const prefix = (groupKey || "__none__") + "|";
+    const out = new Set();
+    all.forEach(k => { if (typeof k === "string" && k.startsWith(prefix)) out.add(k.slice(prefix.length)); });
+    return out;
+  } catch (e) { return new Set(); }
+}
+function _orgSetCollapsed(set, groupKey) {
+  try {
+    const prefix = (groupKey || "__none__") + "|";
+    let kept = [];
+    try { const raw = JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]"); kept = (Array.isArray(raw) ? raw : []).filter(k => typeof k === "string" && k.includes("|") && !k.startsWith(prefix)); } catch (e) {}
+    set.forEach(boss => kept.push(_orgFoldKey(groupKey, boss)));
+    localStorage.setItem("sf_org_collapsed_bosses", JSON.stringify(kept));
+  } catch (e) {}
 }
 /* Fold/unfold one boss: hide or show every row in the SAME group whose ancestor
    chain contains it. Local paint only — the rows are already in the DOM. */
 function _toggleOrgBoss(rowEl, bossSession) {
-  const set = _orgCollapsed();
+  const sec0 = rowEl.closest ? rowEl.closest(".sgroup") : null;
+  const groupKey = rowEl.dataset.groupKey || (sec0 && sec0.dataset.groupKey) || "__none__";
+  const set = _orgCollapsed(groupKey);
   const fold = !set.has(bossSession);
   if (fold) set.add(bossSession); else set.delete(bossSession);
-  _orgSetCollapsed(set);
-  const sec = rowEl.closest ? rowEl.closest(".sgroup") : null;
+  _orgSetCollapsed(set, groupKey);
+  const sec = sec0;
   const scope = sec || document;
   scope.querySelectorAll(".sess[data-org-ancestors]").forEach(r => {
+    if ((r.dataset.groupKey || "__none__") !== groupKey) return;
     const anc = (r.dataset.orgAncestors || "").split(",").filter(Boolean);
     const hidden = anc.some(a => set.has(a));
     r.classList.toggle("orghidden", hidden);
@@ -1141,7 +1164,8 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // immediately before the context ring, always visible.
   const _org = _orgInfo(ag);
   const _isBoss = _org.kids.length > 0;
-  const _collapsedSet = _orgCollapsed();
+  const _groupKey = groupKey || "__none__";
+  const _collapsedSet = _orgCollapsed(_groupKey);
   const _orgHidden = _org.ancestors.some(a => _collapsedSet.has(a));
   // orgfold-left-bigger (operator, 2026-12-26): the right-side arrow was tiny
   // and the row tap (open chat) swallowed it. The fold now sits LEFT of the
