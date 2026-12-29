@@ -1011,6 +1011,35 @@ def _read_continuation(path, content, first_line=1):
                      % (len(content or ""), total, nxt, _dflt, path, nxt))}
 
 
+def _byte_continuation(path, content, start_byte=0):
+    """2026-12-30 (operator, session telegram): the resume for a NEWLINE-FREE chunk.
+
+    `_read_continuation` resumes by LINE, so a payload with no `\\n` — one huge
+    JSON line (the offload reference the harness hands the model), a minified
+    bundle, a single-line log — keeps `next_start_line` at the SAME value: every
+    follow-up read returned the identical bytes and the agent could never reach
+    the rest. The file was complete on disk, so it read as "truncated". A BYTE
+    offset always advances, so a newline-free chunk resumes by `start_byte`
+    (`_fs_read` accepts it). `first_line` has no meaning here — the whole point is
+    that line arithmetic cannot move — so this never emits `next_start_line`.
+    """
+    try:
+        total = os.path.getsize(path)
+    except OSError:
+        total = len(content or "")
+    try:
+        _dflt = int(ctx_limits.get("fs_read_max_bytes"))
+    except Exception:  # noqa: BLE001 — a hint is never worth a crash
+        _dflt = 65536
+    nbytes = len(str(content or "").encode("utf-8", errors="replace"))
+    nxt = int(start_byte) + nbytes
+    return {"total_bytes": total, "next_start_byte": nxt,
+            "hint": ("showing %d bytes (of %d); continue with start_byte=%d, "
+                     "max_bytes omitted — default %d; next call: "
+                     'fs.read {"path": "%s", "start_byte": %d}'
+                     % (nbytes, total, nxt, _dflt, path, nxt))}
+
+
 def _fs_read(args, run_id):
     roots = registry.tool_spec("fs.read")["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
@@ -1029,7 +1058,15 @@ def _fs_read(args, run_id):
                  else ctx_limits.get("fs_read_max_bytes"))
     start_line = args.get("start_line")
     end_line = args.get("end_line")
-    want_range = start_line is not None or end_line is not None
+    # 2026-12-30: a BYTE offset is the only resume a newline-free file can use
+    # (see `_byte_continuation`). A byte offset and a line range both point at
+    # data; the byte offset wins, so a caller that carries it always advances.
+    _raw_sb = args.get("start_byte")
+    try:
+        start_byte = max(0, int(_raw_sb)) if _raw_sb not in (None, "") else None
+    except (TypeError, ValueError):
+        start_byte = None
+    want_range = (start_line is not None or end_line is not None) and start_byte is None
 
     def _window(text, scan_capped=False):
         """Shape a text blob into the reply: whole-file bytes, or a line window."""
@@ -1037,7 +1074,11 @@ def _fs_read(args, run_id):
             content = text[:max_bytes]
             out = {"content": content, "truncated": len(text) > len(content)}
             if out["truncated"]:
-                out.update(_read_continuation(path, content))
+                # A newline-free chunk can only resume by BYTE (`_read_continuation`
+                # is line-based and would stall); see `_byte_continuation`.
+                out.update(_byte_continuation(path, content, start_byte or 0)
+                           if "\n" not in content
+                           else _read_continuation(path, content))
             return out
         view = _line_view(text, start_line, end_line, scan_capped=scan_capped)
         content = view.pop("content")
@@ -1066,7 +1107,7 @@ def _fs_read(args, run_id):
         from longrun.memory import docio as _docio
     except Exception:  # noqa: BLE001
         _docio = None
-    if _docio is not None and _docio.supported(path):
+    if _docio is not None and start_byte is None and _docio.supported(path):
         res = _docio.extract(path, max_kb=max(1024, max_bytes // 1024))
         text = res.get("text") or ""
         if not text:
@@ -1090,6 +1131,24 @@ def _fs_read(args, run_id):
         _remember_read(path)
         return {"ok": True, "path": path, "backend": "host", "sandboxed": False,
                 "exit_code": 0, **shaped}
+    if start_byte is not None:
+        # 2026-12-30 (operator, session telegram): a BYTE offset is the ONLY
+        # resume a newline-free file can use — `_read_continuation` is line-based
+        # and would hand back the SAME `next_start_line`, so the rest was
+        # unreachable and the file read as truncated though it was complete on
+        # disk. Read in BINARY so `start_byte` is a true byte offset and
+        # `max_bytes` stays a byte budget.
+        with open(path, "rb") as f:
+            f.seek(start_byte)
+            raw = f.read(max_bytes)
+            more = bool(f.read(1))
+        content = raw.decode("utf-8", errors="replace")
+        _remember_read(path)
+        out = {"ok": True, "path": path, "content": content, "bytes": len(content),
+               "truncated": more, "backend": "host", "sandboxed": False, "exit_code": 0}
+        if more:
+            out.update(_byte_continuation(path, content, start_byte))
+        return out
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         content = f.read(max_bytes)
         more = f.read(1)
@@ -1098,7 +1157,12 @@ def _fs_read(args, run_id):
            "truncated": bool(more),
            "backend": "host", "sandboxed": False, "exit_code": 0}
     if more:
-        out.update(_read_continuation(path, content))
+        # A newline-free chunk cannot resume by LINE: `_read_continuation` would
+        # return the SAME `next_start_line` and the model could never reach the
+        # rest. Fall to the BYTE resume (2026-12-30, operator session telegram).
+        out.update(_byte_continuation(path, content, 0)
+                   if "\n" not in content
+                   else _read_continuation(path, content))
     return out
 
 

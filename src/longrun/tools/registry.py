@@ -240,7 +240,11 @@ LEGACY_SCHEMAS = {
                                     "description": "last line to return (1-based, inclusive; omit for end of file)"},
                        "max_bytes": {"type": "integer",
                                      "description": ("cap on returned bytes (default: context.fs_read_max_bytes "
-                                                     "in config/tools.yaml)")}},
+                                                     "in config/tools.yaml)")},
+                       "start_byte": {"type": "integer",
+                                      "description": ("0-based byte offset to start at — a BYTE window, not a line "
+                                                      "range. The ONLY resume for a file with no line breaks "
+                                                      "(start_line cannot move on one line).")}},
         "required": ["path"],
         "subject": "path",
     },
