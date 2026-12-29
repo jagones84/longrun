@@ -2276,10 +2276,31 @@ def abort_op(name):
     if not n:
         return {"ok": False, "error": "invalid experiment name %r" % name}
     path = _worktree_path(n)
-    if not os.path.isdir(path):
-        return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
-    op = _in_progress(path)
+    op = _in_progress(path) if os.path.isdir(path) else ""
     if not op:
+        # Sanctioned exit from a PAUSED integration merge on the shared
+        # checkout (evolve.merge can leave MERGE_HEAD there when a later
+        # gate refuses): abort it ONLY when its MERGE_HEAD is already an
+        # ancestor of evo/<name> — the experiment's work already landed /
+        # was superseded, so nothing unique is lost. Any other paused
+        # merge is refused untouched, for a human to harmonise.
+        root = repo_root()
+        if _in_progress(root) == "merge":
+            mh = (_git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], root).get("out") or "").strip()
+            branch = EVO_PREFIX + n
+            if mh and is_ancestor(mh, branch):
+                r = _git(["merge", "--abort"], root)
+                if not r["ok"]:
+                    return {"ok": False, "name": n, "error": r["err"] or "merge --abort failed"}
+                return {"ok": True, "name": n, "aborted": "merge", "head": _head_sha(root)[:12],
+                        "stdout": ("aborted the paused integration merge in the shared checkout; "
+                                   "MERGE_HEAD %s is an ancestor of %s, so it is back to its "
+                                   "pre-merge state" % (mh[:12], branch))}
+            return {"ok": False, "name": n, "error": ("paused integration merge on the shared "
+                    "checkout refused: MERGE_HEAD %s is not an ancestor of %s — left untouched "
+                    "for a human to harmonise" % ((mh[:12] or "?"), branch))}
+        if not os.path.isdir(path):
+            return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
         return {"ok": False, "name": n, "error": ("no rebase or merge in progress in the "
                                                   "worktree")}
     r = _git([op, "--abort"], path)
