@@ -810,7 +810,11 @@ function _railLevelReset() {
   // are a cycle, so an early reset can run while that binding is still in its TDZ
   // (`typeof` on a TDZ import THROWS, it does not answer "undefined"). Hence the
   // try/catch: a repaint that is not available yet must never break a reset.
-  try { _paintRailToggle(); } catch (_) {}
+  try { _paintRailToggle(); } catch (e) {
+    // Only the cycle's TDZ binding is tolerated; a REAL repaint failure must
+    // still leave a trace instead of a silently stale toggle label.
+    if (!e || e.name !== "ReferenceError") console.error("rail toggle repaint failed", e);
+  }
 }
 function _railLevelStep() {
   _railLevel += _railLevelDir;

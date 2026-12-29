@@ -79,7 +79,8 @@ def _strip_js(src):
 def fn(src, name):
     """The body of `function NAME(...) { ... }`, brace-counted on the source with
     strings/comments blanked (a brace inside a string is not a brace)."""
-    m = re.search(r'function\s+' + re.escape(name) + r'\s*\([^)]*\)\s*\{', src)
+    m = re.search(r'(?:async\s+)?function\s*\*?\s+' + re.escape(name)
+                  + r'\s*\([^)]*\)\s*\{', src)
     if not m:
         return ''
     clean = _strip_js(src)
@@ -106,7 +107,8 @@ check('A3 it zeroes the level and the direction',
 check('A4 it repaints the container and the toggle',
       '_applyRailLevel()' in reset and '_paintRailToggle()' in reset, reset)
 check('A4b the toggle repaint is TDZ-safe (typeof on a TDZ import THROWS)',
-      'try { _paintRailToggle(); } catch (_) {}' in reset, reset)
+      'try { _paintRailToggle(); } catch (e) {' in reset
+      and 'e.name !== "ReferenceError"' in reset, reset)
 def _exported(src, name):
     m = re.search(r'export\s*\{([^}]*)\}', src)
     return bool(m) and any(p.strip().split(' as ')[-1] == name for p in m.group(1).split(','))
@@ -212,7 +214,8 @@ check('B6d the walk covered the whole tree, not a hand-picked file',
 # a DIRECT mutation grep, independent of the scope walk: every site that actually
 # toggles/adds/removes the class must belong to a resetting door.
 MUTATORS = {'webui/assets/app/23-layout-boot.js':
-            {'_restorePanes', 'toggleLeftPanel', 'revealActiveSession'}}
+            {'_restorePanes', 'toggleLeftPanel', 'revealActiveSession', '_toggleMobileDrawer'},
+            'webui/assets/app/15-feed.js': {'openTab'}}
 _mut_hits, _mut_bad = 0, []
 for _p in sorted(Path(REPO, 'webui').rglob('*.js')):
     rel = str(_p.relative_to(REPO)).replace(os.sep, '/')
@@ -266,8 +269,10 @@ check('C2 the auth rejection still skips the retry',
       and failfn.find('/unauthorized|401|forbidden/i') < failfn.find('_sessRetryN += 1'),
       failfn)
 loads = fn(SESS, 'loadSessions')
-check('C3 the coordinator still rejects (no catch swallowing it)',
-      bool(loads) and 'catch' not in loads, loads)
+check('C3 the coordinator still rejects (no catch clause swallowing it)',
+      bool(loads)
+      and not re.search(r'\bcatch\s*\(', _strip_js(loads))
+      and '.catch(' not in _strip_js(loads), loads)
 check('C4 the rebuild still clears before repainting',
       bool(load_once) and 'box.innerHTML = "";' in load_once, load_once[:200])
 
