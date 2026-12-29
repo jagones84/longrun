@@ -60,7 +60,7 @@ let goalRec = null;
 // 46f8c2b9c0e8: forget the goal synchronously on a session switch, so the bar
 // and the footer label can never answer for the PREVIOUS session while the
 // async loadGoal() for the new one is still in flight.
-function goalForget() { goalRec = null; }
+function goalForget() { goalRec = null; renderGoal(); }
 // JAG-2 (space): the verdict DETAIL is collapsed by default and opens on demand.
 let _goalVerdictOpen = false;
 

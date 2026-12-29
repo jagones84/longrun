@@ -73,6 +73,9 @@ runm = _read("src/longrun/model/runmetrics.py")
 check("W1 13-plan-goal exports goalForget clearing goalRec",
       "function goalForget()" in js13 and "goalRec = null" in js13
       and "goalForget" in js13.split("export {", 1)[-1])
+check("W1b goalForget also repaints (renderGoal hides the bar)",
+      "function goalForget() { goalRec = null; renderGoal(); }" in js13
+      and "bar.hidden = true" in js13.split("function renderGoal()", 1)[1][:500])
 check("W2 selectSession calls goalForget next to _docBarForget",
       "goalForget()" in js09 and "_docBarForget()" in js09)
 check("W3 stopLabel takes a goal-turn flag and gates the verdict on it",
