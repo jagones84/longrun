@@ -31,6 +31,19 @@ function _pendingUserAdd(sid, text, ts) {
   _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000) });
   if (_pendingUser.length > 8) _pendingUser.shift();   // bounded: the last turns only
 }
+/* 2026-12-29: a send the server REFUSED must not leave its optimistic entry
+   behind — `_reconcilePendingUser` would re-paint it on every history load
+   (operator screenshot: a YOU bubble for a message that reached nobody). */
+function _pendingDrop(sid, text) {
+  const t = String(text || "").trim();
+  if (!t) return;
+  for (let i = _pendingUser.length - 1; i >= 0; i--) {
+    const p = _pendingUser[i];
+    if ((!p.sid || !sid || p.sid === sid) && String(p.text || "").trim() === t) {
+      _pendingUser.splice(i, 1);
+    }
+  }
+}
 function _userBubblesText() {
   return [...document.querySelectorAll("#log .msg.user .bubble")]
     .map(b => (b.textContent || ""));
@@ -48,12 +61,18 @@ function _reconcilePendingUser(sid) {
   const _now = Date.now() / 1000;
   for (let i = _pendingUser.length - 1; i >= 0; i--) {
     const p = _pendingUser[i];
-    // A brand-new chat the server never named (a send that was refused) must not
-    // leak its bubble into ANOTHER session's transcript.
+    // 2026-12-29 (operator screenshot: a queued message was reproduced EVERY
+    // TURN, each repaint opening a new TURN group): a pending entry that the
+    // server never accepted was re-painted on every history load — forever.
+    // A pending snapshot is a bridge for a send that is still in flight: it
+    // expires with age and is painted AT MOST ONCE.
+    if ((_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
     if (!p.sid && (_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
     if (p.sid && p.sid !== sid) continue;
     if (_userBubblePresent(p.text)) { _pendingUser.splice(i, 1); continue; }
+    if (p._painted) { _pendingUser.splice(i, 1); continue; }
     p.sid = sid;
+    p._painted = true;
     who("user", p.text, p.ts);   // the painted snapshot predates the send: keep it
   }
 }
@@ -728,6 +747,11 @@ function flushQueue(sid) {
   if (sessionId !== s || turnSSE[s]) return;
   const q = _q(s);
   if (!q.length) return;
+  // 2026-12-29 (operator screenshot: a queued message was reproduced EVERY TURN):
+  // an item that already FAILED to send was put back at the front and re-flushed
+  // on the next `done` — for ever. A failed item stays in the queue, flagged,
+  // and is never auto-flushed again (the operator re-sends or removes it).
+  if (q[0] && q[0]._failed) return;
   const it = _qNorm(q.shift()); _qSave(s); renderQueue();
   if (it.raw) {
     // 2026-12-08 (operator: *"if i send the queued message it doesn't disappear from
@@ -756,7 +780,9 @@ function flushQueue(sid) {
     // A flush that FAILS must not eat the message: the item is back at the FRONT of
     // the queue (its own place) and, when this box carried it, back in the box too.
     if (p && typeof p.catch === "function") p.catch(err => {
-      const qq = _q(s); qq.unshift({ raw: it.raw, text: it.text, atts: it.atts });
+      // 2026-12-29: flag it — a failed item must NOT be auto-flushed again on
+      // the next `done` (that loop reproduced the message every turn).
+      const qq = _q(s); qq.unshift({ raw: it.raw, text: it.text, atts: it.atts, _failed: true });
       _qSave(s); renderQueue();
       if (_mine && inp) { inp.value = _before; _draftSaveSoon(s); }
       console.debug("flushQueue: send failed, message restored: " + err);
@@ -875,7 +901,7 @@ function _attachBlock() {
 }
 
 // M3: module exports
-export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _attachSwap, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
+export { _pendingUser, _pendingUserAdd, _pendingDrop, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _attachSwap, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
