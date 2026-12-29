@@ -161,11 +161,12 @@ check("C5 the bench arm does not resurrect a planner role in the config",
 
 # ---- D: the DELETE lifecycle cannot resurrect a session ---------------------
 st_src = _read("src", "longrun", "memory", "stores.py")
+trash_src = _read("src", "longrun", "memory", "trash.py")
 check("D1 a deleted transcript is MOVED to trash/, not unlinked",
-      "TRASH_DIR" in st_src and "os.replace(path, dest)" in st_src
-      and "_trash_move(f)" in st_src)
-check("D2 the trash is pruned (bounded)", "_prune_trash()" in st_src
-      and "_TRASH_KEEP" in st_src)
+      "TRASH_DIR" in trash_src and "os.replace(path, dest)" in trash_src
+      and "trash_move(f)" in st_src)
+check("D2 the trash is pruned (bounded)", "prune_trash()" in st_src
+      and "TRASH_KEEP" in trash_src)
 check("D3 a deleted id is REFUSED by the chat surface — no look-alike row",
       "def _open_session(" in http_src and "return get_or_create_session(sid, title" in http_src)
 check("D4 every chat path resolves through _open_session and 404s when it is gone",

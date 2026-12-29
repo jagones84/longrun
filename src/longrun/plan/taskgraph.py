@@ -498,7 +498,7 @@ def sweep_orphans(known_sessions=None, older_than_days=None):
             return {"moved": [], "kept": 0}
     known = {str(x) for x in known_sessions}
     cutoff = time.time() - max(0.0, days) * 86400.0
-    # the SAME trash `memory.stores._trash_move` uses (bounded: 200 files / 30 days)
+    # the SAME trash `memory.trash.trash_move` uses (bounded: 200 files / 30 days)
     trash = os.path.join(paths.DATA_DIR, "trash")
     moved, kept = [], 0
     try:

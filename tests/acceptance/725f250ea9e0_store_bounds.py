@@ -184,11 +184,11 @@ ok("M3 the delete is recoverable — the folders moved to trash, not unlinked",
    any("sess-A" in str(x) for x in removed), removed)
 
 # --- N) trash now caps DIRECTORIES too (725f250ea9e0) --------------------------------
-from longrun.memory import stores as _s2  # noqa: E402
+from longrun.memory import trash as _s2  # noqa: E402
 _s2.TRASH_DIR = os.path.join(TMP, "trash")
 os.makedirs(_s2.TRASH_DIR, exist_ok=True)
-_s2._TRASH_KEEP = 1
-_s2._TRASH_KEEP_SECS = 0
+_s2.TRASH_KEEP = 1
+_s2.TRASH_KEEP_SECS = 0
 old_dir = os.path.join(_s2.TRASH_DIR, "an-old-folder")
 os.makedirs(old_dir, exist_ok=True)
 with open(os.path.join(old_dir, "f"), "w", encoding="utf-8") as fh:
@@ -197,7 +197,7 @@ os.utime(old_dir, (time.time() - 90000, time.time() - 90000))
 new_file = os.path.join(_s2.TRASH_DIR, "a-new-file")
 with open(new_file, "w", encoding="utf-8") as fh:
     fh.write("x")
-_s2._prune_trash()
+_s2.prune_trash()
 ok("N1 an over-cap trash DIRECTORY is removed, the newest entry stays",
    not os.path.exists(old_dir) and os.path.exists(new_file))
 
