@@ -873,8 +873,9 @@ def create(name, base=None):
 
     Deterministic guarantee: the base commit is tagged `evo/base-<name>` BEFORE
     the worktree exists, so the experiment always has a named restore point.
-    Refuses when the switch is off, the name is unsafe, or the branch/worktree
-    already exist.
+    Refuses when the switch is off or the name is unsafe. An already-existing
+    branch is REUSED idempotently (ok=True, reused=True) — a hard refusal
+    there looped callers into fact-free spins (2026-12-29).
     """
     if not enabled():
         return _refused("create")
@@ -882,9 +883,17 @@ def create(name, base=None):
     if not n:
         return {"ok": False, "error": "invalid experiment name %r (letters, digits, ._-)" % name}
     branch = EVO_PREFIX + n
-    if _branch_exists(branch):
-        return {"ok": False, "error": "branch %r already exists" % branch, "branch": branch}
     path = _worktree_path(n)
+    if _branch_exists(branch):
+        # 2026-12-29 (operator): re-creating an existing experiment is an
+        # idempotent REUSE, never a hard refusal. A refused mint looped a
+        # delegating session into a fact-free spin (identical "already
+        # exists" failures -> no_progress stop) — the caller already holds
+        # the tree; hand it back with reused=True instead.
+        return {"ok": True, "name": n, "branch": branch, "path": path,
+                "reused": True,
+                "stdout": ("experiment %r already exists at %s (branch %s) — "
+                           "reused as-is; edit inside that tree" % (n, path, branch))}
     if os.path.exists(path):
         return {"ok": False, "error": "worktree path already exists: %s" % path}
     base_ref = str(base or "").strip() or str(_cfg().get("base_branch"))
