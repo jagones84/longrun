@@ -4667,7 +4667,35 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                               say=(say or None))
             return "subagent error: %s" % err
         sid = spawned["subagent_id"]
-        res = _sub.collect(sid, timeout=SUBAGENT_WAIT) or {}
+        res = _sub.collect(sid, timeout=SUBAGENT_WAIT,
+                           parent_session_id=sess["id"]) or {}
+        if res.get("steer_pending"):
+            # b37ecbf39d16: a steer arrived while the child runs. Return at
+            # once so the loop boundary can apply it; the child keeps running
+            # and stays collectable — this is NOT a failed delegation, so the
+            # delegated node is left untouched and the card carries no error.
+            on_event("tool.result", session=sess["id"], tool="subagent", ok=True,
+                     exit_code=0, backend="subagent",
+                     args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
+                           "run_id": spawned.get("run_id"), "role": role,
+                           "recalled": bool(recall)},
+                     output="steer pending — child still running",
+                     summary="subagent %s: steer pending, still running" % sid)
+            persist_tool_card(sess, "subagent", True,
+                              args={"aim": goal, "max_steps": max_steps,
+                                    "subagent_id": sid,
+                                    "run_id": spawned.get("run_id"),
+                                    "role": role, "recalled": bool(recall)},
+                              result="steer pending — child still running",
+                              exit_code=0, backend="subagent", node=node,
+                              after=after, say=(say or None))
+            return ("Subagent %s is still running — a steer arrived, so this "
+                    "wait returned early (the child was NOT stopped and is NOT "
+                    "failed). Act on the steer now. To collect the child later, "
+                    "once it has finished, re-enter with "
+                    '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}'
+                    " — do not re-enter while it is still running, that starts "
+                    "a second run under the same id." % (sid, sid))
         summary = str(res.get("summary") or "").strip()
         ok = bool(res.get("ok"))
         # JAG-320: remember the OUTCOME on the delegated step's node (durable, so a

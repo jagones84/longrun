@@ -1150,6 +1150,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "role": role,
         "worktree": worktree,
         "parent_run_id": parent_run_id,
+        "session": session,
         "output_schema": schema,
         "acceptance_criteria": criteria,
         "schema_retries": 0,
@@ -1471,11 +1472,18 @@ def _repair_once(entry, errors, timeout):
         return None
 
 
-def collect(subagent_id, timeout=None):
+def collect(subagent_id, timeout=None, parent_session_id=None):
     """Wait for a subagent to finish and return the result.
 
     If timeout is None, blocks indefinitely (the main agent loop has a
     max_steps counter, so this is bounded in practice).
+
+    `parent_session_id` (b37ecbf39d16): when the chat caller passes its
+    session id, the wait is STEER-AWARE — it polls in slices and, on a
+    pending steer for that session, returns
+    {"ok": False, "steer_pending": True, ...} WITHOUT popping `_running`,
+    so the child keeps running and stays collectable while the parent acts
+    on the steer. Without it, the wait/timeout behaviour is unchanged.
 
     Returns: {"ok": bool, "result": ..., "trace": [...], "summary": str}
     """
@@ -1528,9 +1536,35 @@ def collect(subagent_id, timeout=None):
                     "acceptance_ok": _acceptance.all_hold(_facc)}
         return {"ok": False, "error": "subagent %r not found" % subagent_id,
                 "schema_valid": None, "schema_errors": [], "schema_retries": 0}
-    if not entry["done"].wait(timeout=timeout):
-        return {"ok": False, "error": "subagent timeout", "subagent_id": subagent_id,
-                "schema_valid": None, "schema_errors": [], "schema_retries": 0}
+    # b37ecbf39d16 (autodebug 20261229-1830): steer-aware wait. The chat loop
+    # drains steers only at a step boundary, so one unbounded wait made a
+    # typed steer invisible until the child finished (measured 49 s late).
+    # Wait in slices; on a pending steer for the PARENT session return
+    # steer_pending WITHOUT popping `_running` — the child keeps running and
+    # stays collectable, and the caller acts on the steer now. No parent
+    # session (swarm/api/repair callers) -> timeout semantics unchanged.
+    _deadline = None if timeout is None else time.monotonic() + max(0.0, float(timeout))
+    while True:
+        if entry["done"].is_set():
+            break
+        if parent_session_id:
+            try:
+                from longrun.util import steering as _steering
+                _pending = _steering.has_steer(parent_session_id)
+            except Exception:  # noqa: BLE001 — a steer check must never break the wait
+                _pending = False
+            if _pending:
+                return {"ok": False, "steer_pending": True, "subagent_id": subagent_id,
+                        "error": "steer pending — child still running",
+                        "schema_valid": None, "schema_errors": [], "schema_retries": 0}
+        _slice = 0.5
+        if _deadline is not None:
+            _remain = _deadline - time.monotonic()
+            if _remain <= 0:
+                return {"ok": False, "error": "subagent timeout", "subagent_id": subagent_id,
+                        "schema_valid": None, "schema_errors": [], "schema_retries": 0}
+            _slice = min(_slice, _remain)
+        entry["done"].wait(timeout=_slice)
     # JAG-431r4b: pop the finished entry — _running/_DEPTH kept every completed
     # subagent forever (status() listed dead runs; both dicts grew unboundedly).
     with _lock:
