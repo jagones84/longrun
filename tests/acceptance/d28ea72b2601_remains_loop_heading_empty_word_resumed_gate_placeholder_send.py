@@ -104,13 +104,25 @@ try:
     out = _tools._sessions(
         {"action": "send", "session": "peer-1", "message": "placeholder"},
         "caller-1")
+    check("C1 sessions.send 'placeholder' is refused with the cause named",
+          out.get("ok") is False
+          and ("placeholder" in str(out.get("error") or "").lower()
+               or "label" in str(out.get("error") or "").lower()), out)
+    check("C2 nothing was delivered for the placeholder", delivered == [], delivered)
+    for _msg in ("Proceed", "Continue", "yes", "ok", "stop"):
+        _o = _tools._sessions(
+            {"action": "send", "session": "peer-1", "message": _msg}, "caller-1")
+        check("C3 short legitimate %r is ACCEPTED" % _msg,
+              _o.get("ok") is True, _o)
+    _n0 = len(delivered)
+    for _msg in ("tbd", "dummy"):
+        _o = _tools._sessions(
+            {"action": "send", "session": "peer-1", "message": _msg}, "caller-1")
+        check("C4 bare marker %r is REFUSED" % _msg,
+              _o.get("ok") is False, _o)
+    check("C5 nothing delivered for bare markers", len(delivered) == _n0, delivered)
 finally:
     (_tools._session_id, _tools._may_message, _tools._delivery.send) = _orig
-check("C1 sessions.send 'placeholder' is refused with the cause named",
-      out.get("ok") is False
-      and ("placeholder" in str(out.get("error") or "").lower()
-           or "label" in str(out.get("error") or "").lower()), out)
-check("C2 nothing was delivered for the placeholder", delivered == [], delivered)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

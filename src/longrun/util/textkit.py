@@ -696,3 +696,24 @@ def placeholder_reason(text):
         return ("apart from placeholder words it names no WORK (%r)" % text[:60])
     return ""
 
+
+def message_placeholder_reason(text):
+    """Message-door guard: refuse ONLY a bare placeholder marker.
+
+    Unlike placeholder_reason (job aims), there is NO size/word floor: short
+    legitimate peer messages ("Proceed", "Continue", "yes", "ok", "stop",
+    "no", "do it") pass. Refused only when stripping every marker leaves
+    fewer than TWO real words ("placeholder", "tbd", "xxx yyy").
+    """
+    text = str(text or "")
+    lowered = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    if not any(marker in lowered for marker in PLACEHOLDER_MARKERS):
+        return ""
+    stripped = lowered
+    for marker in PLACEHOLDER_MARKERS:
+        stripped = stripped.replace(marker, " ")
+    leftover = [w for w in stripped.split() if not w.isdigit() and len(w) > 1]
+    if len(leftover) < 3:
+        return ("apart from placeholder words it names no WORK (%r)" % text[:60])
+    return ""
+

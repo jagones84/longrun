@@ -335,7 +335,7 @@ def _steer(args, run_id=None):
     if not agent or not text:
         return _reject("agentcall.steer needs agent + message")
     from longrun.util import textkit as _tk
-    _ph = _tk.placeholder_reason(text)
+    _ph = _tk.message_placeholder_reason(text)
     if _ph:
         return _reject("agentcall.steer refused: message is a placeholder — %s" % _ph)
     dest, err = _resolve_delegate(agent, run_id)

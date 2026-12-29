@@ -4599,7 +4599,7 @@ def _sessions(args, run_id):
                     "error": "session and objective required for action=goal",
                     "backend": "host", "sandboxed": False}
         from longrun.util import textkit as _tk
-        _ph = _tk.placeholder_reason(objective)
+        _ph = _tk.message_placeholder_reason(objective)
         if _ph:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "goal refused: objective is a placeholder — %s" % _ph,
@@ -4643,7 +4643,7 @@ def _sessions(args, run_id):
         # d28ea72b2601: placeholder guard (shared with job.create aims) —
         # refuse BEFORE any delivery/idempotency bookkeeping, cause named.
         from longrun.util import textkit as _tk
-        _ph = _tk.placeholder_reason(_text)
+        _ph = _tk.message_placeholder_reason(_text)
         if _ph:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "send refused: message is a placeholder — %s" % _ph,
