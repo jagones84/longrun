@@ -1848,7 +1848,19 @@ def merge(name, push=False):
     # restore point is torn, and no `git merge` process is ever started.
     st = _git(["status", "--porcelain", "--untracked-files=no"])
     dirty = [ln[3:].strip() for ln in (st["out"] or "").splitlines() if ln.strip()]
-    if dirty:
+    # 2026-12-29 (measured: a service restart mid-merge left a PAUSED merge in the
+    # integration checkout — MERGE_HEAD present, 0 unmerged paths, the 10 staged
+    # files ARE the merge's own content). The gate below refused it as DIRTY, and
+    # every other door was guarded too (evolve.continue looks in the worktree,
+    # restore_trunk refuses UNIQUE edits, git commit is blocked on the shared
+    # checkout), so the merge could never be finished. When a merge is PAUSED with
+    # zero unmerged paths it is a RESUMABLE merge, not uncommitted work: fall
+    # through to the staged-MERGE_HEAD commit path below.
+    _paused_merge = (bool(dirty)
+                     and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]
+                     and not [ln for ln in (st["out"] or "").splitlines()
+                              if ln[:2] in ("UU", "AA", "DD", "AU", "UA", "DU", "UD")])
+    if dirty and not _paused_merge:
         return {"ok": False, "name": n, "branch": merge_branch, "dirty": dirty,
                 "error": ("the integration checkout %r is DIRTY (%d file(s): %s) — commit "
                           "inside a worktree or run evolve{action:'restore_trunk'} to drop "
@@ -1944,7 +1956,12 @@ def merge(name, push=False):
     # file, and a repo without the pair keeps the exact old one-command merge.
     _badge = self_target() and _badge_files_tracked()
     _arch = self_target() and _arch_files_tracked()
-    if _badge or _arch:
+    # 2026-12-29: a PAUSED merge (MERGE_HEAD, 0 unmerged paths) is already staged —
+    # running `git merge` again would fail with 'You have not concluded your
+    # merge'. Skip straight to the staged-MERGE_HEAD commit path below.
+    if _paused_merge:
+        m = {"ok": True, "out": "", "err": "", "code": 0}
+    elif _badge or _arch:
         m = _git(["merge", "--no-ff", "--no-commit", branch])
     else:
         m = _git(["merge", "--no-ff", "-m", msg, branch])
