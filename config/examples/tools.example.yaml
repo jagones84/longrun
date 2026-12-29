@@ -220,6 +220,8 @@ turn_verify:
   enabled: true
   model: ''
   max_rounds: 6
+  remains_loop: false
+  remains_max_rounds: 3
 agent_model:
   enabled: false
   timeout_secs: 300

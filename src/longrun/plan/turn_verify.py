@@ -28,6 +28,11 @@ The verifier FIRST classifies the operator's request:
   bounced as "incomplete" and derailed into an unbounded work loop).
 """
 
+import json
+import os
+import re
+import time
+
 from longrun.plan import judge
 
 # 2026-12-06 (operator: "i have credit idiot"): the DEFAULT model was still the
@@ -42,6 +47,8 @@ TURN_VERIFY_DEFAULTS = {
     "enabled": True,
     "model": "",
     "max_rounds": 2,
+    "remains_loop": False,
+    "remains_max_rounds": 3,
 }
 
 
