@@ -95,11 +95,23 @@ function grab(name) {
   }
 }
 function fakeEl(tag) {
+  // 2026-12-29: _proseFold now writes `det.dataset.full` (the copy-button
+  // source) — the fake element needs a dataset or the eval throws.
   return { tag: tag, children: [], _text: "", className: "", innerHTML: "",
+           dataset: {},
            appendChild(c) { this.children.push(c); return c; },
-           setAttribute() {}, querySelector() { return null; } };
+           setAttribute() {},
+           // 2026-12-29: the renderer attaches a copy button to <summary>
+           // (itemCopyBtn) — give the fake node a summary child for it.
+           querySelector(sel) {
+             if (sel === "summary") return (this._sum = this._sum || {appendChild() {}});
+             return null;
+           } };
 }
 global.document = { createElement: (t) => fakeEl(t) };
+// 2026-12-29: the renderer attaches a copy button (itemCopyBtn, defined in
+// 05-transcript.js) — stub it for the isolated eval.
+global.itemCopyBtn = () => fakeEl("button");
 const TOOL_SVG = { thought: "<svg/>" };
 const esc = (s) => String(s);
 const _proseFold = eval("(" + grab("_proseFold") + ")");
