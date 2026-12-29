@@ -913,12 +913,12 @@ function _restorePanes() {
   document.body.classList.toggle("collapsed-right", !!v.r);
 }
 function toggleLeftPanel() {
-  if (_vw() <= 900) return _toggleMobileDrawer("left");
-  const cls = _overlayLeft() ? "show-left" : "collapsed-left";
-  // The DESKTOP class HIDES the panel (`collapsed-left`), the overlay one SHOWS it —
-  // so "was it on screen" is the only honest test of which way this click goes.
+  // Read BEFORE the flip: the DESKTOP class HIDES the panel (`collapsed-left`), the
+  // overlay one SHOWS it — so "was it on screen" is the only honest test of which
+  // way this click goes (967cf40eaef4 pins the two lines below verbatim).
   const wasShown = _panelShown('[data-col="sessions"]');
-  document.body.classList.toggle(cls);
+  if (_vw() <= 900) return _toggleMobileDrawer("left");
+  else document.body.classList.toggle(_overlayLeft() ? "show-left" : "collapsed-left");
   // 2026-12-27: only the SHOW direction clears the stepped fold — hiding the panel
   // must never cost the operator the fold they chose.
   if (!wasShown) _railLevelReset();
