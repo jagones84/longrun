@@ -54,6 +54,31 @@ check("P7 numbered / bulleted prefixes are stripped",
       == ["first", "second", "third"])
 check("P8 a blank/None answer is empty", remains_loop.parse_remains("") == []
       and remains_loop.parse_remains(None) == [])
+# Regression (evo/remains-heading-parse): a prose MENTION of the word must not
+# open a block -- the heading must start the line. Measured live: the sentence
+# below was parsed as a heading and every following paragraph became an item.
+check("P9 a prose line mentioning REMAINS mid-sentence opens NO block",
+      remains_loop.parse_remains(
+          "Some prose about what REMAINS to be done later.\n\n"
+          "A following paragraph.\n\n- not an open item") == [],
+      remains_loop.parse_remains(
+          "Some prose about what REMAINS to be done later.\n\n"
+          "A following paragraph.\n\n- not an open item"))
+check("P10 the exact measured sentence opens NO block",
+      remains_loop.parse_remains(
+          "Close with verdict -> DONE / VERIFIED / REMAINS, plus a feedback block\n"
+          "- a following bullet\n- another bullet") == [],
+      remains_loop.parse_remains(
+          "Close with verdict -> DONE / VERIFIED / REMAINS, plus a feedback block\n"
+          "- a following bullet\n- another bullet"))
+check("P11 REMAINS: heading form works",
+      remains_loop.parse_remains("REMAINS:\n- colon item") == ["colon item"],
+      remains_loop.parse_remains("REMAINS:\n- colon item"))
+check("P12 **REMAINS** heading with bullets yields the bullets",
+      remains_loop.parse_remains("**REMAINS**\n- alpha\n- beta") == ["alpha", "beta"],
+      remains_loop.parse_remains("**REMAINS**\n- alpha\n- beta"))
+check("P13 **REMAINS**\\nnothing means NO open items",
+      remains_loop.parse_remains("**REMAINS**\nnothing") == [])
 
 # ---- decide: the loop is OFF by default, bounded, and never resets silently
 check("D1 disabled + open items => do NOT continue (reason disabled)",
