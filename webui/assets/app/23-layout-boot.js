@@ -913,9 +913,15 @@ function _restorePanes() {
   document.body.classList.toggle("collapsed-right", !!v.r);
 }
 function toggleLeftPanel() {
-  _railLevelReset();   // 2026-12-27: the panel toggle shows the rail, never a folded one
   if (_vw() <= 900) return _toggleMobileDrawer("left");
-  else document.body.classList.toggle(_overlayLeft() ? "show-left" : "collapsed-left");
+  const cls = _overlayLeft() ? "show-left" : "collapsed-left";
+  // The DESKTOP class HIDES the panel (`collapsed-left`), the overlay one SHOWS it —
+  // so "was it on screen" is the only honest test of which way this click goes.
+  const wasShown = _panelShown('[data-col="sessions"]');
+  document.body.classList.toggle(cls);
+  // 2026-12-27: only the SHOW direction clears the stepped fold — hiding the panel
+  // must never cost the operator the fold they chose.
+  if (!wasShown) _railLevelReset();
   _persistPanes();
   _settleHandles();
 }
@@ -995,11 +1001,17 @@ function _copySessionPath() {
    selectSession / deep-link behaviour. */
 function revealActiveSession() {
   if (!sessionId) { toast("no active session"); return; }
-  _railLevelReset();   // 2026-12-27: revealing a row must not reveal it inside a hidden list
   if (!_panelShown('[data-col="sessions"]')) {           // (a) the panel itself
     if (_overlayLeft()) document.body.classList.add("show-left");
     else document.body.classList.remove("collapsed-left");
     _settleHandles();
+  }
+  // 2026-12-27: unfold ONLY when the reveal would land on a row the fold hides —
+  // revealing an already-visible row leaves the operator's fold alone. After a panel
+  // re-open the fold is already cleared (toggleLeftPanel), so this is the belt.
+  {
+    const ar = document.querySelector('#sessions .sess.active');
+    if (!ar || ar.getBoundingClientRect().height === 0) _railLevelReset();
   }
   _setForceExpandActive(true);                              // (b) expand its group(s) + re-render
   const sec = $("session-search"); if (sec && sec.value) sec.value = "";   // don't hide it behind a filter
