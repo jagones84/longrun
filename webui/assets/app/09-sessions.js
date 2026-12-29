@@ -799,6 +799,15 @@ function _applyRailLevel() {
   box.classList.toggle("rail-lvl2", _railLevel >= 2);
   box.classList.toggle("rail-lvl3", _railLevel >= 3);
 }
+function _railLevelReset() {
+  // 2026-12-27 (operator: "the collapse of the sessions panel can cause the list
+  // of sessions to totally disappear"): the folded rail is a state of the PANEL's
+  // content, not of the panel's visibility — hiding and showing the panel must not
+  // bring back a rail whose every row is display:none.
+  _railLevel = 0; _railLevelDir = 1;
+  _applyRailLevel();
+  _paintRailToggle();
+}
 function _railLevelStep() {
   _railLevel += _railLevelDir;
   if (_railLevel >= 3) { _railLevel = 3; _railLevelDir = -1; }
@@ -1322,6 +1331,12 @@ function loadSessions() {
         _sessionsRefreshAgain = false;
         await _loadSessionsOnce();
       } while (_sessionsRefreshAgain);
+    } catch (e) {
+      // 2026-12-27: `_loadSessionsOnce` clears #sessions BEFORE it rebuilds the
+      // groups, so a throw mid-render left the rail permanently blank — no card, no
+      // retry, and no trace in the UI. A failed render is a failed load: paint the
+      // error card and let the existing self-retry bring the list back.
+      _sessionsLoadFailed(e && e.message ? e.message : e);
     } finally {
       _sessionsRefreshInFlight = null;
     }
@@ -1870,7 +1885,7 @@ async function _loadSessionsOnce() {
 }
 
 // M3: module exports
-export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _railLevelStep, _applyRailLevel, _railLevelNextLabel, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
+export { selectSession, _railLevelReset, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _railLevelStep, _applyRailLevel, _railLevelNextLabel, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
 
 // M3: registry for 01-core (leaf module) — getter keeps the binding live.
 Object.defineProperty(R, "_agents", { get: () => _agents });
