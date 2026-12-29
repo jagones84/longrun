@@ -1340,7 +1340,7 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
                  seed_history=rec.get("history") or [])
 
 
-def resume_parked(before=None, max_n=3):
+def resume_parked(before=None, max_n=3, background=False, on_done=None, timeout_s=10):
     """Resume the subagent runs a harness restart PARKED (2026-12-29).
 
     A shutdown park ends a run `done` with `termination="parked"` and the record
@@ -1355,6 +1355,29 @@ def resume_parked(before=None, max_n=3):
     `before` bounds the sweep to records created before that timestamp so a run
     parked by THIS boot is never re-entered. Returns {resumed, skipped}.
     """
+    # Finding 2/3: explicit None (not `or`) so a configured 0 disables the
+    # sweep; background=True runs off the boot path in a daemon thread.
+    try:
+        _max = 3 if max_n is None else int(max_n)
+    except (TypeError, ValueError):
+        _max = 0
+    if _max <= 0:
+        return {"resumed": [], "skipped": []}
+    if background:
+        def _sweep_bg():
+            try:
+                _r = resume_parked(before=before, max_n=_max, background=False,
+                                   timeout_s=timeout_s)
+            except Exception as e:  # noqa: BLE001
+                _r = {"resumed": [], "skipped": [{"id": "", "why": str(e)[:200]}]}
+            if on_done is not None:
+                try:
+                    on_done(_r)
+                except Exception:  # noqa: BLE001
+                    pass
+        threading.Thread(target=_sweep_bg, daemon=True,
+                         name="resume-parked-sweep").start()
+        return {"resumed": [], "skipped": [], "background": True}
     out = {"resumed": [], "skipped": []}
     try:
         if not os.path.isdir(SUBAGENT_DIR):
@@ -1365,7 +1388,7 @@ def resume_parked(before=None, max_n=3):
         except (TypeError, ValueError):
             cut = None
         for fn in sorted(os.listdir(SUBAGENT_DIR)):
-            if len(out["resumed"]) >= int(max_n or 0):
+            if len(out["resumed"]) >= _max:
                 break
             if not fn.endswith(".json"):
                 continue
@@ -1388,10 +1411,25 @@ def resume_parked(before=None, max_n=3):
                 out["skipped"].append({"id": sid, "why": "no id/goal in the record"})
                 continue
             try:
-                res = resume(sid, goal, parent_run_id=rec.get("parent"),
-                             max_steps=rec.get("max_steps"), model=rec.get("model"),
-                             role=rec.get("role"), session=rec.get("session"),
-                             worktree=rec.get("worktree"))
+                _box = {}
+                def _do_resume():
+                    try:
+                        res = resume(sid, goal, parent_run_id=rec.get("parent"),
+                            max_steps=rec.get("max_steps"), model=rec.get("model"),
+                            role=rec.get("role"), session=rec.get("session"),
+                            worktree=rec.get("worktree"))
+                        _box["res"] = res
+                    except Exception as e:  # noqa: BLE001
+                        _box["err"] = e
+                _th = threading.Thread(target=_do_resume, daemon=True)
+                _th.start()
+                _th.join(timeout_s if timeout_s and float(timeout_s) > 0 else None)
+                if _th.is_alive():
+                    out["skipped"].append({"id": sid, "why": "resume timeout"})
+                    continue
+                if "err" in _box:
+                    raise _box["err"]
+                res = _box.get("res")
             except Exception as e:  # noqa: BLE001 — a sweep must never break boot
                 out["skipped"].append({"id": sid, "why": str(e)[:200]})
                 continue

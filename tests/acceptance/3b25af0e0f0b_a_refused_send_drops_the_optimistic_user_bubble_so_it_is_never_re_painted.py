@@ -35,7 +35,7 @@ def check(name, ok, detail=""):
 trans = open(os.path.join(REPO, "webui", "assets", "app", "05-transcript.js"), encoding="utf-8").read()
 send = open(os.path.join(REPO, "webui", "assets", "app", "08-slash-send.js"), encoding="utf-8").read()
 
-check("A1 _pendingDrop is defined in 05-transcript.js", "function _pendingDrop(sid, text)" in trans)
+check("A1 _pendingDrop is defined in 05-transcript.js", "function _pendingDrop(sid, text, id)" in trans)
 check("A2 _pendingDrop is exported", "_pendingDrop," in trans)
 check("A3 08-slash-send.js imports _pendingDrop", "_pendingDrop" in send and "from './05-transcript.js'" in send)
 check("B1 the send-failure path calls _pendingDrop", "_pendingDrop(turnSession" in send)
@@ -71,7 +71,7 @@ _pendingDrop('s1', 'hello world');
 console.log(JSON.stringify(_pendingUser));
 """
     fn = None
-    i = trans.find("function _pendingDrop(sid, text)")
+    i = trans.find("function _pendingDrop(sid, text, id)")
     if i >= 0:
         fn = trans[i:trans.find("\n}\n", i) + 3]
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:

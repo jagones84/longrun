@@ -6248,8 +6248,14 @@ def main():
     # (three children of one session died that way). Bounded + fail-open.
     try:
         from longrun.agent import subagent as _sub
-        _ps = _sub.resume_parked(max_n=int((registry.load_config() or {}).get(
-            "runtime", {}).get("restart_resume_max", 3) or 3))
+        _boot_ts = time.time()
+        _cfg_max = (registry.load_config() or {}).get("runtime", {}).get("restart_resume_max", 3)
+        def _on_parked_done(_r):
+            if _r.get("resumed") or _r.get("skipped"):
+                publish("subagent.resume_parked", resumed=_r.get("resumed"),
+                        skipped=_r.get("skipped"))
+        _ps = _sub.resume_parked(before=_boot_ts, background=True, on_done=_on_parked_done,
+            max_n=(3 if _cfg_max is None else int(_cfg_max)))
         if _ps.get("resumed") or _ps.get("skipped"):
             publish("subagent.resume_parked", resumed=_ps.get("resumed"),
                     skipped=_ps.get("skipped"))
