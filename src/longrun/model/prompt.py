@@ -337,7 +337,7 @@ def _provider_role(sess, ws, ctx):
                     from longrun.agent import architect as _arch
                     if _arch.session_has_access(sid):
                         graph_tools = (
-                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. REUSE HYGIENE: a reused node keeps its old context — `sessions.peek` each one first, `sessions.reset`/`sessions.compact` before the run when the topic is completely new. WHEN TO CHOOSE: one task, one teammate -> `agentcall.launch`; ordered agents, or agents to create on the fly -> graph.\n")
+                            "\nGRAPH TOOLS (`graph.*`) for SHAPED work: graph.plan {nodes,edges} validates the DAG (no start); graph.start {id} founds agents (`agent:'A59'` REUSES it — no new agent); graph.dispatch {id,aim} runs ONE job; graph.status reads it back; graph.cleanup deletes only the agents it FOUNDED. REUSE HYGIENE: a reused node keeps its old context — `sessions.peek` each one first, then RESET BEFORE DELEGATE (Tools section, the ONE canonical rule). WHEN TO CHOOSE: one task, one teammate -> `agentcall.launch`; ordered agents, or agents to create on the fly -> graph.\n")
                 except Exception:  # noqa: BLE001 — prompt assembly must stay fail-open
                     pass
                 out += ("\n\n## Your team (org chart \u2014 rebuilt from live state every turn)\n"
