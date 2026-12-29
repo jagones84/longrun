@@ -13,7 +13,7 @@ import { _syncAttachmentBusyUI } from './05-transcript.js';
 import { _slashPluginOnly, _slashPluginsOnly, _slashSkillsOnly, attachFiles, copyText, toast, _setSlashSkillsOnly, _setSlashPluginsOnly, _setSlashPluginOnly} from './06-composer.js';
 import { micToggle, voiceUpgrade } from './07-voice.js';
 import { SLASH_BY_ID, _slashEntry, api, loadSlashCatalog, send } from './08-slash-send.js';
-import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _railLevelStep, _railLevelNextLabel, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _paintSessView} from './09-sessions.js';
+import { _forceExpandActive, _lastGroupKeys, _openGroups, _repaintCtx, _setAllGroups, _railLevelStep, _railLevelNextLabel, _railLevelReset, _teamsById, _wireSessMenuClose, loadSessions, selectSession, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _paintSessView} from './09-sessions.js';
 import { closeDirPicker, closeNewSess, createNewSession, loadHistory, newSession, reloadChat, rewindToTodo } from './10-session-actions.js';
 import { loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { _syncConfigFileSaveState } from './12-settings.js';
@@ -878,6 +878,9 @@ function _toggleMobileDrawer(side) {
   const opening = !body.classList.contains(cls);
   _closeDrawers();
   if (opening) {
+    // 2026-12-27: opening the drawer is showing the rail again, so a stepped fold
+    // from earlier must not hide every row inside it.
+    if (side === "left") _railLevelReset();
     body.classList.add(cls);
     const active = document.querySelector("#tabbar button.active");
     const activeName = active && active.dataset.tab;
@@ -910,8 +913,15 @@ function _restorePanes() {
   document.body.classList.toggle("collapsed-right", !!v.r);
 }
 function toggleLeftPanel() {
+  // Read BEFORE the flip: the DESKTOP class HIDES the panel (`collapsed-left`), the
+  // overlay one SHOWS it — so "was it on screen" is the only honest test of which
+  // way this click goes (967cf40eaef4 pins the two lines below verbatim).
+  const wasShown = _panelShown('[data-col="sessions"]');
   if (_vw() <= 900) return _toggleMobileDrawer("left");
   else document.body.classList.toggle(_overlayLeft() ? "show-left" : "collapsed-left");
+  // 2026-12-27: only the SHOW direction clears the stepped fold — hiding the panel
+  // must never cost the operator the fold they chose.
+  if (!wasShown) _railLevelReset();
   _persistPanes();
   _settleHandles();
 }
@@ -995,6 +1005,18 @@ function revealActiveSession() {
     if (_overlayLeft()) document.body.classList.add("show-left");
     else document.body.classList.remove("collapsed-left");
     _settleHandles();
+  }
+  // 2026-12-27: unfold ONLY when the reveal would land on a row the fold hides —
+  // revealing an already-visible row leaves the operator's fold alone. After a panel
+  // re-open the fold is already cleared (toggleLeftPanel), so this is the belt.
+  {
+    const ar = document.querySelector('#sessions .sess.active');
+    // A row that is NOT THERE is not a folded row (a filtered list must not cost the
+    // operator their fold), and a row measuring 0 inside a HIDDEN panel says nothing
+    // about the fold either — only a SHOWN panel whose active row measures 0 proves
+    // the fold is hiding it.
+    if (ar && _panelShown('[data-col="sessions"]')
+        && ar.getBoundingClientRect().height === 0) _railLevelReset();
   }
   _setForceExpandActive(true);                              // (b) expand its group(s) + re-render
   const sec = $("session-search"); if (sec && sec.value) sec.value = "";   // don't hide it behind a filter

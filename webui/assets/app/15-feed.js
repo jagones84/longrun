@@ -28,7 +28,7 @@ import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobS
 import { _applyFinalReply, _attachmentPending, _goalVerdictRow, _q, _resetChatTree, _userBubblePresent, flushQueue } from './05-transcript.js';
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
-import { _agentNum, _agents, _sidebarOrder, loadAgents, loadSessions, openSessMenu, selectSession } from './09-sessions.js';
+import { _agentNum, _agents, _sidebarOrder, _railLevelReset, loadAgents, loadSessions, openSessMenu, selectSession } from './09-sessions.js';
 import { loadHistory, reloadChat } from './10-session-actions.js';
 import { _isum, loadCtx, loadRulesPanel } from './11-context-costs.js';
 import { loadSettingsForms } from './12-settings.js';
@@ -1682,6 +1682,10 @@ function openTab(name) {
   try { _closeSessionsChrome(); } catch (_) {}
   const btn = document.querySelector('#tabbar button[data-tab="' + name + '"]');
   const wasActive = !!btn && btn.classList.contains("active");
+  // 2026-12-27: capture the drawer state BEFORE `_closeDrawers()` hides both, so the
+  // fold reset below is driven by a real hidden->shown transition and never by a
+  // same-state repaint.
+  const leftWasShown = document.body.classList.contains("show-left");
   _closeDrawers();
   if (name === "chat" || wasActive) { _setTabbarActive("chat"); _settleHandles(); return; }
   _setTabbarActive(name);
@@ -1694,6 +1698,9 @@ function openTab(name) {
     return;
   }
   if (t) {
+    // 2026-12-27: the phone tab bar is a second door onto the sessions rail — a
+    // stepped fold left from an earlier gesture must not blank the drawer it opens.
+    if (t.side === "left" && !leftWasShown) _railLevelReset();
     document.body.classList.add(t.side === "left" ? "show-left" : "show-right");
     const bd = $("backdrop"); if (bd) bd.classList.add("show");
     if (t.insp) focusInsp(t.insp);
