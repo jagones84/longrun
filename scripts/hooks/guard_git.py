@@ -202,6 +202,14 @@ def _is_linked(target, main, linked):
     return real != main and real in linked
 
 
+def _merge_head_exists(target):
+    """True only while a merge is actually paused in `target` (MERGE_HEAD)."""
+    if not target:
+        return False
+    rc, out = _run_git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], _norm(target))
+    return rc == 0 and bool(out)
+
+
 def _rest_after(seg, sub):
     """Tokens after the SUB word of a shell segment (first match, lowercase)."""
     toks = seg.replace("`", " ").split()
@@ -351,6 +359,14 @@ def _decide_op(target, sub, seg, main, linked):
     if s in DANGEROUS_SUB:
         if _is_linked(target, main, linked):
             return 0  # a linked worktree is the owner's to change
+        if s == "merge" and _rest_after(seg, "merge") == ["--abort"] \
+                and _merge_head_exists(target or main):
+            # Sanctioned exit from a PAUSED integration merge: evolve.merge can
+            # leave MERGE_HEAD on the shared checkout when a later gate refuses.
+            # Bare `--abort` (no branch/refspec) only undoes that paused merge
+            # back to its pre-merge state — it mints no ref and lands no work.
+            # No MERGE_HEAD = nothing paused = still blocked below.
+            return 0
         if s in ("commit", "add"):
             return _block("the SHARED checkout is READ-ONLY for agents — commit inside a "
                           "linked worktree (`git -C <worktree> …`) or use the `evolve` tool "
