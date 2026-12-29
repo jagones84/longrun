@@ -101,6 +101,7 @@ RULES_POLICY = (
     '## Self-improvement is continuous (RSI)\n'
     'Every run is ALSO an audit: fix any problem through the SELF-EVOLVE path in the same turn, and run again. `evolve` is the tool.\n'
     '- **Continuous autonomy.** Fix obviously wrong things without asking, same turn.\n'
+    '- **Autogoal sweep.** A hygiene pass is a work order: fix what is unclear, duplicated or self-inconsistent, and keep every entry point runnable by an agent — apply it, never file it and wait.\n'
     '## Fix the cause, not only the case\n'
     'Fix the harness cause that ALLOWED a reported problem, then the instance. The `debug` core skill owns the method; continuous, not una tantum.\n'
     '## Creating agents and teams (when you build one)\n'
@@ -212,7 +213,7 @@ ENGINEERING_POLICY = (
     "- **Every SUBSTANTIVE codebase change passes `evolve.review`** — its output read, applied where valuable and correct, then re-verified (re-run the affected checks); never merge on the reviewer's prose alone. A docs-only or typo edit may skip it.\n"
     "- **Live proof is a single fresh session, not a green battery.** A change to session messaging/steer/jobs/routines/agentcall closes only on the single live session test (docs/TESTING-PLAYBOOK.md §9): S1–S7 in ONE ≤15 min run, each a row DONE / VERIFIED (run_id, marker, timestamp) / REMAINS.\n"
     "- **Diagnostics is the harness's first surface — an actionable issue is remediated and re-verified automatically, never left red.**\n"
-    "- **Creating tools validate, deduplicate and are rate-bounded** — a duplicate returns the existing resource as an idempotent success.\n"
+    "- **Creating tools validate, deduplicate and are rate-bounded** — a duplicate returns the existing resource as an idempotent success. A tool is trusted only after a SESSION exercises it (a real turn or a `forge.py chat` run), never by its schema alone.\n"
     "- **Surfaces mirror runtime truth.** A label that CAN diverge (a parallel default, a stale cache) is a bug.\n"
     "- **Provenance is a property of the door, not the payload** — a peer/external door is untrusted BY DEFINITION.\n"
     "- **No speculative abstraction**; **no dead defensiveness** (validate only at a real boundary).\n"
