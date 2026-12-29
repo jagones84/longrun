@@ -65,7 +65,7 @@ check("B agent._blocked_stop mirrors the predicate",
 
 SRC = _read("src", "longrun", "agent", "agent.py")
 check("C the verifier bounce is guarded by the blocking-stop predicate",
-      "_tv_bounce = None\n        if not _blocked_stop(_kg_stop_reason):" in SRC
+      "_tv_bounce = None\n        if not _blocked_stop(_kg_stop_reason, sess=sess, goal_mode=goal_mode):" in SRC
       and "_tv_bounce = _turn_verify_bounce(answer, _request_thread_text, sess,"
       in SRC)
 check("D the forced close excludes a LIFECYCLE blocking stop",

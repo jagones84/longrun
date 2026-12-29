@@ -7162,7 +7162,7 @@ def _turn_verify_verdict(answer, request_text, sess):
         return None
 
 
-def _blocked_stop(reason, closure=False):
+def _blocked_stop(reason, closure=False, sess=None, goal_mode=False):
     """2026-12-21 (autodebug 20261220-1405): a BLOCKING stop outranks the
     closure verifier. A turn stopped by an anti-loop cap (`same_call_repeat`,
     `blocked_repeat`) or a delegation failure must CLOSE with that reason:
@@ -7185,7 +7185,14 @@ def _blocked_stop(reason, closure=False):
     cap cut it before it could). The reason keeps its END_NO_PROGRESS
     lifecycle class; the closure door runs the report round only — the
     verifier stays off for a `no_progress` close (see `_verifier_ok`), so no
-    work is relaunched."""
+    work is relaunched.
+
+    2026-12-29 (operator): that last clause is narrowed — when the turn
+    would close with OPEN steps (`_turn_unfinished`), a `no_progress` stop
+    no longer outranks the verifier: the verdict is consulted (bounded by
+    `turn_verify.max_rounds`, recorded `incomplete` when spent) instead of
+    closing silently. Lifecycle blockers above are unchanged."""
+
     try:
         from longrun.memory import lifecycle as _lc
         if _lc.is_blocked_stop(reason):
@@ -7194,7 +7201,21 @@ def _blocked_stop(reason, closure=False):
         return False
     if closure:
         return False
-    return reason == "no_progress"
+    if reason == "no_progress":
+        # 2026-12-29 (operator, screenshot 05:22 "no progress · 0/5 tasks"):
+        # a fact-free stop with OPEN todos must not close unverified. The
+        # bounce is bounded by turn_verify.max_rounds and the fact-free cap
+        # re-stops a genuine spin, so letting the verifier judge here costs
+        # bounded rounds — while skipping it let 5 open steps close silently.
+        # No sess (unit/default) or nothing open -> keep the anti-spin skip.
+        if sess is not None:
+            try:
+                if _turn_unfinished(sess, goal_mode):
+                    return False
+            except Exception:  # noqa: BLE001 — the guard must never break a turn
+                return True
+        return True
+    return False
 
 
 def _turn_verify_bounce(answer, request_text, sess, used):
@@ -12489,7 +12510,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # 2026-12-21 (autodebug 20261220-1405): no verifier bounce after a
         # BLOCKING stop — the turn closes with its stop reason instead.
         _tv_bounce = None
-        if not _blocked_stop(_kg_stop_reason):
+        if not _blocked_stop(_kg_stop_reason, sess=sess, goal_mode=goal_mode):
             _tv_bounce = _turn_verify_bounce(answer, _request_thread_text, sess,
                                              _turn_verify_used)
         if _tv_bounce:
@@ -12569,14 +12590,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # this verifier. `goal_mode` is False once a goal completes, so the old gate
         # turned the verifier ON exactly for the goal it had just closed — 24 rounds
         # of judge calls (7.09M tokens measured) re-opening finished work.
-        # 2026-12-27 (operator: "interrupting abruptly is now the standard"): the
-        # forced-close door is now open for a `no_progress` stop, so the verifier
-        # is held OFF for it — the closing round reports (or runs the pending
-        # action) but its verdict must NOT re-arm the spin the fact-free cap just
-        # measured (the 2026-12-26 burn this guard prevents).
+        # 2026-12-27 verifier held OFF for no_progress; narrowed 2026-12-29
+        # (operator): with OPEN steps the verdict MUST run — `_blocked_stop`
+        # above returns False only then, so a spun turn with open todos is
+        # judged (bounded by _tv_max below, recorded incomplete when spent)
+        # instead of closing silently, while a no_progress stop with nothing
+        # open still skips the verifier and cannot re-arm the measured spin.
         _verifier_ok = bool(_total_work_steps and not autonomous and not plan_only
                             and not goal_mode and _request_thread_text
-                            and _kg_stop_reason != "no_progress"
+                            and not _blocked_stop(_kg_stop_reason, sess=sess,
+                                                  goal_mode=goal_mode)
                             and not _goal_already_closed(sess))
         # 2026-12-07 (session `Git_merger`): the verifier's CONTINUE re-arm is
         # one-shot, so a model that keeps WORKING on the fix it was told is still
