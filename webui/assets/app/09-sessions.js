@@ -807,9 +807,10 @@ function _railLevelReset() {
   _railLevel = 0; _railLevelDir = 1;
   _applyRailLevel();
   // _paintRailToggle lives in 23-layout-boot.js, which imports THIS module: the two
-  // are a cycle, so an early reset can run before that binding exists. Guard it —
-  // a missing binding must not throw out of a reset.
-  if (typeof _paintRailToggle === "function") _paintRailToggle();
+  // are a cycle, so an early reset can run while that binding is still in its TDZ
+  // (`typeof` on a TDZ import THROWS, it does not answer "undefined"). Hence the
+  // try/catch: a repaint that is not available yet must never break a reset.
+  try { _paintRailToggle(); } catch (_) {}
 }
 function _railLevelStep() {
   _railLevel += _railLevelDir;

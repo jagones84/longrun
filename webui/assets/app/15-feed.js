@@ -1682,9 +1682,10 @@ function openTab(name) {
   try { _closeSessionsChrome(); } catch (_) {}
   const btn = document.querySelector('#tabbar button[data-tab="' + name + '"]');
   const wasActive = !!btn && btn.classList.contains("active");
-  // 2026-12-27: `_closeDrawers()` below hides BOTH drawers, so the left rail is
-  // hidden the moment this runs — the reset below is therefore exactly the
-  // hidden->shown transition of the sessions drawer, never a same-state repaint.
+  // 2026-12-27: capture the drawer state BEFORE `_closeDrawers()` hides both, so the
+  // fold reset below is driven by a real hidden->shown transition and never by a
+  // same-state repaint.
+  const leftWasShown = document.body.classList.contains("show-left");
   _closeDrawers();
   if (name === "chat" || wasActive) { _setTabbarActive("chat"); _settleHandles(); return; }
   _setTabbarActive(name);
@@ -1699,7 +1700,7 @@ function openTab(name) {
   if (t) {
     // 2026-12-27: the phone tab bar is a second door onto the sessions rail — a
     // stepped fold left from an earlier gesture must not blank the drawer it opens.
-    if (t.side === "left") _railLevelReset();
+    if (t.side === "left" && !leftWasShown) _railLevelReset();
     document.body.classList.add(t.side === "left" ? "show-left" : "show-right");
     const bd = $("backdrop"); if (bd) bd.classList.add("show");
     if (t.insp) focusInsp(t.insp);

@@ -77,13 +77,16 @@ def _strip_js(src):
 
 
 def fn(src, name):
+    """The body of `function NAME(...) { ... }`, brace-counted on the source with
+    strings/comments blanked (a brace inside a string is not a brace)."""
     m = re.search(r'function\s+' + re.escape(name) + r'\s*\([^)]*\)\s*\{', src)
     if not m:
         return ''
+    clean = _strip_js(src)
     i = m.end() - 1
     dep = 0
-    for j in range(i, len(src)):
-        dep += (src[j] == '{') - (src[j] == '}')
+    for j in range(i, len(clean)):
+        dep += (clean[j] == '{') - (clean[j] == '}')
         if dep == 0 and j > i:
             return src[i:j + 1]
     return ''
@@ -102,6 +105,8 @@ check('A3 it zeroes the level and the direction',
       '_railLevel = 0;' in reset and '_railLevelDir = 1;' in reset, reset)
 check('A4 it repaints the container and the toggle',
       '_applyRailLevel()' in reset and '_paintRailToggle()' in reset, reset)
+check('A4b the toggle repaint is TDZ-safe (typeof on a TDZ import THROWS)',
+      'try { _paintRailToggle(); } catch (_) {}' in reset, reset)
 def _exported(src, name):
     m = re.search(r'export\s*\{([^}]*)\}', src)
     return bool(m) and any(p.strip().split(' as ')[-1] == name for p in m.group(1).split(','))
@@ -124,14 +129,21 @@ check('B1b and ONLY on the show direction (the desktop class hides, the overlay 
       'if (!wasShown) _railLevelReset();' in tog
       and "const wasShown = _panelShown('[data-col=\"sessions\"]');" in tog, tog)
 mob = fn(BOOT, '_toggleMobileDrawer')
-check('B2 the left mobile drawer clears the fold',
-      '_railLevelReset()' in mob and 'side === "left"' in mob, mob)
+check('B2 the left mobile drawer clears the fold ONLY on the opening branch',
+      'if (side === "left") _railLevelReset();' in mob
+      and mob.find('if (opening)') != -1
+      and mob.find('if (opening)') < mob.find('_railLevelReset()')
+      and mob.find('} else {') > mob.find('_railLevelReset()'), mob)
 rev = fn(BOOT, 'revealActiveSession')
-check('B3 revealActiveSession drops the fold only for a row that EXISTS and measures 0',
-      'if (ar && ar.getBoundingClientRect().height === 0) _railLevelReset();' in rev, rev)
+check('B3 revealActiveSession drops the fold only for a SHOWN panel with an EXISTING row measuring 0',
+      'ar && _panelShown(\'[data-col="sessions"]\')' in rev
+      and 'ar.getBoundingClientRect().height === 0) _railLevelReset();' in rev, rev)
 opentab = fn(FEED, 'openTab')
-check('B4 the phone tab bar clears the fold on the left sheet',
-      'if (t.side === "left") _railLevelReset();' in opentab, opentab)
+check('B4 the phone tab bar clears the fold on the hidden->shown transition only',
+      'if (t.side === "left" && !leftWasShown) _railLevelReset();' in opentab
+      and 'const leftWasShown = document.body.classList.contains("show-left");' in opentab
+      and opentab.find('leftWasShown =') < opentab.find('_closeDrawers();')
+      < opentab.find('_railLevelReset()'), opentab)
 check('B5 15-feed imports the helper', _imported(FEED, '_railLevelReset', './09-sessions.js'))
 check('B5b the rail layout imports the helper too', _imported(BOOT, '_railLevelReset', './09-sessions.js'))
 check('B5c the reset can repaint the toggle (imported, not a bare global)',
@@ -208,7 +220,7 @@ for _p in sorted(Path(REPO, 'webui').rglob('*.js')):
     for m in re.finditer('collapsed-left', src):
         # the statement around the hit, not just the literal first argument: the
         # overlay toggle passes the class through a ternary, and `contains(` is a read.
-        _head = src[max(0, m.start() - 160):m.start()]
+        _head = src[max(0, m.start() - 400):m.start()]
         _stmt = _head[max(_head.rfind(';'), _head.rfind('{')) + 1:]
         if not re.search(r'classList\s*\.\s*(?:toggle|add|remove)\s*\(', _stmt):
             continue
@@ -285,8 +297,11 @@ if _node and step:
             _seq = json.loads(_r.stdout.strip().splitlines()[-1])
     except Exception as _e:
         _seq = None
-check('D2 the REAL _railLevelStep ping-pongs 0,1,2,3,2,1,0,1 (run by node)',
-      _seq == [0, 1, 2, 3, 2, 1, 0, 1], _seq)
+if not _node:
+    print('SKIP D2 (node not installed) — the JS sequence cannot be driven here')
+else:
+    check('D2 the REAL _railLevelStep ping-pongs 0,1,2,3,2,1,0,1 (run by node)',
+          _seq == [0, 1, 2, 3, 2, 1, 0, 1], _seq)
 apply_ = fn(SESS, '_applyRailLevel')
 check('D3 the three container classes are painted from one variable',
       bool(apply_) and all(c in apply_ for c in ('"rail-lvl1"', '"rail-lvl2"', '"rail-lvl3"')), apply_)

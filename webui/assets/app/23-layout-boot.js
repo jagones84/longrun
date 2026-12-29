@@ -1011,10 +1011,12 @@ function revealActiveSession() {
   // re-open the fold is already cleared (toggleLeftPanel), so this is the belt.
   {
     const ar = document.querySelector('#sessions .sess.active');
-    // A row that is NOT THERE is not a folded row: a filtered list must not cost
-    // the operator their fold. Only a row that exists and measures 0 (a collapsed
-    // group or a fold level, both display:none) proves the fold is hiding it.
-    if (ar && ar.getBoundingClientRect().height === 0) _railLevelReset();
+    // A row that is NOT THERE is not a folded row (a filtered list must not cost the
+    // operator their fold), and a row measuring 0 inside a HIDDEN panel says nothing
+    // about the fold either — only a SHOWN panel whose active row measures 0 proves
+    // the fold is hiding it.
+    if (ar && _panelShown('[data-col="sessions"]')
+        && ar.getBoundingClientRect().height === 0) _railLevelReset();
   }
   _setForceExpandActive(true);                              // (b) expand its group(s) + re-render
   const sec = $("session-search"); if (sec && sec.value) sec.value = "";   // don't hide it behind a filter
