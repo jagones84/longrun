@@ -3909,17 +3909,40 @@ def offload_observation(sess, tool, text, tail=None):
     # decisive line — an `ERROR:`/`exit=1` in the middle of a build log — and the
     # model then reports success it never observed. The old preview shape is
     # kept (tests pin it) and the decisive lines are appended explicitly.
-    ref = (
-        "Observation for tool %s: output is LARGE (%d chars, %d lines) and was "
-        "saved to a file so it does not flood your context.\n"
-        "FULL OUTPUT FILE: %s\n"
-        "Read it back in WINDOWS so each reply stays inside the observation limit: "
-        "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
-        "\"start_line\":1,\"end_line\":%d}}, then continue from the first line you "
-        "have not seen (one huge fs.read would only be offloaded again; the shell is "
-        "scoped to the session workspace and this file is outside it).\n"
-        "Preview — first %d chars:\n%s\n"
-        % (tool, n, lines, path, path, _window, min(_OFFLOAD_HEAD, n), head))
+    if lines == 1:
+        # 2026-12-30 (operator, session telegram): a payload with NO line break
+        # (one huge JSON line — exactly what THIS reference becomes when read
+        # back, a minified bundle, a one-line log) has NO line to resume from:
+        # `start_line`/`end_line` cannot move, so every read returned the SAME
+        # bytes and the file looked truncated though it was complete on disk.
+        # `fs.read` accepts `start_byte`, a BYTE offset that always advances, so
+        # the recovery call is spelled in bytes (never a `start_line` window).
+        ref = (
+            "Observation for tool %s: output is LARGE (%d chars, one line) and was "
+            "saved to a file so it does not flood your context.\n"
+            "FULL OUTPUT FILE: %s\n"
+            "It has NO line breaks, so read it back by BYTE offset: "
+            "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\"}}, "
+            "then continue from the first byte you have not seen — the reply names "
+            "the exact start_byte, e.g. "
+            "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
+            "\"start_byte\":<next>}} (one huge fs.read would only be offloaded "
+            "again; the shell is scoped to the session workspace and this file is "
+            "outside it).\n"
+            "Preview — first %d chars:\n%s\n"
+            % (tool, n, path, path, path, min(_OFFLOAD_HEAD, n), head))
+    else:
+        ref = (
+            "Observation for tool %s: output is LARGE (%d chars, %d lines) and was "
+            "saved to a file so it does not flood your context.\n"
+            "FULL OUTPUT FILE: %s\n"
+            "Read it back in WINDOWS so each reply stays inside the observation limit: "
+            "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
+            "\"start_line\":1,\"end_line\":%d}}, then continue from the first line you "
+            "have not seen (one huge fs.read would only be offloaded again; the shell is "
+            "scoped to the session workspace and this file is outside it).\n"
+            "Preview — first %d chars:\n%s\n"
+            % (tool, n, lines, path, path, _window, min(_OFFLOAD_HEAD, n), head))
     if n > _OFFLOAD_HEAD + _OFFLOAD_TAIL:
         ref += "...\nPreview — last %d chars:\n%s\n" % (_OFFLOAD_TAIL,
                                                        clean[-_OFFLOAD_TAIL:])
@@ -8949,6 +8972,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # turn even after routing moved on. Resolve HERE, before the prompt is
     # assembled: explicit > session pin > routing default, with the
     # dead-provider guard (`enforce_live`) applied at that one point.
+    # 2026-12-30 (operator, session telegram): remember the model the operator's
+    # OWN precedence wanted (explicit pick, else the session pin) BEFORE
+    # `turn_model` may drop it for a KNOWN-unreachable provider and fall to the
+    # routed default. `_requested_model` below is captured AFTER that
+    # substitution, so it compared the substituted model to itself and the
+    # reroute stayed silent — the operator saw a "key limit" error for a DeepSeek
+    # turn he never routed to OpenRouter. `intent_model` ignores ONLY the
+    # dead-provider guard, so the notice fires exactly when that guard rerouted
+    # the operator's own pick (`_note_fallback`, further below).
+    try:
+        _intended_model = routing.intent_model(sess, model)
+    except Exception:  # noqa: BLE001 — an intent probe must never block a turn
+        _intended_model = None
     try:
         model = routing.turn_model(sess, model) or model
     except Exception:  # noqa: BLE001 — resolution must never block a turn
@@ -9573,6 +9609,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         except Exception:  # noqa: BLE001 — a notice must never break a turn
             return False
         return True
+
+    # 2026-12-30 (operator, session telegram): surface the substitution the
+    # dead-provider guard made ABOVE — the operator's own pick (explicit, else
+    # the session pin) was dropped for a KNOWN-unreachable provider and the turn
+    # continues on the routed default. `_note_fallback` is a no-op unless
+    # `intended` was a real pick that differs from `model`, so an ordinary turn
+    # (or a pick that is alive) shows nothing. Same notice path as the mid-turn
+    # failover: published, persisted, rendered as `.hnote`.
+    _note_fallback(_intended_model, model)
 
     # I-2: what this turn has already injected, keyed by (kind, text). PER TURN on
     # purpose: a nudge that is a repeat within one turn carries no new information,

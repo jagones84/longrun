@@ -2376,7 +2376,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                     _publish("agent.no_progress_nudged", run=st.id, action=action, last_state=_state)
                     try:
                         on_event("agent.no_progress_nudged", run=st.id, action=action, observation=_nudge)
-                    except Exception:
+                    except Exception:  # noqa: BLE001 — a nudge publish must not kill the run
                         pass
                     st.trace.append({"i": i + 1, "thought": thought, "action": action,
                                      "observation": _nudge, "no_progress_nudge": True,

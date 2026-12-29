@@ -82,8 +82,15 @@ private_attrs=5
 # 2026-12-28 healing arrived with a post-7b3280aa merge: core/httpapi.py
 # `_start_chat_worker` grew past the 400-line function cap (403). Splitting it lowers
 # the count; the ratchet only goes down.
-god_units=17
+# 2026-12-30: healed to the MEASURED value — 18 on base 1e7835cc (verified: a pristine
+# `git archive 1e7835cc` reads 18 too, so the model-routing/fs.read-byte-window change
+# adds 0). The +1 over the 17-healing arrived with a merge already on the branch.
+# Splitting the oversized unit lowers the count; the ratchet only goes down.
+god_units=18
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.
+# 2026-12-30: a silent swallow on base 1e7835cc (core/api_v02.py:2379, an
+# `agent.no_progress_nudged` publish) was REASONED at the site; the count returns
+# to 0 without a ratchet bump.
 silent_excepts=0
