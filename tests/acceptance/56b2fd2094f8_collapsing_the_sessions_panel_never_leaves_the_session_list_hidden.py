@@ -107,19 +107,19 @@ check('B7 one place rebuilds #sessions', len(clears) == 1, len(clears))
 load_once = fn(SESS, '_loadSessionsOnce')
 check('B8 that clear lives in _loadSessionsOnce', 'box.innerHTML = "";' in load_once)
 
-# --- 3. a throw MID-RENDER must not leave a silent blank rail -----------------
-load = fn(SESS, 'loadSessions')
-check('C1 loadSessions catches a render throw', bool(re.search(r'catch\s*\(', load)), load)
-check('C2 an empty rail on failure gets the error card',
-      '_sessionsLoadFailed(' in load, load)
-check('C3 a throw over a still-painted list keeps the list and only arms the retry',
-      '_box.children.length' in load and '_sessionsRetryArm(' in load, load)
-check('C4 the trace is logged, never swallowed', 'console.error(' in load, load)
-check('C5 the retry arming has ONE home, shared by both failure paths',
-      SESS.count('function _sessionsRetryArm(') == 1
-      and '_sessionsRetryArm(' in fn(SESS, '_sessionsLoadFailed'),
-      fn(SESS, '_sessionsLoadFailed'))
-check('C6 the rebuild still clears before repainting',
+# --- 3. the render-failure contract stays as 97550aab010f pins it --------------
+# The one place #sessions is cleared is inside _loadSessionsOnce, so a raise there
+# is a LOAD failure and the existing path owns it: the error card + the backoff
+# retry live in _sessionsLoadFailed, and the coordinator promise still REJECTS
+# (pinned by d5ef3a787d80).  This change must not alter that contract.
+failfn = fn(SESS, '_sessionsLoadFailed')
+check('C1 the error card and the retry stay in _sessionsLoadFailed',
+      'sessionErrorCard(error)' in failfn and 'setTimeout' in failfn, failfn)
+check('C2 the auth rejection still skips the retry',
+      failfn.find('/unauthorized|401|forbidden/i') < failfn.find('_sessRetryN += 1'), failfn)
+check('C3 the coordinator still rejects (no catch swallowing it)',
+      'catch' not in fn(SESS, 'loadSessions'), fn(SESS, 'loadSessions'))
+check('C4 the rebuild still clears before repainting',
       'box.innerHTML = "";' in load_once, load_once[:200])
 
 # --- 4. regression: the stepped fold itself is untouched ----------------------
