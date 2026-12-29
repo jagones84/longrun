@@ -85,8 +85,14 @@ check("every CORE command is documented in docs/CLI.md (%d)" % len(core),
 # ---- 3. the delegation this pin must NOT undo -------------------------------
 check("the doc still delegates the round groups to `forge harness`",
       "forge.py harness" in doc, )
+# 2026-12-29: the doc now lists every parser (954d4068 documented all round
+# groups in the table), so "unlisted > 100" no longer holds. The RULE the pin
+# protects is that the REQUIREMENT covers only CORE commands — a round group is
+# never required to be listed individually (it may be, as documentation, but a
+# missing round group must not fail the pin).
 check("the round groups are NOT required to be listed individually",
-      len(missing_from(doc, rounds)) > 100, "unlisted rounds=%d" % len(missing_from(doc, rounds)))
+      len(rounds) > 100 and not (rounds & set(core)),
+      "rounds=%d core=%d" % (len(rounds), len(core)))
 
 # ---- 4. the doc is genuinely in the read path -------------------------------
 _agents = open(os.path.join(REPO, "AGENTS.md"), encoding="utf-8").read()

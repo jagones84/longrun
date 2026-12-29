@@ -116,15 +116,24 @@ const document = {
     const node = {
       tag, className: "", innerHTML: "", hidden: false, open: false,
       children: [], parentNode: null,
+      // 2026-12-29: the renderer now calls appendChild(itemCopyBtn(...)) on the
+      // row — the fake node needs it or the isolated eval throws.
+      appendChild(n) { this.children.push(n); return n; },
       querySelector(sel) {
         if (sel === ".vstate") return (this._vstate = this._vstate || {textContent: ""});
         if (sel === ".vbody") return (this._vbody = this._vbody || {textContent: "", hidden: true});
+        // 2026-12-29: the renderer now also attaches a copy button to <summary>
+        // (itemCopyBtn) — give the fake node a summary child with appendChild.
+        if (sel === "summary") return (this._vsum = this._vsum || {appendChild() {}});
         return null;
       },
     };
     return node;
   },
 };
+// 2026-12-29: the renderer attaches a copy button (itemCopyBtn, defined in
+// 05-transcript.js) to the verdict row — stub it for the isolated eval.
+function itemCopyBtn() { return {tag: "button"}; }
 function _mkEl() {
   const parent = {children: [], insertBefore(node, _ref) { this.children.push(node); node.parentNode = this; }};
   const el = {parentNode: parent, nextSibling: null, nextElementSibling: null};

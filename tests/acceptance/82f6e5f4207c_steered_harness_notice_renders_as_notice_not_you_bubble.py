@@ -71,6 +71,10 @@ const appended = [];
 global.document = { createElement: (t) => { const e = fakeEl(); created.push(e); return e; } };
 global._logAppend = (n) => appended.push(n);
 global._linkJobsIn = () => {};
+// 2026-12-29: who() now attaches a copy button to the harness notice
+// (itemCopyBtn, defined in 05-transcript.js) — stub it so the isolated
+// eval of who() does not ReferenceError.
+global.itemCopyBtn = () => fakeEl();
 global.scroll = () => {};
 global._setActiveNodeId = () => {};
 global._setActiveScope = () => {};
