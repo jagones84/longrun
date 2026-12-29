@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""e94969af6f50 — a parked subagent run says it is NOT auto-resumed and names the resume door.
+"""e94969af6f50 — a parked subagent run is AUTO-RESUMED at boot and names the resume door.
 
 WHY (measured 2026-12-29): every `harness.restart` parks the in-flight subagent
 runs (`termination="parked"`). The old summary promised "the work resumes after
@@ -27,11 +27,11 @@ def check(name, ok, detail=""):
 api = open(os.path.join(REPO, "src", "longrun", "core", "api_v02.py"), encoding="utf-8").read()
 sub = open(os.path.join(REPO, "src", "longrun", "agent", "subagent.py"), encoding="utf-8").read()
 
-check("A1 the parked summary no longer promises an automatic resume",
+check("A1 the parked summary no longer promises a resume that never happens",
       "the work resumes after the restart" not in api)
-check("A2 the parked summary says it is NOT resumed automatically",
-      "NOT resumed automatically" in api)
-check("A3 the parked summary names subagent.resume",
+check("A2 the parked summary says the run IS re-entered at the next boot",
+      "re-entered at the next boot (resume_parked)" in api)
+check("A3 the parked summary also names subagent.resume",
       "subagent.resume" in api)
 
 from longrun.agent import subagent as S  # noqa: E402
@@ -42,6 +42,29 @@ check("B2 the verdict says the record keeps the history",
 check("B3 the verdict names subagent.resume", "subagent.resume" in err, err)
 check("B4 the verdict still names the restart (not 'truncated')",
       "parked" in err and "truncated" not in err, err)
+
+# ---- C: the auto-resume sweep (2026-12-29) --------------------------------
+check("C1 subagent.py defines resume_parked", "def resume_parked(before=None, max_n=3)" in sub)
+check("C2 it scans for termination == 'parked'", 'rec.get("termination") != "parked"' in sub)
+check("C3 it re-enters through the resume() door", "res = resume(sid, goal" in sub)
+check("C4 it is bounded and fail-open", "max_n" in sub and "never break boot" in sub)
+http = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"), encoding="utf-8").read()
+check("C5 the boot path calls resume_parked", "_sub.resume_parked(" in http)
+check("C6 the boot path publishes the sweep result", 'publish("subagent.resume_parked"' in http)
+
+# C7: the sweep on an empty dir returns the documented shape, never raises
+import tempfile as _tf  # noqa: E402
+_old = S.SUBAGENT_DIR
+S.SUBAGENT_DIR = _tf.mkdtemp(prefix="sf-e94969-empty-")
+try:
+    _empty = S.resume_parked()
+except Exception as _e:  # noqa: BLE001
+    _empty = {"error": str(_e)}
+finally:
+    S.SUBAGENT_DIR = _old
+check("C7 resume_parked on an empty dir returns {resumed:[], skipped:[]}",
+      isinstance(_empty, dict) and _empty.get("resumed") == [] and _empty.get("skipped") == [],
+      str(_empty)[:200])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)

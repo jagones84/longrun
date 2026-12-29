@@ -1340,6 +1340,71 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
                  seed_history=rec.get("history") or [])
 
 
+def resume_parked(before=None, max_n=3):
+    """Resume the subagent runs a harness restart PARKED (2026-12-29).
+
+    A shutdown park ends a run `done` with `termination="parked"` and the record
+    keeps its history — but nothing re-entered it after boot, so the parent was
+    told the child was interrupted and the work was dropped (measured: three
+    children of one session died this way). This sweep is the missing half: at
+    BOOT it re-enters each parked child through the SAME `resume()` door a caller
+    uses, with the record's own goal (the brief it was given), its parent, model,
+    role and worktree. Bounded (`max_n`) and fail-open — a resume that cannot
+    start is reported, never raised.
+
+    `before` bounds the sweep to records created before that timestamp so a run
+    parked by THIS boot is never re-entered. Returns {resumed, skipped}.
+    """
+    out = {"resumed": [], "skipped": []}
+    try:
+        if not os.path.isdir(SUBAGENT_DIR):
+            return out
+        cut = None
+        try:
+            cut = float(before) if before is not None else None
+        except (TypeError, ValueError):
+            cut = None
+        for fn in sorted(os.listdir(SUBAGENT_DIR)):
+            if len(out["resumed"]) >= int(max_n or 0):
+                break
+            if not fn.endswith(".json"):
+                continue
+            try:
+                from longrun.util.fswrite import read_json
+                rec = read_json(os.path.join(SUBAGENT_DIR, fn), None)
+            except Exception:  # noqa: BLE001 — unreadable is not ours to resume
+                continue
+            if not isinstance(rec, dict) or rec.get("termination") != "parked":
+                continue
+            if cut is not None:
+                try:
+                    if float(rec.get("created") or 0) >= cut:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            sid = str(rec.get("id") or "").strip()
+            goal = str(rec.get("goal") or "").strip()
+            if not sid or not goal:
+                out["skipped"].append({"id": sid, "why": "no id/goal in the record"})
+                continue
+            try:
+                res = resume(sid, goal, parent_run_id=rec.get("parent"),
+                             max_steps=rec.get("max_steps"), model=rec.get("model"),
+                             role=rec.get("role"), session=rec.get("session"),
+                             worktree=rec.get("worktree"))
+            except Exception as e:  # noqa: BLE001 — a sweep must never break boot
+                out["skipped"].append({"id": sid, "why": str(e)[:200]})
+                continue
+            if isinstance(res, dict) and res.get("run_id"):
+                out["resumed"].append({"id": sid, "run_id": res.get("run_id")})
+            else:
+                out["skipped"].append({"id": sid,
+                                       "why": str((res or {}).get("error") or "resume refused")[:200]})
+    except Exception:  # noqa: BLE001 — boot must never fail on a sweep
+        pass
+    return out
+
+
 def _repair_once(entry, errors, timeout):
     """One sibling repair run for a schema-violating result (M1).
 
