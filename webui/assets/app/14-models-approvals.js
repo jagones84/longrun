@@ -408,6 +408,7 @@ async function loadStatus() {
     }
   } catch { /* /api/status is best-effort: the meter keeps its last value */ }
   if (!loadApprPill._done) { loadApprPill._done = true; loadApprPill(); }
+  if (!loadRemainsPill._done) { loadRemainsPill._done = true; loadRemainsPill(); }
   loadHome();
 }
 /* 5b08529d917d: the approval MODE is a different fact from the sandbox backend and it
@@ -475,6 +476,47 @@ async function loadApprPill() {
     const r = await api("GET", "/api/tools");
     _paintApprPill(el, String((r && r.policy && r.policy.mode) || "normal"));
   } catch (_) { el.hidden = true; }
+}
+function _paintRemainsPill(el, enabled) {
+  if (!el) return;
+  const on = !!enabled;
+  el._remainsOn = on;
+  el.hidden = false;
+  el.className = "pill sbox" + (on ? " ok" : "");
+  el.textContent = "remains loop: " + (on ? "on" : "off");
+  el.setAttribute("aria-pressed", on ? "true" : "false");
+  el.setAttribute("aria-label", "remains loop: " + (on ? "on" : "off") + " — click to toggle");
+  el.title = "remains loop: " + (on ? "on" : "off") + " — after the final answer, a non-empty REMAINS block starts a new turn on this session (bounded by remains max rounds). Click to toggle.";
+}
+async function loadRemainsPill() {
+  const el = $("remainsPill"); if (!el) return;
+  try {
+    const r = await api("GET", "/api/tools");
+    const x = (r && r.turn_verify) || {};
+    _paintRemainsPill(el, !!x.remains_enabled);
+    if ($("tvRemains")) $("tvRemains").checked = !!x.remains_enabled;
+    if ($("tvRemainsMax")) $("tvRemainsMax").value = (x.remains_max_rounds ?? 3);
+  } catch (_) { _paintRemainsPill(el, false); }
+}
+async function toggleRemainsLoop() {
+  const el = $("remainsPill");
+  try {
+    const cur = await api("GET", "/api/tools");
+    const x = (cur && cur.turn_verify) || {};
+    const next = !x.remains_enabled;
+    const r = await api("POST", "/api/tools", {turn_verify: {
+      enabled: x.enabled !== false,
+      model: x.model || "",
+      max_rounds: (x.max_rounds ?? 2),
+      remains_enabled: next,
+      remains_max_rounds: (x.remains_max_rounds ?? 3),
+    }});
+    if (!r || r.ok === false) throw new Error((r && r.error) || "save failed");
+    const y = (r && r.turn_verify) || {};
+    _paintRemainsPill(el, ("remains_enabled" in y) ? !!y.remains_enabled : next);
+    if ($("tvRemains")) $("tvRemains").checked = next;
+    toast("remains loop: " + (next ? "on" : "off"), next ? "ok" : "warn");
+  } catch (e) { toast("remains loop not saved — " + String(e), "err"); }
 }
 /* 5b08529d917d: the issue template already ships in the repository; this is the door to
    it from the app (Settings ▸ Info), so a report does not start from a blank page. */
@@ -2362,7 +2404,7 @@ async function loadImprovement() {
 /* ---- agent loop (tool-enabled, SSE) ---- */
 
 // M3: module exports
-export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, useDefaultModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, closeModelMenuHost, loadStatus, loadApprPill, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
+export { _modelsCache, _modelItems, _modelHi, _sessModel, _sessTitle, _sessPath, _sessList, currentModel, _modelShort, _modelKnown, _modelVision, _visionModelHint, _defaultModelRef, _fallbackModel, _modelFallbackTried, _ensureAvailableModel, modelLabel, loadModels, _mmMode, _compactRef, loadCompactionRef, chooseCompactionModel, useDefaultModel, renderModelMenu, paintModelHi, modelKey, chooseModel, openModelMenu, closeModelMenuHost, loadStatus, loadApprPill, loadRemainsPill, toggleRemainsLoop, openIssueTemplate, _homePoll, loadHome, applyHomeProgress, homeMove, homeRestart, _placeBrandMenu, toggleBrandMenu, closeBrandMenu, _infoModal, _kvRows, _liveTurnsCount, restartLongrun, reloadInterface, copyDiagnostics, openAbout, openChangelog, openSessionStatus, openContextDetails, restartService, loadApprovals, decide, showApprovalsInbox, approvalsClear, approvalCard, planIncomplete, planContinuing, STOP_LABEL, stopLabel, taskTree, decideImproveProposal, _impCache, _impStatus, _settleProposalCards, improveCard, _impRoot, _impAbs, _impFileLink, _impBindLinks, _impDay, _impByDay, _impSection, runImprovementReview, applyImprovementReview, clearDecidedProposals, loadHarnessCycle, runHarnessDryRun, harnessEvidenceText, draftAct, loadImprovement, _setCompactRef, _setSessList};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
@@ -2372,4 +2414,4 @@ function _setSessList(v) { _sessList = v; return v; }
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { approvalsClear, applyImprovementReview, copyDiagnostics, draftRepairsNow, homeBackup, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview });
+Object.assign(window, { approvalsClear, applyImprovementReview, copyDiagnostics, draftRepairsNow, homeBackup, homeMove, homeRestart, loadHarnessCycle, loadImprovement, openAbout, openChangelog, openIssueTemplate, reloadInterface, restartLongrun, runHarnessDryRun, runImprovementReview, toggleRemainsLoop });

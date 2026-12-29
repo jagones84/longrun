@@ -1860,6 +1860,8 @@ async function loadTurnVerify() {
   const x = (d && d.turn_verify) || {};
   if ($("tvOn")) $("tvOn").checked = x.enabled !== false;
   if ($("tvMax")) $("tvMax").value = (x.max_rounds ?? 2);
+  if ($("tvRemains")) $("tvRemains").checked = !!x.remains_enabled;
+  if ($("tvRemainsMax")) $("tvRemainsMax").value = (x.remains_max_rounds ?? 3);
   const sel = $("tvModel");
   if (sel) {
     const cur = x.model || "";
@@ -1874,6 +1876,8 @@ async function saveTurnVerify() {
     enabled: !!($("tvOn") || {}).checked,
     model: ($("tvModel") || {}).value || "",
     max_rounds: parseInt(($("tvMax") || {}).value, 10) || 0,
+    remains_enabled: !!($("tvRemains") || {}).checked,
+    remains_max_rounds: parseInt(($("tvRemainsMax") || {}).value, 10) || 0,
   }});
   const el = $("tvResult"); if (el) el.textContent = "\u2713 turn verifier updated";
 }
