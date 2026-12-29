@@ -59,8 +59,8 @@ check("A5 it marks MATRIX as the one writable layer",
 
 # The Nucleous surfaces must be named as NOT writable: an agent that thinks it can
 # edit them will burn a turn on a refusal.
-check("A6 .longrun project rules are marked Nucleous",
-      ".longrun/rules" in POLICY and "Nucleous" in POLICY)
+check("A6 .longrun project rules are marked operator-only (not agent-writable)",
+      "`.longrun/rules/*.md` | operator" in POLICY)
 check("A7 Global_rules.md is marked Nucleous", "Global_rules.md" in POLICY)
 check("A8 AGENTS.md is marked Nucleous", "AGENTS.md" in POLICY)
 
@@ -114,7 +114,7 @@ check("D8 it requires measuring at the lowest level first",
 # =====================================================================
 check("E1 PROJECT overrides GLOBAL survives",
       re.search(r"PROJECT rules\s+override", POLICY) is not None or
-      "PROJECT rules override" in POLICY)
+      "override global ones on conflict" in POLICY)
 check("E2 the CODE-wins sentence survives",
       "the CODE wins" in POLICY)
 check("E3 a replacing instruction edits the file, not a second rule",

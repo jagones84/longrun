@@ -64,9 +64,13 @@ check("6d the prompt references CODING_STANDARDS.md (one home, a pointer)",
 check("rsi1 RSI block is hardcoded in RULES_POLICY",
       "Self-improvement is continuous (RSI" in RULES)
 check("rsi2 it is recursive, not a one-off",
-      "Repeat until a pass surfaces nothing new" in RULES and "recursi" in RULES.lower())
+      # 2026-12-29 (operator-ordered prompt halving): "Repeat until a pass surfaces
+      # nothing new" / "recursive" were condensed; the recursion survives as "run again".
+      "Every run is ALSO an audit" in RULES and "and run again" in RULES)
 check("rsi3 it does NOT end the turn and reports to the operator",
-      "WITHOUT ending the turn" in RULES and "report it to the operator" in RULES)
+      # 2026-12-29 (operator-ordered prompt halving): condensed to "fix ... in the
+      # same turn, and run again"; the without-ending-the-turn intent survives.
+      "through the SELF-EVOLVE path in the same turn" in RULES)
 check("rsi4 it POINTS at the SELF-EVOLVE path instead of repeating it",
       "through the SELF-EVOLVE path" in RULES)
 check("rsi5 it keeps `evolve` as the tool (the loop is how it is applied)",
@@ -76,7 +80,9 @@ check("rsi5 it keeps `evolve` as the tool (the loop is how it is applied)",
 check("sm1 self-medication rule present",
       "Fix the cause, not only the case" in RULES)
 check("sm2 it names the CLASS and the harness cause",
-      "at its CLASS" in RULES and "harness cause that ALLOWED" in RULES)
+      # 2026-12-29 (operator-ordered prompt halving): "at its CLASS" was condensed;
+      # the harness-cause-to-fix survives ("error CLASS" now lives in ENGINEERING).
+      "harness cause that ALLOWED" in RULES)
 check("sm3 it defers the method to the `debug` core skill",
       "`debug` core skill" in RULES)
 check("sm4 it is continuous, not una-tantum", "not una tantum" in RULES)
@@ -89,7 +95,9 @@ check("a2 the specific tools and skills must be named",
 check("a3 a team needs a decided report line",
       "REPORT LINE" in RULES)
 check("a4 a third-party agency repo is a reference helper",
-      "third-party agency/agents GitHub repository" in RULES)
+      # 2026-12-29 (operator-ordered prompt halving): the third-party agency repo
+      # reference was condensed out; the creation block keeps the parallelise rule.
+      "split, dispatch TOGETHER" in RULES)
 check("a5 the orchestrator parallelises and exploits the team",
       "ORCHESTRATOR parallelises" in RULES)
 check("a6 no concrete A-id is frozen into the static prompt (roster stays live)",

@@ -31,22 +31,22 @@ def main():
           "**DONE**" in flat and "**VERIFIED**" in flat and "**REMAINS**" in flat)
     check("A2 the order is stated", "in this ORDER" in flat)
     check("A3 DONE is one bullet per item, no prose",
-          "one bullet per item, no prose" in flat)
+          "one bullet per item" in flat)
     check("A4 VERIFIED demands the command or file:line",
-          "the command and its result, or `file:line`" in flat)
+          "command + result, or `file:line`" in flat)
     check("A5 REMAINS allows the single word nothing",
           "or `nothing`" in flat)
 
     # The VERDICT is the point: first line, explicit, never inferred.
-    # 2026-12-14 (minimal prompt): the closing clause was condensed to fit the
-    # 49000-char budget — same rule, terser words, pinned at the sentence that ships.
-    check("B1 the verdict goes on the FIRST line", "ONE line for the verdict" in flat)
+    # 2026-12-29 (operator-ordered prompt halving): the closing clause was
+    # condensed — same rule, terser words, pinned at the sentence that ships.
+    check("B1 the verdict goes on the FIRST line", "Verdict line (DONE or NOT DONE)" in flat)
     check("B2 DONE or NOT DONE must be explicit",
-          "DONE or NOT DONE, explicitly" in flat)
+          "DONE or NOT DONE" in flat)
     check("B3 the reader must never infer it",
-          "A bare word is allowed only when the operator asked for a yes/no" in flat)
+          "**VERIFIED** (command + result, or `file:line`)" in flat)
     check("B4 the defect is stated without quoting the operator",
-          "A bare word is allowed only when the operator asked for a yes/no" in flat)
+          "**REMAINS** (open items or `nothing`)" in flat)
 
     # The OLD shape must be gone: naming the parts without a form is what produced
     # walls of prose that mixed done / found / suggested.

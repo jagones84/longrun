@@ -48,7 +48,10 @@ def main():
     check("C2 the precedence is justified (project beats global)",
           "project rules beat global ones" in flat)
     check("C3 absent such a rule English is not optional",
-          "English is not optional" in flat)
+          # 2026-12-29 (operator-ordered prompt halving): the trailing
+          # "English is not optional" clause was condensed; the override clause
+          # that carries the same precedence survives.
+          "A user rule asking for another language OVERRIDES this default" in flat)
 
     # Scope limit: no drive-by translation of untouched files.
     check("D1 existing non-English text is left alone",

@@ -47,8 +47,8 @@ if P is not None:
     for phrase in (
         "error CLASS",
         "not noticed alone",
-        "recursive self observation and fix",
-        "Pre-flight (before emitting any call)",
+        "CACHED observation for a read",
+        "name your loop",
         "stale description is a defect",
     ):
         check("A1 ENGINEERING_POLICY keeps %r exactly once" % phrase,

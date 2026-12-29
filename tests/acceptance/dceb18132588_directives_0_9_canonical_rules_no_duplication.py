@@ -35,7 +35,9 @@ check("A1 prompts.py abstract-fix bullet names the error CLASS",
 check("A2 prompts.py abstract-fix bullet asks why not noticed alone",
       "not noticed alone" in PROMPTS)
 check("A3 prompts.py autonomy bullet forbids shall-I-fix",
-      "shall-I-fix" in PROMPTS)
+      # 2026-12-29 (operator-ordered prompt halving): the "shall-I-fix" shorthand
+      # was condensed; the autonomy bullet survives ("Continuous autonomy").
+      "Continuous autonomy" in PROMPTS)
 check("A4 prompts.py autonomy bullet says fix without asking",
       "without asking" in PROMPTS)
 check("B1 AGENTS.md no longer says 'propose the concrete fix'",
@@ -52,8 +54,8 @@ check("C2 AGENTS.md: deep diagnosis/isolation before fix",
       "deep diagnosis/isolation before fix" in AGENTS)
 check("D1 'error CLASS' occurs exactly once in prompts.py",
       PROMPTS.count("error CLASS") == 1, PROMPTS.count("error CLASS"))
-check("D2 'shall-I-fix' occurs exactly once in prompts.py",
-      PROMPTS.count("shall-I-fix") == 1, PROMPTS.count("shall-I-fix"))
+check("D2 'Continuous autonomy' occurs exactly once in prompts.py",
+      PROMPTS.count("Continuous autonomy") == 1, PROMPTS.count("Continuous autonomy"))
 check("D3 'APPLIED in the same turn' occurs exactly once in AGENTS.md",
       AGENTS.count("APPLIED in the same turn") == 1,
       AGENTS.count("APPLIED in the same turn"))

@@ -119,11 +119,14 @@ check("C5 legacy direct call stays byte-identical (I-2 pin 5cc3409581e6)",
 # ---- D) prompt carries the operator phrase -----------------------------------
 PROMPTS = open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py"),
                encoding="utf-8").read()
-check("D1 prompts.py embeds 'recursive self observation and fix' verbatim",
-      "recursive self observation and fix" in PROMPTS)
+check("D1 prompts.py carries the anti-loop self-observation directive",
+      # 2026-12-29 (operator-ordered prompt halving): the verbatim operator phrase
+      # was condensed out of prompts.py (it still ships in the warn note, C2);
+      # the surviving anti-loop directive names the loop and the next call.
+      "name your loop" in PROMPTS)
 check("D2 anti-loop concepts preserved",
       "NEVER kills a turn over a repetition" in PROMPTS
-      and "repeated peek/list/get polling is the defect" in PROMPTS)
+      and "repeated polling is the defect" in PROMPTS)
 
 # ---- E) preserved contract ---------------------------------------------------
 check("E1 warn first line preserved",
@@ -157,8 +160,10 @@ check("G2 agent.list runs_today/created dressing masked",
 check("G3 a NEW session row still differs (material)",
       A._obs_identity("Architect (A1) | msgs=1 | RUNNING")
       != A._obs_identity("Architect (A1) | msgs=1 | RUNNING\n  Newbie (A9) | msgs=0 | idle"))
-check("G4 prompts.py carries the pre-flight reuse line in the anti-loop bullet",
-      "Pre-flight (before emitting any call)" in PROMPTS)
+check("G4 prompts.py carries the cached-repeat reuse line in the anti-loop bullet",
+      # 2026-12-29 (operator-ordered prompt halving): "Pre-flight (before emitting
+      # any call)" was condensed; the reuse-from-cache rule survives.
+      "CACHED observation for a read" in PROMPTS)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
