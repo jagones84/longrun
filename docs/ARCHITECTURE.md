@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=5aea2164 date=2026-12-29 -->
+<!-- arch-stamp: commit=1cabbd71 date=2026-12-29 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -530,7 +530,7 @@ and guessing. `util/runtree.py` is the read model over those stores, and
 | `plan/` | `taskgraph.py`, `keepgoing.py`, `goal.py`, `difficulty.py`, `bestofn.py`, `prm.py`, `heldout.py`, `verify.py`, `commitment.py` (repair/replan/abandon by damage depth, arXiv:2611.19663), `docs.py` (the `/plan` and `/spec` markdown documents under `<workspace>/.longrun/documents/`, with the plan-mode gate) |
 | `tools/` | `tools.py`, `registry.py` (publishes `TOOL_EFFECTS`: the declared effect, idempotency and read/write resources of a tool, consumed by `harness.effect_types`), `approvals.py`, `sandbox.py`, `hooks.py`, `edits.py`, `term.py`, `bgjobs.py` (detached shell jobs: start/status/stop/listing — the composer strip's background list), `diag.py`, `matrix_guard.py` |
 | `model/` | `providers.py`, `routing.py`, `context_engine.py`, `prompt.py`, `runmetrics.py`, `otel_tracing.py`, `rllm.py`, `keys.py`, `costs.py`, `embed.py`, `compaction_config.py`, `structured.py`, `vision.py`, `decision.py`, `rerank.py`, `answer_cache.py` (46619e60cfbc: the gated semantic answer cache — OFF by default, content-addressed; a tool CALL is never cached, only a plain final answer) |
-| `memory/` | `memory.py`, `anchors.py`, `skills.py`, `rules.py`, `checkpoints.py`, `stores.py`, `knowledge.py`, `codeindex.py`, `vectors.py`, `embedcfg.py`, `indexcfg.py`, `chunk.py`, `costlog.py`, `docio.py`, `autoidx.py`, `rewind.py`, `threads.py`, `sqlkit.py`, `rule_surface.py`, `read_boundary.py`, `conflict_surface.py`, `fact_ledger.py` (rounds 110–119: render order, epoch-validated reads, preserved disagreement, versioned facts) |
+| `memory/` | `memory.py`, `anchors.py`, `skills.py`, `rules.py`, `checkpoints.py`, `stores.py`, `trash.py`, `knowledge.py`, `codeindex.py`, `vectors.py`, `embedcfg.py`, `indexcfg.py`, `chunk.py`, `costlog.py`, `docio.py`, `autoidx.py`, `rewind.py`, `threads.py`, `sqlkit.py`, `rule_surface.py`, `read_boundary.py`, `conflict_surface.py`, `fact_ledger.py` (rounds 110–119: render order, epoch-validated reads, preserved disagreement, versioned facts) |
 | `interop/` | `mcp.py` (the harness AS an MCP server: named `longrun_*` tools + a Cloudflare-style **Code Mode** facade `longrun_search`/`longrun_code`, switch `LONGRUN_MCP_CODEMODE` on\|only\|off), `mcp_client.py` (external MCP servers as `client__tool`), `mcp_server.py` (stdio), `mcp_codemode.py` (the facade: search + the typed SDK prelude + a sandboxed `run_code`), `acp.py` |
 | `util/` | `osutil.py`, `paths.py`, `textkit.py`, `steering.py`, `tracing.py`, `runtree.py`, `voice.py`, `stt_worker.py` (the warm GPU whisper worker), `tts_voices.py` (the piper pack catalogue), `tts_worker.py` (the warm Coqui XTTS v2 reply worker — a child on the Coqui venv interpreter, results over a JSON-line pipe), `evals.py`, `meta.py`, `skills_miner.py`, `improve.py`, `dag.py`, `dataio.py`, `fswrite.py` |
 | `integrations/` | `paperclip_adapter.py`, `paperclip_bot.py` (Paperclip team-chat adapter + bot) |
@@ -548,7 +548,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 171 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 172 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
@@ -1519,7 +1519,7 @@ Lifecycle and retention — every store has an owner and an end:
 | Checkpoint | manual delete / prune | 100 snapshots + 30 turn anchors per session, and the dropped index entry takes its payload (`725f250ea9e0`) |
 | Offload file | `prune_offload` on write + once per boot | newest `offload_keep_files` (200) per session, nothing older than `offload_keep_days` (30) |
 | Memory record | invalidate / supersede / expire → tombstone (last entry wins), restore; a harness-written kind also bounds itself on every store | `purge_invalidated` removes the dead ones; a harness-written kind keeps `memory_max_records` (300) live, lowest value first (`44cd44516e67`) |
-| Trash | `_prune_trash` | newest 200 entries + 30 days; sheds files **and folders** (`725f250ea9e0`) |
+| Trash | `prune_trash` | newest 200 entries + 30 days; sheds files **and folders** (`725f250ea9e0`) |
 | Event | `prune_events` | newest 200 000 rows, every 15 minutes |
 
 A **clear** is not a delete: `sessions.reset` / `context.compact` / the Architect's
@@ -1977,7 +1977,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 
 **`src/longrun/interop/`** (7): `acp.py`, `agent_plugins.py`, `browser_gate.py`, `mcp.py`, `mcp_client.py`, `mcp_codemode.py`, `mcp_server.py`.
 
-**`src/longrun/memory/`** (28): `anchors.py`, `attribution.py`, `autoidx.py`, `checkpoints.py`, `chunk.py`, `codeindex.py`, `conflict_surface.py`, `costlog.py`, `docio.py`, `dreaming_runner.py`, `embedcfg.py`, `fact_ledger.py`, `indexcfg.py`, `knowledge.py`, `lifecycle.py`, `matrix_promoted_hooks.py`, `memory.py`, `operator_memory.py`, `read_boundary.py`, `rewind.py`, `rule_surface.py`, `rules.py`, `semantic.py`, `skills.py`, `sqlkit.py`, `stores.py`, `threads.py`, `vectors.py`.
+**`src/longrun/memory/`** (29): `anchors.py`, `attribution.py`, `autoidx.py`, `checkpoints.py`, `chunk.py`, `codeindex.py`, `conflict_surface.py`, `costlog.py`, `docio.py`, `dreaming_runner.py`, `embedcfg.py`, `fact_ledger.py`, `indexcfg.py`, `knowledge.py`, `lifecycle.py`, `matrix_promoted_hooks.py`, `memory.py`, `operator_memory.py`, `read_boundary.py`, `rewind.py`, `rule_surface.py`, `rules.py`, `semantic.py`, `skills.py`, `sqlkit.py`, `stores.py`, `threads.py`, `trash.py`, `vectors.py`.
 
 **`src/longrun/model/`** (20): `answer_cache.py`, `compaction_config.py`, `context_engine.py`, `context_limits.py`, `costs.py`, `decision.py`, `embed.py`, `genai_semconv.py`, `keys.py`, `otel_tracing.py`, `prompt.py`, `providers.py`, `rerank.py`, `rllm.py`, `routing.py`, `runmetrics.py`, `structured.py`, `tool_clearing.py`, `vault.py`, `vision.py`.
 
@@ -1999,7 +1999,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 
 <!-- arch-inventory:begin -->
 
-*Generated by `scripts/arch_inventory.py` — do not edit by hand. 2704 files, 16347 symbols (classes/functions; Python via AST, JS/sh via regex). Every project file is listed, grouped by macro-area; symbols follow the path after the colon. Regenerate/check: `python3 scripts/arch_inventory.py [--check]`.*
+*Generated by `scripts/arch_inventory.py` — do not edit by hand. 2705 files, 16347 symbols (classes/functions; Python via AST, JS/sh via regex). Every project file is listed, grouped by macro-area; symbols follow the path after the colon. Regenerate/check: `python3 scripts/arch_inventory.py [--check]`.*
 
 **(repo root)** (5 files, 0 symbols):
 
@@ -2506,7 +2506,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/interop/mcp_server.py`: `log`, `main`
 - `src/longrun/interop/mcp_server_card.py`: `_name`, `ui_tools`, `build_card`, `_leaked_secret`, `validate_card`, `validate_card._add`, `discovery_match`, `advise`
 
-**src/longrun/memory** (29 files, 551 symbols):
+**src/longrun/memory** (30 files, 551 symbols):
 
 - `src/longrun/memory/__init__.py`
 - `src/longrun/memory/anchors.py`: `_args`, `_rel`, `_dedupe`, `note_from_cards`, `remember`
@@ -2534,8 +2534,9 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/memory/semantic.py`: `min_cos`, `ready`, `scores`
 - `src/longrun/memory/skills.py`: `_digests_path`, `skill_digest`, `load_digests`, `save_digests`, `verify_skill_digests`, `local_dir`, `_max_zip`, `_max_unzip`, `_max_files`, `_safe_name`, `_frontmatter_name`, `_matrix_skills_dir`, `_skills_sig`, `parse_skill_md`, `parse_skill_meta`, `skill_bundle`, `list_skills`, `shadowed_skills`, `skill_groups`, `_line_of`, `_finding_context`, `content_screen`, `content_screen._push`, `content_screen_dir`, `trigger_cue`, `_os_screen`, `install_skill_file`, `install_skill_dir`, `install_zip`, `is_local`, `remove`, `get_skill`, `note_retrieved`, `note_opened`, `discovery`, `skills_context`, `_score_floor`, `matching_skills_block`, `mandatory_bodies`, `search_skills`, `_name_tokens`, `audit_skills`
 - `src/longrun/memory/sqlkit.py`: `connect`, `has_fts`, `terms`, `fts_match`, `insert_chunks`, `reset_tables`
-- `src/longrun/memory/stores.py`: `ensure_dirs`, `store_path`, `load_plan`, `save_plan`, `load_tasks`, `save_tasks`, `valid_sid`, `load_session`, `_load_tombstones`, `persist_tombstones`, `_trash_move`, `_prune_trash`, `_offload_keep_files`, `_offload_keep_secs`, `prune_offload`, `sweep_session_folders`, `sweep_session_files`, `purge_offload`, `_save_lock`, `_owns_turn`, `_adopt_disk_tail`, `save_session`, `purge_session_artifacts`, `forget_session_state`, `clear_session`, `_clear_now`, `_rel_time`, `_session_index_load`, `_session_index_get`, `_session_index_put`, `_session_index_persist_maybe`, `_session_index_prune`, `_ctx_backfill_loop`, `_ctx_backfill_shutdown`, `_ctx_backfill_request`, `session_stamp`, `remember_ctx`, `forget_ctx`, `_LIVE_ROW`, `awaiting_decision_of`, `_session_model`, `_session_harness`, `_session_summary_row`, `list_sessions`, `ensure_agent`, `ensure_session_workspace`, `backfill_session_workspaces`, `backfill_agents`, `backfill_agents._age`, `set_session_model`, `set_session_harness_session`, `live_fields_changed`, `adopt_live_choices`, `adopt_live_steers`, `reconcile_agent_models`, `_remember_workspace`, `chat_workspace`, `set_session_trust`, `set_plan_mode`, `propose_plan`, `approve_plan`, `grant_implement`, `reject_plan`, `get_or_create_session`, `_card_rows`, `_card_index`, `card_by_handle`, `card_index_by_handle`, `replay_record`, `fork_session`, `history_log_path`, `append_history_log`, `compaction_audit_path`, `_shrink_json`, `bounded_json`, `_audit_head_path`, `_audit_lock`, `_row_hash`, `_chain_tail`, `_chain_head`, `_append_chained`, `_read_anchor`, `verify_chain`, `verify_chain._broken`, `audit_ledgers`, `append_compaction_audit`, `report_audit_path`, `append_report_audit`, `append_message`, `_clip_arg_value`, `_card_args`, `persist_tool_card`, `persist_inject`, `drop_inject`, `trunc`, `tool_event`, `session_mark`, `has_reply_since`, `finish_summary`, `_starts_work`, `_is_placeholder`, `turn_reply`, `ensure_reply_persisted`, `classify_interruption`, `reconcile_orphan_turns`
+- `src/longrun/memory/stores.py`: `ensure_dirs`, `store_path`, `load_plan`, `save_plan`, `load_tasks`, `save_tasks`, `valid_sid`, `load_session`, `_load_tombstones`, `persist_tombstones`, `_offload_keep_files`, `_offload_keep_secs`, `prune_offload`, `sweep_session_folders`, `sweep_session_files`, `purge_offload`, `_save_lock`, `_owns_turn`, `_adopt_disk_tail`, `save_session`, `purge_session_artifacts`, `forget_session_state`, `clear_session`, `_clear_now`, `_rel_time`, `_session_index_load`, `_session_index_get`, `_session_index_put`, `_session_index_persist_maybe`, `_session_index_prune`, `_ctx_backfill_loop`, `_ctx_backfill_shutdown`, `_ctx_backfill_request`, `session_stamp`, `remember_ctx`, `forget_ctx`, `_LIVE_ROW`, `awaiting_decision_of`, `_session_model`, `_session_harness`, `_session_summary_row`, `list_sessions`, `ensure_agent`, `ensure_session_workspace`, `backfill_session_workspaces`, `backfill_agents`, `backfill_agents._age`, `set_session_model`, `set_session_harness_session`, `live_fields_changed`, `adopt_live_choices`, `adopt_live_steers`, `reconcile_agent_models`, `_remember_workspace`, `chat_workspace`, `set_session_trust`, `set_plan_mode`, `propose_plan`, `approve_plan`, `grant_implement`, `reject_plan`, `get_or_create_session`, `_card_rows`, `_card_index`, `card_by_handle`, `card_index_by_handle`, `replay_record`, `fork_session`, `history_log_path`, `append_history_log`, `compaction_audit_path`, `_shrink_json`, `bounded_json`, `_audit_head_path`, `_audit_lock`, `_row_hash`, `_chain_tail`, `_chain_head`, `_append_chained`, `_read_anchor`, `verify_chain`, `verify_chain._broken`, `audit_ledgers`, `append_compaction_audit`, `report_audit_path`, `append_report_audit`, `append_message`, `_clip_arg_value`, `_card_args`, `persist_tool_card`, `persist_inject`, `drop_inject`, `trunc`, `tool_event`, `session_mark`, `has_reply_since`, `finish_summary`, `_starts_work`, `_is_placeholder`, `turn_reply`, `ensure_reply_persisted`, `classify_interruption`, `reconcile_orphan_turns`
 - `src/longrun/memory/threads.py`: `_publish`, `path_for`, `_load`, `_save`, `_new_doc`, `_cap`, `_clean_title`, `_tokens`, `_is_copy`, `_is_copy_summary`, `_normalise_titles`, `_open`, `_digest`, `_feed`, `_items`, `_items.ts_at`, `_backfill`, `_kind`, `_migrate_kinds`, `_carry_meta`, `_doc_for`, `record`, `outline`, `has_groups`, `get`, `node_for`, `set_title`, `_norm`, `untitled_turn`, `render_untitled`, `_anchor_index`, `_anchor_index.ok`, `sync_chapters`, `clear`, `truncate`, `_nodes_map`, `why_text`, `_why`, `render`
+- `src/longrun/memory/trash.py`: `trash_move`, `prune_trash`
 - `src/longrun/memory/vectors.py`: `vec_blob`, `blob_vec`, `dim`, `embed_chunks`, `cos`, `query_vector`, `vecs_for`, `semantic_hits`, `fuse_rrf`
 
 **src/longrun/model** (23 files, 430 symbols):

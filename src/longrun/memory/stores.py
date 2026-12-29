@@ -9,12 +9,12 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import threading
 import time
 import uuid
 
 from longrun.memory import threads as threads_mod
+from longrun.memory.trash import prune_trash, trash_move
 from longrun.plan import taskgraph
 from longrun.core.events import (active_sessions, forget_session_runtime,
                                  owns_turn, publish, session_active, turn_lock)
@@ -138,76 +138,12 @@ def persist_tombstones():
 _load_tombstones()
 
 
-# JAG-455: a deleted transcript is MOVED to trash/, never unlinked. An operator who
-# deletes a row by mistake (or deletes DURING a run, while the turn worker is still
-# writing) can recover it, and the oldest files are pruned so the trash cannot grow
-# without bound. Repeated DELETE is now a clean 404 (the file is already gone).
-TRASH_DIR = os.path.join(DATA_DIR, "trash")
-_TRASH_KEEP = 200
-_TRASH_KEEP_SECS = 30 * 86400
-
-
-def _trash_move(path):
-    """Move a deleted artifact into data/trash/ (best-effort, keeps name + ext).
-
-    95321bd2a517: the collision fallback MUST be unique. The per-session stores
-    (`attachments/<sid>`, `sandbox/<sid>`, `offload/<sid>`) SHARE a basename, and a
-    sweep moves them in ONE pass, so two same-named moves can land in the same
-    SECOND. The old `%d-%s % int(time.time())` then produced ONE name: `os.replace`
-    onto an existing non-empty DIRECTORY raised (the artifact LEAKED, un-swept) and
-    onto a FILE it OVERWROTE the earlier trashed entry (that artifact was LOST, no
-    longer recoverable — the opposite of what a trash is for). A free name is now
-    guaranteed by appending a counter until one is free.
-    """
-    try:
-        if not os.path.exists(path):
-            return False
-        os.makedirs(TRASH_DIR, exist_ok=True)
-        base = os.path.basename(path)
-        dest = os.path.join(TRASH_DIR, base)
-        if os.path.exists(dest):
-            stamp = int(time.time())
-            dest = os.path.join(TRASH_DIR, "%d-%s" % (stamp, base))
-            n = 1
-            while os.path.exists(dest):
-                dest = os.path.join(TRASH_DIR, "%d-%d-%s" % (stamp, n, base))
-                n += 1
-        os.replace(path, dest)
-        return True
-    except OSError:
-        return False
-
-
-def _prune_trash():
-    """Cap data/trash/: keep the newest `_TRASH_KEEP`, drop the rest after 30 days.
-
-    725f250ea9e0: entries may be FILES or DIRECTORIES (a whole session sub-folder is moved
-    here as one entry), so the removal has to match the kind.
-    """
-    try:
-        paths = [os.path.join(TRASH_DIR, f) for f in os.listdir(TRASH_DIR)]
-        paths.sort(key=os.path.getmtime, reverse=True)
-        now = time.time()
-        for p in paths[_TRASH_KEEP:]:
-            try:
-                if now - os.path.getmtime(p) <= _TRASH_KEEP_SECS:
-                    continue
-                if os.path.isdir(p):
-                    shutil.rmtree(p, ignore_errors=True)
-                else:
-                    os.unlink(p)
-            except OSError:
-                pass
-    except OSError:
-        pass
-
-
 # ------------------------------------------------------------ 725f250ea9e0: offload ---
 # `data/offload/<session>/NNN_<tool>.txt` holds every oversized tool observation
 # verbatim, so the model can read it back instead of losing the tail to a
 # truncation. Nothing ever removed one: measured 2026-11-14 — 158 session
 # folders, 32 MB, the oldest 13 days old. The bound is the same shape as
-# `_prune_trash` above, and the safety argument is the same: the file is a
+# `prune_trash` above, and the safety argument is the same: the file is a
 # preview the model already consumed, and the observation itself still travels in
 # the session transcript and the run record.
 OFFLOAD_DIR = os.path.join(DATA_DIR, "offload")
@@ -332,7 +268,7 @@ def sweep_session_folders(days=None, dry_run=False):
                     continue
                 if dry_run:
                     removed.append(os.path.join(sub, n))
-                elif _trash_move(d):
+                elif trash_move(d):
                     removed.append(os.path.join(sub, n))
             except OSError:
                 pass
@@ -404,7 +340,7 @@ def sweep_session_files(days=None, dry_run=False):
                     continue
                 if dry_run:
                     removed.append(os.path.join(os.path.basename(root.rstrip("/")), n))
-                elif _trash_move(f):
+                elif trash_move(f):
                     removed.append(os.path.join(os.path.basename(root.rstrip("/")), n))
             except OSError:
                 pass
@@ -691,7 +627,7 @@ def purge_session_artifacts(sid):
         for f in glob.glob(glob.escape(base) + "*"):
             if f.endswith(".tmp"):
                 continue
-            if _trash_move(f):          # JAG-455: recoverable, not unlinked
+            if trash_move(f):          # JAG-455: recoverable, not unlinked
                 removed.append(os.path.basename(f))
     # 725f250ea9e0: the two per-session FOLDERS the cascade never touched. Measured
     # 2026-11-14: `data/attachments` 67 MB and `data/sandbox` 69 MB, both keyed by
@@ -701,11 +637,11 @@ def purge_session_artifacts(sid):
     for _sub in ("attachments", "sandbox"):
         _d = os.path.join(DATA_DIR, _sub, sid)
         try:
-            if os.path.isdir(_d) and _trash_move(_d):
+            if os.path.isdir(_d) and trash_move(_d):
                 removed.append(os.path.join(_sub, sid))
         except Exception:  # noqa: BLE001
             pass
-    _prune_trash()
+    prune_trash()
     return removed
 
 
