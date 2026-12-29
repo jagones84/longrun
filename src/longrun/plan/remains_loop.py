@@ -30,6 +30,14 @@ from longrun.util import fswrite, paths
 #: Recognised "no open work" tokens (case-insensitive, punctuation-insensitive).
 _EMPTY_WORDS = frozenset(("nothing", "none", "n/a", "na", "niente"))
 
+#: A REAL closing-block heading, not a prose mention of the word. The line must
+#: start (after optional whitespace / markdown bullet / '#') with REMAINS --
+#: optionally wrapped in ``**`` -- and the word must be followed by ``**``,
+#: ``:`` or end-of-line. A sentence such as "verdict -> DONE / VERIFIED /
+#: REMAINS, plus a feedback block" therefore does NOT open a block.
+_HEADING_RE = re.compile(
+    r"^\s*(?:[-*\u2022]\s*)?#{0,6}\s*(?:\*\*)?REMAINS(?:\*\*|:|\s*$)", re.I)
+
 
 def _int(value, default):
     try:
@@ -84,7 +92,7 @@ def parse_remains(text):
     lines = str(text).splitlines()
     start = None
     for i, line in enumerate(lines):
-        if re.search(r"(?i)\bREMAINS\b", line):
+        if _HEADING_RE.search(line):
             start = i
             break
     if start is None:
