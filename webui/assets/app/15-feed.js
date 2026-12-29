@@ -1682,6 +1682,9 @@ function openTab(name) {
   try { _closeSessionsChrome(); } catch (_) {}
   const btn = document.querySelector('#tabbar button[data-tab="' + name + '"]');
   const wasActive = !!btn && btn.classList.contains("active");
+  // 2026-12-27: `_closeDrawers()` below hides BOTH drawers, so the left rail is
+  // hidden the moment this runs — the reset below is therefore exactly the
+  // hidden->shown transition of the sessions drawer, never a same-state repaint.
   _closeDrawers();
   if (name === "chat" || wasActive) { _setTabbarActive("chat"); _settleHandles(); return; }
   _setTabbarActive(name);

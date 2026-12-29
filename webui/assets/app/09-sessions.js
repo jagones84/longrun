@@ -806,7 +806,10 @@ function _railLevelReset() {
   // bring back a rail whose every row is display:none.
   _railLevel = 0; _railLevelDir = 1;
   _applyRailLevel();
-  _paintRailToggle();
+  // _paintRailToggle lives in 23-layout-boot.js, which imports THIS module: the two
+  // are a cycle, so an early reset can run before that binding exists. Guard it —
+  // a missing binding must not throw out of a reset.
+  if (typeof _paintRailToggle === "function") _paintRailToggle();
 }
 function _railLevelStep() {
   _railLevel += _railLevelDir;

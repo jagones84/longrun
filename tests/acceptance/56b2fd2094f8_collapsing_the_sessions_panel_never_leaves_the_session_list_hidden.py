@@ -17,11 +17,11 @@ a load failure routed to _sessionsLoadFailed (error card + backoff retry) and th
 coordinator promise still rejects.  Pins 97550aab010f and d5ef3a787d80 own it; this
 test only asserts it is intact.
 
-The door enumeration walks THE THREE MODULES that touch the panel-hiding class
-(23-layout-boot.js, 15-feed.js, 02-chat-todos.js) - not the whole tree - and every
-`collapsed-left` site found there must be an accounted door.
+The door enumeration walks EVERY .js under webui/ recursively; every `collapsed-left`
+site found must be an accounted door (a resetting door, a pure read, or the boot
+restore), attributed with string/comment-aware brace scope tracking.
 """
-import os, re, sys
+import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -34,7 +34,46 @@ def check(n, ok, d=''):
 
 
 def read(r):
-    return open(os.path.join(REPO, r), encoding='utf-8').read()
+    with open(os.path.join(REPO, r), encoding='utf-8') as f:
+        return f.read()
+
+
+def _strip_js(src):
+    """Blank out JS strings, template literals and comments, preserving LENGTH so
+    every index still points at the same character (a `}` inside a string is not a
+    real brace)."""
+    out = list(src)
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c in ('"', "'", '`'):
+            q = c
+            i += 1
+            while i < n and src[i] != q:
+                if src[i] == '\\':
+                    out[i] = ' '
+                    i += 1
+                    if i < n:
+                        out[i] = ' '
+                        i += 1
+                    continue
+                out[i] = ' '
+                i += 1
+            i += 1
+            continue
+        if c == '/' and i + 1 < n and src[i + 1] == '/':
+            while i < n and src[i] != '\n':
+                out[i] = ' '
+                i += 1
+            continue
+        if c == '/' and i + 1 < n and src[i + 1] == '*':
+            while i < n and not (src[i] == '*' and i + 1 < n and src[i + 1] == '/'):
+                out[i] = ' '
+                i += 1
+            i += 2
+            continue
+        i += 1
+    return ''.join(out)
 
 
 def fn(src, name):
@@ -63,7 +102,20 @@ check('A3 it zeroes the level and the direction',
       '_railLevel = 0;' in reset and '_railLevelDir = 1;' in reset, reset)
 check('A4 it repaints the container and the toggle',
       '_applyRailLevel()' in reset and '_paintRailToggle()' in reset, reset)
-check('A5 it is exported', '_railLevelReset' in SESS.split('export {')[-1])
+def _exported(src, name):
+    m = re.search(r'export\s*\{([^}]*)\}', src)
+    return bool(m) and any(p.strip().split(' as ')[-1] == name for p in m.group(1).split(','))
+
+
+def _imported(src, local, frm):
+    pat = r'import\s*\{([^}]*)\}\s*from\s*[\'\"]' + re.escape(frm) + r'[\'\"]'
+    for m in re.finditer(pat, src):
+        if any(p.strip().split(' as ')[-1] == local for p in m.group(1).split(',')):
+            return True
+    return False
+
+
+check('A5 it is exported', _exported(SESS, '_railLevelReset'))
 
 # --- 2. every door that shows the sessions panel resets the fold --------------
 tog = fn(BOOT, 'toggleLeftPanel')
@@ -75,12 +127,15 @@ mob = fn(BOOT, '_toggleMobileDrawer')
 check('B2 the left mobile drawer clears the fold',
       '_railLevelReset()' in mob and 'side === "left"' in mob, mob)
 rev = fn(BOOT, 'revealActiveSession')
-check('B3 revealActiveSession drops the fold when the active row would be hidden',
-      '_railLevelReset()' in rev and 'getBoundingClientRect().height === 0' in rev, rev)
+check('B3 revealActiveSession drops the fold only for a row that EXISTS and measures 0',
+      'if (ar && ar.getBoundingClientRect().height === 0) _railLevelReset();' in rev, rev)
 opentab = fn(FEED, 'openTab')
 check('B4 the phone tab bar clears the fold on the left sheet',
       'if (t.side === "left") _railLevelReset();' in opentab, opentab)
-check('B5 15-feed imports the helper', '_railLevelReset' in FEED.split('export {')[0])
+check('B5 15-feed imports the helper', _imported(FEED, '_railLevelReset', './09-sessions.js'))
+check('B5b the rail layout imports the helper too', _imported(BOOT, '_railLevelReset', './09-sessions.js'))
+check('B5c the reset can repaint the toggle (imported, not a bare global)',
+      _imported(SESS, '_paintRailToggle', './23-layout-boot.js'))
 
 # --- 2b. the door list is exhaustive over the WHOLE webui tree -----------------
 # Every JS file under webui/ that mentions `collapsed-left` is walked, and the
@@ -96,17 +151,29 @@ allowed = {
 }
 
 
+_DEF_PAT = re.compile(
+    r'(?:function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)'
+    r'|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?'
+    r'(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)\s*\{')
+
+
 def _enclosing_fn(src, pos):
-    """Innermost `function NAME(...){...}` whose braces contain `pos`."""
+    """Innermost named definition whose braces contain `pos`, counted on source
+    with strings/comments blanked.  Covers `function NAME(...) {` AND
+    `const NAME = (...) => {` (an arrow CONST door used to be invisible).  A hit
+    inside an arrow CALLBACK nested in a named function is attributed to that named
+    function: the callback is not a door of its own."""
+    clean = _strip_js(src)
     best, best_at = None, -1
-    for m in re.finditer(r'function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{', src):
+    for m in _DEF_PAT.finditer(clean):
+        name = m.group(1) or m.group(2)
         i = m.end() - 1
         dep = 0
-        for j in range(i, len(src)):
-            dep += (src[j] == '{') - (src[j] == '}')
+        for j in range(i, len(clean)):
+            dep += (clean[j] == '{') - (clean[j] == '}')
             if dep == 0 and j > i:
                 if i <= pos <= j and i > best_at:
-                    best, best_at = m.group(1), i
+                    best, best_at = name, i
                 break
     return best or '?'
 
@@ -130,11 +197,38 @@ check('B6a the walk really reached the module that owns the class',
 check('B6d the walk covered the whole tree, not a hand-picked file',
       len(list(Path(REPO, 'webui').rglob('*.js'))) > 40,
       len(list(Path(REPO, 'webui').rglob('*.js'))))
+# a DIRECT mutation grep, independent of the scope walk: every site that actually
+# toggles/adds/removes the class must belong to a resetting door.
+MUTATORS = {'webui/assets/app/23-layout-boot.js':
+            {'_restorePanes', 'toggleLeftPanel', 'revealActiveSession'}}
+_mut_hits, _mut_bad = 0, []
+for _p in sorted(Path(REPO, 'webui').rglob('*.js')):
+    rel = str(_p.relative_to(REPO)).replace(os.sep, '/')
+    src = _p.read_text(encoding='utf-8')
+    for m in re.finditer('collapsed-left', src):
+        # the statement around the hit, not just the literal first argument: the
+        # overlay toggle passes the class through a ternary, and `contains(` is a read.
+        _head = src[max(0, m.start() - 160):m.start()]
+        _stmt = _head[max(_head.rfind(';'), _head.rfind('{')) + 1:]
+        if not re.search(r'classList\s*\.\s*(?:toggle|add|remove)\s*\(', _stmt):
+            continue
+        _mut_hits += 1
+        encl = _enclosing_fn(src, m.start())
+        if encl not in MUTATORS.get(rel, set()):
+            _mut_bad.append((rel, encl))
+check('B6e every classList mutation of the class is an accountable door',
+      _mut_hits >= 3 and not _mut_bad, (_mut_hits, _mut_bad))
 # the read-only / boot-restore members must NOT show the panel behind our back
-for nm in ('_persistPanes', '_restorePanes'):
-    body = fn(BOOT, nm)
-    check('B6b ' + nm + ' only persists/restores state',
-          bool(body) and 'classList.remove("collapsed-left")' not in body, body)
+_bp = fn(BOOT, '_persistPanes')
+check('B6b _persistPanes mutates NO class (pure read + persist)',
+      bool(_bp) and not re.search(r'classList\s*\.\s*(?:toggle|add|remove)\s*\(', _bp), _bp)
+_br = fn(BOOT, '_restorePanes')
+check('B6b2 _restorePanes only re-applies the two persisted classes',
+      bool(_br)
+      and 'classList.toggle("collapsed-left", !!v.l)' in _br
+      and 'classList.toggle("collapsed-right", !!v.r)' in _br
+      and not re.search(r'classList\s*\.\s*(?:add|remove)\s*\(', _br)
+      and len(re.findall(r'classList\s*\.\s*toggle\s*\(', _br)) == 2, _br)
 # the tracker itself must be honest on a nested callback (anti-vacuity)
 _probe = ('function outer(){ xs.forEach(() => { '
           'document.body.classList.toggle("collapsed-left"); }); }')
@@ -172,15 +266,27 @@ check('D1 step advances and ping-pongs',
       and '_railLevelDir = -1' in step and '_railLevelDir = 1' in step, step)
 check('D1b the bounds are 0 and 3',
       '_railLevel >= 3' in step and '_railLevel <= 0' in step, step)
-lvl, dr, seq = 0, 1, [0]
-for _ in range(7):
-    lvl += dr
-    if lvl >= 3:
-        lvl, dr = 3, -1
-    elif lvl <= 0:
-        lvl, dr = 0, 1
-    seq.append(lvl)
-check('D2 sequence 0,1,2,3,2,1,0,1', seq == [0, 1, 2, 3, 2, 1, 0, 1], seq)
+# D2 drives the REAL JS: the function text is lifted out of the module and run by
+# node against the two variables it owns, so a wrong body fails the pin (a Python
+# re-implementation would pass on its own).
+_node = shutil.which('node')
+_seq = None
+if _node and step:
+    _js = ('let _railLevel = 0, _railLevelDir = 1;\n'
+           'function _applyRailLevel() {}\n'
+           'function _paintRailToggle() {}\n'
+           'function _railLevelStep() ' + step +
+           '\nconst seq = [_railLevel];\n'
+           'for (let i = 0; i < 7; i++) seq.push(_railLevelStep());\n'
+           'console.log(JSON.stringify(seq));\n')
+    try:
+        _r = subprocess.run([_node, '-e', _js], capture_output=True, text=True, timeout=30)
+        if _r.returncode == 0 and _r.stdout.strip():
+            _seq = json.loads(_r.stdout.strip().splitlines()[-1])
+    except Exception as _e:
+        _seq = None
+check('D2 the REAL _railLevelStep ping-pongs 0,1,2,3,2,1,0,1 (run by node)',
+      _seq == [0, 1, 2, 3, 2, 1, 0, 1], _seq)
 apply_ = fn(SESS, '_applyRailLevel')
 check('D3 the three container classes are painted from one variable',
       bool(apply_) and all(c in apply_ for c in ('"rail-lvl1"', '"rail-lvl2"', '"rail-lvl3"')), apply_)
