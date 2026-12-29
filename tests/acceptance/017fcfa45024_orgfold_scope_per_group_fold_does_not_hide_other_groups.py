@@ -50,53 +50,123 @@ check("storage key unchanged (old pin stays satisfiable)",
 check("legacy bare boss ids are not treated as scoped folds",
       "startsWith(prefix)" in js or "indexOf(prefix)" in js)
 
-# Functional: extract the pure helpers and run them under node with a
-# localStorage stub. Folding boss A1 in __pinned__ must not appear in T6.
-m = re.search(r"function _orgFoldKey.*?function _toggleOrgBoss", js, re.S)
+# Functional: extract helpers by brace-matched function boundaries (no
+# comment anchors) and run them under node with a localStorage stub.
+def _extract_fn(src, name):
+    start = src.index("function %s(" % name)
+    brace = src.index("{", start)
+    depth = 0
+    i = brace
+    n = len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i)
+            i = n if j < 0 else j + 2
+            continue
+        if c in ("'", '"', "`"):
+            q = c
+            i += 1
+            while i < n:
+                if src[i] == "\\":
+                    i += 2
+                    continue
+                if src[i] == q:
+                    break
+                i += 1
+            i += 1
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return src[start:i + 1]
+        i += 1
+    raise ValueError("unterminated function " + name)
+
+
+def _skip(name, detail=""):
+    print("SKIP " + name + ((" :: " + str(detail)) if detail else ""))
+
+
 node = shutil.which("node")
-if m and node:
-    helpers = m.group(0)  # includes _toggleOrgBoss body start; cut at its closing comment instead
-    # helpers+toggle: take up to the ctx comment after _toggleOrgBoss
-    m2 = re.search(r"function _orgFoldKey.*?/\* Every rail row", js, re.S)
-    helpers = m2.group(0).rsplit("/* Every rail row",1)[0] if m2 else m.group(0)
-    script = (
-        "const _store={sf_org_collapsed_bosses: JSON.stringify(['legacyBoss'])}; "
-        "const localStorage={getItem:k=>(k in _store?_store[k]:null),"
-        "setItem:(k,v)=>{_store[k]=String(v);}};\n"
-        + helpers
-        + "\n"
-        + "function _mkRow(gk,sid,anc){const r={dataset:{groupKey:gk,orgAncestors:anc,orgName:sid},"
-        + "classList:{_s:new Set(),toggle(c,f){f?this._s.add(c):this._s.delete(c);},contains(c){return this._s.has(c);}},"
-        + "style:{},querySelector:()=>null,closest:()=>null};return r;}\n"
-        + "const bossRow=_mkRow('__pinned__','bossA1',''); const kidPinned=_mkRow('__pinned__','kid','bossA1');"
-        + "const kidT6=_mkRow('T6','kid','bossA1');\n"
-        + "const sec={querySelectorAll:(sel)=>[bossRow,kidPinned,kidT6]};\n"
-        + "bossRow.closest=()=>sec; kidPinned.closest=()=>sec; kidT6.closest=()=>sec;\n"
-        + "const folded=_toggleOrgBoss(bossRow,'bossA1');\n"
-        + "const pinned=_orgCollapsed('__pinned__'); const t6=_orgCollapsed('T6');\n"
-        + "const legacyInPinned=_orgCollapsed('__pinned__').has('legacyBoss');\n"
-        + "console.log(JSON.stringify({pinnedHas:pinned.has('bossA1'),t6Has:t6.has('bossA1'),"
-        + "key:_orgFoldKey('T6','bossA1'),kidPinnedHidden:kidPinned.classList.contains('orghidden'),"
-        + "kidT6Hidden:kidT6.classList.contains('orghidden'),legacyInPinned:legacyInPinned,folded:folded}));\n"
-    )
-    try:
-        out = subprocess.run([node, "-e", script], capture_output=True,
-                             text=True, timeout=20)
-        import json
-        data = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {}
-        check("functional: fold in __pinned__ does not leak into T6",
-              data.get("pinnedHas") is True and data.get("t6Has") is False
-              and data.get("key") == "T6|bossA1", str(data) + out.stderr[:200])
-        check("functional: _toggleOrgBoss repaints only its own group",
-              data.get("kidPinnedHidden") is True and data.get("kidT6Hidden") is False
-              and data.get("folded") is True, str(data))
-        check("functional: legacy bare boss id ignored in scoped read",
-              data.get("legacyInPinned") is False, str(data))
-    except Exception as e:  # noqa: BLE001
-        check("functional: fold in __pinned__ does not leak into T6", False, repr(e))
+if not node:
+    _skip("functional: node absent, functional checks skipped")
 else:
-    check("functional: fold in __pinned__ does not leak into T6", False,
-          "node or helpers not found")
+    try:
+        helpers = "\n".join(_extract_fn(js, fn) for fn in
+                             ("_orgFoldKey", "_orgCollapsed",
+                              "_orgSetCollapsed", "_toggleOrgBoss"))
+    except Exception as e:  # noqa: BLE001
+        check("functional: helpers extractable by brace matching", False, repr(e))
+        helpers = ""
+    if helpers:
+        script = (
+            "const _store={sf_org_collapsed_bosses: JSON.stringify(['T6|bossA1','legacyBoss'])}; "
+            "const localStorage={getItem:k=>(k in _store?_store[k]:null),"
+            "setItem:(k,v)=>{_store[k]=String(v);}};\n"
+            + helpers
+            + "\n"
+            + "function _mkRow(gk,sid,anc){const r={dataset:{groupKey:gk,orgAncestors:anc,orgName:sid},"
+            + "classList:{_s:new Set(),toggle(c,f){f?this._s.add(c):this._s.delete(c);},contains(c){return this._s.has(c);}},"
+            + "style:{},querySelector:()=>null,closest:()=>null};return r;}\n"
+            + "const bossRow=_mkRow('__pinned__','bossA1',''); const kidPinned=_mkRow('__pinned__','kid','bossA1');"
+            + "const kidT6=_mkRow('T6','kid','bossA1');\n"
+            + "const sec={querySelectorAll:(sel)=>[bossRow,kidPinned,kidT6]};\n"
+            + "bossRow.closest=()=>sec; kidPinned.closest=()=>sec; kidT6.closest=()=>sec;\n"
+            + "const raw0=JSON.parse(_store.sf_org_collapsed_bosses);\n"
+            + "const folded=_toggleOrgBoss(bossRow,'bossA1');\n"
+            + "const raw1=JSON.parse(_store.sf_org_collapsed_bosses);\n"
+            + "const pinned1=_orgCollapsed('__pinned__'); const t6_1=_orgCollapsed('T6');\n"
+            + "const legacyInPinned=_orgCollapsed('__pinned__').has('legacyBoss');\n"
+            + "const kidPinnedHidden1=kidPinned.classList.contains('orghidden');\n"
+            + "const kidT6Hidden1=kidT6.classList.contains('orghidden');\n"
+            + "const unfolded=_toggleOrgBoss(bossRow,'bossA1');\n"
+            + "const raw2=JSON.parse(_store.sf_org_collapsed_bosses);\n"
+            + "const pinned2=_orgCollapsed('__pinned__'); const t6_2=_orgCollapsed('T6');\n"
+            + "const kidPinnedHidden2=kidPinned.classList.contains('orghidden');\n"
+            + "console.log(JSON.stringify({raw0:raw0,raw1:raw1,raw2:raw2,"
+            + "pinnedHas1:pinned1.has('bossA1'),t6Has1:t6_1.has('bossA1'),"
+            + "pinnedHas2:pinned2.has('bossA1'),t6Has2:t6_2.has('bossA1'),"
+            + "key:_orgFoldKey('T6','bossA1'),kidPinnedHidden1:kidPinnedHidden1,"
+            + "kidT6Hidden1:kidT6Hidden1,kidPinnedHidden2:kidPinnedHidden2,"
+            + "legacyInPinned:legacyInPinned,folded:folded,unfolded:unfolded}));\n"
+        )
+        try:
+            out = subprocess.run([node, "-e", script], capture_output=True,
+                                 text=True, timeout=20)
+            import json
+            data = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {}
+            raw1 = data.get("raw1") or []
+            raw2 = data.get("raw2") or []
+            check("functional: fold in __pinned__ preserved seeded T6 fold",
+                  data.get("pinnedHas1") is True and data.get("t6Has1") is True
+                  and "T6|bossA1" in raw1 and "__pinned__|bossA1" in raw1
+                  and data.get("key") == "T6|bossA1",
+                  str(data) + out.stderr[:200])
+            check("functional: _toggleOrgBoss repaints only its own group",
+                  data.get("kidPinnedHidden1") is True
+                  and data.get("kidT6Hidden1") is False
+                  and data.get("folded") is True, str(data))
+            check("functional: legacy bare boss id ignored and dropped on write",
+                  data.get("legacyInPinned") is False
+                  and "legacyBoss" not in raw1 and "legacyBoss" not in raw2,
+                  str(data))
+            check("functional: unfold removes only own group key, T6 survives",
+                  data.get("unfolded") is False
+                  and data.get("pinnedHas2") is False
+                  and data.get("t6Has2") is True
+                  and "__pinned__|bossA1" not in raw2
+                  and "T6|bossA1" in raw2
+                  and data.get("kidPinnedHidden2") is False, str(data))
+        except Exception as e:  # noqa: BLE001
+            check("functional: fold in __pinned__ preserved seeded T6 fold",
+                  False, repr(e))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
