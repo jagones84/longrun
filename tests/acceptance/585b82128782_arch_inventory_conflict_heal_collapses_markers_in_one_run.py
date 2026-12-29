@@ -16,6 +16,7 @@ fresh stamp per stamped file, the body hunk collapsed to its first
 
 Run: python3 tests/acceptance/585b82128782_arch_inventory_conflict_heal_collapses_markers_in_one_run.py
 """
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -106,11 +107,50 @@ def build_tree(root):
 MARKERS = ("<<<<<<<", ">>>>>>>", "\n=======\n")
 
 
+
+def _load_module():
+    spec = importlib.util.spec_from_file_location(
+        "arch_inventory_under_test",
+        os.path.join(REPO, "scripts", "arch_inventory.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def unit_checks():
+    ai = _load_module()
+    c = ai._collapse_conflicts
+    check("unit: standard hunk keeps first side",
+          c("a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> b\nz\n") == "a\nours\nz\n")
+    check("unit: diff3 base section dropped",
+          c("<<<<<<< HEAD\nours\n||||||| base\nbase\n=======\ntheirs\n>>>>>>> b\nend\n") == "ours\nend\n")
+    check("unit: unterminated hunk keeps first side, marker-free",
+          c("x\n<<<<<<< HEAD\nours\n=======\ntheirs\n") == "x\nours\n")
+    check("unit: hunk without separator ends at >>>>>>>",
+          c("<<<<<<< HEAD\nours\n>>>>>>> b\nafter\n") == "ours\nafter\n")
+    check("unit: nested <<<<<<< marker line dropped",
+          c("<<<<<<< HEAD\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> b\n") == "ours\n")
+    check("unit: clean text idempotent",
+          c("plain\ntext\n") == "plain\ntext\n")
+    check("unit: CRLF separator recognised",
+          c("<<<<<<< HEAD\r\nours\r\n=======\r\ntheirs\r\n>>>>>>> b\r\nend\r\n") == "ours\r\nend\r\n")
+
 def main():
+    unit_checks()
     tmp = tempfile.mkdtemp(prefix="arch-heal-")
     try:
         build_tree(tmp)
         script = os.path.join(tmp, "scripts", "arch_inventory.py")
+        _before = {rel: open(os.path.join(tmp, rel), encoding="utf-8").read()
+                   for rel in ("docs/ARCHITECTURE.md",
+                               "docs/diagrams/architecture.svg",
+                               "docs/diagrams/longrun-architecture-inventory.html")}
+        _rc = _run([sys.executable, script, "--check"], tmp)
+        _after = {rel: open(os.path.join(tmp, rel), encoding="utf-8").read()
+                  for rel in _before}
+        check("--check on conflicted tree reports problems and mutates nothing",
+              _rc.returncode != 0 and _before == _after,
+              (_rc.stdout + _rc.stderr)[:300])
         r = _run([sys.executable, script, "--stamp", "abc1234"], tmp)
         check("one generator run on conflicted tree exits 0",
               r.returncode == 0, (r.stdout + r.stderr)[:400])

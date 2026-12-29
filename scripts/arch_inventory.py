@@ -291,18 +291,26 @@ def _collapse_conflicts(text):
     arch-stamp line (autodebug 20261229-2050): the only differing line is
     the stamp, and the freshly generated body overwrites everything else
     anyway, so keeping the first side deterministically is correct. A
-    diff3 base section (|||||||) is dropped with the second side. An
-    unterminated hunk keeps its first side and drops the markers, so the
-    result is always marker-free.
+    diff3 base section (|||||||) is dropped with the second side. Malformed
+    hunks are still marker-free: a >>>>>>> in any state ends the hunk, a
+    nested <<<<<<< marker line is dropped, an unterminated hunk keeps its
+    first side. (A literal ======= line inside a git hunk IS the
+    separator by construction, so it is honoured as one.)
     """
+    lines = text.splitlines(keepends=True)
     out = []
     state = None  # None | "ours" | "base" | "theirs"
-    for line in text.splitlines(keepends=True):
+    for i, line in enumerate(lines):
         if state is None and line.startswith("<<<<<<<"):
             state = "ours"
             continue
+        if state is not None and line.startswith("<<<<<<<"):
+            continue  # nested start marker: drop the marker line itself
         if state == "ours" and line.startswith("|||||||"):
             state = "base"
+            continue
+        if state in ("ours", "base") and line.startswith(">>>>>>>"):
+            state = None
             continue
         if state in ("ours", "base") and line.rstrip("\r\n").rstrip() == "=======":
             state = "theirs"
@@ -314,6 +322,13 @@ def _collapse_conflicts(text):
             continue
         out.append(line)
     return "".join(out)
+
+
+def _write_atomic(path, text):
+    tmp = path + ".tmp-heal"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
 
 
 def _stamped_files(repo):
@@ -337,7 +352,7 @@ def heal_conflicts(repo):
         text = open(path, encoding="utf-8", errors="replace").read()
         new = _collapse_conflicts(text)
         if new != text:
-            open(path, "w", encoding="utf-8").write(new)
+            _write_atomic(path, new)
             healed.append(rel)
     return healed
 
@@ -345,6 +360,8 @@ def heal_conflicts(repo):
 def restamp_set(repo, stamp, date):
     for rel in _stamped_files(repo):
         path = os.path.join(repo, rel)
+        if not os.path.exists(path):
+            continue
         # Heal first: a conflicted stamp pair must collapse to one stamp
         # before the single substitution below, or the markers survive.
         text = _collapse_conflicts(
@@ -363,7 +380,7 @@ def restamp_set(repo, stamp, date):
                 new = line + "\n" + text
             n = 1
         if n:
-            open(path, "w", encoding="utf-8").write(new)
+            _write_atomic(path, new)
 
 
 def main(argv):
