@@ -1028,6 +1028,13 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # refuses to spawn, instead of silently inheriting the full catalog.
     _parent_depth = _DEPTH.get(parent_run_id) if parent_run_id else None
     _parent_scope_name = None
+    # BUG-032: None is a RESOLVED grant meaning "unrestricted" (ARCHITECTURE.md:
+    # `None` = unrestricted, `[]` = none), not "unknown". Track resolution
+    # separately with `_parent_allow_resolved` so a legitimately unrestricted
+    # nested child (its RunState.tool_allow / _AUTH entry is None) can delegate
+    # onward to the depth cap, while a parent whose grant could not be resolved
+    # at all still fails closed below.
+    _parent_allow_resolved = parent_allow is not _PARENT_ALLOW_UNSET
     if parent_allow is _PARENT_ALLOW_UNSET:
         parent_allow = None
         if parent_run_id:
@@ -1040,10 +1047,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
             if _pst is not None and hasattr(_pst, "tool_allow"):
                 parent_allow = getattr(_pst, "tool_allow", None)
                 _parent_scope_name = getattr(_pst, "role", None)
+                _parent_allow_resolved = True
             elif parent_run_id in _AUTH:
                 _auth = _AUTH[parent_run_id]
                 parent_allow = (_auth.get("allow") if isinstance(_auth, dict)
                                 else _auth)
+                _parent_allow_resolved = True
             else:
                 try:
                     parent_allow, _parent_scope_name = api_v02.session_scope(
@@ -1052,8 +1061,15 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                     return {"subagent_id": None, "run_id": None, "goal": goal,
                             "error": "delegation authority unavailable: %s"
                                      % str(exc)[:200]}
-    if parent_allow is None and parent_run_id and _parent_depth is not None \
-            and int(_parent_depth) > 0:
+                # session_scope's (None, None) is a resolved "unrestricted"
+                # only for a top-level session/run. A parent recorded at
+                # depth > 0 with no live run/_AUTH record is an orphan whose
+                # grant is genuinely unknown — leave it unresolved so the
+                # fail-closed gate below still refuses it.
+                _parent_allow_resolved = not (
+                    _parent_depth is not None and int(_parent_depth) > 0)
+    if not _parent_allow_resolved and parent_run_id \
+            and _parent_depth is not None and int(_parent_depth) > 0:
         return {"subagent_id": None, "run_id": None, "goal": goal,
                 "error": "delegation authority unavailable (fail-closed)"}
     if not registry.in_scope("subagent", parent_allow):
