@@ -12135,6 +12135,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             final_answer = next(
                 (act[k].strip() for k in _FINISH_SUMMARY_KEYS
                  if isinstance(act.get(k), str) and act[k].strip()), "")
+            # 2026-12-29 steer-immediacy: a steer typed WHILE this finish call
+            # streamed must reach the model before the turn closes (same hole
+            # as the final-prose close, 9steer1) -- drain it and take one more
+            # round on the redirected directive instead of stranding it.
+            if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+                msgs.append({"role": "assistant", "content": answer})
+                _drain_inbound(sess, msgs, _inject, on_event)
+                continue
             on_delta("answer", final_answer)
             break
         if _term_action(act):
@@ -12200,6 +12208,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
                     continue
+                # steer-immediacy (9steer1): drain a steer that arrived during
+                # this call before closing on the pre-steer text.
+                if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+                    msgs.append({"role": "assistant", "content": answer})
+                    _drain_inbound(sess, msgs, _inject, on_event)
+                    continue
                 final_answer = _txt
                 on_delta("answer", _txt)
                 break
@@ -12241,6 +12255,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
+                    continue
+                # steer-immediacy (9steer1): drain before closing on the artifact.
+                if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+                    msgs.append({"role": "assistant", "content": answer})
+                    _drain_inbound(sess, msgs, _inject, on_event)
                     continue
                 final_answer = answer
                 _final_is_artifact = True
@@ -12606,6 +12625,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             msgs.append({"role": "assistant", "content": answer})
             _inject(_tv_bounce, "verifier")
             continue
+        # steer-immediacy (9steer1): the keepgoing gates above already continue
+        # on a steer in most paths, but a budget/blocked stop can still reach
+        # this final close with a steer queued DURING the last generation.
+        # Drain it here and take one more round -- never stream/close on the
+        # pre-steer prose while a steer is stranded for a redelivered turn.
+        if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+            msgs.append({"role": "assistant", "content": answer})
+            _drain_inbound(sess, msgs, _inject, on_event)
+            continue
         for ch, t in collected:
             on_delta(ch, t)
         final_answer, think = answer, think
@@ -12662,6 +12690,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # the reported bug. Only a round with neither real prose nor an executable
         # action consumes one of the `_final_tries` attempts.
         _tries = _final_tries
+        _steer_close_left = 3  # 9steer1: bounded drain-and-continue rounds
         _work_left = CHAT_CLOSE_ACTIONS
         # 2026-12-05: the forced close owes the SAME independent verdict as a
         # normal close. Measured live: the loop spent its tool budget, this path
@@ -12914,6 +12943,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     continue
                 if _vv is not None and _vv.get("ok"):
                     _final_incomplete = None
+                # steer-immediacy (9steer1): a steer arriving during THIS
+                # closing call is drained before the closing call's answer
+                # ships; bounded so a steer storm cannot hold the turn open.
+                if (_steer_close_left > 0 and has_steer(sess["id"])
+                        and not is_aborted(sess["id"])):
+                    _steer_close_left -= 1
+                    msgs.append({"role": "assistant", "content": final_answer})
+                    _drain_inbound(sess, msgs, _inject, on_event)
+                    final_answer = None
+                    _tries += 1
+                    continue
                 for ch, t in forced:  # only a REAL reply reaches the user live
                     on_delta(ch, t)
                 break
