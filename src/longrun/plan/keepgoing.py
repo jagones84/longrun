@@ -76,6 +76,11 @@ DEFAULTS = {
     # the classified control cause. A provider failure never ends the run abruptly.
     "model_error_retries": 2,
     "no_progress_rounds": 2,  # rounds without progress before the 'no_progress' stop
+    # 2026-12-29 (operator): bounded auto-continue recoveries for a no_progress
+    # stop while steps remain OPEN — the caller resets stale/fact counters and
+    # injects a recovery nudge; only past this many recoveries does the turn
+    # truly stop (and then the verifier still judges it). 0 = old hard stop.
+    "no_progress_recoveries": 3,
     # 2026-12-26 (operator, session 9524401f0c6b + architect): the per-turn
     # FACT-FREE cap. The repeat contract forgives every repeated call, and
     # the keepgoing `stale` measure reset on ANY executed tool (`worked`),
@@ -154,7 +159,7 @@ def tool_hash(tool, args):
 def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=False,
            steer=False, override=None, goal_mode=False, goal_complete=None,
            goal_verified=None, goal_unverified_rounds=0, goal_steps=None,
-           empty_reply=False):
+           empty_reply=False, no_progress_recoveries_used=0):
     """Decide whether to continue. Returns {"continue": bool, "reason": str|None}.
 
     Priority order (the first one that triggers wins): user_stop, goal_reached (verified) / goal_unverified,
@@ -269,7 +274,16 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
     elif int(rounds) >= int(c["keepgoing_max"]):
         out = {"continue": False, "reason": "budget"}
     elif int(stale) >= int(c["no_progress_rounds"]):
-        out = {"continue": False, "reason": "no_progress"}
+        # 2026-12-29 (operator: "I don't want to see anymore agents blocked by
+        # no progress ... make continue automatically, not close the session
+        # until no remaining exist"): with steps OPEN a stale round earns a
+        # bounded RECOVERY (caller resets stale/fact counters + nudges a
+        # strategy change) instead of closing the turn. Past the bound the
+        # stop is honest no_progress and the verifier judges it.
+        if int(open_nodes) > 0 and int(no_progress_recoveries_used or 0) < int(c.get("no_progress_recoveries", 0) or 0):
+            out = {"continue": True, "reason": "no_progress_recovery"}
+        else:
+            out = {"continue": False, "reason": "no_progress"}
     else:
         out = {"continue": True, "reason": None}
     try:
