@@ -1,6 +1,6 @@
 ---
 name: graph-engineering
-description: "How to create agents and teams: fill every field of the agent/team object, name the specific tools and skills each needs, decide the report line into the organigram, give each a correct workspace, and prefer delegation over doing the work when the agent has reports below it. Use the local third-party agency-agents clone as a role reference when present. Triggers: create agent, create team, build an org, org chart, reports_to, set up an orchestrator, delegate work to agents, graph.plan, agent.create, team.create."
+description: "How to create agents and teams: fill every field that needs a value (the rest take a documented default), name the specific tools and skills each needs, decide the report line into the organigram, give each a correct workspace, and prefer delegation over doing the work when the agent has reports below it. Use the local third-party agency-agents clone as a role reference when present. Triggers: create agent, create team, build an org, org chart, reports_to, set up an orchestrator, delegate work to agents, graph.plan, agent.create, team.create."
 origin: longrun
 ---
 
@@ -8,27 +8,39 @@ origin: longrun
 
 An agent IS a session; a team is an org node. This is the ONE procedure for
 building them. It is mandatory whenever you create an agent or a team, or wire
-delegation between them. A half-built org is a defect: every field is filled,
-every report line decided, every workspace real.
+delegation between them. A half-built org is a defect: every field that needs a
+value is set, every report line decided, every workspace real.
+
+The verbs and field names below are the tool schemas — `agent.*` / `team.*` in
+`src/longrun/agent/architect.py`, `graph.*` in `src/longrun/tools/promoted/graph.py`.
+Re-check with `self.tools {query}` if a verb is refused.
 
 ## The objects and their fields
 
-Fill **every** field — an empty field is a defect, not a default.
+Every field that NEEDS a value is set; a field left empty that has a value is a
+defect, and a field that legitimately defaults is chosen deliberately, never
+skipped by accident.
 
-**Agent** (`agent.create`) — `name` (unique), `role` (short functional label),
-`prompt` (the ROLE.md text, injected every turn), `trigger` (the WHEN-TO-CALL
-line that routes delegation to this agent — never empty), `model`
-(`<provider>:<model>`, else the router default), `reports_to` (the manager
-agent id; empty = standalone root), `team`, `workspace`, `daily_budget`.
+**Agent** (`agent.create`):
+- REQUIRED: `name` (unique), `role` (short functional label), `prompt` (the
+  ROLE.md text, injected every turn), `trigger` (the WHEN-TO-CALL line that
+  routes delegation here — an empty trigger routes nothing).
+- DEFAULTED (omitting means the documented default, not a half-built agent):
+  `model` (`<provider>:<model>`; omitted = the router default), `reports_to`
+  (the manager id; empty = a standalone root), `team`, `workspace` (resolved
+  per the Workspace section), `daily_budget` (0 = unlimited).
+
 Verify with `agent.get`; edit with `agent.update`; the role text alone with
 `agent.prompt_set`.
 
-**Team** (`team.create`) — `name`, `description` (the mission), `symbol`,
-`color`, `members[]`. A member item is either an existing agent id/name, or a
-full new-agent dict `{name, role, prompt, model, reports_to}` (created and
-linked in one call). A team is never hardcoded: re-discover it with
-`team.list` / `team.get`. Team model policy: `team.models_set`
-(`lead_model`, `member_model`, `local_slots`).
+**Team** (`team.create`) — REQUIRED: `name`, `description` (the mission);
+DEFAULTED: `symbol`, `color`, `members[]` (empty = an empty team). A member
+item is either an existing agent id/name, or a new-agent dict
+`{name, role, prompt, model, reports_to}` — the same REQUIRED/DEFAULTED split
+applies; `trigger`/`workspace`/`daily_budget` are defaulted here too, so set
+`trigger` explicitly whenever the member must be routable. A team is never
+hardcoded: re-discover it with `team.list` / `team.get`. Team model policy:
+`team.models_set` (`lead_model`, `member_model`, `local_slots`).
 
 ## The report line (organigram)
 
@@ -77,7 +89,7 @@ grant.)
 1. `graph.plan {id, nodes[], edges[]}` — a node is
    `{id, kind:"agent"|"team", job, team?, role?, worktree?}`; an edge is a pair
    `["from","to"]` meaning *from finishes first*. Cycles and self-edges are
-   refused; cap 32 nodes.
+   refused; the size cap keeps one call from authoring an unbounded fleet.
 2. `graph.start {id, manager?}` — materialises each agent node via
    `agent.create` (its `role` becomes the ROLE.md), and `worktree:true` gives
    the node a dedicated git worktree. Idempotent.
@@ -86,17 +98,20 @@ grant.)
 
 Inspect with `graph.status {id}` (or no id to list). Edit with
 `graph.add_edge` / `graph.add_job`. Undo with `graph.cancel {id}` (the plan
-only) or `graph.cleanup {id}` (cancels the job AND deletes the agents it
-founded — never reused agents).
+only) or `graph.cleanup {id}` — which cancels the job AND **irreversibly
+deletes the agents it founded** (never a reused agent, never one with reports
+of its own). Because the delete is not undoable, run `graph.status {id}` first
+and confirm no agent you meant to keep is in the set before calling `cleanup`.
 
 ## Third-party agency/agents clone (reference)
 
 When a local `agency-agents` clone is present, use it as a ROLE REFERENCE
 rather than inventing a role from scratch: the harness maps an agent name to
-its role prompt in that clone (`~/.longrun`-relative default, override
-`LONGRUN_AGENCY_DIR`), and the seeded roster's ROLE.md bodies are filled from
-it. Read its division/agent files for a role's wording and toolset, then
-adapt — never paste a role that names tools this harness lacks.
+its role prompt in that clone (`LONGRUN_AGENCY_DIR` sets the path; the default
+is under the operator's `third-parties`), and the seeded roster's ROLE.md
+bodies are filled from it. Read its division/agent files for a role's wording
+and toolset, then adapt — never paste a role that names tools this harness
+lacks.
 
 ## Delegation control (after the org exists)
 
