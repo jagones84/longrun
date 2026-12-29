@@ -3521,7 +3521,28 @@ def _job_wait(args, caller=None):
                              "job %s has none of your team in it" % jid)
     terminal = ("done", "partial", "error")
     deadline = _time.monotonic() + timeout
+    _steer_session = str(args.get("caller_session") or caller or "").strip()
     while str((jobs_mod.JOBS.get(jid) or {}).get("status")) not in terminal:
+        if _steer_session:
+            # 8b96d68f741a: steer-aware wait (mirrors subagent.collect). Poll
+            # in 0.5s slices; on a pending steer for the caller return early
+            # WITHOUT dropping the job — it stays waitable via job.wait.
+            try:
+                from longrun.util import steering as _steering
+                _pending = _steering.has_steer(_steer_session)
+            except Exception:  # noqa: BLE001 — a steer check must never break the wait
+                _pending = False
+            if _pending:
+                live = jobs_mod.JOBS.get(jid) or {}
+                return {"ok": True, "job": jid, "steer_pending": True,
+                        "status": str(live.get("status") or "running"),
+                        "state": "waiting",
+                        "notified": dict(live.get("notified") or {}),
+                        "stdout": ("steer pending — job %s still %s. Act on "
+                                   "the steer now; call job.wait again with "
+                                   "this job to collect it."
+                                   % (jid, str(live.get("status") or "running"))),
+                        "backend": "host", "sandboxed": False}
         if _time.monotonic() >= deadline:
             live = jobs_mod.JOBS.get(jid) or {}
             return {"ok": True, "job": jid,
@@ -3534,7 +3555,7 @@ def _job_wait(args, caller=None):
                                % (jid, str(live.get("status") or "running"),
                                   int(timeout))),
                     "backend": "host", "sandboxed": False}
-        _time.sleep(2.0)
+        _time.sleep(0.5)
     final = jobs_mod.JOBS.get(jid) or {}
     try:
         notice = jobs_mod.JOBS._notice_text(final)
