@@ -258,7 +258,14 @@ def decide(open_nodes, rounds, stale, started, now=None, aborted=False, blocked=
         # independent verdict records what is missing, and the operator resumes with a
         # nudge instead of paying for a spin.
         if int(stale) >= int(c["no_progress_rounds"]) * 2:
-            out = {"continue": False, "reason": "no_progress"}
+            # 2026-12-29 (operator, remote etiology): the goal arm hard-stopped
+            # here with no recovery — the same silent-close class as the
+            # ordinary arm. Bounded recoveries first (caller resets stale);
+            # past the bound the honest stop stands and the goal stays ACTIVE.
+            if int(no_progress_recoveries_used or 0) < int(c.get("no_progress_recoveries", 0) or 0):
+                out = {"continue": True, "reason": "no_progress_recovery"}
+            else:
+                out = {"continue": False, "reason": "no_progress"}
         elif int(stale) >= int(c["no_progress_rounds"]):
             out = {"continue": True, "reason": "goal_recovery"}
         elif int(rounds) >= int(c["keepgoing_max"]) * int(c.get("goal_round_mult", 2)):
