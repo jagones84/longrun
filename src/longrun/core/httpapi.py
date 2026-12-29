@@ -6243,6 +6243,18 @@ def main():
                     stopped=bool(_rep.get("stopped")))
     except Exception:  # noqa: BLE001 — recovery must never block startup
         pass
+    # 2026-12-29: a subagent RUN that a restart PARKED is re-entered here — the
+    # sweep above resumes the SESSION turn only, so a parked child was dropped
+    # (three children of one session died that way). Bounded + fail-open.
+    try:
+        from longrun.agent import subagent as _sub
+        _ps = _sub.resume_parked(max_n=int((registry.load_config() or {}).get(
+            "runtime", {}).get("restart_resume_max", 3) or 3))
+        if _ps.get("resumed") or _ps.get("skipped"):
+            publish("subagent.resume_parked", resumed=_ps.get("resumed"),
+                    skipped=_ps.get("skipped"))
+    except Exception:  # noqa: BLE001 — a sweep must never block startup
+        pass
     try:
         # 2026-11-16 (operator: "i want runs survive restart — it's a tech spec
         # prerequisite"): the sweep above CLOSED the audit row of the instance that

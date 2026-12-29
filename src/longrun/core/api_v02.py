@@ -2517,8 +2517,15 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         # run ends `done` with termination="parked" so `collect`/`_verdict` name
         # the restart honestly, the finish action never ran, and the session's
         # steering flag is untouched (E: a park is NOT an operator stop).
+        # 2026-12-29: the old text promised an automatic resume and NOTHING did
+        # it — a parked child was lost every restart. Now `subagent.resume_parked`
+        # re-enters it at the next boot; the record keeps the history as the
+        # fallback and the parent can always continue it with subagent.resume.
         summary = ("parked: harness shutdown or restart requested at step %d; "
-                   "the work resumes after the restart" % len(st.trace))
+                   "the run is re-entered at the next boot (resume_parked) — its "
+                   "record keeps the history, so it can also be continued with "
+                   "subagent.resume (subagent_id %s)"
+                   % (len(st.trace), st.id))
         st.summary = summary
         st.status = "done"
         st.termination = "parked"
