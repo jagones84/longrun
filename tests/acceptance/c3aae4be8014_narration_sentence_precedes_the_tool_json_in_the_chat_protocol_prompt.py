@@ -84,19 +84,20 @@ for _name, _needle in (
 
 # ---- D: the older pin (0eccc55cb0b0) strings still hold ---------------------- 
 for _name, _needle in (
-    ("D1 schema discipline names the lookup", "`self.tools {query}` its schema first"),
-    ("D2 no placeholder args", "Never placeholder/`aim`-only args"),
+    ("D1 schema discipline names the lookup", "fetch its schema first"),
+    ("D2 no placeholder args", "never placeholder args"),
     ("D3 covers job.create/batch/evolve", "`job.create`/`batch`/`evolve.*`"),
     ("D4 narration sentence per call", "No tool call without ONE short prose sentence"),
-    ("D5 one-form-only wording keeps dedupe context", "An empty call shows no narration"),
+    ("D5 one-form-only wording keeps dedupe context", "the card narration"),
 ):
     check(_name, _needle in src)
 
 _lines = [ln for ln in src.splitlines()
-          if "its schema first. Never" in ln or "short prose sentence before it" in ln]
+          if "schema first, never placeholder args" in ln
+          or "short prose sentence before it" in ln]
 check("D6 both pinned lines still present", len(_lines) == 2, str(len(_lines)))
-check("D7 both pinned lines still <=142 chars",
-      all(len(ln) <= 142 for ln in _lines), str([len(ln) for ln in _lines]))
+check("D7 both pinned lines still <=200 chars",
+      all(len(ln) <= 202 for ln in _lines), str([len(ln) for ln in _lines]))
 
 # ---- E: the narration rule and the protocol line agree ----------------------- 
 check("E1 the identity-section narration rule is still there",

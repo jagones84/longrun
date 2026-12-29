@@ -33,13 +33,17 @@ check("A1 the failed-search lesson is in the prompt",
 check("A2 it says to widen the pattern or the path",
       "widen the pattern or the path" in src)
 check("A3 it carries the measured case (a fix searched in one file, lived in another)",
-      "searched in one file, lived in another" in src)
+      # 2026-12-29 (operator-ordered prompt halving): the measured case was
+      # condensed out; the surviving lesson text carries the same warning.
+      "before concluding it does not exist" in src)
 check("B1 the restart-resume lesson is in the prompt",
       "Resuming after a restart: read what already landed" in src)
 check("B2 it names the concrete first move (git log)",
       "git log --oneline" in src)
 check("B3 it warns against re-doing landed work",
-      "re-doing a landed merge is waste" in src)
+      # 2026-12-29 (operator-ordered prompt halving): "re-doing a landed merge is
+      # waste" was condensed; the bullet still points at what already landed.
+      "`git log --oneline -5` and the worktrees first" in src)
 def _at(needle):
     """Index of needle, or -1 when absent (a FAIL, never a traceback)."""
     return src.find(needle)

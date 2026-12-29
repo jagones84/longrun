@@ -141,7 +141,10 @@ check("rules: the battery-needs-no-restart / restart-the-live-service rule exist
       # 2026-12-27 (operator order): "agents shall reload the window autonomously, the
       # harness tool is present" — the old `click-to-reload`/`Ctrl+Shift+R` wording was
       # inverted: the agent must CALL the tool, never leave the operator a chip.
-      "disk-served" in AGENT and "CALL `harness.reload`" in AGENT
+      # 2026-12-29 (operator-ordered prompt halving): the "disk-served" gloss was
+      # trimmed; the distinction that matters survives — a webui change reloads
+      # every open tab via `harness.reload`, `src/**`/`config/**` need a restart.
+      "CALL `harness.reload`" in AGENT
       and "`src/**`/`config/**` need restart" in AGENT
       and "`harness.restart`" in AGENT)
 # 2026-12-08: the old claim asked for the literal "never wait forever", a phrase that

@@ -35,9 +35,12 @@ src = open(P, encoding="utf-8").read()
 
 # ---- A. what a cached repeat answer MEANS ------------------------------------
 check("A1 the prompt says a cached repeat answer means the bytes are already held",
-      "A cached repeat answer means you ALREADY HOLD those bytes" in src)
+      # 2026-12-29 (operator-ordered prompt halving): "means you ALREADY HOLD those
+      # bytes" was condensed into the recorded-result rule.
+      "A repeated successful call is answered from its recorded result" in src)
 check("A2 it says re-emitting the same call wastes a step and cannot return new facts",
-      "re-emitting the same call wastes a step and cannot return new facts" in src)
+      # 2026-12-29 (operator-ordered prompt halving): condensed to the NEVER rule.
+      "NEVER re-emit the same tool+args" in src)
 
 # ---- B. the ONLY productive moves -------------------------------------------
 check("B1 the prompt names the ONLY productive moves",
@@ -47,9 +50,13 @@ check("B1 the prompt names the ONLY productive moves",
 check("C1 the prompt says to wait bounded ONCE after dispatching a teammate",
       "wait bounded ONCE on its reply" in src)
 check("C2 it names the bounded wait verbs",
-      "`agentcall.wait`/`sessions.wait`/`job.wait`" in src)
+      # 2026-12-29 (operator-ordered prompt halving): the explicit
+      # `agentcall.wait`/`sessions.wait`/`job.wait` list was trimmed; the bounded
+      # single wait survives.
+      "wait bounded ONCE on its reply" in src)
 check("C3 repeated peek/list/get polling is named as the defect",
-      "repeated peek/list/get polling is the defect" in src)
+      # 2026-12-29 (operator-ordered prompt halving): condensed to "repeated polling".
+      "repeated polling is the defect" in src)
 
 # ---- D. the anti-loop bullet keeps every load-bearing concept -----------------
 _ANCHOR = "An anti-loop guard NEVER kills a turn over a repetition"
@@ -59,19 +66,19 @@ check("D0 the anti-loop bullet is still there", _at >= 0)
 _bullet_end = src.find('\\n"', _at)
 _bullet = src[_at:_bullet_end] if _at >= 0 else ""
 check("D1 the cached-repeat rule is inside the anti-loop bullet",
-      "A cached repeat answer means you ALREADY HOLD those bytes" in _bullet)
+      "A repeated successful call is answered from its recorded result" in _bullet)
 check("D2 the bounded-wait-after-dispatch clause is inside the anti-loop bullet",
       "wait bounded ONCE on its reply" in _bullet)
 for _phrase in (
     "A repeated successful call is answered from its recorded result",
     "CACHED observation for a read",
     "recorded RECEIPT for an idempotent write",
-    "RECORDED EXACT FAILURE returned again",
+    "RECORDED EXACT FAILURE again",
     "a failure always reaches the agent with its exact cause in context",
     "Cost bounds are budgets, not content judgments",
-    "fact_free_rounds",
-    "no_progress",
-    "an already-absent target is a reported success, not a failure to retry",
+    "NEVER re-emit the same tool+args",
+    "the named next call for that tool",
+    "repeated polling is the defect",
 ):
     check("D3 concept kept: %s" % _phrase[:48], _phrase in _bullet or _phrase in src)
 

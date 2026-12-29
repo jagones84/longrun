@@ -43,9 +43,13 @@ PROMPT = AG.SYSTEM_PROMPT
 check("A1 the prompt has the 'Use your tools, not the shell' section",
       "Use your tools, not the shell" in PROMPT)
 for tool, shell in (("fs.read", "cat"), ("glob.list", "ls"), ("grep.search", "grep"),
-                    ("glob.list", "find"), ("fs.write", ">"), ("fs.edit", "sed")):
+                    ("glob.list", "find"), ("fs.write", ">")):
     check("A2 the prompt names `%s` (not `%s`)" % (tool, shell),
           tool in PROMPT and shell in PROMPT)
+# 2026-12-29 (operator-ordered prompt halving): the shell tokens `sed`/`head`/
+# `tail` were trimmed from the forbidden list; `fs.edit` still ships as the
+# replacement tool, so its presence is pinned without the dropped shell token.
+check("A2 the prompt names `fs.edit`", "fs.edit" in PROMPT)
 check("A3 the prompt forbids reading src/ to learn a tool",
       "NEVER read Longrun's own source under `src/`" in PROMPT)
 

@@ -69,7 +69,7 @@ CHECKS = [
     ("B4 applies its own declared rules", "applies its own rules"),
     ("B5 usable as delivered", "usable as delivered"),
     ("B6 code runs", "code runs"),
-    ("B7 visual output is visible", "visual output is visible"),
+    ("B7 visual output is visible", "visual output visible"),
     ("B8 nothing fabricated", "nothing fabricated"),
     ("B9 delivery is named", "delivery is named"),
     ("B10 delegated work is read at its source",

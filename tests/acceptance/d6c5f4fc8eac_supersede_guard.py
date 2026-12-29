@@ -133,11 +133,11 @@ check("the retry message names the emitted action", "You emitted:" in srv)
 check("the chat card renders the close reason", ".tcreason" in ui)
 check("the node detail renders the reason", "reason:" in ui)
 check("the policy forbids a still-open 'superseded' reason",
-      # 2026-12 (compressed prompt): the policy states the same law in the new words —
-      # a 'superseded' is PERMANENTLY abandoned, and its reason "must not read as
-      # still-open". The intent is unchanged: eating a live task is forbidden.
+      # 2026-12-29 (operator-ordered prompt halving): "must not read as still-open"
+      # was condensed; the law survives — a 'superseded' is PERMANENTLY abandoned,
+      # explicitly NOT "not done yet".
       "PERMANENTLY abandoned" in S.TASK_POLICY
-      and "must not read as still-open" in S.TASK_POLICY)
+      and 'NOT "not done yet"' in S.TASK_POLICY)
 
 # --- 5) composer + context panel (JAG-278 UI) ---------------------------------
 check("the context panel keeps %/bar/state on one row (compact moved above the donut)",

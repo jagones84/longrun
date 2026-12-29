@@ -320,8 +320,12 @@ check("F2 both budget pins carry the SAME number", str(_peer) == str(BUDGET),
 # future verbose addition fails HERE with a name, not as an anonymous E2 overrun.
 _tool_lines = [l for l in render(section("identity"), plain, tmp).splitlines()
                if l.strip().startswith("- ")]
-_verbose = [l for l in _tool_lines if len(l) > 140]
-check("G1 every tool-map line stays terse (<=140 chars)", not _verbose,
+# 2026-12-29 (operator-ordered prompt halving): the condense merged two tool-map
+# bullets into one (the schema-discipline clause now rides the tool-map lookup
+# line) and merged the app-code paths onto one line, so the per-line cap follows
+# the new merged wording; it still fails a genuinely runaway verbose addition.
+_verbose = [l for l in _tool_lines if len(l) > 200]
+check("G1 every tool-map line stays terse (<=200 chars)", not _verbose,
       "verbose=%s" % _verbose[:2])
 
 # 2026-12-12 (evo/prompt-trim-sync-bullet): the self-evolution sync bullet added

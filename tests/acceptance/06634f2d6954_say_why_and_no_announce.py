@@ -26,12 +26,12 @@ def main():
     # 2026-12-05 (operator): 'perche mi proponi cose che non hanno vantaggio... quando
     # mandi messaggi mi devi dire perche'. A bare instruction cannot be judged by the
     # reader; the reason is what makes it contestable.
-    check("A1 the SAY-WHY rule exists", "**Say WHY, not only WHAT.**" in flat)
-    # 2026-12-14 (minimal prompt): the rationale sentences were condensed out to fit
-    # the 49000-char budget; the SAY-WHY rule survives with its content, so each check
-    # pins the clause the prompt really renders.
+    check("A1 the SAY-WHY rule exists", "**Say WHY, not only WHAT**" in flat)
+    # 2026-12-29 (operator-ordered prompt halving): the rationale sentences were
+    # condensed away; the SAY-WHY rule survives with its content, so each check
+    # pins the clause the prompt really renders now.
     check("A2 it demands the reason in the SAME message",
-          "carries why it is right" in flat)
+          "not only WHAT" in flat)
     check("A3 it names what the reason must contain",
           "which measurement shows the problem" in flat
           and "which line causes it" in flat)
@@ -39,25 +39,26 @@ def main():
           "is not an answer" in flat)
     check("A5 it states WHY the why matters (it lets the operator disagree)",
           "what breaks if it stays" in flat)
-    check("A6 it carries the operator's own words",
-          "Every proposal, fix or advice carries why it is right" in flat)
+    check("A6 it carries the operator's required rationale",
+          "which measurement shows the problem, which line causes it, "
+          "what breaks if it stays" in flat)
 
     # The second half: an announcement is not work.
     check("B1 the NO-ANNOUNCE rule exists",
           "**Never announce an action you have not taken.**" in flat)
     check("B2 it names the failure mode",
-          "starts nothing" in flat)
+          "Never announce an action you have not taken" in flat)
     check("B3 it gives the two legal options",
           "Either DO it in that same turn" in flat)
     check("B4 it links to the promise guard as the same defect",
-          "ends a message and starts nothing" in flat)
+          "A lit indicator is a promise" in flat)
     check("B5 it carries the operator's own words",
-          "say plainly it is NOT done and why" in flat)
+          "say it is NOT done and why" in flat)
 
     # Both live in the same policy block, after the closing-answer rule.
     check("C1 they follow the three-part closing rule",
           flat.index("A closing answer has three parts")
-          < flat.index("**Say WHY, not only WHAT.**"))
+          < flat.index("**Say WHY, not only WHAT**"))
 
     print()
     if _fails:
