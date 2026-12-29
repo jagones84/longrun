@@ -942,6 +942,60 @@ def start_goal_turn(session_id, model=None, automatic=False):
     return turn_id
 
 
+REMAINS_SENDER = "remains"
+
+
+def _continue_remains_after_turn(sess, result=None, failed=False):
+    """Continue the OPTIONAL REMAINS loop after this worker released its lock.
+
+    2026-12-29 (operator: "iterative error minimization", OPTIONAL modality). A
+    normal chat turn whose closing answer carries a NON-EMPTY ``**REMAINS**``
+    block (the reply format the *Operating discipline* prompt pins) starts ONE
+    new detached turn on the SAME session carrying those open items, repeating
+    until REMAINS reads ``nothing`` or ``turn_verify.remains_max_rounds`` is hit.
+    Off by default, so a normal turn never spawns an extra turn.
+
+    Non-goal turns only: the durable goal supervisor owns goal turns
+    (``_continue_goal_after_turn``), and the two loops must not both fire. The
+    decision is pure — ``plan.remains_loop.decide`` reads the answer and the
+    per-session round counter but never writes; a round is charged (``bump``)
+    only once a turn really started, and the chain is cleared (``reset``) the
+    moment REMAINS reads empty.
+    """
+    if failed:
+        return {"continue": False, "reason": "failed"}
+    sid = str((sess or {}).get("id") or "")
+    if not sid:
+        return {"continue": False, "reason": "no_session"}
+    meta = result.get("meta") if isinstance(result, dict) else {}
+    meta = meta if isinstance(meta, dict) else {}
+    if meta.get("parked_by_shutdown"):
+        return {"continue": False, "reason": "parked"}
+    # A message already queued behind this turn gets its own audit — do not
+    # stack a REMAINS turn on top of it (same rule the goal supervisor uses).
+    if events.turn_active(sid):
+        return {"continue": False, "reason": "deferred"}
+    text = str((result or {}).get("content") or "") if isinstance(result, dict) else ""
+    try:
+        from longrun.plan import remains_loop
+    except Exception:  # noqa: BLE001 — a missing module is simply a disabled loop
+        return {"continue": False, "reason": "no_module"}
+    decision = remains_loop.decide(sid, text)
+    if not decision.get("continue"):
+        if decision.get("reason") == "remains_empty":
+            remains_loop.reset(sid)
+        return decision
+    started = start_session_turn(sid, decision.get("message") or "",
+                                 sender=REMAINS_SENDER)
+    if not isinstance(started, dict) or not started.get("ok"):
+        return {"continue": False, "reason": "start_failed"}
+    remains_loop.bump(sid)
+    publish("remains.loop", session=sid, round=decision.get("rounds"),
+            max_rounds=decision.get("max_rounds"),
+            items=decision.get("items") or [])
+    return dict(decision, turn=started.get("turn_id"))
+
+
 class _DiscardTurnFrames:
     """A detached worker publishes to the durable feed, not a private queue."""
 
@@ -1405,6 +1459,20 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                             _continue_goal_after_turn(
                                 sess, True, result=goal_reply,
                                 failed=_worker_failed)
+                        elif (not _worker_failed and not plan_only
+                              and not headless and jid is None and subjob is None):
+                            # 2026-12-29: the OPTIONAL REMAINS loop (off by
+                            # default, `turn_verify.remains_loop`). A normal chat
+                            # turn that closed with a non-empty **REMAINS** block
+                            # starts ONE new detached turn on the SAME session
+                            # carrying those open items. Internal turns (a job
+                            # tag, a delegation, the plan-only coordinator, a
+                            # headless caller) are excluded, and a goal turn is
+                            # owned by the goal supervisor above.
+                            try:
+                                _continue_remains_after_turn(sess, result=goal_reply)
+                            except Exception:  # noqa: BLE001 — never wedge a turn
+                                pass
                         # 2026-12-09: a steer/notice stranded by this turn must run.
                         try:
                             _redeliver_stranded_steers(sess)

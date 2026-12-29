@@ -695,6 +695,14 @@ turn_verify:
   # 2026-12-06). 6 gives a repair loop room to converge while the cap still
   # bounds a pathological non-converging loop.
   max_rounds: 6                              # anti-loop: <= N extra rounds per turn
+  # NEW — iterative error minimization (operator 2026-12-29): OPTIONAL modality.
+  # When true, after a turn's final answer the harness parses the agent's own
+  # closing **REMAINS** block; a non-empty list starts ONE new detached turn on
+  # the SAME session listing those points, repeating until REMAINS is empty
+  # ("nothing") or the cap below is hit. Off by default: a normal turn never
+  # spawns an extra turn from its own closing text.
+  remains_loop: false                        # keep re-opening turns until REMAINS is empty
+  remains_max_rounds: 3                      # anti-loop cap: extra turns per session chain
 
 # ---- agent-as-model (G6) -----------------------------------------------------
 # Opt-in OpenAI-compatible endpoint POST /v1/chat/completions: an external client

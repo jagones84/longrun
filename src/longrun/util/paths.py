@@ -251,6 +251,9 @@ PROJECTS_DIR = os.environ.get("LONGRUN_PROJECTS_DIR") or os.path.join(DATA_DIR, 
 # here so `stores.sweep_session_files` can list them by ONE name.
 GOALS_DIR = os.environ.get("LONGRUN_GOALS_DIR") or os.path.join(DATA_DIR, "goals")
 ROLES_DIR = os.environ.get("LONGRUN_ROLES_DIR") or os.path.join(DATA_DIR, "roles")
+# Per-session REMAINS-loop chain state (`plan/turn_verify.py`): the round counter
+# for the optional iterative-error-minimization loop, one JSON file per session.
+REMAINS_DIR = os.environ.get("LONGRUN_REMAINS_DIR") or os.path.join(DATA_DIR, "remains")
 
 # 3d28a73d975b: the ceiling used when the operator does not set `LONGRUN_ATTACH_MAX`.
 ATTACH_MAX_DEFAULT = 32 * 1024 * 1024

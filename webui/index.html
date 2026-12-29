@@ -131,6 +131,8 @@
        stay in the rail's #apprBtn → the approvals inbox, one row per session. -->
   <button class="pill sbox" id="apprPill" hidden data-call="openApprovalSettings"
           title="tool approval mode — click to set it (Settings › Tools &amp; approvals › Approval mode)"></button>
+  <button class="pill sbox" id="remainsPill" data-call="toggleRemainsLoop"
+          title="remains loop — click to toggle">remains loop: off</button>
   <!-- RH-27 (operator, 2026-11-03): the settings gear LEFT the topbar — it now lives
        in the chat tool rail (#toolsBar), pinned level with the send button, found the
        same way on desktop and on a phone. Only the search stays up here. -->
@@ -1526,6 +1528,8 @@
             <select aria-label="turn verifier model" id="tvModel" class="inp u-w100 u-p610 u-fs12"></select>
             <label class="u-df u-g6 u-aic" title="off = no verifier call at the end of a turn"><input type="checkbox" id="tvOn" data-change="saveTurnVerify"> enabled</label>
             <label class="u-df u-g6 u-aic" title="max extra rounds the verifier may ask for in one turn (anti-loop)">max rounds <input id="tvMax" type="number" min="0" max="9" class="inp" style="width:64px;padding:6px 8px;font-size:12px" data-change="saveTurnVerify"></label>
+            <label class="u-df u-g6 u-aic" title="OPTIONAL: after the final answer, if the agent's own REMAINS block lists open points, the harness starts a new turn on this session listing them, and repeats until REMAINS is empty (bounded by remains max rounds)."><input type="checkbox" id="tvRemains" data-change="saveTurnVerify"> remains loop</label>
+            <label class="u-df u-g6 u-aic" title="anti-loop cap: maximum extra turns started from a non-empty REMAINS block before stopping">remains max rounds <input id="tvRemainsMax" type="number" min="0" max="20" value="3" class="inp" style="width:64px;padding:6px 8px;font-size:12px" data-change="saveTurnVerify"></label>
           </div>
           <div class="remaining u-mt6" id="tvResult"></div>
         </div></div>

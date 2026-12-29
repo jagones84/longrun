@@ -42,6 +42,8 @@ TURN_VERIFY_DEFAULTS = {
     "enabled": True,
     "model": "",
     "max_rounds": 2,
+    "remains_loop": False,
+    "remains_max_rounds": 3,
 }
 
 
