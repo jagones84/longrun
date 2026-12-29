@@ -43,7 +43,7 @@ check("_orgCollapsed can be scoped to one group",
 check("row render scopes collapsed set to its own groupKey",
       "_orgCollapsed(groupKey" in js or "_orgCollapsed(_groupKey" in js)
 check("toggle scopes key by the clicked row's group and repaints only that group",
-      "_orgFoldKey(groupKey" in js or "_orgFoldKey(_groupKey" in js
+      ("_orgFoldKey(groupKey" in js or "_orgFoldKey(_groupKey" in js)
       and "dataset.groupKey" in js)
 check("storage key unchanged (old pin stays satisfiable)",
       "sf_org_collapsed_bosses" in js)
