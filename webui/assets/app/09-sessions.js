@@ -1303,8 +1303,7 @@ function _sessionsLoadingCard() {
   card.appendChild(line);
   box.replaceChildren(card);
 }
-function _sessionsLoadFailed(error) {
-  sessionErrorCard(error);
+function _sessionsRetryArm(error) {
   if (/unauthorized|401|forbidden/i.test(String(error || ""))) return;
   _sessRetryN += 1;
   if (_sessRetryTimer) return;
@@ -1313,6 +1312,10 @@ function _sessionsLoadFailed(error) {
     _sessRetryTimer = null;
     loadSessions();
   }, delay);
+}
+function _sessionsLoadFailed(error) {
+  sessionErrorCard(error);
+  _sessionsRetryArm(error);
 }
 function _sessionsLoadRecovered() {
   _sessRetryN = 0;
@@ -1334,9 +1337,19 @@ function loadSessions() {
     } catch (e) {
       // 2026-12-27: `_loadSessionsOnce` clears #sessions BEFORE it rebuilds the
       // groups, so a throw mid-render left the rail permanently blank — no card, no
-      // retry, and no trace in the UI. A failed render is a failed load: paint the
-      // error card and let the existing self-retry bring the list back.
-      _sessionsLoadFailed(e && e.message ? e.message : e);
+      // retry, and no trace in the UI. A render failure IS a load failure: paint the
+      // error card and let the self-retry bring the list back. But an ERROR CARD
+      // only stands in for content that is actually gone — a throw raised on top of
+      // a still-painted list keeps the list and just arms the retry (and the console
+      // keeps the trace), so a re-render can never wipe what the operator can read.
+      const _msg = (e && e.message) ? e.message : e;
+      const _box = $("sessions");
+      if (_box && _box.children.length) {
+        console.error("sessions re-render failed:", e);
+        _sessionsRetryArm(_msg);
+      } else {
+        _sessionsLoadFailed(_msg);
+      }
     } finally {
       _sessionsRefreshInFlight = null;
     }
