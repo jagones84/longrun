@@ -1246,6 +1246,25 @@ def unmerged_branches(repo, primary=None):
             row.update(rep)
             row["content_present"] = rep["missing"] == 0
         row["note"] = (notes(repo, nm).get("note") or "").strip()
+        if not row["note"]:
+            # 2026-12-29 (operator, diagnostics etiology): a declaration note
+            # attached to an ANCESTOR commit of the branch tip must still
+            # declare the branch — notes are tip-only, so a declared branch
+            # went silent again the moment it advanced one commit (measured:
+            # prompt-halve-a1 note on the salvage commit, tip moved past it,
+            # diagnostics flagged it again). Walk tip..base history for the
+            # newest noted ancestor and carry its text.
+            _hist = _run(repo, ["log", "--format=%H", nm])
+            if _hist.get("ok"):
+                for _sha in (_hist.get("out") or "").splitlines():
+                    _sha = _sha.strip()
+                    if not _sha:
+                        continue
+                    _nt = notes(repo, _sha).get("note") or ""
+                    if _nt.strip():
+                        row["note"] = _nt.strip()
+                        row["note_sha"] = _sha
+                        break
         detail.append(row)
     return {"ok": r["ok"], "base": base, "branches": names, "detail": detail,
             "present": [d["name"] for d in detail if d["content_present"] is True]}
@@ -2633,7 +2652,9 @@ def worktree_add(repo, branch, path=None, create=None, base=None, session=""):
         return {"ok": False, "error": "that folder already exists and is not empty: %s" % dest}
     exists = _run(repo, ["rev-parse", "--verify", "--quiet", "refs/heads/" + n])["ok"]
     if create is True and exists:
-        return {"ok": False, "error": "branch %s already exists — pick another name" % n}
+        # 2026-12-29: branch already exists -> reuse it (add worktree on it
+        # below via the `made` path), never a hard refusal spin.
+        pass
     if create is False and not exists:
         return {"ok": False, "error": "branch %s does not exist" % n}
     made = not exists
@@ -3681,7 +3702,9 @@ def branch_create(repo, name, base=None):
     if not n:
         return {"ok": False, "error": "invalid branch name: %s" % (name,)}
     if _branch_exists(repo, n):
-        return {"ok": False, "error": "branch %s already exists" % n}
+        # 2026-12-29: idempotent reuse, same class as evolve.create — a
+        # hard refusal here loops callers into fact-free spins.
+        return _result(repo, {"ok": True, "branch": n, "reused": True})
     ref = _safe_branch(base) or "HEAD"
     r = _run(repo, ["branch", n, ref])
     if not r["ok"]:

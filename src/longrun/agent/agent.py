@@ -10206,6 +10206,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _kg_stale = 0
                 _fact_stale = 0
                 _inject(_no_progress_recovery_text(sess), "continue")
+            elif _dec.get("reason") == "no_progress_recovery":
+                _np_recoveries += 1
+                _kg_stale = 0
+                _fact_stale = 0
+                _inject(_no_progress_recovery_text(sess) if not goal_mode else _goal_recovery_nudge(sess, stale=True), "continue")
             elif goal_mode and _dec.get("reason") == "goal_recovery":
                 _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
             elif goal_mode and _dec.get("reason") == "goal_unverified_retry":
@@ -12424,6 +12429,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _np_recoveries += 1
                     _kg_stale = 0
                     _fact_stale = 0
+                if _dec.get("reason") == "no_progress_recovery":
+                    _np_recoveries += 1
+                    _kg_stale = 0
+                    _fact_stale = 0
                 if _dec.get("reason") in ("close_todos", "failed_delegation"):
                     # JAG-402's forcing is paid from its OWN budget (`_close_todo_max`,
                     # 4 rounds): charging it to the continuation budget as well threw
@@ -12457,6 +12466,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _inject(_pivot_sync_text(len(_open), _open_todo_brief(sess)[1]), "pivot")
                 elif _dec.get("reason") == "no_progress_recovery":
                     _inject(_no_progress_recovery_text(sess), "continue")
+                elif _dec.get("reason") == "no_progress_recovery":
+                    _inject(_no_progress_recovery_text(sess) if not goal_mode else _goal_recovery_nudge(sess, stale=True), "continue")
                 elif goal_mode and _dec.get("reason") == "goal_recovery":
                     _inject(_goal_recovery_nudge(sess, stale=bool(_kg_stale)), "continue")
                 elif _dec.get("reason") == "failed_delegation":
