@@ -13,6 +13,17 @@ bypass. The door opened here is narrow:
     MERGE_HEAD is already an ancestor of `evo/<name>` (the experiment's work
     already landed / was superseded) — otherwise it REFUSES and leaves the
     paused merge untouched for a human to harmonise.
+  * evolution._paused_merge_rows: a paused merge counts as resumable ONLY
+    when every dirty row is staged-only (index status, clean worktree),
+    zero unmerged, no untracked — unstaged/untracked work must refuse as
+    DIRTY, never be swept into the merge commit;
+  * evolution.abort_op: an UNKNOWN experiment (no `evo/<name>` branch)
+    refuses BEFORE touching the shared checkout's paused merge;
+  * guard_git: the bare `git merge --abort` door additionally requires the
+    shared checkout to be on the CONFIGURED merge branch
+    (`evo.merge_branch` / `LONGRUN_EVO_MERGE`). The hook cannot apply
+    abort_op's ancestor check (a shell abort names no experiment) — the
+    ancestor-checked path is the `evolve` tool.
 
 Run: python3 tests/acceptance/guard_paused_merge_abort_door.py
 """
@@ -29,6 +40,10 @@ _TMP = tempfile.mkdtemp(prefix="paused-merge-door-")
 os.environ["LONGRUN_DATA_DIR"] = os.path.join(_TMP, "data")
 os.environ["LONGRUN_DATA_HOME"] = os.path.join(_TMP, "home")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(_TMP, "cfg")
+# The fixture's integration branch is `main`; the guard's tightened door
+# resolves the configured merge branch from LONGRUN_EVO_MERGE first
+# (mirroring evolution._cfg_self), so pin it here.
+os.environ["LONGRUN_EVO_MERGE"] = "main"
 for _d in ("data", "home", "cfg"):
     os.makedirs(os.path.join(_TMP, _d), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "scripts", "hooks"))
@@ -130,7 +145,50 @@ try:
     check("evolve abort_op REFUSES a paused merge whose MERGE_HEAD is not an "
           "ancestor of evo/<name>",
           r2.get("ok") is False and _merge_head(shared) == other_tip, r2)
+
+    # ---- (b) abort_op: unknown experiment refuses BEFORE touching the merge ----
+    r_unknown = ev.abort_op("nonexistent", self_flag=False, repo=shared)
+    check("(b) abort_op REFUSES an unknown experiment (no evo/<name> branch) "
+          "and leaves the paused merge untouched",
+          r_unknown.get("ok") is False and _merge_head(shared) == other_tip
+          and "unknown" in str(r_unknown.get("error", "")).lower(), r_unknown)
+
+    # ---- (a) _paused_merge_rows: only staged-only rows are resumable ----
+    check("(a) _paused_merge_rows accepts staged-only rows",
+          ev._paused_merge_rows(["M  f.txt", "A  new.txt"]) is True)
+    check("(a) _paused_merge_rows REFUSES unstaged work (would sweep into merge commit)",
+          ev._paused_merge_rows([" M f.txt"]) is False
+          and ev._paused_merge_rows(["M  f.txt", " M g.txt"]) is False
+          and ev._paused_merge_rows(["MM f.txt"]) is False)
+    check("(a) _paused_merge_rows REFUSES untracked and unmerged rows",
+          ev._paused_merge_rows(["?? stray.txt"]) is False
+          and ev._paused_merge_rows(["UU f.txt"]) is False)
+    check("(a) _paused_merge_rows REFUSES an empty dirty set",
+          ev._paused_merge_rows([]) is False
+          and ev._paused_merge_rows(["", "   "]) is False)
+
+    # ---- (c) guard: --abort door requires the CONFIGURED merge branch ----
+    check("(c) guard allows --abort on the configured merge branch (main)",
+          decide(shared, "merge", "git merge --abort") == ALLOW)
+    os.environ["LONGRUN_EVO_MERGE"] = "Experimental-Refactor"
+    check("(c) guard BLOCKS --abort when the checkout is not on the configured "
+          "merge branch (config flipped, MERGE_HEAD still present)",
+          decide(shared, "merge", "git merge --abort") == BLOCK
+          and _merge_head(shared) == other_tip)
+    os.environ["LONGRUN_EVO_MERGE"] = "main"
+    _git(shared, "merge", "--abort")
+    _git(shared, "checkout", "-q", "-b", "feature", "main")
+    _git(shared, "merge", "--no-commit", "evo/other")
+    check("(c) setup: merge paused on non-merge branch `feature`",
+          _merge_head(shared) == other_tip)
+    check("(c) guard BLOCKS --abort for a paused merge on a non-merge branch",
+          decide(shared, "merge", "git merge --abort") == BLOCK)
     _git(shared, "merge", "--abort")  # test cleanup, direct git
+    _git(shared, "checkout", "-q", "main")
+
+    # ---- (d) guard door stays shut with no paused merge, on-branch or not ----
+    check("(d) guard BLOCKS --abort with no MERGE_HEAD (nothing paused)",
+          decide(shared, "merge", "git merge --abort") == BLOCK)
 finally:
     shutil.rmtree(_TMP, ignore_errors=True)
 
