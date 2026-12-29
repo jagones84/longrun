@@ -42,6 +42,14 @@ check("B1 the send-failure path calls _pendingDrop", "_pendingDrop(turnSession" 
 check("B2 the failed bubble is marked", "sendfail" in send and '"failed"' in send)
 check("B3 the failure still reports the error to the operator", "could not start the turn" in send)
 
+# ---- D: the EVERY-TURN loop guards (2026-12-29 operator screenshot) ---------
+check("D1 a pending snapshot is painted at most once",
+      "p._painted" in trans and "if (p._painted)" in trans)
+check("D2 a pending snapshot expires with age (120s) for ANY sid",
+      "(_now - (p.ts || 0)) > 120" in trans)
+check("D3 a failed queue item is flagged and never auto-flushed again",
+      "q[0]._failed" in trans and "_failed: true" in trans)
+
 node = shutil.which("node")
 check("C0 node present for the helper execution", bool(node))
 if node:
