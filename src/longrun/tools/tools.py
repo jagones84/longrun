@@ -4462,7 +4462,7 @@ def _sessions(args, run_id):
             _timeout = float(args.get("timeout_secs", 180))
         except (TypeError, ValueError):
             _timeout = 180.0
-        _res = _delivery.wait_on(_mid, _timeout)
+        _res = _delivery.wait_on(_mid, _timeout, caller_session=run_id)
         if not _res.get("ok"):
             _out = {"ok": False, "exit_code": 1, "state": _res.get("state") or "error",
                     "message_id": _mid,
@@ -4480,7 +4480,9 @@ def _sessions(args, run_id):
                     "stdout": _res.get("stdout") or "",
                     "backend": "host", "sandboxed": False}
         return {"ok": True, "exit_code": 0, "state": "running",
+                "steer_pending": bool(_res.get("steer_pending")),
                 "message_id": _mid, "session": _res.get("session") or "",
+                "job": _res.get("job"),
                 "stdout": _res.get("stdout") or "",
                 "backend": "host", "sandboxed": False}
     if action in ("reset", "clear", "wipe"):

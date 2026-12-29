@@ -388,7 +388,7 @@ def _wait(args, run_id=None):
         out["via"] = "agentcall.wait"
         return out
     from longrun.util import delivery as _delivery
-    res = _delivery.wait_on(message_id, timeout)
+    res = _delivery.wait_on(message_id, timeout, caller_session=run_id)
     if not isinstance(res, dict):
         return _reject("delivery wait gave no result")
     out = dict(res)

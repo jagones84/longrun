@@ -39,7 +39,13 @@ def report(mode, *, session="", job="", message_id=""):
             head += " · job %s" % job
         if message_id:
             head += " · msg %s" % message_id
-        if job:
+        if (mode or "turn") == "turn":
+            if message_id:
+                tail = ("Monitor: `sessions.read`. "
+                        "Wait: `sessions.wait` with message_id=%s." % message_id)
+            else:
+                tail = "Monitor: `sessions.read`."
+        elif job:
             tail = ("Monitor: `job.get` {\"job\":\"%s\"} / `sessions.read`. "
                     "Wait: `job.wait` (bounded, one call; "
                     "never `sleep`/poll `job.get`)." % job)

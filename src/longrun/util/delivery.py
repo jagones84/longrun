@@ -285,7 +285,7 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
                                                 message_id=message_id)))}
 
 
-def wait_on(message_id, timeout_secs=180):
+def wait_on(message_id, timeout_secs=180, caller_session=None):
     """Block bounded until the peer's turn for `message_id` ends.
 
     The sanctioned replacement for sleep/poll loops: store reads only, no
@@ -388,13 +388,29 @@ def wait_on(message_id, timeout_secs=180):
                     "reply": reply,
                     "stdout": ("peer completed; response follows:\n" + reply
                                if reply else "peer completed without a final text reply")}
+        if caller_session:
+            # 8b96d68f741a: steer-aware wait (mirrors subagent.collect). On a
+            # pending steer for the CALLER return early WITHOUT dropping the
+            # _SENDS record — the message_id stays valid and waitable.
+            try:
+                from longrun.util import steering as _steering
+                _pending = _steering.has_steer(caller_session)
+            except Exception:  # noqa: BLE001 — a steer check must never break the wait
+                _pending = False
+            if _pending:
+                return {"ok": True, "state": "running", "steer_pending": True,
+                        "message_id": message_id, "session": rec["session"],
+                        "job": rec.get("job"),
+                        "stdout": ("steer pending — peer still running. Act on "
+                                   "the steer now; wait again with this "
+                                   "message_id to collect the reply.")}
         if time.monotonic() >= deadline:
             return {"ok": True, "state": "running",
                     "message_id": message_id, "session": rec["session"],
                     "stdout": ("peer is still working. Continue your own work, inspect "
                                "with sessions.read, then wait again with "
                                "this message_id.")}
-        time.sleep(0.25)
+        time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
 
 
 def abort(target):
