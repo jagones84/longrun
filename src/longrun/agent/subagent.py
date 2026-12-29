@@ -676,10 +676,12 @@ def _verdict(result):
     if status == "done" and term not in ("", "completed"):
         if term == "parked":
             # 2026-12-14: a shutdown park is a RESTART interruption, not a
-            # truncation — the child ended cleanly but delivered no result, and
-            # the resumed turn re-runs the delegation. Name the restart, never
-            # "truncated": the work was not cut mid-step, it was parked.
-            return False, "subagent interrupted by harness restart (parked)"
+            # truncation — the child ended cleanly but delivered no result.
+            # 2026-12-29: nothing re-enters a parked run after boot, so the
+            # message must say the work is NOT lost and how to continue it.
+            return False, ("subagent interrupted by harness restart (parked) — "
+                           "its record keeps the history; continue it with "
+                           "subagent.resume")
         err = "subagent truncated: termination=%s" % term
         if term == "no_progress":
             _ls = result.get("last_state") if isinstance(result.get("last_state"), dict) else {}

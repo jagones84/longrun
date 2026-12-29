@@ -2517,8 +2517,14 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         # run ends `done` with termination="parked" so `collect`/`_verdict` name
         # the restart honestly, the finish action never ran, and the session's
         # steering flag is untouched (E: a park is NOT an operator stop).
+        # 2026-12-29: the old text promised an automatic resume but NOTHING
+        # re-enters a parked run after boot (only the chat-turn goal path
+        # resumes) — a parked child was lost every restart. Say what really
+        # happens and hand the parent the ONE call that continues the thread.
         summary = ("parked: harness shutdown or restart requested at step %d; "
-                   "the work resumes after the restart" % len(st.trace))
+                   "this run is NOT resumed automatically — its record keeps the "
+                   "history, so continue it with subagent.resume (subagent_id %s)"
+                   % (len(st.trace), st.id))
         st.summary = summary
         st.status = "done"
         st.termination = "parked"
