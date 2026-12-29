@@ -33,9 +33,9 @@ check("T2 peek reuses threads.render (no duplicate)",
       "from longrun.memory import threads as _th" in SRC[TOOLS] and "text = _th.render(sid)" in SRC[TOOLS])
 check("T3 peek permission same as read", "peek refused" in SRC[TOOLS] and "_may_message(run_id, sid" in SRC[TOOLS])
 check("T4 sessions.peek described", '"sessions.peek"' in SRC[REG] and "todos" in SRC[REG].lower())
-check("T5 delegation section teaches peek+reset/compact",
+check("T5 delegation section teaches peek + RESET BEFORE DELEGATE pointer (b10c20261229)",
       "REUSE HYGIENE" in SRC[ARCH] and "sessions.peek" in SRC[ARCH]
-      and "sessions.reset" in SRC[ARCH] and "sessions.compact" in SRC[ARCH])
+      and "RESET BEFORE DELEGATE" in SRC[ARCH])
 check("T6 dispatch prompt teaches peek+reset/compact",
       "REUSE HYGIENE" in SRC[PRM] and "sessions.peek" in SRC[PRM])
 check("T7 graph.dispatch teaches peek hygiene",

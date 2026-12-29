@@ -48,8 +48,8 @@ check("A3 the rule names agentcall.launch + sessions.send + sessions.reset",
       and "sessions.reset" in rule, rule[:260])
 check("A4 the rule keeps the cheap-ledger caveat",
       "never the full transcript" in rule, rule[:260])
-check("A5 the rule offers reset / compact / nothing",
-      "reset" in rule and "compact" in rule and "nothing" in rule, rule[:260])
+check("A5 the rule offers reset / compact, with NO 'nothing' escape (b10c20261229)",
+      "reset" in rule and "compact" in rule and "nothing" not in rule, rule[:260])
 check("A6 the rule keeps same-topic -> launch as-is",
       "same topic" in rule.lower() and "as-is" in rule, rule[:260])
 check("A7 the rule is ONE concise line (<=420 chars)",
