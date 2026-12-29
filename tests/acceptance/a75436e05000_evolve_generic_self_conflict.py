@@ -191,6 +191,15 @@ try:
 
     # ── E · the prompt carries the GENERAL git-workflow rule + the section ────
     rendered = P.render_sections() or ""
+    # 2026-12-29: the mandatory gitevolve skill is a REFERENCE now, not an embedded
+    # body (see 01e1125f766f) — read the skill file too, so E5 still measures the
+    # rule the model receives (same pattern as 164f062b5106).
+    try:
+        with open(os.path.join(REPO, "skills", "core", "gitevolve", "SKILL.md"),
+                  encoding="utf-8") as _f:
+            rendered = rendered + "\n" + _f.read()
+    except OSError:
+        pass
     check("E1 the built-in prompt carries the general `## Git workflow` rule",
           "## Git workflow" in rendered and "HARMONISE" in rendered)
     # 2026-12-08 (operator: the NORM is an AUDITED controlled merge, not fy: "se vedere i
