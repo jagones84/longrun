@@ -19,7 +19,7 @@ the rules. Three etiologies beyond the instances already fixed:
    Both are now idempotent reuses.
 
 Deterministic: no model, no network.
-Run: python3 tests/acceptance/a25c20261229_no_progress_remote_etiologies.py
+Run: python3 tests/acceptance/2c6f54628e1f_no_progress_remote_etiologies.py
 """
 import os
 import sys
