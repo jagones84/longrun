@@ -4598,6 +4598,12 @@ def _sessions(args, run_id):
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "session and objective required for action=goal",
                     "backend": "host", "sandboxed": False}
+        from longrun.util import textkit as _tk
+        _ph = _tk.message_placeholder_reason(objective)
+        if _ph:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "goal refused: objective is a placeholder — %s" % _ph,
+                    "backend": "host", "sandboxed": False}
         _ok, _why = _may_message(run_id, target)
         if not _ok:
             return {"ok": False, "exit_code": 126, "permission_denied": True,
@@ -4633,6 +4639,14 @@ def _sessions(args, run_id):
         if not _tgt or not _text:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "session and message required for action=send",
+                    "backend": "host", "sandboxed": False}
+        # d28ea72b2601: placeholder guard (shared with job.create aims) —
+        # refuse BEFORE any delivery/idempotency bookkeeping, cause named.
+        from longrun.util import textkit as _tk
+        _ph = _tk.message_placeholder_reason(_text)
+        if _ph:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "send refused: message is a placeholder — %s" % _ph,
                     "backend": "host", "sandboxed": False}
         # dd480e9b20bb: a send is a WORK command (an idle peer starts a turn), so it obeys
         # the org relationship BEFORE any delivery or idempotency bookkeeping.

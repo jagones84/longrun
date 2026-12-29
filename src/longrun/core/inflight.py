@@ -306,6 +306,9 @@ def _continue_turnstate(sid, state):
     lock = None
     tok = None
     failed = False
+    _resumed_sess = None
+    _resumed_result = None
+    _resumed_goal = False
     try:
         lock = _events.turn_lock(sid)
         lock.acquire()
@@ -340,9 +343,13 @@ def _continue_turnstate(sid, state):
         # the SAME mark the chat worker uses (`session_mark`).
         since = _stores.session_mark(sess)
         try:
-            _ag.chat_once(sess, last_user, model=sess.get("model"),
-                          autonomous=goal_mode, goal_mode=goal_mode,
-                          resume=state)
+            _raw = _ag.chat_once(sess, last_user, model=sess.get("model"),
+                                 autonomous=goal_mode, goal_mode=goal_mode,
+                                 resume=state)
+            _resumed_result = (_raw[0] if isinstance(_raw, tuple)
+                               and _raw else _raw)
+            _resumed_sess = sess
+            _resumed_goal = goal_mode
         except Exception as e:  # noqa: BLE001 — the turn ended in error
             failed = True
             reason = str(e) or e.__class__.__name__
@@ -388,6 +395,16 @@ def _continue_turnstate(sid, state):
                 lock.release()
         except Exception:  # noqa: BLE001
             pass
+        # d28ea72b2601: a restart-resumed turn reaches the SAME remains gate
+        # as the chat worker (httpapi finally) — except goal turns, which the
+        # goal supervisor owns. Fail-open: never wedge recovery.
+        if not failed and not _resumed_goal and _resumed_sess is not None:
+            try:
+                from longrun.core import httpapi as _httpapi
+                _httpapi._continue_remains_after_turn(
+                    _resumed_sess, result=_resumed_result)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _unkept_promise(sess):

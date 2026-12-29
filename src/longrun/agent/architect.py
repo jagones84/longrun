@@ -3109,36 +3109,15 @@ def _team_models_set(args):
 #: repeat cap (which needs a FAILED signature) ever fired. The guard sits at the
 #: tool boundary, refuses with the EXACT cause, and its refusal now ALSO feeds the
 #: existing `failed_repeat_cap` (one error signature) as a second arm.
-_PLACEHOLDER_AIM_MARKERS = (
-    "dummy", "placeholder", "do not create", "dont create", "tbd",
-    "lorem ipsum", "xxx", "yyy", "zzz", "asdf",
-)
-#: An aim below this size is a LABEL, not a task ("fix it", "job1").
-_MIN_AIM_CHARS = 8
-_MIN_AIM_WORDS = 2
+from longrun.util.textkit import PLACEHOLDER_MARKERS as _PLACEHOLDER_AIM_MARKERS
+from longrun.util.textkit import MIN_PLACEHOLDER_CHARS as _MIN_AIM_CHARS
+from longrun.util.textkit import MIN_PLACEHOLDER_WORDS as _MIN_AIM_WORDS
 
 
 def _placeholder_aim_reason(aim):
-    """The EXACT reason `aim` is a placeholder/label, or "" when it is plausible.
-
-    Conservative by construction: an aim is refused only when it is BELOW the size
-    floor, or when — with every placeholder marker removed — fewer than TWO real
-    words remain ("dummy-placeholder-do-not-create-3" → nothing left; but
-    "replace the dummy fixture with real data" keeps six real words and passes).
-    The cause is named, so the model reads WHY instead of a bare "refused".
-    """
-    words = [w for w in aim.split() if w]
-    if len(aim) < _MIN_AIM_CHARS or len(words) < _MIN_AIM_WORDS:
-        return ("it is %d char(s)/%d word(s) — a label, not a task"
-                % (len(aim), len(words)))
-    lowered = re.sub(r"[^a-z0-9]+", " ", aim.lower())
-    stripped = lowered
-    for marker in _PLACEHOLDER_AIM_MARKERS:
-        stripped = stripped.replace(marker, " ")
-    leftover = [w for w in stripped.split() if not w.isdigit() and len(w) > 1]
-    if len(leftover) < 2:
-        return ("apart from placeholder words it names no WORK (%r)" % aim[:60])
-    return ""
+    """Delegate to the shared guard (util.textkit.placeholder_reason)."""
+    from longrun.util import textkit as _tk
+    return _tk.placeholder_reason(aim)
 
 
 def _open_job_cap():
