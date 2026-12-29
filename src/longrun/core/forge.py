@@ -2522,16 +2522,70 @@ def cmd_agent_plugins(args):
 def cmd_speculation(args):
     """Round 187 (arXiv:2609.38201): the observation-stall slack an out-of-order agent can hide."""
     from longrun.harness.checks import speculation
-    doc = _load_doc(args, "speculation slack|window|validate|advise FILE.json")
+    doc = _load_doc(args, "speculation slack|window|validate|effects|predict|advise FILE.json")
     if args.action == "slack":
         out = speculation.slack(doc.get("record") or doc)
     elif args.action == "window":
         out = speculation.window(doc.get("record") or doc, doc.get("min_slack_ms"))
     elif args.action == "validate":
         out = speculation.validate(doc.get("record") or doc)
+    elif args.action == "effects":
+        out = speculation.may_speculate(doc.get("call") or doc, doc.get("allow"))
+    elif args.action == "predict":
+        out = speculation.predict(doc.get("history") or doc.get("calls"), doc.get("k", 2))
     else:
         out = speculation.advise(doc.get("profile") or doc)
     _emit(speculation, out)
+
+
+def cmd_mcp_server_card(args):
+    """Round 193 (MCP 2026-07-28 + SEP-2127): a hosted server advertises itself before a client connects."""
+    from longrun.interop import mcp_server_card
+    doc = _load_doc(args, "mcp-server-card build|validate|match|advise FILE.json")
+    if args.action == "build":
+        out = mcp_server_card.build_card(doc.get("meta") or doc, doc.get("tools"))
+    elif args.action == "validate":
+        out = mcp_server_card.validate_card(doc.get("card") or doc)
+    elif args.action == "match":
+        out = mcp_server_card.discovery_match(
+            doc.get("card") or doc,
+            doc.get("initialize") or doc.get("capabilities") or {})
+    else:
+        out = mcp_server_card.advise(doc.get("profile") or doc)
+    _emit(mcp_server_card, out)
+
+
+def cmd_agent_identity(args):
+    """Round 194 (AWS IAM agent identity + IETF WAG): a short-lived, verified per-agent credential."""
+    from longrun.interop import agent_identity as ai
+    doc = _load_doc(args, "agent-identity issue|verify|delegation|advise FILE.json")
+    if args.action == "issue":
+        out = ai.issue(doc.get("subject"), doc.get("audience"), doc.get("key"),
+                       doc.get("ttl_seconds", ai.DEFAULT_TTL), doc.get("now"),
+                       doc.get("on_behalf_of"))
+    elif args.action == "verify":
+        out = ai.verify(doc.get("token"), doc.get("key"), doc.get("audience"),
+                        doc.get("now"), doc.get("max_skew", ai.DEFAULT_SKEW))
+    elif args.action == "delegation":
+        out = ai.delegation(doc.get("claims") or doc)
+    else:
+        out = ai.advise(doc.get("profile") or doc)
+    _emit(ai, out)
+
+
+def cmd_regression_case(args):
+    """Round 195 (agent observability + Harness AgentTrace): freeze a FAILED trace into a replayable case."""
+    from longrun.harness.checks import regression_case
+    doc = _load_doc(args, "regression-case freeze|replay|suite|advise FILE.json")
+    if args.action == "freeze":
+        out = regression_case.freeze(doc.get("run") or doc)
+    elif args.action == "replay":
+        out = regression_case.replay(doc.get("case") or {}, doc.get("observed") or {})
+    elif args.action == "suite":
+        out = regression_case.suite(doc.get("cases") or doc.get("results"))
+    else:
+        out = regression_case.advise(doc.get("profile") or doc)
+    _emit(regression_case, out)
 
 
 def cmd_token_efficiency(args):
@@ -8032,11 +8086,33 @@ def _build_parser():
     p.set_defaults(fn=cmd_agent_plugins)
     p = sub.add_parser("speculation",
                        help="speculation budget: the observation-stall slack an out-of-order agent can hide")
-    p.add_argument("action", choices=["slack", "window", "validate", "advise"])
+    p.add_argument("action", choices=["slack", "window", "validate", "effects", "predict", "advise"])
     p.add_argument("file", nargs="?",
                    help="JSON: {calls:[{tool, latency_ms, blocking?, draftable?}], avg_action_ms?, "
-                        "min_slack_ms?} or {speculative:[{action, matched?, published?}]} or {profile}")
+                        "min_slack_ms?} or {speculative:[{action, matched?, published?}]} or "
+                        "{call:{tool, read_only?, effect?}, allow?} or {history:[tool], k?} or {profile}")
     p.set_defaults(fn=cmd_speculation)
+    p = sub.add_parser("mcp-server-card",
+                       help="MCP Server Card (SEP-2127): pre-connection discovery for a hosted server")
+    p.add_argument("action", choices=["build", "validate", "match", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {meta:{name, protocolVersion, transports, capabilities?}, tools?} or "
+                        "{card} or {card, initialize:{tools:{list:[...]}}} or {profile}")
+    p.set_defaults(fn=cmd_mcp_server_card)
+    p = sub.add_parser("agent-identity",
+                       help="agent workload identity: a short-lived, verified per-agent credential")
+    p.add_argument("action", choices=["issue", "verify", "delegation", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {subject, audience, key, ttl_seconds?, now?, on_behalf_of?} or "
+                        "{token, key, audience?, now?, max_skew?} or {claims} or {profile}")
+    p.set_defaults(fn=cmd_agent_identity)
+    p = sub.add_parser("regression-case",
+                       help="freeze a FAILED trace into a replayable regression case")
+    p.add_argument("action", choices=["freeze", "replay", "suite", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {run:{id, goal, status, steps:[{tool, error?}], expected?}} or "
+                        "{case, observed} or {cases:[{verdict, case_id}]} or {profile}")
+    p.set_defaults(fn=cmd_regression_case)
     p = sub.add_parser("token-efficiency",
                        help="token efficiency: the four SoL-Pi mechanisms that cut recorded token traffic")
     p.add_argument("action", choices=["reduction", "saving", "advise"])

@@ -21,6 +21,11 @@ record of tool calls and speculative results in, a deterministic verdict out:
     only after it matches committed state; a mismatch must be squashed. A
     published mismatch is a `false-accept` — the one failure the paper reports
     as zero.
+  * `side_effect(call)` / `may_speculate(call)` — the PASTE/ToolVisor half the
+    stub lacks: a call is draftable only when its side effect is declared
+    read-only; an UNKNOWN effect fails closed to not-draftable.
+  * `predict(history, k)` — the first-order predictor that names WHICH actions
+    to draft (TomasuLLM's observation-stall stub ships `k` but predicts nothing).
   * `advise(profile)` — map a harness profile onto the speculation readiness it
     lacks.
 
@@ -183,3 +188,101 @@ def advise(profile):
         if key not in have:
             findings.append({"kind": kind, "why": why})
     return {"format": FORMAT, "findings": findings}
+
+
+# --- predictor + side-effect allowlist (PASTE / ToolVisor) --------------------
+# The stub above measures slack and names a window `k`; it never names WHICH
+# actions to draft nor gates a draft by its side effect. PASTE-style speculative
+# tool calling predicts the next calls, runs them ahead in an isolated sandbox,
+# and commits only the read-only ones without a world-changing effect; the
+# predictor decides WHERE to speculate, the allowlist decides IF the call is safe
+# to speculate. Both fail closed.
+READONLY_CLASS = "read-only"
+#: declared effect strings that ARE draftable without a sandbox.
+_READONLY_EFFECTS = ("none", "read", "read-only", "readonly", "pure", "query", "lookup")
+_IDEMPOTENT_EFFECTS = ("idempotent", "idempotent-write", "upsert")
+_IRREVERSIBLE_EFFECTS = ("irreversible", "delete", "send", "publish", "payment", "destroy")
+
+
+def _tool_name(call):
+    if isinstance(call, dict):
+        return str(call.get("tool") or call.get("name") or call.get("action") or "").strip()
+    return str(call or "").strip()
+
+
+def side_effect(call):
+    """Classify a call by its side effect. Fail-closed: an unknown effect is
+    `unknown` (never assumed read-only).
+
+    Reads `read_only` (bool) and/or a declared `effect` string. Only an EXPLICIT
+    read-only declaration yields the draftable `read-only` class; everything else
+    — a mutating effect, or no declaration at all — is not draftable without a
+    sandbox plus an allowlist entry.
+    """
+    call = call if isinstance(call, dict) else {}
+    if call.get("read_only") is True:
+        return READONLY_CLASS
+    eff = str(call.get("effect") or "").strip().lower()
+    if eff in _READONLY_EFFECTS:
+        return READONLY_CLASS
+    if eff in _IDEMPOTENT_EFFECTS:
+        return "idempotent-write"
+    if eff in _IRREVERSIBLE_EFFECTS:
+        return "irreversible"
+    if call.get("read_only") is False or eff:
+        return "mutating"
+    return "unknown"
+
+
+def may_speculate(call, allow=None):
+    """Is this call safe to draft ahead? Read-only yes; anything else needs an
+    explicit allowlist entry. Fail-closed: `unknown` is never allowed.
+    """
+    klass = side_effect(call)
+    allowed = {READONLY_CLASS} if allow is None else {str(a).strip() for a in allow}
+    if klass in allowed:
+        return {"format": FORMAT, "allowed": True, "class": klass,
+                "reason": "declared %s" % klass}
+    if klass == "unknown":
+        reason = "no declared effect: an unknown side effect is not draftable"
+    else:
+        reason = "%s is not on the speculation allowlist" % klass
+    return {"format": FORMAT, "allowed": False, "class": klass, "reason": reason}
+
+
+def predict(history, k=2):
+    """Rank the next actions to draft, from a caller-supplied history.
+
+    `history` is the ordered list of tool names (or {tool|name} dicts) already
+    called. The predictor is the first-order Markov successor: distinct tools
+    ranked by how often they FOLLOWED the last observed tool, tie-broken by first
+    occurrence. This is the predictor Longrun's stub lacks — it names `k` but
+    predicts nothing.
+    """
+    seq = [_tool_name(c) for c in (history or [])]
+    seq = [s for s in seq if s]
+    if len(seq) < 2:
+        return {"format": FORMAT, "last": seq[-1] if seq else None,
+                "predictions": [], "k": 0, "verdict": "insufficient-history",
+                "findings": [{"kind": "no-history",
+                              "why": "a predictor needs at least one observed transition"}]}
+    last = seq[-1]
+    counts, order = {}, {}
+    for i in range(len(seq) - 1):
+        if seq[i] != last:
+            continue
+        nxt = seq[i + 1]
+        counts[nxt] = counts.get(nxt, 0) + 1
+        order.setdefault(nxt, i)
+    total = sum(counts.values())
+    try:
+        top = max(int(k), 0)
+    except (TypeError, ValueError):
+        top = 0
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], order[kv[0]]))[:top]
+    preds = [{"tool": t, "count": n, "confidence": round(n / total, 4)} for t, n in ranked]
+    return {"format": FORMAT, "last": last, "predictions": preds, "k": len(preds),
+            "verdict": "predictions" if preds else "no-signal",
+            "findings": [] if preds else
+            [{"kind": "no-successor",
+              "why": "no observed transition follows %r" % last}]}
