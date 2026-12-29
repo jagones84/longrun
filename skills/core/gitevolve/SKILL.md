@@ -94,7 +94,7 @@ The battery needs NO restart (it imports from disk); restart is for the LIVE ser
 Blast radius and cause-first live in the prompt's `## Change discipline` / `## Git workflow` — follow them there; git-specific only: a dependent moves in the SAME commit (code + pin + spec, one line of why), an unupdated consumer is a defect, and unrelated breakage is reported never fixed in the same diff.
 
 - **No land with a diagnostic error standing.** An `error`/`warning` from `harness.self {action:"diagnostics"}`, or a red `check.sh` design ratchet (coupling / encapsulation / cohesion), BLOCKS the land until it is remediated and re-read clean — the post-merge obligation (`core/post_merge.py`) makes this mechanical, not a promise.
-- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance, then the instance. And do not trust a red diagnostic until it can name its OWN fault: isolate the CHECKER first, so a broken diagnostic is never mistaken for broken code, and a land is never blocked by the diagnostic's own defect.
+- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance, then the instance. And do not trust a red diagnostic until it can name its OWN fault: isolate the CHECKER first, so a broken diagnostic is never mistaken for broken code. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land meanwhile; the block in the bullet above applies to a diagnostic error whose checker has been shown sound.
 
 ## Liveness
 

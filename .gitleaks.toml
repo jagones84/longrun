@@ -1,15 +1,14 @@
 # Longrun — gitleaks config.
 #
-# WHY: the repo must pass `gitleaks detect` clean. A handful of committed TEST
-# FIXTURES deliberately contain FAKE credentials — they are the INPUTS the
-# secret-scrubber and redaction tests feed in to assert the values ARE scrubbed
-# (e.g. `SECRET = "wh-5eed-9876543210"`, `KEY = "s3cr3t-signing-key"`,
-# `curl -H "Authorization: Bearer abcdef0123456789"`). They are not secrets.
-# `trash/*.sh` are historical throwaway scripts, never source.
+# WHY: the repo must pass `gitleaks detect` clean. A few committed TEST
+# FIXTURES deliberately contain FAKE credentials — they are the inputs the
+# secret-scrubber and redaction tests feed in to assert those values ARE
+# scrubbed. They are not secrets. `trash/*.sh` are historical throwaway
+# scripts, never source.
 #
-# The allowlist is PATH-scoped and narrow: it silences exactly the known-fake
-# fixtures, so a REAL secret committed anywhere (including a new test) still
-# fails the scan.
+# The allowlist lists each known-fake file by its EXACT name (no wildcard
+# prefixes), so a real secret anywhere else — including a brand-new test —
+# still fails the scan. Run: `gitleaks detect` (auto-loads this file).
 
 [extend]
 useDefault = true
@@ -17,12 +16,20 @@ useDefault = true
 [[allowlists]]
 description = "Test fixtures with deliberate fake credentials (redaction inputs) + historical scratch scripts"
 paths = [
-  '''trash/verify_.*\.sh$''',
-  '''tests/acceptance/(3afafa57f327|v1145)_policy_hit_samples\.py$''',
-  '''tests/acceptance/(b2046555e216|v1147)_unknown_arg_samples\.py$''',
-  '''tests/acceptance/(29bf71f5ec10|v951)_scrub_file_secrets\.py$''',
-  '''tests/acceptance/1131f0262cf7_.*\.py$''',
+  '''trash/verify_66\.sh$''',
+  '''trash/verify_69\.sh$''',
+  '''trash/verify_70\.sh$''',
+  '''trash/verify_71\.sh$''',
+  '''trash/verify_72\.sh$''',
+  '''tests/acceptance/3afafa57f327_policy_hit_samples\.py$''',
+  '''tests/acceptance/v1145_policy_hit_samples\.py$''',
+  '''tests/acceptance/b2046555e216_unknown_arg_samples\.py$''',
+  '''tests/acceptance/v1147_unknown_arg_samples\.py$''',
+  '''tests/acceptance/29bf71f5ec10_scrub_file_secrets\.py$''',
+  '''tests/acceptance/v951_scrub_file_secrets\.py$''',
+  '''tests/acceptance/1131f0262cf7_the_agent_identity_checker_issues_and_verifies_a_short_lived_audience_scoped_per_agent_credential_and_flattens_the_delegation_chain\.py$''',
   '''tests/acceptance/38ff30299a15_sessions_wait_reply\.py$''',
-  '''tests/acceptance/(ed78b89afce3|v1604)_proven_guardrail_removal\.py$''',
+  '''tests/acceptance/ed78b89afce3_proven_guardrail_removal\.py$''',
+  '''tests/acceptance/v1604_proven_guardrail_removal\.py$''',
   '''tests/acceptance/v654_models_apply_modes\.py$''',
 ]
