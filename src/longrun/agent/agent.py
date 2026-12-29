@@ -11739,15 +11739,33 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                             _rl_path = os.path.normpath(
                                 str((args or {}).get("path") or ""))
                             _rl_count = int(_read_counts.get(_rl_path) or 0)
-                            if _rl_count:
+                            # 2026-12-29 janitor: register only NON-progressive
+                            # re-reads. read_loop counts every read, so a
+                            # progressive varying-window scan (disjoint lines,
+                            # overlap<0.5, norm-repeat reset to 0 above) fired
+                            # an entry every 3rd read — 18 false positives kept
+                            # the register open. The per-path counters already
+                            # judged this read: overlap/norm >=1 (or broken)
+                            # means no new fact arrived.
+                            _rl_key = _norm_path_key(
+                                str((args or {}).get("path") or ""), sess)
+                            _rl_nonprog = (
+                                _read_norm_n.get(_rl_key, 0) >= 1
+                                or _read_overlap_n.get(_rl_key, 0) >= 1
+                                or ("readpath:" + _rl_key) in _broken)
+                            if _rl_count and _rl_nonprog:
                                 _register_read_loop_autodebug(
                                     sess.get("id") or "unknown",
                                     _rl_path, _rl_count)
+                            if _rl_count:
                                 # 2026-12-27 (autodebug round 2): this lane
                                 # fired post-live (19:23 telegram) with no
                                 # classification — append the same one-line
                                 # self-observation directive the repeat warn
                                 # notes carry, with the exact read count.
+                                # Ungated by _rl_nonprog (2026-12-29): the
+                                # directive belongs to every fired note;
+                                # only the register write is gated above.
                                 _read_note += (
                                     "\nSELF-OBSERVATION (harness error in "
                                     "YOUR loop): `%s` re-read %d times "
