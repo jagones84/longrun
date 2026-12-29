@@ -58,8 +58,8 @@ check("branch_create makes a branch without checking it out",
       r.get("ok") and r.get("branch") == "feature/x"
       and git(REPO_T, "rev-parse", "--verify", "refs/heads/feature/x").returncode == 0
       and git(REPO_T, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() != "feature/x", r)
-check("branch_create refuses a name that already exists",
-      repogit.branch_create(REPO_T, "feature/x").get("ok") is False)
+check("branch_create reuses a name that already exists (idempotent, 2026-12-29)",
+      (lambda r: r.get("ok") and r.get("reused") is True)(repogit.branch_create(REPO_T, "feature/x")))
 check("branch_create refuses an invalid name",
       repogit.branch_create(REPO_T, "bad name..x").get("ok") is False)
 r = repogit.branch_create(REPO_T, "feature/from-base", base="feature/x")

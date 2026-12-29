@@ -25,7 +25,7 @@ This pin locks:
      hard-excludes no_progress by literal.
 
 Deterministic: no model, no network, no server.
-Run: python3 tests/acceptance/a25c20261229_no_progress_with_open_todos_faces_the_verifier.py
+Run: python3 tests/acceptance/bb3af3f6db8f_no_progress_with_open_todos_faces_the_verifier.py
 """
 import os
 import sys

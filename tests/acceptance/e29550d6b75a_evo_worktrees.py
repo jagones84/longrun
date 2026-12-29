@@ -96,8 +96,8 @@ with tempfile.TemporaryDirectory() as d:
           bool(b.get("base")) and _git(repo, "rev-parse", "--verify",
                                        "refs/tags/evo/base-probe").returncode == 0)
     dup = call(action="create", name="probe")
-    check("B3 re-creating an existing experiment is refused by name",
-          not dup.get("ok") and "already exists" in dup.get("error", ""), dup)
+    check("B3 re-creating an existing experiment is an idempotent reuse (2026-12-29)",
+          dup.get("ok") and dup.get("reused") is True and "already exists" in dup.get("stdout", ""), dup)
 
     with open(os.path.join(b["path"], "src", "longrun", "m.py"), "w") as f:
         f.write("v=2\n")
