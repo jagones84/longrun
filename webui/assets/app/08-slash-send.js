@@ -7,7 +7,7 @@ import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSess
 import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
 import { authHeaders, authQS, scroll, who } from './03-pwa.js';
 import { _draftClear, _historySeq, _isChildFrame, _markSayWork, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, _turnBegin, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
-import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
+import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _pendingDrop, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
 import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
 import { loadHistory, newChat, resetChat } from './10-session-actions.js';
@@ -598,6 +598,21 @@ async function send(text, display, atts) {
       .catch(err => {
         if (err && err.code === "legacy") return _fallbackStream();
         if (_startTries++ === 0 && (!err || err.retry !== false)) return setTimeout(_postStart, 600);
+        // 2026-12-29 (operator screenshot: a YOU bubble quoting my narration, a
+        // message the server NEVER got — absent from the store, the journal and
+        // events.db, then RE-PAINTED at the end of the thread on the next history
+        // load). The optimistic bubble (`_pendingUserAdd` + `who("user", …)` above)
+        // was never dropped when the send failed, so `_reconcilePendingUser`
+        // re-painted it forever. Drop the pending entry and mark the bubble failed.
+        _pendingDrop(turnSession, (_splitAttBlock(msg).rest || "").trim());
+        if (_uNode) {
+          try {
+            _uNode.classList.add("failed");
+            const _b = _uNode.querySelector(".bubble");
+            if (_b) _b.insertAdjacentHTML("beforeend",
+              '<div class="sendfail">⚠ not sent — the server did not accept this message</div>');
+          } catch (e) {}
+        }
         if (live()) who("ai", "⚠ could not start the turn: " + ((err && err.message) || err));
         try { es.close(); } catch (e) {}
         if (turnSession && turnSSE[turnSession] === es) delete turnSSE[turnSession];

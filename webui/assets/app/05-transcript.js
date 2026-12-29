@@ -31,6 +31,19 @@ function _pendingUserAdd(sid, text, ts) {
   _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000) });
   if (_pendingUser.length > 8) _pendingUser.shift();   // bounded: the last turns only
 }
+/* 2026-12-29: a send the server REFUSED must not leave its optimistic entry
+   behind — `_reconcilePendingUser` would re-paint it on every history load
+   (operator screenshot: a YOU bubble for a message that reached nobody). */
+function _pendingDrop(sid, text) {
+  const t = String(text || "").trim();
+  if (!t) return;
+  for (let i = _pendingUser.length - 1; i >= 0; i--) {
+    const p = _pendingUser[i];
+    if ((!p.sid || !sid || p.sid === sid) && String(p.text || "").trim() === t) {
+      _pendingUser.splice(i, 1);
+    }
+  }
+}
 function _userBubblesText() {
   return [...document.querySelectorAll("#log .msg.user .bubble")]
     .map(b => (b.textContent || ""));
@@ -875,7 +888,7 @@ function _attachBlock() {
 }
 
 // M3: module exports
-export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _attachSwap, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
+export { _pendingUser, _pendingUserAdd, _pendingDrop, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _attachSwap, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
