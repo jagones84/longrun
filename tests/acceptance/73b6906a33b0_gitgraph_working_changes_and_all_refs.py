@@ -233,8 +233,8 @@ check("ui: clicking the row selects that checkout and opens its Changes",
 check("ui: the commit-row wiring ignores sha-less rows (no commit to expand)",
       'p.querySelectorAll(".gitgrow[data-sha]")' in UI)
 check("css: the dotted node is OPAQUE (line never shows through) and the WIP label is styled",
-      ".gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }" in UI
-      and ".gitsc .gitg .gl.gwc { fill: var(--bg);" in UI
+      ".gitsc .gitgnode .gwc { stroke-dasharray: 2.5 2.5; }" in UI
+      and ".gitsc .gitgnode .gl.gwc { fill: var(--bg);" in UI
       and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;" in UI)
 # 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
 # anatomy — a MERGE is a hollow ring, its message indented; the checkout's own commit
@@ -251,9 +251,24 @@ check("ui: the HEAD row carries its own tint class (GitLens marks the branch you
       '(isHead ? " githeadrow" : "")' in _row
       and ".gitsc .gitgrow.githeadrow { background: color-mix(in srgb, var(--ok) 13%, transparent); }" in UI)
 check("css: the merge ring, the indent and the HEAD chip are styled",
-      ".gitsc .gitg .gdm { fill: none; stroke-width: 2.6; }" in UI
+      ".gitsc .gitgnode .gdm { fill: none; stroke-width: 2.6; }" in UI
       and ".gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }" in UI
       and ".gitsc .githead {" in UI)
+# 2026-12-31 (operator, dark theme: the graph's commit nodes read as BLACK dots on the
+# near-black panel while the lanes stayed coloured): the node layer is its own svg
+# `.gitgnode`, so every hue/fill rule pinned to the lane svg `.gitg` missed the dots and
+# the circles fell back to the SVG default `fill: black`. Node fill/stroke must be authored
+# against the real element and take the SAME `--brN` theme tokens as the lanes — dot fill
+# (`gd-*`, bg ring via `gd`), hollow merge ring (`gdm`) and the WIP node (`gl.gwc`).
+check("css: the graph node fill/stroke follow the theme (scoped to the node layer, not the lane svg)",
+      ".gitsc .gitgnode .gd { stroke: var(--bg); stroke-width: 2; }" in UI
+      and ".gitsc .gd-0 { fill: var(--br0); }" in UI
+      and ".gitsc .gd-11 { fill: var(--br11); }" in UI
+      and ".gitsc .gitgnode .gdm { fill: none; stroke-width: 2.6; }" in UI
+      and ".gitsc .gitgnode .gl.gwc { fill: var(--bg); stroke-width: 2.2; }" in UI
+      and ".gitsc .gl-0 { stroke: var(--br0); }" in UI
+      and ".gitsc .gitg .gd-0" not in UI
+      and ".gitsc .gitg .gdm" not in UI)
 # 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row and its
 # day grouping — avatar (or merge glyph) beside the subject; chips · sha · author ·
 # relative time below; a "Today"/"Yesterday"/date header that does not cut the rails.

@@ -3751,7 +3751,7 @@
      node — a DOTTED circle on the branch's own column (the `.gl`/`.gl-N` rules
      already give it the lane's stroke and no fill), the label italic like
      GitLens' uncommitted node. */
-  .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
+  .gitsc .gitgnode .gwc { stroke-dasharray: 2.5 2.5; }
   .gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;
     letter-spacing: .04em; }
   /* 2026-12-07 (operator: *"WIP va dentro un text box … quello WIP dell'altro non
@@ -3846,7 +3846,7 @@
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey
      `HEAD` chip. A plain commit keeps the solid dot. */
-  .gitsc .gitg .gdm { fill: none; stroke-width: 2.6; }
+  .gitsc .gitgnode .gdm { fill: none; stroke-width: 2.6; }
   .gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }
   .gitsc .githead { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .04em;
     padding: 0 5px; border-radius: 4px; color: var(--muted); border: 1px solid var(--line-2); }
@@ -4204,32 +4204,40 @@
      read as the line riding the node. An OPAQUE centre (the panel background) makes the
      dotted circle sit ON TOP of the lane — a real waypoint the line meets, not a ring it
      passes through. Higher specificity than `.gl` so it wins on the same element. */
-  .gitsc .gitg .gl.gwc { fill: var(--bg); stroke-width: 2.2; }
-  .gitsc .gitg .gl-0 { stroke: var(--br0); }
-  .gitsc .gitg .gl-1 { stroke: var(--br1); }
-  .gitsc .gitg .gl-2 { stroke: var(--br2); }
-  .gitsc .gitg .gl-3 { stroke: var(--br3); }
-  .gitsc .gitg .gl-4 { stroke: var(--br4); }
-  .gitsc .gitg .gl-5 { stroke: var(--br5); }
-  .gitsc .gitg .gl-6 { stroke: var(--br6); }
-  .gitsc .gitg .gl-7 { stroke: var(--br7); }
-  .gitsc .gitg .gl-8 { stroke: var(--br8); }
-  .gitsc .gitg .gl-9 { stroke: var(--br9); }
-  .gitsc .gitg .gl-10 { stroke: var(--br10); }
-  .gitsc .gitg .gl-11 { stroke: var(--br11); }
-  .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 2; }
-  .gitsc .gitg .gd-0 { fill: var(--br0); }
-  .gitsc .gitg .gd-1 { fill: var(--br1); }
-  .gitsc .gitg .gd-2 { fill: var(--br2); }
-  .gitsc .gitg .gd-3 { fill: var(--br3); }
-  .gitsc .gitg .gd-4 { fill: var(--br4); }
-  .gitsc .gitg .gd-5 { fill: var(--br5); }
-  .gitsc .gitg .gd-6 { fill: var(--br6); }
-  .gitsc .gitg .gd-7 { fill: var(--br7); }
-  .gitsc .gitg .gd-8 { fill: var(--br8); }
-  .gitsc .gitg .gd-9 { fill: var(--br9); }
-  .gitsc .gitg .gd-10 { fill: var(--br10); }
-  .gitsc .gitg .gd-11 { fill: var(--br11); }
+  .gitsc .gitgnode .gl.gwc { fill: var(--bg); stroke-width: 2.2; }
+  /* 2026-12-31 (operator, dark theme: the graph's commit NODES read as black dots on the
+     near-black panel while the lanes stayed coloured): the node layer is its own svg
+     (`.gitgnode`), so any hue/fill rule written for the lane svg (`.gitg`) never matched
+     it and the circles fell back to the SVG default `fill: black`. Every rule below that
+     paints a NODE is scoped to the real element — the dot (`.gd`/`.gd-N`), the merge ring
+     (`.gdm`) and the WIP node (`.gl.gwc`) — while the lane hue (`.gl-N`, shared by lanes,
+     the merge ring's stroke and the WIP node) is no longer pinned to `.gitg`. Same `--brN`
+     tokens as the lanes, so the nodes now follow every theme like the panels do. */
+  .gitsc .gl-0 { stroke: var(--br0); }
+  .gitsc .gl-1 { stroke: var(--br1); }
+  .gitsc .gl-2 { stroke: var(--br2); }
+  .gitsc .gl-3 { stroke: var(--br3); }
+  .gitsc .gl-4 { stroke: var(--br4); }
+  .gitsc .gl-5 { stroke: var(--br5); }
+  .gitsc .gl-6 { stroke: var(--br6); }
+  .gitsc .gl-7 { stroke: var(--br7); }
+  .gitsc .gl-8 { stroke: var(--br8); }
+  .gitsc .gl-9 { stroke: var(--br9); }
+  .gitsc .gl-10 { stroke: var(--br10); }
+  .gitsc .gl-11 { stroke: var(--br11); }
+  .gitsc .gitgnode .gd { stroke: var(--bg); stroke-width: 2; }
+  .gitsc .gd-0 { fill: var(--br0); }
+  .gitsc .gd-1 { fill: var(--br1); }
+  .gitsc .gd-2 { fill: var(--br2); }
+  .gitsc .gd-3 { fill: var(--br3); }
+  .gitsc .gd-4 { fill: var(--br4); }
+  .gitsc .gd-5 { fill: var(--br5); }
+  .gitsc .gd-6 { fill: var(--br6); }
+  .gitsc .gd-7 { fill: var(--br7); }
+  .gitsc .gd-8 { fill: var(--br8); }
+  .gitsc .gd-9 { fill: var(--br9); }
+  .gitsc .gd-10 { fill: var(--br10); }
+  .gitsc .gd-11 { fill: var(--br11); }
   /* The commit hover card: the WHOLE message in the panel's tokens, floating above
      every surface (the inspector is narrow, the window is modal). Anatomy follows
      Trae's commit card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)"
