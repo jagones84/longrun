@@ -160,6 +160,7 @@ limits:
   skill_max_files: 500
   graph_orphan_days: 14.0
   job_retries: 1
+  job_resuming_window_secs: 3600.0
   handoff_max_hops: 0
   session_inbox_max_events: 500
   team_local_slots: 1

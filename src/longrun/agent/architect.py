@@ -3467,6 +3467,19 @@ def _job_get(args, caller=None):
     return {"ok": True, "job": job}
 
 
+def _job_read(jid):
+    """Read one job through the overlay door, tolerating a stubbed registry.
+
+    20261230-1851: `job.wait` reads through `JOBS.read` (the overlay: a failed
+    attempt whose session is still live reads `resuming`). A test that swaps
+    `JOBS` for a minimal fake exposing only `get` must keep working — the door
+    degrades to `get` instead of raising `AttributeError`.
+    """
+    from longrun.orchestrate import jobs as jobs_mod
+    reader = getattr(jobs_mod.JOBS, "read", None) or jobs_mod.JOBS.get
+    return reader(jid)
+
+
 def _job_wait(args, caller=None):
     """Block server-side until a job reaches a terminal state, then report it.
 
@@ -3491,7 +3504,7 @@ def _job_wait(args, caller=None):
     # 20261230-1851: read through the READ door (`read`), so a failed ATTEMPT whose
     # session is still live reads `resuming` — non-terminal — and the wait keeps
     # waiting instead of returning a verdict about a turn that is still running.
-    job = jobs_mod.JOBS.read(jid)
+    job = _job_read(jid)
     if not job:
         return _not_found("job", jid)
     scope = None if args.get("_peer_call") else job_scope(caller)
@@ -3501,7 +3514,7 @@ def _job_wait(args, caller=None):
     terminal = ("done", "partial", "error")
     deadline = _time.monotonic() + timeout
     _steer_session = str(args.get("caller_session") or caller or "").strip()
-    while str((jobs_mod.JOBS.read(jid) or {}).get("status")) not in terminal:
+    while str((_job_read(jid) or {}).get("status")) not in terminal:
         if _steer_session:
             # 8b96d68f741a: steer-aware wait (mirrors subagent.collect). Poll
             # in 0.5s slices; on a pending steer for the caller return early
@@ -3512,7 +3525,7 @@ def _job_wait(args, caller=None):
             except Exception:  # noqa: BLE001 — a steer check must never break the wait
                 _pending = False
             if _pending:
-                live = jobs_mod.JOBS.read(jid) or {}
+                live = _job_read(jid) or {}
                 return {"ok": True, "job": jid, "steer_pending": True,
                         "status": str(live.get("status") or "running"),
                         "state": "waiting",
@@ -3523,7 +3536,7 @@ def _job_wait(args, caller=None):
                                    % (jid, str(live.get("status") or "running"))),
                         "backend": "host", "sandboxed": False}
         if _time.monotonic() >= deadline:
-            live = jobs_mod.JOBS.read(jid) or {}
+            live = _job_read(jid) or {}
             return {"ok": True, "job": jid,
                     "status": str(live.get("status") or "running"),
                     "state": "waiting",
@@ -3535,7 +3548,7 @@ def _job_wait(args, caller=None):
                                   int(timeout))),
                     "backend": "host", "sandboxed": False}
         _time.sleep(0.5)
-    final = jobs_mod.JOBS.read(jid) or {}
+    final = _job_read(jid) or {}
     try:
         notice = jobs_mod.JOBS._notice_text(final)
     except Exception:  # noqa: BLE001 — the digest is additive, never a failure
@@ -3552,8 +3565,13 @@ def _job_wait(args, caller=None):
         state = str(run.get("state") or "")
         text = str(run.get("result") or "")
         err = str(run.get("error") or "")
-        if state == "failed":
-            head = "%s [failed]: %s" % (aid, err or text)
+        # 20261230-1851: the overlay rewrites a STILL-LIVE failed run to
+        # `resuming` and keeps its verdict under `attempt_state` — the join must
+        # still say the attempt failed, never present it as a plain answer.
+        if state == "failed" or str(run.get("attempt_state") or "") == "failed":
+            head = "%s [%s]: %s" % (aid,
+                                     "resuming" if state == "resuming" else "failed",
+                                     err or text)
             if err and text and text.strip() != err.strip():
                 head += "\n%s" % text
             return head
@@ -3562,7 +3580,7 @@ def _job_wait(args, caller=None):
     _full = "\n\n".join(
         _run_line(aid, run)
         for aid, run in list((final.get("runs") or {}).items())
-        if str((run or {}).get("state")) in ("done", "failed")
+        if str((run or {}).get("state")) in ("done", "failed", "resuming")
         and ((run or {}).get("result") or (run or {}).get("error")))
     _result = _full if _full and len(_full) <= 1800 else notice[:1800]
     return {"ok": True, "job": jid, "status": str(final.get("status") or ""),

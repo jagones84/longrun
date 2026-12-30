@@ -257,6 +257,11 @@ LIMITS_DEFAULTS = {
     "skill_max_files": 500,
     "graph_orphan_days": 14.0,
     "job_retries": 1,
+    # 20261230-1851: how long a failed attempt may read `resuming` while its
+    # worker's session has a turn in flight. A step-budget escalation resumes AT
+    # ONCE, so a genuinely resuming attempt is seconds old; past this window a
+    # session busy on other work must not keep an old failure `resuming`.
+    "job_resuming_window_secs": 3600.0,
     # --- handoff policy / session inbox (operator: no hardcoded limits) ---
     # Default hop cap when a caller passes no max_hops (0 = no cap). The live
     # handoff path declares its cap in jobs.handoff.max_hops; this is only the
@@ -351,6 +356,7 @@ LIMITS_ENV = {
     "skill_max_files": "LONGRUN_SKILL_MAX_FILES",
     "graph_orphan_days": "LONGRUN_GRAPH_ORPHAN_DAYS",
     "job_retries": "LONGRUN_JOB_RETRIES",
+    "job_resuming_window_secs": "LONGRUN_JOB_RESUMING_WINDOW",
     "handoff_max_hops": "LONGRUN_HANDOFF_MAX_HOPS",
     "session_inbox_max_events": "LONGRUN_SESSION_INBOX_MAX_EVENTS",
     "team_local_slots": "LONGRUN_TEAM_LOCAL_SLOTS",
