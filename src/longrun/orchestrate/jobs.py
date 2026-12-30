@@ -883,7 +883,7 @@ def readable_job(job):
 
 
 _ROSTER_TTL = 2.0
-_ROSTER_CACHE = {"at": 0.0, "roster": {}}
+_ROSTER_CACHE = {"at": 0.0, "roster": {}, "loaded": False}
 
 
 def _roster_cached():
@@ -895,12 +895,15 @@ def _roster_cached():
     collapsing one page/list into a single load.
     """
     now = time.time()
-    if now - float(_ROSTER_CACHE.get("at") or 0.0) < _ROSTER_TTL and _ROSTER_CACHE["roster"]:
+    if now - float(_ROSTER_CACHE.get("at") or 0.0) < _ROSTER_TTL and _ROSTER_CACHE.get("loaded"):
         return _ROSTER_CACHE["roster"]
     from longrun.agent import agents as _agents_mod
     roster = {a["id"]: a for a in _agents_mod.REGISTRY.list()["agents"]}
     _ROSTER_CACHE["at"] = now
     _ROSTER_CACHE["roster"] = roster
+    # an EMPTY roster is a real answer (fresh install): cache it too, so a
+    # no-agents store cannot turn every job read into an agents.json load.
+    _ROSTER_CACHE["loaded"] = True
     return roster
 
 
@@ -921,7 +924,11 @@ def _attempt_fresh(ended):
         ts = float(ended)
     except (TypeError, ValueError):
         return False
-    return ts > 0 and (time.time() - ts) <= window
+    # `0 <= age` : a timestamp in the FUTURE (clock skew, a hand-edited store)
+    # must not stay `resuming` forever — it reads as age 0 (fresh) only within
+    # the skew tolerance, beyond which it is not an attempt still resolving.
+    age = time.time() - ts
+    return ts > 0 and -60.0 <= age <= window
 
 
 def live_overlay(job):

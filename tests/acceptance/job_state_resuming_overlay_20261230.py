@@ -119,6 +119,20 @@ try:
     check("E2 an OLD failed attempt reads failed even on a busy session",
           J.live_overlay(stale)["runs"][W["id"]]["state"] == "failed",
           J.live_overlay(stale)["runs"][W["id"]])
+    # a record with NO `ended` (an old store row) must fail closed, and a
+    # far-FUTURE timestamp (clock skew / hand-edited store) must not stay
+    # `resuming` forever.
+    no_ts = {"id": "J13", "status": "partial", "runs": {W["id"]: {
+        "state": "failed", "error": "6 open step(s): x"}}, "subjobs": {}}
+    check("E3 no `ended` timestamp fails closed (stays failed)",
+          J.live_overlay(no_ts)["runs"][W["id"]]["state"] == "failed",
+          J.live_overlay(no_ts)["runs"][W["id"]])
+    future = {"id": "J14", "status": "partial", "runs": {W["id"]: {
+        "state": "failed", "error": "6 open step(s): x",
+        "ended": time.time() + 7200.0}}, "subjobs": {}}
+    check("E4 a far-future `ended` does not read resuming forever",
+          J.live_overlay(future)["runs"][W["id"]]["state"] == "failed",
+          J.live_overlay(future)["runs"][W["id"]])
 finally:
     E.turn_active = _orig_turn_active
 
