@@ -18,6 +18,7 @@ Object model (see .agent/docs/architecture/designs/design-agents-jobs.md):
 
 Storage: one JSON file (``LONGRUN_AGENTS_FILE``, default ``data/agents.json``).
 """
+import logging
 import os
 import threading
 import time
@@ -26,6 +27,7 @@ from longrun.util import paths
 from longrun.util.fswrite import free_number, read_registry, retract_seq, safe_id, write_json
 
 _LOCK = threading.RLock()
+_LOG = logging.getLogger(__name__)
 AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
     paths.DATA_DIR, "agents.json")
 
@@ -517,12 +519,16 @@ class AgentRegistry:
             # recovers its intended teams from the release tombstone. Only a
             # team (org) designation does this — a kind="session" birth record
             # leaves the tombstone untouched until the session is promoted.
+            # The tombstone is READ here, not popped: it is consumed only
+            # after the membership restore below succeeds, so a failed
+            # restore never permanently loses the intent.
+            _restore_tomb = []
             if a.get("kind") != "session":
                 _tomb = d.setdefault("released_teams", {})
-                _saved = _tomb.pop(sid, None) or []
-                if _saved:
+                _restore_tomb = list(_tomb.get(str(sid), []) or [])
+                if _restore_tomb:
                     _cur = list(a.get("intended_teams") or [])
-                    for _t in _saved:
+                    for _t in _restore_tomb:
                         if _t not in _cur:
                             _cur.append(_t)
                     a["intended_teams"] = _cur
@@ -536,6 +542,7 @@ class AgentRegistry:
         # agents lock is released: the lock order is teams -> agents (the
         # membership sync in teams.py), never the reverse.
         if _res["agent"].get("kind") != "session":
+            _restored = False
             try:
                 from longrun.orchestrate import teams as teams_mod
                 _aid = _res["agent"].get("id")
@@ -546,9 +553,22 @@ class AgentRegistry:
                 if not _live or _live.get("id") != _aid:
                     raise RuntimeError("agent record changed during designate")
                 _intended = [str(t) for t in (_res["agent"].get("intended_teams") or [])]
+                _added = []
                 for _tid in list(_intended):
                     if teams_mod.REGISTRY.get(_tid):
                         teams_mod.REGISTRY.add_member(_tid, _aid)
+                        _added.append(_tid)
+                        # Re-verify after each add: a release/reuse racing the
+                        # restore must not leave a dead/reused id in a team.
+                        with _LOCK:
+                            _live = _load()["agents"].get(sid)
+                        if not _live or _live.get("id") != _aid:
+                            for _rb in _added:
+                                try:
+                                    teams_mod.REGISTRY.remove_member(_rb, _aid)
+                                except Exception:  # noqa: BLE001
+                                    pass
+                            raise RuntimeError("agent record changed during restore")
                     else:
                         _intended = [t for t in _intended if t != _tid]
                 _current = teams_mod.REGISTRY.teams_of(_aid)
@@ -564,8 +584,17 @@ class AgentRegistry:
                                 _rec.pop("intended_teams", None)
                             _save(_d)
                             _res["agent"] = dict(_rec)
-            except Exception:  # noqa: BLE001 — restore must never fail a designate
-                pass
+                _restored = True
+            except Exception:  # noqa: BLE001 — restore must never fail a designate, but never silently
+                _LOG.exception("J63.1 team restore failed for session %s; tombstone kept for retry", sid)
+                _res["restore_error"] = "team membership restore failed; see log"
+            if _restored and _restore_tomb:
+                # Consume the tombstone only now that the restore succeeded.
+                with _LOCK:
+                    _d = _load()
+                    _tomb = _d.setdefault("released_teams", {})
+                    _tomb.pop(str(sid), None)
+                    _save(_d)
         # JAG-322: an agent's NAME and its session TITLE are the same identity seen
         # from two panels. Keep them in lockstep so renaming in the Orbit table
         # updates the main app immediately (the reverse is the /rename endpoint).
@@ -716,6 +745,41 @@ class AgentRegistry:
                 return ref
         return None
 
+    def note_team_memberships(self, edits):
+        """J63.1: batch form of note_team_membership — one load/save for many
+        (aid, tid, member) edits, so set_members/delete stay O(1) file writes
+        instead of one full agents load+save per member."""
+        edits = [(str(a or ""), str(t or ""), bool(m)) for a, t, m in (edits or [])
+                 if str(a or "") and str(t or "")]
+        if not edits:
+            return False
+        with _LOCK:
+            d = _load()
+            by_id = {}
+            for rec in d["agents"].values():
+                by_id.setdefault(rec.get("id"), rec)
+            changed = False
+            found = False
+            for aid, tid, member in edits:
+                rec = by_id.get(aid)
+                if rec is None:
+                    continue
+                found = True
+                cur = list(rec.get("intended_teams") or [])
+                if member and tid not in cur:
+                    cur.append(tid)
+                elif not member:
+                    cur = [t for t in cur if t != tid]
+                if cur != list(rec.get("intended_teams") or []):
+                    changed = True
+                    if cur:
+                        rec["intended_teams"] = cur
+                    else:
+                        rec.pop("intended_teams", None)
+            if changed:
+                _save(d)
+            return found
+
     def note_team_membership(self, aid, tid, member):
         """J63.1: keep `intended_teams` in sync with a membership edit.
 
@@ -778,9 +842,20 @@ class AgentRegistry:
                 for other in d["agents"].values():
                     if other.get("reports_to") == a["id"]:
                         other["reports_to"] = None
+                # J63.1 review: only a live agent actually released by THIS
+                # call may write/pop the tombstone. An idempotent second
+                # release (a is None here) must leave an existing tombstone
+                # untouched, or it would erase the first release's intent.
+                # The intent comes from the popped record itself, not the
+                # pre-lock snapshot, so a racing release cannot leak stale
+                # intent onto a reused number.
+                _tomb_intended = list(a.get("intended_teams") or [])
+                for _t in _intended:
+                    if _t not in _tomb_intended:
+                        _tomb_intended.append(_t)
                 _tomb = d.setdefault("released_teams", {})
-                if _intended:
-                    _tomb[str(session_id)] = _intended
+                if _tomb_intended:
+                    _tomb[str(session_id)] = _tomb_intended
                 else:
                     _tomb.pop(str(session_id), None)
                 retract_seq(d, "agents")

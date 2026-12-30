@@ -102,6 +102,15 @@ check("C1 a new session does not inherit membership",
       other["id"] not in TREG.members_of(tid), TREG.members_of(tid))
 check("C2 a new session has no intended teams from the tombstone",
       not (other.get("intended_teams") or []), other.get("intended_teams"))
+# Force the freed-number reuse C1/C2 must not pass vacuously: release the
+# other agent, then a brand-new session must reuse its number and still
+# inherit nothing.
+REG.release("s-other")
+_reuse = REG.designate("s-new", name="New One", role="specialist", reports_to=mgr["id"])["agent"]
+check("C3 the freed number is actually reused", _reuse["id"] == other["id"], (_reuse["id"], other["id"]))
+check("C4 the reusing session inherits no membership",
+      _reuse["id"] not in TREG.members_of(tid) and not (_reuse.get("intended_teams") or []),
+      (_reuse.get("intended_teams"), TREG.members_of(tid)))
 
 # --- D: explicit removal is intent too (remove_member updates the record) ---
 TREG.remove_member(tid, aid2)
@@ -154,6 +163,7 @@ payload = {
         {"id": mgr["id"], "kind": "team", "reports_to": None},  # member below: silent
         {"id": "A99", "kind": "team", "reports_to": "A1"},      # org, no team: LOUD
         {"id": "A100"},                                         # no kind: silent (legacy)
+        {"id": "A101", "kind": "specialist"},                   # non-team kind: silent (allowlist)
     ],
     "jobs": [],
     "teams": [{"id": tid, "members": [mgr["id"]]}],
@@ -178,6 +188,45 @@ gone = ri.audit({"agents": [{"id": "A77", "kind": "team",
                  "jobs": [], "teams": []})
 check("E5 intended-but-gone team is still loud",
       any(f["kind"] == "teamless-org-agent" for f in gone["findings"]), gone["findings"])
+
+# --- G: reconcile path, double release, restore failure -------------------
+# reconcile() must route through release() and tombstone the intent.
+_rc = REG.designate("s-recon", name="Recon One", role="specialist", reports_to=mgr["id"])["agent"]
+TREG.add_member(tid, _rc["id"])
+# Keep the manager's session file so reconcile sweeps only file-less records.
+from longrun.util.fswrite import safe_id as _safe_id
+with open(os.path.join(os.environ["LONGRUN_SESSIONS_DIR"], _safe_id("s-mgr") + ".json"), "w") as _fh:
+    _fh.write("{}")
+REG.reconcile()  # no session file for s-recon (or others) under SESSIONS_DIR
+check("G1 reconcile releases the file-less agent", REG.get("s-recon") is None)
+_rc2 = REG.designate("s-recon", name="Recon One", role="specialist", reports_to=mgr["id"])["agent"]
+check("G2 reconcile tombstone restores on re-designation",
+      _rc2["id"] in TREG.members_of(tid), TREG.members_of(tid))
+# An idempotent second release must not erase the first release's tombstone.
+REG.release("s-recon")
+REG.release("s-recon")
+_tomb = (agents_mod._load().get("released_teams") or {})
+check("G3 double release keeps the tombstone", tid in (_tomb.get("s-recon") or []), _tomb.get("s-recon"))
+_rc3 = REG.designate("s-recon", name="Recon One", role="specialist", reports_to=mgr["id"])["agent"]
+check("G4 membership still restores after double release",
+      _rc3["id"] in TREG.members_of(tid), TREG.members_of(tid))
+# A failed restore must NOT consume the tombstone (critical review finding).
+REG.release("s-recon")
+_orig_add = TREG.add_member
+def _boom(ref, aid):
+    raise RuntimeError("simulated restore failure")
+TREG.add_member = _boom
+try:
+    _fail = REG.designate("s-recon", name="Recon One", role="specialist", reports_to=mgr["id"])
+finally:
+    TREG.add_member = _orig_add
+check("G5 failed restore is surfaced, not swallowed", bool(_fail.get("restore_error")), _fail)
+_tomb = (agents_mod._load().get("released_teams") or {})
+check("G6 failed restore keeps the tombstone for retry", tid in (_tomb.get("s-recon") or []), _tomb.get("s-recon"))
+_rc4 = REG.designate("s-recon", name="Recon One", role="specialist", reports_to=mgr["id"])["agent"]
+check("G7 retry after failed restore succeeds", _rc4["id"] in TREG.members_of(tid), TREG.members_of(tid))
+_tomb = (agents_mod._load().get("released_teams") or {})
+check("G8 successful restore consumes the tombstone", "s-recon" not in _tomb, _tomb.get("s-recon"))
 
 print("\n%d/%d checks passed" % (len(CHECKS) - len(FAILED), len(CHECKS)))
 if FAILED:

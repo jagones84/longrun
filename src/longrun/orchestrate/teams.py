@@ -13,6 +13,7 @@ never drift. An agent in no team is an ad-hoc session.
 
 Storage: one JSON file (``LONGRUN_TEAMS_FILE``, default ``data/teams.json``).
 """
+import logging
 import os
 import threading
 import time
@@ -23,6 +24,7 @@ from longrun.util.paths import REPO_ROOT as REPO
 from longrun.model import context_limits as ctx_limits
 
 _LOCK = threading.RLock()
+_LOG = logging.getLogger(__name__)
 TEAMS_FILE = os.environ.get("LONGRUN_TEAMS_FILE") or os.path.join(
     paths.DATA_DIR, "teams.json")
 
@@ -267,21 +269,33 @@ class TeamRegistry:
             d["teams"].pop(t["id"], None)
             retract_seq(d, "teams")
             _save(d)
-            for _m in _members:
-                self._note_membership(_m, t["id"], False)
+            self._note_memberships([(_m, t["id"], False) for _m in _members])
             return {"ok": True, "deleted": t["id"]}
 
     @staticmethod
     def _note_membership(aid, tid, member):
         """J63.1: mirror a membership edit onto the agent record's
         `intended_teams`, so a later release/re-designation can restore it.
-        Fail-open: the teams store stays the membership truth and a sync
-        failure must never block the membership write itself."""
+        Fail-open for the membership write itself (teams.json stays the
+        truth), but never silent: a failed sync is logged so the drift is
+        visible instead of quietly defeating the restorable/loud goal."""
         try:
             from longrun.agent import agents as agents_mod
             agents_mod.REGISTRY.note_team_membership(aid, tid, member)
         except Exception:  # noqa: BLE001 — the sync must never block a membership write
-            pass
+            _LOG.exception("J63.1 intended_teams sync failed for agent %s team %s member=%s", aid, tid, member)
+
+    @staticmethod
+    def _note_memberships(edits):
+        """J63.1: batch form — one agents load/save for many edits."""
+        edits = list(edits or [])
+        if not edits:
+            return
+        try:
+            from longrun.agent import agents as agents_mod
+            agents_mod.REGISTRY.note_team_memberships(edits)
+        except Exception:  # noqa: BLE001
+            _LOG.exception("J63.1 intended_teams batch sync failed for %d edits", len(edits))
 
     def add_member(self, ref, aid):
         """Add an agent id (``A3``) to a team (idempotent)."""
@@ -328,12 +342,9 @@ class TeamRegistry:
             old = list(t.get("members") or [])
             t["members"] = out
             _save(d)
-            for _m in old:
-                if _m not in out:
-                    self._note_membership(_m, t["id"], False)
-            for _m in out:
-                if _m not in old:
-                    self._note_membership(_m, t["id"], True)
+            self._note_memberships(
+                [(_m, t["id"], False) for _m in old if _m not in out]
+                + [(_m, t["id"], True) for _m in out if _m not in old])
             return {"ok": True, "team": dict(t), "unresolved": self._missing(out)}
 
     @staticmethod

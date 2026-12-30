@@ -21,10 +21,11 @@ Three kinds of finding, each carrying a locator (the owning job/team and the ref
   * `dangling-job-worker`      — a job lists a worker absent from the roster;
   * `dangling-job-coordinator` — a job's coordinator is absent from the roster;
   * `dangling-team-member`     — a team lists a member absent from the roster;
-  * `teamless-org-agent`       — a designated org agent (kind != "session")
+  * `teamless-org-agent`       — a designated org agent (kind "team")
                                  belongs to no team (J63.1). Birth records
-                                 (kind="session") and legacy rows without a
-                                 kind are not org agents and stay silent.
+                                 (kind="session"), legacy rows without a
+                                 kind, and any other kind are not org agents
+                                 and stay silent (allowlist, not denylist).
 
 Pure: a plain-data payload in, findings out, no app import (ADR-0003). The only
 adapter is `core/forge.py` (`python3 forge.py refcheck audit FILE.json`), which reads
@@ -84,11 +85,12 @@ def audit(payload):
                                            % (tid, m)})
 
     # J63.1: a designated org agent in no team is LOUD, never silent. The
-    # predicate is deliberately narrow — kind="session" birth records (every
-    # session is born with one, incl. the pinned system agents) and legacy
-    # rows with no kind at all are not org agents. An agent whose intended
-    # team is gone (or was never restored) is flagged too: the intent is on
-    # the record, the membership is not in any team.
+    # predicate is an ALLOWLIST — only kind="team" (the org-agent kind
+    # designate() writes) counts: kind="session" birth records (every
+    # session is born with one, incl. the pinned system agents), legacy rows
+    # with no kind, and any other kind stay silent. An agent whose intended
+    # team is gone is still flagged: it is in no team's members, which is
+    # the only fact this audit checks (intended_teams is not consulted).
     _member_of = set()
     for t in payload.get("teams") or ():
         if isinstance(t, dict):
@@ -98,7 +100,7 @@ def audit(payload):
         if not isinstance(a, dict) or not a.get("id"):
             continue
         kind = a.get("kind")
-        if not kind or kind == "session":
+        if kind != "team":
             continue
         aid = str(a["id"])
         if aid not in _member_of:
