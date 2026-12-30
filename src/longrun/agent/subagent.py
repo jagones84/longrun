@@ -913,21 +913,34 @@ def _goal_verdict(run_id):
     evidence are named. Every coercion lives INSIDE the try: a malformed progress
     read must never break collect.
     """
+    def _as_int(v):
+        # 2026-12-31 (review): each numeric field is coerced INDEPENDENTLY — one
+        # malformed field degrades that field only, never the whole verdict.
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return 0
     try:
         from longrun.plan import goal as _goal_mod
         st = _goal_mod.status(run_id) or {}
-        if not st.get("goal"):
-            return None
-        ver = st.get("verification") or {}
-        pr = st.get("progress") or {}
+    except Exception:  # noqa: BLE001 — a verdict read never breaks a collect
+        return None
+    if not isinstance(st, dict) or not st.get("goal"):
+        return None
+    _g = st.get("goal") if isinstance(st.get("goal"), dict) else {}
+    ver = st.get("verification") if isinstance(st.get("verification"), dict) else {}
+    pr = st.get("progress") if isinstance(st.get("progress"), dict) else {}
+    try:
+        _miss = ver.get("missing") or []
+        if not isinstance(_miss, list):
+            _miss = []
         return {"verified": bool(ver.get("verified")),
-                "status": (st.get("effective_status")
-                           or (st.get("goal") or {}).get("status")),
-                "objective": str((st.get("goal") or {}).get("objective") or "")[:400],
-                "missing": [str(m)[:300] for m in (ver.get("missing") or [])[:8]],
-                "steps": int(pr.get("steps") or 0),
-                "open": int(pr.get("open") or 0),
-                "done": int(pr.get("done") or 0)}
+                "status": (st.get("effective_status") or _g.get("status")),
+                "objective": str(_g.get("objective") or "")[:400],
+                "missing": [str(m)[:300] for m in _miss[:8]],
+                "steps": _as_int(pr.get("steps")),
+                "open": _as_int(pr.get("open")),
+                "done": _as_int(pr.get("done"))}
     except Exception:  # noqa: BLE001 — a verdict read never breaks a collect
         return None
 
@@ -977,6 +990,8 @@ def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds
                     model, on_event, fallbacks, session, token_budget,
                     worktree, seed_history):
     """The verify → continue loop; every raise is caught by `_goal_loop`."""
+    _prev_first = ((result or {}).get("trace") or [None])[0]
+    _tb_left = token_budget
     while True:
         verdict = _goal_mod.verify(run_id)
         if verdict.get("verified"):
@@ -1000,10 +1015,15 @@ def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds
         # A child has nobody to resume it: the step budget is the ceiling.
         if spent_steps >= budget:
             break
+        # 2026-12-31 (review): an EXPLICIT 0 switches auto-rounds OFF — only a
+        # MISSING value takes the default. (`or 10` made 0 unusable.)
         try:
-            _cap = int(_goal_mod.verify_config().get("max_auto_rounds", 10) or 10)
+            _raw_cap = (_goal_mod.verify_config() or {}).get("max_auto_rounds", 10)
+            _cap = 10 if _raw_cap is None else max(0, int(_raw_cap))
         except (TypeError, ValueError):
             _cap = 10
+        if _cap <= 0:
+            break
         decision = _goal_mod.continue_after_verification(
             run_id, max_rounds=_cap, reason="goal_verification_incomplete")
         if not decision.get("continue"):
@@ -1012,12 +1032,28 @@ def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds
         _miss = [str(m) for m in (verdict.get("missing") or [])][:6]
         more = (("%s\n\nThe harness goal verifier still needs evidence:\n- %s"
                  % (str(goal), "\n- ".join(_miss))) if _miss else str(goal))
+        # 2026-12-31 (review): pass the REMAINING token budget, not the full one
+        # again — otherwise the continuations can together exceed the allowance.
+        if _tb_left is not None:
+            try:
+                _spent_tok = int((result or {}).get("tokens_spent") or 0)
+            except (TypeError, ValueError):
+                _spent_tok = 0
+            _tb_left = max(0, int(_tb_left) - _spent_tok)
         result = api_v02.agent_run_v2(
             more, max(1, budget - spent_steps), model, on_event=on_event,
             run_id=run_id, fallbacks=fallbacks, session=session,
             worktree=worktree, seed_history=seed_history,
-            token_budget=token_budget) or result
-        spent_steps += len((result or {}).get("trace") or [])
+            token_budget=_tb_left) or result
+        # 2026-12-31 (review): a CUMULATIVE trace must not be double-counted —
+        # detect it by the shared first entry and take the length, not the sum.
+        _new_trace = (result or {}).get("trace") or []
+        if _prev_first is not None and _new_trace and _new_trace[0] == _prev_first:
+            spent_steps = len(_new_trace)
+        else:
+            spent_steps += len(_new_trace)
+        if _new_trace:
+            _prev_first = _new_trace[0]
         # Bound by the CONFIGURED cap (never a literal): `_cap` is goal_verify's
         # max_auto_rounds — the same number the chat goal loop obeys.
         if rounds >= _cap:
@@ -1042,6 +1078,10 @@ def _shrink(result):
         "last_state": result.get("last_state") if isinstance(result.get("last_state"), dict) else None,
         "last_error": str(result.get("last_error") or ((result.get("last_state") or {}).get("last_observation") if isinstance(result.get("last_state"), dict) else "") or "")[:500] or None,
         "error": str(result.get("error") or _err)[:500],
+        # 2026-12-31 (review): a goal-store failure inside the loop degrades to
+        # this field — it must SURVIVE onto the durable record, not only memory.
+        "goal_loop_error": (str(result.get("goal_loop_error"))[:300]
+                            if result.get("goal_loop_error") else None),
         "summary": str(result.get("summary") or "")[:_MAX_SUMMARY],
         "steps": len(result.get("trace") or []),
         # 2026-12-12 (Trae parity): the card replay needs the transcript, not
@@ -1844,6 +1884,13 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
             _ok = False
             _err = _gmf
         _gv = _goal_verdict(entry.get("state").id if entry.get("state") else None)
+        if _gv is None and not _gmf:
+            # 2026-12-31 (review): a goal_mode child whose verdict cannot be read
+            # is NOT a success — `None` used to read as "no goal" and returned
+            # ok=True, a silent success on an unverified goal.
+            _ok = False
+            _err = ((_err + "; ") if _err else "") + \
+                   "goal verdict unreadable for this goal_mode child"
         if _gv and not _gv.get("verified"):
             # An unverified goal is NOT a delivered success, whatever it ended on.
             _ok = False

@@ -65,6 +65,10 @@ def mk_session(title):
 # complete, evidence-backed plan verifies — no model call, no network.
 _VCFG = {"acceptance": False, "judge": True, "judge_model": "",
          "max_auto_rounds": 2}
+# 2026-12-31 (review): these two global patches are RESTORED in the finally below
+# (a monkey-patch that outlives the test pollutes every other test in-process).
+_G_VERIFY_CONFIG = G.verify_config
+_G_CHECK_JUDGE = G._check_judge
 G.verify_config = lambda: dict(_VCFG)
 G._check_judge = lambda *a, **k: {"ok": True, "missing": [], "model": "stub"}
 
@@ -252,11 +256,15 @@ try:
           _rec3.get("goal"))
 
     _max = SA.default_steps()
-    check("E1 the goal loop's budget is the CONFIGURED child budget, not a literal",
-          all(int(c.get("max_steps") or 0) <= _max for c in _STUB["calls"])
-          and bool(_STUB["calls"])
-          and max(int(c.get("max_steps") or 0) for c in _STUB["calls"]) == _max,
-          [(c.get("max_steps"), _max) for c in _STUB["calls"][-4:]])
+    # 2026-12-31 (review): scope E1 to the run_id under test — an assertion over
+    # ALL accumulated stub calls could pass on an unrelated child's budget.
+    _trunc_calls = [c for c in _STUB["calls"]
+                    if c.get("run_id") == _sp3.get("run_id")]
+    check("E1 the goal loop's budget is the CONFIGURED child budget, not a literal (run_id scoped)",
+          bool(_trunc_calls)
+          and all(int(c.get("max_steps") or 0) <= _max for c in _trunc_calls)
+          and max(int(c.get("max_steps") or 0) for c in _trunc_calls) == _max,
+          [(c.get("max_steps"), _max) for c in _trunc_calls])
 
     # ============================ G: the review findings each get a guard
     # G1 (finding 2): the continuation rounds obey the CONFIGURED cap, not a
@@ -357,8 +365,11 @@ try:
         _bad_v = SA._goal_verdict("run_bad_progress")
     finally:
         G.status = _saved_status
-    check("G5 a malformed progress read degrades to None (never raises out of collect)",
-          _bad_v is None, _bad_v)
+    # 2026-12-31 (round 3, finding 3): a malformed progress read no longer
+    # DISCARDS the verdict — the bad field degrades, the verdict survives.
+    check("G5 a malformed progress read never raises out of collect (bad fields degrade)",
+          isinstance(_bad_v, dict) and _bad_v.get("verified") is False
+          and _bad_v.get("steps") == 0, _bad_v)
 
     # G6 (finding 3): verify_config() raising must not escape the child run — the
     # loop returns the last result with goal_loop_error recorded.
@@ -375,6 +386,76 @@ try:
                                   _vc_run, "vcfg objective", 100)
     finally:
         G.verify_config = _real_vc
+    # G7 (round 3, finding 2): an explicit max_auto_rounds=0 switches the
+    # automatic continuation OFF (only a MISSING value takes the default).
+    _VCFG["max_auto_rounds"] = 0
+    _before_z = len(_STUB["calls"])
+    _spz = SA.spawn("zero auto rounds", session=mk_session("G7"), goal_mode=True)
+    SA.collect(_spz.get("subagent_id"), timeout=30)
+    _nz = len(_STUB["calls"]) - _before_z
+    check("G7 max_auto_rounds=0 runs NO continuation round (0 is honoured, not coerced to 10)",
+          _nz == 1, _nz)
+    _VCFG["max_auto_rounds"] = 2
+
+    # G8 (finding 3): ONE malformed progress field degrades that field only —
+    # the verdict (verified/missing) must survive.
+    _saved_status = G.status
+    G.status = lambda rid: {"goal": {"objective": "keep me", "status": "active"},
+                            "verification": {"verified": False,
+                                             "missing": ["one gap"]},
+                            "progress": {"steps": "many", "open": 2, "done": 1}}
+    try:
+        _v8 = SA._goal_verdict("run_bad_progress2")
+    finally:
+        G.status = _saved_status
+    check("G8 a malformed numeric field degrades that field only (verdict survives)",
+          isinstance(_v8, dict) and _v8.get("verified") is False
+          and _v8.get("missing") == ["one gap"] and _v8.get("steps") == 0
+          and _v8.get("open") == 2, _v8)
+
+    # G9 (finding 4): a goal_mode child whose verdict is UNREADABLE is never a
+    # success — ok=False and the reason says the verdict is unreadable.
+    _saved_status = G.status
+    G.status = lambda rid: None
+    try:
+        _spu = SA.spawn("unreadable verdict child", session=mk_session("G9"),
+                        goal_mode=True)
+        _colu = SA.collect(_spu.get("subagent_id"), timeout=30) or {}
+    finally:
+        G.status = _saved_status
+    check("G9 an unreadable verdict on a goal_mode child forces ok=False",
+          _colu.get("ok") is False, _colu.get("ok"))
+    check("G9b the error says the verdict is unreadable",
+          "unreadable" in str(_colu.get("error") or ""), _colu.get("error"))
+
+    # G10 (finding 7): each continuation gets the REMAINING token budget, never
+    # the child's full allowance again.
+    _tb_seen = []
+    _orig_stub = _stub_run
+
+    def _tb_stub(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
+        _tb_seen.append(_k.get("token_budget"))
+        r = _orig_stub(goal, max_steps, model, on_event=on_event,
+                       run_id=run_id, **_k)
+        r = dict(r)
+        r["tokens_spent"] = 100       # each round spends 100 tokens
+        return r
+
+    A.agent_run_v2 = _tb_stub
+    _saved_crb = A.child_run_budget
+    A.child_run_budget = lambda parent=None: 1000   # a real child allowance
+    try:
+        _spt = SA.spawn("token budget child", session=mk_session("G10"),
+                        goal_mode=True, max_steps=10)
+        SA.collect(_spt.get("subagent_id"), timeout=30)
+    finally:
+        A.agent_run_v2 = _stub_run
+        A.child_run_budget = _saved_crb
+    check("G10 a continuation gets a REDUCED token budget (remaining, never the full allowance)",
+          len(_tb_seen) >= 2 and _tb_seen[0] is not None
+          and _tb_seen[-1] is not None and _tb_seen[-1] < _tb_seen[0],
+          _tb_seen)
+
     check("G6 a raising verify_config degrades to goal_loop_error (never raises out)",
           isinstance(_loop_res, dict)
           and "config boom" in str(_loop_res.get("goal_loop_error") or ""),
@@ -391,7 +472,15 @@ try:
           "goal_mode" in _txt, "goal_mode missing from prompts/architect/subagent")
 finally:
     A.agent_run_v2 = _orig_run
+    G.verify_config = _G_VERIFY_CONFIG
+    G._check_judge = _G_CHECK_JUDGE
     SA._running.clear()
+
+# The restore itself is asserted — a leaked patch is the defect being fixed.
+check("R1 goal.verify_config is restored after the run",
+      G.verify_config is _G_VERIFY_CONFIG)
+check("R2 goal._check_judge is restored after the run",
+      G._check_judge is _G_CHECK_JUDGE)
 
 _bad = RESULTS.count(False)
 print("\n%d/%d checks passed%s" % (len(RESULTS) - _bad, len(RESULTS),
