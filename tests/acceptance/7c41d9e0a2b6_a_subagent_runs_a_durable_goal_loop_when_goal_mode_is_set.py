@@ -456,6 +456,116 @@ try:
           and _tb_seen[-1] is not None and _tb_seen[-1] < _tb_seen[0],
           _tb_seen)
 
+    # G11 (round 4, finding 1): a raise in a LATER round returns the LATEST result
+    # (the continuation's summary/trace), never the pre-loop original.
+    _r11 = "run_latest_result"
+    TG.ensure(_r11, session_id=_r11, goal="latest objective")
+    _g11 = TG.load(_r11)
+    if not TG.plan_nodes(_g11):
+        TG.add_node(_g11, "open step", source="stub")
+    G.start(_r11, "latest objective")
+    _orig_vc11 = G.verify_config
+    _calls11 = {"n": 0}
+
+    def _vc11():
+        _calls11["n"] += 1
+        # goal.verify() calls verify_config() internally too, so the raise must
+        # come AFTER the first continuation really ran (call 1 = verify, 2 = cap).
+        if _calls11["n"] > 2:
+            raise RuntimeError("late boom")
+        return {"acceptance": False, "judge": True, "judge_model": "",
+                "max_auto_rounds": 3}
+
+    G.verify_config = _vc11
+    _cont = {"status": "done", "termination": "completed",
+             "summary": "LATEST CONTINUATION SUMMARY", "trace": [{"i": 1}, {"i": 2}]}
+    _saved_run = A.agent_run_v2
+    A.agent_run_v2 = lambda *a, **k: _cont
+    try:
+        _loop11 = SA._goal_loop({"status": "done", "summary": "ORIGINAL",
+                                 "trace": [{"i": 1}]},
+                                _r11, "latest objective", 100)
+    finally:
+        G.verify_config = _orig_vc11
+        A.agent_run_v2 = _saved_run
+    check("G11 a raise returns the LATEST continuation result (not the pre-loop one)",
+          isinstance(_loop11, dict)
+          and "LATEST CONTINUATION" in str(_loop11.get("summary") or ""),
+          str((_loop11 or {}).get("summary"))[:80])
+    check("G11b the error path still records goal_loop_error",
+          "late boom" in str((_loop11 or {}).get("goal_loop_error") or ""),
+          (_loop11 or {}).get("goal_loop_error"))
+
+    # G12 (round 4, finding 2): a CUMULATIVE tokens_spent is not double-subtracted
+    # and an exhausted allowance BREAKS instead of calling with token_budget=0.
+    _tb12 = []
+    _orig12 = _stub_run
+
+    def _tbstub12(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
+        _tb12.append(_k.get("token_budget"))
+        r = dict(_orig12(goal, max_steps, model, on_event=on_event, run_id=run_id, **_k))
+        return r
+
+    A.agent_run_v2 = _tbstub12
+    _r12 = "run_tb_cumulative"
+    TG.ensure(_r12, session_id=_r12, goal="tb objective")
+    _g12 = TG.load(_r12)
+    if not TG.plan_nodes(_g12):
+        TG.add_node(_g12, "open step", source="stub")
+    G.start(_r12, "tb objective")
+    _saved_run2 = A.agent_run_v2
+    try:
+        SA._goal_loop({"status": "done", "trace": [{"i": 1}], "tokens_spent": 600},
+                      _r12, "tb objective", 100, token_budget=1000)
+    finally:
+        A.agent_run_v2 = _saved_run2
+    check("G12 an exhausted token allowance passes NO zero budget (never token_budget=0)",
+          all(t is None or int(t) > 0 for t in _tb12), _tb12)
+
+    # G13 (round 4, finding 3): the step count is the monotonic HIGH-WATER mark,
+    # never a sum nor a first-element comparison.
+    check("G13 _trace_steps uses the monotonic step index (cumulative trace counted once)",
+          SA._trace_steps([{"i": 1}, {"i": 2}, {"i": 3}]) == 3
+          and SA._trace_steps([{"i": 5}]) == 5
+          and SA._trace_steps([]) == 0,
+          (SA._trace_steps([{"i": 1}, {"i": 2}, {"i": 3}]),
+           SA._trace_steps([{"i": 5}]), SA._trace_steps([])))
+
+    # G14 (round 4, finding 6): bool is rejected as a number.
+    _saved_st = G.status
+    G.status = lambda rid: {"goal": {"objective": "x", "status": "active"},
+                            "verification": {"verified": False, "missing": []},
+                            "progress": {"steps": True, "open": 1, "done": 0}}
+    try:
+        _v14 = SA._goal_verdict("run_bool_steps")
+    finally:
+        G.status = _saved_st
+    check("G14 a bool progress field is rejected, not coerced to 1",
+          isinstance(_v14, dict) and _v14.get("steps") == 0
+          and _v14.get("open") == 1, _v14)
+
+    # G15 (round 4, finding 5): a non-list `missing` is not joined character-wise.
+    _saved_st2 = G.status
+    G.status = lambda rid: {"goal": {"objective": "x", "status": "active"},
+                            "verification": {"verified": False,
+                                             "missing": "one gap"},
+                            "progress": {"steps": 1, "open": 1, "done": 0}}
+    try:
+        _v15 = SA._goal_verdict("run_missing_str")
+    finally:
+        G.status = _saved_st2
+    check("G15 a non-list `missing` yields an empty list (never char-joined)",
+          isinstance(_v15, dict) and _v15.get("missing") == [], _v15)
+
+    # G16 (round 4, finding 4): the collect verdict resolves the run id from the
+    # durable record, with a GUARDED state fallback (dict state never raises).
+    import inspect as _inspect
+    _src_collect = _inspect.getsource(SA.collect)
+    check("G16 collect resolves the goal run id from the durable record (guarded state)",
+          "load_record(subagent_id)" in _src_collect
+          and "getattr(_st, \"id\", None)" in _src_collect,
+          "run-id resolution not guarded")
+
     check("G6 a raising verify_config degrades to goal_loop_error (never raises out)",
           isinstance(_loop_res, dict)
           and "config boom" in str(_loop_res.get("goal_loop_error") or ""),

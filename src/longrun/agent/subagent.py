@@ -916,6 +916,9 @@ def _goal_verdict(run_id):
     def _as_int(v):
         # 2026-12-31 (review): each numeric field is coerced INDEPENDENTLY — one
         # malformed field degrades that field only, never the whole verdict.
+        # bool is NOT a number here (int(True) == 1 would fabricate a count).
+        if isinstance(v, bool):
+            return 0
         try:
             return int(v)
         except (TypeError, ValueError):
@@ -965,6 +968,10 @@ def _goal_loop(result, run_id, goal, max_steps, model=None, on_event=None,
         budget = default_steps()
     spent_steps = len((result or {}).get("trace") or [])
     rounds = 0
+    # `latest` carries the MOST RECENT result across the continuation rounds so a
+    # raise inside the body returns THAT (never the pre-loop original, which threw
+    # away every continuation's summary/trace).
+    latest = [result]
     # The WHOLE loop body is guarded: verify_config(), verify(),
     # continue_after_verification(), complete() and save() can each raise, and a
     # raise here used to escape the CHILD RUN. Degrade the way _goal_verdict does
@@ -972,8 +979,10 @@ def _goal_loop(result, run_id, goal, max_steps, model=None, on_event=None,
     try:
         return _goal_loop_body(_goal_mod, result, run_id, goal, budget,
                                spent_steps, rounds, model, on_event, fallbacks,
-                               session, token_budget, worktree, seed_history)
+                               session, token_budget, worktree, seed_history,
+                               latest)
     except Exception as _le:  # noqa: BLE001 — a goal hiccup never kills the child
+        result = latest[0] if latest and latest[0] is not None else result
         if isinstance(result, dict):
             result = dict(result)
             result["goal_loop_error"] = str(_le)[:300]
@@ -986,11 +995,25 @@ def _goal_loop(result, run_id, goal, max_steps, model=None, on_event=None,
         return result
 
 
+def _trace_steps(trace):
+    """Steps the run's trace records: the monotonic step index when the run
+    provides one, else the entry count (explicit — never an element comparison)."""
+    best = 0
+    for e in (trace or []):
+        if isinstance(e, dict) and isinstance(e.get("i"), int) \
+                and not isinstance(e.get("i"), bool):
+            best = max(best, int(e["i"]))
+    return best or len(trace or [])
+
+
 def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds,
                     model, on_event, fallbacks, session, token_budget,
-                    worktree, seed_history):
+                    worktree, seed_history, latest=None):
     """The verify → continue loop; every raise is caught by `_goal_loop`."""
-    _prev_first = ((result or {}).get("trace") or [None])[0]
+    # 2026-12-31 (review): the token allowance is tracked as the MAX-SEEN spend
+    # (cumulative runs read the same number twice) and an exhausted allowance
+    # BREAKS the loop instead of calling agent_run_v2 with token_budget=0.
+    _tb_used = 0
     _tb_left = token_budget
     while True:
         verdict = _goal_mod.verify(run_id)
@@ -1032,28 +1055,29 @@ def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds
         _miss = [str(m) for m in (verdict.get("missing") or [])][:6]
         more = (("%s\n\nThe harness goal verifier still needs evidence:\n- %s"
                  % (str(goal), "\n- ".join(_miss))) if _miss else str(goal))
-        # 2026-12-31 (review): pass the REMAINING token budget, not the full one
-        # again — otherwise the continuations can together exceed the allowance.
-        if _tb_left is not None:
+        # 2026-12-31 (review): pass the REMAINING token budget, tracked as the
+        # MAX-SEEN cumulative spend; an exhausted allowance breaks the loop rather
+        # than launching a continuation with token_budget=0.
+        if token_budget is not None:
             try:
-                _spent_tok = int((result or {}).get("tokens_spent") or 0)
+                _spent_now = int((result or {}).get("tokens_spent") or 0)
             except (TypeError, ValueError):
-                _spent_tok = 0
-            _tb_left = max(0, int(_tb_left) - _spent_tok)
+                _spent_now = 0
+            _tb_used = max(_tb_used, max(0, _spent_now))
+            _tb_left = max(0, int(token_budget) - _tb_used)
+            if _tb_left <= 0:
+                break
         result = api_v02.agent_run_v2(
             more, max(1, budget - spent_steps), model, on_event=on_event,
             run_id=run_id, fallbacks=fallbacks, session=session,
             worktree=worktree, seed_history=seed_history,
             token_budget=_tb_left) or result
-        # 2026-12-31 (review): a CUMULATIVE trace must not be double-counted —
-        # detect it by the shared first entry and take the length, not the sum.
-        _new_trace = (result or {}).get("trace") or []
-        if _prev_first is not None and _new_trace and _new_trace[0] == _prev_first:
-            spent_steps = len(_new_trace)
-        else:
-            spent_steps += len(_new_trace)
-        if _new_trace:
-            _prev_first = _new_trace[0]
+        if latest is not None:
+            latest[0] = result
+        # 2026-12-31 (review): the run's trace is CUMULATIVE for one run id, so the
+        # step count is the HIGH-WATER mark of its monotonic step index — never a
+        # sum, never a first-element comparison.
+        spent_steps = max(spent_steps, _trace_steps((result or {}).get("trace")))
         # Bound by the CONFIGURED cap (never a literal): `_cap` is goal_verify's
         # max_auto_rounds — the same number the chat goal loop obeys.
         if rounds >= _cap:
@@ -1883,7 +1907,20 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
             # asked for and could NOT be started.
             _ok = False
             _err = _gmf
-        _gv = _goal_verdict(entry.get("state").id if entry.get("state") else None)
+        # 2026-12-31 (review): resolve the run id from the durable record first and
+        # only then from the state — GUARDED for both an object and a dict (a
+        # disk-replayed state is a dict; a bare `.id` raised AttributeError).
+        _grun = None
+        try:
+            _grun = ((load_record(subagent_id) or {}).get("run_id")
+                     or entry.get("run_id"))
+        except Exception:  # noqa: BLE001 — a record read never breaks collect
+            _grun = None
+        if not _grun:
+            _st = entry.get("state")
+            _grun = (_st.get("id") if isinstance(_st, dict)
+                     else getattr(_st, "id", None))
+        _gv = _goal_verdict(_grun)
         if _gv is None and not _gmf:
             # 2026-12-31 (review): a goal_mode child whose verdict cannot be read
             # is NOT a success — `None` used to read as "no goal" and returned
@@ -1894,8 +1931,10 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
         if _gv and not _gv.get("verified"):
             # An unverified goal is NOT a delivered success, whatever it ended on.
             _ok = False
-            _err = _err or ("goal not verified: "
-                            + "; ".join(_gv.get("missing") or [])[:300])
+            _gm = _gv.get("missing")
+            _gm = ([str(m) for m in _gm[:6]] if isinstance(_gm, list)
+                   else ([str(_gm)] if _gm else []))
+            _err = _err or ("goal not verified: " + "; ".join(_gm)[:300])
     return {
         "ok": _ok, "goal": _gv,
         "goal_mode": bool(entry.get("goal_mode")),

@@ -4841,10 +4841,14 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         _gv = res.get("goal") if isinstance(res.get("goal"), dict) else None
         _gtxt = ""
         if _gv is not None:
+            # 2026-12-31 (review): `missing` may not be a list — joining a str
+            # would emit it character by character.
+            _gmiss = _gv.get("missing")
+            _gmiss = ([str(m) for m in _gmiss[:6]] if isinstance(_gmiss, list)
+                      else ([str(_gmiss)] if _gmiss else []))
             _gtxt = ("\nGoal verdict: %s%s"
                      % ("VERIFIED" if _gv.get("verified") else "INCOMPLETE (not verified)",
-                        (" — %s" % "; ".join(_gv.get("missing") or [])[:300])
-                        if _gv.get("missing") else ""))
+                        (" — %s" % "; ".join(_gmiss)[:300]) if _gmiss else ""))
         if ok:
             # The digest is capped; the durable child record is the full deliverable.
             # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the path
