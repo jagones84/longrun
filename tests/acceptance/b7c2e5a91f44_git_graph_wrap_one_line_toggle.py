@@ -177,6 +177,27 @@ check("C7 the wrap keeps the avatar/merge glyph BESIDE the subject (line 1 does 
       and "min-width: 0" in _gl1.group(0),
       _gl1.group(0) if _gl1 else "")
 
+# 2026-12-31 (operator, desktop screenshot: every chip CUT mid-token — "Experimental-Ref",
+# "7b7fa9a" — and the WIP card showing `W` + cut chips). The app wears its phone chrome
+# from 860px DOWN while the graph's yield rules were gated at 640px, so the 641–860 band
+# ran the chips past the row and the row clipped them. A chip that must yield must do it
+# GRACEFULLY: the refs container gives width back and its chips FLOW; the WIP card wraps
+# and grows; the fixed word "WIP" is never an elastic field.
+_refs = re.search(r"\.gitsc \.gitgrefs \{[^}]*\}", CSS)
+_box = re.search(r"\.gitsc \.gitwcbox \{[^}]*\}", CSS)
+_lab = re.search(r"\.gitsc \.gitgrow\.gitwc \.gitwc-label \{[^}]*\}", CSS)
+check("C8 at EVERY width the graph's chips yield GRACEFULLY (nothing is hard-cut)",
+      bool(_refs) and "flex: 0 1 auto" in _refs.group(0)
+      and "flex-wrap: wrap" in _refs.group(0)
+      and bool(_box) and "flex-wrap: wrap" in _box.group(0)
+      and "height: auto" in _box.group(0)
+      and bool(_lab) and "flex: 0 0 auto" in _lab.group(0),
+      (_refs.group(0) if _refs else "", _box.group(0) if _box else "")[:200])
+check("C9 in the compact mode a chip that yields ELLIPSIZES (never a mid-token cut)",
+      re.search(r"\.gitsc\.git-oneline .*?\.gitref \{ flex: 0 1 auto;[^}]*"
+                r"text-overflow: ellipsis", _mode_css) is not None,
+      _mode_css[:300])
+
 # ------------------------------------------- D · scoped to the graph, not the whole panel
 panel_cls = fn(GIT, "_gitRender")
 check("D1 the class is painted on #gitPanel only (Changes/review keep their own wrap)",
