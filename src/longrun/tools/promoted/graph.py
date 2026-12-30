@@ -429,6 +429,8 @@ def _dispatch(args, run_id=None):
         l_args["deps"] = deps
     if args.get("stage_only"):
         l_args["stage_only"] = True
+    if args.get("reuse") is not None:
+        l_args["reuse"] = args.get("reuse")
     if run_id:
         l_args["_session"] = run_id
     res = _tools.execute("agentcall.launch", l_args, run_id=run_id)
@@ -455,7 +457,7 @@ def _agentcall(args, run_id=None):
     """
     fwd = {}
     for k in ("agents", "agent", "aim", "deps", "blocked_by", "wait",
-              "timeout_secs", "idempotency_key", "stage_only"):
+              "timeout_secs", "idempotency_key", "stage_only", "reuse"):
         if args.get(k) is not None:
             fwd[k] = args.get(k)
     if run_id:
