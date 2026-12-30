@@ -182,9 +182,23 @@ if _cmp_src and _ts_src and _rank_src and _inherit_src:
 # ------------------------------------------------------------------ structural
 _m = re.search(r'es\.addEventListener\("session\.cleared".*?\}\);', FEED, re.S)
 _cleared = _m.group(0) if _m else ""
+# 2026-12-30 INTENT CHANGE (operator: after "Reset all chats and yours" the OLD chat
+# threads stayed in the pane - only the rail refreshed): the wipe moved into ONE door,
+# `_repaintClearedSession`, that BOTH the live listener and the replay table call, so
+# the listener no longer carries the log-wipe + _resetChatTree() pair inline. The
+# contract is unchanged (a clear wipes the log AND the chat tree) and is now asserted
+# on the door's own body, where the single copy of the wipe lives.
+_mdoor = re.search(r'function _repaintClearedSession\(sid\)\s*\{.*?\n\}', FEED, re.S)
+_door = _mdoor.group(0) if _mdoor else ""
+_mrun = re.search(r'function _clearRepaintRun\(\)\s*\{.*?\n\}', FEED, re.S)
+_run = _mrun.group(0) if _mrun else ""
+# 2026-12-30 (review ai:0:1): the door defers the visible repaint by 120 ms so a bulk
+# reset-all burst collapses into ONE reload — the wipe itself lives in `_clearRepaintRun`.
 check("B1 the session.cleared handler wipes #log AND resets the chat tree",
-      '"session.cleared"' in FEED and "_resetChatTree()" in _cleared,
-      _cleared[:200])
+      '"session.cleared"' in FEED and "_paintHistoryStart();" in _run
+      and "_repaintClearedSession(" in _cleared
+      and "_clearRepaintRun" in _door,
+      (_cleared[:200], _run[:200]))
 check("B2 the reset zeroes the turn group/counter the replay re-seeds",
       "_setTurnGroup(null)" in _read("webui", "assets", "app", "05-transcript.js")
       and "_setTurnN(0); _setTurnNBase(0)" in _read("webui", "assets", "app",

@@ -76,7 +76,10 @@ def slice_between(head, tail):
     return UI[at:end if end > 0 else len(UI)]
 
 
-COMPOSER = slice_between('<div id="composerBar">', '<div id="tabbar">')
+# 2026-12-30: `#tabbar` left #app (it is body chrome now, so the phone navigation is
+# reachable on every top-level page) — the composer's slice ends where the chat column's
+# next sibling begins, which is the tools rail.
+COMPOSER = slice_between('<div id="composerBar">', '<aside id="toolsBar"')
 RAIL = slice_between('<aside id="toolsBar"', '<aside id="rail"')
 TOPBAR = slice_between("<header id=\"topbar\">", "</header>")
 
