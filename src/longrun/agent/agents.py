@@ -513,8 +513,53 @@ class AgentRegistry:
                     return {"ok": False, "error": "reports_to would create a cycle"}
                 a["reports_to"] = target
             a.setdefault("name", a["id"])
+            # J63.1: a re-live designation of a previously released session
+            # recovers its intended teams from the release tombstone. Only a
+            # team (org) designation does this — a kind="session" birth record
+            # leaves the tombstone untouched until the session is promoted.
+            if a.get("kind") != "session":
+                _tomb = d.setdefault("released_teams", {})
+                _saved = _tomb.pop(sid, None) or []
+                if _saved:
+                    _cur = list(a.get("intended_teams") or [])
+                    for _t in _saved:
+                        if _t not in _cur:
+                            _cur.append(_t)
+                    a["intended_teams"] = _cur
             _save(d)
             _res = {"ok": True, "agent": dict(a)}
+        # J63.1: restore membership for a re-live designation. Intended teams
+        # live on the agent record (and in the release tombstone); teams.json
+        # stays the membership truth, so restore means re-adding there — only
+        # for teams that still exist. Also backfills intended_teams for legacy
+        # records created before membership was remembered. Runs AFTER the
+        # agents lock is released: the lock order is teams -> agents (the
+        # membership sync in teams.py), never the reverse.
+        if _res["agent"].get("kind") != "session":
+            try:
+                from longrun.orchestrate import teams as teams_mod
+                _aid = _res["agent"].get("id")
+                _intended = [str(t) for t in (_res["agent"].get("intended_teams") or [])]
+                for _tid in list(_intended):
+                    if teams_mod.REGISTRY.get(_tid):
+                        teams_mod.REGISTRY.add_member(_tid, _aid)
+                    else:
+                        _intended = [t for t in _intended if t != _tid]
+                _current = teams_mod.REGISTRY.teams_of(_aid)
+                _merged = _intended + [t for t in _current if t not in _intended]
+                if _merged != list(_res["agent"].get("intended_teams") or []):
+                    with _LOCK:
+                        _d = _load()
+                        _rec = _d["agents"].get(sid)
+                        if _rec and _rec.get("id") == _aid:
+                            if _merged:
+                                _rec["intended_teams"] = _merged
+                            else:
+                                _rec.pop("intended_teams", None)
+                            _save(_d)
+                            _res["agent"] = dict(_rec)
+            except Exception:  # noqa: BLE001 — restore must never fail a designate
+                pass
         # JAG-322: an agent's NAME and its session TITLE are the same identity seen
         # from two panels. Keep them in lockstep so renaming in the Orbit table
         # updates the main app immediately (the reverse is the /rename endpoint).
@@ -665,13 +710,57 @@ class AgentRegistry:
                 return ref
         return None
 
+    def note_team_membership(self, aid, tid, member):
+        """J63.1: keep `intended_teams` in sync with a membership edit.
+
+        Called by the teams registry after add/remove/set_members/delete so
+        the agent record always remembers its intended team(s). An explicit
+        removal clears the intent — a later re-designation must NOT resurrect
+        a membership the operator deliberately removed. (The release path is
+        the exception: `drop_agent` does not call this, and `release` stores
+        the intent in the tombstone instead.)
+        """
+        aid = str(aid or "")
+        tid = str(tid or "")
+        if not aid or not tid:
+            return False
+        with _LOCK:
+            d = _load()
+            for rec in d["agents"].values():
+                if rec.get("id") == aid:
+                    cur = list(rec.get("intended_teams") or [])
+                    if member and tid not in cur:
+                        cur.append(tid)
+                    elif not member:
+                        cur = [t for t in cur if t != tid]
+                    if cur:
+                        rec["intended_teams"] = cur
+                    else:
+                        rec.pop("intended_teams", None)
+                    _save(d)
+                    return True
+            return False
+
     def release(self, session_id):
         """Un-designate. Any direct reports are re-parented to nobody.
 
         JAG-314: also scrub the agent from jobs (members/coordinator) and delete
         its routines, so neither is left pointing at an agent that no longer
         exists. The session itself is untouched (that is session delete's job).
+
+        J63.1: the scrub from teams/jobs/routines is unchanged (a DELETED
+        agent still leaves everything), but the intended teams are remembered
+        in a `released_teams` tombstone keyed by session, so a later re-live
+        designation of the SAME session restores membership instead of
+        silently ending up team-less. Only that re-live designation recovers.
         """
+        _pre = self.get(session_id)
+        _intended = []
+        if _pre:
+            _intended = list(_pre.get("intended_teams") or [])
+            for _t in self.teams_for(_pre.get("id")):
+                if _t not in _intended:
+                    _intended.append(_t)
         with _LOCK:
             d = _load()
             a = d["agents"].pop(str(session_id), None)
@@ -679,6 +768,11 @@ class AgentRegistry:
                 for other in d["agents"].values():
                     if other.get("reports_to") == a["id"]:
                         other["reports_to"] = None
+                _tomb = d.setdefault("released_teams", {})
+                if _intended:
+                    _tomb[str(session_id)] = _intended
+                else:
+                    _tomb.pop(str(session_id), None)
                 retract_seq(d, "agents")
                 _save(d)
         released = a["id"] if a else None

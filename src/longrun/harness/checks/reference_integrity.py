@@ -20,7 +20,11 @@ Three kinds of finding, each carrying a locator (the owning job/team and the ref
 
   * `dangling-job-worker`      — a job lists a worker absent from the roster;
   * `dangling-job-coordinator` — a job's coordinator is absent from the roster;
-  * `dangling-team-member`     — a team lists a member absent from the roster.
+  * `dangling-team-member`     — a team lists a member absent from the roster;
+  * `teamless-org-agent`       — a designated org agent (kind != "session")
+                                 belongs to no team (J63.1). Birth records
+                                 (kind="session") and legacy rows without a
+                                 kind are not org agents and stay silent.
 
 Pure: a plain-data payload in, findings out, no app import (ADR-0003). The only
 adapter is `core/forge.py` (`python3 forge.py refcheck audit FILE.json`), which reads
@@ -78,6 +82,29 @@ def audit(payload):
                 findings.append({"kind": "dangling-team-member", "owner": tid, "ref": str(m),
                                  "detail": "team %s lists member %s, which is not in the agent roster"
                                            % (tid, m)})
+
+    # J63.1: a designated org agent in no team is LOUD, never silent. The
+    # predicate is deliberately narrow — kind="session" birth records (every
+    # session is born with one, incl. the pinned system agents) and legacy
+    # rows with no kind at all are not org agents. An agent whose intended
+    # team is gone (or was never restored) is flagged too: the intent is on
+    # the record, the membership is not in any team.
+    _member_of = set()
+    for t in payload.get("teams") or ():
+        if isinstance(t, dict):
+            for m in t.get("members") or ():
+                _member_of.add(str(m))
+    for a in payload.get("agents") or ():
+        if not isinstance(a, dict) or not a.get("id"):
+            continue
+        kind = a.get("kind")
+        if not kind or kind == "session":
+            continue
+        aid = str(a["id"])
+        if aid not in _member_of:
+            findings.append({"kind": "teamless-org-agent", "owner": aid, "ref": aid,
+                             "detail": "org agent %s (%s) belongs to no team"
+                                       % (aid, a.get("name") or kind)})
 
     if len(findings) > MAX_FINDINGS:
         findings = findings[:MAX_FINDINGS]

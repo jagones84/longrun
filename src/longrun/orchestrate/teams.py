@@ -263,10 +263,25 @@ class TeamRegistry:
             t = self._find(d, ref)
             if not t:
                 return {"ok": False, "error": "team not found"}
+            _members = list(t.get("members") or [])
             d["teams"].pop(t["id"], None)
             retract_seq(d, "teams")
             _save(d)
+            for _m in _members:
+                self._note_membership(_m, t["id"], False)
             return {"ok": True, "deleted": t["id"]}
+
+    @staticmethod
+    def _note_membership(aid, tid, member):
+        """J63.1: mirror a membership edit onto the agent record's
+        `intended_teams`, so a later release/re-designation can restore it.
+        Fail-open: the teams store stays the membership truth and a sync
+        failure must never block the membership write itself."""
+        try:
+            from longrun.agent import agents as agents_mod
+            agents_mod.REGISTRY.note_team_membership(aid, tid, member)
+        except Exception:  # noqa: BLE001 — the sync must never block a membership write
+            pass
 
     def add_member(self, ref, aid):
         """Add an agent id (``A3``) to a team (idempotent)."""
@@ -282,6 +297,7 @@ class TeamRegistry:
             if aid not in t["members"]:
                 t["members"].append(aid)
             _save(d)
+            self._note_membership(aid, t["id"], True)
             return {"ok": True, "team": dict(t), "unresolved": self._missing(t["members"])}
 
     def remove_member(self, ref, aid):
@@ -293,6 +309,7 @@ class TeamRegistry:
                 return {"ok": False, "error": "team not found"}
             t["members"] = [m for m in t.get("members", []) if m != aid]
             _save(d)
+            self._note_membership(aid, t["id"], False)
             return {"ok": True, "team": dict(t)}
 
     def set_members(self, ref, aids):
@@ -308,8 +325,15 @@ class TeamRegistry:
                 if a and a not in seen:
                     seen.add(a)
                     out.append(a)
+            old = list(t.get("members") or [])
             t["members"] = out
             _save(d)
+            for _m in old:
+                if _m not in out:
+                    self._note_membership(_m, t["id"], False)
+            for _m in out:
+                if _m not in old:
+                    self._note_membership(_m, t["id"], True)
             return {"ok": True, "team": dict(t), "unresolved": self._missing(out)}
 
     @staticmethod
@@ -402,7 +426,14 @@ class TeamRegistry:
                 "lead_model": lead_model, "member_model": member_model}
 
     def drop_agent(self, aid):
-        """Remove an agent id from EVERY team (called when an agent is released)."""
+        """Remove an agent id from EVERY team (called when an agent is released).
+
+        J63.1: deliberately does NOT clear `intended_teams` on the agent
+        record — `release()` has already copied the intent into its
+        tombstone, and only a re-live designation may recover membership.
+        Explicit operator removals go through remove_member/set_members,
+        which do clear the intent.
+        """
         aid = str(aid or "").strip()
         if not aid:
             return {"ok": False}
