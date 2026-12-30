@@ -270,6 +270,32 @@ def _repair_misplaced_tool_name(text):
         return text
 
 
+#: A rejected reply longer than this is worth naming as LARGE: re-sending it
+#: costs a full round-trip of the same bytes (autodebug 20261230-0200, a 28 KB
+#: fs.write rejected with no cause named).
+LARGE_REPLY_CHARS = 8000
+
+
+def _name_parse_stop(probe, exc):
+    """Name WHY the parser refused a structurally-closed payload.
+
+    The closed-brace checks above catch a truncated call; a payload whose braces
+    balance still fails when a string value carries an unescaped quote or a raw
+    control character. Both are the model's to fix, so the message says which.
+    """
+    msg = str(getattr(exc, "msg", "") or "")
+    pos = int(getattr(exc, "pos", 0) or 0)
+    if "Invalid control character" in msg:
+        return ("the parser stops at character %d on a raw control character — a "
+                "literal newline or tab inside a string must be written \\n / \\t" % pos)
+    if ("Expecting ',' delimiter" in msg or "Unterminated string" in msg
+            or "Expecting property name" in msg or "Expecting ':' delimiter" in msg
+            or "Invalid \\escape" in msg):
+        return ("the parser stops at character %d — usually an unescaped quote "
+                "inside a string value, which ends the string early" % pos)
+    return "the parser stops at character %d: %s" % (pos, msg or "invalid JSON")
+
+
 def _json_break(text):
     """Name the JSON malformation the MODEL can fix, or None when it is not JSON.
 
@@ -280,15 +306,30 @@ def _json_break(text):
     off with an unclosed block or list.
     """
     t = str(text or "").strip()
-    if not t.startswith(("{", "[")):
+    if not t:
         return None
-    if re.search(r",\s*[}\]]", t):
+    probe = t
+    if not t.startswith(("{", "[")):
+        # a prose prefix before the action ("I have the source base. {…}")
+        m = re.search(r"[{\[]", t)
+        if not m:
+            return None
+        probe = t[m.start():]
+        if probe.count("}") == 0 and probe.count("]") == 0:
+            return None   # prose that merely mentions a brace
+    if re.search(r",\s*[}\]]", probe):
         return "a trailing comma before a closing brace or bracket (JSON forbids it)"
-    blocks = t.count("{") - t.count("}")
+    blocks = probe.count("{") - probe.count("}")
     if blocks > 0:
         return "it stops before the JSON is closed (%d block(s) still open)" % blocks
-    if t.count("[") > t.count("]"):
+    if probe.count("[") > probe.count("]"):
         return "it stops before the JSON is closed (a list is still open)"
+    try:
+        json.loads(probe)
+    except json.JSONDecodeError as exc:
+        return _name_parse_stop(probe, exc)
+    except Exception:  # noqa: BLE001 — a probe must never raise
+        return None
     return None
 
 
@@ -346,6 +387,13 @@ def _rejected_reply_note(answer, finish_reason=None):
                 '{"action":"tool","tool":"<tool name>","args":{...}} — no native markup '
                 "and no wrapper. Or answer the user in plain prose.")
     out = ["Your reply could not be executed. It was: " + (snip[:300] or "(empty)")]
+    out.append("Nothing was executed: that call never ran, so a retry is safe and "
+               "no file was written.")
+    _total = len(str(answer or ""))
+    if _total > LARGE_REPLY_CHARS:
+        out.append("The payload is large (%d characters), so re-sending it whole is "
+                   "expensive: split the content and write it in chunks (several "
+                   "smaller calls, one section per call)." % _total)
     if str(finish_reason or "") == "length":
         out.append('It was CUT at the model\'s output limit — the reply ends before it '
                    'is finished. Send a SMALLER call: split the content and write it in '
