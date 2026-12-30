@@ -8060,6 +8060,30 @@ def _needs_evidence(request):
         return False
 
 
+def _prior_task_evidence(sess, current_message=""):
+    """True when the CURRENT task already holds evidence (never raises).
+
+    2026-12-30 (operator, session ed002625fb17): the EVIDENCE GATE fired on a
+    REMAINS CONTINUATION turn and made the agent re-run `git merge-base`
+    ancestry checks it had already run — the closing answer cited evidence the
+    task had produced a turn earlier. The gate exists to catch an answer backed
+    by NOTHING; it must fire only when a factual claim has no evidence anywhere
+    in the TASK. A real request begins a fresh task (its own tools are counted
+    by `_total_work_steps`), while a harness continuation turn (the REMAINS
+    re-open, `remains_loop.is_continuation_message`) continues the task that
+    produced the session's recorded tool cards — that evidence already exists,
+    so the gate stands down.
+    """
+    try:
+        from longrun.plan import remains_loop as _rl
+        if not _rl.is_continuation_message(current_message):
+            return False
+        return any(isinstance(c, dict) and c.get("tool")
+                   for c in ((sess or {}).get("tool_cards") or []))
+    except Exception:  # noqa: BLE001 — a gate must never break a turn
+        return False
+
+
 def _evidence_gate_text():
     """The one round a zero-tool answer to an information request earns.
 
@@ -10147,6 +10171,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # ask plus the follow-ups), never only the current sentence, and once per turn
     # even when every step is closed and no artefact was written.
     _request_thread_text = _request_thread(sess, message)
+    # 2026-12-30: does the CURRENT task already hold evidence? Computed ONCE at
+    # turn start (before this turn's own tools) — a REMAINS continuation turn
+    # inherits the task's evidence, so its EVIDENCE GATE stands down (see
+    # `_prior_task_evidence`).
+    _prior_evidence = _prior_task_evidence(sess, message)
     _request_verified = False
     # 2026-11-20: how many INDEPENDENT post-turn verifier rounds this turn has
     # already spent (bounded by `turn_verify.max_rounds`).
@@ -12359,7 +12388,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
-            if (not _evidence_used and not _total_work_steps
+            if (not _evidence_used and not _total_work_steps and not _prior_evidence
                     and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A finished fact with zero tool calls in the whole turn: nothing
                 # in it was checked. One round, then the normal stop applies.
@@ -12458,7 +12487,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_intent_gate_text(), "intent-gate")
                     continue
-                if (not _evidence_used and not _total_work_steps
+                if (not _evidence_used and not _total_work_steps and not _prior_evidence
                         and _needs_evidence(message) and not is_aborted(sess["id"])):
                     # Same rule as the finish path: an "answer" envelope carrying a
                     # world fact, with zero tool calls behind it, is a guess.
@@ -12810,7 +12839,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
-            if (not _evidence_used and not _total_work_steps
+            if (not _evidence_used and not _total_work_steps and not _prior_evidence
                     and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A prose answer to a fact request, with zero tool calls behind it.
                 _evidence_used = True
