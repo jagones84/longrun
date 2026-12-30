@@ -905,6 +905,84 @@ def _history_slice(hist):
     return out
 
 
+def _goal_verdict(run_id):
+    """The durable goal VERDICT of one child run (None when it has none).
+
+    2026-12-30: the parent reads this on collect — no polling, no second store.
+    `verified` is the harness's own check; otherwise the open steps / missing
+    evidence are named.
+    """
+    try:
+        from longrun.plan import goal as _goal_mod
+        st = _goal_mod.status(run_id) or {}
+    except Exception:  # noqa: BLE001 — a verdict read never breaks a collect
+        return None
+    if not st.get("goal"):
+        return None
+    ver = st.get("verification") or {}
+    pr = st.get("progress") or {}
+    return {"verified": bool(ver.get("verified")),
+            "status": st.get("effective_status") or (st.get("goal") or {}).get("status"),
+            "objective": str((st.get("goal") or {}).get("objective") or "")[:400],
+            "missing": [str(m)[:300] for m in (ver.get("missing") or [])[:8]],
+            "steps": int(pr.get("steps") or 0), "open": int(pr.get("open") or 0),
+            "done": int(pr.get("done") or 0)}
+
+
+def _goal_loop(result, run_id, goal, max_steps, model=None, on_event=None,
+               fallbacks=None, session=None, token_budget=None):
+    """Verify a goal_mode child and continue it while the budget allows.
+
+    SAME backend as `/goal`: `plan/goal.py` verify + `continue_after_verification`.
+    The loop is bounded by the child's configured `max_steps` (the run used it),
+    and a verdict that never passes is recorded INCOMPLETE — never `completed`,
+    never a success.
+    """
+    try:
+        from longrun.plan import goal as _goal_mod
+    except Exception:  # noqa: BLE001
+        return result
+    try:
+        budget = max(1, int(max_steps or 0) or default_steps())
+    except (TypeError, ValueError):
+        budget = default_steps()
+    spent_steps = len((result or {}).get("trace") or [])
+    rounds = 0
+    while True:
+        verdict = _goal_mod.verify(run_id)
+        if verdict.get("verified"):
+            _goal_mod.complete(run_id,
+                               "verified: plan complete + independent check passed")
+            break
+        rec = _goal_mod.load(run_id) or {}
+        rec["note"] = ("unverified: " + "; ".join(
+            str(m) for m in (verdict.get("missing") or [])[:3]))[:400]
+        _goal_mod.save(rec)
+        # A child has nobody to resume it: the step budget is the ceiling.
+        if spent_steps >= budget:
+            break
+        try:
+            _cap = int(_goal_mod.verify_config().get("max_auto_rounds", 10) or 10)
+        except (TypeError, ValueError):
+            _cap = 10
+        decision = _goal_mod.continue_after_verification(
+            run_id, max_rounds=_cap, reason="goal_verification_incomplete")
+        if not decision.get("continue"):
+            break
+        rounds += 1
+        _miss = [str(m) for m in (verdict.get("missing") or [])][:6]
+        more = (("%s\n\nThe harness goal verifier still needs evidence:\n- %s"
+                 % (str(goal), "\n- ".join(_miss))) if _miss else str(goal))
+        result = api_v02.agent_run_v2(
+            more, max(1, budget - spent_steps), model, on_event=on_event,
+            run_id=run_id, fallbacks=fallbacks, session=session,
+            token_budget=token_budget) or result
+        spent_steps += len((result or {}).get("trace") or [])
+        if rounds >= 3:
+            break
+    return result
+
+
 def _shrink(result):
     """The persisted slice of a run result: status/summary kept, trace counted."""
     result = result or {}
@@ -958,7 +1036,7 @@ def depth_allowed(depth, max_depth=None):
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
           parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None,
-          worktree=None, seed_history=None):
+          worktree=None, seed_history=None, goal_mode=False):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -976,6 +1054,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     M8b1: `acceptance_criteria` (a list of predicate strings, see
     `agent/acceptance.py`) is normalized here and evaluated in `collect`
     against the child's trace. The verdict is attached, never fatal.
+
+    goal_mode (operator 2026-12-30): `True` makes this child a DURABLE GOAL
+    (plan/goal.py) keyed on its OWN run id — the aim is the OBJECTIVE, the run
+    is verified by the same goal verifier `/goal` uses, and the verdict rides on
+    the collected result and the durable record. Default False: a plain brief,
+    byte-for-byte the pre-existing behaviour.
 
     Worktree duty (dispatch.md): a code-editing child (role `coder` /
     `editor`) must work in its OWN linked worktree on its own branch so the
@@ -1181,6 +1265,15 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     if session:
         _DEPTH.setdefault(str(session), depth_of(str(session)))
     taskgraph.ensure(st.id, session_id=st.id, goal=goal)
+    # 2026-12-30: goal_mode makes the child a DURABLE GOAL (plan/goal.py) keyed
+    # on its OWN run id — the SAME store and the SAME goal verifier `/goal`
+    # uses, never a second mechanism. Off by default: a plain brief is unchanged.
+    if goal_mode:
+        try:
+            from longrun.plan import goal as _goal_mod
+            _goal_mod.start(st.id, goal)
+        except Exception:  # noqa: BLE001 — a goal hiccup never blocks the spawn
+            goal_mode = False
 
     # G2 (2026-12-26): a child inherits the parent RUN's REMAINING token room, so
     # a nearly spent parent cannot hand a straight full budget to a child and
@@ -1195,6 +1288,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "id": sid,
         "state": st,
         "goal": goal,
+        "goal_mode": bool(goal_mode),
         "max_steps": max_steps,
         "model": model,
         "role": role,
@@ -1272,6 +1366,10 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 goal, max_steps, model, on_event=_tagged, run_id=st.id,
                 fallbacks=fallbacks, session=session, seed_history=seed_history,
                 token_budget=child_budget)
+            if goal_mode:
+                result = _goal_loop(result, st.id, goal, max_steps, model,
+                                    on_event=_tagged, fallbacks=fallbacks,
+                                    session=session, token_budget=child_budget)
             entry["result"] = result
             status_txt = result.get("status")
             steps_n = len(result.get("trace", []))
@@ -1308,8 +1406,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "parent": parent_run_id, "session": session,
                 "output_schema": schema,
                 "acceptance_criteria": criteria,
+                "goal_mode": bool(goal_mode),
                 "status": status_txt or "error", "created": round(entry["created"], 3),
                 "ended": round(time.time(), 3), **_shrink(entry.get("result")),
+                # `goal` above stays the child's BRIEF (children_of reads it); the
+                # VERDICT is its own field.
+                "goal_verdict": _goal_verdict(st.id) if goal_mode else None,
                 "authority": authority["decision"], "chain": st.delegation["chain"],
             })
             # W5 (point 5): a parent that never COLLECTS must still learn the child
@@ -1344,11 +1446,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     _publish_event(parent_run_id, "subagent.spawned",
                    subagent_id=sid, goal=goal, max_steps=max_steps, model=model)
     return {"subagent_id": sid, "run_id": st.id, "goal": goal,
-            "worktree": worktree}
+            "goal_mode": bool(goal_mode), "worktree": worktree}
 
 
 def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
-           on_event=None, depth=0, role=None, session=None, worktree=None):
+           on_event=None, depth=0, role=None, session=None, worktree=None,
+           goal_mode=None):
     """Re-call an EXISTING child so it continues WITH ITS OWN CONTEXT (recall).
 
     Operator (2026-12-17): a chat subagent used to be one-shot — after it
@@ -1385,10 +1488,12 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
             max_steps = int(rec.get("max_steps") or 0) or None
         except (TypeError, ValueError):
             max_steps = None
+    if goal_mode is None:
+        goal_mode = bool(rec.get("goal_mode"))
     return spawn(goal, parent_run_id=parent_run_id, max_steps=max_steps,
                  model=model, on_event=on_event, depth=depth, role=role,
                  session=session, subagent_id=sid, worktree=worktree,
-                 seed_history=rec.get("history") or [])
+                 seed_history=rec.get("history") or [], goal_mode=goal_mode)
 
 
 def resume_parked(before=None, max_n=3, background=False, on_done=None, timeout_s=10):
@@ -1577,6 +1682,10 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
             return {"ok": _fok, "status": rec.get("status"),
                     "error": str(rec.get("error") or _ferr)[:500],
                     "result": dict(rec), "trace": _ftrace,
+                    # 2026-12-30: the same goal VERDICT a live collect returns, so
+                    # a parent replaying a finished goal_mode child from disk after
+                    # a restart reads the same shape (no polling, one store).
+                    "goal": rec.get("goal_verdict"),
                     "summary": str(rec.get("summary") or ""),
                     "steps": rec.get("steps") or 0,
                     "subagent_id": subagent_id, "from_disk": True,
@@ -1667,8 +1776,16 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
     # its step budget (or aborted) a success, and the caller then closed the
     # delegated step on a truncation (verified live on sub_5a7b03906a.json).
     _ok, _err = _verdict(result)
+    # 2026-12-30: a goal_mode child carries the durable goal VERDICT on the
+    # collected result, so the parent needs no polling and no second store.
+    _gv = _goal_verdict(entry.get("state").id if entry.get("state") else None)
+    if _gv and not _gv.get("verified"):
+        # An unverified goal is NOT a delivered success, whatever the run ended on.
+        _ok = False
+        _err = _err or ("goal not verified: "
+                        + "; ".join(_gv.get("missing") or [])[:300])
     return {
-        "ok": _ok,
+        "ok": _ok, "goal": _gv,
         "status": result.get("status"),
         "error": str(result.get("error") or _err)[:500],
         "result": result,

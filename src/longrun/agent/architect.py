@@ -465,7 +465,7 @@ TOOL_SCHEMAS = {
         ),
         "type": "object",
         "properties": {
-            "aim": {"type": "string", "description": "The job's AIM (delegation brief), in plain language. `goal` is a legacy alias."},
+            "aim": {"type": "string", "description": "The job's AIM (delegation brief), in plain language. `goal` is a legacy alias. For a CHILD run, the `subagent` harness action takes `goal_mode:true` to give that child a durable /goal objective (same verifier; verdict on the collected result)."},
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
             "coordinator": {"type": "string", "description": "Coordinator agent ID/name (optional)."},
             "agents": {"type": "array", "description": "Worker agent IDs/names. When you name workers, exactly those run; when omitted, the coordinator's org team runs."},

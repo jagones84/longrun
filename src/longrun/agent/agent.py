@@ -4719,22 +4719,29 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         # the child stays recallable until its session is reset or deleted.
         recall = str(_act.get("subagent_id") or _args.get("subagent_id")
                      or _act.get("recall") or _args.get("recall") or "").strip()
+        # 2026-12-30: the ONE documented opt-in — this child runs the evidence-
+        # backed GOAL LOOP over the aim as its OBJECTIVE (plan/goal.py, keyed on
+        # the child's own run id). Absent: a plain brief, unchanged.
+        goal_mode = bool(_act.get("goal_mode") or _args.get("goal_mode"))
         sid = recall or _sub.new_id()
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
-                       "role": role, "subagent_id": sid, "recalled": bool(recall)},
+                       "role": role, "subagent_id": sid, "recalled": bool(recall),
+                       "goal_mode": goal_mode},
                  inline=True, say=(say or None))
         if recall:
             spawned = _sub.resume(recall, goal, parent_run_id=sess["id"],
                                   max_steps=max_steps, model=model,
                                   depth=_sub.depth_of(sess["id"]) + 1,
                                   role=role, session=sess["id"],
-                                  on_event=on_event, worktree=worktree) or {}
+                                  on_event=on_event, worktree=worktree,
+                                  goal_mode=goal_mode) or {}
         else:
             spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
                                  model=model, depth=_sub.depth_of(sess["id"]) + 1,
                                  role=role, session=sess["id"], subagent_id=sid,
-                                 on_event=on_event, worktree=worktree) or {}
+                                 on_event=on_event, worktree=worktree,
+                                 goal_mode=goal_mode) or {}
         if not spawned.get("subagent_id"):
             err = spawned.get("error") or "spawn failed"
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
@@ -4831,6 +4838,13 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                           error=(str(res.get("error") or "")[:300] or None),
                           backend="subagent", node=node, after=after,
                           say=(say or None))
+        _gv = res.get("goal") if isinstance(res.get("goal"), dict) else None
+        _gtxt = ""
+        if _gv is not None:
+            _gtxt = ("\nGoal verdict: %s%s"
+                     % ("VERIFIED" if _gv.get("verified") else "INCOMPLETE (not verified)",
+                        (" — %s" % "; ".join(_gv.get("missing") or [])[:300])
+                        if _gv.get("missing") else ""))
         if ok:
             # The digest is capped; the durable child record is the full deliverable.
             # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the path
@@ -4842,7 +4856,8 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                     "Recall it for a follow-up that keeps its context: "
                     '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}\n'
                     "Result (digest):\n%s"
-                    % (sid, goal[:120], _sub.rec_path(sid), sid, out[:4000]))
+                    % (sid, goal[:120], _sub.rec_path(sid), sid, out[:4000])
+                    + _gtxt)
         # JAG-320: say FAILED plainly (the old text said "finished" even on
         # failure) and forbid closing the delegated step on the back of it.
         _ls = res.get("last_state") if isinstance(res.get("last_state"), dict) else {}
@@ -4952,19 +4967,49 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             return "goal error: %s" % msg
 
         if not to:
-            return _fail('agent required (a direct report A-id, e.g. "A9")')
+            return _fail('agent required (a direct report A-id, or a subagent id you spawned)')
+        # 2026-12-30: a child THIS session spawned is addressed by its subagent
+        # id, under the SAME ownership rule as delegation: own children only,
+        # never another session's. Its durable goal is keyed on the child's OWN
+        # run id (plan/goal.py) — the one store, the one verifier.
         me = agents_mod.REGISTRY.get(sess["id"]) or {}
-        if not me.get("id"):
-            return _fail("this session is not an org agent — designate it first")
-        from longrun.agent import architect as _arch_gate
-        _ok, member = _arch_gate.can_delegate(sess["id"], to)
-        if not _ok:
-            return _fail("%r is not one of your direct reports%s"
-                         % (to, _direct_reports_hint(me)))
-        sid2 = member.get("session")
-        if not sid2:
-            return _fail("teammate %s has no session" % member.get("id"))
+        is_child = False
+        member = {}
+        sid2 = None
+        try:
+            from longrun.agent import subagent as _sub_mod
+            _child = _sub_mod.load_record(to) if str(to).startswith("sub_") else None
+        except Exception:  # noqa: BLE001 — a lookup hiccup refuses, never raises
+            _child = None
+        if _child:
+            # OWNERSHIP: the session that SPAWNED it — `parent` (a run/session id)
+            # or the billing `session` the spawn named. Another session's child is
+            # refused, exactly like a non-report in `can_delegate`.
+            _owner = {str(_child.get("parent") or ""),
+                      str(_child.get("session") or "")} - {""}
+            if str(sess["id"]) not in _owner:
+                return _fail("subagent %r is not a child of this session" % to)
+            is_child = True
+            sid2 = str(_child.get("run_id") or "")
+            if not sid2:
+                return _fail("subagent %s has no run id yet" % to)
+            member = {"id": _child.get("id"),
+                      "name": "subagent child of this session", "session": None}
+        if not is_child:
+            if not me.get("id"):
+                return _fail("this session is not an org agent — designate it first")
+            from longrun.agent import architect as _arch_gate
+            _ok, member = _arch_gate.can_delegate(sess["id"], to)
+            if not _ok:
+                return _fail("%r is not one of your direct reports%s"
+                             % (to, _direct_reports_hint(me)))
+            sid2 = member.get("session")
+            if not sid2:
+                return _fail("teammate %s has no session" % member.get("id"))
 
+        # A subagent child is addressed by its RUN id: say so instead of calling it
+        # a session (it has none — the run is the goal key).
+        _where = (("child run %s" % sid2) if is_child else ("session %s" % sid2))
         on_event("tool.call", session=sess["id"], tool="goal",
                  args={"agent": member.get("id"), "op": op,
                        "objective": objective[:200], "session": sid2}, inline=True,
@@ -4972,7 +5017,13 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
         model2 = _pick("model") or member.get("model") or None
 
         def _pursue():
-            """Start the SAME detached pursuit turn `/goal resume` starts."""
+            """Start the SAME detached pursuit turn `/goal resume` starts.
+
+            A subagent child has no session to start a chat turn on — its goal is
+            pursued by the child's own run, so there is nothing to launch here.
+            """
+            if is_child:
+                return None
             try:
                 from longrun.core import httpapi as _httpapi
                 return _httpapi.start_goal_turn(sid2, model2)
@@ -4984,17 +5035,17 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             rec = st.get("goal") or {}
             pr = st.get("progress") or {}
             if not rec:
-                out = ('%s (%s) has NO durable goal on session %s. Set one with '
+                out = ('%s (%s) has NO durable goal on %s. Set one with '
                        'op:"set" and an `objective`.'
-                       % (member.get("id"), member.get("name") or "", sid2))
+                       % (member.get("id"), member.get("name") or "", _where))
             else:
                 _miss = (st.get("verification") or {}).get("missing") or []
-                out = ("%s (%s) goal [session %s]\n"
+                out = ("%s (%s) goal [%s]\n"
                        "- objective: %s\n"
                        "- status: %s\n"
                        "- steps: %d/%d done, %d open, %d struck, %d unproven\n"
                        "- verified: %s%s"
-                       % (member.get("id"), member.get("name") or "", sid2,
+                       % (member.get("id"), member.get("name") or "", _where,
                           rec.get("objective") or "(none)",
                           st.get("effective_status") or "",
                           int(pr.get("done") or 0), int(pr.get("steps") or 0),
@@ -5012,13 +5063,20 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             rec = goal_mod.start(sid2, objective)
             publish("goal.updated", session=sid2, goal=rec)
             turn = _pursue()
-            out = ("Set the durable goal on %s (%s) session %s and started the "
-                   "pursuing turn%s.\n- objective: %s\n- the report works until the "
-                   "goal is evidence-verified; read/edit/pause it live with this same "
-                   'action (op:"get"|"edit"|"pause"|"resume").'
-                   % (member.get("id"), member.get("name") or "", sid2,
-                      (" (turn %s)" % turn) if turn else " — none started (retry op:\"resume\")",
-                      objective[:400]))
+            if is_child:
+                _how = ("Set the durable goal on %s (%s) %s — the child's own run "
+                        "pursues it under the same verifier.\n- objective: %s\n"
+                        % (member.get("id"), member.get("name") or "", _where,
+                           objective[:400]))
+            else:
+                _how = ("Set the durable goal on %s (%s) session %s and started the "
+                        "pursuing turn%s.\n- objective: %s\n- the report works until the "
+                        "goal is evidence-verified; read/edit/pause it live with this same "
+                        'action (op:"get"|"edit"|"pause"|"resume").'
+                        % (member.get("id"), member.get("name") or "", sid2,
+                           (" (turn %s)" % turn) if turn else " — none started (retry op:\"resume\")",
+                           objective[:400]))
+            out = _how
         elif op == "edit":
             if not objective:
                 return _fail("op \"edit\" needs the new `objective`")
@@ -14104,6 +14162,7 @@ def apply_agent_action(act, run_id=None, session=None, on_event=None):
                             on_event=on_event,
                             role=act.get("role"),
                             worktree=act.get("worktree"),
+                            goal_mode=bool(act.get("goal_mode")),
                             depth=_sub.depth_of(run_id) + 1)
         if result.get("error"):
             return "subagent error: %s" % result["error"]
