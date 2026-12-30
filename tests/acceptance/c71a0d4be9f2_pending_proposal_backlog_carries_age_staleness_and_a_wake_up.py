@@ -178,6 +178,10 @@ check("F1 the improve.backlog verb answers with the backlog shape",
 check("F2 the backlog verb is registered in the registry schema",
       "backlog" in str(__import__("longrun.tools.registry", fromlist=["x"])._SUBTOOL_FIELDS
                        .get("improve", {})))
+from longrun.tools import registry as _regmod
+check("F2b improve.backlog requires NO argument (scope is not its), 2026-12-30",
+      _regmod._SUBTOOL_REQUIRED.get("improve.backlog") == [],
+      _regmod._SUBTOOL_REQUIRED.get("improve.backlog"))
 from longrun.tools import approvals as _ap
 cards = {c.get("id"): c for c in (_ap._improvement_records() or [])}
 check("F3 the approval card exposes age_days",
