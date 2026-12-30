@@ -38,8 +38,7 @@ _LOCK = threading.RLock()
 #: Jobs this PROCESS already re-armed after a restart. Boot reconcile idempotence:
 #: a second sweep must never start a second runner for the same job.
 _REARMED: set = set()
-JOBS_FILE = os.environ.get("LONGRUN_JOBS_FILE") or os.path.join(
-    paths.DATA_DIR, "jobs.json")
+JOBS_FILE = paths.registry_file("LONGRUN_JOBS_FILE", "jobs.json")
 
 # 0529d55d15c4: the marker the boot sweep (`reconcile`) leaves on a job the previous
 # process was still running. NOT a failure: that work may be re-armed and

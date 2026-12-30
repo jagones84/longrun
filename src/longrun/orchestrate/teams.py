@@ -25,8 +25,7 @@ from longrun.model import context_limits as ctx_limits
 
 _LOCK = threading.RLock()
 _LOG = logging.getLogger(__name__)
-TEAMS_FILE = os.environ.get("LONGRUN_TEAMS_FILE") or os.path.join(
-    paths.DATA_DIR, "teams.json")
+TEAMS_FILE = paths.registry_file("LONGRUN_TEAMS_FILE", "teams.json")
 
 # A small, deterministic palette so a team always has a usable symbol + colour.
 PALETTE = [
@@ -436,7 +435,7 @@ class TeamRegistry:
                 "leads": leads, "local_kept": local_kept,
                 "lead_model": lead_model, "member_model": member_model}
 
-    def drop_agent(self, aid):
+    def drop_agent(self, aid, session_id=None):
         """Remove an agent id from EVERY team (called when an agent is released).
 
         J63.1: deliberately does NOT clear `intended_teams` on the agent
@@ -444,10 +443,57 @@ class TeamRegistry:
         tombstone, and only a re-live designation may recover membership.
         Explicit operator removals go through remove_member/set_members,
         which do clear the intent.
+
+        J64.1: when `session_id` is given, refuse to strip an id that names
+        a LIVE agent belonging to a DIFFERENT session — a colliding id from
+        another (temp) registry must never strip the real agent's membership.
         """
         aid = str(aid or "").strip()
         if not aid:
             return {"ok": False}
+        if True:
+            # J64.1 review: fail CLOSED and cross-registry, including when
+            # session_id is None (no caller context must not bypass the
+            # guard). Check (a) this process's agents registry and (b) the
+            # LIVE agents file on disk (DATA_DIR/agents.json when this
+            # process is redirected elsewhere) — the original defect was a
+            # temp registry invisible to the live one. Any lookup failure
+            # refuses the strip (loud), never passes. A record with a
+            # missing/empty session is NOT foreign (only present+different).
+            _foreign = None
+            _sid = str(session_id) if session_id is not None else None
+            try:
+                from longrun.agent import agents as _agents_mod
+                for _rec in _agents_mod.REGISTRY.list()["agents"]:
+                    _rs = str(_rec.get("session") or "")
+                    if _rec.get("id") == aid and _rs and _rs != _sid:
+                        _foreign = _rec.get("session")
+                        break
+            except Exception:  # noqa: BLE001
+                _LOG.exception("J64.1 drop_agent guard lookup failed for %s; refusing strip", aid)
+                return {"ok": False, "error": "guard lookup failed", "agent": aid}
+            if _foreign is None:
+                try:
+                    import json as _json
+                    _live_file = os.path.join(paths.DATA_DIR, "agents.json")
+                    _live_teams = os.path.join(paths.DATA_DIR, "teams.json")
+                    # Only when THIS process's teams file is the live one can
+                    # a foreign live agent be at risk; a temp teams registry
+                    # stripping its own temp agent is legitimate (fadff6 D1).
+                    if os.path.abspath(TEAMS_FILE) == os.path.abspath(_live_teams) and os.path.abspath(_live_file) != os.path.abspath(_agents_mod.AGENTS_FILE) and os.path.isfile(_live_file):
+                        with open(_live_file, encoding="utf-8") as _fh:
+                            _live_agents = (_json.load(_fh).get("agents") or {})
+                        for _rec in _live_agents.values():
+                            _rs = str(_rec.get("session") or "") if isinstance(_rec, dict) else ""
+                            if isinstance(_rec, dict) and _rec.get("id") == aid and _rs and _rs != _sid:
+                                _foreign = _rec.get("session")
+                                break
+                except Exception:  # noqa: BLE001
+                    _LOG.exception("J64.1 drop_agent live-file guard failed for %s; refusing strip", aid)
+                    return {"ok": False, "error": "guard lookup failed", "agent": aid}
+            if _foreign is not None:
+                _LOG.warning("J64.1 drop_agent refused: %s is live for session %s, not %s", aid, _foreign, session_id)
+                return {"ok": False, "error": "foreign live agent", "agent": aid}
         with _LOCK:
             d = _load()
             changed = False

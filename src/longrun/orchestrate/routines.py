@@ -26,8 +26,7 @@ _LOCK = threading.RLock()
 # with any other turn, instead of queuing behind the blocking turn lock.
 _INFLIGHT: set[str] = set()
 _INFLIGHT_LOCK = threading.Lock()
-ROUTINES_FILE = (os.environ.get("LONGRUN_ROUTINES_FILE")
-                 or os.path.join(paths.DATA_DIR, "routines.json"))
+ROUTINES_FILE = paths.registry_file("LONGRUN_ROUTINES_FILE", "routines.json")
 MIN_EVERY = 30
 DEFAULT_TICK = 20
 

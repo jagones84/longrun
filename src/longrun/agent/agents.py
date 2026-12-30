@@ -28,8 +28,7 @@ from longrun.util.fswrite import free_number, read_registry, retract_seq, safe_i
 
 _LOCK = threading.RLock()
 _LOG = logging.getLogger(__name__)
-AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
-    paths.DATA_DIR, "agents.json")
+AGENTS_FILE = paths.registry_file("LONGRUN_AGENTS_FILE", "agents.json")
 
 #: Agent codes that are RESERVED, not drawn from the sequence. The permanent
 #: system session (`architect`) is the harness's own supervisor: it exists
@@ -861,12 +860,17 @@ class AgentRegistry:
                 retract_seq(d, "agents")
                 _save(d)
         released = a["id"] if a else None
+        _team_error = None
         if released:
             try:
                 from longrun.orchestrate import teams as teams_mod
-                teams_mod.REGISTRY.drop_agent(released)   # JAG-339: leave its teams
+                _drop = teams_mod.REGISTRY.drop_agent(released, session_id=str(session_id))   # JAG-339/J64.1
+                if isinstance(_drop, dict) and not _drop.get("ok", True):
+                    _team_error = _drop.get("error") or "drop_agent refused"
+                    _LOG.warning("J64.1 release(%s): team strip refused: %s", session_id, _team_error)
             except Exception:  # noqa: BLE001
-                pass
+                _LOG.exception("J64.1 release(%s): drop_agent failed", session_id)
+                _team_error = "drop_agent failed"
             try:
                 from longrun.orchestrate import jobs as jobs_mod
                 jobs_mod.JOBS.scrub_agent(released)
@@ -883,7 +887,12 @@ class AgentRegistry:
             server.publish("agent.released", session=session_id, agent=released)
         except Exception:  # noqa: BLE001
             pass
-        return {"ok": True, "released": released}
+        _out = {"ok": True, "released": released, "team_strip": "ok"}
+        if _team_error:
+            _out["ok"] = False
+            _out["team_strip"] = "refused"
+            _out["team_error"] = _team_error
+        return _out
 
     def reconcile(self):
         """Forget agent records whose session no longer exists (e7f1b410adab).
