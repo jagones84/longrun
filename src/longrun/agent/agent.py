@@ -3526,7 +3526,32 @@ def _independent_open_nodes(nodes):
     return out
 
 
-def _fanout_text(nodes, limit=None):
+def _session_has_exclusive(sess):
+    """True when THIS session holds the exclusive (`namespace.tool`) tools.
+
+    2026-12-29 (autodebug 20261229-2235-architect-fanout-hint-...): the fan-out
+    directive named a batch of subagents for EVERY session, so the Architect was
+    told to spawn one child per step for work whose tools (`team.create`,
+    `agent.create`, …) it already holds — N round trips that buy nothing, and a
+    role-scoped child is clamped by `bind_authority` to its role's `tools` list
+    and loses them outright. ONE gate, the existing one. Fail closed: an
+    unreadable gate answers as a plain session.
+    """
+    sid = ""
+    if isinstance(sess, dict):
+        sid = str(sess.get("id") or "").strip()
+    elif isinstance(sess, str):
+        sid = sess.strip()
+    if not sid:
+        return False
+    try:
+        from longrun.agent import architect as _arch
+        return bool(_arch.session_has_access(sid))
+    except Exception:  # noqa: BLE001 — a broken gate must not reshape a hint
+        return False
+
+
+def _fanout_text(nodes, limit=None, sess=None):
     """The harness directive that turns INDEPENDENT open steps into ONE batch.
 
     The contract lives in the prompt (TASK_POLICY + CHAT_TOOL_PROMPT); this is the
@@ -3543,6 +3568,21 @@ def _fanout_text(nodes, limit=None):
     shown = "; ".join(labels)
     if len(nodes) > len(labels):
         shown += "; … +%d more" % (len(nodes) - len(labels))
+    if _session_has_exclusive(sess):
+        # 2026-12-29: the steps of a session holding the EXCLUSIVE tools run as
+        # TOOL calls it makes itself — the batch example must be that shape, not
+        # a batch of subagents.
+        return (
+            "FAN-OUT — %d open step(s) are INDEPENDENT (%s). Do not serialize "
+            "them: run them TOGETHER in ONE batch, DIRECTLY as tool calls from "
+            "this session — it already holds the EXCLUSIVE tools (`namespace.tool`) "
+            "these steps may need, so one child per step is a round trip that buys "
+            "nothing (and a role-scoped child is clamped to its role's `tools` "
+            "list). One item per step, each the tool call itself.\n"
+            '{"action":"batch","calls":[{"action":"tool","tool":"fs.read",'
+            '"args":{"path":"<file read by the first step>"}},{"action":"tool",'
+            '"tool":"grep.search","args":{"pattern":"<the next step>"}}]}'
+            % (len(nodes), shown))
     return (
         "FAN-OUT — %d open step(s) are INDEPENDENT (%s). Do not serialize them: run "
         "them TOGETHER in ONE batch, one subagent per step, instead of one round "
@@ -10409,7 +10449,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _indep = _independent_open_nodes(_open)
                 if len(_indep) >= 2 and not _fanout_used and not plan_only:
                     _fanout_used = True
-                    _cont += "\n\n" + _fanout_text(_indep)
+                    _cont += "\n\n" + _fanout_text(_indep, sess=sess)
                 _inject(_cont, "continue")
             continue
         # JAG-127b: inject any steering message typed while this turn was running.
@@ -10958,7 +10998,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _indep = []
             if len(_indep) >= 2 and not _fanout_used and not plan_only:
                 _fanout_used = True
-                _saved += "\n\n" + _fanout_text(_indep)
+                _saved += "\n\n" + _fanout_text(_indep, sess=sess)
             _inject(_saved, "nudge")
             continue
         if isinstance(act, dict) and act.get("action") in ("todo.update", "todo.replan"):
