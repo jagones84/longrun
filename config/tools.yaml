@@ -540,6 +540,7 @@ limits:
   skill_max_files: 500
   graph_orphan_days: 14.0
   job_retries: 1                  # 0 = never retry a job
+  job_resuming_window_secs: 3600.0  # a failed attempt reads `resuming` only this long while its session is live
   # --- handoff policy / session inbox --------------------------------------
   # Pure-function fallback hop cap for handoff_policy.budget_ok when a caller
   # passes no max_hops. The LIVE handoff path declares its cap in

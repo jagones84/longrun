@@ -773,6 +773,7 @@ SECTIONS = [
             _i("limits.skill_max_files", "skill files", 1, 100000),
             _fl("limits.graph_orphan_days", "graph orphan days", 0, 3650),
             _i("limits.job_retries", "job retries", 0, 20),
+            _fl("limits.job_resuming_window_secs", "job resuming window (s)", 0, 86400),
             _f("limits.handoff_max_hops", "handoff hop cap (fallback)", "int",
                min=0, max=100000,
                help="Pure-function fallback for handoff_policy.budget_ok when a "
