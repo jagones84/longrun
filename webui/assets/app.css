@@ -6230,10 +6230,10 @@
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 30px; min-width: 30px; height: 30px; padding: 0; }
     #topbar #sbxPill, #topbar #apprPill {
-      width: 30px; height: 30px; min-height: 30px; padding: 0;
+      width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
       justify-content: center; font-size: 0; }
     #topbar #apprPill::before { content: "\2713"; font-size: 12px; line-height: 1; }
-    #topbar #remainsPill { width: 30px; height: 30px; min-height: 30px; padding: 0; }
+    #topbar #remainsPill { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
   }
   @media (max-width: 360px) and (min-height: 501px) {
     /* 320-360 px: the same anatomy, one step smaller — every box shrinks together, so the
@@ -6244,8 +6244,8 @@
     #topbar #topTabs .ttab { width: 30px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 28px; min-width: 28px; height: 28px; }
-    #topbar #sbxPill, #topbar #apprPill { width: 28px; height: 28px; min-height: 28px; }
-    #topbar #remainsPill { width: 28px; height: 28px; min-height: 28px; }
+    #topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+    #topbar #remainsPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
   }
   /* 2026-11-21 (measured defect): at 320 CSS px the bar still carried 348 px with the
      approvals chip visible — 28 px over — and the header scroller clipped the GEAR
@@ -6259,8 +6259,8 @@
     #topbar #topTabs .ttab { width: 26px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 25px; min-width: 25px; height: 25px; }
-    #topbar #sbxPill, #topbar #apprPill { width: 25px; height: 25px; min-height: 25px; }
-    #topbar #remainsPill { width: 25px; height: 25px; min-height: 25px; }
+    #topbar #sbxPill, #topbar #apprPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
+    #topbar #remainsPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
     #topbar #changelogBtn svg { width: 16px; height: 16px; }
   }

@@ -185,6 +185,13 @@ check("G1 the gear carries the topbar set's 17px glyph",
 check("G2 ONE rule gives every text-glyph icon control the icon set's 16px",
       "#composerBar #plusBtn, #panelView #pvClose, #pvWin .pv-btn," in ui
       and ".gb-editor-hd .gb-x, .gb-verdict .gb-x, .brbtn { font-size: 16px; line-height: 1; }" in ui)
+# The phone tiers gave EVERY topbar control `min-width` (the box may not be squashed) —
+# except the three status pills, which alone had none, so under any squeeze they collapsed
+# to slivers (measured on a phone-sized bar: sandbox 9px, approvals 16px, remains 18px
+# instead of their 30px box). Same rule as their neighbours now.
+check("G3 the phone tiers pin the status pills to their box size too",
+      re.search(r"#topbar #sbxPill, #topbar #apprPill \{[^}]*min-width: 30px", ui) is not None
+      and re.search(r"#topbar #remainsPill \{ width: 30px; min-width: 30px", ui) is not None)
 
 print("---\n\nv763: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
