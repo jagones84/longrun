@@ -33,7 +33,7 @@ import { _paintHistoryStart, loadHistory, reloadChat } from './10-session-action
 import { _isum, loadCtx, loadRulesPanel } from './11-context-costs.js';
 import { loadSettingsForms } from './12-settings.js';
 import { applyGraphEvent, graph, loadDocBar, loadGoal, loadGraph, loadPlan, renderGraph, replanGraph } from './13-plan-goal.js';
-import { _sessList, _sessModel, _sessTitle, approvalCard, improveCard, loadApprovals, loadHome, loadImprovement } from './14-models-approvals.js';
+import { _sessList, _sessModel, _sessTitle, approvalCard, improveCard, loadApprovals, loadHome, loadImprovement, loadRemainsPill } from './14-models-approvals.js';
 import { confirmDelete, loadBestofn, loadDifficulty, loadGoalVerify, loadMcpClients, loadRules, loadRuntime, loadSkills, loadVerifier, renderTools } from './16-tools-panels.js';
 import { _winRestore, scheduleDiagnosticsRefresh, settingsSyncFromBackend, subagentsSyncFromBackend } from './17-settings-window.js';
 import { _applyCodebaseEvent, _loadBgJobs, focusInsp } from './18-inspector.js';
@@ -921,7 +921,8 @@ const _FEED_REFRESH = {
   "skills.remove": () => loadSkills(),
   "memory.forget": () => loadMemories(),
   "memory.purge": () => loadMemories(),
-  "tools.update": () => { loadRuntime(); loadVerifier(); loadBestofn(); loadGoalVerify(); loadDifficulty(); },
+  // 2026-12-30: loadRemainsPill too — it re-reads /api/tools and repaints the topbar pill, so a toggle from another tab or the Settings card is mirrored here at once (it returns immediately when the element does not exist yet).
+  "tools.update": () => { loadRuntime(); loadVerifier(); loadBestofn(); loadGoalVerify(); loadDifficulty(); loadRemainsPill(); },
   "edits.recorded": () => { loadEdits(); _artIfOpen(); },
   "edits.undone": () => loadEdits(),
   "edits.approved": () => loadEdits(),
