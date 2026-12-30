@@ -150,6 +150,13 @@ check("A7 the funnel is the shared filter+sort control (state visible)",
       and 'cb.checked = !!st.hideEmpty;' in UI)
 check("A8 the revealed list re-closes the search row when it clears the filter",
       'const row = $("railSearchRow"); if (row) row.hidden = true;' in UI)
+# 2026-12-31 (operator, squeezed rail: *"alcuni comandi non entrano se squeezed"* — the
+# screenshot cut `teams proj…` off at the panel edge). Every item but the runs bar is
+# `flex: 0 0 auto`, so the old nowrap row overflowed the 220px default rail and the
+# `aside`'s `overflow: hidden` CLIPPED the last controls — a command you cannot reach.
+# The toolbar now wraps its second line like the rail HEAD does (2026-11-17).
+check("A9 the toolbar WRAPS, so a squeezed rail never clips a command",
+      "flex-wrap: wrap" in block("aside .rail-tools"))
 
 # ---- B. prose that only repeated the UI ---------------------------------------
 GONE = [

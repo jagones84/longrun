@@ -173,5 +173,25 @@ check("F2 Settings carries the auto-approve checkbox, and NO operator-token fiel
       and 'id="apOperator"' not in ui and "X-Longrun-Operator" not in ui
       and "sf_operator" not in ui)
 
+# ---- G. ONE glyph size for an icon control (2026-12-31) -----------------------
+# Operator: *"in mobile le icone di +, x etcetera devono essere corrette di dimensione,
+# cosi come tutte le icone"* and *"…la X di chiusura e l'icona ingranaggio troppo
+# piccole, soprattutto in mobile"*. Measured live 2026-12-31: the gear SVG was the ONLY
+# topbar icon under the set's 17px (16px), and every close/plus control drawn as a TEXT
+# glyph (`＋ ✕ ×` — `#plusBtn` 12px, settings ✕ 11.5px, deck ✕ 11px, `.cs-x` 12px,
+# `.gb-x` 11px) kept its own button font inside a 26–30px box, so it read as a speck.
+check("G1 the gear carries the topbar set's 17px glyph",
+      "#settingsBtn svg { width: 17px; height: 17px; }" in ui)
+check("G2 ONE rule gives every text-glyph icon control the icon set's 16px",
+      "#composerBar #plusBtn, #panelView #pvClose, #pvWin .pv-btn," in ui
+      and ".gb-editor-hd .gb-x, .gb-verdict .gb-x, .brbtn { font-size: 16px; line-height: 1; }" in ui)
+# The phone tiers gave EVERY topbar control `min-width` (the box may not be squashed) —
+# except the three status pills, which alone had none, so under any squeeze they collapsed
+# to slivers (measured on a phone-sized bar: sandbox 9px, approvals 16px, remains 18px
+# instead of their 30px box). Same rule as their neighbours now.
+check("G3 the phone tiers pin the status pills to their box size too",
+      re.search(r"#topbar #sbxPill, #topbar #apprPill \{[^}]*min-width: 30px", ui) is not None
+      and re.search(r"#topbar #remainsPill \{ width: 30px; min-width: 30px", ui) is not None)
+
 print("---\n\nv763: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

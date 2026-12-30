@@ -404,7 +404,16 @@
      hide-empty. The lost session NAME is asked in the new-session DIALOG, and the
      search field only appears when the magnifier is pressed: two permanent input
      rows used to eat ~120px at the top of the rail. */
-  aside .rail-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  /* 2026-12-31 (operator, squeezed rail: *"alcuni comandi non entrano se squeezed"* —
+     the screenshot cut `teams proje…` off at the panel edge). The row is `nowrap` and
+     every item but the runs bar is `flex: 0 0 auto`, so its ~360px of content overflowed
+     the 220px default rail and the `aside`'s `overflow: hidden` CLIPPED the last
+     controls — an unreachable command, the same defect the rail HEAD already fixed
+     (2026-11-17) by growing a second line. The toolbar now wraps the same way: the
+     items keep their place and their size, and the teams/projects switch drops to the
+     next line instead of being cut. */
+  aside .rail-tools { display: flex; align-items: center; gap: 6px; row-gap: 6px;
+    flex: 0 0 auto; flex-wrap: wrap; }
   aside .rail-tools .rail-btn { width: 26px; height: 26px; padding: 0; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
     font-size: 13px; line-height: 1; background: transparent; color: var(--dim);
@@ -1014,10 +1023,14 @@
   /* JAG-159: the settings gear gets an accent (copper) border so it stands out. */
   /* 5fe07bb7a727 (operator: "make a bit smaller the setting gear and remove that frame"):
      the gear is a frameless glyph like the other icon controls — 26px, no border, a
-     hover surface, and the accent only while it is open. */
+     hover surface, and the accent only while it is open.
+     2026-12-31 (operator: *"anche … l'icona ingranaggio troppo piccola, soprattutto in
+     mobile"*): the 16px glyph was the ONLY topbar icon under the set's 17px, so it read
+     as the small one in a row of equal glyphs — it now carries the same 17px as
+     `#palette-open` and `#changelogBtn` beside it. */
   #settingsBtn { width: 26px; height: 26px; padding: 0; border: 0; background: transparent;
     color: var(--dim); }
-  #settingsBtn svg { width: 16px; height: 16px; }
+  #settingsBtn svg { width: 17px; height: 17px; }
   #settingsBtn:hover { background: var(--hover); color: var(--txt); }
   #settingsBtn[aria-expanded="true"] { color: var(--acc); }
   .feed-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -3598,8 +3611,13 @@
     .gitsc .gitrv-dir { flex: 1 1 100%; order: 3; padding-left: 42px; }
     .gitsc .gitrv-note { padding-left: 28px; }
   }
-  /* A commit row opens its files NESTED under it (one level of indentation). */
-  .gitsc .gitgchev { width: 9px; font-size: 9px; color: var(--muted); flex: 0 0 auto; }
+  /* A commit row opens its files NESTED under it (one level of indentation).
+     2026-12-31 (operator: *"anche le frecce di expand collapse le rimuoverei da GRAPH
+     occupano spazio orizzontale (la loro funzione rimane … basta cliccare sul nodo per
+     espanderlo come ora)"*): the 9px ▸/▾ column is GONE. The whole row is the target
+     (`role="button"` + `aria-expanded` + its own click handler), so every graph row
+     reclaims 9px plus a gap of text width. The day header and the WIP row carried the
+     same empty span for alignment and lost it in the same change. */
   /* 2026-12-09: the expanded commit's file block is BETWEEN two graph rows. It
      now paints the lanes the commit continues in a left gutter, so opening a
      commit no longer cuts every line for the block's height. */
@@ -3608,9 +3626,11 @@
   /* 2026-12-12 (operator: "the git colored lines appear discontinuous"): the block's
      lane gutter must start where the ROW's lane SVG starts, or opening a commit
      shifts every continued line sideways (measured: row lane x=85, block lane x=58,
-     a 27px jump under the selected commit). The row's offset is its 4px padding +
-     the 9px chevron + the row gap; the gap changes to 5px on a phone, so both below. */
-  .gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 21px; }
+     a 27px jump under the selected commit). 2026-12-31: the row's offset is now its
+     4px padding + the row gap ALONE — the 9px chevron that used to sit before the lane
+     is gone — so the gutter keeps the same arithmetic (row padding + gap) and the
+     files keep their one level of nesting through `.gitcfin`'s own 16px. */
+  .gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 12px; }
   .gitsc .gitcfgut { flex: 0 0 auto; display: block; }
   .gitsc .gitcflanes { display: block; height: 100%; }
   .gitsc .gitcfin { flex: 1 1 auto; min-width: 0; margin-left: 8px; padding-left: 8px;
@@ -3948,7 +3968,8 @@
        the rows above/below (measured lane x: 85 rows vs 89.5 day header). Three
        pixels are enough to read as a break in every lane at every separator. */
     .gitsc .gitgday { gap: 5px; }
-    .gitsc .gitcfiles.gitcfiles-lanes { padding-left: 18px; }
+    /* 2026-12-31: 4px row padding + the phone's 5px row gap (the 9px chevron is gone). */
+    .gitsc .gitcfiles.gitcfiles-lanes { padding-left: 9px; }
     .gitsc .git-graph > .gitgrow .gitgmeta { display: inline-flex; white-space: normal; }
     /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag"*
        and, one row lower, a subject squeezed to `merg…`): on a phone both ref chips
@@ -6154,6 +6175,24 @@
     #sessBadge { display: none !important; }
   }
 
+  /* ---- ONE glyph size for a control that IS an icon ------------------------
+     2026-12-31 (operator: *"in mobile le icone di +, x etcetera devono essere
+     corrette di dimensione, cosi come tutte le icone"*, and *"anche … la X di
+     chiusura e l'icona ingranaggio troppo piccole, soprattutto in mobile"*).
+     A control drawn as a DRAWN icon renders at its own 17px SVG size; a control
+     drawn as a TEXT glyph (`＋` `✕` `×`) instead kept whatever font its own home
+     gave the button — measured live 2026-12-31: `#plusBtn` 12px, the settings
+     window ✕ 11.5px, the deck panel ✕ 11px, `.cs-x` 12px, `.gb-x` 11px — so every
+     one of them read as a SPECK inside a 26–30px box, worst on a phone where the
+     box grows and the glyph does not. They all carry the icon set's 16px now, so
+     a glyph and a drawn mark of the same control read the same weight at every
+     width. Selectors carry their own home's id where the button-font rule is
+     stronger (the specificity trap the PHONE HEADER block below documents). */
+  #composerBar #plusBtn, #panelView #pvClose, #pvWin .pv-btn,
+  #runsPanelClose, #csClose, #gitWinClose,
+  #settingsWin .sw-head > .ghost, .pick-hd > .ghost, .mj-head > .ghost,
+  .gb-editor-hd .gb-x, .gb-verdict .gb-x, .brbtn { font-size: 16px; line-height: 1; }
+
   /* ---- PHONE HEADER (≤640, portrait) — declared LAST on purpose -------------
      The topbar's geometry is written twice in this sheet (the early layout block
      and the Graphite block at ~1273/~2420). A media query placed between them
@@ -6191,10 +6230,10 @@
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 30px; min-width: 30px; height: 30px; padding: 0; }
     #topbar #sbxPill, #topbar #apprPill {
-      width: 30px; height: 30px; min-height: 30px; padding: 0;
+      width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
       justify-content: center; font-size: 0; }
     #topbar #apprPill::before { content: "\2713"; font-size: 12px; line-height: 1; }
-    #topbar #remainsPill { width: 30px; height: 30px; min-height: 30px; padding: 0; }
+    #topbar #remainsPill { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
   }
   @media (max-width: 360px) and (min-height: 501px) {
     /* 320-360 px: the same anatomy, one step smaller — every box shrinks together, so the
@@ -6205,8 +6244,8 @@
     #topbar #topTabs .ttab { width: 30px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 28px; min-width: 28px; height: 28px; }
-    #topbar #sbxPill, #topbar #apprPill { width: 28px; height: 28px; min-height: 28px; }
-    #topbar #remainsPill { width: 28px; height: 28px; min-height: 28px; }
+    #topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+    #topbar #remainsPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
   }
   /* 2026-11-21 (measured defect): at 320 CSS px the bar still carried 348 px with the
      approvals chip visible — 28 px over — and the header scroller clipped the GEAR
@@ -6220,8 +6259,8 @@
     #topbar #topTabs .ttab { width: 26px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 25px; min-width: 25px; height: 25px; }
-    #topbar #sbxPill, #topbar #apprPill { width: 25px; height: 25px; min-height: 25px; }
-    #topbar #remainsPill { width: 25px; height: 25px; min-height: 25px; }
+    #topbar #sbxPill, #topbar #apprPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
+    #topbar #remainsPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
     #topbar #changelogBtn svg { width: 16px; height: 16px; }
   }
