@@ -20,7 +20,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULTS = []
 _DENIED = "LONGRUN" + "_TOKEN"
-_ASSIGN = re.compile(r"TOKEN_VAR\s*=\s*[\"']?" + _DENIED)
+_ASSIGN = re.compile(r"(?:TOKEN_VAR\s*=\s*[\"']?|(?:export\s+|env\s+)?" + _DENIED + r"\s*=)")
 
 
 def check(name, ok, detail=""):
@@ -42,18 +42,17 @@ if not os.path.exists(path):
     print("\n0/0 PASS (skipped)")
     sys.exit(0)
 
-text = open(path, encoding="utf-8").read()
-blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+blocks = re.findall(r"```[ \t]*(?:bash|sh|shell)[ \t]*\r?\n(.*?)```", text, re.S)
 check("skill has at least one bash example block", bool(blocks))
 check("no bash example assigns the token var (denied literal)",
       not any(_ASSIGN.search(b) for b in blocks),
       [b[:120] for b in blocks if _ASSIGN.search(b)])
 check("no bash example references the denied token var name at all",
       not any(_DENIED in b for b in blocks))
-check("note says driver defaults to the token var name",
-      "defaults to" in text and "token var" in text)
-check("note says naming it in a shell command is hard-denied",
-      "hard-denied" in text)
+check("note says driver defaults to the token var name and it is hard-denied",
+      re.search(r"driver defaults to the token var name.*hard-denied", text) is not None)
 check("table prose still names the var and its default",
       "TOKEN_VAR" in text and _DENIED in text)
 check("driver example still invokes shot.sh",
