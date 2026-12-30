@@ -3579,9 +3579,9 @@ def _fanout_text(nodes, limit=None, sess=None):
             "these steps may need, so one child per step is a round trip that buys "
             "nothing (and a role-scoped child is clamped to its role's `tools` "
             "list). One item per step, each the tool call itself.\n"
-            '{"action":"batch","calls":[{"action":"tool","tool":"fs.read",'
-            '"args":{"path":"<file read by the first step>"}},{"action":"tool",'
-            '"tool":"grep.search","args":{"pattern":"<the next step>"}}]}'
+            '{"action":"batch","calls":[{"action":"tool","tool":"<the tool of '
+            'the first step>","args":{"<arg>":"<value>"}},{"action":"tool",'
+            '"tool":"<the tool of the next step>","args":{"<arg>":"<value>"}}]}'
             % (len(nodes), shown))
     return (
         "FAN-OUT — %d open step(s) are INDEPENDENT (%s). Do not serialize them: run "

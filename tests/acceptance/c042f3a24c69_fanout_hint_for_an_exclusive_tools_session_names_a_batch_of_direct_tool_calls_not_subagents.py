@@ -91,6 +91,24 @@ check("B6 the example's items are TOOL calls, not subagents",
       and all(str(c.get("action")) == "tool" and c.get("tool") for c in _calls)
       and not any(str(c.get("action")) == "subagent" for c in _calls), _calls)
 
+# ---- B') the gate is the ONE existing check, and it FAILS CLOSED ------------
+from longrun.memory import stores as _st        # noqa: E402
+_st.save_session({"id": "granted-chat-2", "messages": []})
+ARCH.set_session_access("granted-chat-2", True)
+GRANTED = {"id": "granted-chat-2"}
+check("B7 a GRANTED non-system session gets the exclusive shape too",
+      ARCH.session_has_access("granted-chat-2") is True
+      and A._session_has_exclusive(GRANTED) is True
+      and A._fanout_text(FAN, sess=GRANTED) != PLAIN)
+check("B8 the session may be passed as a bare id string",
+      A._session_has_exclusive("architect") is True
+      and A._session_has_exclusive(PLAIN_SESS["id"]) is False)
+check("B9 None / malformed sess fails CLOSED to the plain shape",
+      A._session_has_exclusive(None) is False
+      and A._session_has_exclusive({}) is False
+      and A._session_has_exclusive(123) is False
+      and A._fanout_text(FAN, sess=None) == PLAIN)
+
 # ---- C) a normal session's text is BYTE-IDENTICAL to before ----------------
 plain = A._fanout_text(FAN, sess=PLAIN_SESS)
 check("C1 a plain session keeps the exact previous directive",
@@ -99,12 +117,13 @@ check("C2 the old no-sess call signature still yields the plain text",
       A._fanout_text(FAN) == PLAIN)
 check("C3 the two shapes really differ", excl != plain)
 
-# ---- D) both call sites pass the session ----------------------------------
+# ---- D) BOTH call sites pass the session, and no call site is left plain ----
 SRC = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
            encoding="utf-8").read()
+_tot_calls = len(re.findall(r"_fanout_text\(_indep\)", SRC))
+_with_sess = SRC.count("_fanout_text(_indep, sess=sess)")
 check("D1 plan-write AND round-refill pass sess to the directive",
-      SRC.count("_fanout_text(_indep, sess=sess)") >= 2,
-      SRC.count("_fanout_text(_indep, sess=sess)"))
+      _with_sess == 2 and _tot_calls == 0, (_with_sess, _tot_calls))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
