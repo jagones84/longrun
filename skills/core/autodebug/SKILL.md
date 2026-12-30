@@ -93,7 +93,13 @@ Registering is not improving: an unread register is a dead register. A DEDICATED
 5. Close each fixed entry with the fix protocol above (pin or pin_exempt REQUIRED) and each non-problem with the obsolete protocol. The round is not closed until its OWN gate passes: `python3 forge.py autodebug --strict` exits 1 while any `--FIXED` entry carries no `pin:`/`pin_exempt:`. A prose mention of the pin is NOT the guard — the machine-readable `pin:` field is.
 6. End with ONE concise report: what was fixed (with pins), what is still open and WHY, and how many entries CAME BACK. FAILURES are separated from INEFFICIENCIES (the `open by category` line counts `effectiveness`/`timing`). No report when there were no open entries — silence is the healthy state.
 
-CAP per round: at most 3 entries or ~30 minutes, whichever comes first. The janitor fixes ONLY register entries — never ordinary task work.
+Cap: NONE — a janitor round fixes EVERY open entry it can, in the same turn
+(operator, 2026-12-30: "I don't want caps; all problems shall be fixed, each janitor
+session"). Work the queue to exhaustion: keep taking the next open entry until
+the register has no fixable open entry left, then close the round. The janitor
+fixes ONLY register entries — never ordinary task work. If an entry genuinely
+cannot be fixed (a real blocker), say so in the report with the reason and move
+on to the next one — never stop early and leave entries unattempted.
 
 **The loop improves only what it MEASURES.** `forge.py autodebug` prints each day's opened / closed / repeats and keeps the trend `not-enough-data` below `TREND_MIN_DAYS` days. The same class returning a third time is not a fix: name the shared root cause and fix THAT class.
 
