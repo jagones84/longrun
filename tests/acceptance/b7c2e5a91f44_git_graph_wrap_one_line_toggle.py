@@ -223,5 +223,46 @@ check("F4 node: the toolbar button reports the mode in aria-pressed",
       bool(_out) and 'aria-pressed="false"' in str(_out.get("barWrap"))
       and 'aria-pressed="true"' in str(_out.get("barOne")), _out)
 
+# --------------- G · the CLICK path (review ai:0:0): wire() -> toggle -> render
+_mw = re.search(r'wire\(\s*"\[data-git-oneline\]"\s*,\s*\(\)\s*=>\s*\{(.*?)\}\s*\)', GIT, re.S)
+_body = _mw.group(1) if _mw else ""
+check("G1 the wire() entry carries the real click body (toggle + repaint)",
+      "_gitToggleOneLine()" in _body and "_gitRender()" in _body, _body[:200])
+_cls2 = []
+_js2 = (
+    "const store = {};\n"
+    "const localStorage = { getItem: k => (k in store ? store[k] : null),\n"
+    "                       setItem: (k, v) => { store[k] = String(v); } };\n"
+    "const _cls = [];\n"
+    "function $(id){ return { classList: { toggle: (c, on) => _cls.push(c + ':' + !!on) } }; }\n"
+    "function _gitRender(){ _cls.push('render'); }\n"
+    "const _GIT_ONELINE_KEY = 'sf_git_oneline';\n"
+    + "function _gitOneLine() " + fn(GIT, "_gitOneLine") + "\n"
+    + "function _gitSetOneLine(on) " + fn(GIT, "_gitSetOneLine") + "\n"
+    + "function _gitPaintOneLine() " + fn(GIT, "_gitPaintOneLine") + "\n"
+    + "function _gitToggleOneLine() " + fn(GIT, "_gitToggleOneLine") + "\n"
+    + "const onClick = () => {" + _body + "};\n"
+    "const out = {};\n"
+    "out.before = _gitOneLine(); onClick(); out.afterOne = _gitOneLine();\n"
+    "out.cls1 = _cls.slice(); out.stored1 = store['sf_git_oneline'];\n"
+    "_cls.length = 0; onClick(); out.afterTwo = _gitOneLine(); out.cls2 = _cls.slice();\n"
+    "console.log(JSON.stringify(out));\n"
+)
+_r2 = subprocess.run(["node", "-e", _js2], capture_output=True, text=True, timeout=30)
+_o2 = None
+if _r2.returncode == 0:
+    try:
+        import json as _json2
+        _o2 = _json2.loads(_r2.stdout.strip().splitlines()[-1])
+    except Exception:  # noqa: BLE001
+        _o2 = None
+check("G2 node: one click flips the state ON, paints the class and stores the key",
+      bool(_o2) and _o2.get("before") is False and _o2.get("afterOne") is True
+      and "git-oneline:true" in str(_o2.get("cls1")) and _o2.get("stored1") == "1"
+      and "render" in str(_o2.get("cls1")), _o2)
+check("G3 node: the second click flips it back OFF (the toggle is symmetric)",
+      bool(_o2) and _o2.get("afterTwo") is False
+      and "git-oneline:false" in str(_o2.get("cls2")), _o2)
+
 print("\n---\nb7c2e5a91f44: %d/%d PASS" % (sum(R), len(R)))
 sys.exit(0 if all(R) else 1)
