@@ -11,6 +11,17 @@ This is the CROSS-turn sibling of ``plan/turn_verify.py`` (an independent model
 bounces an incomplete turn WITHIN the same turn). Here the agent's own REMAINS
 list drives one detached turn at a time, bounded by ``remains_max_rounds``.
 
+2026-12-30 (operator): the loop must CONVERGE. A closing REMAINS block lists
+PROSE, and prose is not open work — measured live (session ed002625fb17) the
+harness re-opened a turn on an item whose cited branch was already merged into
+HEAD, and on a trailing ``STATUS: DONE`` line the parser read as an item. Before
+ANY re-open each item is checked against REALITY (``resolve_items``): a cited
+commit/branch already an ancestor of HEAD, a register entry already FIXED/
+CLOSED, or an item that is explicitly NOT this agent's action is dropped. When
+nothing genuinely open is left the loop STOPS (``remains_resolved``) and the
+turn closes normally. The resolver may only ever drop what it PROVED done —
+anything it cannot prove stays open.
+
 Config lives in the SAME ``turn_verify`` section (``config/tools.yaml`` →
 Settings ▸ Models), so there is ONE home for the verifier and the loop:
 
@@ -19,11 +30,14 @@ Settings ▸ Models), so there is ONE home for the verifier and the loop:
       remains_max_rounds: 3      # anti-loop cap: extra turns per session chain
 
 The per-session round counter is the only state (``util/fswrite`` JSON under
-``paths.REMAINS_DIR``), reset as soon as a turn closes with an empty REMAINS.
+``paths.REMAINS_DIR``); the CALLER clears it when a turn closes with an empty
+REMAINS and when a real request begins a fresh task, so ``remains_max_rounds``
+bounds CONSECUTIVE auto-continuation turns of ONE task, never a lifetime total.
 """
 
 import os
 import re
+import subprocess
 
 from longrun.util import fswrite, paths
 
@@ -37,6 +51,22 @@ _EMPTY_WORDS = frozenset(("nothing", "none", "n/a", "na", "niente"))
 #: REMAINS, plus a feedback block" therefore does NOT open a block.
 _HEADING_RE = re.compile(
     r"^\s*(?:[-*\u2022]\s*)?#{0,6}\s*(?:\*\*)?REMAINS(?:\*\*|:|\s*$)", re.I)
+
+#: Opening of the harness message that re-opens a turn on the open items. ONE
+#: home for the string: `message()` builds from it, and `is_continuation_message`
+#: recognises it. The agent's EVIDENCE GATE (a continuation turn inherits the
+#: task's evidence) and httpapi's per-task round reset BOTH read the same mark —
+#: they never re-spell the sentence.
+CONTINUATION_PREFIX = ("The previous turn closed with these items still OPEN "
+                       "(its own REMAINS block).")
+
+
+def is_continuation_message(text):
+    """True when `text` is the harness's own REMAINS re-open message (never raises)."""
+    try:
+        return str(text or "").strip().startswith(CONTINUATION_PREFIX)
+    except Exception:  # noqa: BLE001 — a bytes/None input is simply not the mark
+        return False
 
 
 def _int(value, default):
@@ -112,16 +142,20 @@ def parse_remains(text):
         if not body:
             continue
         if _is_empty_body(body):
-            continue
+            # 2026-12-30 (measured, session ed002625fb17): a block reading
+            # "REMAINS / - nothing" followed by a plain "STATUS: DONE" line had
+            # that trailing status line read as an item, and the turn was re-opened
+            # on it. An empty word DECLARES nothing open, so it ENDS the block —
+            # whatever follows is prose (a status line), never an open item.
+            break
         items.append(body[:400])
     return items
 
 
 def message(items):
-    """The operator-style message that re-opens the session on the open points."""
-    return ("The previous turn closed with these items still OPEN (its own REMAINS "
-            "block). Continue working on them; when nothing remains, report it in "
-            "REMAINS as nothing.\n- " + "\n- ".join(items[:8])[:1500])
+    """The message that re-opens the session on the open points (see the mark)."""
+    return (CONTINUATION_PREFIX + " Continue working on them; when nothing remains, "
+            "report it in REMAINS as nothing.\n- " + "\n- ".join(items[:8])[:1500])
 
 
 def _store(session_id):
@@ -149,7 +183,138 @@ def reset(session_id):
         pass
 
 
-def decide(session_id, answer_text, cfg=None):
+#: A register id (the autodebug entry `20261229-1855`).
+_REG_ID_RE = re.compile(r"\b\d{8}-\d{4}\b")
+#: A branch-ish citation (a token carrying at least one `/`): `evo/some-branch`.
+_BRANCH_RE = re.compile(r"\b[\w.-]+(?:/[\w.-]+)+\b")
+#: A commit-ish citation (7-40 lowercase hex), checked outside ids and branches.
+_HEX_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
+#: An item that is explicitly NOT this agent's action — a third party's call, a
+#: wait on an external event, or a declared no-op. An auto-continue turn cannot
+#: advance it, so it must never re-open one.
+_DEFERRED_RE = re.compile(
+    r"\bis\s+[\w.-]+'s\s+(?:call|decision|job)\b"
+    r"|\boperator'?s?\s+(?:call|decision|approval)\b"
+    r"|\bwaiting\s+(?:for|on)\b|\bblocked\s+(?:on|by|until)\b|\bawaits?\b"
+    r"|\bnot\s+(?:mine|ours|my\s+job|our\s+job|this\s+agent'?s)\b"
+    r"|\bno\s+action\s+(?:required|needed|taken)\b|\bfuture\s+turn\b", re.I)
+
+#: Status markers that CLOSE a register entry (name suffix and frontmatter value).
+_CLOSED_MARK = ("--fixed", "--obsolete", "--closed", "--done")
+_CLOSED_WORDS = frozenset(("fixed", "closed", "done", "obsolete", "resolved"))
+
+
+def _register_dir():
+    """The autodebug register root (one file per problem), or "" when unknown."""
+    try:
+        return os.path.join(str(paths.HOME_DIR), "autodebug")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _register_closed(reg_id, register_dir=None):
+    """True when the register entry labelled `reg_id` is closed/fixed.
+
+    Entries are one markdown file per problem whose STATUS lives in the file NAME
+    (`…--FIXED-<date>.md` / `…--OBSOLETE-<date>.md`) and in the `status:` front
+    matter. A missing entry proves NOTHING and returns False, so an item is only
+    dropped on a positive "already closed".
+    """
+    try:
+        root = register_dir or _register_dir()
+        if not root or not os.path.isdir(root):
+            return False
+        for name in os.listdir(root):
+            if reg_id not in name:
+                continue
+            low = name.lower()
+            if any(m in low for m in _CLOSED_MARK):
+                return True
+            try:
+                with open(os.path.join(root, name), encoding="utf-8",
+                          errors="replace") as fh:
+                    body = fh.read(4000)
+            except OSError:
+                continue
+            m = re.search(r"^\s*status\s*:\s*(\S+)", body, re.I | re.M)
+            if m and m.group(1).lower().strip("*,.") in _CLOSED_WORDS:
+                return True
+        return False
+    except Exception:  # noqa: BLE001 — a register read must never break a turn
+        return False
+
+
+def _ancestor_state(tok, repo_root=None):
+    """Whether `tok` is an ancestor of HEAD: ``"yes"`` / ``"no"`` / ``"invalid"``.
+
+    ``git merge-base --is-ancestor <tok> HEAD`` exits 0 (ancestor), 1 (a real
+    commit/branch that is NOT an ancestor) or 128 (not a valid object at all).
+    The three-way answer is what lets the resolver treat a FILE PATH cited in an
+    item as "not a citation" (skip) instead of a failure — while a real, valid
+    branch/commit that is not yet merged still keeps the item OPEN. Any other
+    failure (git missing, no repo) is ``"invalid"``: never "resolved".
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", str(tok), "HEAD"],
+            cwd=(repo_root or paths.REPO_ROOT), stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=10)
+    except Exception:  # noqa: BLE001 — no git is "not proven", never "resolved"
+        return "invalid"
+    if proc.returncode == 0:
+        return "yes"
+    if proc.returncode == 1:
+        return "no"
+    return "invalid"
+
+
+def _clause_resolved(clause, repo_root, register_dir):
+    """The reason a clause is provably done, or None when it is not (or unknown)."""
+    try:
+        if _DEFERRED_RE.search(clause):
+            return "not_this_agent"
+        rest = _REG_ID_RE.sub(" ", clause)
+        cites = 0
+        for reg in set(_REG_ID_RE.findall(clause)):
+            cites += 1
+            if not _register_closed(reg, register_dir):
+                return None
+        for tok in (set(_BRANCH_RE.findall(rest))
+                    | set(_HEX_RE.findall(_BRANCH_RE.sub(" ", rest)))):
+            state = _ancestor_state(tok, repo_root)
+            if state == "invalid":
+                continue        # a file path or a stray token is not a citation
+            cites += 1
+            if state != "yes":
+                return None     # a real, still-unmerged branch/commit
+        return "cited_done" if cites else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def resolve_items(items, repo_root=None, register_dir=None):
+    """Split REMAINS items into ``(really_open, resolved)``.
+
+    An item is dropped ONLY when EVERY clause of it is proven done: it cites a
+    commit/branch already an ancestor of HEAD, a register entry that is FIXED/
+    CLOSED, or it is explicitly NOT this agent's action. Anything the resolver
+    cannot prove stays open — it may never silently drop unverified work. The
+    resolved entries carry the WHY so the caller can report them to the operator.
+    """
+    open_items, resolved = [], []
+    for item in (items or []):
+        clauses = [c.strip() for c in re.split(r"[;\n]+", str(item or "")) if c.strip()]
+        if not clauses:
+            continue
+        whys = [_clause_resolved(c, repo_root, register_dir) for c in clauses]
+        if all(whys):
+            resolved.append({"item": str(item), "why": sorted(set(whys))})
+        else:
+            open_items.append(item)
+    return open_items, resolved
+
+
+def decide(session_id, answer_text, cfg=None, repo_root=None, register_dir=None):
     """Whether the closing answer must start ONE more turn, and why.
 
     Pure with respect to WRITES: it reads the counter but never moves it — the
@@ -157,6 +322,11 @@ def decide(session_id, answer_text, cfg=None):
     clears the chain with ``reset`` when REMAINS is empty. ``cfg`` defaults to
     the effective config, so a caller (or a test) can pass a fixed one — the
     same seam ``turn_verify.verify_turn(cfg=...)`` uses.
+
+    A non-empty REMAINS block is NOT enough: each item is first checked against
+    reality (``resolve_items``). If nothing genuinely open is left the loop STOPS
+    with ``remains_resolved`` and the turn closes normally, instead of re-opening
+    a turn on work the cited history proves already done (2026-12-30).
     """
     items = parse_remains(answer_text)
     if not items:
@@ -164,10 +334,15 @@ def decide(session_id, answer_text, cfg=None):
     cfg = cfg or config()
     if not cfg["enabled"]:
         return {"continue": False, "reason": "disabled", "items": items}
+    open_items, resolved = resolve_items(items, repo_root=repo_root,
+                                         register_dir=register_dir)
+    if not open_items:
+        return {"continue": False, "reason": "remains_resolved", "items": [],
+                "resolved": resolved}
     used = rounds(session_id)
     if used >= cfg["max_rounds"]:
-        return {"continue": False, "reason": "remains_max_rounds", "items": items,
-                "rounds": used, "max_rounds": cfg["max_rounds"]}
-    return {"continue": True, "reason": "remains_open", "items": items,
-            "rounds": used + 1, "max_rounds": cfg["max_rounds"],
-            "message": message(items)}
+        return {"continue": False, "reason": "remains_max_rounds", "items": open_items,
+                "rounds": used, "max_rounds": cfg["max_rounds"], "resolved": resolved}
+    return {"continue": True, "reason": "remains_open", "items": open_items,
+            "resolved": resolved, "rounds": used + 1, "max_rounds": cfg["max_rounds"],
+            "message": message(open_items)}

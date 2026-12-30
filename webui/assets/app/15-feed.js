@@ -1549,6 +1549,19 @@ function connectFeed() {
     const round = d.round ? (" · retry " + d.round + "/" + (d.max_rounds || "?")) : "";
     push((d.status === "continuing" ? "↻ goal continues" : "⏸ goal paused")
       + round + ": " + String(why).slice(0, 240)); });
+  // 2026-12-30 (operator: the REMAINS loop must never run silently to its bound):
+  // say every stop in the feed — either the open items were proven already done,
+  // or the auto-continuation cap was reached. Without this the loop just ended.
+  es.addEventListener("remains.loop", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
+    if (d.session && sessionId && d.session !== sessionId) return;
+    if (d.status !== "stopped") return;
+    const why = {
+      remains_resolved: "the open items were already done",
+      remains_max_rounds: "the auto-continuation cap was reached",
+    }[d.reason] || String(d.reason || "").replace(/_/g, " ");
+    const rd = d.rounds ? (" (round " + d.rounds + "/" + (d.max_rounds || "?") + ")") : "";
+    push("⏹ remains loop stopped" + (d.reason === "remains_max_rounds" ? rd : "")
+      + " — " + why); });
   // G-1: a `/goal` turn was refused (a paused goal) — say why, and re-read the bar.
   es.addEventListener("goal.refused", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     toast("goal: " + (d.reason || "refused"), "warn"); loadGoal(); });

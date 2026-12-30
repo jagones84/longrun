@@ -961,6 +961,14 @@ def continue_remains_after_turn(sess, result=None, failed=False):
     per-session round counter but never writes; a round is charged (``bump``)
     only once a turn really started, and the chain is cleared (``reset``) the
     moment REMAINS reads empty.
+
+    2026-12-30 (operator: the loop must CONVERGE and never run silently): (a) a
+    REAL request begins a fresh task, so the chain is cleared BEFORE the decision
+    — ``remains_max_rounds`` bounds CONSECUTIVE auto-continuation turns of ONE
+    task, never a lifetime total; (b) ``decide`` first verifies each item against
+    reality and, when nothing genuinely open is left, STOPS (``remains_resolved``);
+    (c) when the loop stops — resolved or cap reached — the operator is TOLD
+    (event + a line in the feed), so a stop is never silent.
     """
     if failed:
         return {"continue": False, "reason": "failed"}
@@ -980,20 +988,52 @@ def continue_remains_after_turn(sess, result=None, failed=False):
         from longrun.plan import remains_loop
     except Exception:  # noqa: BLE001 — a missing module is simply a disabled loop
         return {"continue": False, "reason": "no_module"}
+    # PER TASK (2026-12-30): a real request opens a fresh chain. A harness
+    # continuation turn (this session's own REMAINS re-open) extends the current
+    # one, so the cap counts CONSECUTIVE auto-continuations of ONE task.
+    if not _is_remains_continuation(sess):
+        remains_loop.reset(sid)
     decision = remains_loop.decide(sid, text)
     if not decision.get("continue"):
-        if decision.get("reason") == "remains_empty":
+        reason = decision.get("reason")
+        if reason == "remains_empty":
             remains_loop.reset(sid)
+        elif reason in ("remains_resolved", "remains_max_rounds"):
+            # Report EVERY stop: the operator asked that the loop never run
+            # silently to its bound (2026-12-30).
+            publish("remains.loop", session=sid, status="stopped", reason=reason,
+                    items=decision.get("items") or [],
+                    resolved=decision.get("resolved") or [],
+                    rounds=decision.get("rounds"),
+                    max_rounds=decision.get("max_rounds"))
         return decision
     started = start_session_turn(sid, decision.get("message") or "",
                                  sender=REMAINS_SENDER)
     if not isinstance(started, dict) or not started.get("ok"):
         return {"continue": False, "reason": "start_failed"}
     remains_loop.bump(sid)
-    publish("remains.loop", session=sid, round=decision.get("rounds"),
+    publish("remains.loop", session=sid, status="continuing",
+            round=decision.get("rounds"),
             max_rounds=decision.get("max_rounds"),
             items=decision.get("items") or [])
     return dict(decision, turn=started.get("turn_id"))
+
+
+def _is_remains_continuation(sess):
+    """True when the turn just closed was a REMAINS re-open, not a real request.
+
+    The mark is the ONE in ``remains_loop.CONTINUATION_PREFIX`` — never
+    re-spelled here. Read from the session's LAST user message (the turn's own
+    request); a session with no user message is not a continuation.
+    """
+    try:
+        from longrun.plan import remains_loop
+        for m in reversed(list((sess or {}).get("messages") or [])):
+            if isinstance(m, dict) and m.get("role") == "user":
+                return remains_loop.is_continuation_message(str(m.get("content") or ""))
+    except Exception:  # noqa: BLE001 — a bad read is simply "not a continuation"
+        pass
+    return False
 
 
 _continue_remains_after_turn = continue_remains_after_turn
