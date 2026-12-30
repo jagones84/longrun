@@ -151,5 +151,34 @@ acts = ([x.choices for x in sub.choices["observation-continuity"]._actions
 check("the group reaches append-only/continuity/audit/advise",
       {"append-only", "continuity", "audit", "advise"} <= set(acts), acts)
 
+
+# ---- 7. review hardening: non-dict inputs + tolerant order/step parsing ----
+# evolve.review (muse-ember) 2026-12-30: the module says "never raises" but
+# .items()/.get() ran on list/str input, a bare string `failed_steps` was
+# iterated character-by-character, and date order was a lexicographic compare
+# ('9' > '10'). Each is a wrong verdict on a plausible record.
+check("a non-dict record never raises in continuity/audit/advise",
+      OC.continuity("nope")["verdict"] == "continuous"
+      and OC.audit([1, 2])["verdict"] == "insufficient-data"
+      and isinstance(OC.advise(["x"])["findings"], list))
+check("a bare string failed_steps is ONE step, not its characters",
+      OC.continuity({"failed_steps": "reflector"})["failed_steps"] == ["reflector"],
+      OC.continuity({"failed_steps": "reflector"})["failed_steps"])
+check("numeric timestamps order numerically (9 before 10)",
+      OC.append_only([{"id": "a", "ts": "9"}, {"id": "b", "ts": "10"}])["findings"] == [],
+      OC.append_only([{"id": "a", "ts": "9"}, {"id": "b", "ts": "10"}])["findings"])
+check("a real out-of-order pair is still caught with numeric ts",
+      any(f["kind"] == "rewrite-out-of-order"
+          for f in OC.append_only([{"id": "a", "ts": "10"},
+                                   {"id": "b", "ts": "9"}])["findings"]))
+check("mixed ISO offsets compare as instants, not strings",
+      OC.append_only([{"id": "a", "date": "2026-12-01T10:00:00+02:00"},
+                      {"id": "b", "date": "2026-12-01T09:00:00+00:00"}])["findings"] == [],
+      OC.append_only([{"id": "a", "date": "2026-12-01T10:00:00+02:00"},
+                      {"id": "b", "date": "2026-12-01T09:00:00+00:00"}])["findings"])
+check("a list document is read as the observation log itself",
+      OC.audit(LOG)["verdict"] in OC.VERDICTS and OC.audit(LOG)["entries"] == 3,
+      OC.audit(LOG))
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

@@ -50,7 +50,10 @@ def _text(value):
 
 
 def _entries(record):
-    rec = record or {}
+    # A list passed straight in IS the log; anything else non-dict has none.
+    if isinstance(record, list):
+        return [r for r in record if isinstance(r, dict)]
+    rec = record if isinstance(record, dict) else {}
     for key in ("observation_log", "observations", "entries"):
         rows = rec.get(key)
         if isinstance(rows, list):
@@ -63,12 +66,39 @@ def _date(entry):
             or _text(entry.get("observed_at")) or _text(entry.get("reflected_at")))
 
 
+def _date_key(value):
+    """A comparable instant for ordering, or the raw string when unparseable.
+
+    Lexicographic comparison misorders mixed forms ('9' > '10') and ignores
+    offsets, so a dated log was judged rewritten on a format difference alone.
+    """
+    s = _text(value)
+    num = None
+    try:
+        num = float(s)
+    except Exception:  # noqa: BLE001 — a date string is the common case
+        num = None
+    if num is not None:
+        return (1, num, "")
+    try:
+        from datetime import datetime
+        iso = s.replace("Z", "+00:00")
+        d = datetime.fromisoformat(iso)
+        if d.tzinfo is not None:
+            d = d.astimezone().replace(tzinfo=None)
+        return (1, d.timestamp(), "")
+    except Exception:  # noqa: BLE001 — fall back to the string order
+        return (0, 0.0, s)
+
+
 def append_only(entries):
     """The observation log is appended, never rewritten in place, and every entry is dated.
 
     A dated entry EARLIER than its predecessor, or a repeated id, is the signature
     of a rewrite: the log no longer records what happened as it happened.
     """
+    if isinstance(entries, dict):
+        entries = [entries]
     rows = [e for e in (entries or []) if isinstance(e, dict)]
     findings = []
     prev = None
@@ -80,7 +110,7 @@ def append_only(entries):
             findings.append({"kind": "undated-observation", "index": i,
                              "why": "an observation with no date cannot be placed in the "
                                     "record of what happened"})
-        elif prev is not None and d < prev:
+        elif prev is not None and _date_key(d) < _date_key(prev):
             findings.append({"kind": "rewrite-out-of-order", "index": i, "date": d,
                              "why": "a dated entry earlier than its predecessor means the "
                                     "log was rewritten, not appended"})
@@ -96,9 +126,12 @@ def append_only(entries):
 
 
 def _failed_steps(record):
-    rec = record or {}
+    rec = record if isinstance(record, dict) else {}
     failed = [flag[:-3] for flag in _STEP_FLAGS if rec.get(flag) is False]
-    for name in rec.get("failed_steps") or []:
+    names = rec.get("failed_steps")
+    if isinstance(names, str):
+        names = [names]   # a bare string is ONE step, never its characters
+    for name in names or []:
         name = _text(name)
         if name and name not in failed:
             failed.append(name)
@@ -113,7 +146,7 @@ def continuity(record):
     * `continued-on-corrupted-picture` — a step failed and the run did NOT abort:
       the failure the frontier refuses, because a thinner picture looks like a good one.
     """
-    rec = record or {}
+    rec = record if isinstance(record, dict) else {}
     failed = _failed_steps(rec)
     if not failed:
         verdict = "continuous"
@@ -133,8 +166,8 @@ def audit(record):
     `log-rewritten`. A record with neither a log nor a reported step is
     `insufficient-data` — never a silent green.
     """
-    rec = record or {}
-    entries = _entries(rec)
+    rec = record if isinstance(record, dict) else {}
+    entries = _entries(record if isinstance(record, (dict, list)) else {})
     ao = append_only(entries)
     cont = continuity(rec)
     findings = list(ao["findings"])
@@ -166,7 +199,8 @@ def advise(profile):
     Each required key is a property the frontier shows a harness needs before its
     long-running session can survive a failed observation step.
     """
-    have = {str(k) for k, v in (profile or {}).items() if v}
+    prof = profile if isinstance(profile, dict) else {}
+    have = {str(k) for k, v in prof.items() if v}
     findings = []
     checks = (
         ("append_only_log", "no-append-only",

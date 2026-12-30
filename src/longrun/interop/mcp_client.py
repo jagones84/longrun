@@ -184,6 +184,16 @@ def _transport_status(resp) -> str:
 
 # --------------------------------------------------------------- session ---
 
+def _hdr_value(value):
+    """A header-safe token: a tool name may not carry CR/LF or non-ASCII.
+
+    A raw name would raise in the HTTP layer (or worse, split the header), and
+    the header is optional routing metadata, so strip what cannot travel.
+    """
+    s = str(value if value is not None else "")
+    return s.replace("\r", "").replace("\n", "").encode("ascii", "ignore").decode("ascii")
+
+
 class MCPSession:
     """A single MCP client session (stdio or HTTP)."""
 
@@ -463,11 +473,11 @@ class MCPSession:
         # after the server negotiated that revision, so a 2025 server
         # sees unchanged bytes.
         if self._server_protocol == LATEST_PROTOCOL and obj.get("method"):
-            headers["Mcp-Method"] = str(obj["method"])
+            headers["Mcp-Method"] = _hdr_value(obj["method"])
             if obj["method"] == "tools/call":
                 _tool = (obj.get("params") or {}).get("name")
                 if _tool:
-                    headers["Mcp-Name"] = str(_tool)
+                    headers["Mcp-Name"] = _hdr_value(_tool)
         req = ureq.Request(self._http_base, data=data, headers=headers)
         try:
             with ureq.urlopen(req, timeout=timeout) as r:

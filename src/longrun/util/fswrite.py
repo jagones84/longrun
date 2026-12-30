@@ -90,8 +90,9 @@ def _quarantine_corrupt(path):
             n += 1
             dest = "%s.corrupt-%d-%d" % (path, stamp, n)
         os.replace(path, dest)
-        old = sorted(_glob.glob(path + ".corrupt-*"))
-        for stale in old[:-3]:
+        old = _glob.glob(_glob.escape(path) + ".corrupt-*")
+        old.sort(key=lambda f: os.path.getmtime(f), reverse=True)
+        for stale in old[3:]:
             try:
                 os.remove(stale)
             except OSError:
@@ -109,9 +110,21 @@ def read_json(path, default=None):
     """
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            raw = f.read()
+        return json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError):
-        _quarantine_corrupt(path)
+        # Confirm the bytes are STABLE before moving the file: a writer that is
+        # mid-write leaves a transient truncation, and quarantining it would
+        # steal the live snapshot. Same bytes twice = genuinely corrupt.
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                again = f.read()
+        except OSError:
+            again = None
+        if again is not None and again == raw:
+            _quarantine_corrupt(path)
+        return default
+    except FileNotFoundError:
         return default
     except Exception:  # noqa: BLE001
         return default
