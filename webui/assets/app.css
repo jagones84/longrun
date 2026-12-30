@@ -63,6 +63,20 @@
     color: var(--dim); white-space: nowrap; background: var(--panel2); }
   .pill.ok { color: var(--ok); border-color: color-mix(in srgb, currentColor 40%, transparent); }
   .pill.warn { color: var(--warn); border-color: color-mix(in srgb, currentColor 40%, transparent); }
+  /* 2026-12-30 (operator: the remains-loop TEXT pill must be an ICON like its neighbours):
+     the glyph is the control and the STATE is legible from it alone — accent fill + accent
+     hairline when the loop is ON, the dim outline of a bare `.pill` when it is OFF. */
+  #topbar #remainsPill { display: inline-flex; align-items: center; justify-content: center;
+    padding: 4px 7px; }
+  #topbar #remainsPill svg { display: block; }
+  /* The state is NOT colour-only: OFF is the dim outline of a bare `.pill`, ON is an
+     accent fill AND a solid (opacity 1) mark; the `aria-pressed` attribute is the third,
+     machine-readable legibility channel. */
+  #topbar #remainsPill svg { opacity: .55; }
+  #topbar #remainsPill[aria-pressed="true"] { color: var(--acc); opacity: 1;
+    border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+    background: color-mix(in srgb, var(--acc) 16%, transparent); }
+  #topbar #remainsPill[aria-pressed="true"] svg { opacity: 1; }
   /* JAG-359: the topbar indicators are compact GRAPHICS, not debug text — a tiny
      ring for the context load, a status DOT for the sandbox. The verbose string
      lives in the tooltip. The context indicator turns RED from 70% up. */
@@ -2177,6 +2191,16 @@
   #topbar { position: sticky; top: 0; z-index: 25; }
   #controlView { position: fixed; left: 0; right: 0; top: 52px; bottom: 0; z-index: 20;
     background: var(--bg); display: none; }
+  /* 2026-12-30 (operator: on mobile the 'sessions' bottom tab did nothing outside a chat
+     thread — Control/Artifacts/Market): #tabbar is body chrome now (outside #app, which
+     those pages hide or make `inert`), so the Control deck ends ABOVE it like every drawer
+     does — the navigation stays reachable and on top. */
+  body.control-on #controlView { bottom: var(--sf-bottombar, 0px); }
+  body.control-on #tabbar, body.artifacts-on #tabbar, body.market-on #tabbar { z-index: 21; }
+  /* review (ai:1:0): Artifacts and Market own the row too — their view ends above the
+     bar exactly like the Control deck, so no list row can hide behind the navigation. */
+  body.artifacts-on #artifactsView, body.market-on #marketView {
+    padding-bottom: calc(42px + var(--sf-bottombar, 0px)); }
   #controlView.on { display: block; }
   #controlView iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
   /* 2026-11-16: ONE reusable panel window hosted by the Sessions page. It shows a
@@ -5878,8 +5902,11 @@
       padding: 6px 0; gap: 4px; z-index: 26;
       overflow: hidden;
     }
-    #topbar .logo { font-size: 0; padding: 0; margin: 0; }
+    /* 2026-12-30 (operator: on mobile the Longrun LOGO must DISAPPEAR — it eats top-bar
+       space): the rail is 44 px wide and the wordmark was still taking a row of it. */
+    #topbar .logo { font-size: 0; padding: 0; margin: 0; display: none; }
     #topbar .logo svg { width: 20px; height: 20px; vertical-align: 0; }
+    #topbar #remainsPill { padding: 0; width: 30px; height: 26px; min-height: 26px; }
     #topbar #topTabs { display: flex; flex-direction: column; gap: 2px; margin: 0; }
     #topbar #topTabs .ttab {
       width: 34px; height: 30px; min-height: 30px; padding: 0;
@@ -6015,7 +6042,10 @@
               clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
     #sbxPill { padding: 3px 7px; }
     #topbar { padding: 8px 10px; gap: 8px; }
-    #topbar .logo { font-size: 0; }
+    /* 2026-12-30 (operator: on mobile the Longrun LOGO must DISAPPEAR — it eats top-bar
+       space): the wordmark is not SHRUNK to a 20 px mark any more, it is gone, so the bar
+       trades it for real control width on every phone tier below. */
+    #topbar .logo { font-size: 0; display: none; }
     #topbar .logo svg { width: 20px; height: 20px; vertical-align: middle; }
     #topbar .topTabs { margin-right: 0; }
   }
@@ -6036,6 +6066,7 @@
       width: 30px; height: 30px; min-height: 30px; padding: 0;
       justify-content: center; font-size: 0; }
     #topbar #apprPill::before { content: "\2713"; font-size: 12px; line-height: 1; }
+    #topbar #remainsPill { width: 30px; height: 30px; min-height: 30px; padding: 0; }
   }
   @media (max-width: 360px) and (min-height: 501px) {
     /* 320-360 px: the same anatomy, one step smaller — every box shrinks together, so the
@@ -6047,6 +6078,7 @@
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 28px; min-width: 28px; height: 28px; }
     #topbar #sbxPill, #topbar #apprPill { width: 28px; height: 28px; min-height: 28px; }
+    #topbar #remainsPill { width: 28px; height: 28px; min-height: 28px; }
   }
   /* 2026-11-21 (measured defect): at 320 CSS px the bar still carried 348 px with the
      approvals chip visible — 28 px over — and the header scroller clipped the GEAR
@@ -6061,6 +6093,7 @@
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 25px; min-width: 25px; height: 25px; }
     #topbar #sbxPill, #topbar #apprPill { width: 25px; height: 25px; min-height: 25px; }
+    #topbar #remainsPill { width: 25px; height: 25px; min-height: 25px; }
     #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
     #topbar #changelogBtn svg { width: 16px; height: 16px; }
   }
