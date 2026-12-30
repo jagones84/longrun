@@ -232,10 +232,13 @@ check("ui: clicking the row selects that checkout and opens its Changes",
       and "_gitSetRepo(path);" in UI)
 check("ui: the commit-row wiring ignores sha-less rows (no commit to expand)",
       'p.querySelectorAll(".gitgrow[data-sha]")' in UI)
+# 2026-12-31: the label is also FIXED-width now (`flex: 0 0 auto`) — it carries the
+# elastic subject class, and outside the phone block it was squeezed to 0 width.
 check("css: the dotted node is OPAQUE (line never shows through) and the WIP label is styled",
       ".gitsc .gitgnode .gwc { stroke-dasharray: 2.5 2.5; }" in UI
       and ".gitsc .gitgnode .gl.gwc { fill: var(--bg);" in UI
-      and ".gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;" in UI)
+      and ".gitsc .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; font-style: normal;" in UI
+      and "font-weight: 800;" in UI)
 # 2026-12-07 (operator: the panel and GitLens "non mi sembrano uguali"): GitLens'
 # anatomy — a MERGE is a hollow ring, its message indented; the checkout's own commit
 # carries a grey HEAD chip. Same data, only the row's shape changes.

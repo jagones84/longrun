@@ -3776,8 +3776,12 @@
      already give it the lane's stroke and no fill), the label italic like
      GitLens' uncommitted node. */
   .gitsc .gitgnode .gwc { stroke-dasharray: 2.5 2.5; }
-  .gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;
-    letter-spacing: .04em; }
+  /* 2026-12-31: the label is a fixed WORD, never an elastic field — it keeps its own
+     width at EVERY width. It carries the SUBJECT class (`.gitgsub`), which is elastic
+     (`flex: 1 1 auto; white-space: normal`) and squeezed "WIP" to nothing outside the
+     phone block (measured live at 700px: width 0). The phone block's own rule stays. */
+  .gitsc .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; font-style: normal;
+    font-weight: 800; letter-spacing: .04em; }
   /* 2026-12-07 (operator: *"WIP va dentro un text box … quello WIP dell'altro non
      può stare diretto ma di lato che spezza la linea"*): the uncommitted node's
      label is a framed CARD (a real text box), but the frame wraps ONLY the TEXT
@@ -3789,9 +3793,13 @@
   /* `flex: 0 1 auto` (NOT `1`): the frame must HUG its text — a growing box would
      stretch the border across the whole row, which is not "the frame wraps ONLY the
      text" and not the card the operator asked for. It may still SHRINK (`1`) so a
-     long branch name ellipsises inside the row instead of overflowing it. */
-  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto;
-    min-width: 0; height: 32px; padding: 0 10px; box-sizing: border-box;
+     long branch name ellipsises inside the row instead of overflowing it.
+     2026-12-31 (operator, desktop screenshot: the card showed `W` + cut chips — the box
+     clipped its own content): the box WRAPS its content and grows past the 32px floor
+     instead of clipping. With room the card is unchanged (one line, 32px). */
+  .gitsc .gitwcbox { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+    flex: 0 1 auto; min-width: 0; height: auto; min-height: 32px; padding: 0 10px;
+    box-sizing: border-box;
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
     background: color-mix(in srgb, var(--ok) 8%, transparent); }
@@ -3887,9 +3895,16 @@
        ref. */
     flex: 0 0 auto; }
   /* 2026-12-05: the row's refs live in ONE container, so the phone can keep a single
-     chip and leave the subject readable; the container's tooltip names every ref. */
+     chip and leave the subject readable; the container's tooltip names every ref.
+     2026-12-31 (operator, desktop screenshot: every chip was CUT mid-token — "Experi-
+     mental-Ref", "7b7fa9a" — with no ellipsis): the container gives width back and its
+     chips FLOW inside it, at EVERY width. `flex: 0 0 auto` kept the container at its
+     max-content width, so a narrow panel (the 641–860px band, where the app already
+     wears its phone chrome but the graph's ≤640px rules do not apply) ran the chips
+     past the row and the row clipped them. With room, nothing changes: the container
+     takes its content width and never wraps. */
   .gitsc .gitgrefs { display: inline-flex; align-items: center; gap: 4px;
-    flex: 0 0 auto; min-width: 0; }
+    flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
   /* 2026-12-18 (operator, beside GitLens': *"i don't see origins"*): a remote-tracking
      chip keeps its `origin/` prefix and reads DASHED and a touch dimmer, so a fetched
      branch is told apart from a checked-out one; `+N` is the overflow chip whose tooltip
@@ -4146,11 +4161,15 @@
   .gitsc.git-oneline .git-graph > .gitgrow .gitgsub {
     flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
-  /* the ref chips keep their names: they yield width after the subject, one line only */
+  /* the ref chips keep their names: they yield width after the subject, one line only.
+     2026-12-31: they must EACH be able to give that width back — `flex: 0 0 auto` on a
+     chip made the CONTAINER absorb the whole overflow and cut the token mid-word
+     ("Experimental-Ref", "7b7fa9a") with no ellipsis (measured live at 700px: the
+     container hid 106px of its own content). A chip that must yield ellipsizes. */
   .gitsc.git-oneline .git-graph > .gitgrow .gitgrefs {
     flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
-  .gitsc.git-oneline .git-graph > .gitgrow .gitref { white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
   /* sha · author · age keep their column: the id is rigid, the author gives first */
   .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
     gap: 5px; overflow: hidden; }
@@ -4165,7 +4184,8 @@
     overflow: hidden; }
   .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-owner,
   .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
   /* ── end of the graph ONE-LINE mode rules (pins slice on this marker) ── */
   /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button,
      present at EVERY width (2026-12-31) — the mode it drives applies at every width. */
