@@ -6671,6 +6671,11 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
             "asking for confirmation. FIRST emit todo.write with 2-8 steps, then "
             "execute them one by one with tools, marking each 'doing' and then "
             "'done' with evidence, then finish with a short plain-text summary."
+            "\n\nIF THE GOAL IS ANSWERABLE FROM KNOWLEDGE ALONE (an arithmetic "
+            "question, a definition, a yes/no) answer it DIRECTLY in plain prose "
+            "— no todo.write, no tool calls, no evidence ceremony: a one-line "
+            "answer needs no proof. Do NOT re-verify a fact you already know "
+            "with repeated tool calls."
             "\n\nGOAL: " + str(message))
     # JAG-100: drop the just-stored user turn so it is never sent twice.
     # 2026-11-10 (prefix cache): a stored message that was SENT augmented carries
