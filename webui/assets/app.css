@@ -3703,8 +3703,12 @@
   /* 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row —
      [avatar | merge glyph] subject, then chips · sha · author · relative time. */
   .gitsc .gitgb { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
-  .gitsc .gitgl1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-    min-width: 0; }
+  /* NOT `flex-wrap: wrap`: the subject wraps INSIDE its own box (`white-space:
+     normal`), so line 1 keeps the avatar/merge glyph BESIDE it. A wrapping flex
+     line would instead push the 18px icon onto a line of its own as soon as the
+     subject's max-content width exceeded the row (measured live 2026-12-31: the
+     avatar orphaned on line 2 and every wrapped row grew a third text line). */
+  .gitsc .gitgl1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
   /* 2026-12-08 (operator: *"i balloon piccoli che se passo sopra si apre la nota"*):
      Excel's cell-comment marker — a small amber balloon beside a commit that carries an
      agent note. It must not shrink, and it must not look like a control: it is a mark. */
