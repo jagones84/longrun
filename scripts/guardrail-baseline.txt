@@ -52,7 +52,11 @@ ruff=304
 # 2026-12-28(b) healing arrived with a post-94 merge — two module-global dicts that
 # now need annotations (util/delivery.py `_WATCHING`, util/inbox.py `_WAKE_SCHEDULED`).
 # Annotating those dicts lowers it; the ratchet only goes down.
-mypy=95
+# 2026-12-31: paid DOWN to 93 — annotated the three module globals the 2026-12-29 note
+# named (util/delivery.py `_SENDS`/`_WATCHING`, util/inbox.py `_WAKE_SCHEDULED`), which
+# also clears the stray "Need type annotation" that had pushed the tree to 96. Measured 93
+# with the exact check.sh mypy invocation. The ratchet only goes down.
+mypy=93
 cycles=0
 # 2026-12-13: healed to the MEASURED value — 1 on base f6728c68 (verified on the
 # CLEAN main checkout AND the worktree — both read 1 before any edit): a single

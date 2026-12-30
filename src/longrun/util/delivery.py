@@ -23,10 +23,10 @@ import time
 
 from longrun.util import paths as _paths
 
-_SENDS = {}
+_SENDS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 _SENDS_KEEP = 256
-_WATCHING = set()
+_WATCHING: set[str] = set()
 
 # `sessions.send` idempotency (I-3): a retried send (same sender, same target,
 # same `idempotency_key`) returns the ORIGINAL message_id with

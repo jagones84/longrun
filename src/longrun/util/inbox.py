@@ -271,7 +271,7 @@ def _queue(sid, body, before, sender=None):
 
 _WAKE_KINDS = ("user_msg", "steer_add", "steer_redirect")
 _WAKE_LOCK = threading.Lock()
-_WAKE_SCHEDULED = set()
+_WAKE_SCHEDULED: set[str] = set()
 
 
 def wake_pending(sid, kinds=None):
