@@ -4088,6 +4088,79 @@
      use a DEDICATED six-hue palette (`--br0..5`), vivid on the dark surfaces and
      deepened on the three light themes so each hue keeps AA. Tags keep the panel
      accent: a release is not a branch. */
+  /* 2026-12-30 (operator: *"a mode (button in source panels?) to put comments on
+     branch trees in one line (not wrapped) … so that in non-wrap mode, I can see much
+     more compact lines. in mobile mode"*). The phone's wrapping contract (2026-12-26:
+     show every datum, let the row grow) stays the DEFAULT and stays the wrap mode. This
+     is the other half of the toggle: `#gitPanel.git-oneline` puts a commit row back on
+     ONE line — same data, same chips, nothing hidden — and restores the 44px lane
+     geometry. PHONE-ONLY on purpose: only the ≤640px block wraps at all, so a desktop
+     row is already one line and the mode would only steal width from the subject there.
+     Declared after that block so the mode wins the cascade where it applies. */
+  @media (max-width: 640px) {
+
+    .gitsc.git-oneline .git-graph > .gitgrow,
+    .gitsc.git-oneline .git-graph > .gitgrow.gitg2,
+    .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: 44px; min-height: 44px; }
+    .gitsc.git-oneline .git-graph > .gitgrow { align-items: center; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgb { line-height: 1.25; }
+    /* the two rows of the commit collapse into ONE: subject · chips · sha · author · time */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgl1 { flex-wrap: nowrap; }
+    /* The second row shares the SAME line as the subject on a desktop, but on a phone it
+       must not keep its natural width: measured at 390px the meta alone held 132px, so the
+       subject could not take it (credit: the 2026-12-25 owner/life rule). Nowrap + a real
+       min-width:0 on BOTH rows lets each chat fragment ellipsize instead of pushing the
+       row out. */
+    /* The subject keeps the MAJORITY of the line: the meta group (actor · refs ·
+       sha/author/age) is capped at 40% so a one-line row still reads as a commit
+       message and not as an ellipsis. Measured at 390px: without the cap the two rows
+       split the 328px evenly (158/164) and the subject lost its message. */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 { flex-wrap: nowrap; min-width: 0;
+      max-width: 40%; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { display: inline-flex; gap: 6px; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgb { flex-direction: row; align-items: baseline;
+      gap: 6px; }
+    /* The subject is the prose and keeps its width: it shrinks LAST (weight 0) while the
+       meta yields FIRST (weight 100) — the WIP-owner rule of 2026-12-25, applied here.
+       Measured on the phone fixture at 390px: with the meta rigid the subject got 134px of
+       328 (41%); yielding, it gets the room that makes the one line worth reading. */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgsub {
+      flex: 1 0 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta {
+      flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; }
+    /* the sha is the commit's IDENTITY: it yields after the refs, never before them */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 100 auto; overflow: hidden; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgau { overflow: hidden;
+      text-overflow: ellipsis; }
+    /* the ref chips keep their names (no display:none) but stop wrapping the row */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgrefs {
+      flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitref { white-space: nowrap;
+      word-break: normal; overflow: hidden; text-overflow: ellipsis; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 > .u-f1 { display: block; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; }
+    /* a WIP card keeps its one-line shape too — the dotted node stays centred */
+    .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwcbox { flex-wrap: nowrap;
+      overflow: hidden; }
+    .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-owner,
+    .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button.
+     Desktop has nothing to unwrap, so the control is phone-only — no dead button. */
+  .gitsc .gitgbar .gitoneline { display: none; }
+  @media (max-width: 640px) {
+    /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button */
+    .gitsc .gitgbar .gitoneline { display: inline-flex; align-items: center;
+      justify-content: center; width: 26px; min-width: 26px; padding: 0; }
+    .gitsc .gitgbar .gitoneline svg { display: block; }
+    .gitsc .gitgbar .gitoneline[aria-pressed="true"] { color: var(--acc);
+      border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+      background: color-mix(in srgb, var(--acc) 16%, transparent); }
+  }
   .br-0 { --brc: var(--br0); }
   .br-1 { --brc: var(--br1); }
   .br-2 { --brc: var(--br2); }
