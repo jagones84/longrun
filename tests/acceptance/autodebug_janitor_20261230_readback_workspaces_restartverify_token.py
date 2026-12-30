@@ -81,6 +81,10 @@ def _fake_sys_match(*argv):
     return _orig_sys(*argv)
 
 _rv._sys = _fake_sys_match
+_rv.REPO = os.path.join(_svc_dir, "src")
+ok3, detail3 = _rv.check_code_loaded()
+check("2c code_loaded does not skip when REPO is src/ under the service checkout", "skipped" not in detail3, detail3)
+_rv._sys = _fake_sys_match
 _rv.REPO = _svc_dir
 ok2, detail2 = _rv.check_code_loaded()
 # matching checkout: no skip wording (real systemctl may pass/fail on timestamps)
