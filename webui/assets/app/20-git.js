@@ -1055,6 +1055,30 @@ function _gitGraphCommits(commits, repo) {
 }
 /* The Graph's own toolbar: the row FILTER, the count of hidden refs with the ONE reset
    that brings them back (GitLens' "N hidden"), and the hide-remotes shortcut. */
+/* 2026-12-30 (operator, mobile screenshot: *"I want a mode (button in source panels?)
+   to put comments on branch trees in one line (not wrapped). Clicking and re-clicking
+   would toggle between wrap and non-wrap, so that in non-wrap mode, I can see much more
+   compact lines. in mobile mode"*). The phone's 2026-12-26 contract WRAPS every datum so
+   none is lost — right by default, but a merge subject then eats 3-4 lines and three
+   commits fill the screen. This is the MODE that stops the wrap on demand: ONE boolean,
+   persisted per browser, painted as `#gitPanel.git-oneline` — the geometry lives in
+   app.css (`.gitsc.git-oneline`), and NOTHING is hidden either way. */
+const _GIT_ONELINE_KEY = "sf_git_oneline";
+function _gitOneLine() {
+  try { return localStorage.getItem(_GIT_ONELINE_KEY) === "1"; }
+  catch (e) { return false; }
+}
+function _gitSetOneLine(on) {
+  const v = !!on;
+  try { localStorage.setItem(_GIT_ONELINE_KEY, v ? "1" : "0"); } catch (e) {}
+  _gitPaintOneLine();
+  return v;
+}
+function _gitToggleOneLine() { return _gitSetOneLine(!_gitOneLine()); }
+function _gitPaintOneLine() {
+  const p = $("gitPanel");
+  if (p) p.classList.toggle("git-oneline", _gitOneLine());
+}
 function _gitGraphBar(repo, hiddenN) {
   return '<div class="gitgbar">'
     + '<input class="gitgfilter" data-git-filter="1" data-repo="' + _attr(repo) + '"'
@@ -1068,6 +1092,17 @@ function _gitGraphBar(repo, hiddenN) {
     + '<button class="ghost gita gitghiderem" data-git-hide-remotes="1" data-repo="' + _attr(repo)
     + '" aria-label="hide every remote-tracking ref from this graph"'
     + ' title="hide every remote-tracking ref (fetched tips) from this graph">hide remotes</button>'
+    // 2026-12-30 (operator: *"a mode … to put comments on branch trees in one line (not
+    // wrapped). Clicking and re-clicking would toggle"*): ONE toggle, the glyph = the
+    // STATE (the apprPill pattern), aria-pressed = the machine-readable half, the
+    // tooltip names the act. It sits in the bar the phone already shows.
+    + '<button class="ghost gita gitoneline" data-git-oneline="1" data-repo="' + _attr(repo)
+    + '" aria-pressed="' + (_gitOneLine() ? "true" : "false") + '"'
+    + ' aria-label="one line per commit"'
+    + ' title="' + _attr(_gitOneLine()
+        ? "commit rows: one line per row — no wrapping (compact). Click for wrapped."
+        : "commit rows: wrapped. Click for one line per row (compact).") + '">'
+    + _gitIcon(_gitOneLine() ? "oneline" : "wrap") + "</button>"
     + "</div>";
 }
 function _gitToggleRepo(path, on) {
@@ -2424,6 +2459,9 @@ function _gitIcon(name) {
     // and a box with a dash (mark all back to not viewed).
     viewall: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7.5 12.5 3 3 6-6.5"/>',
     viewnone: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8"/>',
+    // 2026-12-30: the graph's one-line / wrap toggle — the STATE is the glyph.
+    oneline: '<path d="M3 8h13"/><path d="M3 12h15"/><path d="M3 16h9"/><circle cx="19" cy="8" r=".9"/>',
+    wrap: '<path d="M3 8h14"/><path d="M3 16h9"/><path d="M18.5 16h3.5"/><path d="m19.6 14.4-1.6 1.6 1.6 1.6"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
@@ -2873,6 +2911,7 @@ function _gitRender() {
   _gitLiveSave();
   _gitTipHide();
   const p = _gitPanel();
+  _gitPaintOneLine();   // 2026-12-30: the graph one-line mode rides the panel class
   const st = GIT_STATE.status || {};
   const groups = GIT_STATE.groups || [];
   const repos = GIT_STATE.repos || [];
@@ -4365,6 +4404,9 @@ function _gitWire(p) {
   wire("[data-git-hide-ref]", (repo, b) => _gitHideRef(repo, b.dataset.gitHideRef));
   wire("[data-git-hide-remotes]", repo => _gitHideRemotes(repo));
   wire("[data-git-unhide]", repo => _gitUnhide(repo));
+  // 2026-12-30: the wrap / one-line mode — the same wire(), so the state and the paint
+  // have ONE owner and the toolbar never carries a second listener.
+  wire("[data-git-oneline]", () => { _gitToggleOneLine(); _gitRender(); });
   wire("[data-git-sync]", repo => gitSyncChanges(repo));
   wire("[data-git-commit]", repo => gitCommit(repo));
   wire("[data-git-commitmenu]", (repo, b) => gitCommitMenu(b, repo));

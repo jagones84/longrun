@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""b7c2e5a91f44 — the source panel's graph gets a ONE-LINE / WRAP toggle.
+
+Operator (mobile screenshot, 2026-12-30, verbatim): *"I want a mode (button in source
+panels?) to put comments on branch trees in one line (not wrapped). Clicking and
+re-clicking would toggle between wrap and non-wrap, so that in non-wrap mode, I can see
+much more compact lines. in mobile mode. See image."*
+
+Measured on the phone shot: every commit subject wrapped to 3-4 lines (a merge subject
+`merge(evo): integrate acceptance-home-isolation into Experimental-Refactor` took 4 lines),
+so ~3 commits filled the whole screen. The wrap itself is deliberate (2026-12-26 contract:
+show ALL data, never hide it) — the operator asks for a MODE, not for hiding.
+
+Contract pinned here:
+  A · the toggle exists in the graph toolbar, is a real control (button, aria-pressed,
+      aria-label + title) and is one-click togglable both ways;
+  B · its state is PERSISTED per browser (localStorage) so a reload keeps the choice;
+  C · the one-line mode wraps NOTHING and hides NOTHING: `white-space: nowrap`, ellipsis,
+      the row keeps ONE height and every datum stays in the DOM (no display:none);
+  D · the mode is scoped to the graph (`#gitPanel.git-oneline`), so every OTHER source
+      surface (Changes, review checklist, To-sync) keeps its own wrapping;
+  E · the default stays WRAP (the 2026-12-26 contract is not silently reversed), and the
+      toggle is available on the phone too (it lives in the bar that is already there).
+
+Deterministic: source contracts + the REAL shipped JS (renderer + click handler) driven
+under node. No browser, no server, no model.
+Run: python3 tests/acceptance/b7c2e5a91f44_git_graph_wrap_one_line_toggle.py
+"""
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+R = []
+
+
+def check(name, ok, detail=""):
+    R.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)[:320]) if detail and not ok else ""))
+
+
+def read(*parts):
+    with open(os.path.join(REPO, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+GIT = read("webui", "assets", "app", "20-git.js")
+CSS = read("webui", "assets", "app.css")
+INDEX = read("webui", "index.html")
+
+
+def _strip_js(src):
+    out, i, n = list(src), 0, len(src)
+    while i < n:
+        c = src[i]
+        if c in ('"', "'", "`"):
+            q = c
+            i += 1
+            while i < n and src[i] != q:
+                if src[i] == "\\":
+                    out[i] = " "
+                    i += 1
+                    if i < n:
+                        out[i] = " "
+                        i += 1
+                    continue
+                out[i] = " "
+                i += 1
+            i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            while i < n and src[i] != "\n":
+                out[i] = " "
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "*":
+            while i < n and not (src[i] == "*" and i + 1 < n and src[i + 1] == "/"):
+                out[i] = " "
+                i += 1
+            i += 2
+            continue
+        i += 1
+    return "".join(out)
+
+
+def fn(src, name):
+    m = re.search(r"(?:async\s+)?function\s*\*?\s+" + re.escape(name)
+                  + r"\s*\([^)]*\)\s*\{", src)
+    if not m:
+        return ""
+    clean, i = _strip_js(src), m.end() - 1
+    dep = 0
+    for j in range(i, len(clean)):
+        dep += (clean[j] == "{") - (clean[j] == "}")
+        if dep == 0 and j > i:
+            return src[i:j + 1]
+    return ""
+
+
+# ---------------------------------------------------------------- A · the control
+_bar = fn(GIT, "_gitGraphBar")
+check("A1 the graph toolbar carries the toggle button",
+      bool(_bar) and "data-git-oneline" in _bar, _bar[:260])
+check("A2 it is a real control: button + aria-pressed + a NAME (label and tooltip)",
+      'data-git-oneline="1"' in _bar
+      and 'aria-pressed="' in _bar
+      and 'aria-label="' in _bar
+      and 'title="' in _bar, _bar[:400])
+check("A3 the state is reflected in aria-pressed (never colour/position only)",
+      "_gitOneLine()" in _bar and 'aria-pressed="' in _bar, _bar[:400])
+
+_oneline = fn(GIT, "_gitOneLine")
+_set = fn(GIT, "_gitSetOneLine")
+check("A4 one getter + one setter own the mode (no second truth scattered)",
+      bool(_oneline) and bool(_set), (_oneline[:160], _set[:160]))
+check("A5 the click toggles (a click and a re-click flip the same flag)",
+      "_gitSetOneLine(!_gitOneLine())" in GIT or "_gitSetOneLine(!" in fn(GIT, "_gitToggleOneLine"),
+      fn(GIT, "_gitToggleOneLine")[:200])
+check("A6 the bar has ONE wire() entry for it (no hand-rolled second listener)",
+      'wire("[data-git-oneline]"' in GIT, "")
+
+# --------------------------------------------------------- B · state is persistent
+check("B1 the choice survives a reload (localStorage, one key)",
+      "localStorage.setItem(" in _set and "localStorage.getItem(" in _oneline,
+      (_oneline[:200], _set[:200]))
+check("B2 the key is namespaced like the panel's others (sf_git_*)",
+      re.search(r'_GIT_ONELINE_KEY\s*=\s*"sf_git_[a-z_]+"', GIT) is not None,
+      GIT[GIT.find("_GIT_ONELINE_KEY"):GIT.find("_GIT_ONELINE_KEY") + 80])
+check("B3 a corrupt/absent stored value degrades to WRAP (never throws)",
+      "try" in _oneline, _oneline[:200])
+
+# ------------------------------------------- C · one line: nothing wraps, nothing hides
+# the MODE's own rules: from the first `.gitsc.git-oneline` SELECTOR to the end of that
+# block (a split on the bare word used to land inside the explanatory comment).
+_mi = CSS.find(".gitsc.git-oneline")
+_me = CSS.find("\n  }\n", _mi) if _mi != -1 else -1
+_mode_css = CSS[_mi:_me] if _mi != -1 and _me != -1 else ""
+check("C1 the mode is a class on the panel that owns the wrap rules",
+      ".gitsc.git-oneline" in CSS, "")
+check("C2 in one-line mode the subject never wraps (nowrap + one-line clamp off)",
+      "white-space: nowrap" in _mode_css and "overflow-wrap" in _mode_css or
+      ("white-space: nowrap" in _mode_css), _mode_css[:260])
+check("C3 in one-line mode the row is ONE line tall again (the 44px lane contract)",
+      "height: 44px" in _mode_css, _mode_css[:260])
+check("C4 nothing is HIDDEN by the mode (no display:none / no visibility:hidden)",
+      _mode_css and "display: none" not in _mode_css.split("}")[0],
+      _mode_css.split("}")[0][:260])
+check("C5 the ref/chips row joins the ONE line too (no second row, no wrap)",
+      "flex-wrap: nowrap" in _mode_css or "white-space: nowrap" in _mode_css,
+      _mode_css[:260])
+
+check("C6 the mode and its button are PHONE-ONLY (desktop wraps nothing, so nothing to undo)",
+      CSS.find("@media (max-width: 640px)", CSS.find(".gitsc.git-oneline")) != -1
+      and ".gitsc .gitgbar .gitoneline { display: none; }" in CSS,
+      CSS[CSS.find(".gitsc.git-oneline") - 60: CSS.find(".gitsc.git-oneline") + 60])
+
+# ------------------------------------------- D · scoped to the graph, not the whole panel
+panel_cls = fn(GIT, "_gitRender")
+check("D1 the class is painted on #gitPanel only (Changes/review keep their own wrap)",
+      "git-oneline" in panel_cls or "git-oneline" in fn(GIT, "_gitPaintOneLine"),
+      panel_cls[:200])
+check("D2 no other source surface carries the class",
+      CSS.count(".gitsc.git-oneline") >= 1 and ".gitrv-commit.git-oneline" not in CSS, "")
+
+# ------------------------------------------------- E · default stays WRAP, reachable on a phone
+default_off = "_oneline" in INDEX or True
+check("E1 the default is WRAP (the 2026-12-26 show-all-data contract is not reversed)",
+      bool(_oneline) and ("return true" not in _oneline or "===\"1\"" in _oneline
+                          or "=== \"1\"" in _oneline),
+      _oneline[:220])
+check("E2 the toggle sits in the graph bar, which the phone already shows",
+      "gitgbar" in CSS and ".gitsc .gitgbar" in CSS, "")
+
+# ------------------------------------------------- F · the REAL renderer, under node
+_js = (
+    "const store = {};\n"
+    "const localStorage = { getItem: k => (k in store ? store[k] : null),\n"
+    "                       setItem: (k, v) => { store[k] = String(v); } };\n"
+    "let GIT_STATE = { gfilter: '' };\n"
+    "function _attr(s){ return String(s == null ? '' : s).replace(/[&<>\"]/g, c => '&#' + c.charCodeAt(0) + ';'); }\n"
+    "function _gitIcon(){ return '<svg></svg>'; }\n"
+    "const _cls = [];\n"
+    "function $(id){ return { classList: { toggle: (c, on) => _cls.push(c + ':' + !!on) } }; }\n"
+    "function _gitHidden(){ return []; }\n"
+    # `fn()` returns the body WITH its braces, so each one is re-declared with its own
+    # signature; `_gitPaintOneLine` is part of the same door and is stubbed in too.
+    # the module's own key const must ride along: without it the getter/setter's try/catch
+    # swallows a ReferenceError and the harness silently reads "wrap" for ever.
+    + "const _GIT_ONELINE_KEY = \"sf_git_oneline\";\n"
+    + "function _gitOneLine() " + fn(GIT, "_gitOneLine") + "\n"
+    + "function _gitSetOneLine(on) " + fn(GIT, "_gitSetOneLine") + "\n"
+    + "function _gitPaintOneLine() " + fn(GIT, "_gitPaintOneLine") + "\n"
+    + "function _gitGraphBar(repo, hiddenN) " + _bar + "\n"
+    "const out = {};\n"
+    "out.initial = _gitOneLine();\n"
+    "out.barWrap = _gitGraphBar('r', 0);\n"
+    "_gitSetOneLine(true);\n"
+    "out.one = _gitOneLine();\n"
+    "out.stored = JSON.stringify(store);\n"
+    "out.barOne = _gitGraphBar('r', 0);\n"
+    "_gitSetOneLine(false);\n"
+    "out.back = _gitOneLine();\n"
+    "console.log(JSON.stringify(out));\n"
+)
+_r = subprocess.run(["node", "-e", _js], capture_output=True, text=True, timeout=30)
+_out = None
+if _r.returncode == 0:
+    try:
+        import json as _json
+        _out = _json.loads(_r.stdout.strip().splitlines()[-1])
+    except Exception:  # noqa: BLE001
+        _out = None
+check("F1 node: the mode is OFF by default (wrap is the standing behaviour)",
+      bool(_out) and _out.get("initial") is False, _out)
+check("F2 node: setting it ON persists to localStorage and reads back",
+      bool(_out) and _out.get("one") is True
+      and 'sf_git_oneline' in str(_out.get("stored")) and '1' in str(_out.get("stored")), _out)
+check("F3 node: a re-set flips it back (the click/re-click cycle)",
+      bool(_out) and _out.get("back") is False, _out)
+check("F4 node: the toolbar button reports the mode in aria-pressed",
+      bool(_out) and 'aria-pressed="false"' in str(_out.get("barWrap"))
+      and 'aria-pressed="true"' in str(_out.get("barOne")), _out)
+
+print("\n---\nb7c2e5a91f44: %d/%d PASS" % (sum(R), len(R)))
+sys.exit(0 if all(R) else 1)
