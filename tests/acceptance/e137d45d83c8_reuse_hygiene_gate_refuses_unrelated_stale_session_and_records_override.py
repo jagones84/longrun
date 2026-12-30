@@ -93,5 +93,26 @@ finally:
 check("E1 unreadable ledger refused (fail-closed)", r.get("ok") is False and r.get("code") == "reuse_hygiene_reset_required", r)
 check("E2 refusal names the read failure", "ledger corrupt" in str(r.get("error") or ""), r)
 
+# G: the WIRING — the gate is enforced by agentcall._launch itself, not only by
+# calling check_reuse directly (review ai:3:0: the stated purpose was untested).
+from longrun.agent import agents as _A
+from longrun.tools.promoted import agentcall as _AC
+
+_stale = _A.REGISTRY.designate("sess_stale_w", name="StaleW", role="builder")["agent"]
+seed("sess_stale_w", ["write a haiku about autumn leaves"])
+res = _AC._launch({"agents": [_stale["id"]], "aim": "fix the login bug in auth.py",
+                   "stage_only": True}, run_id="sess_lead")
+check("G1 agentcall._launch REFUSES a stale worker and names sessions.reset",
+      res.get("ok") is False and "sessions.reset" in str(res.get("error") or ""), res)
+check("G2 the refusal carries the machine-readable code",
+      res.get("code") == "reuse_hygiene_reset_required", res.get("code"))
+res2 = _AC._launch({"agents": [_stale["id"]], "aim": "fix the login bug in auth.py",
+                    "stage_only": True, "reuse": "as_is"}, run_id="sess_lead")
+check("G3 reuse='as_is' is routed through the launch and NOT refused by the gate",
+      "reuse hygiene" not in str(res2.get("error") or ""), res2.get("error"))
+check("G4 the override was recorded by the launch path",
+      any(x.get("session") == "sess_stale_w" for x in rh.recorded_overrides()),
+      rh.recorded_overrides())
+
 print("\n%d/%d checks passed"%(len(CHECKS)-len(FAILED),len(CHECKS)))
 if FAILED: print("FAILED: "+", ".join(FAILED)); sys.exit(1)
