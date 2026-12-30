@@ -1058,11 +1058,15 @@ function _gitGraphCommits(commits, repo) {
 /* 2026-12-30 (operator, mobile screenshot: *"I want a mode (button in source panels?)
    to put comments on branch trees in one line (not wrapped). Clicking and re-clicking
    would toggle between wrap and non-wrap, so that in non-wrap mode, I can see much more
-   compact lines. in mobile mode"*). The phone's 2026-12-26 contract WRAPS every datum so
+   compact lines. in mobile mode"*). The 2026-12-26 contract WRAPS every datum so
    none is lost — right by default, but a merge subject then eats 3-4 lines and three
    commits fill the screen. This is the MODE that stops the wrap on demand: ONE boolean,
    persisted per browser, painted as `#gitPanel.git-oneline` — the geometry lives in
-   app.css (`.gitsc.git-oneline`), and NOTHING is hidden either way. */
+   app.css (`.gitsc.git-oneline`), and NOTHING is hidden either way.
+   2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
+   version and not the desktop? They shall be equal"*): the wrap is the graph's default
+   at EVERY width, so the toggle is offered at every width too — one mode, one memory,
+   no dead control on either surface. */
 const _GIT_ONELINE_KEY = "sf_git_oneline";
 function _gitOneLine() {
   try { return localStorage.getItem(_GIT_ONELINE_KEY) === "1"; }
@@ -1095,7 +1099,8 @@ function _gitGraphBar(repo, hiddenN) {
     // 2026-12-30 (operator: *"a mode … to put comments on branch trees in one line (not
     // wrapped). Clicking and re-clicking would toggle"*): ONE toggle, the glyph = the
     // STATE (the apprPill pattern), aria-pressed = the machine-readable half, the
-    // tooltip names the act. It sits in the bar the phone already shows.
+    // tooltip names the act. It sits in the bar at EVERY width (2026-12-31: the mode
+    // it drives applies at every width, so neither surface gets a dead control).
     + '<button class="ghost gita gitoneline" data-git-oneline="1" data-repo="' + _attr(repo)
     + '" aria-pressed="' + (_gitOneLine() ? "true" : "false") + '"'
     + ' aria-label="one line per commit"'

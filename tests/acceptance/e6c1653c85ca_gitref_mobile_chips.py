@@ -127,9 +127,15 @@ check("D3 no fix raised the row height",
 
 # ---- E. the subject is still the elastic one -------------------------------
 _sub = block(".gitsc .gitgsub")
-check("E1 the subject stays elastic and ellipsized (it is the least critical label)",
-      "flex: 1" in _sub and "min-width: 0" in _sub and "text-overflow: ellipsis" in _sub,
-      _sub.strip()[:100])
+_mode_sub = block(".gitsc.git-oneline .git-graph > .gitgrow .gitgsub")
+# 2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile version
+# and not the desktop? They shall be equal"*): the graph wraps by default at EVERY width,
+# so the WRAP is the base rule and the ELLIPSIS belongs to the one-line mode (the graph
+# bar's toggle). The subject is still the elastic, least-critical label on the row.
+check("E1 the subject stays elastic; the one-line mode is what ellipsizes it",
+      "flex: 1" in _sub and "min-width: 0" in _sub
+      and "text-overflow: ellipsis" in _mode_sub,
+      (_sub.strip()[:100], _mode_sub.strip()[:100]))
 # 2026-12-07: the chips moved to the SECOND line (GitLens), so they follow the
 # two-line block instead of the subject; they are still emitted by the same row.
 check("E2 the markup still emits the chips in the row (now on the meta line)",

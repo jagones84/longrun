@@ -284,17 +284,17 @@ check("ui: the author avatar is the REAL GitHub picture (identicon fallback, one
       and "function _gitHash(s)" in UI and "_gitAvatar(c.author)" in _row
       and 'https://github.com/" + encodeURIComponent(login) + ".png' in UI
       and 'class="gitav-img"' in UI and 'onerror="this.remove()"' in UI)
-check("css: the real avatar rides over the identicon; a graph row is exactly the lane height",
+check("css: the real avatar rides over the identicon; a graph row carries the lane floor",
       ".gitsc .gitgav.gitidicon" in UI and ".gitsc .gitav-img {" in UI
-      and ".gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }" in UI)
+      and ".gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }" in UI)
 check("ui: the day header repaints ONLY the lanes at the row's TOP (no phantom lane)",
       "const lanes2 = (row.up || []).concat([row.lane], row.incoming || [])" in UI
       and "row.down || [], row.curves" not in UI)
 # 2026-12-07 (operator: *"WIP va dentro un text box … di lato che spezza la linea"*):
-# the WIP label is a framed CARD wrapping only the text, exactly the lane height so
-# its line reaches the commit below; the lanes themselves never sit under the frame.
-check("css: the WIP card frames the TEXT only, exactly the lane height (connected)",
-      ".gitsc .git-graph > .gitgrow.gitwc { height: 44px; }" in UI
+# the WIP label is a framed CARD wrapping only the text, carrying the lane FLOOR (44px)
+# so its line reaches the commit below; the lanes themselves never sit under the frame.
+check("css: the WIP card frames the TEXT only, on the lane floor (connected)",
+      ".gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }" in UI
       and ".gitsc .gitwcbox {" in UI
       and "border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));" in UI)
 # 2026-12-07 (operator: *"alcuni WIP non si vedono proprio … mostra i WIP di tutti"*):
