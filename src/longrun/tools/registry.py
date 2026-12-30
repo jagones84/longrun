@@ -1801,6 +1801,10 @@ _SUBTOOL_REQUIRED = {
     # paired gate runs only when they are supplied); measure needs the four fields
     # that carry the external number; capability reads nothing.
     "improve.capability": [],
+    # 2026-12-30: the pending-backlog read takes NO argument. Without this entry
+    # it inherited the namespace-level required ["action","scope"], so a caller
+    # had to invent a scope for a verb that ignores it.
+    "improve.backlog": [],
     "improve.measure": ["name", "benchmark", "metric", "value"],
     "improve.promote": ["path"],
     # EV-14: forge needs only the draft folder. Without this row the canonical
