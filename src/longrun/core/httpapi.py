@@ -1473,7 +1473,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                             # headless caller) are excluded, and a goal turn is
                             # owned by the goal supervisor above.
                             try:
-                                _continue_remains_after_turn(sess, result=goal_reply)
+                                continue_remains_after_turn(sess, result=goal_reply)
                             except Exception:  # noqa: BLE001 — never wedge a turn
                                 pass
                         # 2026-12-09: a steer/notice stranded by this turn must run.

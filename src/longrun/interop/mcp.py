@@ -444,6 +444,18 @@ def handle(msg, api):
                              "one script that composes several calls — only its stdout "
                              "returns."),
         })
+    if method == "server/discover":
+        # 2026-07-28 stateless discovery: a client learns identity,
+        # supported protocols and capabilities with no handshake. Answer
+        # for any caller (never refused), echoing the requested protocol
+        # when it is one we support.
+        want = _request_protocol(msg)
+        return _ok(msg_id, {
+            "protocolVersion": want,
+            "protocolVersions": list(SUPPORTED_PROTOCOLS),
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": SERVER_INFO,
+        })
     if method == "ping":
         return _ok(msg_id, {})
     if method == "tools/list":
