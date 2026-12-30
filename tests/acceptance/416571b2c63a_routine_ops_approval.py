@@ -34,6 +34,15 @@ from longrun.core import api_v02     # noqa: E402,F401
 from longrun.core import settings    # noqa: E402
 from longrun.model import context_engine  # noqa: E402
 from longrun.tools import registry    # noqa: E402
+# 2026-12-30: section E below saves the compaction form. `compaction_config._LOCAL_PATH`
+# used to be a fixed REPO path, so this test wrote the OPERATOR'S live
+# config/compaction.local.yaml — on 2026-12-30 12:32:37 that replaced the 50/20 he had
+# just saved from the UI with this fixture's 72/55. The module now resolves through
+# LONGRUN_CONFIG_OVERLAY_DIR, and the battery sets it; a STANDALONE run still needs
+# the redirect, like every other test that touches a writer (388aa8c5a8cf).
+from longrun.model import compaction_config  # noqa: E402
+compaction_config._LOCAL_PATH = os.path.join(TMP, "compaction.local.yaml")
+compaction_config.reset_cache()
 
 results = []
 

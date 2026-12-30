@@ -77,7 +77,8 @@ _cache = {"sig": None, "cfg": None}
 CONFIG_PATH = os.path.join(paths.REPO_ROOT, "config", "market.yaml")
 # 2026-12-12: the WebUI writes its overrides to a SIBLING overlay (Settings ▸ Tools),
 # exactly like `compaction.local.yaml` / `rerank`. The shipped file keeps its comments.
-CONFIG_LOCAL_PATH = os.path.join(paths.REPO_ROOT, "config", "market.local.yaml")
+CONFIG_LOCAL_PATH = paths.config_overlay_path(os.path.join(paths.REPO_ROOT, "config"),
+                                             "market.local.yaml")
 
 
 def _config_path():

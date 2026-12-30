@@ -47,6 +47,7 @@ import threading
 import time
 
 from longrun.util import osutil
+from longrun.util import paths
 from longrun.util.dataio import read_yaml, dump_yaml
 from longrun.util.fswrite import write_json  # 3e2ec5d94cc6: atomic local MCP config
 from longrun.util.fswrite import write_text
@@ -57,7 +58,8 @@ CONFIG_PATH = os.path.join(REPO, "config", "mcp_clients.yaml")
 CONFIG_JSON_PATH = os.path.join(REPO, "config", "mcp_clients.json")
 # JAG-108: user-added clients live in a LOCAL, gitignored file so tokens/paths
 # never reach the tracked repo (workspace rule: no secrets in the repository).
-CONFIG_LOCAL_PATH = os.path.join(REPO, "config", "mcp_clients.local.yaml")
+CONFIG_LOCAL_PATH = paths.config_overlay_path(os.path.join(REPO, "config"),
+                                             "mcp_clients.local.yaml")
 CONFIG_LOCAL_JSON_PATH = os.path.join(REPO, "config", "mcp_clients.local.json")
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")

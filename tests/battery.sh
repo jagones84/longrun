@@ -340,6 +340,7 @@ _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit c
   LONGRUN_MATRIX_SRC="$2/matrix_src" \
   LONGRUN_MATRIX_DOT="$2/matrix_dot" \
   LONGRUN_ROUTING_OVERLAY="$2/cfg/routing.overlay.yaml" \
+  LONGRUN_CONFIG_OVERLAY_DIR="$2/cfg" \
   LONGRUN_OPTIMIZER=0 \
   LONGRUN_OFFLINE=1 \
   python3 "$1" > "$2/log" 2>&1

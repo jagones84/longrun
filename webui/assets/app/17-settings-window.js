@@ -597,6 +597,15 @@ function settingsCategory(name) {
     if (typeof loadSettingsForms === "function") loadSettingsForms();
     if (typeof loadConfigFiles === "function") loadConfigFiles();
   }
+  // 2026-12-30 (operator: *"the compaction settings are not synced in real-time with
+  // the WebUI"*): the Compaction panel had NO branch here, so the one reloader
+  // (`settingsSyncFromBackend` → `settingsCategory(cur)`) that follows a BACKEND
+  // write of a config file did nothing for it: an agent, the CLI or a hand edit
+  // changed the policy and the visible form kept the numbers it was built with
+  // until the window was closed and reopened. Same door the Config panel uses.
+  else if (name === "compaction") {
+    if (typeof loadSettingsForms === "function") loadSettingsForms();
+  }
   else if (name === "tools" || name === "sandbox") {
     api("GET", "/api/tools").then(d => renderTools($("configPanel"), d)).catch(e => {
       json_pre($("configPanel"), { error: String(e) });
@@ -910,7 +919,11 @@ function openSettings(cat) {
   buildSettingsWin(); settingsWin().hidden = false;
   // JAG-499b: every structured config form lives in its OWN Settings panel, so
   // load them as soon as the window opens (not only when the Config tab is viewed).
-  if (typeof loadSettingsForms === "function" && !loadSettingsForms._loaded) {
+  // 2026-12-30: RE-READ on every open. The `_loaded` guard made the forms read
+  // `/api/settings` exactly once per page life, so a policy changed while the
+  // window was closed (CLI, another agent, a hand edit, a battery run) was only
+  // seen after a full reload — the operator's *"not synced in real-time"* report.
+  if (typeof loadSettingsForms === "function") {
     loadSettingsForms._loaded = true;
     loadSettingsForms();
   }

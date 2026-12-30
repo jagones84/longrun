@@ -70,10 +70,15 @@ check("A1 the policy path resolves to <repo>/config/compaction.yaml",
       os.path.isfile(cc.path())
       and os.path.normpath(cc.path()) == os.path.normpath(os.path.join(REPO, "config", "compaction.yaml")),
       cc.path())
+# 2026-12-30: the overlay is the SIBLING `config/compaction.local.yaml` — unless
+# `LONGRUN_CONFIG_OVERLAY_DIR` (the battery's isolation knob) relocates every
+# overlay out of the checkout, so an isolated test can never write the operator's.
+_ovl_dir = os.environ.get("LONGRUN_CONFIG_OVERLAY_DIR")
 check("A2 the overlay lives next to it as config/compaction.local.yaml",
-      os.path.dirname(cc.local_path()) == os.path.dirname(cc.path())
-      and os.path.basename(cc.local_path()) == "compaction.local.yaml",
-      cc.local_path())
+      os.path.basename(cc.local_path()) == "compaction.local.yaml"
+      and (os.path.dirname(cc.local_path()) == (os.path.abspath(_ovl_dir) if _ovl_dir
+           else os.path.dirname(cc.path()))),
+      (cc.local_path(), _ovl_dir))
 
 # ---- B) isolate the loader on a scratch pair --------------------------------
 MAIN = os.path.join(TMP, "compaction.yaml")

@@ -48,6 +48,37 @@ WEBUI_DIR = os.path.join(REPO_ROOT, "webui")
 MATRIX_SRC_DIR = os.environ.get("LONGRUN_MATRIX_SRC") or os.path.join(REPO_ROOT, "src", "Matrix")
 
 
+def config_overlay_path(repo_config_dir, name):
+    """Where a gitignored `<name>.local.yaml` overlay of a SHIPPED config lives.
+
+    2026-12-30 (operator: *"the compaction settings are not synced in real-time with
+    the WebUI; I changed my local config from the UI compaction settings to 50, 20
+    instead of 72, 55, but after commits and restart, it reset to defaults"*).
+
+    The shipped `config/<file>.yaml` is a tracked READ-ONLY base; the operator's
+    values live in a sibling `config/<file>.local.yaml` (`config/*.local.yaml` is
+    gitignored). Those sibling paths were `os.path.join(REPO_ROOT, "config", ...)`
+    at IMPORT time — so `LONGRUN_CONFIG_DIR` (what the battery's `_isolated_py` sets
+    for every test) could NOT move them: any acceptance test that saved a config
+    section wrote the operator's LIVE overlay, and the NEXT battery run replaced the
+    values the operator had just chosen from the UI with the test's fixture numbers
+    (measured: `config/compaction.local.yaml` carried 72/55 — the fixture of
+    `416571b2c63a_routine_ops_approval.py:97` — while the operator had saved
+    50/20).
+
+    `LONGRUN_CONFIG_OVERLAY_DIR` (set by the battery beside every other knob)
+    relocates EVERY overlay into the test's own temp dir while the shipped base
+    stays where it is. Unset (a live install) = the historical sibling path, so
+    nothing changes for the operator. `LONGRUN_ROUTING_LOCAL/_OVERLAY`,
+    `LONGRUN_PROVIDERS_LOCAL`, `LONGRUN_HOOKS_OVERLAY`, `LONGRUN_DECISIONS_OVERLAY`
+    and `LONGRUN_TRACE_POLICY_OVERLAY` keep their own, older spelling.
+    """
+    env = os.environ.get("LONGRUN_CONFIG_OVERLAY_DIR")
+    if env and env.strip():
+        return os.path.join(os.path.abspath(os.path.expanduser(env.strip())), name)
+    return os.path.join(repo_config_dir, name)
+
+
 def config_dir():
     """The bootstrap preference dir (tiny files only, never databases).
 

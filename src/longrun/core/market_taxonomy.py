@@ -23,7 +23,8 @@ from longrun.util import paths
 TAXONOMY_PATH = os.path.join(paths.REPO_ROOT, "config", "market_taxonomy.yaml")
 # 2026-12-12: the WebUI overlay (Settings ▸ Tools), sibling of the shipped file so
 # the shipped vocabulary and its comments stay intact.
-TAXONOMY_LOCAL_PATH = os.path.join(paths.REPO_ROOT, "config", "market_taxonomy.local.yaml")
+TAXONOMY_LOCAL_PATH = paths.config_overlay_path(os.path.join(paths.REPO_ROOT, "config"),
+                                                "market_taxonomy.local.yaml")
 FALLBACK = "Other"
 _cache = {"sig": None, "doc": None}
 

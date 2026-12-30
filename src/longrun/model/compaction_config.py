@@ -27,15 +27,22 @@ _LOCK = threading.Lock()
 # loader silently served the hard-coded defaults: every edit to the shipped policy
 # file was dead. Use the central anchor (4 levels up) instead.
 try:
+    from longrun.util import paths as _paths
     from longrun.util.paths import REPO_ROOT as _REPO
 except Exception:  # pragma: no cover — never let path setup break imports
+    _paths = None
     _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__)))))
 _PATH = os.path.join(_REPO, "config", "compaction.yaml")
 # JAG-487: user overrides saved by the WebUI live in a SIBLING overlay, exactly like
 # `providers.local.yaml` / `mcp_clients.local.yaml`. The shipped file keeps its
 # comments; the overlay wins key-by-key and is hot-reloaded with it.
-_LOCAL_PATH = os.path.join(os.path.dirname(_PATH), "compaction.local.yaml")
+# 2026-12-30: through the isolation knob — this overlay sat at a fixed REPO path, so
+# an acceptance test that saved the compaction form overwrote the OPERATOR's live
+# values (see paths.config_overlay_path for the incident).
+_LOCAL_PATH = (_paths.config_overlay_path(os.path.dirname(_PATH), "compaction.local.yaml")
+               if _paths is not None
+               else os.path.join(os.path.dirname(_PATH), "compaction.local.yaml"))
 
 # Defaults match the values recommended in config/compaction.yaml. If the file
 # disappears or a key is missing we still behave sensibly (the values match

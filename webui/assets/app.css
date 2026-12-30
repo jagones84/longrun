@@ -4099,47 +4099,49 @@
      Declared after that block so the mode wins the cascade where it applies. */
   @media (max-width: 640px) {
 
+    /* 2026-12-30 (operator: *"the source panel one line no wrap view is not done
+       correctly aesthetic"*, phone screenshot showing the subject painted OVER the
+       author chip). ONE line per commit at the SAME 44px lane geometry, every datum
+       still in the DOM. The phone's two-line anatomy is what made a row 84-99px;
+       this mode folds the SAME fields back into the 44px contract by letting each
+       one ellipsize instead of hiding it.
+       Measured at 390px BEFORE this rewrite (scratch probe): the subject box ran
+       [81,272] inside a [57,248] line — 18px OVER the actor chip — and `.gitgau` /
+       `.gitgtime` spilled past the row. Cause: `.gitgsub` was `flex: 1 0 auto`
+       (shrink weight 0) on a nowrap line whose PARENT still took the flex item's
+       automatic minimum size (437px measured inside a 328px `.gitgb`), so nothing
+       could give width back. AFTER: row 44px, subject 304px ellipsized, refs 135px,
+       meta 130px, zero overlapping boxes, zero spill. */
     .gitsc.git-oneline .git-graph > .gitgrow,
     .gitsc.git-oneline .git-graph > .gitgrow.gitg2,
     .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: 44px; min-height: 44px; }
     .gitsc.git-oneline .git-graph > .gitgrow { align-items: center; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgb { line-height: 1.25; }
-    /* the two rows of the commit collapse into ONE: subject · chips · sha · author · time */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgl1 { flex-wrap: nowrap; }
-    /* The second row shares the SAME line as the subject on a desktop, but on a phone it
-       must not keep its natural width: measured at 390px the meta alone held 132px, so the
-       subject could not take it (credit: the 2026-12-25 owner/life rule). Nowrap + a real
-       min-width:0 on BOTH rows lets each chat fragment ellipsize instead of pushing the
-       row out. */
-    /* The subject keeps the MAJORITY of the line: the meta group (actor · refs ·
-       sha/author/age) is capped at 40% so a one-line row still reads as a commit
-       message and not as an ellipsis. Measured at 390px: without the cap the two rows
-       split the 328px evenly (158/164) and the subject lost its message. */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 { flex-wrap: nowrap; min-width: 0;
-      max-width: 40%; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { display: inline-flex; gap: 6px; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgb { flex-direction: row; align-items: baseline;
-      gap: 6px; }
-    /* The subject is the prose and keeps its width: it shrinks LAST (weight 0) while the
-       meta yields FIRST (weight 100) — the WIP-owner rule of 2026-12-25, applied here.
-       Measured on the phone fixture at 390px: with the meta rigid the subject got 134px of
-       328 (41%); yielding, it gets the room that makes the one line worth reading. */
+    /* the two lines of the commit stay two lines (they FIT in 44px): line 1 subject,
+       line 2 chips + sha/author/age — the desktop anatomy, unwrapped. */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgb {
+      flex-direction: column; align-items: stretch; justify-content: center;
+      gap: 1px; line-height: 1.25; }
+    /* `flex: 0 0 auto` is what makes each line take the COLUMN's width: a nowrap
+       flex line otherwise reports its intrinsic 437px and the subject never shrinks
+       (measured), even with min-width:0 on the line itself. */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgl1 { flex: 0 0 auto; flex-wrap: nowrap;
+      min-width: 0; overflow: hidden; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 { flex: 0 0 auto; flex-wrap: nowrap;
+      min-width: 0; max-width: none; overflow: hidden; }
     .gitsc.git-oneline .git-graph > .gitgrow .gitgsub {
-      flex: 1 0 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden;
+      flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; overflow: hidden;
       text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta {
-      flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
-      text-overflow: ellipsis; }
-    /* the sha is the commit's IDENTITY: it yields after the refs, never before them */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 100 auto; overflow: hidden; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgau { overflow: hidden;
-      text-overflow: ellipsis; }
-    /* the ref chips keep their names (no display:none) but stop wrapping the row */
+    /* the ref chips keep their names: they yield width after the subject, one line only */
     .gitsc.git-oneline .git-graph > .gitgrow .gitgrefs {
       flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
     .gitsc.git-oneline .git-graph > .gitgrow .gitref { white-space: nowrap;
-      word-break: normal; overflow: hidden; text-overflow: ellipsis; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 > .u-f1 { display: block; }
+      overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+    /* sha · author · age keep their column: the id is rigid, the author gives first */
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 0 auto; min-width: 0;
+      gap: 5px; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 0 auto; overflow: visible; }
     .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; }
     /* a WIP card keeps its one-line shape too — the dotted node stays centred */
