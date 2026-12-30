@@ -509,12 +509,11 @@ async function toggleRemainsLoop() {
     const cur = await api("GET", "/api/tools");
     const x = (cur && cur.turn_verify) || {};
     const next = !x.remains_loop;
+    // 2026-12-30: PARTIAL save — only remains_loop. Re-posting the whole block read
+    // a moment earlier clobbered any concurrent Settings edit (and was one of the
+    // paths that silently reset the loop); the backend merges per key.
     const r = await api("POST", "/api/tools", {turn_verify: {
-      enabled: x.enabled !== false,
-      model: x.model || "",
-      max_rounds: (x.max_rounds ?? 2),
       remains_loop: next,
-      remains_max_rounds: (x.remains_max_rounds ?? 3),
     }});
     if (!r || r.ok === false) throw new Error((r && r.error) || "save failed");
     const y = (r && r.turn_verify) || {};

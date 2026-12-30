@@ -151,9 +151,16 @@ check("1d it carries the STATE by aria-pressed and keeps the tooltip name",
       and 'el.title = "remains loop: "' in _paint
       and "Click to toggle." in _paint, _paint[:250])
 
-check("1e app.css marks the ON state from the glyph alone (accent fill + hairline)",
+# 2026-12-30 follow-up (operator: "I can't understand if it's now on or off"): ON is
+# no longer a 16% tint with an accent glyph — it is a SOLID accent fill with the glyph
+# in the dark ink colour, re-declared after the `.pill.sbox` reset. Measured in a real
+# browser (probe in b8e4c91a2f07): the old tint computed to transparent in both states.
+check("1e app.css marks the ON state as a solid fill (not a tint), after the sbox reset",
       '#topbar #remainsPill[aria-pressed="true"]' in CSS
-      and "color: var(--acc);" in CSS.split('#topbar #remainsPill[aria-pressed="true"]')[1].split("}")[0])
+      and "background: var(--acc);" in CSS.split('#topbar #remainsPill[aria-pressed="true"]')[1].split("}")[0]
+      and "color: var(--bg);" in CSS.split('#topbar #remainsPill[aria-pressed="true"]')[1].split("}")[0]
+      and CSS.find('#topbar #remainsPill[aria-pressed="true"] { background: var(--acc);')
+          > CSS.find('#topbar .pill.sbox {'))
 check("1f every phone tier gives it the same box as its neighbours (30/28/25 px)",
       "#topbar #remainsPill { width: 30px; height: 30px; min-height: 30px; padding: 0; }" in CSS
       and "#topbar #remainsPill { width: 28px; height: 28px; min-height: 28px; }" in CSS
