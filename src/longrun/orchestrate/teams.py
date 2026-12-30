@@ -25,8 +25,7 @@ from longrun.model import context_limits as ctx_limits
 
 _LOCK = threading.RLock()
 _LOG = logging.getLogger(__name__)
-TEAMS_FILE = os.environ.get("LONGRUN_TEAMS_FILE") or os.path.join(
-    paths.DATA_DIR, "teams.json")
+TEAMS_FILE = paths.registry_file("LONGRUN_TEAMS_FILE", "teams.json")
 
 # A small, deterministic palette so a team always has a usable symbol + colour.
 PALETTE = [
@@ -436,7 +435,7 @@ class TeamRegistry:
                 "leads": leads, "local_kept": local_kept,
                 "lead_model": lead_model, "member_model": member_model}
 
-    def drop_agent(self, aid):
+    def drop_agent(self, aid, session_id=None):
         """Remove an agent id from EVERY team (called when an agent is released).
 
         J63.1: deliberately does NOT clear `intended_teams` on the agent
@@ -444,10 +443,23 @@ class TeamRegistry:
         tombstone, and only a re-live designation may recover membership.
         Explicit operator removals go through remove_member/set_members,
         which do clear the intent.
+
+        J64.1: when `session_id` is given, refuse to strip an id that names
+        a LIVE agent belonging to a DIFFERENT session — a colliding id from
+        another (temp) registry must never strip the real agent's membership.
         """
         aid = str(aid or "").strip()
         if not aid:
             return {"ok": False}
+        if session_id is not None:
+            try:
+                from longrun.agent import agents as _agents_mod
+                for _rec in _agents_mod.REGISTRY.list()["agents"]:
+                    if _rec.get("id") == aid and str(_rec.get("session") or "") != str(session_id):
+                        _LOG.warning("J64.1 drop_agent refused: %s is live for session %s, not %s", aid, _rec.get("session"), session_id)
+                        return {"ok": False, "error": "foreign live agent", "agent": aid}
+            except Exception:  # noqa: BLE001 — guard must never block a legit release on lookup failure
+                pass
         with _LOCK:
             d = _load()
             changed = False

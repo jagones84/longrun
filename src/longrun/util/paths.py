@@ -189,6 +189,24 @@ LEGACY_HOME_DATA = (DATA_DIR if _LEGACY_HOME_DATA
 # while a legacy checkout is still being served).
 TARGET_DATA_DIR = os.path.join(HOME_DIR, "data")
 
+
+def registry_file(env_name, filename):
+    """J64.1: ONE home for registry-file defaults (agents/teams/jobs/routines).
+
+    Explicit env wins. Otherwise, when LONGRUN_AGENTS_FILE is redirected
+    (the common acceptance-test isolation), sibling registries co-locate in
+    that directory instead of falling back to the LIVE data dir — so a
+    direct test run that forgets LONGRUN_TEAMS_FILE cannot leak into live
+    teams.json. Production (no env) resolves to DATA_DIR/<filename>.
+    """
+    explicit = os.environ.get(env_name)
+    if explicit:
+        return explicit
+    agents_file = os.environ.get("LONGRUN_AGENTS_FILE")
+    if agents_file:
+        return os.path.join(os.path.dirname(os.path.abspath(agents_file)), filename)
+    return os.path.join(DATA_DIR, filename)
+
 # Session store. Overridable so tests/CI can run against a scratch directory
 # (`LONGRUN_SESSIONS_DIR`) without touching the live transcripts.
 SESSIONS_DIR = os.environ.get("LONGRUN_SESSIONS_DIR") or os.path.join(DATA_DIR, "sessions")

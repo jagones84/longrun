@@ -28,8 +28,7 @@ from longrun.util.fswrite import free_number, read_registry, retract_seq, safe_i
 
 _LOCK = threading.RLock()
 _LOG = logging.getLogger(__name__)
-AGENTS_FILE = os.environ.get("LONGRUN_AGENTS_FILE") or os.path.join(
-    paths.DATA_DIR, "agents.json")
+AGENTS_FILE = paths.registry_file("LONGRUN_AGENTS_FILE", "agents.json")
 
 #: Agent codes that are RESERVED, not drawn from the sequence. The permanent
 #: system session (`architect`) is the harness's own supervisor: it exists
@@ -864,7 +863,7 @@ class AgentRegistry:
         if released:
             try:
                 from longrun.orchestrate import teams as teams_mod
-                teams_mod.REGISTRY.drop_agent(released)   # JAG-339: leave its teams
+                teams_mod.REGISTRY.drop_agent(released, session_id=str(session_id))   # JAG-339/J64.1
             except Exception:  # noqa: BLE001
                 pass
             try:
