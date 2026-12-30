@@ -2659,6 +2659,22 @@ def cmd_deviation_disclosure(args):
     _emit(deviation_disclosure, out)
 
 
+def cmd_observation_continuity(args):
+    """Round 193 (Mastra Observational Memory + Anthropic Agent "Dreaming", 2026): a failed observation step aborts the run, never a corrupted picture."""
+    from longrun.harness.checks import observation_continuity
+    doc = _load_doc(args, "observation-continuity append-only|continuity|audit|advise FILE.json")
+    if args.action == "append-only":
+        out = observation_continuity.append_only(
+            doc.get("observation_log") or doc.get("entries") or doc)
+    elif args.action == "continuity":
+        out = observation_continuity.continuity(doc.get("record") or doc)
+    elif args.action == "audit":
+        out = observation_continuity.audit(doc.get("record") or doc)
+    else:
+        out = observation_continuity.advise(doc.get("profile") or doc)
+    _emit(observation_continuity, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8146,6 +8162,13 @@ def _build_parser():
                    help="JSON: {steps:[{key, expected?, actual?, deviated?, disclosed?, escalated?, "
                         "disclosure_requested?}]} or {step} or {profile}")
     p.set_defaults(fn=cmd_deviation_disclosure)
+    p = sub.add_parser("observation-continuity",
+                       help="observation continuity: a failed observation step aborts the run, never a corrupted picture")
+    p.add_argument("action", choices=["append-only", "continuity", "audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {observation_log:[{id?, date?, ts?, observed_at?}], observer_ok?, buffer_ok?, "
+                        "reflector_ok?, summarizer_ok?, failed_steps?, aborted?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_observation_continuity)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
