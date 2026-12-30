@@ -7437,17 +7437,32 @@ def _harness_state_roots():
     # Every managed root the paths module owns, by PATTERN rather than by a list
     # that goes stale: a new `*_DIR` (the Matrix bridge scaffolding bit us this
     # way) is excluded automatically.
+    # Container roots are NOT harness state: HOME_DIR (~/.longrun) and
+    # WORKSPACES_DIR (~/.longrun/workspaces) CONTAIN session workspaces.
+    # Excluding them made the read-back blind to every deliverable of a
+    # session whose workspace lives under ~/.longrun/workspaces/
+    # (autodebug 20261230-0112, REGRESSION of 20261229-1640). The state
+    # dirs INSIDE them (data/, matrix/, ...) are still excluded below.
+    _containers = set()
+    for _cn in ("HOME_DIR", "WORKSPACES_DIR"):
+        _cv = getattr(_p, _cn, None)
+        if isinstance(_cv, str) and os.path.isabs(_cv):
+            _containers.add(os.path.realpath(_cv))
     for _name in dir(_p):
         if not _name.endswith("_DIR") or _name == "REPO_ROOT":
             continue
+        if _name in ("HOME_DIR", "WORKSPACES_DIR"):
+            continue
         _v = getattr(_p, _name, None)
         if isinstance(_v, str) and os.path.isabs(_v):
+            if os.path.realpath(_v) in _containers:
+                continue
             roots.append(_v)
     for _name, _v in list(os.environ.items()):
         if not _name.startswith("LONGRUN_") or not _v:
             continue
         if _name.endswith("_DIR") or _name in ("LONGRUN_DB", "LONGRUN_HOOKS"):
-            if os.path.isabs(_v):
+            if os.path.isabs(_v) and os.path.realpath(_v) not in _containers:
                 roots.append(_v)
     return roots
 

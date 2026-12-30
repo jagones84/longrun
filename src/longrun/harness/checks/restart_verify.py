@@ -110,7 +110,28 @@ def _runtime_diff(served_commit):
             if p.strip() and p.startswith(RUNTIME_PREFIXES)]
 
 
+def _service_workdir():
+    out, _ = _sys("--user", "show", UNIT, "-p", "WorkingDirectory", "--value")
+    out = out.strip()
+    # Fail-safe: only an absolute path to an EXISTING directory counts. A
+    # stub/garbage value (e.g. a timestamp) must never trigger the skip —
+    # code_loaded then falls through to its timestamp/runtime-diff verdict.
+    if not out or out == "-" or not os.path.isabs(out):
+        return ""
+    real = os.path.realpath(out)
+    return real if os.path.isdir(real) else ""
+
+
 def check_code_loaded():
+    # code_loaded answers "is the new code serving" for the checkout the
+    # SERVICE runs from. Pointed at any other tree (an evolve worktree on a
+    # branch) HEAD predates the process by construction and every src/**
+    # commit reddens the branch battery (20261230-0045). Skip loudly there.
+    svc_dir = _service_workdir()
+    if svc_dir and os.path.realpath(REPO) != svc_dir:
+        return True, ("skipped: REPO %s != service WorkingDirectory %s — "
+                      "code_loaded only judges the service checkout"
+                      % (os.path.realpath(REPO), svc_dir))
     out, _ = _sys("--user", "show", UNIT, "-p", "ActiveEnterTimestamp",
                   "--value")
     started = _parse_ts(out)
@@ -161,8 +182,10 @@ def main():
         except Exception as e:  # noqa: BLE001 — a check must report, not raise
             ok, detail = False, "checker raised: %s" % e
         results.append(bool(ok))
+        # A skip is a PASS that must stay loud: show its reason, never hide it.
+        loud = (not ok) or ("skipped" in str(detail))
         print(("PASS " if ok else "FAIL ") + name
-              + ("" if ok else " :: " + str(detail)))
+              + ((" :: " + str(detail)) if loud else ""))
     print("\n%d/%d signs of life" % (sum(results), len(results)))
     return 0 if all(results) else 1
 
