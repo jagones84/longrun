@@ -111,9 +111,40 @@ check("D1 remove_member drops membership", aid2 not in TREG.members_of(tid),
 check("D2 remove_member also drops the intended team",
       tid not in (rec.get("intended_teams") or []), rec.get("intended_teams"))
 REG.release("s-worker")
-REG.designate("s-worker", name="Worker One", role="specialist", reports_to=mgr["id"])
+_again2 = REG.designate("s-worker", name="Worker One", role="specialist", reports_to=mgr["id"])
+aid3 = _again2["agent"]["id"]
 check("D3 after explicit removal, re-designation does NOT restore",
-      aid2 not in TREG.members_of(tid), TREG.members_of(tid))
+      aid3 not in TREG.members_of(tid), TREG.members_of(tid))
+
+# --- F: set_members / team delete / deleted-team filtering / promotion ----
+TREG.add_member(tid, aid3)
+check("F0 add_member re-records intent", tid in (REG.get("s-worker") or {}).get("intended_teams") or [], REG.get("s-worker"))
+TREG.set_members(tid, [mgr["id"]])
+check("F1 set_members removal clears intent",
+      tid not in ((REG.get("s-worker") or {}).get("intended_teams") or []), REG.get("s-worker"))
+TREG.add_member(tid, aid3)
+_tmp = TREG.create("TempTeam")["team"]
+TREG.add_member(_tmp["id"], aid3)
+TREG.delete(_tmp["id"])
+check("F2 team delete clears intent",
+      _tmp["id"] not in ((REG.get("s-worker") or {}).get("intended_teams") or []), REG.get("s-worker"))
+_gone = TREG.create("GoneTeam")["team"]
+TREG.add_member(_gone["id"], aid3)
+REG.release("s-worker")
+TREG.delete(_gone["id"])
+_again3 = REG.designate("s-worker", name="Worker One", role="specialist", reports_to=mgr["id"])
+aid4 = _again3["agent"]["id"]
+check("F3 a deleted team is not restored (and intent pruned)",
+      _gone["id"] not in (_again3["agent"].get("intended_teams") or [])
+      and _gone["id"] not in TREG.teams_of(aid4), _again3["agent"].get("intended_teams"))
+# session-kind birth record must not consume the tombstone; promotion restores
+TREG.add_member(tid, aid4)
+REG.release("s-worker")
+_birth = REG.designate("s-worker", kind="session")
+check("F4a birth record keeps the tombstone", _birth["agent"].get("kind") == "session", _birth)
+_prom = REG.designate("s-worker", name="Worker One", role="specialist", reports_to=mgr["id"])
+check("F4b promotion to org agent restores membership",
+      _prom["agent"]["id"] in TREG.members_of(tid), TREG.members_of(tid))
 
 # --- E: reference integrity flags a team-less org agent, LOUD ---------------
 payload = {

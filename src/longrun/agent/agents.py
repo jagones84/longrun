@@ -539,6 +539,12 @@ class AgentRegistry:
             try:
                 from longrun.orchestrate import teams as teams_mod
                 _aid = _res["agent"].get("id")
+                # Re-check under lock: the snapshot may be stale if the agent
+                # was released/reused after the agents lock was dropped.
+                with _LOCK:
+                    _live = _load()["agents"].get(sid)
+                if not _live or _live.get("id") != _aid:
+                    raise RuntimeError("agent record changed during designate")
                 _intended = [str(t) for t in (_res["agent"].get("intended_teams") or [])]
                 for _tid in list(_intended):
                     if teams_mod.REGISTRY.get(_tid):
@@ -734,8 +740,12 @@ class AgentRegistry:
                     elif not member:
                         cur = [t for t in cur if t != tid]
                     if cur:
+                        if list(rec.get("intended_teams") or []) == cur:
+                            return True
                         rec["intended_teams"] = cur
                     else:
+                        if not rec.get("intended_teams"):
+                            return True
                         rec.pop("intended_teams", None)
                     _save(d)
                     return True
