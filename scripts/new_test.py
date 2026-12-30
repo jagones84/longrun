@@ -32,6 +32,24 @@ ACCDIR = os.path.join(REPO, "tests", "acceptance")
 ID_LEN = 12
 
 
+def _acceptance_dir():
+    """The acceptance dir of the checkout the CALLER is working in (2026-12-30).
+
+    Register 2026-12-30-1930: an agent working in a linked evolve worktree ran
+    `python3 scripts/new_test.py "<goal>"` — the script resolved its root from
+    `__file__` (the MAIN checkout, because a worktree shares the file) and
+    created the pin there UNTRACKED, where the worktree's `git status` cannot
+    see it, `rm` is hard-denied and NUCLEOUS_PROTECTED blocks any move. A pin
+    must be born in the tree the agent is editing, so prefer the cwd when it
+    looks like a checkout (`<cwd>/tests/acceptance`), else keep the script's own
+    repo (an invocation from elsewhere keeps the old, predictable behaviour).
+    """
+    cwd = os.path.abspath(os.getcwd())
+    if os.path.isdir(os.path.join(cwd, "tests", "acceptance")):
+        return os.path.join(cwd, "tests", "acceptance")
+    return ACCDIR
+
+
 def _slug(text):
     """The normalised file-name fragment: lowercase words joined by underscores."""
     s = re.sub(r"[^a-z0-9]+", "_", str(text or "").strip().lower()).strip("_")
@@ -50,7 +68,7 @@ def test_filename(text):
 
 def allocate(text, accdir=None):
     """Create the test file atomically and return its path. Never overwrites."""
-    accdir = accdir or ACCDIR
+    accdir = accdir or _acceptance_dir()
     path = os.path.join(accdir, test_filename(text))
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
