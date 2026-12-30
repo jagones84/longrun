@@ -162,8 +162,26 @@ def _active():
 
 
 def self_target():
-    """True when THIS call evolves the harness itself (the SELF target)."""
-    return bool((_active() or {}).get("self", True))
+    """True when THIS call evolves the harness itself (the SELF target).
+
+    2026-12-30 (autodebug 20261230-1225): the test was the `self` FLAG only, so an
+    evolve call from the longrun workspace that omitted `self:true` resolved to the
+    SAME repo + branch but counted as a generic target — and `merge` then skipped
+    `_run_badge_sync`/`_run_arch_sync`. Six merges landed a stale README badge
+    that way. The target's REPO is what makes it the harness, not the spelling of
+    the call: a resolved repo equal to REPO is SELF.
+    """
+    tgt = _active() or {}
+    if tgt.get("self"):
+        return True
+    repo = str(tgt.get("repo") or "")
+    if repo:
+        try:
+            if os.path.realpath(repo) == os.path.realpath(REPO):
+                return True
+        except Exception:  # noqa: BLE001 — a path compare must never raise
+            pass
+    return False
 
 
 def _slug(path):
