@@ -531,6 +531,72 @@ try:
           (SA._trace_steps([{"i": 1}, {"i": 2}, {"i": 3}]),
            SA._trace_steps([{"i": 5}]), SA._trace_steps([])))
 
+    # G13b (round 5, finding 2): a NON-CUMULATIVE continuation whose first step
+    # repeats the previous first step must still be counted IN FULL — first-entry
+    # equality alone under-counted and let a child exceed max_steps.
+    _r13b = "run_non_cumulative"
+    TG.ensure(_r13b, session_id=_r13b, goal="nc objective")
+    _g13b = TG.load(_r13b)
+    if not TG.plan_nodes(_g13b):
+        TG.add_node(_g13b, "open step", source="stub")
+    G.start(_r13b, "nc objective")
+    _nc_rounds = {"n": 0}
+    _nc_max = []
+
+    def _nc_stub(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
+        _nc_rounds["n"] += 1
+        _nc_max.append(max_steps)
+        # each round returns a FRESH 2-step trace that starts at i=1 (same first
+        # entry as the previous round) — NOT cumulative.
+        return {"status": "done", "termination": "max_steps",
+                "summary": "r%d" % _nc_rounds["n"], "trace": [{"i": 1}, {"i": 2}]}
+
+    _saved_nc = A.agent_run_v2
+    A.agent_run_v2 = _nc_stub
+    _orig_vc13 = G.verify_config
+    G.verify_config = lambda: {"acceptance": False, "judge": True,
+                               "judge_model": "", "max_auto_rounds": 5}
+    try:
+        SA._goal_loop({"status": "done", "trace": [{"i": 1}, {"i": 2}]},
+                      _r13b, "nc objective", 6)
+    finally:
+        A.agent_run_v2 = _saved_nc
+        G.verify_config = _orig_vc13
+    check("G13b a NON-cumulative trace with a repeated first entry is counted in FULL (budget shrinks)",
+          bool(_nc_max) and max(_nc_max) < 6, _nc_max)
+
+    # G12b (round 5, finding 1): a CUMULATIVE tokens_spent (same run id) must not
+    # be double-subtracted — the allowance is tracked as the MAX-SEEN spend.
+    _tb12b = []
+
+    def _tb_stub_cum(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
+        _tb12b.append(_k.get("token_budget"))
+        return {"status": "done", "termination": "max_steps",
+                "summary": "cum", "trace": [{"i": 1}], "tokens_spent": 600}
+
+    _r12b = "run_tb_cum2"
+    TG.ensure(_r12b, session_id=_r12b, goal="cum objective")
+    _g12b = TG.load(_r12b)
+    if not TG.plan_nodes(_g12b):
+        TG.add_node(_g12b, "open step", source="stub")
+    G.start(_r12b, "cum objective")
+    _saved_cum = A.agent_run_v2
+    A.agent_run_v2 = _tb_stub_cum
+    _orig_vc12b = G.verify_config
+    G.verify_config = lambda: {"acceptance": False, "judge": True,
+                               "judge_model": "", "max_auto_rounds": 2}
+    try:
+        SA._goal_loop({"status": "done", "trace": [{"i": 1}],
+                       "tokens_spent": 600}, _r12b, "cum objective", 100,
+                      token_budget=1000)
+    finally:
+        A.agent_run_v2 = _saved_cum
+        G.verify_config = _orig_vc12b
+    # 600 cumulative reported twice must leave 400 — not 1000-600-600.
+    check("G12b a CUMULATIVE tokens_spent is not double-subtracted (max-seen spend)",
+          len(_tb12b) >= 2 and all(int(t) == 400 for t in _tb12b if t is not None),
+          _tb12b)
+
     # G14 (round 4, finding 6): bool is rejected as a number.
     _saved_st = G.status
     G.status = lambda rid: {"goal": {"objective": "x", "status": "active"},
@@ -578,8 +644,22 @@ try:
     _txt = (open(_src_p, encoding="utf-8").read()
             + open(_src_a, encoding="utf-8").read()
             + open(_src_s, encoding="utf-8").read())
-    check("F1 the prompt/schema documents the `goal_mode` opt-in on `subagent`",
-          "goal_mode" in _txt, "goal_mode missing from prompts/architect/subagent")
+    # 2026-12-31 (round 5, finding 3): assert the SPECIFIC documented phrase in
+    # prompts.py AND the goal_mode mention in the architect.py schema line — a
+    # miswired opt-in must fail this pin, not just a substring anywhere.
+    _prompts_txt = open(_src_p, encoding="utf-8").read()
+    _arch_txt = open(_src_a, encoding="utf-8").read()
+    # Escape-proof: inspect the SNIPPET around the opt-in, so the pin names the
+    # real documented phrase (the literal `\"goal_mode\":true` + the DURABLE text)
+    # regardless of how the source string is quoted.
+    _pi = _prompts_txt.find("goal_mode")
+    _snip = _prompts_txt[max(0, _pi - 12):_pi + 120] if _pi >= 0 else ""
+    check("F1 prompts.py documents the goal_mode opt-in on subagent (specific phrase)",
+          _pi >= 0 and "true" in _snip and "DURABLE /goal objective" in _snip,
+          _snip or "goal_mode opt-in phrase missing from prompts.py")
+    check("F1b the architect.py schema line names goal_mode for a CHILD run",
+          "goal_mode:true" in _arch_txt and "CHILD run" in _arch_txt,
+          "goal_mode missing from the architect.py schema description")
 finally:
     A.agent_run_v2 = _orig_run
     G.verify_config = _G_VERIFY_CONFIG

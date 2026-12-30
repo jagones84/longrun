@@ -1015,6 +1015,11 @@ def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds
     # BREAKS the loop instead of calling agent_run_v2 with token_budget=0.
     _tb_used = 0
     _tb_left = token_budget
+    # The trace a continuation returns for the SAME run id is normally the SAME
+    # list EXTENDED (cumulative). Prefix equality — not first-entry equality — is
+    # the signal: a fresh, non-cumulative trace that merely shares its first step
+    # with the previous one is still counted in FULL.
+    _prev_trace = list((result or {}).get("trace") or [])
     while True:
         verdict = _goal_mod.verify(run_id)
         if verdict.get("verified"):
@@ -1074,10 +1079,20 @@ def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds
             token_budget=_tb_left) or result
         if latest is not None:
             latest[0] = result
-        # 2026-12-31 (review): the run's trace is CUMULATIVE for one run id, so the
-        # step count is the HIGH-WATER mark of its monotonic step index — never a
-        # sum, never a first-element comparison.
-        spent_steps = max(spent_steps, _trace_steps((result or {}).get("trace")))
+        # 2026-12-31 (review): CUMULATIVE detection by PREFIX equality — the whole
+        # previous trace must be the new trace's head. A non-cumulative trace is
+        # counted in full even when its first step repeats the previous first step
+        # (first-entry equality alone under-counted and let a child exceed
+        # max_steps). Cumulative: high-water of the monotonic step index.
+        _new_trace = list((result or {}).get("trace") or [])
+        _cumulative = (bool(_prev_trace)
+                       and len(_new_trace) >= len(_prev_trace)
+                       and _new_trace[:len(_prev_trace)] == _prev_trace)
+        if _cumulative:
+            spent_steps = max(spent_steps, _trace_steps(_new_trace))
+        else:
+            spent_steps += len(_new_trace)
+        _prev_trace = _new_trace
         # Bound by the CONFIGURED cap (never a literal): `_cap` is goal_verify's
         # max_auto_rounds — the same number the chat goal loop obeys.
         if rounds >= _cap:
