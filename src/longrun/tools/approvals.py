@@ -360,7 +360,19 @@ def _improvement_view(proposal):
     elif scope == "matrix" and status == "pending" and not artifacts:
         blocked = "this Matrix proposal carries no artifact bundle — deny to clear it"
     delta = (proposal or {}).get("delta") or {}
-    if scope == "registry" and status == "pending" and delta:
+    # 2026-12-30: an undecided proposal must show HOW LONG it has waited and
+    # whether it can still land. Eight registry proposals sat 13 days with no
+    # age on any surface, and a stale anchor looked exactly like a live button.
+    # The staleness rule has ONE owner (`improve.stale_reason`), never a copy here.
+    age = 0.0
+    stale = ""
+    try:
+        from longrun.util import improve as _imp_view
+        age = _imp_view.age_days(proposal)
+        stale = _imp_view.stale_reason(proposal) or ""
+    except Exception:  # noqa: BLE001 — the inbox must render, never crash
+        stale = ""
+    if scope == "registry" and status == "pending" and delta and not stale:
         # 2026-11-17: an unusable registry delta must never be a live button. The
         # owner validator is asked here too, so a proposal that would drop rules
         # it never named (or names a rule that does not exist) is visibly blocked
@@ -372,6 +384,8 @@ def _improvement_view(proposal):
             _derr = ""
         if _derr:
             blocked = "this proposal cannot be applied: %s — deny it" % _derr
+    if status == "pending" and stale:
+        blocked = "%s — deny it" % stale
     # 2026-12-08: the row said `improve.registry`, which is NOT a verb the harness
     # has — the scope is `registry` and the DECISION is `improve.decide`
     # (`util/improve.py:decide`, reached by `POST /api/approvals/<id>`). The label
@@ -409,6 +423,9 @@ def _improvement_view(proposal):
         "draft": draft,
         "can_approve": bool(scope and status == "pending" and not blocked),
         "blocked_reason": blocked,
+        # 2026-12-30: age in days since the proposal was written (0.0 when the
+        # timestamp is unusable) — an undecided proposal must not be timeless.
+        "age_days": age,
     }
 
 

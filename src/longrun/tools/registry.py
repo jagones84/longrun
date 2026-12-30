@@ -1052,7 +1052,8 @@ LEGACY_SCHEMAS = {
             "action": {"type": "string",
                        "enum": ["propose", "mine", "evolve", "verify", "promote",
                                 "forge", "abstract", "discard", "review", "review_apply", "scan", "ledger",
-                                "repairs", "repair-fixed", "capability", "measure"],
+                                "repairs", "repair-fixed", "capability", "measure",
+                                "backlog"],
                        "default": "propose"},
             "scope": {"type": "string",
                       "enum": ["skill", "project", "global", "mine", "review", "scan"],
@@ -1661,6 +1662,9 @@ _SUBTOOL_FIELDS = {
         # one repair it accepts (completing a trim interrupted by a crash).
         "ledger": ["repair"],
         "capability": [],
+        # 2026-12-30: the undecided-proposal backlog as ONE cheap read
+        # ({pending, oldest_age_days, by_scope}) — derived from list_proposals.
+        "backlog": [],
         "measure": ["name", "benchmark", "metric", "value", "reference", "date"],
         "repairs": ["limit", "min_severity", "since"],
         # Round 34: the closing act of a repair — record the commit that applied
