@@ -66,9 +66,9 @@ UI = read("webui", "assets", "app", "17-settings-window.js")
 _mi = CSS.find(".gitsc.git-oneline")
 _me = CSS.find("\n  }\n", _mi) if _mi != -1 else -1
 _mode = CSS[_mi:_me] if _mi != -1 and _me != -1 else ""
-check("A1 the one-line mode keeps the two-row (desktop) anatomy inside 44px",
+check("A1 the one-line mode keeps the two-row (desktop) anatomy inside a 44px FLOOR",
       "flex-direction: column" in _mode and "align-items: stretch" in _mode
-      and "height: 44px" in _mode, _mode[:240])
+      and "min-height: 44px" in _mode and "height: auto" in _mode, _mode[:240])
 check("A2 the flex LINES take the column width (0 0 auto), so the subject can shrink",
       ".gitgl1 { flex: 0 0 auto" in _mode and ".gitgl2 { flex: 0 0 auto" in _mode,
       _mode[:400])
@@ -77,9 +77,10 @@ check("A3 the subject is `flex: 1 1 auto` + min-width 0 + one-line ellipsis",
       is not None, _mode[:400])
 check("A4 NO rule in the mode leaves `.gitgsub` with shrink weight 0 (the old defect)",
       "flex: 1 0 auto" not in _mode, _mode[_mode.find("flex: 1 0 auto"):][:120])
-check("A5 the meta column is rigid (0 0 auto) and the author yields, not the sha/time",
-      ".gitgmeta { flex: 0 0 auto" in _mode and ".gitgau { flex: 0 1 auto" in _mode
-      and ".gitgtime { flex: 0 0 auto" in _mode, _mode[:400])
+check("A5 nothing in the meta column is unshrinkable except the sha, and the time keeps its ellipsis",
+      ".gitgmeta { flex: 0 1 auto" in _mode and ".gitgau { flex: 0 1 auto" in _mode
+      and ".gitgtime { flex: 0 1 auto" in _mode
+      and "text-overflow: ellipsis" in _mode, _mode[:400])
 # the measured geometry itself (the probe wrote these numbers on the fixed CSS)
 check("A6 the mode's own comment records the 390px measurement it was tuned to",
       "subject 304px" in CSS and "refs 135px" in CSS
@@ -112,8 +113,9 @@ check("B5 the OPERATOR's live overlay was NOT touched by the test",
 
 # ------------------------------------------------- C · the battery isolates it too
 _BAT = read("tests", "battery.sh")
-check("C1 the battery sets LONGRUN_CONFIG_OVERLAY_DIR beside its other knobs",
-      'LONGRUN_CONFIG_OVERLAY_DIR="$2/cfg"' in _BAT, "")
+check("C1 the battery sets LONGRUN_CONFIG_OVERLAY_DIR to a dir DISTINCT from CONFIG_DIR",
+      'LONGRUN_CONFIG_OVERLAY_DIR="$2/overlays"' in _BAT
+      and '"$d/overlays"' in _BAT, _BAT[_BAT.find("CONFIG_OVERLAY_DIR"):][:120])
 _paths = read("src", "longrun", "util", "paths.py")
 check("C2 one resolver owns the fallback (unset => the historical sibling path)",
       "def config_overlay_path(" in _paths
@@ -134,9 +136,9 @@ check("D1 settingsCategory has a COMPACTION branch (a backend write re-reads the
       'else if (name === "compaction") {' in UI
       and 'else if (name === "compaction") {\n    if (typeof loadSettingsForms === "function") loadSettingsForms();' in UI,
       UI[UI.find('name === "compaction"') - 60:][:260])
-check("D2 the window re-reads /api/settings on EVERY open (no one-shot _loaded guard)",
-      'if (typeof loadSettingsForms === "function") {' in UI
-      and "loadSettingsForms._loaded = true;" in UI
+check("D2 the window re-reads /api/settings on a CLOSED->OPEN transition only",
+      "const wasClosed = settingsWin().hidden;" in UI
+      and "if (wasClosed && typeof loadSettingsForms === \"function\") loadSettingsForms();" in UI
       and "!loadSettingsForms._loaded)" not in UI,
       UI[UI.find("function openSettings") - 20:][:420])
 

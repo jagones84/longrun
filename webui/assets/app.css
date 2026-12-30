@@ -4112,9 +4112,11 @@
        automatic minimum size (437px measured inside a 328px `.gitgb`), so nothing
        could give width back. AFTER: row 44px, subject 304px ellipsized, refs 135px,
        meta 130px, zero overlapping boxes, zero spill. */
+    /* min-height, not height: the 44px lane contract is a FLOOR — a scaled font
+       (review ai:1:1) must be able to grow the row instead of being clipped. */
     .gitsc.git-oneline .git-graph > .gitgrow,
     .gitsc.git-oneline .git-graph > .gitgrow.gitg2,
-    .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: 44px; min-height: 44px; }
+    .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
     .gitsc.git-oneline .git-graph > .gitgrow { align-items: center; }
     /* the two lines of the commit stay two lines (they FIT in 44px): line 1 subject,
        line 2 chips + sha/author/age — the desktop anatomy, unwrapped. */
@@ -4137,11 +4139,12 @@
     .gitsc.git-oneline .git-graph > .gitgrow .gitref { white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; word-break: normal; }
     /* sha · author · age keep their column: the id is rigid, the author gives first */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 0 auto; min-width: 0;
-      gap: 5px; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
+      gap: 5px; overflow: hidden; }
     .gitsc.git-oneline .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 0 auto; overflow: visible; }
+    .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 1 auto; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; }
     .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; }
     /* a WIP card keeps its one-line shape too — the dotted node stays centred */

@@ -26,6 +26,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TMP = tempfile.mkdtemp(prefix="longrun-v964-")
 os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
+# 2026-12-30 (review ai:2:2): the env knob covers EVERY repo-config overlay owner
+# (compaction, scheduler, market, devices, editorctx, mcp), not just the one this test
+# saves. Set BEFORE the imports — the owners resolve their paths at import time.
+os.environ["LONGRUN_CONFIG_OVERLAY_DIR"] = os.path.join(TMP, "overlays")
 os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
@@ -37,12 +41,8 @@ from longrun.tools import registry    # noqa: E402
 # 2026-12-30: section E below saves the compaction form. `compaction_config._LOCAL_PATH`
 # used to be a fixed REPO path, so this test wrote the OPERATOR'S live
 # config/compaction.local.yaml — on 2026-12-30 12:32:37 that replaced the 50/20 he had
-# just saved from the UI with this fixture's 72/55. The module now resolves through
-# LONGRUN_CONFIG_OVERLAY_DIR, and the battery sets it; a STANDALONE run still needs
-# the redirect, like every other test that touches a writer (388aa8c5a8cf).
-from longrun.model import compaction_config  # noqa: E402
-compaction_config._LOCAL_PATH = os.path.join(TMP, "compaction.local.yaml")
-compaction_config.reset_cache()
+# just saved from the UI with this fixture's 72/55. LONGRUN_CONFIG_OVERLAY_DIR, set
+# above BEFORE the imports, now isolates it in a standalone run too.
 
 results = []
 
