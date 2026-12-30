@@ -3109,9 +3109,6 @@ def _team_models_set(args):
 #: repeat cap (which needs a FAILED signature) ever fired. The guard sits at the
 #: tool boundary, refuses with the EXACT cause, and its refusal now ALSO feeds the
 #: existing `failed_repeat_cap` (one error signature) as a second arm.
-from longrun.util.textkit import PLACEHOLDER_MARKERS as _PLACEHOLDER_AIM_MARKERS
-from longrun.util.textkit import MIN_PLACEHOLDER_CHARS as _MIN_AIM_CHARS
-from longrun.util.textkit import MIN_PLACEHOLDER_WORDS as _MIN_AIM_WORDS
 
 
 def _placeholder_aim_reason(aim):

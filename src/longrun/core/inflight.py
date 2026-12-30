@@ -401,7 +401,7 @@ def _continue_turnstate(sid, state):
         if not failed and not _resumed_goal and _resumed_sess is not None:
             try:
                 from longrun.core import httpapi as _httpapi
-                _httpapi._continue_remains_after_turn(
+                _httpapi.continue_remains_after_turn(
                     _resumed_sess, result=_resumed_result)
             except Exception:  # noqa: BLE001
                 pass

@@ -64,7 +64,7 @@ def _drive_resumed(goal_active):
     calls = []
     orig = (events.turn_lock, events.turn_begin, events.turn_end,
             stores.load_session, stores.session_mark, _agent.chat_once,
-            httpapi._continue_remains_after_turn, _goal.load)
+            httpapi.continue_remains_after_turn, _goal.load)
     events.turn_lock = lambda s: threading.Lock()
     events.turn_begin = lambda s, started_ts=None: "tok"
     events.turn_end = lambda s, tok, publish_done=True: None
@@ -72,7 +72,7 @@ def _drive_resumed(goal_active):
     stores.session_mark = lambda s: 1
     _agent.chat_once = lambda *a, **k: (
         {"content": "**REMAINS**\n- still open"}, "m")
-    httpapi._continue_remains_after_turn = (
+    httpapi.continue_remains_after_turn = (
         lambda s, result=None, failed=False: calls.append((s, result, failed)))
     _goal.load = lambda s: ({"status": "active"} if goal_active else None)
     try:
@@ -80,7 +80,7 @@ def _drive_resumed(goal_active):
     finally:
         (events.turn_lock, events.turn_begin, events.turn_end,
          stores.load_session, stores.session_mark, _agent.chat_once,
-         httpapi._continue_remains_after_turn, _goal.load) = orig
+         httpapi.continue_remains_after_turn, _goal.load) = orig
     return calls
 
 
