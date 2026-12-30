@@ -1236,19 +1236,132 @@ def list_proposals(status=None):
 
 
 def _stale_reason(rec):
-    """Why a PENDING registry proposal can no longer change anything (None = live)."""
-    if not isinstance(rec, dict) or rec.get("status") != "pending" \
-            or rec.get("scope") != "registry":
+    """Why a PENDING proposal can no longer change anything (None = live).
+
+    A registry delta is judged by its owner validator (`registry.delta_error`); a
+    prompt delta by its own exact anchor, which must still occur exactly once (and
+    the recorded digest must still match) — a proposal whose anchor went stale is
+    VISIBLY dead, not a live button (2026-12-30).
+    """
+    if not isinstance(rec, dict) or rec.get("status") != "pending":
         return None
     delta = rec.get("delta")
     if not isinstance(delta, dict):
         return None
-    try:
-        from longrun.tools import registry
-        why = registry.delta_error(delta)
-    except Exception:  # noqa: BLE001 — a listing must never fail on one record
+    scope = rec.get("scope")
+    if scope == "registry":
+        try:
+            from longrun.tools import registry
+            why = registry.delta_error(delta)
+        except Exception:  # noqa: BLE001 — a listing must never fail on one record
+            return None
+        return ("cannot be applied: " + why) if why else None
+    if scope == "prompt":
+        anchor = str(delta.get("anchor") or "")
+        if not anchor:
+            return None
+        try:
+            with open(PROMPT_PATH, encoding="utf-8", errors="replace") as fh:
+                cur = fh.read()
+        except OSError:
+            return None
+        base = str(delta.get("base_sha256") or "")
+        if base and hashlib.sha256(cur.encode("utf-8")).hexdigest() != base:
+            return "cannot be applied: the prompt file changed since the proposal"
+        n = cur.count(anchor)
+        if n != 1:
+            return ("cannot be applied: the prompt anchor occurs %d times "
+                    "(need exactly 1)" % n)
         return None
-    return ("cannot be applied: " + why) if why else None
+    return None
+
+
+#: public name: the approval view (`tools/approvals.py`) asks THIS owner rather than
+#: re-implementing the staleness rule (one truth per fact).
+stale_reason = _stale_reason
+
+
+def age_days(rec, now=None):
+    """How long a proposal has been waiting, in days (0.0 when ts is unusable).
+
+    Measured 2026-12-30: eight pending registry proposals sat 13 days and nothing
+    on any surface said how old they were, so a live case and a dead one looked
+    identical in the queue.
+    """
+    try:
+        ts = float((rec or {}).get("ts") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if ts <= 0:
+        return 0.0
+    now = time.time() if now is None else float(now)
+    return round(max(0.0, (now - ts) / 86400.0), 1)
+
+
+def pending_backlog(now=None, exclude=None, rows=None):
+    """The UNDECIDED proposal backlog as ONE cheap read.
+
+    {pending, oldest_age_days, oldest, by_scope} — derived from the SAME listing
+    the panel shows (`list_proposals`, or rows a caller already scanned), never a
+    second truth. `exclude` drops one proposal id, so a freshly created proposal
+    can tell the operator how many OTHERS are still waiting.
+    """
+    now = time.time() if now is None else float(now)
+    if rows is None:
+        rows = list_proposals(status="pending")
+    by_scope, oldest, oldest_age, n = {}, None, 0.0, 0
+    for rec in rows or []:
+        if not isinstance(rec, dict) or rec.get("status") != "pending":
+            continue
+        if exclude and str(rec.get("id") or "") == str(exclude):
+            continue
+        n += 1
+        sc = str(rec.get("scope") or "?")
+        by_scope[sc] = by_scope.get(sc, 0) + 1
+        age = age_days(rec, now)
+        if oldest is None or age > oldest_age:
+            oldest, oldest_age = rec.get("id"), age
+    return {"pending": n, "oldest_age_days": oldest_age,
+            "oldest": oldest, "by_scope": by_scope}
+
+
+def wake_pending(rec, pol=None, now=None, rows=None):
+    """A proposal the policy will NOT auto-apply must never vanish silently.
+
+    Measured 2026-12-30: `approvals.kinds.proposals: required`, eight pending
+    registry proposals 13 days old, and no surface ever told anyone they were
+    waiting. When the policy is 'required' the operator is reached through the
+    EXISTING notice seam — `events.publish` (the SSE feed) plus
+    `telegram.notify_operator` for a paired chat — carrying the count of the OTHER
+    pending proposals and the oldest one's age, so ONE decision can clear the
+    backlog instead of one card per silent item. Returns the backlog dict.
+    """
+    pol = approval_kind("proposals") if pol is None else pol
+    rec = rec or {}
+    backlog = pending_backlog(now=now, exclude=str(rec.get("id") or ""), rows=rows)
+    out = dict(backlog)
+    out["policy"] = pol or ""
+    if pol != "required":
+        return out
+    line = ("improvement proposal %s (%s) is waiting for a decision — %d other "
+            "pending, oldest %s day(s)" % (rec.get("id"), rec.get("scope") or "?",
+                                           backlog["pending"],
+                                           backlog["oldest_age_days"]))
+    out["notice"] = line
+    try:
+        from longrun.core import events as _events
+        _events.publish("improve.proposal_waiting", id=rec.get("id"),
+                        scope=rec.get("scope"), pending=backlog["pending"],
+                        oldest_age_days=backlog["oldest_age_days"],
+                        by_scope=backlog["by_scope"], summary=line)
+    except Exception:  # noqa: BLE001 — the wake-up must never break a proposal
+        pass
+    try:
+        from longrun.core import telegram as _tg
+        out["telegram"] = bool(_tg.notify_operator(line))
+    except Exception:  # noqa: BLE001 — no channel is not an error
+        out["telegram"] = False
+    return out
 
 
 def clear_decided():
