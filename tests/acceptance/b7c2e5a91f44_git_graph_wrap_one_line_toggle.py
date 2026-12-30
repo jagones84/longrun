@@ -166,6 +166,17 @@ check("C6 the mode and its toggle apply at EVERY width (not behind a media query
       and not re.search(r"\.gitsc \.gitgbar \.gitoneline[^{]*\{[^}]*display:\s*none", CSS),
       CSS[_mi - 60:_mi + 60])
 
+# The WRAP side of the same line: line 1 is avatar/merge-glyph + subject, and the subject
+# wraps INSIDE its box. Measured live 2026-12-31 (desktop, 764px panel): making line 1 a
+# WRAPPING flex line pushed the 18px icon onto a line of its own and every row grew a
+# third text line — the icon must stay BESIDE the subject.
+_gl1 = re.search(r"\.gitsc \.gitgl1 \{[^}]*\}", CSS)
+check("C7 the wrap keeps the avatar/merge glyph BESIDE the subject (line 1 does not wrap "
+      "as a flex line)",
+      bool(_gl1) and "flex-wrap: wrap" not in _gl1.group(0)
+      and "min-width: 0" in _gl1.group(0),
+      _gl1.group(0) if _gl1 else "")
+
 # ------------------------------------------- D · scoped to the graph, not the whole panel
 panel_cls = fn(GIT, "_gitRender")
 check("D1 the class is painted on #gitPanel only (Changes/review keep their own wrap)",
