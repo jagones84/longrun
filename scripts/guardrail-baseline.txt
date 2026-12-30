@@ -21,6 +21,10 @@
 # line 81, this one is removed here. Measured 304 with
 # `ruff check src/longrun --output-format=json` (the same target and flags
 # scripts/check.sh uses), so the ratchet follows.
+# 2026-12-30: removed the 3 dead textkit placeholder aliases in
+# agent/architect.py (left by 63780fb4; _placeholder_aim_reason delegates to
+# textkit.placeholder_reason) that had pushed the count to 307. Measured
+# 304 with the check.sh ruff invocation — back AT baseline, not below it.
 ruff=304
 # 2026-12-10: healed to the MEASURED value — 93 on base 69f0ba96 (verified on a
 # pristine worktree of the base; voice-origin and voice-agent-dispatch both add 0

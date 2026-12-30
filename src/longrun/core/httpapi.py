@@ -945,7 +945,7 @@ def start_goal_turn(session_id, model=None, automatic=False):
 REMAINS_SENDER = "remains"
 
 
-def _continue_remains_after_turn(sess, result=None, failed=False):
+def continue_remains_after_turn(sess, result=None, failed=False):
     """Continue the OPTIONAL REMAINS loop after this worker released its lock.
 
     2026-12-29 (operator: "iterative error minimization", OPTIONAL modality). A
@@ -994,6 +994,9 @@ def _continue_remains_after_turn(sess, result=None, failed=False):
             max_rounds=decision.get("max_rounds"),
             items=decision.get("items") or [])
     return dict(decision, turn=started.get("turn_id"))
+
+
+_continue_remains_after_turn = continue_remains_after_turn
 
 
 class _DiscardTurnFrames:
