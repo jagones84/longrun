@@ -4982,9 +4982,11 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
         except Exception:  # noqa: BLE001 — a lookup hiccup refuses, never raises
             _child = None
         if _child:
-            # OWNERSHIP: the session that SPAWNED it — `parent` (a run/session id)
-            # or the billing `session` the spawn named. Another session's child is
-            # refused, exactly like a non-report in `can_delegate`.
+            # OWNERSHIP: the session that SPAWNED it. The spawn paths pass the
+            # spawner's id in `parent` (chat/v2: parent_run_id=sess id) or in
+            # `session` (a spawn that named only the billing session) — the union
+            # IS the spawner set, and another session's child is refused exactly
+            # like a non-report in `can_delegate`. Pinned by 7c41d9e0a2b6 C2.
             _owner = {str(_child.get("parent") or ""),
                       str(_child.get("session") or "")} - {""}
             if str(sess["id"]) not in _owner:
@@ -5094,6 +5096,14 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             out = ("Paused the goal on %s (%s)."
                    % (member.get("id"), member.get("name") or ""))
         elif op in ("resume", "continue"):
+            if is_child:
+                # A child has NO turn to re-enter: resuming would flip the record
+                # back to `active` with nothing to pursue (an orphaned active goal).
+                # Refuse and leave the record exactly as it was.
+                return _fail("subagent %s cannot be resumed — its run is over; "
+                             "recall it with {\"action\":\"subagent\","
+                             "\"subagent_id\":\"%s\",\"aim\":\"<next step>\"}"
+                             % (member.get("id"), member.get("id")))
             rec = goal_mod.resume(sid2)
             if rec is None:
                 return _fail("%s has no PAUSED goal to resume" % member.get("id"))

@@ -63,17 +63,24 @@ def mk_session(title):
 
 # The independent verifier: the JUDGE passes (acceptance command off) so a
 # complete, evidence-backed plan verifies — no model call, no network.
-G.verify_config = lambda: {"acceptance": False, "judge": True, "judge_model": "",
-                           "max_auto_rounds": 10}
+_VCFG = {"acceptance": False, "judge": True, "judge_model": "",
+         "max_auto_rounds": 2}
+G.verify_config = lambda: dict(_VCFG)
 G._check_judge = lambda *a, **k: {"ok": True, "missing": [], "model": "stub"}
 
 # ---- the stubbed child run: completes a plan (evidence-backed) for run_id ----
-_STUB = {"mode": "complete", "calls": []}
+_STUB = {"mode": "complete", "calls": [], "per_run": {}}
 
 
 def _stub_run(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
+    # PER-CHILD invocation counter: a continuation is the SAME run id called
+    # again, so the stub must count per run, never across children.
+    _seen = _STUB["per_run"].get(run_id, 0)
+    _STUB["per_run"][run_id] = _seen + 1
     _STUB["calls"].append({"run_id": run_id, "max_steps": max_steps,
-                           "goal": str(goal)[:120]})
+                           "goal": str(goal)[:120],
+                           "worktree": _k.get("worktree"),
+                           "seed_history": _k.get("seed_history")})
     if _STUB["mode"] == "complete":
         g = TG.ensure(run_id, session_id=run_id, goal=goal)
         if not TG.plan_nodes(g):
@@ -84,13 +91,23 @@ def _stub_run(goal, max_steps=1, model=None, on_event=None, run_id=None, **_k):
                        evidence="done: the aim was carried out (stub)")
         return {"status": "done", "termination": "completed",
                 "summary": "DONE — the aim is carried out", "trace": [{"i": 1}]}
-    # "truncated": budget spent, the plan never closed
+    if _STUB["mode"] == "done_later" and _seen >= 1:
+        # a CONTINUATION round finally closes the plan — the loop really works
+        g = TG.ensure(run_id, session_id=run_id, goal=goal)
+        g = TG.load(run_id) or g
+        n = TG.plan_nodes(g)[0]
+        TG.update_node(g, n["id"], status="done",
+                       evidence="done on the continuation round (stub)")
+        return {"status": "done", "termination": "completed",
+                "summary": "DONE — the aim is carried out", "trace": [{"i": 1}]}
+    # "truncated": budget spent, the plan never closed. Returns FEWER steps than
+    # the budget so at least one CONTINUATION round really runs (finding 9).
     if not TG.plan_nodes(TG.ensure(run_id, session_id=run_id, goal=goal)):
         TG.add_node(TG.ensure(run_id, session_id=run_id, goal=goal),
                     "carry out the aim", source="stub")
     return {"status": "done", "termination": "max_steps",
             "summary": "stopped at max_steps=%d" % max_steps,
-            "trace": [{"i": k} for k in range(max_steps)]}
+            "trace": [{"i": 0}]}
 
 
 _orig_run = A.agent_run_v2
@@ -110,10 +127,12 @@ try:
           and _rec.get("status") in ("active", "paused", "completed"), _rec)
     check("A1b the record's objective is the child's aim",
           "ship the widget" in str(_rec.get("objective") or ""), _rec.get("objective"))
-    check("A1c the record lives in the ONE goal store (goals/<key>.json)",
-          os.path.isfile(G.path(_rid or "")) is False or os.path.dirname(
-              G.path(_rid or "")) == os.path.join(TMP, "goals"),
-          G.path(_rid or ""))
+    # Real pin (finding 8): the record EXISTS and lives in goal._dir() — never a
+    # tautology that passes when the file is missing.
+    check("A1c the record EXISTS in the ONE goal store (goal._dir())",
+          os.path.isfile(G.path(_rid or ""))
+          and os.path.dirname(G.path(_rid or "")) == G._dir(),
+          (G.path(_rid or ""), G._dir()))
     _col = SA.collect(_sid, timeout=30) or {}
     check("A1d the child's collected result carries the goal VERDICT",
           isinstance(_col.get("goal"), dict)
@@ -196,9 +215,13 @@ try:
     _call_goal({"action": "goal", "agent": _mine_sid, "op": "pause"})
     check("C4 op:pause pauses the child's goal",
           (G.load(_key or "") or {}).get("status") == "paused", G.load(_key or ""))
-    _call_goal({"action": "goal", "agent": _mine_sid, "op": "resume"})
-    check("C5 op:resume reactivates the child's goal",
-          (G.load(_key or "") or {}).get("status") == "active", G.load(_key or ""))
+    _res = _call_goal({"action": "goal", "agent": _mine_sid, "op": "resume"})
+    # Finding 6: a child has no turn to re-enter, so resume is REFUSED and the
+    # record is left exactly as it was (no orphaned `active` goal).
+    check("C5 op:resume on a CHILD is refused (no orphaned active goal)",
+          str(_res).startswith("goal error")
+          and (G.load(_key or "") or {}).get("status") == "paused",
+          (_res[:130], (G.load(_key or "") or {}).get("status")))
     _call_goal({"action": "goal", "agent": _mine_sid, "op": "delete"})
     check("C6 op:delete removes the child's goal record", G.load(_key or "") is None,
           G.load(_key or ""))
@@ -232,6 +255,92 @@ try:
           and bool(_STUB["calls"])
           and max(int(c.get("max_steps") or 0) for c in _STUB["calls"]) == _max,
           [(c.get("max_steps"), _max) for c in _STUB["calls"][-4:]])
+
+    # ============================ G: the review findings each get a guard
+    # G1 (finding 2): the continuation rounds obey the CONFIGURED cap, not a
+    # literal 3. With max_auto_rounds=1 exactly ONE continuation may run.
+    _VCFG["max_auto_rounds"] = 1
+    _before_n = len(_STUB["calls"])
+    _sp4 = SA.spawn("one continuation only", session=mk_session("G1"), goal_mode=True)
+    SA.collect(_sp4.get("subagent_id"), timeout=30)
+    _n_calls = len(_STUB["calls"]) - _before_n
+    check("G1 the continuation rounds are bound by the CONFIGURED cap (max_auto_rounds=1 -> 1 round)",
+          _n_calls == 2, _n_calls)
+    _VCFG["max_auto_rounds"] = 2
+
+    # G2 (finding 3): the continuation run keeps the child's WORKTREE, so a
+    # worktree-spawned goal_mode child is never continued outside its tree.
+    _wt = os.path.join(TMP, "wt-g2")
+    _STUB["mode"] = "done_later"
+    _before_n = len(_STUB["calls"])
+    _sp5 = SA.spawn("worktree child", session=mk_session("G2"), goal_mode=True,
+                    role="researcher", worktree=_wt)
+    _col5 = SA.collect(_sp5.get("subagent_id"), timeout=30) or {}
+    _new_calls = _STUB["calls"][_before_n:]
+    check("G2 the continuation round really RAN (at least 2 runs for one child)",
+          len(_new_calls) >= 2, len(_new_calls))
+    check("G2b every CONTINUATION run carries the child's WORKTREE",
+          bool(_new_calls[1:])
+          and all(c.get("worktree") == _wt for c in _new_calls[1:]),
+          [c.get("worktree") for c in _new_calls])
+    check("G2c the continuation that closed the plan verifies the goal",
+          (SA.load_record(_sp5.get("subagent_id")) or {}).get("goal_verdict", {})
+          .get("verified") is True,
+          (SA.load_record(_sp5.get("subagent_id")) or {}).get("goal_verdict"))
+    _STUB["mode"] = "truncated"
+
+    # G3 (finding 1): a goal-start FAILURE is never a silent downgrade — the
+    # parent sees it on collect and on the durable record.
+    _real_start = G.start
+
+    def _boom(*a, **k):
+        raise RuntimeError("goal store unavailable")
+
+    G.start = _boom
+    try:
+        _sp6 = SA.spawn("goal start fails", session=mk_session("G3"), goal_mode=True)
+        _col6 = SA.collect(_sp6.get("subagent_id"), timeout=30) or {}
+    finally:
+        G.start = _real_start
+    check("G3 a failed goal start is REPORTED on collect (never a silent plain brief)",
+          bool(_col6.get("goal_mode_failed"))
+          and "goal store unavailable" in str(_col6.get("goal_mode_failed")),
+          _col6.get("goal_mode_failed"))
+    check("G3b the child is NOT reported ok when its durable goal never started",
+          _col6.get("ok") is False, _col6.get("ok"))
+    _r6 = SA.load_record(_sp6.get("subagent_id")) or {}
+    check("G3c the durable record carries the goal_mode_failed reason too",
+          bool(_r6.get("goal_mode_failed")), _r6.get("goal_mode_failed"))
+
+    # G4 (finding 4): a DELETED goal record is never RESURRECTED by a note-only
+    # save — the loop stops and says so.
+    _ev6 = []
+    _gone = "run_gone_record"
+    TG.ensure(_gone, session_id=_gone, goal="x")
+    _g = TG.load(_gone)
+    TG.add_node(_g, "open step", source="stub")
+    G.start(_gone, "gone objective")
+    G.delete(_gone)
+    SA._goal_loop({"status": "done", "trace": [{"i": 0}]}, _gone, "gone objective",
+                  100, on_event=lambda kind, **d: _ev6.append((kind, d)))
+    check("G4 a deleted goal record is NOT resurrected by the loop",
+          G.load(_gone) is None, G.load(_gone))
+    check("G4b the loop reported WHY it stopped",
+          any(k == "goal.loop" and "no longer exists" in str(d.get("reason"))
+              for k, d in _ev6), _ev6[-2:])
+
+    # G5 (finding 5): malformed progress never breaks collect — the verdict just
+    # degrades to None instead of raising.
+    _saved_status = G.status
+    G.status = lambda rid: {"goal": {"objective": "x", "status": "active"},
+                            "verification": "not-a-dict",
+                            "progress": {"steps": "many", "open": None}}
+    try:
+        _bad_v = SA._goal_verdict("run_bad_progress")
+    finally:
+        G.status = _saved_status
+    check("G5 a malformed progress read degrades to None (never raises out of collect)",
+          _bad_v is None, _bad_v)
 
     # ============================================ F: the documented opt-in
     _src_p = os.path.join(REPO, "src", "longrun", "agent", "prompts.py")
