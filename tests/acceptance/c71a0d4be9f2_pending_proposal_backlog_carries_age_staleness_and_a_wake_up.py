@@ -94,8 +94,36 @@ check("C4 a decided proposal is never reported stale",
       improve.stale_reason({"status": "approved", "scope": "registry",
                             "delta": {}}) is None)
 
+# C5-C7: staleness must FAIL CLOSED (review ai:0:1/ai:0:2) — a validator that
+# cannot run, or a prompt file that cannot be read, proves nothing and must
+# never render a dead proposal as an approvable button.
+from longrun.tools import registry as _reg
+_orig_de = _reg.delta_error
+_reg.delta_error = lambda d: (_ for _ in ()).throw(RuntimeError("validator exploded"))
+try:
+    boom = improve.stale_reason({"status": "pending", "scope": "registry",
+                                 "delta": {"target": "shell.exec"}})
+finally:
+    _reg.delta_error = _orig_de
+check("C5 a validator failure reads as NOT verifiable (never live)",
+      bool(boom) and "cannot be verified" in boom, boom)
+_orig_pt = improve._prompt_text
+improve._prompt_text = lambda: None
+try:
+    unreadable = improve.stale_reason({"status": "pending", "scope": "prompt",
+                                       "delta": {"anchor": "some anchor"}})
+finally:
+    improve._prompt_text = _orig_pt
+check("C6 an unreadable prompt file reads as NOT verifiable (never live)",
+      bool(unreadable) and "cannot be verified" in unreadable, unreadable)
+check("C7 the prompt text is cached by stat, so a listing reads it ONCE",
+      improve._prompt_text() is improve._prompt_text())
+
 # D. the wake-up: only a policy of 'required' wakes the operator
 seen = []
+_orig_pub = None
+_tg = None
+_orig_notify = None
 try:
     from longrun.core import events as _ev
     _orig_pub = _ev.publish
@@ -103,14 +131,22 @@ try:
     try:
         from longrun.core import telegram as _tg
         if hasattr(_tg, "notify_operator"):
+            _orig_notify = _tg.notify_operator
             _tg.notify_operator = lambda text: True
     except Exception:  # noqa: BLE001
         pass
     w_req = improve.wake_pending(OLD, pol="required", now=NOW, rows=[OLD, NEW])
     w_auto = improve.wake_pending(OLD, pol="auto", now=NOW, rows=[OLD, NEW])
 finally:
+    # BOTH stubs are restored: a leaked telegram stub would make every LATER pin
+    # in this process believe the operator was notified (review ai:3:0).
     try:
         _ev.publish = _orig_pub
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if _tg is not None and _orig_notify is not None:
+            _tg.notify_operator = _orig_notify
     except Exception:  # noqa: BLE001
         pass
 check("D1 a required-policy proposal produces a wake-up line", bool(w_req.get("notice")), w_req)
@@ -132,6 +168,20 @@ check("E1 a freshly proposed project rule stays PENDING (not auto-applied)",
 check("E2 proposing it did not decide it",
       not pending.get("decided_at") and not pending.get("installed_to"),
       {k: pending.get(k) for k in ("status", "decided_at", "installed_to")})
+
+# F. the tool surface: the improve.backlog verb answers from the same store, and
+# the approval card carries the age + the stale block (review ai:3:1).
+from longrun.tools import tools as _tools
+bl = _tools._improve_backlog({}, run_id=None)
+check("F1 the improve.backlog verb answers with the backlog shape",
+      bl.get("ok") is True and "pending" in bl and "oldest_age_days" in bl, bl)
+check("F2 the backlog verb is registered in the registry schema",
+      "backlog" in str(__import__("longrun.tools.registry", fromlist=["x"])._SUBTOOL_FIELDS
+                       .get("improve", {})))
+from longrun.tools import approvals as _ap
+cards = {c.get("id"): c for c in (_ap._improvement_records() or [])}
+check("F3 the approval card exposes age_days",
+      any("age_days" in c for c in cards.values()), sorted(cards)[:3])
 
 print("\n%d/%d checks passed" % (len(CHECKS) - len(FAILED), len(CHECKS)))
 if FAILED:

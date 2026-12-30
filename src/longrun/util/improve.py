@@ -1253,20 +1253,23 @@ def _stale_reason(rec):
         try:
             from longrun.tools import registry
             why = registry.delta_error(delta)
-        except Exception:  # noqa: BLE001 — a listing must never fail on one record
-            return None
+        except Exception as exc:  # noqa: BLE001 — never fail OPEN on one record
+            # A validator that cannot run proves NOTHING: reporting the delta
+            # "live" would render a dead proposal as an approvable button.
+            return "cannot be verified: the registry validator failed (%s)" % exc
         return ("cannot be applied: " + why) if why else None
     if scope == "prompt":
         anchor = str(delta.get("anchor") or "")
         if not anchor:
             return None
-        try:
-            with open(PROMPT_PATH, encoding="utf-8", errors="replace") as fh:
-                cur = fh.read()
-        except OSError:
-            return None
+        cur = _prompt_text()
+        if cur is None:
+            # An unreadable prompt file cannot prove the anchor still applies.
+            return "cannot be verified: the prompt file is unreadable"
         base = str(delta.get("base_sha256") or "")
         if base and hashlib.sha256(cur.encode("utf-8")).hexdigest() != base:
+            # Mirrors `decide`: a recorded digest that moved means the bytes the
+            # operator would approve are no longer the bytes on disk.
             return "cannot be applied: the prompt file changed since the proposal"
         n = cur.count(anchor)
         if n != 1:
@@ -1274,6 +1277,29 @@ def _stale_reason(rec):
                     "(need exactly 1)" % n)
         return None
     return None
+
+
+_PROMPT_CACHE = {"key": None, "text": None}
+
+
+def _prompt_text():
+    """PROMPT_PATH's text, cached by (mtime, size) — `_stale_reason` runs per
+    proposal in one approval listing, so reading the whole file each time was
+    O(proposals x prompt size). None when unreadable (the caller fails closed)."""
+    try:
+        st = os.stat(PROMPT_PATH)
+    except OSError:
+        return None
+    key = (PROMPT_PATH, st.st_mtime_ns, st.st_size)
+    if _PROMPT_CACHE.get("key") == key:
+        return _PROMPT_CACHE.get("text")
+    try:
+        with open(PROMPT_PATH, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    _PROMPT_CACHE["key"], _PROMPT_CACHE["text"] = key, text
+    return text
 
 
 #: public name: the approval view (`tools/approvals.py`) asks THIS owner rather than
