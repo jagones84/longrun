@@ -69,9 +69,14 @@
   #topbar #remainsPill { display: inline-flex; align-items: center; justify-content: center;
     padding: 4px 7px; }
   #topbar #remainsPill svg { display: block; }
-  #topbar #remainsPill[aria-pressed="true"] { color: var(--acc);
+  /* The state is NOT colour-only: OFF is the dim outline of a bare `.pill`, ON is an
+     accent fill AND a solid (opacity 1) mark; the `aria-pressed` attribute is the third,
+     machine-readable legibility channel. */
+  #topbar #remainsPill svg { opacity: .55; }
+  #topbar #remainsPill[aria-pressed="true"] { color: var(--acc); opacity: 1;
     border-color: color-mix(in srgb, var(--acc) 45%, transparent);
     background: color-mix(in srgb, var(--acc) 16%, transparent); }
+  #topbar #remainsPill[aria-pressed="true"] svg { opacity: 1; }
   /* JAG-359: the topbar indicators are compact GRAPHICS, not debug text — a tiny
      ring for the context load, a status DOT for the sandbox. The verbose string
      lives in the tooltip. The context indicator turns RED from 70% up. */
@@ -2191,7 +2196,11 @@
      those pages hide or make `inert`), so the Control deck ends ABOVE it like every drawer
      does — the navigation stays reachable and on top. */
   body.control-on #controlView { bottom: var(--sf-bottombar, 0px); }
-  body.control-on #tabbar { z-index: 21; }
+  body.control-on #tabbar, body.artifacts-on #tabbar, body.market-on #tabbar { z-index: 21; }
+  /* review (ai:1:0): Artifacts and Market own the row too — their view ends above the
+     bar exactly like the Control deck, so no list row can hide behind the navigation. */
+  body.artifacts-on #artifactsView, body.market-on #marketView {
+    padding-bottom: calc(42px + var(--sf-bottombar, 0px)); }
   #controlView.on { display: block; }
   #controlView iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
   /* 2026-11-16: ONE reusable panel window hosted by the Sessions page. It shows a

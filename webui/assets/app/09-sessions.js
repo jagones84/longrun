@@ -800,6 +800,16 @@ function _applyRailLevel() {
   box.classList.toggle("rail-lvl2", _railLevel >= 2);
   box.classList.toggle("rail-lvl3", _railLevel >= 3);
 }
+/* review (ai:2:0): ONE owner for "no active session -> show the rail". Both render
+   branches (projects + teams) need it, and `open` is a LOCAL array the paint reads with
+   `open.indexOf(g.key)`, so it must be widened here too — storing the keys alone left the
+   rows built collapsed. Dependency-free on purpose: it runs while the module is loading,
+   before the helpers below exist. */
+function _openAllGroupsFirstRun(open, groups) {
+  const keys = (groups || []).map(g => g.key).filter(Boolean);
+  keys.forEach(k => _rememberGroupOpen(k, true));
+  return [...new Set((open || []).concat(keys))];
+}
 function _railLevelReset() {
   // 2026-12-27 (operator: "the collapse of the sessions panel can cause the list
   // of sessions to totally disappear"): the folded rail is a state of the PANEL's
@@ -1703,11 +1713,7 @@ async function _loadSessionsOnce() {
     // drawer read as an empty rail. Open them all in that one case. Gated on `_openFirstNoSess`
     // (set only when the list was born this render), never on the stored list, so the
     // operator's own collapse-all is not fought on the next paint.
-    if (_openFirstNoSess) {
-      // BOTH the local `open` list (what the paint below reads with open.indexOf) and
-      // the persisted one, or the rows would still be built collapsed.
-      groups.forEach(g => { _rememberGroupOpen(g.key, true); open = open.concat([g.key]); });
-    }
+    if (_openFirstNoSess) open = _openAllGroupsFirstRun(open, groups);
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
       const isCol = open.indexOf(g.key) < 0;
@@ -1861,11 +1867,7 @@ async function _loadSessionsOnce() {
     // drawer read as an empty rail. Open them all in that one case. Gated on `_openFirstNoSess`
     // (set only when the list was born this render), never on the stored list, so the
     // operator's own collapse-all is not fought on the next paint.
-    if (_openFirstNoSess) {
-      // BOTH the local `open` list (what the paint below reads with open.indexOf) and
-      // the persisted one, or the rows would still be built collapsed.
-      groups.forEach(g => { _rememberGroupOpen(g.key, true); open = open.concat([g.key]); });
-    }
+    if (_openFirstNoSess) open = _openAllGroupsFirstRun(open, groups);
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
       const isCol = open.indexOf(g.key) < 0;

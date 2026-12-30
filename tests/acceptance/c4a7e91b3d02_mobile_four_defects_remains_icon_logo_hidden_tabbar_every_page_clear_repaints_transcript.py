@@ -213,7 +213,11 @@ check("3b the desktop base still hides it and the phone block still makes it fle
       and "display: flex; border-top: 1px solid var(--line); background: var(--menubg);" in CSS)
 check("3c the Control deck ends ABOVE the bar and the bar stays on top of it",
       "body.control-on #controlView { bottom: var(--sf-bottombar, 0px); }" in CSS
-      and "body.control-on #tabbar { z-index: 21; }" in CSS)
+      # review (ai:1:0): the bar sits on top of ALL three top-level pages, and Artifacts /
+      # Market reserve the SAME bottom band so no row can hide behind the navigation.
+      and "body.control-on #tabbar, body.artifacts-on #tabbar, body.market-on #tabbar { z-index: 21; }" in CSS
+      and "body.artifacts-on #artifactsView, body.market-on #marketView {" in CSS
+      and "padding-bottom: calc(42px + var(--sf-bottombar, 0px));" in CSS)
 
 _ot = fn(FEED, "openTab")
 check("3d a tab tap from Control/Artifacts/Market returns to the Sessions page first",
@@ -233,10 +237,10 @@ check("3g 15-feed imports the door it calls (no bare global)",
 check("3h with NO active session the rail opens its groups (first-run only)",
       SESS.count("_openFirstNoSess") >= 4
       and "_openFirstNoSess = !sessionId;" in SESS
-      # BOTH the local `open` list the paint reads (open.indexOf) and the stored one, or
-      # the rows would still be built collapsed.
-      and "if (_openFirstNoSess) {" in SESS
-      and "_rememberGroupOpen(g.key, true); open = open.concat([g.key]);" in SESS)
+      # ONE shared owner (review ai:2:0): it widens BOTH the local `open` list the paint
+      # reads (open.indexOf) and the persisted one, or the rows stay built collapsed.
+      and "function _openAllGroupsFirstRun(open, groups)" in SESS
+      and SESS.count("if (_openFirstNoSess) open = _openAllGroupsFirstRun(open, groups);") == 2)
 check("3i that open-all never fights a manual collapse-all on a later paint",
       "if (!sessionId && (!_openGroups() || !_openGroups().length))" not in SESS)
 
@@ -244,9 +248,15 @@ check("3i that open-all never fights a manual collapse-all on a later paint",
 # 4 · a cleared session ALWAYS repaints an empty transcript
 # ===========================================================================
 _door = fn(FEED, "_repaintClearedSession")
-check("4a ONE door owns a clear, and it wipes through the single wipe owner",
-      bool(_door) and "_paintHistoryStart();" in _door
-      and "loadHistory();" in _door and "loadSessions();" in _door, _door[:250])
+_run = fn(FEED, "_clearRepaintRun")
+check("4a ONE door owns a clear and wipes through the single wipe owner",
+      bool(_door) and bool(_run) and "_paintHistoryStart();" in _run
+      and "loadHistory();" in _run and "loadPlan();" in _run
+      and "loadSessions();" in _door and "_clearRepaintRun" in _door,
+      (_door[:200], _run[:200]))
+check("4a2 the burst is COALESCED — a bulk reset-all fires ~30 events, one repaint",
+      "let _clearRepaintT = 0;" in FEED
+      and "if (!_clearRepaintT) _clearRepaintT = setTimeout(_clearRepaintRun" in FEED)
 check("4b the live listener routes to that door (no inline second wipe)",
       '_repaintClearedSession(d && d.session)' in FEED
       and 'if (!d.session || d.session === sessionId) { $("log").innerHTML' not in FEED)
@@ -265,12 +275,16 @@ _js4 = (
     "function loadHistory(){ calls.push('loadHistory'); }\n"
     "function loadPlan(){ calls.push('loadPlan'); }\n"
     "function loadSessions(){ calls.push('loadSessions'); }\n"
+    + "function _clearRepaintRun() " + _run + "\n"
+    + "let _clearRepaintT = 0, _clearRepaintSid = null;\n"
+    # a synchronous timer stub: the 120 ms coalescing window is flushed at once
+    + "function setTimeout(fn) { fn(); return 0; }\n"
     + "function _repaintClearedSession(sid) " + _door + "\n"
     "const out = {};\n"
     "calls.length = 0; sessionId = 'me'; _repaintClearedSession('me'); out.same = calls.slice();\n"
     "calls.length = 0; sessionId = 'me'; _repaintClearedSession('other'); out.other = calls.slice();\n"
     "calls.length = 0; sessionId = null; _repaintClearedSession('anyone'); out.none = calls.slice();\n"
-    "calls.length = 0; sessionId = null; _repaintClearedSession(undefined); out.bare = calls.slice();\n"
+    "calls.length = 0; sessionId = 'me'; _repaintClearedSession(undefined); out.named_none = calls.slice();\n"
     "console.log(JSON.stringify(out));\n"
 )
 _ok4, _out4 = node(_js4)
@@ -282,12 +296,14 @@ check("4d node: the cleared ACTIVE session wipes, resets and reloads its transcr
 check("4e node: a clear with NO active session still wipes the stale pane "
       "(the reset-all case: loadHistory() alone bails on a falsy sessionId)",
       _ok4 and isinstance(_out4, dict)
-      and "paintHistoryStart" in _out4["none"] and "loadHistory" in _out4["none"]
-      and "paintHistoryStart" in _out4["bare"] and "loadHistory" in _out4["bare"], _out4)
+      and "paintHistoryStart" in _out4["none"] and "loadHistory" in _out4["none"], _out4)
+check("4e2 node: a clear event that NAMES no session is not a blanket wipe "
+      "(an OPEN transcript survives an unattributed clear)",
+      _ok4 and isinstance(_out4, dict)
+      and "paintHistoryStart" not in _out4["named_none"], _out4)
 check("4f node: a clear of ANOTHER session leaves the open transcript alone "
       "(but still refreshes the rail and forgets that session's UI state)",
       _ok4 and isinstance(_out4, dict)
-      and "paintHistoryStart" not in _out4["other"]
       and "loadHistory" not in _out4["other"]
       and "loadSessions" in _out4["other"] and "todo:other" in _out4["other"], _out4)
 

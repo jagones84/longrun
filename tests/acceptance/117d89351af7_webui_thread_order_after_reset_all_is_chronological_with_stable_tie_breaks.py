@@ -190,10 +190,15 @@ _cleared = _m.group(0) if _m else ""
 # on the door's own body, where the single copy of the wipe lives.
 _mdoor = re.search(r'function _repaintClearedSession\(sid\)\s*\{.*?\n\}', FEED, re.S)
 _door = _mdoor.group(0) if _mdoor else ""
+_mrun = re.search(r'function _clearRepaintRun\(\)\s*\{.*?\n\}', FEED, re.S)
+_run = _mrun.group(0) if _mrun else ""
+# 2026-12-30 (review ai:0:1): the door defers the visible repaint by 120 ms so a bulk
+# reset-all burst collapses into ONE reload — the wipe itself lives in `_clearRepaintRun`.
 check("B1 the session.cleared handler wipes #log AND resets the chat tree",
-      '"session.cleared"' in FEED and "_paintHistoryStart();" in _door
-      and "_repaintClearedSession(" in _cleared,
-      (_cleared[:200], _door[:200]))
+      '"session.cleared"' in FEED and "_paintHistoryStart();" in _run
+      and "_repaintClearedSession(" in _cleared
+      and "_clearRepaintRun" in _door,
+      (_cleared[:200], _run[:200]))
 check("B2 the reset zeroes the turn group/counter the replay re-seeds",
       "_setTurnGroup(null)" in _read("webui", "assets", "app", "05-transcript.js")
       and "_setTurnN(0); _setTurnNBase(0)" in _read("webui", "assets", "app",

@@ -881,12 +881,32 @@ function _rebuildOnFeedDone(sid) {
    Before, the live listener wiped only on `d.session === sessionId` (so the ~30 events of
    a bulk reset left the visible thread untouched while loadSessions() refreshed the rail),
    and the replay table called loadHistory() alone — no wipe, and no session means no run. */
+/* review (ai:0:1): a bulk reset-all publishes ONE `session.cleared` PER SESSION (~30 in
+   one burst), and each one used to run the whole repaint. The visible work is coalesced
+   into ONE trailing repaint — the burst collapses to a single history reload, so the
+   console no longer races 30 of them. */
+let _clearRepaintT = 0;
+let _clearRepaintSid = null;
+function _clearRepaintRun() {
+  _clearRepaintT = 0;
+  const sid = _clearRepaintSid; _clearRepaintSid = null;
+  // the ONE wipe owner (10-session-actions.js): empties #log, drops the chat tree and
+  // the turn counters — never a second hand-written copy that could drift from it.
+  _paintHistoryStart(); loadHistory(); loadPlan();
+  if (sid) _forgetTodoOpenState(sid);
+}
 function _repaintClearedSession(sid) {
   if (sid) { _forgetTodoOpenState(sid); _forgetChatScrollState(sid); }
-  if (!sid || !sessionId || sid === sessionId) {
-    // the ONE wipe owner (10-session-actions.js): empties #log, drops the chat tree and
-    // the turn counters — never a second hand-written copy that could drift from it.
-    _paintHistoryStart(); loadHistory(); loadPlan();
+  // review (ai:0:0): a clear event that NAMES no session is not the open transcript's
+  // clear — wipe only when it names THIS one, or when the pane has no session at all
+  // (the reset-all case, where `loadHistory()` would bail on its falsy sessionId and
+  // leave the old thread painted).
+  // No active session at all -> the pane may still hold a stale thread, so any clear
+  // wipes it. With a session OPEN, only a clear that NAMES it may touch the transcript.
+  const hitsPane = !sessionId || (!!sid && sid === sessionId);
+  if (hitsPane) {
+    _clearRepaintSid = sid || null;
+    if (!_clearRepaintT) _clearRepaintT = setTimeout(_clearRepaintRun, 120);
   }
   loadSessions();
 }
