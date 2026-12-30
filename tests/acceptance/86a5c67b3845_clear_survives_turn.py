@@ -150,10 +150,16 @@ check("A7 the bookkeeping keys never reach the document on disk",
       "_loaded_at" not in raw and "_stale_after_clear" not in raw, raw[:120])
 
 _web = _read_spa(REPO)
+# 2026-12-30 INTENT CHANGE (operator: after "Reset all chats and yours" the OLD threads
+# stayed in the chat pane): the live listener and the replay table now share ONE door,
+# `_repaintClearedSession`, which wipes through `_paintHistoryStart()` (the single wipe
+# owner) and reloads. Pinned on the new contract — the door + its single caller — not
+# weakened: the old pair of literals described two paths that disagreed with each other.
 check("A8 the WebUI reacts to session.cleared (log cleared + history reloaded)",
       'es.addEventListener("session.cleared"' in _web
       and '$("log").innerHTML = ""; loadHistory(); loadPlan();' in _web
-      and '"session.cleared": () => { loadSessions(); if (sessionId) loadHistory(); }' in _web)
+      and '"session.cleared": ev => _repaintClearedSession(ev && ev.session)' in _web
+      and '_paintHistoryStart(); loadHistory(); loadPlan();' in _web)
 
 print("---")
 print("%d/%d PASS" % (sum(results), len(results)))

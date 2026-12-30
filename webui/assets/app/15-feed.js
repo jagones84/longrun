@@ -21,7 +21,7 @@ function _userAttachmentsPresent(atts) {
 
 
 // M3: cross-module imports
-import { $, feedSince, sessionId, setFeedSince} from './01-core.js';
+import { $, feedSince, sessionId, setFeedSince, setCurAns, setCurThink} from './01-core.js';
 import { _shortTok, applyThreadTitles, loadThreadTitles, nameThreads } from './02-chat-todos.js';
 import { authQS, who } from './03-pwa.js';
 import { _forgetChatScrollState, _forgetTodoOpenState, _historySeq, _refreshJobSheet, _turnBegin, _turnEnd, _setTurnOrigin, endStream } from './04-toolcards.js';
@@ -29,7 +29,7 @@ import { _applyFinalReply, _attachmentPending, _goalVerdictRow, _q, _resetChatTr
 import { toast } from './06-composer.js';
 import { _bindRenderStream, _attachmentChips, _bindAttachmentChips, _splitAttBlock, api, send } from './08-slash-send.js';
 import { _agentNum, _agents, _sidebarOrder, _railLevelReset, loadAgents, loadSessions, openSessMenu, selectSession } from './09-sessions.js';
-import { loadHistory, reloadChat } from './10-session-actions.js';
+import { _paintHistoryStart, loadHistory, reloadChat } from './10-session-actions.js';
 import { _isum, loadCtx, loadRulesPanel } from './11-context-costs.js';
 import { loadSettingsForms } from './12-settings.js';
 import { applyGraphEvent, graph, loadDocBar, loadGoal, loadGraph, loadPlan, renderGraph, replanGraph } from './13-plan-goal.js';
@@ -41,7 +41,7 @@ import { esc, loadIndexCfg } from './19-knowledge-docs.js';
 import { _artIfOpen, loadEdits, refreshEdits, _gitMergeRefresh } from './20-git.js';
 import { linkifyAll } from './21-diff-markdown.js';
 import { loadMemories } from './22-terminal-memory.js';
-import { _closeSessionsChrome, _settleHandles, revealActiveSession } from './23-layout-boot.js';
+import { _closeSessionsChrome, _settleHandles, revealActiveSession, showSessions } from './23-layout-boot.js';
 
 let turnSSE = {};                // sessionId -> EventSource of a running chat turn
 let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
@@ -869,6 +869,27 @@ function _rebuildOnFeedDone(sid) {
    LIVE event and a REPLAYED backlog event after a reconnect, so a disconnect no
    longer silently drops graph/todo updates — the reason the Plan panel and chat rows
    kept a stale `doing`/status and only corrected themselves after a manual reload. */
+/* 2026-12-30 (operator, after "Reset all chats and yours": the OLD chat threads stayed in
+   the chat pane — only the rail refreshed). ONE door for a clear, LIVE or REPLAYED:
+     - forget that session's folded todo state and saved scroll offset, so a later switch
+       starts from a clean pane instead of a remembered old position;
+     - when the cleared session IS the one on screen — or the pane has NO session at all,
+       which is exactly what `sessions.reset_all` leaves behind — wipe #log AND the chat
+       tree, then reload. A bare `loadHistory()` returns at its FIRST line when
+       `sessionId` is falsy, so the old thread stayed painted forever;
+     - always refresh the rail.
+   Before, the live listener wiped only on `d.session === sessionId` (so the ~30 events of
+   a bulk reset left the visible thread untouched while loadSessions() refreshed the rail),
+   and the replay table called loadHistory() alone — no wipe, and no session means no run. */
+function _repaintClearedSession(sid) {
+  if (sid) { _forgetTodoOpenState(sid); _forgetChatScrollState(sid); }
+  if (!sid || !sessionId || sid === sessionId) {
+    // the ONE wipe owner (10-session-actions.js): empties #log, drops the chat tree and
+    // the turn counters — never a second hand-written copy that could drift from it.
+    _paintHistoryStart(); loadHistory(); loadPlan();
+  }
+  loadSessions();
+}
 /* JAG-532: every MUTATING event re-reads the panel it invalidates. The WebUI, a CLI
    batch and an agent all write through the SAME layer-2 routes, so a panel must
    follow the EVENT — not the click that happened to cause it — or the other writers
@@ -909,7 +930,9 @@ const _FEED_REFRESH = {
   // (`_gitMergeRefresh`), so a burst of merges repaints once, only when open.
   "evolve.merge": () => _gitMergeRefresh(),
   "session.updated": () => { loadSessions(); loadAgents(); loadSettingsForms(); },
-  "session.cleared": () => { loadSessions(); if (sessionId) loadHistory(); },
+  // 2026-12-30: the table entry used to be `loadSessions(); if (sessionId) loadHistory()` —
+  // no wipe, and nothing at all when no session was active. Both paths now share ONE door.
+  "session.cleared": ev => _repaintClearedSession(ev && ev.session),
   // 09c53a1285a2: every rename/re-designate/release must repaint BOTH lists at once —
   // a team renamed in Control left the Sessions rail stale (teams.updated only
   // reloaded agents), and an agent renamed in Control never reached Sessions
@@ -1564,9 +1587,7 @@ function connectFeed() {
     // no-op there by its own guard — this is for a compaction nobody in this tab began.
     compactionEnd(d.session); });
   es.addEventListener("session.cleared", e => { const d = JSON.parse(e.data);
-    if (d.session) _forgetTodoOpenState(d.session);
-    if (d.session) _forgetChatScrollState(d.session);
-    push("🧹 session cleared"); if (!d.session || d.session === sessionId) { $("log").innerHTML = ""; _resetChatTree(); loadHistory(); loadPlan(); } loadSessions(); });
+    push("🧹 session cleared"); _repaintClearedSession(d && d.session); });
   es.addEventListener("session.renamed", e => { loadSessions(); });
   // JAG-431r8: a Turn.N title/summary written by the agent (the `chapters` tool)
   // now repaints the group labels/summaries LIVE — it used to need a reload.
@@ -1680,6 +1701,18 @@ function openTab(name) {
   // existing closer (the same helper showControl/showMarket/showArtifacts
   // use), so the panel is CLOSED (borrowed node returned home), not hidden.
   try { _closeSessionsChrome(); } catch (_) {}
+  // 2026-12-30 (operator: on mobile the 'sessions' bottom tab "does not work and does not
+  // show sessions when you are NOT inside a chat thread — after 'Reset all chats', or while
+  // the Control/Artifacts/Market page is up"). #tabbar is body chrome now (index.html), so
+  // the bar itself is reachable on every page — but those three pages own the row and keep
+  // #app out of reach (`inert` on Control, `display:none` on Artifacts/Market), so a drawer
+  // opened from here had nowhere to paint. Tapping a tab IS a page switch: come back to the
+  // Sessions page through the ONE existing door first.
+  if (document.body.classList.contains("control-on")
+      || document.body.classList.contains("artifacts-on")
+      || document.body.classList.contains("market-on")) {
+    try { showSessions(); } catch (_) {}
+  }
   const btn = document.querySelector('#tabbar button[data-tab="' + name + '"]');
   const wasActive = !!btn && btn.classList.contains("active");
   // 2026-12-27: capture the drawer state BEFORE `_closeDrawers()` hides both, so the
@@ -1701,6 +1734,10 @@ function openTab(name) {
     // 2026-12-27: the phone tab bar is a second door onto the sessions rail — a
     // stepped fold left from an earlier gesture must not blank the drawer it opens.
     if (t.side === "left" && !leftWasShown) _railLevelReset();
+    // 2026-12-30 (same report): the rail may have been rendered while the session list was
+    // emptied by a reset-all — re-read it as the drawer opens so the tab shows the CURRENT
+    // list instead of the one painted before the wipe.
+    if (t.side === "left") loadSessions();
     document.body.classList.add(t.side === "left" ? "show-left" : "show-right");
     const bd = $("backdrop"); if (bd) bd.classList.add("show");
     if (t.insp) focusInsp(t.insp);

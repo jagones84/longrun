@@ -482,8 +482,13 @@ function _paintRemainsPill(el, enabled) {
   const on = !!enabled;
   el._remainsOn = on;
   el.hidden = false;
-  el.className = "pill sbox" + (on ? " ok" : "");
-  el.textContent = "remains loop: " + (on ? "on" : "off");
+  // 2026-12-30 (operator, mobile screenshot: the "remains loop: on/off" TEXT pill must be an
+  // ICON like its neighbours, with a mouse-over tooltip that names it): the words are GONE —
+  // the button's own SVG is the control, and the STATE is carried by `aria-pressed` (accent
+  // fill when on, dim outline when off: app.css `#topbar #remainsPill[aria-pressed="true"]`),
+  // the same mark-and-aria contract the approvals chip already uses on a phone. textContent
+  // must never be written here or it would delete the glyph.
+  el.className = "pill sbox";
   el.setAttribute("aria-pressed", on ? "true" : "false");
   el.setAttribute("aria-label", "remains loop: " + (on ? "on" : "off") + " — click to toggle");
   el.title = "remains loop: " + (on ? "on" : "off") + " — after the final answer, a non-empty REMAINS block starts a new turn on this session (bounded by remains max rounds). Click to toggle.";
