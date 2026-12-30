@@ -4179,9 +4179,11 @@
     overflow: hidden; text-overflow: ellipsis; }
   .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
-  /* a WIP card keeps its one-line shape too — the dotted node stays centred */
-  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwcbox { flex-wrap: nowrap;
-    overflow: hidden; }
+  /* a WIP card keeps its one-line shape WHEN IT FITS — the dotted node stays centred.
+     2026-12-31: it may WRAP instead of squeezing (measured live in the mode at 700px:
+     the word "WIP" fell to 17px with 11 hidden, "no changes" to 44px with 29 hidden).
+     A card is one row of the graph; growing it beats clamping its content to `W`. */
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; }
   .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-owner,
   .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
     flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
