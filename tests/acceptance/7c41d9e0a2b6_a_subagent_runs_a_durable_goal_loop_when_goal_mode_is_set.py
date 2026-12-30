@@ -180,11 +180,13 @@ try:
     _lead_sid = mk_session("Lead")
     AGENTS.REGISTRY.designate(_lead_sid, name="Goal Mode Lead", role="role-lead",
                               reports_to=None)
-    _mine = SA.spawn("lead's own child", session=_lead_sid, goal_mode=True)
+    _mine = SA.spawn("lead's own child", parent_run_id=_lead_sid,
+                     session=_lead_sid, goal_mode=True)
     _mine_sid = _mine.get("subagent_id")
     SA.collect(_mine_sid, timeout=30)
-    _other = SA.spawn("someone else's child", session=mk_session("Other"),
-                      goal_mode=True)
+    _other = SA.spawn("someone else's child",
+                      parent_run_id=mk_session("OtherParent"),
+                      session=_lead_sid, goal_mode=True)
     _other_sid = _other.get("subagent_id")
     SA.collect(_other_sid, timeout=30)
 
@@ -311,6 +313,22 @@ try:
     _r6 = SA.load_record(_sp6.get("subagent_id")) or {}
     check("G3c the durable record carries the goal_mode_failed reason too",
           bool(_r6.get("goal_mode_failed")), _r6.get("goal_mode_failed"))
+    check("G3d the REQUESTED goal_mode is persisted separately from the failed start",
+          _r6.get("goal_mode_requested") is True, _r6.get("goal_mode_requested"))
+    # Resume after a failed start (finding 4): the no-silent-downgrade signal must
+    # survive — resume re-requests goal_mode and re-reports the failure.
+    G.start = _boom
+    try:
+        _rs6 = SA.resume(_sp6.get("subagent_id"), "retry after failed start")
+        _col6b = SA.collect(_rs6.get("subagent_id"), timeout=30) or {}
+    finally:
+        G.start = _real_start
+    check("G3e resume-after-failed-start keeps goal_mode_failed (not erased)",
+          bool(_col6b.get("goal_mode_failed")), _col6b.get("goal_mode_failed"))
+    _r6b = SA.load_record(_sp6.get("subagent_id")) or {}
+    check("G3f the resumed record still carries goal_mode_requested + failed",
+          _r6b.get("goal_mode_requested") is True and bool(_r6b.get("goal_mode_failed")),
+          (_r6b.get("goal_mode_requested"), _r6b.get("goal_mode_failed")))
 
     # G4 (finding 4): a DELETED goal record is never RESURRECTED by a note-only
     # save — the loop stops and says so.
@@ -341,6 +359,26 @@ try:
         G.status = _saved_status
     check("G5 a malformed progress read degrades to None (never raises out of collect)",
           _bad_v is None, _bad_v)
+
+    # G6 (finding 3): verify_config() raising must not escape the child run — the
+    # loop returns the last result with goal_loop_error recorded.
+    _vc_run = "run_vcfg_raises"
+    TG.ensure(_vc_run, session_id=_vc_run, goal="vcfg objective")
+    _gv6 = TG.load(_vc_run)
+    if not TG.plan_nodes(_gv6):
+        TG.add_node(_gv6, "open step", source="stub")
+    G.start(_vc_run, "vcfg objective")
+    _real_vc = G.verify_config
+    G.verify_config = lambda: (_ for _ in ()).throw(RuntimeError("config boom"))
+    try:
+        _loop_res = SA._goal_loop({"status": "done", "trace": [{"i": 0}]},
+                                  _vc_run, "vcfg objective", 100)
+    finally:
+        G.verify_config = _real_vc
+    check("G6 a raising verify_config degrades to goal_loop_error (never raises out)",
+          isinstance(_loop_res, dict)
+          and "config boom" in str(_loop_res.get("goal_loop_error") or ""),
+          _loop_res.get("goal_loop_error") if isinstance(_loop_res, dict) else _loop_res)
 
     # ============================================ F: the documented opt-in
     _src_p = os.path.join(REPO, "src", "longrun", "agent", "prompts.py")

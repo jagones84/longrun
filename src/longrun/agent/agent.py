@@ -4982,13 +4982,12 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
         except Exception:  # noqa: BLE001 — a lookup hiccup refuses, never raises
             _child = None
         if _child:
-            # OWNERSHIP: the session that SPAWNED it. The spawn paths pass the
-            # spawner's id in `parent` (chat/v2: parent_run_id=sess id) or in
-            # `session` (a spawn that named only the billing session) — the union
-            # IS the spawner set, and another session's child is refused exactly
-            # like a non-report in `can_delegate`. Pinned by 7c41d9e0a2b6 C2.
-            _owner = {str(_child.get("parent") or ""),
-                      str(_child.get("session") or "")} - {""}
+            # OWNERSHIP (security): the recorded SPAWNER only — the `parent`
+            # field. `session` is BILLING metadata (who pays for the child's
+            # model calls), never ownership: authorising on it would let any
+            # session named for billing read/set/delete the child's goal.
+            # Pinned by 7c41d9e0a2b6 C2/C2c.
+            _owner = {str(_child.get("parent") or "")} - {""}
             if str(sess["id"]) not in _owner:
                 return _fail("subagent %r is not a child of this session" % to)
             is_child = True

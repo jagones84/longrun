@@ -952,6 +952,31 @@ def _goal_loop(result, run_id, goal, max_steps, model=None, on_event=None,
         budget = default_steps()
     spent_steps = len((result or {}).get("trace") or [])
     rounds = 0
+    # The WHOLE loop body is guarded: verify_config(), verify(),
+    # continue_after_verification(), complete() and save() can each raise, and a
+    # raise here used to escape the CHILD RUN. Degrade the way _goal_verdict does
+    # — return the last result with the error recorded on it.
+    try:
+        return _goal_loop_body(_goal_mod, result, run_id, goal, budget,
+                               spent_steps, rounds, model, on_event, fallbacks,
+                               session, token_budget, worktree, seed_history)
+    except Exception as _le:  # noqa: BLE001 — a goal hiccup never kills the child
+        if isinstance(result, dict):
+            result = dict(result)
+            result["goal_loop_error"] = str(_le)[:300]
+        try:
+            if on_event is not None:
+                on_event("goal.loop", run=run_id, status="stopped",
+                         reason="goal loop error: %s" % str(_le)[:200])
+        except Exception:  # noqa: BLE001
+            pass
+        return result
+
+
+def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds,
+                    model, on_event, fallbacks, session, token_budget,
+                    worktree, seed_history):
+    """The verify → continue loop; every raise is caught by `_goal_loop`."""
     while True:
         verdict = _goal_mod.verify(run_id)
         if verdict.get("verified"):
@@ -1312,6 +1337,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "state": st,
         "goal": goal,
         "goal_mode": bool(goal_mode),
+        "goal_mode_requested": bool(goal_mode or goal_start_error),
         "goal_mode_failed": goal_start_error or None,
         "max_steps": max_steps,
         "model": model,
@@ -1432,6 +1458,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "output_schema": schema,
                 "acceptance_criteria": criteria,
                 "goal_mode": bool(goal_mode),
+                "goal_mode_requested": bool(entry.get("goal_mode_requested")),
                 "goal_mode_failed": goal_start_error or None,
                 "status": status_txt or "error", "created": round(entry["created"], 3),
                 "ended": round(time.time(), 3), **_shrink(entry.get("result")),
@@ -1515,7 +1542,9 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
         except (TypeError, ValueError):
             max_steps = None
     if goal_mode is None:
-        goal_mode = bool(rec.get("goal_mode"))
+        # The REQUESTED goal_mode survives a failed start: without it a resume
+        # would derive goal_mode=False and silently drop `goal_mode_failed`.
+        goal_mode = bool(rec.get("goal_mode") or rec.get("goal_mode_requested"))
     return spawn(goal, parent_run_id=parent_run_id, max_steps=max_steps,
                  model=model, on_event=on_event, depth=depth, role=role,
                  session=session, subagent_id=sid, worktree=worktree,
@@ -1802,23 +1831,28 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
     # its step budget (or aborted) a success, and the caller then closed the
     # delegated step on a truncation (verified live on sub_5a7b03906a.json).
     _ok, _err = _verdict(result)
-    # 2026-12-30: a goal_mode child carries the durable goal VERDICT on the
-    # collected result, so the parent needs no polling and no second store.
+    # 2026-12-30 (review): the goal VERDICT read and the ok override belong to a
+    # goal_mode child ONLY. A plain-brief child whose goal record was set later
+    # (via the `goal` action) must collect EXACTLY as before — the flag's promise
+    # is that WITHOUT it the behaviour is unchanged.
     _gmf = entry.get("goal_mode_failed")
-    if _gmf:
-        # NEVER a silent downgrade: the parent learns the durable goal was asked
-        # for and could NOT be started.
-        _ok = False
-        _err = _gmf
-    _gv = _goal_verdict(entry.get("state").id if entry.get("state") else None)
-    if _gv and not _gv.get("verified"):
-        # An unverified goal is NOT a delivered success, whatever the run ended on.
-        _ok = False
-        _err = _err or ("goal not verified: "
-                        + "; ".join(_gv.get("missing") or [])[:300])
+    _gv = None
+    if entry.get("goal_mode") or _gmf:
+        if _gmf:
+            # NEVER a silent downgrade: the parent learns the durable goal was
+            # asked for and could NOT be started.
+            _ok = False
+            _err = _gmf
+        _gv = _goal_verdict(entry.get("state").id if entry.get("state") else None)
+        if _gv and not _gv.get("verified"):
+            # An unverified goal is NOT a delivered success, whatever it ended on.
+            _ok = False
+            _err = _err or ("goal not verified: "
+                            + "; ".join(_gv.get("missing") or [])[:300])
     return {
         "ok": _ok, "goal": _gv,
         "goal_mode": bool(entry.get("goal_mode")),
+        "goal_mode_requested": bool(entry.get("goal_mode_requested")),
         "goal_mode_failed": _gmf or None,
         "status": result.get("status"),
         "error": str(result.get("error") or _err)[:500],
