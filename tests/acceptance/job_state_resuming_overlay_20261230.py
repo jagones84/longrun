@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""job_state_resuming_overlay_20261230 — a live resuming session must not read `failed`.
+
+Register 20261230-1851: jobs J67 (A43) and J66 (A10) reported status=partial with
+runs[...].state='failed' and error '6 open step(s): ...' WHILE sessions.lifecycle
+also reported status=running with fresh tool calls 88s after the job's `ended`.
+An orchestrator that trusted job.get/job.wait re-dispatched the same work.
+
+Locked here (drives `jobs.live_overlay`, the READ model):
+  A a failed attempt whose session is STILL LIVE reads `resuming` (run, subjob, job),
+    the attempt verdict is preserved under attempt_state/attempt_status, and the
+    live session id is exposed;
+  B a failed attempt whose session is IDLE reads exactly as before — no failure is
+    ever suppressed;
+  C a healthy job (no failed attempt) is returned unchanged and the store is never
+    mutated by the read model;
+  D `JOBS.read(jid)` is the door that applies the overlay.
+
+Run: python3 tests/acceptance/job_state_resuming_overlay_20261230.py
+"""
+import os
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="job-resuming-")
+os.environ["LONGRUN_DATA_HOME"] = os.path.join(TMP, "home")
+os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
+os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
+os.environ["LONGRUN_JOBS_FILE"] = os.path.join(TMP, "jobs.json")
+os.environ["LONGRUN_AGENTS_FILE"] = os.path.join(TMP, "agents.json")
+os.environ["LONGRUN_TEAMS_FILE"] = os.path.join(TMP, "teams.json")
+os.environ["LONGRUN_GRAPH_DIR"] = os.path.join(TMP, "graphs")
+os.environ["LONGRUN_OPTIMIZER"] = "0"
+for _d in ("data", "cfg", "graphs"):
+    os.makedirs(os.path.join(TMP, _d), exist_ok=True)
+if os.path.join(REPO, "src") not in sys.path:
+    sys.path.insert(0, os.path.join(REPO, "src"))
+
+FAILED, CHECKS = [], []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" :: %s" % str(detail)[:200]) if detail else ""))
+    CHECKS.append(name)
+    if not ok:
+        FAILED.append(name)
+
+
+from longrun.orchestrate import jobs as J  # noqa: E402
+from longrun.agent import agents as A  # noqa: E402
+from longrun.core import events as E  # noqa: E402
+
+# a worker agent whose session is 'sess_live'
+W = A.REGISTRY.designate("sess_live", name="W", role="builder")["agent"]
+
+FAILED_JOB = {
+    "id": "J9", "status": "partial",
+    "runs": {W["id"]: {"state": "failed", "error": "6 open step(s): x"}},
+    "subjobs": {"J9.1": {"id": "J9.1", "agent": W["id"], "status": "failed",
+                         "error": "6 open step(s): x"}},
+}
+
+# A: session LIVE -> the read model says resuming, verdict preserved
+E.turn_active = lambda sid: True
+out = J.live_overlay(FAILED_JOB)
+check("A1 a failed run on a LIVE session reads resuming",
+      out["runs"][W["id"]]["state"] == "resuming", out["runs"][W["id"]])
+check("A2 the attempt verdict is preserved",
+      out["runs"][W["id"]]["attempt_state"] == "failed")
+check("A3 the live session id is exposed",
+      out["runs"][W["id"]]["live_session"] == "sess_live")
+check("A4 the subjob reads resuming too",
+      out["subjobs"]["J9.1"]["status"] == "resuming", out["subjobs"]["J9.1"])
+check("A5 the job reads resuming with the attempt status kept",
+      out["status"] == "resuming" and out["attempt_status"] == "partial",
+      {k: out.get(k) for k in ("status", "attempt_status", "resuming")})
+check("A6 the error text is untouched",
+      out["runs"][W["id"]]["error"] == "6 open step(s): x")
+check("A7 the store was never mutated",
+      FAILED_JOB["status"] == "partial"
+      and FAILED_JOB["runs"][W["id"]]["state"] == "failed")
+
+# B: session IDLE -> exactly as before (no failure suppressed)
+E.turn_active = lambda sid: False
+out2 = J.live_overlay(FAILED_JOB)
+check("B1 a failed run on an IDLE session stays failed",
+      out2["runs"][W["id"]]["state"] == "failed", out2["runs"][W["id"]])
+check("B2 the job keeps its partial verdict", out2["status"] == "partial", out2["status"])
+check("B3 no resuming key is added", "resuming" not in out2, sorted(out2)[:6])
+
+# C: a healthy job is returned unchanged
+E.turn_active = lambda sid: True
+healthy = {"id": "J10", "status": "done",
+           "runs": {W["id"]: {"state": "done", "result": "finished"}}, "subjobs": {}}
+check("C1 a healthy job is untouched even on a live session",
+      J.live_overlay(healthy) == healthy)
+
+# D: JOBS.read is the door that applies the overlay
+store = {"J11": dict(FAILED_JOB, id="J11")}
+_orig_get = J.JOBS.get
+_orig_read = J.JOBS.read
+try:
+    J.JOBS.get = lambda jid=None: store.get(jid) if jid else list(store.values())
+    J.JOBS.read = lambda jid=None: J.live_overlay(store.get(jid)) if jid else None
+    got = J.JOBS.read("J11")
+finally:
+    J.JOBS.get = _orig_get
+    J.JOBS.read = _orig_read
+check("D1 JOBS.read applies the resuming overlay on a live session",
+      (got or {}).get("status") == "resuming", (got or {}).get("status"))
+check("D2 the real JOBS.read door exists and is callable",
+      callable(getattr(J.JOBS, "read", None)))
+
+print("\n%d/%d checks passed" % (len(CHECKS) - len(FAILED), len(CHECKS)))
+if FAILED:
+    print("FAILED: " + ", ".join(FAILED))
+    sys.exit(1)

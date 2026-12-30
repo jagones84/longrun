@@ -882,6 +882,79 @@ def readable_job(job):
     return out
 
 
+def live_overlay(job):
+    """READ MODEL: a `failed` attempt whose SESSION IS STILL LIVE reads `resuming`.
+
+    Register 20261230-1851 (jobs J67/A43 and J66/A10): an attempt that leaves open
+    steps ends `failed` in `_one_impl` — and the session can still be MID-TURN,
+    because the job record is closed on the worker thread's SSE drain while the
+    session worker keeps going and `_redeliver_stranded_steers` starts another turn
+    in that same session (core/httpapi.py). The record is never re-opened, so a
+    verdict about the FINISHED ATTEMPT was rendered as the CURRENT status: `job.get`
+    and `job.wait` said `partial`/`failed` while fresh tool calls landed 88 s after
+    the job's `ended`, and an orchestrator that trusted it re-dispatched the same
+    work (two writers on one branch).
+
+    So the read model asks the LIVE truth instead of guessing: when the worker's
+    session still has a turn in flight (`events.turn_active`), that run and subjob
+    read `resuming` and the job reads `resuming`, with the LIVE session id beside
+    it — the attempt's own verdict stays under `attempt_state`/`attempt_status` and
+    its error text is untouched. A subjob whose session really is idle reads exactly
+    as before (`failed` / job `partial`): the overlay fires ONLY on a live session,
+    so no failure is ever suppressed.
+
+    Read-only: returns a COPY, never mutates the store. Never raises.
+    """
+    if not isinstance(job, dict):
+        return job
+    try:
+        runs = job.get("runs") or {}
+        subs = job.get("subjobs") or {}
+        leads = [str(aid) for aid, r in runs.items()
+                 if isinstance(r, dict) and str(r.get("state")) == "failed"]
+        leads += [str(s.get("agent") or "") for s in subs.values()
+                  if isinstance(s, dict) and str(s.get("status")) == "failed"]
+        if not leads:
+            return job
+        from longrun.agent import agents as _agents_mod
+        from longrun.core import events as _events
+        roster = {a["id"]: a for a in _agents_mod.REGISTRY.list()["agents"]}
+        live_by_agent = {}
+        for aid in leads:
+            sid = str((roster.get(aid) or {}).get("session") or "")
+            if sid and _events.turn_active(sid):
+                live_by_agent[aid] = sid
+        if not live_by_agent:
+            return job
+        out = dict(job)
+        _runs = {}
+        for aid, r in runs.items():
+            r = dict(r) if isinstance(r, dict) else r
+            if str(aid) in live_by_agent and isinstance(r, dict):
+                r["attempt_state"] = r.get("state")
+                r["state"] = "resuming"
+                r["live_session"] = live_by_agent[str(aid)]
+            _runs[aid] = r
+        out["runs"] = _runs
+        _subs = {}
+        for key, s in subs.items():
+            s = dict(s) if isinstance(s, dict) else s
+            if (isinstance(s, dict) and str(s.get("status")) == "failed"
+                    and str(s.get("agent") or "") in live_by_agent):
+                s["attempt_status"] = s.get("status")
+                s["status"] = "resuming"
+                s["live_session"] = live_by_agent[str(s.get("agent") or "")]
+            _subs[key] = s
+        out["subjobs"] = _subs
+        out["attempt_status"] = job.get("status")
+        out["status"] = "resuming"
+        out["resuming"] = {"agents": sorted(live_by_agent),
+                           "sessions": dict(live_by_agent)}
+        return out
+    except Exception:  # noqa: BLE001 — a read model must never fail the read
+        return job
+
+
 def render_delegated_result(result):
     """Render a delegated job's STRUCTURED results for the calling agent (A4).
 
@@ -923,7 +996,7 @@ class JobRegistry:
             j.setdefault("blocked_by", [])
         # 2026-11-08: what every UI prints is `readable_job`, so a brief recorded
         # as raw tool markup (legacy rows) never reaches the operator verbatim.
-        jobs = [readable_job(j) for j in jobs]
+        jobs = [readable_job(live_overlay(j)) for j in jobs]
         out = {"kind": "team", "jobs": jobs, "seq": d["seq"], "count": len(jobs)}
         try:
             from longrun.core import matrix as _mtx
@@ -935,6 +1008,18 @@ class JobRegistry:
     def get(self, jid):
         with _LOCK:
             return _load()["jobs"].get(_norm_jid(jid))
+
+    def read(self, jid):
+        """The READ door for one job: `get` plus the LIVE-session overlay.
+
+        Register 20261230-1851: every SURFACE (`job.get` through `detail`, `job.wait`,
+        `job.list`, `delegate.status`) must read a failed attempt whose session is
+        still live as `resuming` — while the WRITER path (`_one_impl`, `_run`) keeps
+        reading the raw record through `get`, so the job's own verdict is never
+        computed on the overlay (a live worker must not let a job close `done`).
+        """
+        job = self.get(jid)
+        return live_overlay(job) if job is not None else None
 
     def delete(self, jid):
         """Remove a job from the store. Refused while it is running.
@@ -1483,7 +1568,9 @@ class JobRegistry:
         job = self.get(jid)
         if not job:
             return None
-        j = readable_job(job)
+        # live_overlay BEFORE the readable projection: a worker whose session is
+        # still resolving must not read `failed` (register 20261230-1851).
+        j = readable_job(live_overlay(job))
         todos = self.subjob_todos(jid)
         subs = job.get("subjobs") or {}
         j["subjobs"] = {sid: dict(s,
@@ -2197,7 +2284,7 @@ class JobRegistry:
         raises, because a notice must not turn a finished job into an error.
         """
         try:
-            job = self.get(jid) or {}
+            job = self.read(jid) or {}
             target = str(job.get("assigned_by") or "").strip()
             state = dict(job.get("notified") or {})
             if not target or state.get("at"):
@@ -2289,6 +2376,11 @@ class JobRegistry:
         head = ("[tasks] job %s FINISHED — status: %s" % (jid, status)
                 if status in ("done", "partial")
                 else "[tasks] job %s ENDED — status: %s" % (jid, status))
+        # 20261230-1851: a worker whose session is STILL LIVE is not a dead end —
+        # the notice must never read as if the work had stopped.
+        if status == "resuming":
+            head = ("[tasks] job %s STILL RUNNING — status: resuming (%s)"
+                    % (jid, ", ".join((job.get("resuming") or {}).get("agents") or [])))
         # HARNESS_MARK, inlined (importing agent.py from here would be a cycle).
         lines = ["[harness] " + head, "Aim: %s" % _clip(aim_of(job), 200)]
         # The ONE plain-prose reference, EARLY: `_linkJobsIn` chips it, and no
