@@ -404,6 +404,42 @@ def _head_sha(cwd=None):
     return (r["out"] or "").strip() if r["ok"] else ""
 
 
+def verify_merge_result(sha, target_branch, branch, pre_merge_head):
+    """Prove a merge actually landed before any caller may report `ok`.
+
+    Autodebug 2026-12-30: `evolve.merge` returned ok=true with a
+    `merge_commit` that `git cat-file -e` could not resolve, the trunk
+    unmoved and no restore tag created — a success surface that lies.
+    This is the read-back: the claimed commit must exist, be an ancestor
+    of the target branch, the branch tip must be integrated into the
+    target, and (when the branch was not already integrated) the target
+    must have moved from its pre-merge HEAD. Fail closed with the reason.
+    """
+    sha = str(sha or "").strip()
+    if not sha:
+        return {"ok": False, "error": "merge verification failed: no merge commit sha reported"}
+    if not _git(["cat-file", "-e", "%s^{commit}" % sha])["ok"]:
+        return {"ok": False, "error": ("merge verification failed: reported merge commit %s "
+                                       "does not resolve (`git cat-file -e` failed) — refusing "
+                                       "to report a merge that did not land" % sha[:12])}
+    if not _git(["merge-base", "--is-ancestor", sha, target_branch])["ok"]:
+        return {"ok": False, "error": ("merge verification failed: reported merge commit %s is "
+                                       "not an ancestor of %r" % (sha[:12], target_branch))}
+    if branch and not _git(["merge-base", "--is-ancestor", branch, target_branch])["ok"]:
+        return {"ok": False, "error": ("merge verification failed: branch %r tip is not an "
+                                       "ancestor of %r — the branch was not integrated"
+                                       % (branch, target_branch))}
+    if pre_merge_head:
+        # State must have moved unless the branch was already integrated
+        # before this call (a truthful no-op re-merge: tip already ancestor
+        # of the pre-merge HEAD).
+        already = _git(["merge-base", "--is-ancestor", branch, pre_merge_head])["ok"] if branch else False
+        if not already and _head_sha() == pre_merge_head:
+            return {"ok": False, "error": ("merge verification failed: %r did not move from its "
+                                           "pre-merge HEAD %s" % (target_branch, pre_merge_head[:12]))}
+    return {"ok": True}
+
+
 def _current_branch(cwd=None):
     r = _git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
     b = (r["out"] or "").strip() if r["ok"] else ""
@@ -1998,6 +2034,7 @@ def merge(name, push=False):
                           "merged, tree untouched"
                           % ", ".join("%s in %s" % ("/".join(x["names"]), x["path"])
                                      for x in _undef["added"][:5]))}
+    _pre_merge_head = _head_sha()
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
@@ -2101,6 +2138,12 @@ def merge(name, push=False):
                               % (n, (c["err"] or c["out"]
                                      or "git commit failed").strip()[-500:]))}
     sha = _head_sha()
+    _verified = verify_merge_result(sha, merge_branch, branch, _pre_merge_head)
+    if not _verified.get("ok"):
+        return {"ok": False, "name": n, "branch": merge_branch,
+                "merge_commit": sha[:12] if sha else "",
+                "restore": rp.get("tag"), "preview_tree": _preview,
+                "verified": False, "error": _verified.get("error")}
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
            "restore": rp.get("tag"), "preview_tree": _preview,
            "stdout": "integrated %r into %s @ %s (restore point %s)"

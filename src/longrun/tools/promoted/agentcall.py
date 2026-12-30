@@ -214,6 +214,24 @@ def _launch(args, run_id=None):
     wait = bool(args.get("wait"))
     if wait and stage_only:
         return _reject("agentcall wait:true with stage_only:true would park to timeout — pick one")
+    # J67.1 reuse-hygiene gate: a reuse of an EXISTING teammate session is
+    # inspected before job.create (fail-closed dict, never an exception).
+    # The registry resolve happens OUTSIDE the gate's try: an unresolvable
+    # worker is NOT a stale session, and the scope gate below owns that answer.
+    from longrun.agent import reuse_hygiene as _rh
+    from longrun.agent import agents as _agents_mod2
+    for _w in workers:
+        try:
+            _rec = _agents_mod2.REGISTRY.resolve(_w)
+        except Exception:  # noqa: BLE001 — an unreadable roster is not a gate verdict
+            _rec = None
+        _sid = str((_rec or {}).get("session") or "") if isinstance(_rec, dict) else ""
+        if not _sid:
+            continue
+        _verdict = _rh.check_reuse(_sid, aim, reuse=args.get("reuse"))
+        if not _verdict.get("ok"):
+            return {"ok": False, "error": _verdict.get("error"),
+                    "code": _verdict.get("code") or "reuse_hygiene_reset_required"}
     try:
         timeout = float(args.get("timeout_secs") or 600)
     except (TypeError, ValueError):

@@ -3767,6 +3767,8 @@ def _improve(args, run_id=None):
     # TRANSFER HONESTY (design audit 2026-11-24): a promotion is only a capability
     # gain once something outside the loop measured it. `capability` reports the
     # unmeasured promotions; `measure` attaches one external benchmark result.
+    if action in ("backlog", "pending", "proposals"):
+        return _improve_backlog(args, run_id)
     if action == "capability":
         return improve.capability_status()
     if action == "measure":
@@ -4159,7 +4161,41 @@ def _improve(args, run_id=None):
             rec = improve.get_proposal(rec["id"]) or rec
         except Exception:  # noqa: BLE001
             pass
-    return {"ok": True, "proposal": rec, "applied": applied}
+    # 2026-12-30: a proposal the policy will NOT auto-apply must not vanish into
+    # the store. Eight registry proposals sat pending for 13 days and no surface
+    # ever said so; `wake_pending` reaches the operator with the count of the
+    # OTHER pending proposals and the oldest one's age (it is a NO-OP unless the
+    # policy is 'required', so an auto-applied proposal wakes nobody).
+    wake = {}
+    if not applied:
+        try:
+            wake = improve.wake_pending(rec, pol=pol) or {}
+        except Exception:  # noqa: BLE001 — a missing channel never breaks a proposal
+            wake = {}
+    return {"ok": True, "proposal": rec, "applied": applied,
+            "pending_backlog": {k: wake.get(k) for k in ("pending", "oldest_age_days", "oldest", "by_scope") if k in wake},
+            "wake": wake.get("notice") or ""}
+
+
+def _improve_backlog(args, run_id):
+    """The undecided proposal backlog as ONE cheap read (2026-12-30).
+
+    Derived from the SAME listing the approval inbox shows (`list_proposals`),
+    never a second truth: {pending, oldest_age_days, oldest, by_scope}. A routine
+    or the operator asks this instead of walking the proposals directory.
+    """
+    try:
+        from longrun.util import improve as _imp
+        backlog = _imp.pending_backlog()
+        backlog["stdout"] = ("%d pending proposal(s), oldest %s day(s)%s"
+                             % (backlog.get("pending", 0),
+                                backlog.get("oldest_age_days", 0.0),
+                                (" — " + ", ".join("%s:%d" % (k, v)
+                                  for k, v in sorted((backlog.get("by_scope") or {}).items())))
+                                if backlog.get("by_scope") else ""))
+        return {"ok": True, **backlog}
+    except Exception as exc:  # noqa: BLE001 — a read must answer, not crash
+        return {"ok": False, "error": "backlog read failed: %s" % exc}
 
 
 def _reconcile(args, run_id):
