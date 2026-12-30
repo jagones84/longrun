@@ -3544,8 +3544,23 @@ def _job_wait(args, caller=None):
     # they fit the notice bound (the notice itself now carries them);
     # on overflow the bounded notice stands. stdout names the result so
     # a caller reading only stdout still receives the output.
+    # 20261230-1851: a FAILED run keeps its verdict visible. The old join preferred
+    # `result` over `error`, so a failed worker that had left any partial reply read
+    # as if it had answered — the failure vanished from the wait result.
+    def _run_line(aid, run):
+        run = run or {}
+        state = str(run.get("state") or "")
+        text = str(run.get("result") or "")
+        err = str(run.get("error") or "")
+        if state == "failed":
+            head = "%s [failed]: %s" % (aid, err or text)
+            if err and text and text.strip() != err.strip():
+                head += "\n%s" % text
+            return head
+        return "%s: %s" % (aid, text or err)
+
     _full = "\n\n".join(
-        "%s: %s" % (aid, (run or {}).get("result") or (run or {}).get("error") or "")
+        _run_line(aid, run)
         for aid, run in list((final.get("runs") or {}).items())
         if str((run or {}).get("state")) in ("done", "failed")
         and ((run or {}).get("result") or (run or {}).get("error")))

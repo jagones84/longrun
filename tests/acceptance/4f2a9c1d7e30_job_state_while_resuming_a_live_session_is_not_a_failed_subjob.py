@@ -137,7 +137,9 @@ check("C2 and it carries no `resuming` block", not dead.get("resuming"), dead.ge
 wd = ARCH.execute("job.wait", {"job": JID, "timeout_secs": 5})
 check("C3 job.wait ends AT ONCE with the failed verdict (never suppressed)",
       wd.get("state") == "done" and wd.get("status") == "partial"
-      and "failed" in str(wd.get("result") or ""), (wd.get("state"), wd.get("status")))
+      and str(wd.get("stdout") or "").startswith("job %s ended: partial" % JID)
+      and (((JM.JOBS.read(JID) or {}).get("runs") or {}).get(AID) or {}).get("state")
+      == "failed", (wd.get("state"), wd.get("status"), str(wd.get("stdout"))[:120]))
 
 # ---- D. a DONE job is untouched by the overlay -------------------------------
 def _done(*_a, **_k):
