@@ -193,24 +193,29 @@ TARGET_DATA_DIR = os.path.join(HOME_DIR, "data")
 def registry_file(env_name, filename):
     """J64.1: ONE home for registry-file defaults (agents/teams/jobs/routines).
 
-    Explicit env wins. Otherwise, when LONGRUN_AGENTS_FILE is redirected
-    (the common acceptance-test isolation), sibling registries co-locate in
-    that directory instead of falling back to the LIVE data dir — so a
-    direct test run that forgets LONGRUN_TEAMS_FILE cannot leak into live
-    teams.json. Production (no env) resolves to DATA_DIR/<filename>.
+    Explicit env wins. Otherwise, when a sibling registry file is
+    redirected OUTSIDE the live data dir (the acceptance-test isolation),
+    unset siblings co-locate in that directory instead of falling back to
+    the LIVE data dir — so a direct test run that forgets
+    LONGRUN_TEAMS_FILE cannot leak into live teams.json. A redirected file
+    INSIDE the live data dir does not trigger co-location, so genuine
+    split-home deployments are never silently relocated. Production (no
+    env) resolves to DATA_DIR/<filename>, unchanged.
+
+    Resolved at import time: the env must be set BEFORE importing longrun
+    (tests set it before any longrun import, as the pins do).
     """
     explicit = os.environ.get(env_name)
     if explicit:
         return explicit
-    # Any redirected sibling registry anchors co-location (review: not only
-    # AGENTS_FILE) — a test redirecting only TEAMS/JOBS/ROUTINES must not
-    # leave the others on the live DATA_DIR either. Split-home deployments
-    # that set every knob explicitly are unaffected (explicit wins above).
+    _live = os.path.abspath(DATA_DIR)
     for _sibling in ("LONGRUN_AGENTS_FILE", "LONGRUN_TEAMS_FILE",
                      "LONGRUN_JOBS_FILE", "LONGRUN_ROUTINES_FILE"):
         _v = os.environ.get(_sibling)
         if _v:
-            return os.path.join(os.path.dirname(os.path.abspath(_v)), filename)
+            _dir = os.path.dirname(os.path.abspath(_v))
+            if _dir != _live:
+                return os.path.join(_dir, filename)
     return os.path.join(DATA_DIR, filename)
 
 # Session store. Overridable so tests/CI can run against a scratch directory

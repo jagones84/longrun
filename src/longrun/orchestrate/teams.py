@@ -451,17 +451,22 @@ class TeamRegistry:
         aid = str(aid or "").strip()
         if not aid:
             return {"ok": False}
-        if session_id is not None:
-            # J64.1 review: fail CLOSED and cross-registry. Check (a) this
-            # process's agents registry and (b) the LIVE agents file on disk
-            # (DATA_DIR/agents.json when this process is redirected elsewhere)
-            # — the original defect was a temp registry invisible to the live
-            # one. Any lookup failure refuses the strip (loud), never passes.
+        if True:
+            # J64.1 review: fail CLOSED and cross-registry, including when
+            # session_id is None (no caller context must not bypass the
+            # guard). Check (a) this process's agents registry and (b) the
+            # LIVE agents file on disk (DATA_DIR/agents.json when this
+            # process is redirected elsewhere) — the original defect was a
+            # temp registry invisible to the live one. Any lookup failure
+            # refuses the strip (loud), never passes. A record with a
+            # missing/empty session is NOT foreign (only present+different).
             _foreign = None
+            _sid = str(session_id) if session_id is not None else None
             try:
                 from longrun.agent import agents as _agents_mod
                 for _rec in _agents_mod.REGISTRY.list()["agents"]:
-                    if _rec.get("id") == aid and str(_rec.get("session") or "") != str(session_id):
+                    _rs = str(_rec.get("session") or "")
+                    if _rec.get("id") == aid and _rs and _rs != _sid:
                         _foreign = _rec.get("session")
                         break
             except Exception:  # noqa: BLE001
@@ -479,7 +484,8 @@ class TeamRegistry:
                         with open(_live_file, encoding="utf-8") as _fh:
                             _live_agents = (_json.load(_fh).get("agents") or {})
                         for _rec in _live_agents.values():
-                            if isinstance(_rec, dict) and _rec.get("id") == aid and str(_rec.get("session") or "") != str(session_id):
+                            _rs = str(_rec.get("session") or "") if isinstance(_rec, dict) else ""
+                            if isinstance(_rec, dict) and _rec.get("id") == aid and _rs and _rs != _sid:
                                 _foreign = _rec.get("session")
                                 break
                 except Exception:  # noqa: BLE001

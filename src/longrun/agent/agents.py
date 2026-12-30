@@ -887,8 +887,10 @@ class AgentRegistry:
             server.publish("agent.released", session=session_id, agent=released)
         except Exception:  # noqa: BLE001
             pass
-        _out = {"ok": True, "released": released}
+        _out = {"ok": True, "released": released, "team_strip": "ok"}
         if _team_error:
+            _out["ok"] = False
+            _out["team_strip"] = "refused"
             _out["team_error"] = _team_error
         return _out
 
