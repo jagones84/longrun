@@ -3532,7 +3532,7 @@ function _gitGraphDayRow(label, row, width) {
     svg += '<line class="gl gl-' + hueOf(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   svg += "</svg>";
-  return '<div class="gitgday" aria-hidden="true"><span class="gitgchev"></span>' + svg
+  return '<div class="gitgday" aria-hidden="true">' + svg
     + '<span class="gitgdayt">' + esc(label) + "</span></div>";
 }
 /* The Excel-style comment balloon: a tiny marker on a commit that carries an agent NOTE
@@ -3681,7 +3681,7 @@ function _gitGraphRow(row, width, repo) {
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
-    + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + cell
+    + cell
     // GitLens' anatomy, two lines: [avatar | merge glyph] subject / chips · sha author time.
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
@@ -3915,7 +3915,7 @@ function _gitGraphWcRow(wc, tip, width) {
     + ' role="button" tabindex="0"'
     + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
     + ' title="' + _attr(label + " — " + sub + " (WIP — show the Changes)") + '">'
-    + '<span class="gitgchev" aria-hidden="true"></span>' + cell
+    + cell
     + '<span class="gitwcbox">'
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
