@@ -3488,7 +3488,10 @@ def _job_wait(args, caller=None):
     except (TypeError, ValueError):
         timeout = 600.0
     timeout = max(5.0, min(timeout, 3600.0))
-    job = jobs_mod.JOBS.get(jid)
+    # 20261230-1851: read through the READ door (`read`), so a failed ATTEMPT whose
+    # session is still live reads `resuming` — non-terminal — and the wait keeps
+    # waiting instead of returning a verdict about a turn that is still running.
+    job = jobs_mod.JOBS.read(jid)
     if not job:
         return _not_found("job", jid)
     scope = None if args.get("_peer_call") else job_scope(caller)
@@ -3498,7 +3501,7 @@ def _job_wait(args, caller=None):
     terminal = ("done", "partial", "error")
     deadline = _time.monotonic() + timeout
     _steer_session = str(args.get("caller_session") or caller or "").strip()
-    while str((jobs_mod.JOBS.get(jid) or {}).get("status")) not in terminal:
+    while str((jobs_mod.JOBS.read(jid) or {}).get("status")) not in terminal:
         if _steer_session:
             # 8b96d68f741a: steer-aware wait (mirrors subagent.collect). Poll
             # in 0.5s slices; on a pending steer for the caller return early
@@ -3509,7 +3512,7 @@ def _job_wait(args, caller=None):
             except Exception:  # noqa: BLE001 — a steer check must never break the wait
                 _pending = False
             if _pending:
-                live = jobs_mod.JOBS.get(jid) or {}
+                live = jobs_mod.JOBS.read(jid) or {}
                 return {"ok": True, "job": jid, "steer_pending": True,
                         "status": str(live.get("status") or "running"),
                         "state": "waiting",
@@ -3520,7 +3523,7 @@ def _job_wait(args, caller=None):
                                    % (jid, str(live.get("status") or "running"))),
                         "backend": "host", "sandboxed": False}
         if _time.monotonic() >= deadline:
-            live = jobs_mod.JOBS.get(jid) or {}
+            live = jobs_mod.JOBS.read(jid) or {}
             return {"ok": True, "job": jid,
                     "status": str(live.get("status") or "running"),
                     "state": "waiting",
@@ -3532,7 +3535,7 @@ def _job_wait(args, caller=None):
                                   int(timeout))),
                     "backend": "host", "sandboxed": False}
         _time.sleep(0.5)
-    final = jobs_mod.JOBS.get(jid) or {}
+    final = jobs_mod.JOBS.read(jid) or {}
     try:
         notice = jobs_mod.JOBS._notice_text(final)
     except Exception:  # noqa: BLE001 — the digest is additive, never a failure
@@ -3541,8 +3544,23 @@ def _job_wait(args, caller=None):
     # they fit the notice bound (the notice itself now carries them);
     # on overflow the bounded notice stands. stdout names the result so
     # a caller reading only stdout still receives the output.
+    # 20261230-1851: a FAILED run keeps its verdict visible. The old join preferred
+    # `result` over `error`, so a failed worker that had left any partial reply read
+    # as if it had answered — the failure vanished from the wait result.
+    def _run_line(aid, run):
+        run = run or {}
+        state = str(run.get("state") or "")
+        text = str(run.get("result") or "")
+        err = str(run.get("error") or "")
+        if state == "failed":
+            head = "%s [failed]: %s" % (aid, err or text)
+            if err and text and text.strip() != err.strip():
+                head += "\n%s" % text
+            return head
+        return "%s: %s" % (aid, text or err)
+
     _full = "\n\n".join(
-        "%s: %s" % (aid, (run or {}).get("result") or (run or {}).get("error") or "")
+        _run_line(aid, run)
         for aid, run in list((final.get("runs") or {}).items())
         if str((run or {}).get("state")) in ("done", "failed")
         and ((run or {}).get("result") or (run or {}).get("error")))
