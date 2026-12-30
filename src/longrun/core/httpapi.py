@@ -945,7 +945,7 @@ def start_goal_turn(session_id, model=None, automatic=False):
 REMAINS_SENDER = "remains"
 
 
-def _continue_remains_after_turn(sess, result=None, failed=False):
+def continue_remains_after_turn(sess, result=None, failed=False):
     """Continue the OPTIONAL REMAINS loop after this worker released its lock.
 
     2026-12-29 (operator: "iterative error minimization", OPTIONAL modality). A
@@ -1470,7 +1470,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                             # headless caller) are excluded, and a goal turn is
                             # owned by the goal supervisor above.
                             try:
-                                _continue_remains_after_turn(sess, result=goal_reply)
+                                continue_remains_after_turn(sess, result=goal_reply)
                             except Exception:  # noqa: BLE001 — never wedge a turn
                                 pass
                         # 2026-12-09: a steer/notice stranded by this turn must run.

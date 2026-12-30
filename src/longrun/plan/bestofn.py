@@ -17,7 +17,6 @@ Config (`bestofn` block in config/tools.yaml):
       n: 1            # 1 = disabled (current behavior)
       min_score: 0.0  # if the best stays below this threshold -> None
 """
-import os
 
 DEFAULTS = {
     "enabled": False,
