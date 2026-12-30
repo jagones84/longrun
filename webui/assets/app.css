@@ -3670,10 +3670,14 @@
      padding left a 2px break between two consecutive rows of the same lane, so a lane
      read as a dashed line. Graph rows keep horizontal padding only. */
   .gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }
-  /* 2026-12-07 (operator: *"linee continue no spezzate"*): a graph row is EXACTLY the
+  /* 2026-12-07 (operator: *"linee continue no spezzate"*): a graph row must be the
      lane SVG's height. If the row grew past 44px the line drawn to the SVG's bottom
-     edge stopped short of the next row's top edge, leaving a seam in the lane. */
-  .gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }
+     edge stopped short of the next row's top edge, leaving a seam in the lane.
+     2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
+     version and not the desktop? They shall be equal"*): the 44px is now a FLOOR at
+     EVERY width — the wrap mode may grow the row — and the lane still spans it,
+     because the CELL stretches and the svg is `height: 100%` of that cell. */
+  .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
   /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
      entrambi"* — *"disc lines only in mobile"*): the lane SVG of EVERY graph row is
      drawn 44px tall (`_GIT_ROW_H`, 20-git.js:597) and the row clips it
@@ -3682,17 +3686,25 @@
      at the real bottom edge — and the next row started 44px lower, leaving a seam
      that reads as a DASHED line. Desktop hid it because its rows are two-line;
      a phone renders single-line rows, so the seam surfaced there only. The row and
-     the SVG now share ONE height: the geometry cannot disagree with the drawing. */
-  .gitsc .git-graph > .gitgrow { height: 44px; }
-  .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    flex: 1; min-width: 0; }
+     the SVG now share ONE height: the geometry cannot disagree with the drawing.
+     2026-12-31: that shared height is the 44px FLOOR (`min-height`) plus `height:
+     auto`, at EVERY width, so a wrapped row grows and its lane grows with it. */
+  .gitsc .git-graph > .gitgrow { height: auto; min-height: 44px; }
+  /* 2026-12-31: the commit subject WRAPS at every width — that is the default (wrap)
+     mode the graph bar's toggle switches off; the one-line mode re-imposes `nowrap`
+     + ellipsis on it further down. 2026-12-26 (operator: *"show all data … many info
+     may go newline if forced not seeable in squeezed layout"*) is the contract this
+     serves: the subject is prose, and a narrow column wraps it instead of cutting it. */
+  .gitsc .gitgsub { flex: 1 1 auto; min-width: 0; white-space: normal;
+    overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .gitsc .gitgmeta { color: var(--muted); font-size: 10px; white-space: nowrap;
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
     font-family: var(--mono); }
   /* 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row —
      [avatar | merge glyph] subject, then chips · sha · author · relative time. */
   .gitsc .gitgb { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
-  .gitsc .gitgl1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .gitsc .gitgl1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    min-width: 0; }
   /* 2026-12-08 (operator: *"i balloon piccoli che se passo sopra si apre la nota"*):
      Excel's cell-comment marker — a small amber balloon beside a commit that carries an
      agent note. It must not shrink, and it must not look like a control: it is a mark. */
@@ -3700,7 +3712,8 @@
     color: var(--warn); cursor: help; opacity: .85; }
   .gitsc .gitnote:hover { opacity: 1; }
   .gitsc .gitnote svg { display: block; fill: currentColor; }
-  .gitsc .gitgl2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .gitsc .gitgl2 { display: flex; flex-wrap: wrap; row-gap: 1px;
+    align-items: center; gap: 6px; min-width: 0; }
   .gitsc .gitgav { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
     font: 700 9px/1 var(--mono); color: var(--muted); background: var(--hover);
@@ -3745,6 +3758,13 @@
      they run into the centre, where the node paints over their ends. */
   .gitsc .gitgcell { position: relative; flex: 0 0 auto; display: block; }
   .gitsc .gitgcell > .gitg { display: block; }
+  /* 2026-12-31: the CELL stretches to the row (the row centres its items, so the
+     stretch is explicit) and the lane svg is 100% of that definite height, so the
+     lane spans whatever height the row has — 44px or a wrapped 160px — at EVERY
+     width. A percentage height resolves against the CELL, never the content-height
+     row (proven live 2026-12-26). */
+  .gitsc .git-graph > .gitgrow .gitgcell { align-self: stretch; }
+  .gitsc .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
   .gitsc .gitgnode { position: absolute; left: 0; top: 50%;
     transform: translateY(-50%); pointer-events: none; }
   /* 2026-12-07 (operator: *"mancano i working changes"*): GitLens' Working Changes
@@ -3758,9 +3778,10 @@
      può stare diretto ma di lato che spezza la linea"*): the uncommitted node's
      label is a framed CARD (a real text box), but the frame wraps ONLY the TEXT
      (`.gitwcbox`) — the lanes ride OUTSIDE it on the left and stay continuous, so a
-     worktree's card never sits over the main line. The row is EXACTLY the lane
-     height (44px) so the dotted node's line reaches the commit below with no seam. */
-  .gitsc .git-graph > .gitgrow.gitwc { height: 44px; }
+     worktree's card never sits over the main line. The row keeps the 44px lane
+     FLOOR at every width (2026-12-31), so the dotted node's line reaches the commit
+     below with no seam. */
+  .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
   /* `flex: 0 1 auto` (NOT `1`): the frame must HUG its text — a growing box would
      stretch the border across the whole row, which is not "the frame wraps ONLY the
      text" and not the card the operator asked for. It may still SHRINK (`1`) so a
@@ -3917,8 +3938,8 @@
        third of the row so the commit is still identifiable. */
     .gitsc .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0; max-width: none;
       white-space: normal; word-break: break-all; }
-    .gitsc .git-graph > .gitgrow .gitgsub { flex: 1 1 auto; min-width: 0;
-      white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+    /* the subject's own wrap/flex is the base rule (2026-12-31): the phone does not
+       restate it — one home for the wrap, one for the one-line mode. */
     /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
        entrambi"*): the WIP label is `<span class="gitgsub gitwc-label">WIP</span>` —
        it carries the SUBJECT class, so a rule IN THE WIP BLOCK below stretches the
@@ -4012,35 +4033,18 @@
     .gitsc .gitrow .gitstat, .gitsc .gitgrow .gitstat { flex: 0 0 auto; }
     .gitsc .gitrow .git-sync-chip, .gitsc .gitgrow .git-sync-chip { margin-top: 2px; }
     /* 2026-12-26 (operator: *"show all data … may go newline if forced not
-       seeable in squeezed layout"*): a graph row GROWS past the 44px lane
-       height and its text wraps instead of truncating. The lane SVG (a viewBox
-       with preserveAspectRatio="none", 20-git.js) stretches to the row's full
-       height, so the geometry still agrees with the drawing — the invariant
-       now reads "the SVG spans the row", not "the row is 44px". The chips
-       become TEXT: no box, no border, no padding — each segment keeps its
-       colour (lane hue for a ref, kind colour for the actor, green for a
-       merged life) and the segments read as one flowing, `·`-separated text. */
-    .gitsc .git-graph > .gitgrow { height: auto; min-height: 44px; }
-    /* the WIP and commit rows carry their OWN 44px rules at HIGHER specificity
-       (`.gitgrow.gitwc` / `.gitgrow.gitg2`) — the generic override above loses to
-       both, which is exactly what the first live shot showed (rows stuck at 44px,
-       bodies painting over the next row). These two match that specificity. */
-    .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
-    .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
-    /* The stretch lands on the CELL (`.gitgcell`, a stretched flex item with a
-       definite height), so the lane svg's `height: 100%` resolves against the
-       CELL — not against the content-height row, where a percentage used to
-       fall back to the svg's 44px attribute (proven live 2026-12-26). The
-       NODE layer (`.gitgnode`) is NOT stretched: it stays 44px tall, centred
-       on the cell, so the dot is the same shape on a 44px row and a 160px one. */
-    .gitsc .git-graph > .gitgrow .gitgcell { align-self: stretch; }
-    .gitsc .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
-    .gitsc .git-graph > .gitgrow .gitgl1 { flex-wrap: wrap; }
+       seeable in squeezed layout"*): on a phone the graph row's chips become
+       TEXT — no box, no border, no padding — each segment keeping its colour
+       (lane hue for a ref, kind colour for the actor, green for a merged life),
+       so the segments read as one flowing, `·`-separated text.
+       2026-12-31: the row's GROWTH and the lane's STRETCH are no longer phone
+       rules — they are the graph's wrap mode at every width (see `.gitgrow` /
+       `.gitgcell` in the base block). What stays phone-only is this density:
+       the segment texts, the tighter leading, the hidden spacer. */
     /* 2026-12-26 (operator: *"wasted space"*): the wrapped subject/meta text
        inherits the app leading (~1.46); 1.3 keeps every line — nothing is
        truncated — and spends the difference (a 4-line subject sheds ~8px). */
     .gitsc .git-graph > .gitgrow .gitgb { line-height: 1.3; }
-    .gitsc .git-graph > .gitgrow .gitgl2 { flex-wrap: wrap; row-gap: 1px; }
     .gitsc .git-graph > .gitgrow .gitgl2 .u-f1 { display: none; }
     .gitsc .git-graph > .gitgrow .gitref,
     .gitsc .git-graph > .gitgrow .gitgactor,
@@ -4094,82 +4098,79 @@
      accent: a release is not a branch. */
   /* 2026-12-30 (operator: *"a mode (button in source panels?) to put comments on
      branch trees in one line (not wrapped) … so that in non-wrap mode, I can see much
-     more compact lines. in mobile mode"*). The phone's wrapping contract (2026-12-26:
-     show every datum, let the row grow) stays the DEFAULT and stays the wrap mode. This
-     is the other half of the toggle: `#gitPanel.git-oneline` puts a commit row back on
-     ONE line — same data, same chips, nothing hidden — and restores the 44px lane
-     geometry. PHONE-ONLY on purpose: only the ≤640px block wraps at all, so a desktop
-     row is already one line and the mode would only steal width from the subject there.
-     Declared after that block so the mode wins the cascade where it applies. */
-  @media (max-width: 640px) {
-
-    /* 2026-12-30 (operator: *"the source panel one line no wrap view is not done
-       correctly aesthetic"*, phone screenshot showing the subject painted OVER the
-       author chip). ONE line per commit at the SAME 44px lane geometry, every datum
-       still in the DOM. The phone's two-line anatomy is what made a row 84-99px;
-       this mode folds the SAME fields back into the 44px contract by letting each
-       one ellipsize instead of hiding it.
-       Measured at 390px BEFORE this rewrite (scratch probe): the subject box ran
-       [81,272] inside a [57,248] line — 18px OVER the actor chip — and `.gitgau` /
-       `.gitgtime` spilled past the row. Cause: `.gitgsub` was `flex: 1 0 auto`
-       (shrink weight 0) on a nowrap line whose PARENT still took the flex item's
-       automatic minimum size (437px measured inside a 328px `.gitgb`), so nothing
-       could give width back. AFTER: row 44px, subject 304px ellipsized, refs 135px,
-       meta 130px, zero overlapping boxes, zero spill. */
-    /* min-height, not height: the 44px lane contract is a FLOOR — a scaled font
-       (review ai:1:1) must be able to grow the row instead of being clipped. */
-    .gitsc.git-oneline .git-graph > .gitgrow,
-    .gitsc.git-oneline .git-graph > .gitgrow.gitg2,
-    .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
-    .gitsc.git-oneline .git-graph > .gitgrow { align-items: center; }
-    /* the two lines of the commit stay two lines (they FIT in 44px): line 1 subject,
-       line 2 chips + sha/author/age — the desktop anatomy, unwrapped. */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgb {
-      flex-direction: column; align-items: stretch; justify-content: center;
-      gap: 1px; line-height: 1.25; }
-    /* `flex: 0 0 auto` is what makes each line take the COLUMN's width: a nowrap
-       flex line otherwise reports its intrinsic 437px and the subject never shrinks
-       (measured), even with min-width:0 on the line itself. */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgl1 { flex: 0 0 auto; flex-wrap: nowrap;
-      min-width: 0; overflow: hidden; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 { flex: 0 0 auto; flex-wrap: nowrap;
-      min-width: 0; max-width: none; overflow: hidden; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgsub {
-      flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; overflow: hidden;
-      text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
-    /* the ref chips keep their names: they yield width after the subject, one line only */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgrefs {
-      flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitref { white-space: nowrap;
-      overflow: hidden; text-overflow: ellipsis; word-break: normal; }
-    /* sha · author · age keep their column: the id is rigid, the author gives first */
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
-      gap: 5px; overflow: hidden; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 1 auto; min-width: 0;
-      overflow: hidden; text-overflow: ellipsis; }
-    .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
-      overflow: hidden; text-overflow: ellipsis; }
-    /* a WIP card keeps its one-line shape too — the dotted node stays centred */
-    .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwcbox { flex-wrap: nowrap;
-      overflow: hidden; }
-    .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-owner,
-    .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  }
-  /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button.
-     Desktop has nothing to unwrap, so the control is phone-only — no dead button. */
-  .gitsc .gitgbar .gitoneline { display: none; }
-  @media (max-width: 640px) {
-    /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button */
-    .gitsc .gitgbar .gitoneline { display: inline-flex; align-items: center;
-      justify-content: center; width: 26px; min-width: 26px; padding: 0; }
-    .gitsc .gitgbar .gitoneline svg { display: block; }
-    .gitsc .gitgbar .gitoneline[aria-pressed="true"] { color: var(--acc);
-      border-color: color-mix(in srgb, var(--acc) 45%, transparent);
-      background: color-mix(in srgb, var(--acc) 16%, transparent); }
-  }
+     more compact lines. in mobile mode"*). The wrapping contract (2026-12-26: show every
+     datum, let the row grow) stays the DEFAULT and stays the wrap mode. This is the
+     other half of the toggle: `#gitPanel.git-oneline` puts a commit row back on ONE
+     line — same data, same chips, nothing hidden — and keeps the 44px lane geometry.
+     2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
+     version and not the desktop? They shall be equal"*): the mode was PHONE-ONLY, on the
+     argument that a desktop row never wrapped so the control would be dead. The wrap
+     mode is now the default at EVERY width (the base `.gitgsub`/`.gitgl1`/`.gitgl2`
+     rules), so the mode applies at every width too. Declared after the ≤640px block so
+     the mode wins the cascade where both apply. */
+  /* 2026-12-30 (operator: *"the source panel one line no wrap view is not done
+     correctly aesthetic"*, phone screenshot showing the subject painted OVER the
+     author chip). ONE line per commit at the SAME 44px lane geometry, every datum
+     still in the DOM. The phone's two-line anatomy is what made a row 84-99px;
+     this mode folds the SAME fields back into the 44px contract by letting each
+     one ellipsize instead of hiding it.
+     Measured at 390px BEFORE this rewrite (scratch probe): the subject box ran
+     [81,272] inside a [57,248] line — 18px OVER the actor chip — and `.gitgau` /
+     `.gitgtime` spilled past the row. Cause: `.gitgsub` was `flex: 1 0 auto`
+     (shrink weight 0) on a nowrap line whose PARENT still took the flex item's
+     automatic minimum size (437px measured inside a 328px `.gitgb`), so nothing
+     could give width back. AFTER: row 44px, subject 304px ellipsized, refs 135px,
+     meta 130px, zero overlapping boxes, zero spill. */
+  /* min-height, not height: the 44px lane contract is a FLOOR — a scaled font
+     (review ai:1:1) must be able to grow the row instead of being clipped. */
+  .gitsc.git-oneline .git-graph > .gitgrow,
+  .gitsc.git-oneline .git-graph > .gitgrow.gitg2,
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
+  .gitsc.git-oneline .git-graph > .gitgrow { align-items: center; }
+  /* the two lines of the commit stay two lines (they FIT in 44px): line 1 subject,
+     line 2 chips + sha/author/age — the desktop anatomy, unwrapped. */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgb {
+    flex-direction: column; align-items: stretch; justify-content: center;
+    gap: 1px; line-height: 1.25; }
+  /* `flex: 0 0 auto` is what makes each line take the COLUMN's width: a nowrap
+     flex line otherwise reports its intrinsic 437px and the subject never shrinks
+     (measured), even with min-width:0 on the line itself. */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgl1 { flex: 0 0 auto; flex-wrap: nowrap;
+    min-width: 0; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 { flex: 0 0 auto; flex-wrap: nowrap;
+    min-width: 0; max-width: none; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgsub {
+    flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
+  /* the ref chips keep their names: they yield width after the subject, one line only */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgrefs {
+    flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitref { white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  /* sha · author · age keep their column: the id is rigid, the author gives first */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
+    gap: 5px; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  /* a WIP card keeps its one-line shape too — the dotted node stays centred */
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwcbox { flex-wrap: nowrap;
+    overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-owner,
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* ── end of the graph ONE-LINE mode rules (pins slice on this marker) ── */
+  /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button,
+     present at EVERY width (2026-12-31) — the mode it drives applies at every width. */
+  .gitsc .gitgbar .gitoneline { display: inline-flex; align-items: center;
+    justify-content: center; width: 26px; min-width: 26px; padding: 0; }
+  .gitsc .gitgbar .gitoneline svg { display: block; }
+  .gitsc .gitgbar .gitoneline[aria-pressed="true"] { color: var(--acc);
+    border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+    background: color-mix(in srgb, var(--acc) 16%, transparent); }
   .br-0 { --brc: var(--br0); }
   .br-1 { --brc: var(--br1); }
   .br-2 { --brc: var(--br2); }

@@ -19,8 +19,11 @@ Contract pinned here:
       the row keeps ONE height and every datum stays in the DOM (no display:none);
   D · the mode is scoped to the graph (`#gitPanel.git-oneline`), so every OTHER source
       surface (Changes, review checklist, To-sync) keeps its own wrapping;
-  E · the default stays WRAP (the 2026-12-26 contract is not silently reversed), and the
-      toggle is available on the phone too (it lives in the bar that is already there).
+  E · the default stays WRAP (the 2026-12-26 contract is not silently reversed) at EVERY
+      width. 2026-12-31 (operator: *"Why is the wrap commit button only present in the
+      mobile version and not the desktop? They shall be equal"*): the mode and its button
+      used to be PHONE-ONLY; they now apply at every width — one mode, one memory, no dead
+      control on either surface.
 
 Deterministic: source contracts + the REAL shipped JS (renderer + click handler) driven
 under node. No browser, no server, no model.
@@ -132,10 +135,12 @@ check("B3 a corrupt/absent stored value degrades to WRAP (never throws)",
       "try" in _oneline, _oneline[:200])
 
 # ------------------------------------------- C · one line: nothing wraps, nothing hides
-# the MODE's own rules: from the first `.gitsc.git-oneline` SELECTOR to the end of that
-# block (a split on the bare word used to land inside the explanatory comment).
+# the MODE's own rules: from the first `.gitsc.git-oneline` SELECTOR to the sentinel the
+# CSS itself carries (`── end of the graph ONE-LINE mode rules`), so the slice survives any
+# re-indentation of the block.
+_MODE_END = "/* ── end of the graph ONE-LINE mode rules"
 _mi = CSS.find(".gitsc.git-oneline")
-_me = CSS.find("\n  }\n", _mi) if _mi != -1 else -1
+_me = CSS.find(_MODE_END, _mi) if _mi != -1 else -1
 _mode_css = CSS[_mi:_me] if _mi != -1 and _me != -1 else ""
 check("C1 the mode is a class on the panel that owns the wrap rules",
       ".gitsc.git-oneline" in CSS, "")
@@ -151,10 +156,15 @@ check("C5 the ref/chips row joins the ONE line too (no second row, no wrap)",
       "flex-wrap: nowrap" in _mode_css or "white-space: nowrap" in _mode_css,
       _mode_css[:260])
 
-check("C6 the mode and its button are PHONE-ONLY (desktop wraps nothing, so nothing to undo)",
-      CSS.find("@media (max-width: 640px)", CSS.find(".gitsc.git-oneline")) != -1
-      and ".gitsc .gitgbar .gitoneline { display: none; }" in CSS,
-      CSS[CSS.find(".gitsc.git-oneline") - 60: CSS.find(".gitsc.git-oneline") + 60])
+# 2026-12-31 (operator: *"They shall be equal"*): the mode is NOT behind a media query and
+# the toggle is NOT hidden at any width. A desktop row wraps by default now, so the control
+# is live on both surfaces.
+_before = CSS[:_mi] if _mi != -1 else ""
+check("C6 the mode and its toggle apply at EVERY width (not behind a media query)",
+      bool(_mode_css)
+      and _before.rfind("}") > _before.rfind("@media")
+      and not re.search(r"\.gitsc \.gitgbar \.gitoneline[^{]*\{[^}]*display:\s*none", CSS),
+      CSS[_mi - 60:_mi + 60])
 
 # ------------------------------------------- D · scoped to the graph, not the whole panel
 panel_cls = fn(GIT, "_gitRender")

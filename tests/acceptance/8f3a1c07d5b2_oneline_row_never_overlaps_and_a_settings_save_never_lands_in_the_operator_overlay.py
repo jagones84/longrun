@@ -63,8 +63,11 @@ CSS = read("webui", "assets", "app.css")
 UI = read("webui", "assets", "app", "17-settings-window.js")
 
 # ----------------------------------------------------------- A · the overlap is gone
+# the mode's rules run from the first `.gitsc.git-oneline` selector to the sentinel the CSS
+# carries (`── end of the graph ONE-LINE mode rules`), so the slice is independent of the
+# block's indentation and of any media query around it (2026-12-31: it is at every width).
 _mi = CSS.find(".gitsc.git-oneline")
-_me = CSS.find("\n  }\n", _mi) if _mi != -1 else -1
+_me = CSS.find("/* ── end of the graph ONE-LINE mode rules", _mi) if _mi != -1 else -1
 _mode = CSS[_mi:_me] if _mi != -1 and _me != -1 else ""
 check("A1 the one-line mode keeps the two-row (desktop) anatomy inside a 44px FLOOR",
       "flex-direction: column" in _mode and "align-items: stretch" in _mode
