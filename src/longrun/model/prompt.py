@@ -320,6 +320,30 @@ def _provider_role(sess, ws, ctx):
                             break
                         _d += 1; _walk = _p; _guard += 1
                     _depth[_x] = _d
+                # Depth indent is only truthful in tree order: BFS/registry
+                # order puts a depth-2 agent after an unrelated depth-1 agent,
+                # so it reads as that agent's report (autodebug 20261230-1224).
+                _in = set(_desc)
+                _kids = {}
+                for _x in _desc:
+                    _kids.setdefault((_by_id.get(_x) or {}).get("reports_to"), []).append(_x)
+                _ordered, _seen2 = [], set()
+
+                def _dfs(_node):
+                    for _c in _kids.get(_node, []):
+                        if _c in _seen2 or _c not in _in:
+                            continue
+                        _seen2.add(_c)
+                        _ordered.append(_c)
+                        _dfs(_c)
+
+                _dfs(_scope_aid)
+                for _x in _desc:  # dangling/cyclic parents: keep, never drop
+                    if _x not in _seen2:
+                        _seen2.add(_x)
+                        _ordered.append(_x)
+                        _dfs(_x)
+                _desc = _ordered
                 _lines = []
                 for _x in _desc:
                     _r = _by_id.get(_x) or {}
