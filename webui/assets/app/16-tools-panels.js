@@ -1871,14 +1871,29 @@ async function loadTurnVerify() {
     if (cur) sel.value = cur;
   }
 }
+/* 2026-12-30 (operator: *"I think it resets to off automatically on restart; it doesn't
+   remember the last state?"*): a PARTIAL save. The backend (`api_v02.py` turn_verify)
+   already merges per key, so this card must send ONLY the field the operator just
+   changed (`this` — the delegated data-change dispatcher applies the handler to the
+   control that fired). Sending all five from the DOM re-wrote `remains_loop` from a
+   checkbox whose state could be stale (the card is only filled by loadTurnVerify on
+   the Models panel), which is exactly how a save of max-rounds silently flipped the
+   loop off. `this` may be undefined when called programmatically — then nothing is
+   sent rather than a guessed full block. */
+const _TV_FIELDS = {
+  tvOn: () => !!($("tvOn") || {}).checked,
+  tvModel: () => ($("tvModel") || {}).value || "",
+  tvMax: () => parseInt(($("tvMax") || {}).value, 10) || 0,
+  tvRemains: () => !!($("tvRemains") || {}).checked,
+  tvRemainsMax: () => parseInt(($("tvRemainsMax") || {}).value, 10) || 0,
+};
+const _TV_KEYS = { tvOn: "enabled", tvModel: "model", tvMax: "max_rounds",
+                   tvRemains: "remains_loop", tvRemainsMax: "remains_max_rounds" };
 async function saveTurnVerify() {
-  await api("POST", "/api/tools", { turn_verify: {
-    enabled: !!($("tvOn") || {}).checked,
-    model: ($("tvModel") || {}).value || "",
-    max_rounds: parseInt(($("tvMax") || {}).value, 10) || 0,
-    remains_loop: !!($("tvRemains") || {}).checked,
-    remains_max_rounds: parseInt(($("tvRemainsMax") || {}).value, 10) || 0,
-  }});
+  const id = this && this.id;
+  const key = _TV_KEYS[id];
+  if (!key) { const el = $("tvResult"); if (el) el.textContent = "turn verifier: pick a field to save"; return; }
+  await api("POST", "/api/tools", { turn_verify: { [key]: _TV_FIELDS[id]() } });
   const el = $("tvResult"); if (el) el.textContent = "\u2713 turn verifier updated";
 }
 async function loadDifficulty() {
