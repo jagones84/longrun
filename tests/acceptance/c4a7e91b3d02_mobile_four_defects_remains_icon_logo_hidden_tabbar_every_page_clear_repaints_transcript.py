@@ -185,10 +185,18 @@ check("1h node: the painter flips aria-pressed, never writes text, names the sta
 # ===========================================================================
 # 2 · the Longrun logo disappears on mobile
 # ===========================================================================
-_B640 = CSS.split("@media (max-width: 640px) and (min-height: 501px)")[1][:1200]
+def _block(css, at, span=1400):
+    """The text after marker `at` — "" when the marker is GONE, so a reformatted
+    media query fails the CHECK instead of raising IndexError out of the pin (review
+    ai:4:0)."""
+    i = css.find(at)
+    return css[i + len(at): i + len(at) + span] if i != -1 else ""
+
+
+_B640 = _block(CSS, "@media (max-width: 640px) and (min-height: 501px)")
 check("2a the portrait phone tier hides the logo entirely (not shrunk to a mark)",
       "#topbar .logo { font-size: 0; display: none; }" in _B640, _B640[:200])
-_LAND = CSS.split("@media (orientation: landscape) and (max-height: 500px)")[1][:1600]
+_LAND = _block(CSS, "@media (orientation: landscape) and (max-height: 500px)", 1800)
 check("2b the landscape phone rail hides it too (the operator said mobile mode)",
       "#topbar .logo { font-size: 0; padding: 0; margin: 0; display: none; }" in _LAND,
       _LAND[:300])
