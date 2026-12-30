@@ -979,16 +979,26 @@ class JobRegistry:
 
         Removes the agent id from each job's ``agents`` list and re-points (or
         clears) ``coordinator`` so a dispatch does not silently skip a member.
+        The coordinator is re-pointed even when it is NOT one of the workers:
+        a coordinator-only job (`agents: []`) otherwise keeps a dangling
+        coordinator no dispatch can satisfy (refcheck
+        `dangling-job-coordinator`, 2026-12-30).
         """
         aid = str(aid or "")
         with _LOCK:
             d = _load()
             changed = []
             for j in d["jobs"].values():
-                if aid and aid in (j.get("agents") or []):
+                if not aid:
+                    continue
+                hit = False
+                if aid in (j.get("agents") or []):
                     j["agents"] = [x for x in j["agents"] if x != aid]
-                    if (j.get("coordinator") or "") == aid:
-                        j["coordinator"] = (j["agents"][0] if j["agents"] else None)
+                    hit = True
+                if (j.get("coordinator") or "") == aid:
+                    j["coordinator"] = (j["agents"][0] if j.get("agents") else None)
+                    hit = True
+                if hit:
                     changed.append(j["id"])
             if changed:
                 _save(d)
