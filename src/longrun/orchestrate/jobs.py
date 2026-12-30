@@ -1816,6 +1816,28 @@ class JobRegistry:
                                      sender_session=sender_session,
                                      parent_event=parent_event):
             pass
+        # 2026-12-30 (J62, autodebug 20261230-1555): draining the stream is NOT
+        # proof the session turn ended - the chat worker puts its None sentinel
+        # before its finally redelivers a stranded steer as a follow-on turn on
+        # this same session, so the job used to close done on the interim first
+        # reply while the session kept running. Wait until the session is
+        # inactive for a stable window (a follow-on turn registers within ms of
+        # turn_end; the window covers that gap), then read the reply.
+        # session_active sweeps stale registrations, so a dead worker cannot
+        # pin this wait forever.
+        try:
+            from longrun.core import events as _ev
+            _idle_since = None
+            while True:
+                if _ev.session_active(sid):
+                    _idle_since = None
+                elif _idle_since is None:
+                    _idle_since = time.monotonic()
+                elif time.monotonic() - _idle_since >= 0.5:
+                    break
+                time.sleep(0.05)
+        except Exception:  # noqa: BLE001 - a liveness probe must never fail a job
+            pass
         s = srv.load_session(sid) or {}
         # JAG-303: return THIS turn's substantial reply, not the trailing summary.
         # JAG-310: only THIS turn may answer. Scanning the WHOLE session returned
