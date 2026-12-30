@@ -658,7 +658,34 @@ def purge_parent(parent_run_id):
     return removed
 
 
-def _verdict(result):
+def _dirty_worktree_note(worktree):
+    """A bounded note naming uncommitted work in the child's worktree, or "".
+
+    A `no_progress` cut whose work sits uncommitted in a worktree looked to the
+    parent like FAILED work; the parent had to open the tree to find 7 edited
+    files and a green pin (autodebug 20261229-1510). Name the state so the
+    parent knows the work is there. Fail-open: any error -> "".
+    """
+    path = str(worktree or "").strip()
+    if not path:
+        return ""
+    try:
+        import subprocess as _sub
+        _r = _sub.run(["git", "-C", path, "status", "--porcelain"],
+                      capture_output=True, text=True, timeout=5)
+        if _r.returncode != 0:
+            return ""
+        _lines = [ln for ln in (_r.stdout or "").splitlines() if ln.strip()]
+        if not _lines:
+            return "; worktree %s is CLEAN (nothing uncommitted there)" % path
+        return ("; worktree %s holds %d UNCOMMITTED change(s) — the work is NOT "
+                "lost: inspect/commit them before re-delegating"
+                % (path, len(_lines)))
+    except Exception:  # noqa: BLE001 — a note must never break the verdict
+        return ""
+
+
+def _verdict(result, worktree=None):
     """The ONE success verdict for a child run, plus why it failed (3e8386539bc2).
 
     `status == "done"` is NOT enough: a run stopped by the step budget, aborted,
@@ -684,6 +711,10 @@ def _verdict(result):
                            "subagent.resume")
         err = "subagent truncated: termination=%s" % term
         if term == "no_progress":
+            _wt = worktree or result.get("worktree") or result.get("worktree_path")
+            _dn = _dirty_worktree_note(_wt)
+            if _dn:
+                err += _dn
             _ls = result.get("last_state") if isinstance(result.get("last_state"), dict) else {}
             _le = str(result.get("last_error") or _ls.get("last_observation") or _ls.get("last_note") or "")
             if _le:
@@ -885,6 +916,9 @@ def _shrink(result):
         # (the anti-spin guard) means there is no usable output, so a Session Job
         # must not treat the disk record as a satisfied dependency (SJ, 2026-10-22).
         "termination": result.get("termination"),
+        # 20261229-1510: a no_progress cut's verdict names the dirty worktree,
+        # so the field must SURVIVE into the persisted slice.
+        "worktree": result.get("worktree"),
         "last_state": result.get("last_state") if isinstance(result.get("last_state"), dict) else None,
         "last_error": str(result.get("last_error") or ((result.get("last_state") or {}).get("last_observation") if isinstance(result.get("last_state"), dict) else "") or "")[:500] or None,
         "error": str(result.get("error") or _err)[:500],
@@ -1286,7 +1320,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 _pst = api_v02.run_get(parent_run_id) if parent_run_id else None
                 if _pst is not None:
                     from longrun.util import session_inbox as _sib
-                    _ok, _err = _verdict(entry.get("result"))
+                    _ok, _err = _verdict(entry.get("result"), entry.get("worktree"))
                     _sib.append(
                         api_v02.run_inbox_id(_pst), "handoff",
                         text="[subagent %s] %s — %s" % (
@@ -1302,7 +1336,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         # raw run `status` — "done" even for a `no_progress`/`max_steps` cut — and the
         # WebUI read that as success. Emit the SAME `_verdict` the collector uses (the
         # one honest `ok` + reason), so the chip names WHY the child ended.
-        _v_ok, _v_err = _verdict(entry.get("result"))
+        _v_ok, _v_err = _verdict(entry.get("result"), entry.get("worktree"))
         _tagged("subagent.done", parent=parent_run_id, run_id=st.id, goal=goal,
                 status=status_txt, steps=steps_n, ok=_v_ok, error=_v_err)
 
@@ -1532,7 +1566,7 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
             # 3e8386539bc2: replay the SAME honest verdict as the live path, so a child
             # recovered from disk after a restart is never called ok when it was
             # truncated (its `status` is "done" but its `termination` is not).
-            _fok, _ferr = _verdict(rec)
+            _fok, _ferr = _verdict(rec, rec.get("worktree"))
             if rec.get("status") in ("running", "interrupted"):
                 # D: the child never delivered — name the restart honestly
                 # instead of a bare verdict with an empty reason.
