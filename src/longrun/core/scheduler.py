@@ -57,7 +57,7 @@ log = logging.getLogger("longrun.scheduler")
 
 CONFIG_DIR = os.path.join(paths.REPO_ROOT, "config")
 SHIPPED_PATH = os.path.join(CONFIG_DIR, "scheduler.yaml")
-LOCAL_PATH = os.path.join(CONFIG_DIR, "scheduler.local.yaml")
+LOCAL_PATH = paths.config_overlay_path(CONFIG_DIR, "scheduler.local.yaml")
 RUNS_PATH = os.path.join(paths.DATA_DIR, "scheduler_runs.jsonl")
 STATE_PATH = os.path.join(paths.DATA_DIR, "scheduler_state.json")
 

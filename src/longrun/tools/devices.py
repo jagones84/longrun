@@ -34,7 +34,8 @@ def _config_path() -> str:
 
 
 def _local_path() -> str:
-    return os.path.join(paths.REPO_ROOT, "config", "devices.local.yaml")
+    return paths.config_overlay_path(os.path.join(paths.REPO_ROOT, "config"),
+                                      "devices.local.yaml")
 
 
 def load_config() -> dict:

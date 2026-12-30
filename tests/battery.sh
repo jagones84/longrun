@@ -340,6 +340,7 @@ _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit c
   LONGRUN_MATRIX_SRC="$2/matrix_src" \
   LONGRUN_MATRIX_DOT="$2/matrix_dot" \
   LONGRUN_ROUTING_OVERLAY="$2/cfg/routing.overlay.yaml" \
+  LONGRUN_CONFIG_OVERLAY_DIR="$2/overlays" \
   LONGRUN_OPTIMIZER=0 \
   LONGRUN_OFFLINE=1 \
   python3 "$1" > "$2/log" 2>&1
@@ -353,7 +354,7 @@ _run_one() {
   timing="${LONGRUN_BATTERY_TIMINGS:-0}"
   start_ms="$(date +%s%3N)"
   printf 'START %-42s %s\n' "$name" "$(date -u +%FT%TZ)" >> "$PROGRESS"
-  mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
+  mkdir -p "$d/cfg" "$d/overlays" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
            "$d/roles" "$d/remains" "$d/costs" "$d/threads" "$d/data" "$d/home" \
            "$d/workspaces" "$d/matrix_src" "$d/matrix_dot"
   _isolated_py "$t" "$d"
@@ -369,7 +370,7 @@ _run_one() {
     printf 'CRASH %-42s signal=%s retry\n' "$name" "$first_sig" >> "$PROGRESS"
     rm -rf "$d"
     d="$(mktemp -d "${TMPDIR:-/tmp}/sf-t-XXXXXX")"
-    mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
+    mkdir -p "$d/cfg" "$d/overlays" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
              "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/home" "$d/workspaces" \
              "$d/matrix_src" "$d/matrix_dot"
     _isolated_py "$t" "$d"
