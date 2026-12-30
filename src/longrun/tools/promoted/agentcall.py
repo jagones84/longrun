@@ -214,6 +214,21 @@ def _launch(args, run_id=None):
     wait = bool(args.get("wait"))
     if wait and stage_only:
         return _reject("agentcall wait:true with stage_only:true would park to timeout — pick one")
+    # J67.1 reuse-hygiene gate: refuse stale/unrelated existing session (fail-closed dict)
+    try:
+        from longrun.agent import reuse_hygiene as _rh
+        from longrun.agent import agents as _agents_mod2
+        for _w in workers:
+            _rec = _agents_mod2.REGISTRY.resolve(_w)
+            _sid = str((_rec or {}).get("session") or "") if isinstance(_rec, dict) else ""
+            if not _sid:
+                continue
+            _verdict = _rh.check_reuse(_sid, aim, reuse=args.get("reuse"))
+            if not _verdict.get("ok"):
+                return {"ok": False, "error": _verdict.get("error"), "code": _verdict.get("code")}
+    except Exception as _exc:  # noqa: BLE001
+        return {"ok": False, "code": "reuse_hygiene_reset_required",
+                "error": "reuse hygiene: gate check failed (%s) — refusing launch" % _exc}
     try:
         timeout = float(args.get("timeout_secs") or 600)
     except (TypeError, ValueError):
