@@ -28,16 +28,19 @@ json.dump({"seq":6,"teams":{"T6":{"id":"T6","n":6,"name":"Evolve","members":["A2
 json.dump({"seq":25,"agents":{"real-session":{"id":"A2","n":2,"session":"real-session","kind":"team"}}}, open(os.path.join(LIVE,"data","agents.json"),"w"))
 
 DRIVER=r'''
-import os,sys
+import json,os,sys
 sys.path.insert(0, os.environ["J64_SRC"])
 # simulate an affected acceptance test: only AGENTS_FILE redirected
 os.environ["LONGRUN_AGENTS_FILE"]=os.path.join(os.environ["J64_TMP"],"temp-agents.json")
 os.environ["LONGRUN_DATA_HOME"]=os.environ["J64_LIVE"]
+# seed temp registry so the synthetic session collides as A2 (non-vacuous)
+with open(os.environ["LONGRUN_AGENTS_FILE"],"w") as _f:
+    json.dump({"seq":1,"agents":{"architect":{"id":"A1","n":1,"session":"architect","kind":"session"}}},_f)
 from longrun.agent import agents as A
 from longrun.orchestrate import teams as T
 a=A.REGISTRY.designate("synthetic-session",name="Synthetic",role="specialist")["agent"]
 print("synthetic id:",a["id"])
-A.REGISTRY.release("synthetic-session")
+print("release result:",A.REGISTRY.release("synthetic-session"))
 print("teams file:",T.TEAMS_FILE)
 '''
 driver=os.path.join(TMP,"driver.py"); open(driver,"w").write(DRIVER)
@@ -51,6 +54,9 @@ teams=json.load(open(os.path.join(LIVE,"data","teams.json")))
 members=(teams["teams"]["T6"]["members"] if "T6" in teams.get("teams",{}) else [])
 check("A1 direct run does not strip foreign A2 from live T6", "A2" in members, members)
 check("A2 driver ran clean", p.returncode==0, p.returncode)
+check("A3 synthetic id really collided as A2", "synthetic id: A2" in p.stdout, p.stdout[-300:])
+check("A4 TEAMS_FILE co-located in temp dir", os.path.join(TMP,"teams.json") in p.stdout, p.stdout[-300:])
+check("A5 live agents.json unchanged", json.load(open(os.path.join(LIVE,"data","agents.json")))["agents"]["real-session"]["id"]=="A2")
 
 # B: defensive guard in-process (temp registries)
 TMP2=tempfile.mkdtemp(prefix="j64b-")

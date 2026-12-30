@@ -452,14 +452,42 @@ class TeamRegistry:
         if not aid:
             return {"ok": False}
         if session_id is not None:
+            # J64.1 review: fail CLOSED and cross-registry. Check (a) this
+            # process's agents registry and (b) the LIVE agents file on disk
+            # (DATA_DIR/agents.json when this process is redirected elsewhere)
+            # — the original defect was a temp registry invisible to the live
+            # one. Any lookup failure refuses the strip (loud), never passes.
+            _foreign = None
             try:
                 from longrun.agent import agents as _agents_mod
                 for _rec in _agents_mod.REGISTRY.list()["agents"]:
                     if _rec.get("id") == aid and str(_rec.get("session") or "") != str(session_id):
-                        _LOG.warning("J64.1 drop_agent refused: %s is live for session %s, not %s", aid, _rec.get("session"), session_id)
-                        return {"ok": False, "error": "foreign live agent", "agent": aid}
-            except Exception:  # noqa: BLE001 — guard must never block a legit release on lookup failure
-                pass
+                        _foreign = _rec.get("session")
+                        break
+            except Exception:  # noqa: BLE001
+                _LOG.exception("J64.1 drop_agent guard lookup failed for %s; refusing strip", aid)
+                return {"ok": False, "error": "guard lookup failed", "agent": aid}
+            if _foreign is None:
+                try:
+                    import json as _json
+                    _live_file = os.path.join(paths.DATA_DIR, "agents.json")
+                    _live_teams = os.path.join(paths.DATA_DIR, "teams.json")
+                    # Only when THIS process's teams file is the live one can
+                    # a foreign live agent be at risk; a temp teams registry
+                    # stripping its own temp agent is legitimate (fadff6 D1).
+                    if os.path.abspath(TEAMS_FILE) == os.path.abspath(_live_teams) and os.path.abspath(_live_file) != os.path.abspath(_agents_mod.AGENTS_FILE) and os.path.isfile(_live_file):
+                        with open(_live_file, encoding="utf-8") as _fh:
+                            _live_agents = (_json.load(_fh).get("agents") or {})
+                        for _rec in _live_agents.values():
+                            if isinstance(_rec, dict) and _rec.get("id") == aid and str(_rec.get("session") or "") != str(session_id):
+                                _foreign = _rec.get("session")
+                                break
+                except Exception:  # noqa: BLE001
+                    _LOG.exception("J64.1 drop_agent live-file guard failed for %s; refusing strip", aid)
+                    return {"ok": False, "error": "guard lookup failed", "agent": aid}
+            if _foreign is not None:
+                _LOG.warning("J64.1 drop_agent refused: %s is live for session %s, not %s", aid, _foreign, session_id)
+                return {"ok": False, "error": "foreign live agent", "agent": aid}
         with _LOCK:
             d = _load()
             changed = False

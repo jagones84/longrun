@@ -202,9 +202,15 @@ def registry_file(env_name, filename):
     explicit = os.environ.get(env_name)
     if explicit:
         return explicit
-    agents_file = os.environ.get("LONGRUN_AGENTS_FILE")
-    if agents_file:
-        return os.path.join(os.path.dirname(os.path.abspath(agents_file)), filename)
+    # Any redirected sibling registry anchors co-location (review: not only
+    # AGENTS_FILE) — a test redirecting only TEAMS/JOBS/ROUTINES must not
+    # leave the others on the live DATA_DIR either. Split-home deployments
+    # that set every knob explicitly are unaffected (explicit wins above).
+    for _sibling in ("LONGRUN_AGENTS_FILE", "LONGRUN_TEAMS_FILE",
+                     "LONGRUN_JOBS_FILE", "LONGRUN_ROUTINES_FILE"):
+        _v = os.environ.get(_sibling)
+        if _v:
+            return os.path.join(os.path.dirname(os.path.abspath(_v)), filename)
     return os.path.join(DATA_DIR, filename)
 
 # Session store. Overridable so tests/CI can run against a scratch directory
