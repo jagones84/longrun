@@ -57,6 +57,49 @@ _IDEM_KEEP = _delivery.IDEM_KEEP
 _IDEM_TTL = _delivery.IDEM_TTL
 
 
+#: A brief a delegation cites: a scratch `.md` path or a "brief at <path>" phrase.
+#: Measured 2026-12-29 (A10, J45.1): A25's message said "Read the full brief at
+#: .longrun/scratch/J45.1-fanout-hint-brief.md" and NO such file existed anywhere
+#: (the scratch is gitignored, so a brief written in one checkout never travels to
+#: a linked worktree). The engineer had to rebuild the spec from the short version.
+_BRIEF_PATH_RE = re.compile(r'(?:[\w.~/-]*/)?\.longrun/scratch/[\w.\-/]+\.md')
+_BRIEF_AT_RE = re.compile(r'brief\s+(?:at|in)\s+[`\'\"]?([^\s`\'\"]+\.[A-Za-z0-9]{1,6})', re.I)
+
+
+def _missing_brief_paths(text, workspace=None):
+    """Cited brief paths in `text` that do NOT resolve on disk (bounded).
+
+    Only paths for which the phrase claims the file ALREADY holds the brief
+    (a `.longrun/scratch/*.md` citation or "brief at <path>") are checked — a
+    message may legitimately name a file the peer is asked to CREATE.
+    """
+    import os as _os
+    s = str(text or "")
+    if not s:
+        return []
+    cands = set(m.group(0) for m in _BRIEF_PATH_RE.finditer(s))
+    for m in _BRIEF_AT_RE.finditer(s):
+        cands.add(m.group(1))
+    if not cands:
+        return []
+    roots = [workspace or "", _os.getcwd()]
+    try:
+        roots.append(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(__file__)))))
+    except Exception:  # noqa: BLE001 — a path probe must never break a send
+        pass
+    missing = []
+    for c in sorted(cands):
+        p = c.strip().strip("`'").rstrip('.,;:)' )
+        if not p or "*" in p:
+            continue
+        if any(_os.path.exists(_os.path.join(r, p)) for r in roots if r):
+            continue
+        if _os.path.exists(p):
+            continue
+        missing.append(p)
+    return missing
+
+
 def _idem_path(sender):
     return _delivery.idem_path(sender)
 
@@ -4647,6 +4690,19 @@ def _sessions(args, run_id):
         if _ph:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "send refused: message is a placeholder — %s" % _ph,
+                    "backend": "host", "sandboxed": False}
+        # 20261229-2310: a message that cites a brief path which is NOT on disk
+        # sends the peer hunting for a file that does not exist. Refuse with the
+        # cause named; the sender either fixes the path or inlines the brief.
+        _miss = _missing_brief_paths(_text)
+        if _miss:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": ("send refused: the message cites a brief path that "
+                              "does not exist on disk — %s. Fix the path, or "
+                              "carry the brief INLINE in the message (a scratch "
+                              "file is gitignored and does not travel to a "
+                              "linked worktree)." % ", ".join(_miss)),
+                    "missing_brief_paths": _miss,
                     "backend": "host", "sandboxed": False}
         # dd480e9b20bb: a send is a WORK command (an idle peer starts a turn), so it obeys
         # the org relationship BEFORE any delivery or idempotency bookkeeping.
