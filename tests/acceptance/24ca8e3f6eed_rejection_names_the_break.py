@@ -87,6 +87,33 @@ n6 = A._rejected_reply_note(open_list, finish_reason="stop")
 check("C3 any other finish reason keeps the structural sentence",
       "list is still open" in n6 and "CUT at" not in n6, n6)
 
+
+# --- D: autodebug 20261230-0200 — a large write must name its cause ----------
+# A ~28 KB fs.write with a prose prefix and an unescaped quote inside the
+# content string was rejected with NO cause named ("reply could not be
+# executed"), so the agent re-sent the whole payload blind. The note must
+# name the parser stop, say nothing was executed, and advise chunking.
+bad_quote = ('I have the source base. {"action":"tool","tool":"fs.write",'
+             '"args":{"path":"x.md","content":"he said "hi" loudly"}}')
+check("D1 an unescaped quote in an action payload names the parser stop",
+      "parser stops" in (A._json_break(bad_quote) or "")
+      and "character" in (A._json_break(bad_quote) or ""),
+      A._json_break(bad_quote))
+nd = A._rejected_reply_note(bad_quote)
+check("D2 the note names the unescaped quote and says nothing ran",
+      "unescaped quote" in nd and "Nothing was executed" in nd, nd)
+big = ('prose. {"action":"tool","tool":"fs.write","args":{"path":"x.md",'
+       '"content":"' + ("word " * 3000) + 'he said "hi" loudly"}}')
+nb = A._rejected_reply_note(big)
+check("D3 a large rejected payload advises chunked writes",
+      "large" in nb and "chunks" in nb and "Nothing was executed" in nb,
+      nb[:400])
+check("D4 a raw control character inside a string is named",
+      "control character" in (A._json_break('{"a":"line1\nline2"}') or ""),
+      A._json_break('{"a":"line1\nline2"}'))
+check("D5 plain prose with a brace is still not called broken JSON",
+      A._json_break("plain prose with a { brace") is None)
+
 src = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"), encoding="utf-8").read()
 check("C4 the live call site passes the transport's finish reason",
       '(chat_usage or {}).get("finish_reason")' in src
