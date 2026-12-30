@@ -17,7 +17,14 @@ pytest>=9.1
 # ratchet (100 > baseline 96) without any code change. Pin the version the
 # baseline was measured with; raise it only together with that baseline.
 mypy==2.4.1
-ruff>=0.16
+# ruff is PINNED for the same reason as mypy above: scripts/check.sh [2/9]
+# compares a ruff finding COUNT against scripts/guardrail-baseline.txt, so the
+# bare `ruff>=0.16` let whatever release PyPI served that day decide the count.
+# Measured 2026-12-30: ruff 0.17.6 reports 307 findings against the 304 baseline
+# (recorded 2026-12-18), and the CLEAN base reads 307 too — a toolchain drift, not
+# a code change. Pin the version the baseline is measured with; raise it only
+# together with that baseline.
+ruff==0.17.6
 mutmut>=3.8
 bandit>=1.9
 hypothesis>=6.168

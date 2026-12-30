@@ -15,6 +15,10 @@ fresh stamp per stamped file, the body hunk collapsed to its first
 (HEAD) side, and `--check` passes.
 
 Run: python3 tests/acceptance/585b82128782_arch_inventory_conflict_heal_collapses_markers_in_one_run.py
+
+ALLOW-CONFLICT-MARKERS: the CONFLICT_MD fixture below is an intentional
+conflict hunk the generator must heal, so this pin opts out of the
+no-shipped-marker scan (083a6bba8d87).
 """
 import importlib.util
 import os

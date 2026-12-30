@@ -71,11 +71,48 @@ def restore_bak(path):
         return False
 
 
+def _quarantine_corrupt(path):
+    """Move a present-but-unparseable file aside, bounded to the newest 3.
+
+    A corrupt snapshot left in place is re-read (and silently defaulted)
+    forever, and the evidence of what broke it is lost. Renaming it to
+    ``<path>.corrupt-<ts>`` preserves the bytes for forensics while the
+    live path serves the default (or heals from ``.bak`` via the caller).
+    Best-effort: a failed rename never breaks the read.
+    """
+    try:
+        import glob as _glob
+        import time as _time
+        stamp = int(_time.time() * 1000)
+        dest = "%s.corrupt-%d" % (path, stamp)
+        n = 0
+        while os.path.exists(dest):
+            n += 1
+            dest = "%s.corrupt-%d-%d" % (path, stamp, n)
+        os.replace(path, dest)
+        old = sorted(_glob.glob(path + ".corrupt-*"))
+        for stale in old[:-3]:
+            try:
+                os.remove(stale)
+            except OSError:
+                pass
+    except Exception:  # noqa: BLE001 — quarantine must never break a read
+        pass
+
+
 def read_json(path, default=None):
-    """Return the JSON document at ``path``, or ``default`` on any read/parse error."""
+    """Return the JSON document at ``path``, or ``default`` on any read/parse error.
+
+    A file that exists but does not parse is quarantined aside (see
+    ``_quarantine_corrupt``) instead of being silently defaulted on every
+    read; a missing file just serves the default.
+    """
     try:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        _quarantine_corrupt(path)
+        return default
     except Exception:  # noqa: BLE001
         return default
 

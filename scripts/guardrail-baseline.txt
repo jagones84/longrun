@@ -76,6 +76,13 @@ private_imports=0
 # 0a84c1bd reads 5 too (and 15 large units), so this +1 arrived with a merge that
 # landed before this branch. This change adds 0 to both counts (verified: worktree
 # and base both read private_attrs=5, god_units=15).
+# 2026-12-30: the count read 6 against this 5 baseline (the CLEAN main checkout
+# reads 6 too, so the +1 arrived with a post-0a84c1bd merge, not this branch).
+# Healed back to 5: core/inflight.py reached `_httpapi._continue_remains_after_turn`,
+# a genuinely cross-module contract, so the function is now PUBLIC
+# (`httpapi.continue_remains_after_turn`) and inflight reaches the public name.
+# Measured 5 with scripts/count_private_attrs.py on this tree. The ratchet only
+# goes down.
 private_attrs=5
 # 2026-12-28: healed to the MEASURED value — 16 on base 7b3280aa (count_god_units.py
 # on a pristine `git archive` of the base reads 16; the working branch gained a large
