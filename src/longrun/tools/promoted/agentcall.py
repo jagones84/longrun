@@ -30,7 +30,7 @@ import time
 
 
 def _peer_wait_event(phase, caller, job, workers, timeout=None, state=None,
-                     t0=None):
+                     t0=None, what="job"):
     """Durable, VISIBLE peer-wait state for the caller's session (2027-01-01).
 
     Mandate Case 3: a session blocked on a worker and a DEAD session looked
@@ -39,18 +39,23 @@ def _peer_wait_event(phase, caller, job, workers, timeout=None, state=None,
     the CALLER's session (`harness.inject`, so the chat renders it live and it is
     persisted for a reload), naming the workers, the job, since when and the
     outcome. Purely observational: it never changes the call.
+
+    EVERY blocking wait goes through here: `launch wait:true`, and BOTH branches of
+    `agentcall.wait` (a terminal job AND a peer reply — a session waiting on a reply
+    is just as blocked, so `what` names which of the two is being awaited).
     """
     try:
         who = ", ".join([str(w) for w in (workers or [])][:8]) or str(job or "worker")
         if phase == "start":
-            text = ("waiting for %s (job %s) since %s — up to %.0fs. The worker runs "
+            text = ("waiting for %s (%s %s) since %s — up to %.0fs. The peer runs "
                     "independently; this session stays blocked on it."
-                    % (who, job or "?", time.strftime("%H:%M:%S"), float(timeout or 0)))
+                    % (who, what, job or "?", time.strftime("%H:%M:%S"),
+                       float(timeout or 0)))
             kind = "peer-wait"
         else:
             waited = max(0.0, time.time() - float(t0 or time.time()))
-            text = ("worker %s (job %s) ended after %.0fs — state: %s."
-                    % (who, job or "?", waited, state or "unknown"))
+            text = ("%s %s (%s %s) settled after %.0fs — state: %s."
+                    % (who, what, what, job or "?", waited, state or "unknown"))
             kind = "peer-wait-end"
         from longrun.core.events import publish
         publish("harness.inject", session=str(caller or ""), inject_kind=kind,
@@ -452,16 +457,37 @@ def _wait(args, run_id=None):
     timeout = max(5.0, min(timeout, 3600.0))
     if job:
         from longrun.agent import architect as _arch
-        res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout,
-                                         "_peer_call": True},
-                            run_id=run_id)
+        # 2027-01-01 (mandate Case 3): an EXPLICIT wait blocks the caller exactly
+        # like `launch wait:true` does, so it carries the same visible state.
+        _t0 = time.time()
+        _peer_wait_event("start", run_id, job, [], timeout=timeout)
+        try:
+            res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout,
+                                             "_peer_call": True},
+                                run_id=run_id)
+        except Exception:
+            _peer_wait_event("end", run_id, job, [], state="error", t0=_t0)
+            raise
+        _peer_wait_event("end", run_id, job, [], t0=_t0,
+                         state=str((res or {}).get("status")
+                                   or (res or {}).get("state") or ""))
         if not isinstance(res, dict):
             return _reject("job.wait gave no result")
         out = dict(res)
         out["via"] = "agentcall.wait"
         return out
     from longrun.util import delivery as _delivery
-    res = _delivery.wait_on(message_id, timeout, caller_session=run_id)
+    _t0 = time.time()
+    _peer_wait_event("start", run_id, message_id, [], timeout=timeout,
+                     what="message")
+    try:
+        res = _delivery.wait_on(message_id, timeout, caller_session=run_id)
+    except Exception:
+        _peer_wait_event("end", run_id, message_id, [], state="error", t0=_t0,
+                         what="message")
+        raise
+    _peer_wait_event("end", run_id, message_id, [], t0=_t0, what="message",
+                     state=str((res or {}).get("state") or ""))
     if not isinstance(res, dict):
         return _reject("delivery wait gave no result")
     out = dict(res)

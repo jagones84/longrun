@@ -93,7 +93,7 @@ check("B2 the start names the worker, the job and since-and-up-to",
       and "since" in start.get("text", "") and "180" in start.get("text", ""))
 check("B3 the end names the outcome and the elapsed time",
       end.get("inject_kind") == "peer-wait-end"
-      and "done" in end.get("text", "") and "ended after" in end.get("text", ""))
+      and "done" in end.get("text", "") and "settled after" in end.get("text", ""))
 check("B4 the notice is addressed to the CALLER's session",
       start.get("session") == "sess-caller" and end.get("session") == "sess-caller")
 check("B5 the chat renders it under the harness notice contract",
@@ -101,6 +101,36 @@ check("B5 the chat renders it under the harness notice contract",
 check("B6 the blocking call is wrapped (a raised wait still reports an end)",
       '_peer_wait_event("end", run_id, jid, workers, state="error", t0=_pw_t0)' in CALL
       and "_peer_wait_event(\"start\", run_id, jid, workers, timeout=timeout)" in CALL)
+
+# B7/B8 — the EXPLICIT `agentcall.wait` blocks the caller exactly like `launch
+# wait:true`, on BOTH of its branches (a terminal job, and a peer reply). Only the
+# job branch used to report anything, so a session waiting for a REPLY looked dead.
+import longrun.agent.architect as _archmod  # noqa: E402
+import longrun.util.delivery as _delivmod  # noqa: E402
+
+_o_exec, _o_wait = _archmod.execute, _delivmod.wait_on
+try:
+    seen.clear()
+    _archmod.execute = lambda name, a, run_id=None: {"status": "done", "ok": True}
+    with _Pub():
+        AC._wait({"job": "J42", "timeout_secs": 30}, run_id="sess-wait")
+    check("B7 an explicit wait on a JOB publishes the same start/end pair",
+          [k for k, _ in seen] == ["harness.inject", "harness.inject"]
+          and seen[0][1].get("inject_kind") == "peer-wait"
+          and "J42" in seen[0][1].get("text", "")
+          and seen[1][1].get("inject_kind") == "peer-wait-end"
+          and "done" in seen[1][1].get("text", ""))
+    seen.clear()
+    _delivmod.wait_on = lambda mid, t, caller_session=None: {"state": "done", "ok": True}
+    with _Pub():
+        AC._wait({"message_id": "m-7", "timeout_secs": 30}, run_id="sess-wait")
+    check("B8 an explicit wait on a REPLY is reported too, named as a message",
+          [k for k, _ in seen] == ["harness.inject", "harness.inject"]
+          and seen[0][1].get("inject_kind") == "peer-wait"
+          and "m-7" in seen[0][1].get("text", "")
+          and "message" in seen[0][1].get("text", ""))
+finally:
+    _archmod.execute, _delivmod.wait_on = _o_exec, _o_wait
 
 # ------------------------------------------------------------------ C: WebUI ----
 check("C1 the SPA renders the peer-wait kinds as a readable notice line",
