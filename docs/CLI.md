@@ -427,20 +427,38 @@ step 1):
   `repeat_of: <id>`, or a class-key overlap the reader names `suspected` (a pointer, never a
   claim);
 - the `--FIXED` entries carrying no `pin:`/`pin_exempt:` — a close-protocol violation;
+- the FAILURE-MODE distribution (the FIXED enum on each entry's `failure_mode:`; the dominant
+  modes surface first — triage follows the dominant class, not the next stranger);
+- the GRADUATION clusters — a failure CLASS (one `failure_mode` + class slug) recurring past
+  `runtime.autodebug_graduation_threshold` is flagged `graduation: required` on each entry: it
+  needs a DETERMINISTIC guard, not another LLM-handled instance;
+- the MAINTENANCE metrics — opened / closed, mean-time-to-close (seconds), reopenings and the
+  maintenance share of activity (janitor round sessions ÷ sessions active in the period);
 - the per-day rounds (opened / closed / repeats) and a trend verdict that stays
   `not-enough-data` below 3 days of activity, so "better each round" is a number.
 
 `path` overrides the directory; `--json` prints the raw report (`counts`, `open`, `closed`,
-`repeats`, `rounds`, `trend`, `findings`); `--strict` turns the read into the round's OWN
-gate — it exits `1` while any `--FIXED` entry carries no `pin:`/`pin_exempt:`, so no unguarded
-fix can pass the janitor's round (2026-12-25: the read already NAMED the unguarded fixes, but
-nothing forced the round to fail on them). Otherwise reports exit `0` — it never writes,
+`repeats`, `failure_modes`, `graduations`, `maintenance`, `rounds`, `trend`, `findings`,
+`strict`); `--strict` turns the read into the round's OWN gate — it exits `1` while any
+`--FIXED` entry carries no `pin:`/`pin_exempt:`, pins a test id that resolves to NO file on
+disk, or records a `prediction_outcome:` that is not `verified` (pending/refuted), or any entry
+carries a `failure_mode:` outside the enum. Otherwise reports exit `0` — the read never writes,
 renames or deletes a register file.
 
+`--reverify` is the corpus re-verification (2026-12-31): it lists every `--FIXED` entry whose
+`pin:` names a minted test; with `--run` it executes them through the project's isolated battery
+runner (`tests/battery.sh`) and REOPENS IN PLACE (`status: open`, `occurrences` bumped,
+`reopened_at:`/`reopen_reason:`) each entry whose pin FAILED — a fix that stopped holding comes
+back to the open queue, never a rename (the data home is never moved). Bounded by
+`runtime.autodebug_reverify_max_pins`; gated by `runtime.autodebug_reverify_enabled`. The
+janitor round runs it as its closing step, then `--strict`.
+
 ```bash
-python3 forge.py autodebug          # the card for <data home>/autodebug
-python3 forge.py autodebug --json   # {"format":"longrun-autodebug-register/1","counts":{...},...}
-python3 forge.py autodebug --strict # exit 1 if any --FIXED entry is unguarded (the round's gate)
+python3 forge.py autodebug                  # the card for <data home>/autodebug
+python3 forge.py autodebug --json           # {"format":"longrun-autodebug-register/1","counts":{...},...}
+python3 forge.py autodebug --strict         # exit 1 if any --FIXED entry is unguarded/unproven
+python3 forge.py autodebug --reverify       # list the --FIXED pins (dry plan)
+python3 forge.py autodebug --reverify --run # re-run the pins; reopen the ones that fail
 ```
 
 ### Operator audit docs (`harness-audit`, `evals-baseline`, `golden-answers`)
@@ -889,7 +907,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `architect` | `forge architect [-h] [--session SESSION] [--limit LIMIT] [{status,reports,writes,access}] [target] [state]` | {status, reports, writes, access}; target? — access: the session id / AX; state? — access: on\\|off (grant/revoke the privilege); --session SESSION; --limit LIMIT |
 | `artifacts` | `forge artifacts [-h] [--session SESSION] [--kind KIND] [--q Q] [--scope {journal,workspace,sessions}] [--workspace WORKSPACE] [--limit LIMIT]` | --session SESSION; --kind KIND; --q Q; --scope {journal, workspace, sessions}; --workspace WORKSPACE; --limit LIMIT |
 | `attest` | `forge attest [-h] {identity,certificate,build,calls,accountability,measure,advise} [file]` | {identity, certificate, build, calls, accountability, measure, advise}; file? — JSON: {request}, {cert, federation}, {build, approved}, {call}, {entries}, {rows}, or {profile} |
-| `autodebug` | `forge autodebug [-h] [--json] [--strict] [path]` | path? — the register directory (default: <data home>/autodebug); --json — the raw report instead of the card; --strict — exit 1 when a --FIXED entry carries no pin:/pin_exempt: (the round's gate) |
+| `autodebug` | `forge autodebug [-h] [--json] [--strict] [--reverify] [--run] [path]` | path? — the register directory (default: <data home>/autodebug); --json — the raw report instead of the card; --strict — exit 1 when a --FIXED entry carries no pin:/pin_exempt:, pins a missing test, or records an unverified prediction; --reverify [--run] — list (and, with --run, execute) every --FIXED entry's pin, reopening the ones that fail |
 | `autonomy` | `forge autonomy [-h] {check} [file]` | {check}; file? — JSON: {actions:[{action, allowlist, ...}]} or a list |
 | `awareness` | `forge awareness [-h] {reduce,cost,best,regret,snapshot,choose,ablate,wilson,authority,audit,advise} [file]` | {reduce, cost, best, regret, snapshot, choose, ablate, wilson, authority, audit, advise}; file? — JSON: {observations}, {rows}, {arms}, or {record} |
 | `beliefprobe` | `forge beliefprobe [-h] {belief,categories,scaling,depth,judge,independence,reality,audit,advise} [file]` | {belief, categories, scaling, depth, judge, independence, reality, audit, advise}; file? — JSON: {rows}, {record}, or {profile} |

@@ -906,7 +906,7 @@ def _autodebug_clean(value):
 
 def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                                  symptom, evidence, impact, cause, fix_dir,
-                                 context, bump_to=None):
+                                 context, bump_to=None, failure_mode=None):
     """Create-or-bump ONE OPEN autodebug entry for a repeat/read-loop crossing.
 
     Protocol: skills/core/autodebug (one concise file per problem, dedup by
@@ -915,6 +915,10 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
     occurrence count to at least that value (the failed-repeat lane, whose
     count is the in-turn repeat count) — never downgrades a higher recorded
     count (J123.1); None increments the recorded count by one per crossing.
+    `failure_mode` is the structured MAST-style failure mode the caller KNOWS
+    (the enum lives in `harness/checks/autodebug_register.FAILURE_MODES`): the
+    entry is stamped `failure_mode:` + `failure_mode_source: deterministic`, so
+    the register can be counted by failure mode (the janitor refines it later).
     Best-effort by design: a register write must never break a turn, so
     every failure here is swallowed and None is returned.
     """
@@ -927,6 +931,7 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
     cause = _autodebug_clean(cause)
     fix_dir = _autodebug_clean(fix_dir)
     context = _autodebug_clean(context)
+    mode = _autodebug_clean(failure_mode) or "unknown"
     try:
         import time as _time
         from longrun.util import paths as _paths
@@ -963,6 +968,8 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 "task_context: %s\n"
                 "category: harness\n"
                 "severity: medium\n"
+                "failure_mode: %s\n"
+                "failure_mode_source: deterministic\n"
                 "status: open\n"
                 "occurrences: %d\n"
                 "---\n"
@@ -972,7 +979,7 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 "## Impact\n%s\n"
                 "## Suspected cause\n%s\n"
                 "## Fix direction\n%s\n"
-                % (stamp, sess_id, slug, now, now, sess_id, context,
+                % (stamp, sess_id, slug, now, now, sess_id, context, mode,
                    occurrences, headline, symptom, evidence, impact,
                    cause, fix_dir))
         return path
@@ -1004,7 +1011,7 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
         "failed_repeat cap reached; the chain was forgiven with a "
         "visible warning and the turn was NOT stopped "
         "(2026-12-26 contract)",
-        bump_to=count)
+        bump_to=count, failure_mode="tool_error")
 
 
 def register_unreported_failures(sess_id, rec):
@@ -1044,7 +1051,7 @@ def register_unreported_failures(sess_id, rec):
         "REMAINS heading was missing/unparseable).",
         "Read the session's journal (tool.result ok=false) for the exact calls; "
         "fix the tool or the reporting duty it exposes.",
-        "tools: %s" % tools)
+        "tools: %s" % tools, failure_mode="incomplete_verification")
 
 
 def _register_repeat_autodebug(sess_id, tool, repeats, lane, signature=None):
@@ -1080,7 +1087,7 @@ def _register_repeat_autodebug(sess_id, tool, repeats, lane, signature=None):
         "successful-repeat cap reached; the chain was forgiven "
         "with a visible warning and the turn was NOT stopped "
         "(2026-12-26 contract)",
-        bump_to=int(repeats or 1))
+        bump_to=int(repeats or 1), failure_mode="step_repetition")
 
 
 def _register_read_loop_autodebug(sess_id, path, count):
@@ -1112,7 +1119,7 @@ def _register_read_loop_autodebug(sess_id, path, count):
         "re-deriving it; inspect the session if it recurs.",
         "read-loop limit reached for one path; a note was added "
         "and the turn was NOT stopped",
-        bump_to=int(count or 1))
+        bump_to=int(count or 1), failure_mode="step_repetition")
 
 
 #: I-2: how many times the SAME `(kind, text)` may reach the model in one turn.

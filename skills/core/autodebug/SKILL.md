@@ -40,6 +40,7 @@ session: <id> (<title>)
 task_context: <what you were doing, one line>
 category: tool|harness|method|effectiveness|timing|retry|message|env|other
 severity: low|medium|high
+failure_mode: step_repetition|reasoning_action_mismatch|unaware_of_termination|premature_verification|incomplete_verification|incorrect_verification|tool_error|environment|other|unknown
 status: open
 occurrences: 1
 repeat_of: <the closed entry's id — ONLY when this problem was closed before>
@@ -90,8 +91,8 @@ Registering is not improving: an unread register is a dead register. A DEDICATED
 2. Group duplicates/correlated entries (same root cause = one fix; close the others as obsolete-by-dedup pointing at the survivor).
 3. Prioritise by severity × occurrences — and a REPEAT goes before a same-score stranger.
 4. Fix ONE entry at a time via `gitevolve` (isolated worktree, test inside, merge, restart when SELF changes). Verifier ≠ author where possible: verified by a fresh session or by its pin, not by the fixer alone.
-5. Close each fixed entry with the fix protocol above (pin or pin_exempt REQUIRED) and each non-problem with the obsolete protocol. The round is not closed until its OWN gate passes: `python3 forge.py autodebug --strict` exits 1 while any `--FIXED` entry carries no `pin:`/`pin_exempt:`. A prose mention of the pin is NOT the guard — the machine-readable `pin:` field is.
-6. End with ONE concise report: what was fixed (with pins), what is still open and WHY, and how many entries CAME BACK. FAILURES are separated from INEFFICIENCIES (the `open by category` line counts `effectiveness`/`timing`). No report when there were no open entries — silence is the healthy state.
+5. Close each fixed entry with the fix protocol above (pin or pin_exempt REQUIRED) and each non-problem with the obsolete protocol. Set `failure_mode:` to one of the FIXED enum (MAST-inspired; the class key drives graduation). The round is not closed until its OWN gate passes, in order: (a) `python3 forge.py autodebug --reverify --run` re-runs the pins of the `--FIXED` entries and REOPENS (in place, `reopened_at:`/`reopen_reason:`, occurrences bumped) any whose pin FAILED — a fix that stopped holding comes back to the open queue; then (b) `python3 forge.py autodebug --strict` exits 1 while any `--FIXED` entry carries no `pin:`/`pin_exempt:`, pins a test that does not exist, or records an unverified (`pending`/`refuted`) `prediction_outcome:`. A prose mention of the pin is NOT the guard — the machine-readable `pin:` field is.
+6. End with ONE concise report: what was fixed (with pins), what is still open and WHY, and how many entries CAME BACK. FAILURES are separated from INEFFICIENCIES (the `open by category` line counts `effectiveness`/`timing`). No report when there were no open entries — silence is the healthy state. A `graduation required` line means a failure CLASS recurred past the threshold (same `failure_mode` + class slug): answer THAT class with a DETERMINISTIC guard/fix, not another instance fix, and record the graduation in `<register>/graduated.json`.
 
 Cap: NONE — a janitor round fixes EVERY open entry it can, in the same turn
 (operator, 2026-12-30: "I don't want caps; all problems shall be fixed, each janitor

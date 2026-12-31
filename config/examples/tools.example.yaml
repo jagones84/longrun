@@ -76,6 +76,9 @@ runtime:
   after_stage_shadow: 'on'
   conversation_health_mode: log-only
   inject_identical_cap: 1
+  autodebug_reverify_enabled: 1
+  autodebug_reverify_max_pins: 20
+  autodebug_graduation_threshold: 3
 context:
   tool_obs_limit: 16000
   render_max: 200000
