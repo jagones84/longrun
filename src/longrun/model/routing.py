@@ -848,6 +848,21 @@ def _vision_model(cfg):
     return m if (m and _model_allowed(m, cfg)) else None
 
 
+def vision_model(config=None):
+    """The configured vision model ref (a `vision` role pin, else the knowledge
+    index's `image_caption_model`), or None.
+
+    Public accessor over `_vision_model`: the harness feeds this ref to
+    `model/vision.caption` when it must describe an image for a session whose
+    model cannot read pixels. Config-only by design — no model is hardcoded here.
+    """
+    cfg = _cfg_or(config) if config is not None else load_config()
+    try:
+        return _vision_model(cfg)
+    except Exception:  # noqa: BLE001 — vision is optional, never a failure
+        return None
+
+
 def route_step(kind, role=None, signals=None, text=None, ontology=None,
                state=None, config=None, stage="before"):
     """Per-step model selection, policy-gated, through this one owner.
