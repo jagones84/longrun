@@ -15,7 +15,10 @@ their text wins forever.
 The body lives in `src/longrun/agent/role_seeds_data/architect.md` as a plain .md
 file (the repo is the single source; the data home is runtime state).
 """
+import logging
 import os
+
+log = logging.getLogger("longrun.role_seeds")
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "role_seeds_data")
 
@@ -89,12 +92,13 @@ def missing_seed_sessions():
     the two cannot disagree on which resident is unseeded. Returns [] when
     every resident is seeded.
     """
-    try:
-        from longrun.agent import architect
-        wanted = [r[0] for r in architect.RESIDENTS]
-    except Exception:  # noqa: BLE001 — fall back to this module's own table
-        wanted = [sid for sid, _f in RESIDENTS]
-    return [sid for sid in wanted if not seed_for_session(sid)]
+    # No fallback to this module's own table on an import failure: that would
+    # mask exactly the divergence this check exists to catch. Callers that
+    # must not raise (diagnostics) convert the failure to an error issue;
+    # the boot path logs it.
+    from longrun.agent import architect
+    wanted = [r[0] for r in architect.RESIDENTS]
+    return [sid for sid in wanted if not (seed_for_session(sid) or "").strip()]
 
 
 def missing_seed_issues():
@@ -120,8 +124,6 @@ def seed_resident_roles():
     A resident with no seed is recorded as a failure AND logged loudly —
     never a silent pass (autodebug 20261231-2311-…).
     """
-    import logging
-    log = logging.getLogger("longrun.role_seeds")
     out = {}
     for sid, _fname in RESIDENTS:
         try:

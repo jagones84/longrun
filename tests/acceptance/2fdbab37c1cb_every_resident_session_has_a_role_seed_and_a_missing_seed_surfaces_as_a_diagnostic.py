@@ -81,21 +81,35 @@ try:
         diags = diagnostics.resident_seed_issues()
         check("C1 diagnostics.resident_seed_issues() is empty when seeded",
               diags == [], diags)
+        # collect() must actually REGISTER the check (a direct call alone
+        # would pass even if the registration were dropped): inspect the
+        # collect source for the registration AND run collect() to prove
+        # no residents.role_seed_missing issue appears when seeded.
+        import inspect
+        collect_src = inspect.getsource(diagnostics.collect)
+        check("C2 collect() registers the resident-seeds check",
+              "resident_seed_issues" in collect_src)
+        report = diagnostics.collect()
+        codes = [i.get("code") for i in report.get("issues", [])]
+        check("C3 collect() surfaces no role_seed_missing issue when seeded",
+              "residents.role_seed_missing" not in codes, codes)
 except Exception as exc:  # noqa: BLE001
     check("C0 diagnostics exposes resident_seed_issues() in collect()", False, exc)
 
 # --- D: boot path does not swallow silently ----------------------------------
-arch_src = open(os.path.join(REPO, "src", "longrun", "agent", "architect.py"),
-                encoding="utf-8").read()
+with open(os.path.join(REPO, "src", "longrun", "agent", "architect.py"),
+          encoding="utf-8") as _f:
+    arch_src = _f.read()
 # The old swallow was `except Exception: pass` immediately after the seed call.
 import re
 swallow = re.search(r"seed_session_role\(sid\)\s*\n\s*except Exception[^\n]*\n\s*pass\b",
                     arch_src)
 check("D1 boot seed call is not wrapped in a bare except/pass swallow",
       swallow is None, "bare swallow still present around seed_session_role")
-check("D2 boot path surfaces a missing seed (references missing_seed_issues or logs it)",
-      "missing_seed" in arch_src or "seed" in arch_src and "log" in arch_src.split("seed_session_role")[-1][:400],
-      "no missing-seed surface near the boot seed call")
+window = arch_src.split("seed_session_role(sid)")[-1][:500]
+check("D2 boot path surfaces a missing seed (missing_seed_issues/log near the call)",
+      "missing_seed_issues" in window and "log.error" in window,
+      window[:200])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
