@@ -45,17 +45,21 @@ def _peer_wait_event(phase, caller, job, workers, timeout=None, state=None,
     is just as blocked, so `what` names which of the two is being awaited).
     """
     try:
-        who = ", ".join([str(w) for w in (workers or [])][:8]) or str(job or "worker")
+        # ONE subject phrase, built once: with a known worker it leads with WHO
+        # ("A44 (job J9.1)"), otherwise with WHAT is awaited ("job J9.1"). The label
+        # is never repeated — the first shipped wording read "J9.1 job (job J9.1)".
+        who = ", ".join([str(w) for w in (workers or [])][:8])
+        subj = ("%s (%s %s)" % (who, what, job or "?")) if who \
+            else ("%s %s" % (what, job or "?"))
         if phase == "start":
-            text = ("waiting for %s (%s %s) since %s — up to %.0fs. The peer runs "
+            text = ("waiting for %s since %s — up to %.0fs. The peer runs "
                     "independently; this session stays blocked on it."
-                    % (who, what, job or "?", time.strftime("%H:%M:%S"),
-                       float(timeout or 0)))
+                    % (subj, time.strftime("%H:%M:%S"), float(timeout or 0)))
             kind = "peer-wait"
         else:
             waited = max(0.0, time.time() - float(t0 or time.time()))
-            text = ("%s %s (%s %s) settled after %.0fs — state: %s."
-                    % (who, what, what, job or "?", waited, state or "unknown"))
+            text = ("%s settled after %.0fs — state: %s."
+                    % (subj, waited, state or "unknown"))
             kind = "peer-wait-end"
         from longrun.core.events import publish
         publish("harness.inject", session=str(caller or ""), inject_kind=kind,
