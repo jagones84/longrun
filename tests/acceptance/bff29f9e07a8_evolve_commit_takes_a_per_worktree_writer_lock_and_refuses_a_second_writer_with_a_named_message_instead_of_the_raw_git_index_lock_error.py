@@ -181,23 +181,68 @@ with tempfile.TemporaryDirectory() as d:
     with open(index_lock, "w") as f:
         f.write("")
     os.utime(index_lock, (old, old))
-    _real_proc = ev._proc_available
+    _real_scan = ev._proc_scan_complete
     real_writers = ev._live_git_writers
     ev._live_git_writers = lambda _p: []          # no live writer visible
-    ev._proc_available = lambda: False            # ...but no proof either
+    ev._proc_scan_complete = lambda: False        # ...but no PROOF either
     try:
         kept = ev._stale_index_lock(wt) == "" and os.path.exists(index_lock)
     finally:
-        ev._proc_available = _real_proc
+        ev._proc_scan_complete = _real_scan
         ev._live_git_writers = real_writers
-    check("E1 without /proc an old lock is NEVER deleted (fail safe)", kept)
-    ev._proc_available = lambda: True
-    try:
+    check("E1 an incomplete /proc scan NEVER deletes an old lock (fail safe)", kept)
+    if _real_scan():
         removed = bool(ev._stale_index_lock(wt))
+        check("E2 with a COMPLETE /proc scan and no live writer it IS reclaimed",
+              removed and not os.path.exists(index_lock))
+    else:
+        check("E2 skipped: this platform exposes no readable /proc (never reclaims)",
+              os.path.exists(index_lock))
+        os.path.exists(index_lock) and os.remove(index_lock)
+
+    # ── F · the refusal is CROSS-PROCESS, not just cross-thread ──────────────
+    _poke("F")
+    holder = subprocess.Popen(
+        [sys.executable, "-c",
+         "import sys, time; sys.path.insert(0, %r); "
+         "from longrun.core import evolution as ev; "
+         "ctx = ev.worktree_write_lock(%r); ctx.__enter__(); "
+         "print('HELD', flush=True); time.sleep(15)" % (os.path.join(REPO, "src"), wt)],
+        stdout=subprocess.PIPE, text=True)
+    try:
+        holder.stdout.readline()                  # wait until it really holds it
+        other = ev.commit("wt-writer", "cross process second writer",
+                          changes=["f"], why="pin")
     finally:
-        ev._proc_available = _real_proc
-    check("E2 with /proc and no live writer it IS reclaimed",
-          removed and not os.path.exists(index_lock))
+        holder.kill()
+        holder.wait(10)
+    oerr = str(other.get("error") or "")
+    check("F1 a writer in ANOTHER PROCESS is refused by the same named refusal",
+          other.get("ok") is False and other.get("busy") is True
+          and ev.WORKTREE_WRITER_BUSY in oerr and wt in oerr, other)
+    check("F2 ... and never git's raw text",
+          "fatal:" not in oerr, oerr)
+
+    # ── G · a SECOND decorated verb refuses the SAME way ─────────────────────
+    _poke("G")
+    ready2 = threading.Event()
+    release2 = threading.Event()
+
+    def _other2():
+        with ev.worktree_write_lock(wt):
+            ready2.set()
+            release2.wait(10)
+
+    th2 = threading.Thread(target=_other2)
+    th2.start()
+    ready2.wait(10)
+    reb = ev.rebase("wt-writer")
+    release2.set()
+    th2.join(10)
+    rerr = str(reb.get("error") or "")
+    check("G1 evolve.rebase answers the SAME named refusal",
+          reb.get("ok") is False and reb.get("busy") is True
+          and ev.WORKTREE_WRITER_BUSY in rerr and wt in rerr, reb)
 
     for k in ENV_KEYS:
         os.environ.pop(k, None)

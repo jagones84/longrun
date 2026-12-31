@@ -437,34 +437,53 @@ def _proc_available():
     return os.path.isdir("/proc") and os.path.exists("/proc/self/comm")
 
 
-def _live_git_writers(path):
-    """PIDs of live `git` processes working in `path` (Linux /proc; [] elsewhere).
+def _proc_scan_complete():
+    """True when EVERY pid's `/proc` entry can be READ — else nothing is proven.
 
-    A process counts when it IS git (comm) and either its cwd is inside the
-    worktree OR one of its arguments NAMES exactly that worktree — which is how
-    every git call here reaches it (`git -C <worktree> …`: `-C` never changes
-    the child's cwd). Arguments are compared as whole paths, never substrings,
-    so a sibling `evo-1` can neither be matched by, nor match, `evo-10`.
+    2026-12-31 (evolve.review): with `hidepid=` (or another user's processes) an
+    unreadable `/proc/<pid>` used to be skipped silently, so a LIVE writer owned
+    by someone else looked dead and its `index.lock` was deleted. A scan that
+    could not see every process proves NOTHING: it must not authorise a delete.
+    """
+    if not _proc_available():
+        return False
+    try:
+        pids = [p for p in os.listdir("/proc") if p.isdigit()]
+    except OSError:
+        return False
+    for pid in pids:
+        try:
+            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace"):
+                pass
+        except OSError:
+            return False
+    return True
+
+
+def _live_git_writers(path):
+    """PIDs of live processes working in `path` (Linux /proc; [] elsewhere).
+
+    ANY process counts — not only one named `git`: a wrapper, an IDE or a
+    libgit2 host writes the same `index.lock` (evolve.review 2026-12-31). It
+    counts when its cwd is inside the worktree, OR when one of its arguments
+    NAMES exactly that worktree. `git -C <wt>` never changes the child's cwd, so
+    the argument form is the usual one; `-C<wt>` and `--git-dir=<wt>` spellings
+    are read too. Paths are compared WHOLE, never as substrings, so a sibling
+    `evo-1` can neither be matched by, nor match, `evo-10`.
     """
     out = []
     real = os.path.realpath(path)
+    want = path.rstrip(os.sep)
     try:
         pids = [p for p in os.listdir("/proc") if p.isdigit()]
     except OSError:
         return out
     for pid in pids:
         try:
-            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f:
-                comm = f.read().strip()
-        except OSError:
-            continue
-        if not comm.startswith("git"):
-            continue
-        try:
             cwd = os.path.realpath(os.readlink("/proc/%s/cwd" % pid))
         except OSError:
             cwd = ""
-        inside = cwd == real or cwd.startswith(real + os.sep)
+        inside = bool(cwd) and (cwd == real or cwd.startswith(real + os.sep))
         if not inside:
             try:
                 with open("/proc/%s/cmdline" % pid, "rb") as f:
@@ -472,8 +491,19 @@ def _live_git_writers(path):
             except OSError:
                 argv = []
             for a in argv:
-                if a and (os.path.realpath(a) == real or a.rstrip(os.sep) == path):
-                    inside = True
+                if not a:
+                    continue
+                # a relative argument is relative to the CWD OF THAT PROCESS
+                for cand in (a, a[2:] if a.startswith("-C") else "",
+                             a.split("=", 1)[1] if a.startswith("--git-dir=") else "",
+                             a.split("=", 1)[1] if a.startswith("--work-tree=") else ""):
+                    if not cand:
+                        continue
+                    p = cand if os.path.isabs(cand) else os.path.join(cwd, cand)
+                    if os.path.realpath(p) == real or p.rstrip(os.sep) == want:
+                        inside = True
+                        break
+                if inside:
                     break
         if inside:
             out.append(int(pid))
@@ -509,7 +539,7 @@ def _stale_index_lock(path, cap=None):
         return ""
     if time.time() - first.st_mtime < cap or _live_git_writers(path):
         return ""
-    if not _proc_available():           # cannot prove the owner is dead
+    if not _proc_scan_complete():        # cannot prove the owner is dead
         return ""
     try:                                # re-check the SAME file just before unlink
         again = os.stat(lock)
@@ -524,10 +554,15 @@ def _stale_index_lock(path, cap=None):
 def _wt_wait_seconds():
     """How long a second writer waits for a worktree (env seam for the test pin)."""
     raw = str(os.environ.get("LONGRUN_EVO_WT_WAIT", "") or "").strip()
+    if not raw:
+        return _WT_WAIT_SECONDS
     try:
-        return max(0.0, float(raw)) if raw else _WT_WAIT_SECONDS
+        val = float(raw)
     except ValueError:
         return _WT_WAIT_SECONDS
+    if val != val or val in (float("inf"), float("-inf")):   # nan / inf: not bounded
+        return _WT_WAIT_SECONDS
+    return max(0.0, val)
 
 
 def _wt_busy_message(path, lock, waited):
@@ -566,14 +601,18 @@ def _wt_serialised(fn):
         path = _worktree_path(n) if n else ""
         try:
             with worktree_write_lock(path):
-                return fn(*args, **kw)
+                res = fn(*args, **kw)
         except WorktreeWriterBusy as exc:
-            out = {"ok": False, "error": str(exc), "name": n,
-                   "worktree": path, "busy": True}
-            if n:
-                out["next"] = ("retry evolve once the other writer on %r has "
-                               "finished" % n)
-            return out
+            return _wt_busy_result(exc, n, path)
+        # ONE refusal shape for EVERY decorated verb: when `flock` is unavailable
+        # the verb's own git error may still carry git's raw `index.lock` text —
+        # map it here, so rebase/continue/abort/abandon answer the SAME way commit
+        # does (evolve.review 2026-12-31).
+        if isinstance(res, dict) and res.get("ok") is False:
+            named = _explain_index_lock(res.get("error"), path)
+            if named:
+                res = _wt_busy_result(named, n, path)
+        return res
     return _w
 
 
@@ -625,6 +664,15 @@ def worktree_write_lock(worktree=None, timeout=None):
         if lock:
             held.pop(lock, None)
         _flock_release(fh, got)
+
+
+def _wt_busy_result(err, n, path):
+    """The ONE refusal dict every decorated verb returns on contention."""
+    out = {"ok": False, "error": str(err), "name": n,
+           "worktree": path, "busy": True}
+    if n:
+        out["next"] = ("retry evolve once the other writer on %r has finished" % n)
+    return out
 
 
 def _held_locks():
@@ -1392,9 +1440,10 @@ def commit(name, summary, changes=None, why="", agent=""):
                 "subject": "evo(%s): %s" % (n, subj), "stdout": out}
     p = _git(["commit", "-m", msg], path)
     if not p["ok"]:
-        return {"ok": False,
-                "error": (_explain_index_lock(p["err"], path)
-                          or p["err"] or "git commit failed")}
+        named = _explain_index_lock(p["err"], path)
+        if named:
+            return _wt_busy_result(named, n, path)
+        return {"ok": False, "error": p["err"] or "git commit failed"}
     head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
     return {"ok": True, "name": n, "commit": head, "subject": "evo(%s): %s" % (n, subj),
             "branch": branch, "next": "evolve.merge {name: %s}" % n,
