@@ -194,6 +194,11 @@ docs/superpowers/
 docs/diagrams/*
 !docs/diagrams/architecture.svg
 !docs/diagrams/*.html
+# The DETAIL page's spec SHIPS (2026-12-31): it was lost once with the gitignored
+# candidate and the page could only be rebuilt from the rendered artifact. It is
+# the one diagram spec whose reconstruction took a reverse-read of the SVG, so it
+# travels with the repo. The other candidates stay local scratch.
+!docs/diagrams/longrun-architecture-detail.candidate.json
 
 # Hypothesis property-test database (tests/properties).
 .hypothesis/

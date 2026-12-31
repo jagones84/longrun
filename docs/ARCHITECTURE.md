@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=2c61efff date=2026-12-31 -->
+<!-- arch-stamp: commit=425c97c0 date=2026-12-31 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -549,13 +549,13 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 174 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 175 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
-* `harness/execution/` — the 10 gated executors (`probe`, `runner`, `editors`,
+* `harness/execution/` — the 11 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`,
-  `external`). The nine experiment executors are reached only by `cycle` (with
+  `visual_verify`, `external`). The ten experiment executors are reached only by `cycle` (with
   `dry_run=False`), and only after `whole.readiness()` passes; `external` is
   the external-harness delegate — a session whose MODEL is a `kind: harness`
   provider runs its chat turn on that installed binary, and Longrun keeps the
@@ -1993,10 +1993,16 @@ rejected on sight (the module lists were painted into the diagram) and
 reverted. With `detail` stripped, `longrun-architecture.html`, its
 `architecture.svg` and `longrun-turn-workflow.html` were re-rendered on
 2026-12-31 (the workflow page to identical geometry).
-`longrun-architecture-detail.html` is still at its pre-2026-12-31 revision and
-stays deferred: it was rendered from an older 37-node spec that is no longer in
-the repo (the current candidate has 18 blocks), and 3.4.0 lays those 18 out in
-one 4860x488 strip, so it cannot be re-rendered from what is checked in.
+`longrun-architecture-detail.html` was re-rendered on 2026-12-31 too, to the
+SAME geometry as before (2561x2516, 126 text nodes, 90 edges, 0 numbered claim
+lines), with its coverage restored to the full 37 source-referenced nodes / 86
+references. Its spec is now COMMITTED —
+`docs/diagrams/longrun-architecture-detail.candidate.json` (37 nodes, 90 edges,
+every node carrying its `sources`), and `.gitignore` carries a narrow exception
+so it ships: it was rebuilt out of the shipped page (`data-node-*` gives the
+geometry, `archify-source-evidence-data` the references) and used to live only
+in the gitignored `.agent/` scratch, which is how it got lost the first time.
+All four diagrams are `detail`-free and current.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
