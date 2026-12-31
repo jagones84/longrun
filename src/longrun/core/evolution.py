@@ -1787,9 +1787,11 @@ def _arch_files_tracked():
         (r["out"] or "").splitlines())
 
 
-#: The derived doc set the arch generator writes and the merge stages. ONE list
-#: so a new generated file is added here once (SSOT).
-_ARCH_DERIVED = (
+#: Fallback of the derived doc set the arch generator writes. The ONE list is
+#: the generator's own — `config/docs.yaml` (`arch_staleness.files`, read by
+#: `scripts/arch_inventory.py::_stamped_files`) — and `_arch_generated_paths()`
+#: returns it; this tuple is used only when that file is absent or unreadable.
+_ARCH_DERIVED_FALLBACK = (
     "docs/ARCHITECTURE.md",
     "docs/diagrams/architecture.svg",
     "docs/diagrams/longrun-architecture.html",
@@ -1797,6 +1799,52 @@ _ARCH_DERIVED = (
     "docs/diagrams/longrun-turn-workflow.html",
     "docs/diagrams/longrun-architecture-inventory.html",
 )
+
+
+def _arch_generated_paths():
+    """The derived doc set: what the generator HEALS, rewrites, and the merge stages.
+
+    Read from `config/docs.yaml` (`arch_staleness.files`) — the generator's OWN
+    list (`scripts/arch_inventory.py::_stamped_files`), never a second copy here:
+    the merge preview may tolerate a conflict only in a path the generator really
+    heals. Unreadable config falls back to the shipped tuple, so an unparsable
+    file never widens OR silently empties what the merge regenerates.
+    """
+    try:
+        import yaml
+        with open(os.path.join(repo_root(), "config", "docs.yaml"),
+                  encoding="utf-8") as f:
+            cfg = (yaml.safe_load(f) or {}).get("arch_staleness") or {}
+    except Exception:  # noqa: BLE001 — no readable config = the shipped set
+        return _ARCH_DERIVED_FALLBACK
+    files = cfg.get("files")
+    if not isinstance(files, (list, tuple)):
+        return _ARCH_DERIVED_FALLBACK
+    # An EXPLICIT list is honoured as given, even empty: the operator/config owns
+    # the set, so an empty one tolerates nothing and regenerates nothing.
+    out = []
+    for p in files:
+        if not isinstance(p, str):
+            continue
+        p = p.strip()
+        if p.startswith("./"):
+            p = p[2:]
+        if not p or p.startswith("/") or ".." in p.split("/"):
+            continue
+        out.append(p)
+    return tuple(out)
+
+
+def _arch_conflict_regenerable(paths, gen):
+    """True when a conflicted path set is CONFINED to what the generator rewrites.
+
+    ONE predicate for both gates (the dry-run preview and the real merge that
+    follows it): the SELF target must ship the generator+doc pair, and every
+    conflicted path must be in the generator's own list. A generic target never
+    runs its same-named script, so it can never heal anything.
+    """
+    return bool(self_target() and _arch_files_tracked() and gen and paths
+                and all(p in gen for p in paths))
 
 
 def _run_arch_sync():
@@ -1823,7 +1871,7 @@ def _run_arch_sync():
         detail = ((p.stderr or "") + (p.stdout or "")).strip()
         return False, detail[-500:] or "arch_inventory exited %d" % p.returncode
     staged = []
-    for rel in _ARCH_DERIVED:
+    for rel in _arch_generated_paths():
         d = _git(["diff", "--quiet", "--", rel])
         if d["code"] == 1:
             a = _git(["add", "--", rel])
@@ -1989,7 +2037,17 @@ def merge(name, push=False):
     # Gate 1 — dry-run: `merge-tree` performs a REAL merge (rename detection
     # included) in the object db only. Exit 1 = predicted conflict, named
     # in the output before the blank line. No index, no worktree touched.
+    # 2026-12-31 (autodebug 20261231-1235, a REGRESSION of the FIXED 20261229-2050):
+    # the generated arch docs conflict on EVERY merge that moves the trunk — their
+    # only difference is the `arch-stamp` line and the inventory body — while the
+    # marker-healing fix could only run AFTER a merge, so this preview refused
+    # first and every merge cost an extra agent turn (`git merge` + regenerate).
+    # A conflict confined to the generator's OWN file list is therefore not fatal:
+    # the merge proceeds and the generator heals + rewrites those paths BEFORE the
+    # merge commit. ANY other conflicted path still refuses, same message as ever.
     _preview = ""
+    _gen = set(_arch_generated_paths())
+    _gen_conflict = []
     _mt = _git(["merge-tree", "--write-tree", "--name-only", merge_branch, branch])
     if _mt["code"] == 1:
         _lines = (_mt["out"] or "").splitlines()
@@ -1998,11 +2056,14 @@ def merge(name, push=False):
             if not _ln.strip():
                 break
             _paths.append(_ln.strip())
-        return {"ok": False, "name": n, "branch": merge_branch,
-                "conflicts": _paths, "hint": _hint,
-                "error": ("merge preview (merge-tree dry-run) predicts a "
-                          "conflict in: %s — nothing attempted, tree untouched"
-                          % (", ".join(_paths) or "(see merge-tree output)"))}
+        if not _arch_conflict_regenerable(_paths, _gen):
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "conflicts": _paths, "hint": _hint,
+                    "error": ("merge preview (merge-tree dry-run) predicts a "
+                              "conflict in: %s — nothing attempted, tree untouched"
+                              % (", ".join(_paths) or "(see merge-tree output)"))}
+        _gen_conflict = list(_paths)
+        _preview = (_lines[0][:12] if _lines else "")
     elif _mt["ok"]:
         _preview = (_mt["out"] or "").splitlines()[0][:12] if (_mt["out"] or "").splitlines() else ""
     # else: ancient git without --write-tree — fall through to the real
@@ -2015,7 +2076,11 @@ def merge(name, push=False):
     if _risk["suspect"]:
         _body = _git(["log", "-1", "--format=%B", branch])["out"] or ""
         _acked = {p for p in _risk["suspect"] if ("ACK-DELETE: " + p) in _body}
-        _unacked = [p for p in _risk["suspect"] if p not in _acked]
+        _unacked = [p for p in _risk["suspect"]
+                    if p not in _acked
+                    # a CONFLICTED generated doc is rewritten by the generator
+                    # below, so nothing the loss gate saw there survives it
+                    and not (p in _gen_conflict and p in _gen)]
         if _unacked:
             return {"ok": False, "name": n, "branch": merge_branch,
                     "loss_suspect": _unacked, "detail": _risk["detail"],
@@ -2044,6 +2109,7 @@ def merge(name, push=False):
                           "merged, tree untouched"
                           % ", ".join("%s in %s" % ("/".join(x["names"]), x["path"])
                                      for x in _undef["added"][:5]))}
+    _healed = []
     _pre_merge_head = _head_sha()
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
@@ -2090,23 +2156,31 @@ def merge(name, push=False):
                               % (", ".join(files) or "(see git output)"))}
         if kind == "conflict":
             files = _unmerged() or files
-        _git(["merge", "--abort"])
-        out = {"ok": False, "name": n, "branch": n,
-               "error": ("merge conflict integrating %r — aborted, tree "
-                         "unchanged" % n) if kind == "conflict" else (m["err"] or "merge failed"),
-               "restore": rp.get("tag")}
-        if files:
-            out["conflicts"] = files
-            _wt = _worktree_path(n)
-            out["hint"] = (
-                "the experiment is behind the moved integration branch. DEFAULT: bring it "
-                "up to date by MERGING the target INTO it — `git -C %s merge %s` — harmonise "
-                "the conflicts, commit inside the worktree, re-run the battery, then merge "
-                "again. REBASE is the EXCEPTION (a private branch, clearly simpler): "
-                "evolve{action:'rebase', name:'%s', resolve:true} → harmonise → "
-                "evolve{action:'continue', name:'%s'}, then review and merge."
-                % (_wt, merge_branch, n, n))
-        return out
+        # 2026-12-31: a conflict the dry-run already vetted as GENERATED-ONLY is
+        # not aborted — the generator heals it right below (the very recovery the
+        # caller used to do by hand in its worktree: merge the target in, then
+        # regenerate), and the merge commit then carries the regenerated docs.
+        _healable = (bool(_gen_conflict) and kind == "conflict"
+                     and _arch_conflict_regenerable(files, _gen))
+        if not _healable:
+            _git(["merge", "--abort"])
+            out = {"ok": False, "name": n, "branch": n,
+                   "error": ("merge conflict integrating %r — aborted, tree "
+                             "unchanged" % n) if kind == "conflict" else (m["err"] or "merge failed"),
+                   "restore": rp.get("tag")}
+            if files:
+                out["conflicts"] = files
+                _wt = _worktree_path(n)
+                out["hint"] = (
+                    "the experiment is behind the moved integration branch. DEFAULT: bring it "
+                    "up to date by MERGING the target INTO it — `git -C %s merge %s` — harmonise "
+                    "the conflicts, commit inside the worktree, re-run the battery, then merge "
+                    "again. REBASE is the EXCEPTION (a private branch, clearly simpler): "
+                    "evolve{action:'rebase', name:'%s', resolve:true} → harmonise → "
+                    "evolve{action:'continue', name:'%s'}, then review and merge."
+                    % (_wt, merge_branch, n, n))
+            return out
+        _healed = list(files)
     _badge_out = ""
     _arch_out = ""
     if (_badge or _arch or _paused_merge) and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
@@ -2135,6 +2209,12 @@ def merge(name, push=False):
                         "error": ("arch sync failed integrating %r — merge "
                                   "aborted, tree unchanged: %s" % (n, _adetail))}
             _arch_out = _adetail
+        if _healed:
+            # an unmerged index entry would make `git commit` refuse the merge it
+            # is meant to conclude: stage every healed generated doc
+            for _rel in _unmerged():
+                if _rel in _healed:
+                    _git(["add", "--", _rel])
         c = _git(["commit", "-m", msg])
         if not c["ok"]:
             # e.g. a pre-commit hook refused the merge commit (the old
@@ -2164,6 +2244,8 @@ def merge(name, push=False):
         out["badge_sync"] = _badge_out
     if _arch_out:
         out["arch_sync"] = _arch_out
+    if _healed:
+        out["healed_conflicts"] = _healed
     # The static gate's outcome is DECLARED, never assumed: a skip (ruff absent,
     # git diff failed) and a truncated file list both ride the merge result, so a
     # permanently missing ruff cannot silently disable the check unnoticed.
