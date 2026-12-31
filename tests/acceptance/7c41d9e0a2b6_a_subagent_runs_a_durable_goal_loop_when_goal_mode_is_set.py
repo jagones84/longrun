@@ -651,11 +651,47 @@ try:
     check("SJ1 session_jobs.create KEEPS goal_mode per subjob",
           _bcre.get("ok") and bool(_bspec), _bcre)
     _bdoc = SJ._load(_bsess)
-    _s1 = _bdoc["subjobs"].get((_bcre.get("subjobs") or ["", ""])[0]) or {}
-    _s2 = _bdoc["subjobs"].get((_bcre.get("subjobs") or ["", ""])[1]) or {}
+    # 2026-12-31 (review suggestion): guard the index — a short list must FAIL as a
+    # check, never raise IndexError out of the pin.
+    _sids = list(_bcre.get("subjobs") or [])
+    _s1 = _bdoc["subjobs"].get(_sids[0]) if len(_sids) > 0 else {}
+    _s2 = _bdoc["subjobs"].get(_sids[1]) if len(_sids) > 1 else {}
     check("SJ1b the spec carries goal_mode:true for the flagged subjob only",
-          _s1.get("goal_mode") is True and _s2.get("goal_mode") is False,
-          (_s1.get("goal_mode"), _s2.get("goal_mode")))
+          len(_sids) >= 2 and _s1.get("goal_mode") is True
+          and _s2.get("goal_mode") is False,
+          (_sids, _s1.get("goal_mode"), _s2.get("goal_mode")))
+
+    # SJ1c (round 2, finding 1): the STRICT parse — a model can send the STRING
+    # "false"/"0"; bool() turned that into True and silently ENABLED the goal loop.
+    # A missing helper must FAIL as a check, never raise AttributeError out of
+    # the pin (so this test also reads as a clean red before the fix).
+    _gmf = getattr(SA, "goal_mode_flag", None)
+    check("SJ1c goal_mode_flag parses strictly (string false/0 is NOT set)",
+          callable(_gmf)
+          and _gmf(True) is True
+          and _gmf("true") is True
+          and _gmf("1") is True
+          and _gmf(" false ") is False
+          and _gmf("0") is False
+          and _gmf(False) is False
+          and _gmf(None) is False,
+          (callable(_gmf), _gmf("false") if callable(_gmf) else None))
+    _bsess2 = mk_session("SJ-batch-strfalse")
+    _bcre2 = SJ.create(_bsess2, "batch with a string-false flag", [
+        {"label": "s1", "aim": "string false child", "goal_mode": "false"}])
+    _sids2 = list(_bcre2.get("subjobs") or [])
+    _bdoc2 = SJ._load(_bsess2)
+    _s2a = _bdoc2["subjobs"].get(_sids2[0]) if _sids2 else {}
+    check("SJ1d a subjob with goal_mode:\"false\" is stored as NOT set",
+          bool(_sids2) and _s2a.get("goal_mode") is False, _s2a.get("goal_mode"))
+    _bran2 = SJ.run(_bsess2, _bcre2.get("job"), timeout=30)
+    _subs2 = _bran2.get("subjobs") or []
+    _kid2 = (_subs2[0].get("subagent_id") if _subs2 else None)
+    _rec2 = SA.load_record(_kid2) or {} if _kid2 else {}
+    check("SJ1e a goal_mode:\"false\" subjob gets NO durable goal record",
+          bool(_kid2) and _rec2.get("goal_mode") is False
+          and G.load(_rec2.get("run_id") or "") is None,
+          (_kid2, _rec2.get("goal_mode")))
 
     _STUB["mode"] = "complete"
     _bran = SJ.run(_bsess, _bcre.get("job"), timeout=30)
@@ -691,6 +727,16 @@ try:
     check("SJ3c and its observation carries no Goal verdict line",
           "Goal verdict:" not in str(_bplain.get("result") or ""),
           str(_bplain.get("result"))[:120])
+
+    # SJ4 (round 2, finding 3): the agent.py CARD BUILDER must carry goal_mode for
+    # a flagged spec only — SJ.create/SJ.run alone never proved the card lane.
+    import inspect as _insp
+    _src_batch = _insp.getsource(AG._apply_chat_batch)
+    check("SJ4 the batch card brief carries goal_mode from the spec (strict parse)",
+          "\"goal_mode\": _sj._gm_flag(spec.get(\"goal_mode\"))" in _src_batch,
+          "card brief does not carry goal_mode")
+    check("SJ4b the batch card builder uses the ONE strict parser",
+          "_sj._gm_flag(" in _src_batch, _src_batch[:0])
 
     # ============================================ F: the documented opt-in
     _src_p = os.path.join(REPO, "src", "longrun", "agent", "prompts.py")

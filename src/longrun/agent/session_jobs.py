@@ -158,8 +158,9 @@ def create(sid, aim, subjobs, mode="parallel"):
                 "max_steps": _steps(s.get("max_steps")),
                 # 2026-12-31 (autodebug 20261231-1118): a batched subagent carries
                 # the durable-goal opt-in too — dropping it here silently turned a
-                # goal_mode child into a plain brief.
-                "goal_mode": bool(s.get("goal_mode")),
+                # goal_mode child into a plain brief. STRICT parse (one helper):
+                # the string "false"/"0" must NOT enable the goal loop.
+                "goal_mode": _gm_flag(s.get("goal_mode")),
                 "deps": [ids[str(d)] for d in (s.get("deps") or [])],
                 "input_from": (str(s.get("input_from")).strip()
                                if s.get("input_from") else None),
@@ -185,6 +186,15 @@ def create(sid, aim, subjobs, mode="parallel"):
     return {"ok": True, "kind": "session", "job": jid, "session": sid,
             "subjobs": order,
             "labels": {v: k for k, v in ids.items()}, "record": job}
+
+
+def _gm_flag(v):
+    """The ONE strict parser of the `goal_mode` opt-in (subagent.goal_mode_flag)."""
+    try:
+        from longrun.agent import subagent as _sub
+        return _sub.goal_mode_flag(v)
+    except Exception:  # noqa: BLE001 — an import hiccup must not flip the flag
+        return v is True
 
 
 def _steps(raw):
@@ -351,7 +361,8 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                     # 2026-12-31: pass goal_mode ONLY when the subjob asked for it,
                     # so a plain batch subjob keeps the exact pre-existing call
                     # shape (injected spawn_fn/resume_fn stubs take no such kwarg).
-                    _gm_kw = {"goal_mode": True} if spec.get("goal_mode") else {}
+                    _gm_kw = ({"goal_mode": True} if _gm_flag(spec.get("goal_mode"))
+                              else {})
                     if _recall:
                         spawned = resume_fn(
                             _recall, aim, parent_run_id=sid,
