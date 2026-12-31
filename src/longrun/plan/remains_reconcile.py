@@ -130,7 +130,44 @@ def _reflected(fail, answer_low):
     return False
 
 
-def reconcile(answer_text, failures, has_closing_block=None):
+def unmerged_branch_items(answer_text=None):
+    """REMAINS items for local branches with NO disposition (autodebug 20261231-2140).
+
+    2026-12-31 (operator, screenshot of the Git Inspector): a turn closed with
+    ``REMAINS: nothing`` while three branches sat outside Experimental-Refactor.
+    The rule was already right (`gitevolve`: an unmerged branch without a
+    disposition is a defect) — what was missing is a surface at the CLOSE.
+
+    The predicate is NOT re-implemented here: `diagnostics.worktree_issues()`
+    already decides which branches are undisposed (`evo.unmerged_branch`: not an
+    ancestor of the base, still carrying unmerged lines, and no
+    `refs/notes/longrun` note). This turns those findings into REMAINS items, so
+    a close that names none of them cannot read 'nothing'. A branch the closing
+    words DO name counts as reflected, not as a missing item. Never raises.
+    """
+    try:
+        from longrun.core import diagnostics
+        issues = diagnostics.worktree_issues()
+    except Exception:  # noqa: BLE001 — a diagnostics hiccup must never break a close
+        return []
+    low = str(answer_text or "").lower()
+    items = []
+    for iss in issues or ():
+        if str(iss.get("code") or "") != "evo.unmerged_branch":
+            continue
+        source = str(iss.get("source") or "")
+        name = source.split("git:branch:", 1)[1].strip() if "git:branch:" in source else ""
+        if not name:
+            continue
+        if name.lower() in low:
+            continue                     # the close NAMED this branch
+        items.append(
+            "an unmerged local branch with NO disposition: %s — merge it, retire it "
+            "(tag + delete) or record WHY it stays (`git.note_add`)" % name)
+    return items
+
+
+def reconcile(answer_text, failures, has_closing_block=None, unmerged=None):
     """Split the turn's failures against the agent's closing words.
 
     Returns ``{format, failures, reflected, missing, items, closing_block,
@@ -161,8 +198,14 @@ def reconcile(answer_text, failures, has_closing_block=None):
         detail = str(f.get("error") or ("exit=%s" % f.get("exit_code")))[:160]
         items.append("a harness-observed tool failure the close did not report: "
                      "%s — %s" % (tool, detail))
+    # autodebug 20261231-2140: an undisposed unmerged branch is ALSO a REMAINS
+    # item, so a close cannot say `nothing` while one sits outside the trunk.
+    branch_items = list(unmerged) if unmerged else (
+        [] if unmerged == [] else unmerged_branch_items(text))
+    items.extend(branch_items)
     return {"format": FORMAT, "failures": len(fails), "reflected": reflected,
             "missing": missing, "items": items, "closing_block": block,
+            "unmerged_branches": branch_items,
             "blind_spot": bool(fails and missing and not block)}
 
 

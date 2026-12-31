@@ -1057,16 +1057,23 @@ def _reconcile_remains_failures(sid, text, decision, since=None):
         rec = _rr.reconcile(text, fails)
     except Exception:  # noqa: BLE001 — a reconcile hiccup must never break a turn
         return decision
-    if not rec.get("missing"):
+    # 2026-12-31 (autodebug 20261231-2140): an UNMERGED branch with no
+    # disposition is a REMAINS item too, so the early return must look at BOTH
+    # kinds of missing thing — a turn with no failed calls can still have left
+    # branches outside the trunk, and that close may not read `nothing`.
+    if not rec.get("missing") and not rec.get("unmerged_branches"):
         return decision
-    try:
-        from longrun.agent import agent as _agent
-        _agent.register_unreported_failures(sid, rec)
-    except Exception:  # noqa: BLE001 — a register write must never break a turn
-        pass
+    if rec.get("missing"):
+        try:
+            from longrun.agent import agent as _agent
+            _agent.register_unreported_failures(sid, rec)
+        except Exception:  # noqa: BLE001 — a register write must never break a turn
+            pass
     try:
         publish("remains.unreported_failures", session=sid,
-                failures=len(rec["missing"]), blind_spot=rec.get("blind_spot"),
+                failures=len(rec.get("missing") or []),
+                unmerged_branches=len(rec.get("unmerged_branches") or []),
+                blind_spot=rec.get("blind_spot"),
                 closing_block=rec.get("closing_block"),
                 items=rec.get("items") or [])
     except Exception:  # noqa: BLE001 — the event must never break a turn
