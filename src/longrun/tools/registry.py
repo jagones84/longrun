@@ -231,10 +231,13 @@ LEGACY_SCHEMAS = {
                         "roots). Return the whole file, or ONE LINE RANGE with "
                         "start_line/end_line (1-based, inclusive) — use that to inspect "
                         "a slice of a large file instead of re-reading it truncated. "
-                        "max_bytes caps the returned content. An IMAGE file is "
-                        "delivered to a vision-capable model as pixels through the "
-                        "same path as a chat attachment (text-only models get an "
-                        "explicit cannot-see note, never silent OCR)."),
+                        "max_bytes caps the returned content. An IMAGE file is NOT "
+                        "read as text: fs.read returns NO transcription of an image "
+                        "(never OCR-as-the-read) and tells you to call the `image.view` "
+                        "tool, which delivers the pixels to a vision-capable model "
+                        "through the same path as a chat attachment (text-only models "
+                        "get an explicit cannot-see note). Use fs.read for text and "
+                        "documents (pdf/docx/…), `image.view` for pictures."),
         "type": "object",
         "properties": {"path": {"type": "string", "description": _P_PATH},
                        "start_line": {"type": "integer",

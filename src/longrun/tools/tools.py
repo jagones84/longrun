@@ -1276,6 +1276,31 @@ def _byte_continuation(path, content, start_byte=0):
                      % (nbytes, total, nxt, _dflt, path, nxt))}
 
 
+def _is_image_read(path):
+    """True when `path` is an IMAGE file — `fs.read` must never transcribe it (2027-01-01).
+
+    The ONE class this guards is "an image file read as a document". `fs.read` used
+    to hand back a docio/OCR transcription as if it were the file's content, so the
+    model answered from OCR text while the harness ALSO offers the ONE vision door
+    (`image.view` -> `agent._vision_delivery`) — two truths for one need, chosen by
+    accident (live 2026-12-31: the model preferred `fs.read`, right answer, wrong
+    source). `model.imageprep.is_image` is the usability rule of that door; a docio
+    image extension is OR-ed in so an image the preparation helper does not know is
+    still never transcribed as if it were the file's text.
+    """
+    try:
+        from longrun.model import imageprep as _imgprep
+        if _imgprep.is_image(path):
+            return True
+    except Exception:  # noqa: BLE001 — an unusable probe is "not a known image"
+        pass
+    try:
+        from longrun.memory import docio as _docio
+        return os.path.splitext(str(path))[1].lower() in getattr(_docio, "IMAGE_EXT", set())
+    except Exception:  # noqa: BLE001 — no docio means no image extension known here
+        return False
+
+
 def _fs_read(args, run_id):
     roots = registry.tool_spec("fs.read")["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
@@ -1337,9 +1362,23 @@ def _fs_read(args, run_id):
         view["bytes"] = len(content)
         return view
 
-    # JAG-490: a PDF/DOCX/image attached to the chat is a PATH the model is told
-    # to read. Decoding its bytes as UTF-8 returned binary garbage, so binary
-    # documents go through the same extractor the knowledge base uses.
+    # 2027-01-01 (mandate fsread-imageview): an IMAGE is NOT a text read. The vision
+    # door (`image.view` -> `agent._vision_delivery`) is the ONE truth for pixels; this
+    # tool must not answer it with a docio/OCR transcription. The observation carries
+    # the path — so the harness attaches the pixels through the SAME door a chat
+    # attachment uses — plus an EXPLICIT redirect, so the model can never mistake a
+    # transcription for the read. docio stays for DOCUMENTS below.
+    if start_byte is None and _is_image_read(path):
+        _remember_read(path)
+        return {"ok": True, "path": path, "content": "", "image": True,
+                "recommend_visual": True, "backend": "host", "sandboxed": False,
+                "exit_code": 0,
+                "hint": ("%s is an IMAGE file: fs.read returns NO transcription of an "
+                         "image. Call the `image.view` tool with this path to SEE its "
+                         "pixels." % path)}
+    # JAG-490: a PDF/DOCX attached to the chat is a PATH the model is told to read.
+    # Decoding its bytes as UTF-8 returned binary garbage, so binary DOCUMENTS go
+    # through the same extractor the knowledge base uses.
     try:
         from longrun.memory import docio as _docio
     except Exception:  # noqa: BLE001
@@ -1348,28 +1387,8 @@ def _fs_read(args, run_id):
         res = _docio.extract(path, max_kb=max(1024, max_bytes // 1024))
         text = res.get("text") or ""
         if not text:
-            # A photo with no OCR text is not a failed read: the observation
-            # still carries its `path:` line, and the agent loop converts
-            # that line into image blocks for a vision model through the
-            # SAME owner as chat attachments (_inject_vision_blocks). Failing
-            # here hid the pixels behind an error before they could be seen.
-            _is_img = os.path.splitext(path)[1].lower() in getattr(_docio, "IMAGE_EXT", set())
-            if _is_img:
-                try:
-                    with open(path, "rb") as _f:
-                        _head = _f.read(16)
-                    _is_img = (_head.startswith(b"\x89PNG") or _head.startswith(b"\xff\xd8")
-                               or _head.startswith((b"GIF87a", b"GIF89a"))
-                               or _head.startswith(b"BM")
-                               or (_head[:4] == b"RIFF" and _head[8:12] == b"WEBP"))
-                except OSError:
-                    _is_img = False
-            if _is_img:
-                _remember_read(path)
-                return {"ok": True, "path": path, "content": "",
-                        "engine": res.get("engine"),
-                        "recommend_visual": True, "backend": "host",
-                        "sandboxed": False, "exit_code": 0}
+            # A document with no extractable text is an honest failure, never an
+            # invented reading. (An IMAGE never reaches here: it returned above.)
             return {"ok": False, "path": path,
                     "error": "no extractable text: %s" % (res.get("engine") or "?"),
                     "engine": res.get("engine"),
