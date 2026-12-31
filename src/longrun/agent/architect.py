@@ -28,9 +28,12 @@ substrate (Layer 2) of the Longrun harness:
     follow the active session's model, preferring cheap cloud models).
 """
 import json
+import logging
 import os
 import re
 import time
+
+log = logging.getLogger("longrun.architect")
 
 from longrun.agent import automation_log
 from longrun.util import paths
@@ -1495,9 +1498,17 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
     # role; an operator/agent-written role is never touched (role_seeds contract).
     try:
         from longrun.agent import role_seeds
-        role_seeds.seed_session_role(sid)
-    except Exception:  # noqa: BLE001 — a seed must never stop the boot
-        pass
+        seeded = role_seeds.seed_session_role(sid)
+        if not seeded.get("ok"):
+            # A resident with no seed boots prompt-less: loud, never silent
+            # (autodebug 20261231-2311-architect-resident-session-doc-keeper-
+            # ships-with-no-role-seed). The diagnostics surface carries the
+            # same gap as `residents.role_seed_missing`.
+            log.error("role seed missing for resident %s: %s "
+                      "(missing_seed_issues: %s)", sid, seeded.get("error"),
+                      role_seeds.missing_seed_issues())
+    except Exception as exc:  # noqa: BLE001 — a seed must never stop the boot, but never silently
+        log.error("role seed failed for resident %s: %s", sid, exc)
     return sess
 
 

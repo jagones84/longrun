@@ -1,4 +1,4 @@
-"""Seed ROLE.md bodies for the two RESIDENT system sessions (architect, telegram).
+"""Seed ROLE.md bodies for the RESIDENT system sessions (architect.RESIDENTS).
 
 An install from scratch (fresh clone, empty data home) creates the resident
 sessions at boot (`ensure_system_session` / `ensure_telegram_session`) but wrote NO
@@ -23,9 +23,16 @@ _DATA_DIR = os.path.join(os.path.dirname(__file__), "role_seeds_data")
 # telegram-specific facts (not stateless, deletable, reached over Telegram) are
 # already in the BUILT-IN prompt section (`model/prompt.py` telegram intro), so
 # the seed stays ONE body for both.
+#
+# EVERY entry of `architect.RESIDENTS` MUST appear here (pinned by
+# tests/acceptance/2fdbab37c1cb_…): a resident added only to that table used to
+# boot with an EMPTY role and the failure was swallowed
+# (autodebug 20261231-2311-architect-resident-session-doc-keeper-ships-with-no-role-seed).
 RESIDENTS = (
     ("architect", "architect.md"),
     ("telegram", "architect.md"),
+    ("bfd5e48fdc50", "janitor.md"),
+    ("doc-keeper", "doc-keeper.md"),
 )
 
 
@@ -75,12 +82,55 @@ def seed_session_role(sid):
             "bytes": r.get("bytes", 0)}
 
 
+def missing_seed_sessions():
+    """Resident session ids (from `architect.RESIDENTS`) with NO seed body.
+
+    The ONE gap check shared by the boot log and the diagnostics surface, so
+    the two cannot disagree on which resident is unseeded. Returns [] when
+    every resident is seeded.
+    """
+    try:
+        from longrun.agent import architect
+        wanted = [r[0] for r in architect.RESIDENTS]
+    except Exception:  # noqa: BLE001 — fall back to this module's own table
+        wanted = [sid for sid, _f in RESIDENTS]
+    return [sid for sid in wanted if not seed_for_session(sid)]
+
+
+def missing_seed_issues():
+    """Plain issue dicts for every resident with no seed (diagnostics shape).
+
+    `core.diagnostics.resident_seed_issues` wraps these with its `_issue`
+    helper; kept here so the boot path can log the same names without
+    importing diagnostics at boot.
+    """
+    return [
+        {"code": "residents.role_seed_missing", "severity": "error",
+         "session": sid,
+         "message": ("Resident session %s has no role seed in "
+                     "role_seeds.RESIDENTS; it boots with an empty ROLE.md. "
+                     "Add a seed body under role_seeds_data/ and register it." % sid)}
+        for sid in missing_seed_sessions()
+    ]
+
+
 def seed_resident_roles():
-    """Seed BOTH residents (called from the boot path); never raises."""
+    """Seed EVERY resident (called from the boot path); never raises.
+
+    A resident with no seed is recorded as a failure AND logged loudly —
+    never a silent pass (autodebug 20261231-2311-…).
+    """
+    import logging
+    log = logging.getLogger("longrun.role_seeds")
     out = {}
     for sid, _fname in RESIDENTS:
         try:
             out[sid] = seed_session_role(sid)
         except Exception as exc:  # noqa: BLE001 — a seed must never stop the boot
+            log.error("role seed failed for %s: %s", sid, exc)
             out[sid] = {"ok": False, "error": str(exc)}
+        else:
+            if not out[sid].get("ok"):
+                log.error("role seed missing for resident %s: %s",
+                          sid, out[sid].get("error"))
     return out
