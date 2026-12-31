@@ -642,6 +642,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | architecture and data flow |
 | [docs/CLI.md](docs/CLI.md) | CLI commands and API endpoints |
+| [docs/CONFORMANCE-AGENTIC-MAP.md](docs/CONFORMANCE-AGENTIC-MAP.md) | which agentic-AI concepts Longrun implements, where, and what is honestly missing |
 | [docs/TESTING-PLAYBOOK.md](docs/TESTING-PLAYBOOK.md) | live WebUI verification |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | runbooks: restarts, the turn gate, troubleshooting |
 | [docs/UPDATING.md](docs/UPDATING.md) | canonical update procedure: pull, restart decision, idle proof, prove live |

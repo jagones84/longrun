@@ -28,7 +28,7 @@ import os
 import re
 import time
 
-from longrun.harness.checks import doc_review as _check
+from longrun.harness import doc_review as _check
 
 #: Reads a stamp (commit + date) — the same shape `arch_staleness` parses.
 STAMP_RE = re.compile(r"arch-stamp:\s*commit=([0-9a-fA-F]+)\s+date=(\d{4}-\d{2}-\d{2})")
@@ -209,7 +209,7 @@ def collect(repo):
                       else commit if rel in stamped else str(rec.get("to_commit") or ""))
     return {"threshold": cfg["threshold"], "files": files,
             "commits_since": commits_map(repo, bases), "reviews": reviews,
-            "register_bad": len(bad)}
+            "records": records, "register_bad": len(bad)}
 
 
 def status(repo):
