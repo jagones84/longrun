@@ -4405,7 +4405,14 @@ def _improve_backlog(args, run_id):
 
 
 def _reconcile(args, run_id):
-    """JAG-263: agent-callable recovery of sessions orphaned by a hard restart."""
+    """JAG-263: agent-callable RECORDING of sessions orphaned by a hard restart.
+
+    2026-12-31 (operator): the sweep no longer writes an error banner — an
+    interrupted turn resumes in place (the boot `inflight.recover`), and the
+    honest "could not resume" banner is owned by that resume path. So this tool
+    RECORDS the interruption (`sess["interrupted"]`, the stamp the resume reads)
+    and releases the plan; the continuation is delivered by recovery, not here.
+    """
     try:
         from longrun.core import server
         sid = (args.get("session") or "").strip() or None

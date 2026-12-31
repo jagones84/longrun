@@ -71,10 +71,27 @@ def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=N
     None (stamped now); a RESUMED turn passes the origin it already had, so its
     whole-turn elapsed time survives the restart and keeps counting. Returns the
     origin actually used, so the caller's own clock adopts the SAME instant.
+
+    2026-12-31 (operator): when no origin is passed, PRESERVE an origin already on
+    the checkpoint. The worker opens the checkpoint at the turn's first instant and
+    `agent.chat_once` re-begins it a moment later; without this the origin moved
+    forward and the "Worked for" clock (and `chat.done.duration_s`) started late.
+    A genuinely new turn has no file (`drop()` removed it at the last turn's end),
+    so it still stamps now.
     """
-    try:
-        _o = float(started_ts) if started_ts else time.time()
-    except (TypeError, ValueError):
+    _o = None
+    if started_ts:
+        try:
+            _o = float(started_ts)
+        except (TypeError, ValueError):
+            _o = None
+    if _o is None:
+        _prev = (load(sid) or {}).get("started_ts")
+        try:
+            _o = float(_prev) if _prev else None
+        except (TypeError, ValueError):
+            _o = None
+    if _o is None:
         _o = time.time()
     _write(sid, {"state": "running", "iters": int(iters or 0),
                  "work_steps": int(work_steps or 0),

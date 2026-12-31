@@ -1227,6 +1227,18 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         _inflight.begin(sess["id"], _turn_tok, started_ts=_turn_origin)
     except Exception:  # noqa: BLE001 — bookkeeping must not break a turn
         pass
+    # 2026-12-31 (operator): a running turn owns a durable CHECKPOINT from its
+    # FIRST instant, not only from the loop's own `turnstate.begin` inside
+    # `agent.chat_once`. A restart landing before that first checkpoint left the
+    # turn with no continuable state, so boot fell back to the orphan path: an
+    # error banner plus a resume that restarted the clock at 0s ("Worked for
+    # 0.0s · N steps"). With the checkpoint written at turn start, boot resumes
+    # THIS turn in place, silently, with continuous counters and account.
+    try:
+        from longrun.core import turnstate as _turnstate_start
+        _turnstate_start.begin(sess["id"], started_ts=_turn_origin)
+    except Exception:  # noqa: BLE001 — a checkpoint must never break a turn
+        pass
     # JAG-431q / W1: drop any abort LEFT OVER from a previous turn AT TURN START —
     # before the planner/graph/answer emit their own model calls — but KEEP a Stop
     # the operator pressed DURING this turn (a Stop in the planner window used to be

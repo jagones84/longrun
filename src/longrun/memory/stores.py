@@ -2866,13 +2866,20 @@ def classify_interruption(sess, checkpoint=None):
 
 
 def reconcile_orphan_turns(session=None):
-    """JAG-262: close turns left half-done by a hard restart.
+    """JAG-262: record turns left half-done by a hard restart (never bannered).
 
     A systemd restart (SIGTERM) kills an in-flight chat turn; its `finally` never
     runs, so the session keeps a trailing `user` message with no reply and the
     WebUI shows it as if it were still working ("stuck"). At startup nothing can
-    be in flight, so any session ending on a `user` turn is an orphan: close it
-    with an explicit assistant notice (never silently dropped). Returns the count.
+    be in flight, so any session ending on a `user` turn is an orphan.
+
+    2026-12-31 (operator): the sweep RECORDS the interruption (`sess["interrupted"]`,
+    the stamp `inflight.recover` reads) and releases the plan — it does NOT append
+    an error banner. An interrupted turn RESUMES IN PLACE (the resume is the ONE
+    truthful presentation); the honest "could not resume" banner belongs to the
+    resume path, which alone knows whether a resume is genuinely impossible. A
+    session already stamped is skipped (the stamp is the idempotence key).
+    Returns the count of sessions recorded.
 
     `session` (JAG-263): restrict the sweep to one session id, so the agent can
     repair a single stuck session on demand via the `reconcile` tool.
@@ -2910,6 +2917,16 @@ def reconcile_orphan_turns(session=None):
                 continue
         except Exception:  # noqa: BLE001 — a probe must never block the sweep
             pass
+        # 2026-12-31 (operator): a session already STAMPED interrupted was
+        # recorded by an earlier pass. Re-stamping it (and, before, re-bannering
+        # it) every boot is what looped the notice. The stamp is the idempotence
+        # key the resume path (`inflight.recover`) reads and clears.
+        try:
+            _stamped = (load_session(sid) or {}).get("interrupted")
+        except Exception:  # noqa: BLE001
+            _stamped = None
+        if _stamped:
+            continue
         msgs = (sess or {}).get("messages", [])
         if not msgs or msgs[-1].get("role") != "user":
             continue
@@ -2932,44 +2949,41 @@ def reconcile_orphan_turns(session=None):
             save_session(sess)
         except Exception:  # noqa: BLE001 — the record is best-effort
             pass
-        if _cls["effect"] == "interrupted_before_effect":
-            _notice = ("previous turn was interrupted by a service restart "
-                       "before it executed anything — the harness resumes it "
-                       "automatically when it can (look for [Harness restart] "
-                       "below); if nothing follows, send a new message to continue.")
-        else:
-            _notice = ("previous turn was interrupted by a service restart "
-                       "— the harness resumes it automatically when it can (look "
-                       "for [Harness restart] below); if nothing follows, send a "
-                       "new message to continue.")
+        # 2026-12-31 (operator): an interrupted turn has ONE truthful
+        # presentation — it RESUMES IN PLACE (`inflight.recover`), so the sweep
+        # must NOT stamp a false ERROR banner here. The old code appended an
+        # error notice for EVERY user-tail orphan, whether or not the harness
+        # resumed it: a successful auto-resume then coexisted with a red banner
+        # and, because the resume is itself delivered as a user message, a
+        # restart landing before the resumed turn replied made the sweep treat
+        # the RESUME COMMAND as a fresh orphan and append a SECOND banner
+        # (measured: session `architect`, 2026-12-31 — banner, [Harness restart]
+        # resume, banner). The honest "could not resume" banner is owned by the
+        # resume path (`inflight.recover`), which ALONE knows whether a resume is
+        # genuinely impossible. This sweep only RECORDS the interruption (the
+        # stamp `inflight.recover` reads) and releases the plan.
         try:
-            append_message(
-                sess, "assistant",
-                ERROR_PREFIX + _notice,
-                meta={"error": True, "error_detail": "interrupted-by-restart",
-                      "interrupted": True,
-                      "interrupt_effect": _cls["effect"]})
-            # also release progress left 'doing' by the killed turn, so the panel
+            # release progress left 'doing' by the killed turn, so the panel
             # does not show a phantom active step.
-            try:
-                from longrun.plan import taskgraph
-                g = taskgraph.load(sid)
-                if g:
-                    for n in list(g.get("nodes", [])):
-                        if n.get("status") == "doing":
-                            taskgraph.update_node(g, n["id"], status="todo")
-                    # 2026-11-15 (operator): "resilience on any restart … task
-                    # shall not be abandoned". The restart is the one case where
-                    # the turn never reaches its own end-of-turn bookkeeping, so
-                    # the record is written HERE: the next turn opens with the
-                    # exact steps the restart interrupted, and with the reason.
-                    taskgraph.note_turn_end(taskgraph.load(sid) or g,
-                                            reason="restart")
-            except Exception:  # noqa: BLE001
-                pass
+            from longrun.plan import taskgraph
+            g = taskgraph.load(sid)
+            if g:
+                for n in list(g.get("nodes", [])):
+                    if n.get("status") == "doing":
+                        taskgraph.update_node(g, n["id"], status="todo")
+                # 2026-11-15 (operator): "resilience on any restart … task
+                # shall not be abandoned". The restart is the one case where
+                # the turn never reaches its own end-of-turn bookkeeping, so
+                # the record is written HERE: the next turn opens with the
+                # exact steps the restart interrupted, and with the reason.
+                taskgraph.note_turn_end(taskgraph.load(sid) or g,
+                                        reason="restart")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             publish("session.reconciled", session=sid, reason="orphan_user_turn")
-            fixed += 1
         except Exception:  # noqa: BLE001 — recovery must never block startup
-            continue
+            pass
+        fixed += 1
     return fixed
 

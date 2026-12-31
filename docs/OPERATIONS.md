@@ -56,8 +56,9 @@ mandatory for every agent working in this repository.
    `curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8790/api/events?kind=service.resume'`
    (`$TOKEN` as in rule 1; or read the `service.resume` row in `data/events.db`).
    `{"running": [...], "resumed": [...], "skipped": [...]}` is the answer.
-6. A session whose last message says *"interrupted by a service restart"* may already be running
-   again in the background: the harness delivers a `[Harness restart]` continuation message.
+6. A session with a trailing unanswered `user` turn (its `interrupted` stamp set) may already be
+   running again in the background: the harness delivers a `[Harness restart]` continuation message
+   and resumes the turn in place — with NO error banner when the resume succeeds.
    **Read the stored history before re-briefing**
    (`curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8790/api/history?session=<id>'`);
    sending the same brief twice is a defect, not a retry.
@@ -75,8 +76,10 @@ narrate a stop the tool did not measure.
 ## Diagnosing "an agent stopped"
 
 8. There are exactly three causes. Name the one you measured; do not guess:
-   - **Killed by a restart** — the transcript ends with `error_detail: "interrupted-by-restart"`.
-     Check `service.resume` (rule 5): it was resumed, or it is waiting for the operator.
+   - **Killed by a restart** — the session carries the `interrupted` stamp and its transcript
+     ends on an unanswered `user` turn (a resume that was genuinely impossible ends on the honest
+     "could not be resumed" banner instead). Check `service.resume` (rule 5): it was resumed, or
+     it is waiting for the operator.
    - **Blank / unusable model reply** — an empty assistant turn followed by harness nudges
      (`harness → LLM NUDGE`), or `error_detail: "empty reply from the model"`. The turn is closed
      with an explicit record; it is not silent. The transport now records `finish_reason` /

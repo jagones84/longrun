@@ -120,9 +120,18 @@ check("E2 `Run.finish` is no longer the ONLY writer of the status",
       tr.count("UPDATE runs SET"))
 
 stores = open(os.path.join(REPO, "src", "longrun", "memory", "stores.py"), encoding="utf-8").read()
-check("F1 the interrupted-turn notice does not claim the turn is lost",
-      "the harness resumes it automatically" in stores
-      and "if nothing follows, send a new message to continue" in stores)
+_block = stores.split("def reconcile_orphan_turns(", 1)
+_block = _block[1] if len(_block) > 1 else ""
+_block = _block.split("\ndef ", 1)[0]
+# RE-POINTED 2026-12-31 (operator: "an interrupted turn has ONE truthful presentation —
+# resumed in place … NO error banner when the resume succeeds"). The old expectation
+# ("the harness resumes it automatically" + "if nothing follows") encoded the retired
+# banner; the sweep now only RECORDS the interruption and the resume path owns the
+# presentation. The property is unchanged: a killed turn is never silently dropped.
+check("F1 the interrupted-turn sweep RECORDS the interruption and appends NO banner",
+      "def reconcile_orphan_turns(" in stores
+      and "ERROR_PREFIX" not in _block and "append_message(" not in _block
+      and 'sess["interrupted"]' in _block)
 
 print("\n---\nv1065: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

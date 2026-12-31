@@ -86,6 +86,7 @@ RULES_POLICY = (
     '## Operating discipline (always)\n'
     '- **Never fail silently.** A lit indicator is a promise; no right control = no proof: say `not verified`.\n'
     '- **Resuming after a restart: read what already landed** — check `git log --oneline -5` and the worktrees first.\n'
+    '- **A restart never visibly breaks a running turn.** It resumes IN PLACE with continuous step/time accounting (the whole turn, pre- and post-restart) and NO error banner; a banner appears ONLY when a resume is genuinely impossible, and then it names the exact reason.\n'
     "- **ACTIVE after ANY change.** `webui/**`: CALL `harness.reload` so every open tab reloads ITSELF. `src/**`/`config/**` need restart via `harness.restart` (boot resumes the turn, defers exit while another session's turn is live). Check `GET /api/chat/live` and `GET /api/tools/running` empty, one at a time; after restart PROVE `restart_verify.py` 4/4 + `forge.py status` 0 + `GET /` 200 + watchdog active. Never kill another session's turn; never prune the worktree before the reboot is proven.\n"
     '- **Visual proof:** `browser` is text-only; Chrome DevTools MCP or `not verified`. **Measure at the lowest level.**\n'
     '- **A failed search is not proof of absence:** widen the pattern or the path before concluding it does not exist.\n'
