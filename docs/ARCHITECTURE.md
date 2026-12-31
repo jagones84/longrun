@@ -1948,7 +1948,7 @@ re-derived from it afterwards.
 | File | Ships | What it is |
 |---|---|---|
 | `architecture.svg` | **yes** | the figure the README embeds; one self-theming file (light and dark from the reader's own preference) |
-| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, every module named in its block detail; verified 1:1 with the code by `scripts/arch_diagram_check.py` — regenerated 2026-12-31 from the tree with archify 3.4.0 (459 modules, 29 blocks, 50 code edges, 68 connections) |
+| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, every module named in its block detail; NOT verified 1:1: `scripts/arch_diagram_check.py` is RED (measured 2026-12-31 at HEAD: 459 modules in the tree, 24 of them and 2 cross-subsystem edges missing from the spec; the page has not been regenerated since the 414-module revision) |
 | `longrun-architecture-detail.html` | no | the previous code-derived per-subsystem map (18 blocks), kept as the dense zoom view |
 | `longrun-turn-workflow.html` | no | one agent turn end to end: assemble → model → parse → gate → tool → observe → keepgoing |
 
@@ -1975,14 +1975,17 @@ per-block detail strings naming every module of its mapped subsystems. The base'
 layout, style, grouping and labelled arrows are untouched. Completeness is
 machine-checked by `scripts/arch_diagram_check.py` through the committed
 block→subsystem map (any missing module or edge fails it; the spec's per-block
-`detail` list is what it reads — 459 modules, 29 blocks, 50 code edges, 68
-connections at 2026-12-31).
+`detail` list is what it reads. Measured 2026-12-31: 24 modules + 2 edges
+missing, so the check is RED — the last honest green was the 414-module
+revision).
 
 `scripts/arch_diagram_check.py --refresh` recomputes every block's `detail`
 list from the tree. That property exists in the upstream archify schema from
 3.4.0 ON; the 3.2.0 build on this machine predates it and rejects the spec at
-`validate`, so regenerate only with archify >= 3.4.0 (`node <archify>/bin/archify.mjs`)
-— a build that cannot express `detail` is the wrong one for this set.
+`validate`. **A regeneration was attempted with 3.4.0 on 2026-12-31 and
+REVERTED**: the new build paints the per-block `detail` module list into the
+page (35 lines, ~5k chars of raw module paths) and swaps the viewer chrome, so
+the rendered result was rejected — look at the page before committing one.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
