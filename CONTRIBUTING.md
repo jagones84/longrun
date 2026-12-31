@@ -16,7 +16,7 @@ deliberate and load-bearing, so please respect it.
   `.env.template` is the only tracked env file.
 - **Standards live elsewhere.** The judgement-call standards a reviewer enforces are in
   [`CODING_STANDARDS.md`](CODING_STANDARDS.md); the vocabulary is in [`GLOSSARY.md`](GLOSSARY.md);
-  the hard-to-reverse decisions are in [`docs/adr/`](docs/adr/).
+  the hard-to-reverse decisions are in [`docs/adr/`](docs/adr/); the review register for the documentation perimeter is [`docs/reviews.jsonl`](docs/reviews.jsonl) (`scripts/doc_review.py`, skill `architecture-docs` §Review).
 
 ## Set up
 
@@ -134,7 +134,7 @@ in this file because they govern the *contribution process*, not the code:
 |---|---|
 | `src/longrun/` | the harness package, organised in 15 subpackages (`agent/`, `core/`, `evolve/`, `gen/`, `harness/`, `integrations/`, `interop/`, `memory/`, `model/`, `orbit/`, `orchestrate/`, `plan/`, `research/`, `tools/`, `util/`) |
 | `src/longrun/orbit/` | the Orbit command deck (`/orbit`) |
-| `webui/` | the main single-file WebUI |
+| `webui/` | the single-page WebUI: the `index.html` shell plus the ordered native-`type="module"` scripts under `webui/assets/app/` |
 | `tests/acceptance/` | the deterministic gate (auto-discovered) |
 | `docs/` | architecture, CLI, testing playbook, and the historical record |
 | `GLOSSARY.md` | the domain vocabulary — the single source of truth for names |

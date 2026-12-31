@@ -54,6 +54,7 @@ the process rather than of a component:
 - Safety model
 - Interfaces
 - Diagrams
+- Doc review
 - Entry points
 - Complete module inventory
 
@@ -1947,8 +1948,7 @@ re-derived from it afterwards.
 | File | Ships | What it is |
 |---|---|---|
 | `architecture.svg` | **yes** | the figure the README embeds; one self-theming file (light and dark from the reader's own preference) |
-| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom |
-| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, every module named in its block detail; verified 1:1 with the code by `scripts/arch_diagram_check.py` (414 modules, 29 blocks, 43 code edges, 62 connections) |
+| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, every module named in its block detail; checked 1:1 against the code by `scripts/arch_diagram_check.py`, which reports the gaps rather than passing silently — measured 2026-12-31 at HEAD: 459 modules in the tree, 24 of them and 2 cross-subsystem edges still missing from the spec (the page has NOT been regenerated since the 414-module revision, so the check is RED) |
 | `longrun-architecture-detail.html` | no | the previous code-derived per-subsystem map (18 blocks), kept as the dense zoom view |
 | `longrun-turn-workflow.html` | no | one agent turn end to end: assemble → model → parse → gate → tool → observe → keepgoing |
 
@@ -1974,8 +1974,10 @@ with the code delta 7950ecfd..d5eb133e: +1 block (Watchdog), +16 connections, an
 per-block detail strings naming every module of its mapped subsystems. The base's
 layout, style, grouping and labelled arrows are untouched. Completeness is
 machine-checked by `scripts/arch_diagram_check.py` through the committed
-block→subsystem map (exit 0 = 1:1: 414 modules, 29 blocks, 43 code edges,
-62 connections; any missing module or edge fails it).
+block→subsystem map (any missing module or edge fails it; the spec's per-block
+`detail` list is what it reads, and the installed archify 3.2.0 architecture
+schema rejects that property — so the regeneration is blocked until the spec and
+the renderer agree. Measured 2026-12-31: 24 modules and 2 edges missing).
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
@@ -1983,6 +1985,24 @@ Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 workflow), passing the profile the candidate declares; then re-export the image
 with `node <archify>/bin/export-svg.mjs docs/diagrams/longrun-architecture.html
 docs/diagrams/architecture.svg auto` (the self-theming variant).
+
+## Doc review
+
+A document in the review perimeter carries an `arch-stamp: commit=<C> date=<D>`
+line, and that stamp is a CLAIM ("revised against the code at this commit"). It
+may advance only with the review entry that backs it: a row of
+`docs/reviews.jsonl`, one JSON object per line, recording the commit range
+really examined plus the outcome (`updated`, `verified`, `deferred` with its
+reason). The perimeter, the drift threshold, the register path and the round's
+cadence are `config/docs.yaml` `doc_review`; the verdict logic is
+`src/longrun/harness/checks/doc_review.py` (pure), the live half
+`src/longrun/core/docreview.py`, the CLI `scripts/doc_review.py`, and the
+recurring owner the `doc-keeper` routine (`src/longrun/orchestrate/doc_keeper.py`).
+Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
+(the defect the checker exists for), `missing-stamp`, `unknown-distance`;
+generated files (the inventory HTML) are exempt. Surfaced as the
+`docs.stamp_unreviewed`, `docs.review_overdue` and `docs.never_reviewed`
+diagnostics. Procedure: skill `architecture-docs` §Review.
 
 ## Entry points
 

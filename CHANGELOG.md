@@ -6,6 +6,8 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **Documentation review register populated (2026-12-31):** the 16-document perimeter (`config/docs.yaml` `doc_review.files`) now carries one `docs/reviews.jsonl` entry per document, so `scripts/doc_review.py status` stops reporting `docs.never_reviewed`. Drift fixed while reviewing: `docs/ARCHITECTURE.md` claimed 172 report-only checkers and 42 app-imported root modules (the tree holds 175 and 43), its `## Diagrams` table carried the `longrun-architecture.html` row twice, and it had no `## Doc review` section although `scripts/doc_review.py` and `config/docs.yaml` both link there — added. `README.md` shipped two unresolved merge-conflict blocks (pin `083a6bba8d87` red) and still described the closing report as "two shapes"; `GLOSSARY.md` said the same. `CONTRIBUTING.md` called the WebUI "single-file" (it is `index.html` plus 26 module scripts under `webui/assets/app/`).
+
 ## [1.3.4] — 2026-12-28
 
 The eighth tagged release. A same-day follow-up to 1.3.3 on the live branch:
