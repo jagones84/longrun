@@ -37,6 +37,7 @@ caller asks to push. `review` runs ONE `reviewer`-role AI pass (skippable with
 controller runs headless (batch) and inside a chat turn alike.
 """
 import contextlib
+import errno
 import functools
 import json
 import os
@@ -391,7 +392,19 @@ def _flock_exclusive(path, timeout):
         try:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             return fh, True
-        except OSError:
+        except OSError as exc:
+            # ONLY real contention is worth waiting for: another process holds
+            # the lock (EACCES/EAGAIN) or a signal interrupted the call (EINTR).
+            # Retrying on ANY OSError spun a whole timeout on EBADF/EINVAL and
+            # masked a broken descriptor as "busy" (evolve.review round 2).
+            if exc.errno == errno.EINTR:
+                continue
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
+                try:
+                    fh.close()
+                except OSError:
+                    pass
+                return None, False
             if time.time() >= deadline:
                 return fh, False
             time.sleep(0.1)
@@ -437,94 +450,130 @@ def _proc_available():
     return os.path.isdir("/proc") and os.path.exists("/proc/self/comm")
 
 
-def _proc_scan_complete():
-    """True when EVERY pid's `/proc` entry can be READ — else nothing is proven.
+def _self_and_ancestors():
+    """This process and its ancestors — never a COMPETING writer.
 
-    2026-12-31 (evolve.review): with `hidepid=` (or another user's processes) an
-    unreadable `/proc/<pid>` used to be skipped silently, so a LIVE writer owned
-    by someone else looked dead and its `index.lock` was deleted. A scan that
-    could not see every process proves NOTHING: it must not authorise a delete.
+    The scan runs inside a process that is itself sitting in, or working on, the
+    worktree: counting that one made reclamation impossible for as long as the
+    caller lived (evolve.review round 2).
     """
+    out = set()
+    pid = os.getpid()
+    for _ in range(64):
+        if not pid or pid in out:
+            break
+        out.add(pid)
+        try:
+            with open("/proc/%d/stat" % pid, encoding="utf-8", errors="replace") as f:
+                data = f.read()
+            pid = int(data.rsplit(")", 1)[1].split()[1])   # after ')' comes: state ppid
+        except (OSError, ValueError, IndexError):
+            break
+    return out
+
+
+def _proc_writer_scan(path=None, gitdir=None):
+    """ONE pass over /proc -> (live WRITER pids, scan_complete).
+
+    A pid is a WRITER when it IS git (`comm` = git*) and it works on THIS
+    worktree: its cwd is inside the tree, or a path option names the tree or its
+    git dir — `-C <p>`, `-C<p>`, `--git-dir=<p>`, `--git-dir <p>`,
+    `--work-tree=<p>` / `<p>`, and `GIT_DIR` / `GIT_WORK_TREE` in its
+    environment. A mere MENTION of the path in some other program's argv (an
+    editor, a grep, an agent shell) is NOT a writer: counting those blocked
+    reclamation for ever. Paths are compared WHOLE, never as substrings, so a
+    sibling `evo-1` can neither be matched by, nor match, `evo-10`.
+
+    `scan_complete` is False when a `/proc/<pid>` entry could not be read for a
+    reason other than the pid exiting (hidepid, another uid): then the scan
+    proves NOTHING and no lock may be deleted.
+    """
+    writers = []
     if not _proc_available():
-        return False
+        return writers, False
     try:
         pids = [p for p in os.listdir("/proc") if p.isdigit()]
     except OSError:
-        return False
+        return writers, False
+    real = os.path.realpath(path) if path else ""
+    want = path.rstrip(os.sep) if path else ""
+    gdir = gitdir if gitdir is not None else (_abs_git_dir(path) if path else "")
+    gdir_real = os.path.realpath(gdir) if gdir else ""
+    mine = _self_and_ancestors() if path else set()
+    complete = True
     for pid in pids:
         try:
-            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace"):
-                pass
+            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f:
+                comm = f.read().strip()
         except FileNotFoundError:
             continue          # the pid exited mid-scan: no evidence either way
         except OSError:
-            return False      # EACCES / hidepid: that owner is UNKNOWN
-    return True
-
-
-def _live_git_writers(path):
-    """PIDs of live processes that may be WRITING `path` (Linux /proc; [] elsewhere).
-
-    A process counts when it NAMES the worktree in its arguments — any program,
-    not only `git`: a wrapper, an IDE or a libgit2 host writes the same
-    `index.lock` (evolve.review 2026-12-31) — or when it IS git and its cwd is
-    inside the worktree. `git -C <wt>` never changes the child's cwd, so the
-    argument form is the usual one; `-C<wt>`, `--git-dir=<wt>` and
-    `--work-tree=<wt>` are read too. Paths are compared WHOLE, never as
-    substrings, so a sibling `evo-1` can neither be matched by, nor match,
-    `evo-10`.
-
-    A shell that merely HAS its cwd in the worktree is NOT a writer: counting it
-    made reclamation impossible whenever any agent shell sat in the tree (the
-    battery's own runners do exactly that — measured 2026-12-31). Its git child
-    is caught above anyway.
-    """
-    out = []
-    real = os.path.realpath(path)
-    want = path.rstrip(os.sep)
-    try:
-        pids = [p for p in os.listdir("/proc") if p.isdigit()]
-    except OSError:
-        return out
-    for pid in pids:
+            complete = False  # EACCES / hidepid: that owner is UNKNOWN
+            continue
+        if not path or int(pid) in mine or not comm.startswith("git"):
+            continue
         try:
             cwd = os.path.realpath(os.readlink("/proc/%s/cwd" % pid))
         except OSError:
             cwd = ""
+        if cwd and (cwd == real or cwd.startswith(real + os.sep)):
+            writers.append(int(pid))
+            continue
+        cands = []
         try:
-            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f:
-                comm = f.read().strip()
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                argv = f.read().decode("utf-8", "replace").split("\0")
         except OSError:
-            comm = ""
-        inside = (comm.startswith("git") and bool(cwd)
-                  and (cwd == real or cwd.startswith(real + os.sep)))
-        if not inside:
-            try:
-                with open("/proc/%s/cmdline" % pid, "rb") as f:
-                    argv = f.read().decode("utf-8", "replace").split("\0")
-            except OSError:
-                argv = []
-            for a in argv:
-                if not a:
-                    continue
-                # a relative argument is relative to the CWD OF THAT PROCESS
-                for cand in (a, a[2:] if a.startswith("-C") else "",
-                             a.split("=", 1)[1] if a.startswith("--git-dir=") else "",
-                             a.split("=", 1)[1] if a.startswith("--work-tree=") else ""):
-                    if not cand:
-                        continue
-                    p = cand if os.path.isabs(cand) else os.path.join(cwd, cand)
-                    if os.path.realpath(p) == real or p.rstrip(os.sep) == want:
-                        inside = True
-                        break
-                if inside:
-                    break
-        if inside:
-            out.append(int(pid))
-    return out
+            argv = []
+        for i, a in enumerate(argv):
+            if not a:
+                continue
+            if a in ("-C", "--git-dir", "--work-tree") and i + 1 < len(argv):
+                cands.append(argv[i + 1])
+            elif a.startswith("-C") and len(a) > 2:
+                cands.append(a[2:])
+            elif a.startswith("--git-dir=") or a.startswith("--work-tree="):
+                cands.append(a.split("=", 1)[1])
+        try:
+            with open("/proc/%s/environ" % pid, "rb") as f:
+                env = f.read().decode("utf-8", "replace").split("\0")
+            for e in env:
+                if e.startswith("GIT_DIR=") or e.startswith("GIT_WORK_TREE="):
+                    cands.append(e.split("=", 1)[1])
+        except OSError:
+            pass
+        for cand in cands:
+            if not cand:
+                continue
+            p = cand if os.path.isabs(cand) else os.path.join(cwd, cand)
+            if (os.path.realpath(p) == real or p.rstrip(os.sep) == want
+                    or (gdir_real and os.path.realpath(p) == gdir_real)):
+                writers.append(int(pid))
+                break
+    return writers, complete
 
 
-def _stale_index_lock(path, cap=None):
+def _proc_scan_complete():
+    """True when EVERY pid's `/proc` entry can be READ — else nothing is proven."""
+    return _proc_writer_scan(None)[1]
+
+
+def _live_git_writers(path):
+    """PIDs of live GIT processes working on `path` (Linux /proc; [] elsewhere)."""
+    return _proc_writer_scan(path)[0]
+
+
+def _lock_identity(st):
+    """What makes an `index.lock` THE SAME file — inode, size, mtime AND ctime.
+
+    Inode + coarse mtime alone was not enough: a lock RECREATED in the window can
+    reuse the inode and land in the same second, and was deleted while live
+    (evolve.review round 2). Size and ctime_ns move with any recreation.
+    """
+    return (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _stale_index_lock(path, cap=None, gitdir=None, seen=None):
     """Remove a DEAD writer's `index.lock` in `path`; return the lock path, else "".
 
     Honest decision, no guessing: git's `index.lock` carries neither a pid nor any
@@ -540,7 +589,7 @@ def _stale_index_lock(path, cap=None):
     """
     if not path:
         return ""
-    gitdir = _abs_git_dir(path)
+    gitdir = gitdir if gitdir is not None else _abs_git_dir(path)
     if not gitdir:                      # unresolved git dir: never guess a path
         return ""
     lock = os.path.join(gitdir, "index.lock")
@@ -551,14 +600,18 @@ def _stale_index_lock(path, cap=None):
         first = os.stat(lock)
     except OSError:
         return ""
-    if time.time() - first.st_mtime < cap or _live_git_writers(path):
+    if time.time() - first.st_mtime < cap:
         return ""
-    if not _proc_scan_complete():        # cannot prove the owner is dead
+    writers, complete = seen if seen is not None else _proc_writer_scan(path, gitdir)
+    if writers or not complete:          # a writer is live, or death is UNPROVEN
         return ""
     try:                                # re-check the SAME file just before unlink
         again = os.stat(lock)
-        if (again.st_ino, again.st_mtime) != (first.st_ino, first.st_mtime):
-            return ""
+    except OSError:
+        return ""
+    if _lock_identity(again) != _lock_identity(first):
+        return ""
+    try:
         os.remove(lock)
     except OSError:
         return ""
@@ -604,18 +657,48 @@ def _explain_index_lock(err, path):
             % (WORKTREE_WRITER_BUSY, path, lock))
 
 
+def _wt_name_from_call(args, kw):
+    """The experiment name a decorated verb was called with, WHEREVER it came from.
+
+    Callers pass it positionally OR by keyword (`name=`, `experiment=`), and the
+    old lookup read only `args[0]`/`kw['name']`: any other convention produced an
+    EMPTY path, so `worktree_write_lock` silently no-oped and the one-writer
+    guarantee was bypassed (evolve.review round 2).
+    """
+    for key in ("name", "experiment", "n"):
+        if key in kw:
+            return kw[key]
+    if args:
+        return args[0]
+    return None
+
+
+#: Stable, testable marker of a verb that could not resolve its worktree and so
+#: refused instead of running unprotected.
+WORKTREE_LOCK_UNRESOLVED = "WORKTREE_LOCK_UNRESOLVED"
+
+
 def _wt_serialised(fn):
     """Run a worktree git-write verb under that worktree's ONE-WRITER lock.
 
     A verb that writes a worktree's index/refs (`commit`, `rebase`,
     `continue_op`, `abort_op`, `abandon`) takes it; contention becomes a clean
     `ok:False` refusal naming the worktree, never git's raw `index.lock` text.
+    An UNRESOLVABLE name FAILS CLOSED: no lock can be taken, so nothing runs.
     """
     @functools.wraps(fn)
     def _w(*args, **kw):
-        raw = args[0] if args else kw.get("name", "")
+        raw = _wt_name_from_call(args, kw)
         n = _valid_name(raw)
         path = _worktree_path(n) if n else ""
+        if not n or not path:
+            # FAIL CLOSED: no resolvable worktree = no lock to take. Refuse
+            # instead of running the verb unprotected.
+            return {"ok": False, "busy": False,
+                    "error": ("%s: refusing to run evolve.%s without a resolved "
+                              "experiment name (name=%r) — the single-writer lock "
+                              "cannot be taken, so nothing was done"
+                              % (WORKTREE_LOCK_UNRESOLVED, fn.__name__, raw))}
         try:
             with worktree_write_lock(path):
                 res = fn(*args, **kw)
@@ -654,6 +737,10 @@ def worktree_write_lock(worktree=None, timeout=None):
             yield
         finally:
             held[lock] -= 1
+            if held[lock] <= 0:
+                # a 0-count entry left behind LOOKED like ownership for ever,
+                # so the next acquire skipped flock entirely (evolve.review r2)
+                held.pop(lock, None)
         return
     timeout = _wt_wait_seconds() if timeout is None else float(timeout)
     fh, got = _flock_exclusive(lock, timeout)
@@ -672,7 +759,10 @@ def worktree_write_lock(worktree=None, timeout=None):
     try:
         deadline = time.time() + timeout
         while index_lock and os.path.exists(index_lock):
-            if _stale_index_lock(worktree):
+            # ONE /proc pass per attempt (it used to spawn git and walk /proc
+            # twice every 0.25-4s) with the git dir already resolved above.
+            seen = _proc_writer_scan(worktree, gitdir)
+            if _stale_index_lock(worktree, gitdir=gitdir, seen=seen):
                 break
             if time.time() >= deadline:
                 raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock, timeout))
