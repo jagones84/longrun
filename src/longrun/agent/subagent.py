@@ -1181,7 +1181,8 @@ def depth_allowed(depth, max_depth=None):
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
           parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None,
-          worktree=None, seed_history=None, goal_mode=False):
+          worktree=None, seed_history=None, goal_mode=False,
+          goal_superseded=None):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -1442,6 +1443,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "goal_mode": bool(goal_mode),
         "goal_mode_requested": bool(goal_mode or goal_start_error),
         "goal_mode_failed": goal_start_error or None,
+        "goal_superseded": goal_superseded or None,
         "max_steps": max_steps,
         "model": model,
         "role": role,
@@ -1563,6 +1565,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "goal_mode": bool(goal_mode),
                 "goal_mode_requested": bool(entry.get("goal_mode_requested")),
                 "goal_mode_failed": goal_start_error or None,
+                "goal_superseded": entry.get("goal_superseded") or None,
                 "status": status_txt or "error", "created": round(entry["created"], 3),
                 "ended": round(time.time(), 3), **_shrink(entry.get("result")),
                 # `goal` above stays the child's BRIEF (children_of reads it); the
@@ -1648,10 +1651,36 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
         # The REQUESTED goal_mode survives a failed start: without it a resume
         # would derive goal_mode=False and silently drop `goal_mode_failed`.
         goal_mode = bool(rec.get("goal_mode") or rec.get("goal_mode_requested"))
+    # 2026-12-31 (autodebug 20261231-1212): a resume starts a NEW run id, so the
+    # PREVIOUS attempt's durable goal must not stay `active` for ever — an orphan
+    # nobody pursues. Close it honestly (completed when its own check passed,
+    # else paused) and carry that fact onto the resumed child's result.
+    _superseded = None
+    if goal_mode:
+        _old_run = str(rec.get("run_id") or "").strip()
+        if _old_run:
+            try:
+                from longrun.plan import goal as _goal_mod
+                _old_goal = _goal_mod.load(_old_run)
+                if _old_goal and str(_old_goal.get("status") or "") == "active":
+                    _was_verified = bool(
+                        (_old_goal.get("verification") or {}).get("verified"))
+                    if _was_verified:
+                        _goal_mod.complete(
+                            _old_run, "superseded by the resumed run (verified)")
+                    else:
+                        _goal_mod.pause(
+                            _old_run,
+                            "superseded by the resumed run of child %s" % sid)
+                    _superseded = {"run_id": _old_run,
+                                   "status": "completed" if _was_verified else "paused"}
+            except Exception:  # noqa: BLE001 — closing an orphan never blocks a resume
+                _superseded = None
     return spawn(goal, parent_run_id=parent_run_id, max_steps=max_steps,
                  model=model, on_event=on_event, depth=depth, role=role,
                  session=session, subagent_id=sid, worktree=worktree,
-                 seed_history=rec.get("history") or [], goal_mode=goal_mode)
+                 seed_history=rec.get("history") or [], goal_mode=goal_mode,
+                 goal_superseded=_superseded)
 
 
 def _resumable(rec, running=False):
@@ -2087,6 +2116,9 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
         "goal_mode": bool(entry.get("goal_mode")),
         "goal_mode_requested": bool(entry.get("goal_mode_requested")),
         "goal_mode_failed": _gmf or None,
+        # 2026-12-31: the PREVIOUS attempt's goal was closed by this resume —
+        # named on the result so the parent sees no orphan is left active.
+        "goal_superseded": entry.get("goal_superseded") or None,
         "status": result.get("status"),
         "error": str(result.get("error") or _err)[:500],
         "result": result,
