@@ -6485,6 +6485,15 @@ def main():
                     stopped=bool(_rep.get("stopped")))
     except Exception:  # noqa: BLE001 — recovery must never block startup
         pass
+    # 2027-01-01 (park mandate): the WAIT registry is process memory too — a turn
+    # parked on `sessions.wait` is continued above, and its wait must resolve in
+    # THIS process (and its completion watcher must be re-armed), or the continued
+    # turn re-reads a message_id nobody knows and hangs forever.
+    try:
+        from longrun.util import delivery as _delivery
+        _delivery.resume()
+    except Exception:  # noqa: BLE001 — re-arming must never block startup
+        pass
     # 2026-12-29: a subagent RUN that a restart PARKED is re-entered here — the
     # sweep above resumes the SESSION turn only, so a parked child was dropped
     # (three children of one session died that way). Bounded + fail-open.
