@@ -137,6 +137,10 @@ GEN = [os.path.join(TMP, "scripts", "arch_inventory.py")]
 CLI = [os.path.join(TMP, "scripts", "doc_review.py"), "--repo", TMP]
 
 # ---- A) the generator stamps ONLY what it rewrites --------------------------
+_bare = _run(GEN + ["--stamp", C1], with_package=False)
+check("A0a with no importable package the gate is FAIL-CLOSED (nothing stamped)",
+      _bare.returncode == 0 and OLD in _stamp_in("docs/ARCHITECTURE.md")
+      and "honest-stamp gate unavailable" in _bare.stdout, _bare.stdout[-200:])
 out = _run(GEN + ["--stamp", C1])
 check("A0 the generator run succeeds", out.returncode == 0, (out.stderr or out.stdout)[-300:])
 check("A1 its own inventory output advances to the new commit",
@@ -170,8 +174,7 @@ check("B4 the unreviewed SVG is STILL refused (one entry, one file)",
       OLD in _stamp_in("docs/diagrams/architecture.svg"), out2.stdout[-200:])
 
 # ---- D) the status verdict crosses stamp and register -----------------------
-st = json.loads(subprocess.run([sys.executable] + CLI + ["status", "--json"],
-                               cwd=TMP, capture_output=True, text=True).stdout)
+st = json.loads(_run(CLI + ["status", "--json"]).stdout)
 verdicts = {f["path"]: f["verdict"] for f in st["files"]}
 check("D1 a reviewed file whose stamp is covered reads `current`",
       verdicts.get("docs/ARCHITECTURE.md") == "current", verdicts)
@@ -191,8 +194,7 @@ _git("commit", "-qm", "code moves on")
 C2 = _git("rev-parse", "--short", "HEAD")
 _write("docs/ARCHITECTURE.md",
        _read("docs/ARCHITECTURE.md").replace("commit=%s" % C1, "commit=%s" % C2))
-st2 = json.loads(subprocess.run([sys.executable] + CLI + ["status", "--json"],
-                                cwd=TMP, capture_output=True, text=True).stdout)
+st2 = json.loads(_run(CLI + ["status", "--json"]).stdout)
 v2 = {f["path"]: f["verdict"] for f in st2["files"]}
 check("D5 a stamp ahead of its newest entry is `unreviewed-stamp`",
       v2.get("docs/ARCHITECTURE.md") == "unreviewed-stamp", v2)
