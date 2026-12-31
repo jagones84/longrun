@@ -494,7 +494,7 @@ _running = {}     # subagent_id -> {state, parent_run_id, goal, result}
 # same child twice. Held only for the attempt; the durable record spawn()
 # overwrites (status "running") plus the live `_running` entry are the
 # long-term guards.
-_RESUME_CLAIMED = set()
+_RESUME_CLAIMED: set[str] = set()
 _DEPTH = {}       # run_id -> depth of nesting (matrioska); 0 = top level
 # M8: successful spawns per parent run (the per-run budget). In-memory like
 # `_running`; cleared by `purge_parent`. A `None` parent is never counted.
