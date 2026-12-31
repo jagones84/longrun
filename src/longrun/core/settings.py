@@ -47,11 +47,13 @@ TRACE_OVERLAY = os.path.join(paths.DATA_DIR, "trace_policy.overlay.yaml")
 JOBS_OVERLAY = os.path.join(paths.DATA_DIR, "jobs.overlay.yaml")
 RERANK_OVERLAY = os.path.join(paths.DATA_DIR, "rerank.overlay.yaml")
 # the voice overlay path is OWNED by `voice.STT_OVERLAY_PATH` (one writer, one path)
-SCHEDULER_OVERLAY = os.path.join(CONFIG_DIR, "scheduler.local.yaml")
-DEVICES_OVERLAY = os.path.join(CONFIG_DIR, "devices.local.yaml")
-EDITOR_OVERLAY = os.path.join(CONFIG_DIR, "editor_context.local.yaml")
-MARKET_OVERLAY = os.path.join(CONFIG_DIR, "market.local.yaml")
-TAXONOMY_OVERLAY = os.path.join(CONFIG_DIR, "market_taxonomy.local.yaml")
+# 2026-12-30: every sibling overlay goes through ONE resolver — a test's
+# LONGRUN_CONFIG_OVERLAY_DIR moves them all out of the operator's checkout.
+SCHEDULER_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "scheduler.local.yaml")
+DEVICES_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "devices.local.yaml")
+EDITOR_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "editor_context.local.yaml")
+MARKET_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "market.local.yaml")
+TAXONOMY_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "market_taxonomy.local.yaml")
 
 
 def _f(path, label, type_="text", **kw):
@@ -764,6 +766,9 @@ SECTIONS = [
             _i("limits.cost_retention_days", "cost history kept (days)", 1, 3650),
             _i("limits.fs_edit_max_edits", "edits per call", 1, 10000),
             _b("limits.fs_edit_stale_guard", "refuse a stale edit"),
+            # 2026-12-31 (tool-efficiency): serve a plain read-only `shell`
+            # command with the native tool (no process) instead of bash.
+            _b("limits.shell_rewrite_reads", "serve a plain read natively"),
             _i("limits.skill_max_zip_bytes", "skill zip cap (bytes)", 1024,
                1073741824),
             _i("limits.skill_max_unzip_bytes", "skill unpacked cap (bytes)", 1024,
@@ -771,6 +776,7 @@ SECTIONS = [
             _i("limits.skill_max_files", "skill files", 1, 100000),
             _fl("limits.graph_orphan_days", "graph orphan days", 0, 3650),
             _i("limits.job_retries", "job retries", 0, 20),
+            _fl("limits.job_resuming_window_secs", "job resuming window (s)", 0, 86400),
             _f("limits.handoff_max_hops", "handoff hop cap (fallback)", "int",
                min=0, max=100000,
                help="Pure-function fallback for handoff_policy.budget_ok when a "
@@ -1434,7 +1440,7 @@ def view():
             "files": (["config/" + sec["file"]] +
                       (["config/compaction.local.yaml"]
                        if sec["file"] == "compaction.yaml" and
-                       os.path.isfile(os.path.join(CONFIG_DIR, "compaction.local.yaml"))
+                       os.path.isfile(_compaction_overlay())
                        else [])),
             "help": sec.get("help", ""),
             "fields": sec["fields"],
@@ -1446,6 +1452,12 @@ def view():
     return {"ok": True, "sections": out, "dedicated": DEDICATED,
             "approvals": approval_policy(),
             "files": sorted({s["file"] for s in out} | set(DEDICATED))}
+
+
+def _compaction_overlay():
+    """The live compaction overlay path — the loader owns it, never a second copy."""
+    from longrun.model import compaction_config
+    return compaction_config.local_path()
 
 
 def _write_overlay(path, doc):

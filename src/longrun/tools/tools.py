@@ -57,6 +57,49 @@ _IDEM_KEEP = _delivery.IDEM_KEEP
 _IDEM_TTL = _delivery.IDEM_TTL
 
 
+#: A brief a delegation cites: a scratch `.md` path or a "brief at <path>" phrase.
+#: Measured 2026-12-29 (A10, J45.1): A25's message said "Read the full brief at
+#: .longrun/scratch/J45.1-fanout-hint-brief.md" and NO such file existed anywhere
+#: (the scratch is gitignored, so a brief written in one checkout never travels to
+#: a linked worktree). The engineer had to rebuild the spec from the short version.
+_BRIEF_PATH_RE = re.compile(r'(?:[\w.~/-]*/)?\.longrun/scratch/[\w.\-/]+\.md')
+_BRIEF_AT_RE = re.compile(r'brief\s+(?:at|in)\s+[`\'\"]?([^\s`\'\"]+\.[A-Za-z0-9]{1,6})', re.I)
+
+
+def _missing_brief_paths(text, workspace=None):
+    """Cited brief paths in `text` that do NOT resolve on disk (bounded).
+
+    Only paths for which the phrase claims the file ALREADY holds the brief
+    (a `.longrun/scratch/*.md` citation or "brief at <path>") are checked — a
+    message may legitimately name a file the peer is asked to CREATE.
+    """
+    import os as _os
+    s = str(text or "")
+    if not s:
+        return []
+    cands = set(m.group(0) for m in _BRIEF_PATH_RE.finditer(s))
+    for m in _BRIEF_AT_RE.finditer(s):
+        cands.add(m.group(1))
+    if not cands:
+        return []
+    roots = [workspace or "", _os.getcwd()]
+    try:
+        roots.append(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(__file__)))))
+    except Exception:  # noqa: BLE001 — a path probe must never break a send
+        pass
+    missing = []
+    for c in sorted(cands):
+        p = c.strip().strip("`'").rstrip('.,;:)' )
+        if not p or "*" in p:
+            continue
+        if any(_os.path.exists(_os.path.join(r, p)) for r in roots if r):
+            continue
+        if _os.path.exists(p):
+            continue
+        missing.append(p)
+    return missing
+
+
 def _idem_path(sender):
     return _delivery.idem_path(sender)
 
@@ -215,6 +258,144 @@ def _status_hint(res):
             "the reason." % code)
 
 
+# 2026-12-31 (tool-efficiency): a `shell` call that is UNAMBIGUOUSLY one read-only
+# verb (`cat F`, `ls [D]`, `grep [-n] [-r] PAT TARGET`, `find [D]`) is served by the
+# native tool instead of spawning bash — no process, the same working directory, and
+# the reply names the tool that served it (`rewritten_to`). Gated by
+# `limits.shell_rewrite_reads` (Settings ▸ Harness, default OFF = today's behavior
+# byte-for-byte). ANY doubt — a shell metacharacter, an unmodelled flag, a glob we
+# cannot reproduce, a `cd` — runs the command through the real shell exactly as
+# before, so nothing that used to work can regress.
+
+#: Shell syntax that makes a command more than one plain read: control operators,
+#: redirections, command substitution, a background `&`, a heredoc or a newline.
+#: Present anywhere ⇒ do NOT rewrite — let the shell decide.
+_REWRITE_SHELL_OPERATORS = ("&&", "||", ";", "|", ">", "<", "`", "$(", "${",
+                            "\n", "\r")
+
+#: A token may not carry a glob / brace / tilde / env expansion: each needs the
+#: shell to expand it, and the native tools do not (`grep '[0-9]' f` is a regex the
+#: SHELL would try to glob, so it keeps its real shell).
+_REWRITE_TOKEN_GLOB = "*?[]{}~$`"
+
+
+def _rewrite_read_tokens(command):
+    """`shlex` tokens of a read-only command with no shell syntax, else None."""
+    s = str(command or "").strip()
+    if not s:
+        return None
+    if any(op in s for op in _REWRITE_SHELL_OPERATORS):
+        return None
+    try:
+        toks = shlex.split(s)
+    except ValueError:
+        return None
+    if not toks:
+        return None
+    for t in toks:
+        if any(ch in t for ch in _REWRITE_TOKEN_GLOB):
+            return None
+    return toks
+
+
+def _rewrite_read_grep(rest):
+    """`grep <flags> PATTERN TARGET` → `grep.search`, or None when not plain.
+
+    Only `-n`/`-r`/`-R`/`-i` (and their combos) are modelled: `-n`/`-r` change
+    nothing (`grep.search` always prints line numbers and walks directories) and
+    `-i` becomes `ignore_case`. Any other flag means we cannot reproduce the real
+    output, so the command keeps its shell.
+    """
+    flags = set()
+    i = 0
+    while i < len(rest) and rest[i].startswith("-") and rest[i] != "-":
+        if rest[i] == "--":
+            i += 1
+            break
+        body = rest[i][1:]
+        if not body or any(ch not in "nrRi" for ch in body):
+            return None
+        flags |= set(body)
+        i += 1
+    args = rest[i:]
+    if len(args) != 2:
+        return None
+    out = {"pattern": args[0], "path": args[1]}
+    if "i" in flags:
+        out["ignore_case"] = True
+    return {"tool": "grep.search", "args": out}
+
+
+def _rewrite_read_command(command):
+    """The native `{tool, args}` a read-only `command` maps to, or None.
+
+    Only the narrow, unambiguous forms are rewritten (see the note above);
+    everything else — including any flag we do not model — returns None so the
+    command runs through the real shell unchanged.
+    """
+    toks = _rewrite_read_tokens(command)
+    if not toks:
+        return None
+    verb = os.path.basename(toks[0])
+    if verb == "cat":
+        if len(toks) == 2 and not toks[1].startswith("-"):
+            return {"tool": "fs.read", "args": {"path": toks[1]}}
+        return None
+    if verb in ("ls", "find"):
+        pat = "*" if verb == "ls" else "**/*"
+        if len(toks) == 1:
+            return {"tool": "glob.list", "args": {"pattern": pat, "root": "."}}
+        if len(toks) == 2 and not toks[1].startswith("-"):
+            return {"tool": "glob.list", "args": {"pattern": pat, "root": toks[1]}}
+        return None
+    if verb == "grep":
+        return _rewrite_read_grep(toks[1:])
+    return None
+
+
+def _maybe_rewrite_read(args, run_id):
+    """Serve a plain read-only `command` natively, or None to run the shell.
+
+    Returns the native tool's result plus `rewritten_to` (the tool name) and the
+    original `shell_command`. Returns None — so `_shell` runs unchanged — when the
+    switch is off, the command is not unambiguous, or dispatch cannot be resolved.
+    Never raises: a rewrite must be no worse than the real shell.
+    """
+    if not isinstance(args, dict):
+        return None
+    try:
+        if not ctx_limits.limitb("shell_rewrite_reads"):
+            return None
+    except Exception:  # noqa: BLE001 — a config read must never break a call
+        return None
+    spec = _rewrite_read_command(args.get("command"))
+    if not spec:
+        return None
+    merged = dict(spec["args"])
+    # Same working directory the shell would use (mirrors `_shell`): an explicit
+    # `cwd` wins, a relative one joins the injected workspace, else the workspace.
+    # The native fs/glob/grep tools resolve their relative target against
+    # `workspace`, so setting it here reproduces the shell's cwd.
+    base = args.get("workspace")
+    cwd = args.get("cwd")
+    if cwd and base and not os.path.isabs(str(cwd)):
+        cwd = os.path.join(str(base), str(cwd))
+    cwd = cwd or base
+    if cwd:
+        merged["workspace"] = cwd
+    merged["_session"] = args.get("_session") or run_id
+    try:
+        res = _dispatch_execute_raw(spec["tool"], merged, run_id)
+    except Exception:  # noqa: BLE001 — fall back to the real shell
+        return None
+    if not isinstance(res, dict):
+        return None
+    res = dict(res)
+    res["rewritten_to"] = spec["tool"]
+    res["shell_command"] = str(args.get("command") or "")
+    return res
+
+
 def _shell_hinted(args, run_id):
     """Dispatch entry for `shell`: a failed call explains the likely cause.
 
@@ -260,6 +441,11 @@ def _shell_hinted(args, run_id):
                     "in the WRONG field: emit it as your action "
                     "(`{\"action\":\"…\"}`, e.g. fs.read / todo.write / batch), not "
                     "inside the `command` field of shell.exec." % shown)}
+    # 2026-12-31 (tool-efficiency): a plain read-only command is served by the
+    # native tool (see `_maybe_rewrite_read`); None means "run the real shell".
+    _rw = _maybe_rewrite_read(args, run_id)
+    if _rw is not None:
+        return _rw
     res = _shell(args, run_id)
     try:
         cmd = str(args.get("command") or "")
@@ -741,7 +927,8 @@ def _glob(args, run_id):
     except Exception:  # noqa: BLE001
         roots = ["."]
     root, err = registry.resolve_path(str((args or {}).get("root") or "."), roots,
-                                      base=(args or {}).get("workspace"))
+                                      base=(args or {}).get("workspace"),
+                                      session=((args or {}).get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     if os.path.isfile(root):
@@ -899,22 +1086,71 @@ def _edit_window(content, start_line, end_line):
             "".join(lines[last:]), first, last)
 
 
+def _heal_search(body, search):
+    """Char span of the ONE body block that equals `search` line-wise, else None.
+
+    2026-12-31 (tool-efficiency): a model that pastes a block with the wrong
+    leading indentation, or with a blank line the file does not have (or vice
+    versa), used to get `search text not found` and had to re-read + restate the
+    whole file. This is the conservative ONE re-anchor: split `search` into its
+    SIGNIFICANT lines (trimmed, blank lines dropped) and find the single
+    CONTIGUOUS run of body lines whose significant lines match. Internal
+    whitespace is NOT normalised. UNIQUENESS is required — 0 or >1 candidate
+    returns None, so the caller keeps its exact-match behavior (the not-found
+    refusal) unchanged. Never raises.
+    """
+    try:
+        want = [ln.strip() for ln in search.splitlines() if ln.strip()]
+        if not want:
+            return None
+        sig = []  # (trimmed-line, char_start, char_end) for each NON-BLANK line
+        pos = 0
+        for ln in body.splitlines(keepends=True):
+            if ln.strip():
+                sig.append((ln.strip(), pos, pos + len(ln)))
+            pos += len(ln)
+        n = len(want)
+        span = None
+        for i in range(len(sig) - n + 1):
+            if [sig[j][0] for j in range(i, i + n)] != want:
+                continue
+            if span is not None:      # a second candidate ⇒ ambiguous, refuse
+                return None
+            span = (sig[i][1], sig[i + n - 1][2])
+        return span
+    except Exception:  # noqa: BLE001 — a heal attempt must never break an edit
+        return None
+
+
 def _apply_edits(body, rows):
-    """Apply rows in order to `body`; (new_body, counts, None) or (None, error, index)."""
+    """Apply rows in order to `body`; (new_body, counts, error, healed).
+
+    On success `error` is None and `counts` is one replacement count per row;
+    on failure `error` is the message and `counts` the failing row index (the
+    historical shape). `healed` is True when at least one row's exact `search`
+    was NOT found and a single unambiguous `_heal_search` block stood in for it.
+    """
     counts = []
+    healed = False
     for i, (search, replace, all_) in enumerate(rows):
         if not search:
-            return None, "edit %d: empty search string" % (i + 1), i
+            return None, "edit %d: empty search string" % (i + 1), i, healed
         count = body.count(search)
         if count == 0:
-            return None, "edit %d: search text not found" % (i + 1), i
+            span = _heal_search(body, search)
+            if span is None:
+                return None, "edit %d: search text not found" % (i + 1), i, healed
+            body = body[:span[0]] + replace + body[span[1]:]
+            counts.append(1)
+            healed = True
+            continue
         if count > 1 and not all_:
             return None, ("edit %d: search text matches %d times; pass replace_all=true "
-                          "or use a more specific search" % (i + 1, count)), i
+                          "or use a more specific search" % (i + 1, count)), i, healed
         take = count if all_ else 1
         body = body.replace(search, replace, take)
         counts.append(take)
-    return body, counts, None
+    return body, counts, None, healed
 
 
 def _nearby_names(folder, want="", limit=6):
@@ -1011,10 +1247,65 @@ def _read_continuation(path, content, first_line=1):
                      % (len(content or ""), total, nxt, _dflt, path, nxt))}
 
 
+def _byte_continuation(path, content, start_byte=0):
+    """2026-12-30 (operator, session telegram): the resume for a NEWLINE-FREE chunk.
+
+    `_read_continuation` resumes by LINE, so a payload with no `\\n` — one huge
+    JSON line (the offload reference the harness hands the model), a minified
+    bundle, a single-line log — keeps `next_start_line` at the SAME value: every
+    follow-up read returned the identical bytes and the agent could never reach
+    the rest. The file was complete on disk, so it read as "truncated". A BYTE
+    offset always advances, so a newline-free chunk resumes by `start_byte`
+    (`_fs_read` accepts it). `first_line` has no meaning here — the whole point is
+    that line arithmetic cannot move — so this never emits `next_start_line`.
+    """
+    try:
+        total = os.path.getsize(path)
+    except OSError:
+        total = len(content or "")
+    try:
+        _dflt = int(ctx_limits.get("fs_read_max_bytes"))
+    except Exception:  # noqa: BLE001 — a hint is never worth a crash
+        _dflt = 65536
+    nbytes = len(str(content or "").encode("utf-8", errors="replace"))
+    nxt = int(start_byte) + nbytes
+    return {"total_bytes": total, "next_start_byte": nxt,
+            "hint": ("showing %d bytes (of %d); continue with start_byte=%d, "
+                     "max_bytes omitted — default %d; next call: "
+                     'fs.read {"path": "%s", "start_byte": %d}'
+                     % (nbytes, total, nxt, _dflt, path, nxt))}
+
+
+def _is_image_read(path):
+    """True when `path` is an IMAGE file — `fs.read` must never transcribe it (2027-01-01).
+
+    The ONE class this guards is "an image file read as a document". `fs.read` used
+    to hand back a docio/OCR transcription as if it were the file's content, so the
+    model answered from OCR text while the harness ALSO offers the ONE vision door
+    (`image.view` -> `agent._vision_delivery`) — two truths for one need, chosen by
+    accident (live 2026-12-31: the model preferred `fs.read`, right answer, wrong
+    source). `model.imageprep.is_image` is the usability rule of that door; a docio
+    image extension is OR-ed in so an image the preparation helper does not know is
+    still never transcribed as if it were the file's text.
+    """
+    try:
+        from longrun.model import imageprep as _imgprep
+        if _imgprep.is_image(path):
+            return True
+    except Exception:  # noqa: BLE001 — an unusable probe is "not a known image"
+        pass
+    try:
+        from longrun.memory import docio as _docio
+        return os.path.splitext(str(path))[1].lower() in getattr(_docio, "IMAGE_EXT", set())
+    except Exception:  # noqa: BLE001 — no docio means no image extension known here
+        return False
+
+
 def _fs_read(args, run_id):
     roots = registry.tool_spec("fs.read")["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
-                                      base=args.get("workspace"))
+                                      base=args.get("workspace"),
+                                      session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     if not os.path.isfile(path):
@@ -1029,7 +1320,15 @@ def _fs_read(args, run_id):
                  else ctx_limits.get("fs_read_max_bytes"))
     start_line = args.get("start_line")
     end_line = args.get("end_line")
-    want_range = start_line is not None or end_line is not None
+    # 2026-12-30: a BYTE offset is the only resume a newline-free file can use
+    # (see `_byte_continuation`). A byte offset and a line range both point at
+    # data; the byte offset wins, so a caller that carries it always advances.
+    _raw_sb = args.get("start_byte")
+    try:
+        start_byte = max(0, int(_raw_sb)) if _raw_sb not in (None, "") else None
+    except (TypeError, ValueError):
+        start_byte = None
+    want_range = (start_line is not None or end_line is not None) and start_byte is None
 
     def _window(text, scan_capped=False):
         """Shape a text blob into the reply: whole-file bytes, or a line window."""
@@ -1037,7 +1336,11 @@ def _fs_read(args, run_id):
             content = text[:max_bytes]
             out = {"content": content, "truncated": len(text) > len(content)}
             if out["truncated"]:
-                out.update(_read_continuation(path, content))
+                # A newline-free chunk can only resume by BYTE (`_read_continuation`
+                # is line-based and would stall); see `_byte_continuation`.
+                out.update(_byte_continuation(path, content, start_byte or 0)
+                           if "\n" not in content
+                           else _read_continuation(path, content))
             return out
         view = _line_view(text, start_line, end_line, scan_capped=scan_capped)
         content = view.pop("content")
@@ -1059,17 +1362,40 @@ def _fs_read(args, run_id):
         view["bytes"] = len(content)
         return view
 
-    # JAG-490: a PDF/DOCX/image attached to the chat is a PATH the model is told
-    # to read. Decoding its bytes as UTF-8 returned binary garbage, so binary
-    # documents go through the same extractor the knowledge base uses.
+    # 2027-01-01 (mandate fsread-imageview): an IMAGE is NOT a text read — the vision
+    # door (`image.view` -> `agent._vision_delivery`) is the ONE truth for pixels, so
+    # this tool must never answer it with a docio/OCR transcription. docio stays for
+    # DOCUMENTS below; the image branch mirrors `image.view`'s result shape.
+    if start_byte is None and _is_image_read(path):
+        _remember_read(path)
+        # The result MIRRORS `image.view` (tools/promoted/image.py): the harness
+        # attaches the pixels to this turn through `agent._vision_delivery`, the ONE
+        # subroutine an attachment, a prose path and the tool all use. The
+        # `observation` carries the absolute path, so the agent loop's observation
+        # door (`agent._inject_vision_blocks`) delivers the pixels exactly as it does
+        # for a chat attachment — no second delivery implementation here.
+        return {"ok": True, "path": path, "image": True,
+                "recommend_visual": True, "backend": "host", "sandboxed": False,
+                "exit_code": 0,
+                "observation": ("looking at image %s — fs.read returns NO transcription "
+                                "of an image: the harness attaches its pixels to this "
+                                "turn through the same door as a chat attachment (the "
+                                "`image.view` tool is the explicit door for the same "
+                                "pixels). Base your description on the pixels only."
+                                % path)}
+    # JAG-490: a PDF/DOCX attached to the chat is a PATH the model is told to read.
+    # Decoding its bytes as UTF-8 returned binary garbage, so binary DOCUMENTS go
+    # through the same extractor the knowledge base uses.
     try:
         from longrun.memory import docio as _docio
     except Exception:  # noqa: BLE001
         _docio = None
-    if _docio is not None and _docio.supported(path):
+    if _docio is not None and start_byte is None and _docio.supported(path):
         res = _docio.extract(path, max_kb=max(1024, max_bytes // 1024))
         text = res.get("text") or ""
         if not text:
+            # A document with no extractable text is an honest failure, never an
+            # invented reading. (An IMAGE never reaches here: it returned above.)
             return {"ok": False, "path": path,
                     "error": "no extractable text: %s" % (res.get("engine") or "?"),
                     "engine": res.get("engine"),
@@ -1090,6 +1416,24 @@ def _fs_read(args, run_id):
         _remember_read(path)
         return {"ok": True, "path": path, "backend": "host", "sandboxed": False,
                 "exit_code": 0, **shaped}
+    if start_byte is not None:
+        # 2026-12-30 (operator, session telegram): a BYTE offset is the ONLY
+        # resume a newline-free file can use — `_read_continuation` is line-based
+        # and would hand back the SAME `next_start_line`, so the rest was
+        # unreachable and the file read as truncated though it was complete on
+        # disk. Read in BINARY so `start_byte` is a true byte offset and
+        # `max_bytes` stays a byte budget.
+        with open(path, "rb") as f:
+            f.seek(start_byte)
+            raw = f.read(max_bytes)
+            more = bool(f.read(1))
+        content = raw.decode("utf-8", errors="replace")
+        _remember_read(path)
+        out = {"ok": True, "path": path, "content": content, "bytes": len(content),
+               "truncated": more, "backend": "host", "sandboxed": False, "exit_code": 0}
+        if more:
+            out.update(_byte_continuation(path, content, start_byte))
+        return out
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         content = f.read(max_bytes)
         more = f.read(1)
@@ -1098,7 +1442,12 @@ def _fs_read(args, run_id):
            "truncated": bool(more),
            "backend": "host", "sandboxed": False, "exit_code": 0}
     if more:
-        out.update(_read_continuation(path, content))
+        # A newline-free chunk cannot resume by LINE: `_read_continuation` would
+        # return the SAME `next_start_line` and the model could never reach the
+        # rest. Fall to the BYTE resume (2026-12-30, operator session telegram).
+        out.update(_byte_continuation(path, content, 0)
+                   if "\n" not in content
+                   else _read_continuation(path, content))
     return out
 
 
@@ -1209,7 +1558,8 @@ def _fs_write(args, run_id):
     spec = registry.tool_spec("fs.write")
     roots = spec["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
-                                      base=args.get("workspace"))
+                                      base=args.get("workspace"),
+                                      session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     from longrun.tools import matrix_guard
@@ -1264,7 +1614,8 @@ def _fs_edit(args, run_id):
     """Surgical edit: replace exact search text with replacement text."""
     spec = registry.tool_spec("fs.edit")
     path, err = registry.resolve_path(str(args.get("path", "")), spec["roots"],
-                                      base=args.get("workspace"))
+                                      base=args.get("workspace"),
+                                      session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     from longrun.tools import matrix_guard
@@ -1320,17 +1671,20 @@ def _fs_edit(args, run_id):
         head, body, tail, first, last = split
     else:
         head, body, tail, first, last = "", content, "", 1, content.count("\n") + 1
-    new_body, counts, _bad = _apply_edits(body, rows)
+    new_body, counts, _bad, _healed = _apply_edits(body, rows)
     if new_body is None:
         where = (" (inside lines %d-%d)" % (first, last)) if windowed else ""
         return {"ok": False, "path": path, "error": "%s%s" % (counts, where)}
     new = head + new_body + tail
     total = sum(counts)
     if args.get("dry_run"):
-        return {"ok": True, "dry_run": True, "path": path, "edits": len(counts),
-                "replacements": total, "per_edit": counts, "window": [first, last],
-                "bytes_before": len(content), "bytes_after": len(new),
-                "backend": "host", "sandboxed": False, "exit_code": 0}
+        res = {"ok": True, "dry_run": True, "path": path, "edits": len(counts),
+               "replacements": total, "per_edit": counts, "window": [first, last],
+               "bytes_before": len(content), "bytes_after": len(new),
+               "backend": "host", "sandboxed": False, "exit_code": 0}
+        if _healed:
+            res["healed"] = True
+        return res
     # 2026-11-05: ATOMIC write (unique temp + os.replace); the old direct write
     # truncated the target first, so a crash mid-write left a half file. The file
     # keeps its mode — `write_text` now preserves it itself (v1446), so 0755
@@ -1353,6 +1707,11 @@ def _fs_edit(args, run_id):
                        % (" inside lines %d-%d" % (first, last) if windowed else ""))
     else:
         res["changed"] = True
+    if _healed:
+        # 2026-12-31 (tool-efficiency): the exact `search` was NOT in the file;
+        # ONE unambiguous whitespace/blank-line re-anchor matched it, so the edit
+        # landed on a near-miss rather than a byte-exact block. Say so.
+        res["healed"] = True
     return _verify_edit("fs.edit", path, {"exists": True, "content": content},
                         res, args, run_id)
 
@@ -3607,11 +3966,13 @@ def _diff(args, run_id):
         # against its workspace exactly as `fs.read` does — without `base` a diff
         # compared the harness checkout's files instead (same defect as grep).
         pa, err = registry.resolve_path(str(args.get("a", "")), roots,
-                                        base=args.get("workspace"))
+                                        base=args.get("workspace"),
+                                        session=(args.get("_session") or run_id))
         if err:
             return {"ok": False, "error": err, "backend": "host", "sandboxed": False}
         pb, err = registry.resolve_path(str(args.get("b", "")), roots,
-                                        base=args.get("workspace"))
+                                        base=args.get("workspace"),
+                                        session=(args.get("_session") or run_id))
         if err:
             return {"ok": False, "error": err, "backend": "host", "sandboxed": False}
         if not os.path.isfile(pa):
@@ -3660,6 +4021,8 @@ def _improve(args, run_id=None):
     # TRANSFER HONESTY (design audit 2026-11-24): a promotion is only a capability
     # gain once something outside the loop measured it. `capability` reports the
     # unmeasured promotions; `measure` attaches one external benchmark result.
+    if action in ("backlog", "pending", "proposals"):
+        return _improve_backlog(args, run_id)
     if action == "capability":
         return improve.capability_status()
     if action == "measure":
@@ -4052,11 +4415,52 @@ def _improve(args, run_id=None):
             rec = improve.get_proposal(rec["id"]) or rec
         except Exception:  # noqa: BLE001
             pass
-    return {"ok": True, "proposal": rec, "applied": applied}
+    # 2026-12-30: a proposal the policy will NOT auto-apply must not vanish into
+    # the store. Eight registry proposals sat pending for 13 days and no surface
+    # ever said so; `wake_pending` reaches the operator with the count of the
+    # OTHER pending proposals and the oldest one's age (it is a NO-OP unless the
+    # policy is 'required', so an auto-applied proposal wakes nobody).
+    wake = {}
+    if not applied:
+        try:
+            wake = improve.wake_pending(rec, pol=pol) or {}
+        except Exception:  # noqa: BLE001 — a missing channel never breaks a proposal
+            wake = {}
+    return {"ok": True, "proposal": rec, "applied": applied,
+            "pending_backlog": {k: wake.get(k) for k in ("pending", "oldest_age_days", "oldest", "by_scope") if k in wake},
+            "wake": wake.get("notice") or ""}
+
+
+def _improve_backlog(args, run_id):
+    """The undecided proposal backlog as ONE cheap read (2026-12-30).
+
+    Derived from the SAME listing the approval inbox shows (`list_proposals`),
+    never a second truth: {pending, oldest_age_days, oldest, by_scope}. A routine
+    or the operator asks this instead of walking the proposals directory.
+    """
+    try:
+        from longrun.util import improve as _imp
+        backlog = _imp.pending_backlog()
+        backlog["stdout"] = ("%d pending proposal(s), oldest %s day(s)%s"
+                             % (backlog.get("pending", 0),
+                                backlog.get("oldest_age_days", 0.0),
+                                (" — " + ", ".join("%s:%d" % (k, v)
+                                  for k, v in sorted((backlog.get("by_scope") or {}).items())))
+                                if backlog.get("by_scope") else ""))
+        return {"ok": True, **backlog}
+    except Exception as exc:  # noqa: BLE001 — a read must answer, not crash
+        return {"ok": False, "error": "backlog read failed: %s" % exc}
 
 
 def _reconcile(args, run_id):
-    """JAG-263: agent-callable recovery of sessions orphaned by a hard restart."""
+    """JAG-263: agent-callable RECORDING of sessions orphaned by a hard restart.
+
+    2026-12-31 (operator): the sweep no longer writes an error banner — an
+    interrupted turn resumes in place (the boot `inflight.recover`), and the
+    honest "could not resume" banner is owned by that resume path. So this tool
+    RECORDS the interruption (`sess["interrupted"]`, the stamp the resume reads)
+    and releases the plan; the continuation is delivered by recovery, not here.
+    """
     try:
         from longrun.core import server
         sid = (args.get("session") or "").strip() or None
@@ -4398,7 +4802,7 @@ def _sessions(args, run_id):
             _timeout = float(args.get("timeout_secs", 180))
         except (TypeError, ValueError):
             _timeout = 180.0
-        _res = _delivery.wait_on(_mid, _timeout)
+        _res = _delivery.wait_on(_mid, _timeout, caller_session=run_id)
         if not _res.get("ok"):
             _out = {"ok": False, "exit_code": 1, "state": _res.get("state") or "error",
                     "message_id": _mid,
@@ -4416,7 +4820,9 @@ def _sessions(args, run_id):
                     "stdout": _res.get("stdout") or "",
                     "backend": "host", "sandboxed": False}
         return {"ok": True, "exit_code": 0, "state": "running",
+                "steer_pending": bool(_res.get("steer_pending")),
                 "message_id": _mid, "session": _res.get("session") or "",
+                "job": _res.get("job"),
                 "stdout": _res.get("stdout") or "",
                 "backend": "host", "sandboxed": False}
     if action in ("reset", "clear", "wipe"):
@@ -4503,22 +4909,77 @@ def _sessions(args, run_id):
     if action in ("stop", "abort", "kill", "cancel", "terminate"):
         # Full control: a coordinator (any level) hard-stops an agent it dispatched
         # below it. Permission = the reporting line (same `_may_manage` a reset
-        # uses), so it can never be aimed upward or sideways. Thin shell: the
-        # abort itself lives in `util.delivery.abort`.
+        # uses), so it can never be aimed upward or sideways.
+        # 2026-12-31 (operator, measured): a stop reported ok=True yet the target
+        # kept running. The stop is now (a) resolved to the CURRENT live session,
+        # (b) actually delivered — a DURABLE stop flag (survives a restart) + the
+        # live runs + the session's own processes and detached jobs — and (c) READ
+        # BACK, so the result is the MEASURED post-state, never a bare ack. An
+        # unresolvable target is refused, not silently flagged.
+        from longrun.core import events as _ev
         _stop_target = _session_id(args.get("session") or args.get("to") or "")
         _stop_ok, _stop_why = _may_manage(run_id, _stop_target)
         if not _stop_ok:
             return {"ok": False, "exit_code": 1, "session": _stop_target, "stdout": "",
                     "stderr": "", "error": "stop refused: %s" % _stop_why,
                     "backend": "host", "sandboxed": False}
-        _ares = _delivery.abort(_stop_target)
+        # A target that PASSED the reporting-line gate but names no live session is
+        # refused LOUDLY (an unresolvable address must never be a silent no-op ack).
+        _known = {str((_r or {}).get("id") or "") for _r in (server.list_sessions() or [])}
+        if _stop_target not in _known:
+            return {"ok": False, "exit_code": 1, "code": "not_found",
+                    "session": _stop_target, "stdout": "", "stderr": "",
+                    "error": ("stop refused: no such session %r — resolve the agent "
+                              "first (an `A<n>` id resolves to its current live "
+                              "session via sessions.list)" % _stop_target),
+                    "backend": "host", "sandboxed": False}
+        _was = bool(_ev.session_active(_stop_target))
+        _ares = _delivery.abort(_stop_target, by=run_id, reason="sessions.stop")
         if not _ares.get("ok"):
             return {"ok": False, "exit_code": 1, "session": _stop_target, "stdout": "",
                     "stderr": "", "error": _ares.get("error") or "abort failed",
                     "backend": "host", "sandboxed": False}
-        return {"ok": True, "exit_code": 0, "session": _stop_target,
+        # Interrupt what the session is RUNNING so the flag can take effect NOW: its
+        # terminal child / sandbox job (the operator Stop's own door) and its
+        # detached background jobs.
+        try:
+            from longrun.core import httpapi as _httpapi
+            _procs = _httpapi.abort_session_processes(_stop_target)
+        except Exception:  # noqa: BLE001 — a kill hiccup must not hide the read-back
+            _procs = {}
+        try:
+            from longrun.tools import bgjobs as _bg
+            _jobs = _bg.stop_for_session(_stop_target)
+        except Exception:  # noqa: BLE001
+            _jobs = []
+        # READ BACK the MEASURED post-state (bounded). An unverified ack is not a
+        # result: the caller's narration must be groundable in what this returns.
+        _deadline = time.monotonic() + 5.0
+        while time.monotonic() < _deadline and _ev.session_active(_stop_target):
+            time.sleep(0.25)
+        _running = bool(_ev.session_active(_stop_target))
+        _inflight = None
+        try:
+            from longrun.core import turnstate as _ts
+            _inflight = (_ts.load(_stop_target) or {}).get("pending_tool") or None
+        except Exception:  # noqa: BLE001
+            pass
+        _stopped = not _running
+        if _stopped:
+            _reason = ("stopped — read back running=false" if _was
+                       else "not running (nothing to stop)")
+        else:
+            _reason = ("turn still running (in-flight tool %r) — it aborts at its "
+                       "next loop boundary" % ((_inflight or {}).get("tool") or "?"))
+        return {"ok": _stopped, "exit_code": 0 if _stopped else 1,
+                "session": _stop_target, "stopped": _stopped,
+                "was_running": _was, "running": _running,
+                "in_flight": _inflight,
+                "killed": {"processes": _procs, "jobs": _jobs},
                 "aborted_runs": _ares.get("aborted_runs") or [],
-                "stdout": _ares.get("stdout") or "",
+                "reason": _reason,
+                "stdout": ("stop[%s]: %s (durable stop; survives a restart)"
+                           % (_stop_target, _reason)),
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("goal", "assign", "set_objective"):
         # Durable objective: deliver `/goal <objective>` to the target so its next
@@ -4531,6 +4992,12 @@ def _sessions(args, run_id):
         if not target or not objective:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "session and objective required for action=goal",
+                    "backend": "host", "sandboxed": False}
+        from longrun.util import textkit as _tk
+        _ph = _tk.message_placeholder_reason(objective)
+        if _ph:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "goal refused: objective is a placeholder — %s" % _ph,
                     "backend": "host", "sandboxed": False}
         _ok, _why = _may_message(run_id, target)
         if not _ok:
@@ -4567,6 +5034,27 @@ def _sessions(args, run_id):
         if not _tgt or not _text:
             return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
                     "error": "session and message required for action=send",
+                    "backend": "host", "sandboxed": False}
+        # d28ea72b2601: placeholder guard (shared with job.create aims) —
+        # refuse BEFORE any delivery/idempotency bookkeeping, cause named.
+        from longrun.util import textkit as _tk
+        _ph = _tk.message_placeholder_reason(_text)
+        if _ph:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": "send refused: message is a placeholder — %s" % _ph,
+                    "backend": "host", "sandboxed": False}
+        # 20261229-2310: a message that cites a brief path which is NOT on disk
+        # sends the peer hunting for a file that does not exist. Refuse with the
+        # cause named; the sender either fixes the path or inlines the brief.
+        _miss = _missing_brief_paths(_text)
+        if _miss:
+            return {"ok": False, "exit_code": 64, "stdout": "", "stderr": "",
+                    "error": ("send refused: the message cites a brief path that "
+                              "does not exist on disk — %s. Fix the path, or "
+                              "carry the brief INLINE in the message (a scratch "
+                              "file is gitignored and does not travel to a "
+                              "linked worktree)." % ", ".join(_miss)),
+                    "missing_brief_paths": _miss,
                     "backend": "host", "sandboxed": False}
         # dd480e9b20bb: a send is a WORK command (an idle peer starts a turn), so it obeys
         # the org relationship BEFORE any delivery or idempotency bookkeeping.

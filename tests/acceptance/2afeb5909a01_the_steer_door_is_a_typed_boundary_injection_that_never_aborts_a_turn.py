@@ -110,7 +110,12 @@ check("C9 voice talk-over stays the marked inject exception",
 # ---- D: only the abort door may stop (source truth) --------------------------
 ABORT = HTTP.split('if path == "/api/chat/abort":', 1)[1].split('if path == "/api/improve":', 1)[0]
 check("D1 the abort door still fans out the hard stop",
-      "push_abort(_s, \"stop_all\")" in ABORT and "push_abort(sid, \"stop\")" in ABORT)
+      # 2026-12-31 (INTENT CHANGE): the Stop is now DURABLE — `mark_stopped`
+      # records the session-keyed stop (survives a restart; blocks the boot
+      # resume) AND pushes the in-process abort flag. The fan-out is unchanged;
+      # only the writer moved from `push_abort` to the ONE durable door.
+      "mark_stopped(_s, by=\"operator\", reason=\"stop_all\")" in ABORT
+      and "mark_stopped(sid, by=\"operator\", reason=\"stop\")" in ABORT)
 
 import shutil  # noqa: E402
 shutil.rmtree(TMP, ignore_errors=True)

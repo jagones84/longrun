@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""docreview — the live half of the doc-revision mechanism.
+
+The verdict logic is pure and lives in `harness/checks/doc_review.py`; THIS
+module is the one owner of the live side, imported by the running app
+(`core/diagnostics.py`, the drift card) and by the CLI adapters
+(`scripts/doc_review.py`, `scripts/arch_inventory.py`):
+
+* read `config/docs.yaml` (`doc_review.*`) — the ONE home of the review
+  perimeter, the doc-specific drift threshold, the register path and the
+  Doc Keeper's cadence (never a literal in code);
+* read/append the review register (`docs/reviews.jsonl`), the evidence that
+  makes a freshness date honest;
+* measure the drift from the commit graph, in ONE `git rev-list` call;
+* `stamp_set()` — the honest restamp: a generated file advances freely, every
+  other file advances ONLY on a register entry covering the new commit, and a
+  refusal is returned by NAME (never a silent skip).
+
+Nothing here restamps blindly: the old `restamp_set` rewrote the whole set with
+today's date on a run where the content was neither regenerated nor re-read
+(operator, 2026-12-31).
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import time
+
+from longrun.harness import doc_review as _check
+
+#: Reads a stamp (commit + date) — the same shape `arch_staleness` parses.
+STAMP_RE = re.compile(r"arch-stamp:\s*commit=([0-9a-fA-F]+)\s+date=(\d{4}-\d{2}-\d{2})")
+#: Rewrites whatever stamp line is there, so a stale one is replaced, not doubled.
+STAMP_ANY_RE = re.compile(r"arch-stamp:\s*commit=[0-9a-fA-F]+\s+date=\d{4}-\d{2}-\d{2}")
+_ENTRY_KEYS = ("ts", "date", "file", "from_commit", "to_commit", "outcome", "note", "by")
+#: The outcomes a register entry may carry — the checker's OWN list, re-exported
+#: so the CLI's `--outcome` choices can never drift from what the audit accepts.
+OUTCOMES = _check.OUTCOMES
+
+
+# ------------------------------------------------------------------ config --
+def _yaml_cfg(repo, key):
+    try:
+        import yaml
+        with open(os.path.join(repo, "config", "docs.yaml"), encoding="utf-8") as f:
+            return (yaml.safe_load(f) or {}).get(key) or {}
+    except Exception:  # noqa: BLE001 — an unreadable config never widens the perimeter
+        return {}
+
+
+def load_config(repo):
+    """The review contract: threshold, register, cadence, perimeter, exclusions.
+
+    Every value is a config leaf. The defaults here match the ones
+    `config/docs.yaml` ships, so a clone whose config lacks the section still
+    reviews honestly instead of restamping blindly.
+    """
+    dr = _yaml_cfg(repo, "doc_review")
+    arch = _yaml_cfg(repo, "arch_staleness")
+    stamped = [str(p) for p in (arch.get("files") or []) if str(p).strip()]
+    files = [str(p) for p in (dr.get("files") or []) if str(p).strip()] or list(stamped)
+    for p in stamped:                 # a stamped file is always part of the perimeter
+        if p not in files:
+            files.append(p)
+    try:
+        threshold = int(dr.get("threshold_commits", _check.DEFAULT_THRESHOLD))
+    except (TypeError, ValueError):
+        threshold = _check.DEFAULT_THRESHOLD
+    excluded = []
+    for row in (dr.get("excluded") or []):
+        if isinstance(row, dict):
+            excluded.append({"path": str(row.get("path") or ""),
+                             "why": str(row.get("why") or "")})
+        elif str(row).strip():
+            excluded.append({"path": str(row).strip(), "why": ""})
+    return {"threshold": threshold,
+            "register": str(dr.get("register") or "docs/reviews.jsonl"),
+            "cron": str(dr.get("cron") or "30 4 * * *"),
+            "generated": [str(p) for p in (dr.get("generated") or []) if str(p).strip()],
+            "files": files, "stamped": stamped, "excluded": excluded}
+
+
+def register_path(repo):
+    return os.path.join(repo, load_config(repo)["register"])
+
+
+# ---------------------------------------------------------------- register --
+def read_register(repo):
+    """(records, bad_line_numbers) — the durable review register, as written."""
+    try:
+        with open(register_path(repo), encoding="utf-8") as f:
+            return _check.parse_records(f.read())
+    except OSError:
+        return [], []
+
+
+def make_entry(path, from_commit, to_commit, outcome, note="", by="doc-keeper",
+               date=None):
+    """One register row; raises ValueError on a malformed claim."""
+    p = str(path or "").strip()
+    if not p:
+        raise ValueError("file required")
+    out = str(outcome or "").strip().lower()
+    if out not in _check.OUTCOMES:
+        raise ValueError("outcome must be one of %s" % ", ".join(_check.OUTCOMES))
+    to = str(to_commit or "").strip()
+    if not to:
+        raise ValueError("to_commit required (the commit the file was reviewed AT)")
+    if out == "deferred" and not str(note or "").strip():
+        raise ValueError("a deferred review needs its reason in note")
+    return {"ts": round(time.time(), 3), "date": str(date or datetime.date.today().isoformat()),
+            "file": p, "from_commit": str(from_commit or "").strip(), "to_commit": to,
+            "outcome": out, "note": str(note or "").strip()[:400],
+            "by": str(by or "doc-keeper").strip()[:60]}
+
+
+def append_entry(repo, entry):
+    """Append one validated row to the register; returns it.
+
+    The perimeter is enforced HERE (config `doc_review.files`): a review of a
+    file nobody owns would make the new row look like coverage.
+    """
+    cfg = load_config(repo)
+    if entry["file"] not in cfg["files"]:
+        raise ValueError("%s is not in the review perimeter (config/docs.yaml "
+                         "doc_review.files) — add it there first" % entry["file"])
+    path = register_path(repo)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps({k: entry[k] for k in _ENTRY_KEYS if k in entry},
+                           ensure_ascii=False) + "\n")
+    return entry
+
+
+# ------------------------------------------------------------------- state --
+def git(repo, args, timeout=30):
+    import subprocess
+    try:
+        p = subprocess.run(["git"] + list(args), cwd=repo, capture_output=True,
+                           text=True, timeout=timeout)
+    except Exception:  # noqa: BLE001 — an unmeasurable distance is not a crash
+        return ""
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def head_commit(repo):
+    return git(repo, ["rev-parse", "--short", "HEAD"])
+
+
+def commits_map(repo, bases):
+    """{path: distance} for many paths in ONE `git rev-list` call.
+
+    `bases` maps each document to the commit its drift is measured FROM; the
+    distance is how many commits HEAD has beyond that base (`base..HEAD`),
+    which is exactly what `git rev-list --count <base>..HEAD` answers one base
+    at a time. The diagnostics surface asks for the whole perimeter on every
+    collect, so the per-base form would spawn a process per file; the single
+    list is one call for all of them. A base that is not on HEAD's first-parent
+    history maps to None — "unmeasurable", never a silent 0.
+    """
+    out = {p: None for p in bases}
+    wanted = [b for b in dict.fromkeys(bases.values()) if b]
+    if not wanted:
+        return out
+    lst = git(repo, ["rev-list", "HEAD"], timeout=60).split()
+    if not lst:
+        return out
+    for path, base in bases.items():
+        if not base:
+            continue
+        out[path] = next((i for i, sha in enumerate(lst)
+                          if _check.same_commit(sha, base)), None)
+    return out
+
+
+def stamp_of(text):
+    m = STAMP_RE.search(text or "")
+    return (m.group(1), m.group(2)) if m else ("", "")
+
+
+def read_text(path):
+    """The file's text, or None when it does not exist (never raises)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def collect(repo):
+    """The audit doc (plain data) for the pure checker. Nothing is written."""
+    cfg = load_config(repo)
+    stamped, generated = set(cfg["stamped"]), set(cfg["generated"])
+    records, bad = read_register(repo)
+    reviews = {}
+    for rec in records:
+        reviews[str(rec.get("file") or "")] = rec      # append-only: last one wins
+    files, bases = [], {}
+    for rel in cfg["files"]:
+        text = read_text(os.path.join(repo, rel))
+        commit, date = stamp_of(text or "")
+        is_gen = rel in generated
+        files.append({"path": rel, "stamped": rel in stamped, "generated": is_gen,
+                      "stamp_commit": commit, "stamp_date": date})
+        rec = reviews.get(rel) or {}
+        bases[rel] = ("" if is_gen
+                      else commit if rel in stamped else str(rec.get("to_commit") or ""))
+    return {"threshold": cfg["threshold"], "files": files,
+            "commits_since": commits_map(repo, bases), "reviews": reviews,
+            "records": records, "register_bad": len(bad)}
+
+
+def status(repo):
+    """The audit verdict plus what it was read from (the CLI/diagnostics view)."""
+    cfg = load_config(repo)
+    out = _check.audit(collect(repo))
+    out["head"] = head_commit(repo)
+    out["register"] = cfg["register"]
+    out["generated"] = cfg["generated"]
+    out["excluded"] = cfg["excluded"]
+    return out
+
+
+# ---------------------------------------------------------------- stamping --
+def stamp_set(repo, stamp, date):
+    """Advance the stamps HONESTLY. Returns {"stamped": [...], "refused": [...]}.
+
+    A generated file is rewritten from the tree, so it advances freely. Every
+    other stamped file needs a register entry covering `stamp`: without one it
+    is left alone and named in `refused`, which the caller prints. That refusal
+    is the point — the date on a document means "the content was REVISED
+    against the code at this commit", and nothing may fake it.
+    """
+    cfg = load_config(repo)
+    wanted = set(cfg["stamped"]) | set(cfg["generated"])
+    records, _bad = read_register(repo)
+    line = "arch-stamp: commit=%s date=%s" % (stamp, date)
+    stamped, refused = [], []
+    for rel in cfg["files"]:
+        if rel not in wanted:
+            continue                    # perimeter-only files carry no stamp
+        path = os.path.join(repo, rel)
+        text = read_text(path)
+        if text is None:
+            continue
+        allowed, why = _check.stamp_allowed(rel, stamp, records,
+                                           generated=rel in cfg["generated"])
+        if not allowed:
+            refused.append({"path": rel, "reason": why})
+            continue
+        new, n = STAMP_ANY_RE.subn(line, text, count=1)
+        if not n:
+            # Every file in the set carries a stamp; one a generator dropped (an
+            # Archify deliver, measured 2026-12-27) is healed here instead of
+            # being left `missing-stamp`: after `<!DOCTYPE html>` for HTML/SVG,
+            # else at the very top (MD/JSON).
+            comment = "<!-- %s -->" % line
+            cut = text.find("\n") + 1 if text.startswith("<!DOCTYPE") else 0
+            new = text[:cut] + comment + "\n" + text[cut:]
+        if new != text:
+            _write_atomic(path, new)
+            stamped.append(rel)
+    return {"stamped": stamped, "refused": refused}
+
+
+def _write_atomic(path, text):
+    tmp = path + ".tmp-docreview"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)

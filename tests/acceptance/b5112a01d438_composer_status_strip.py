@@ -182,7 +182,7 @@ check("D3 the row carries the command, the exit state and the log tail",
 PANEL = between(UI, "function _renderBgPanel() {", "function _setAllInspector(")
 check("D4 the panel stops a job, opens its tail and links the full Feed",
       'data-bgstop="' in PANEL and "api(\"POST\", \"/api/bgjobs\", { job: b.dataset.bgstop })" in PANEL
-      and 'data-bgtail="' in PANEL and 'focusInsp("feed")' in PANEL)
+      and 'data-bgtail="' in PANEL and '_railOpenInsp("feed")' in PANEL)
 check("D5 the count is refreshed on boot, on a session switch and after a turn",
       UI.count("_loadBgJobs();") >= 3 and "_bgPollStart();" in UI
       and "document.visibilityState === \"visible\"" in UI)

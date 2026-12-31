@@ -32,6 +32,24 @@ ACCDIR = os.path.join(REPO, "tests", "acceptance")
 ID_LEN = 12
 
 
+def _acceptance_dir():
+    """The acceptance dir of the checkout the CALLER is working in (2026-12-30).
+
+    Register 2026-12-30-1930: an agent working in a linked evolve worktree ran
+    `python3 scripts/new_test.py "<goal>"` — the script resolved its root from
+    `__file__` (the MAIN checkout, because a worktree shares the file) and
+    created the pin there UNTRACKED, where the worktree's `git status` cannot
+    see it, `rm` is hard-denied and NUCLEOUS_PROTECTED blocks any move. A pin
+    must be born in the tree the agent is editing, so prefer the cwd when it
+    looks like a checkout (`<cwd>/tests/acceptance`), else keep the script's own
+    repo (an invocation from elsewhere keeps the old, predictable behaviour).
+    """
+    cwd = os.path.abspath(os.getcwd())
+    if os.path.isdir(os.path.join(cwd, "tests", "acceptance")):
+        return os.path.join(cwd, "tests", "acceptance")
+    return ACCDIR
+
+
 def _slug(text):
     """The normalised file-name fragment: lowercase words joined by underscores."""
     s = re.sub(r"[^a-z0-9]+", "_", str(text or "").strip().lower()).strip("_")
@@ -50,8 +68,24 @@ def test_filename(text):
 
 def allocate(text, accdir=None):
     """Create the test file atomically and return its path. Never overwrites."""
-    accdir = accdir or ACCDIR
-    path = os.path.join(accdir, test_filename(text))
+    accdir = accdir or _acceptance_dir()
+    name = test_filename(text)
+    path = os.path.join(accdir, name)
+    # 2027-01-01 (hygiene finding, mandate e5c1a7b39d24): a HAND-copied file can sit
+    # in the directory carrying an id this tool is about to mint — measured live,
+    # two acceptance files shared `a1b2c3d4e5f6` and the collision-guard test failed
+    # the whole battery. An acceptance ID must identify ONE test, so refuse instead
+    # of adding a third name behind the same id.
+    tid = test_id(text)
+    try:
+        for other in sorted(os.listdir(accdir)):
+            if other != name and other.endswith(".py") and other.split("_", 1)[0] == tid:
+                raise SystemExit(
+                    "refusing to mint %s: the ID %s is already used by %s in %s. "
+                    "Pick a different slug, or rename the other file."
+                    % (name, tid, other, accdir))
+    except OSError:  # noqa: BLE001 — a missing directory is not a collision
+        pass
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:

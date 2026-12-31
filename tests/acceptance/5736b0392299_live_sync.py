@@ -137,9 +137,12 @@ check("B4 every kind the UI listens for is really published by the backend",
 check("B5 the model + rail panels are repainted by the event, not by the click",
       '"session.updated": () => { loadSessions(); loadAgents(); loadSettingsForms(); }'
       in HTML and '"teams.updated": () => { loadSessions(); loadAgents(); },' in HTML, "")
+# 2026-12-30 INTENT CHANGE (operator: after "Reset all chats and yours" the old threads
+# stayed in the chat pane): the replay table entry routes to the ONE door that wipes and
+# reloads, instead of a bare `loadHistory()` that did nothing when no session was active.
 check("B6 a cleared session reloads the transcript of the OPEN session",
-      '"session.cleared": () => { loadSessions(); if (sessionId) loadHistory(); }'
-      in HTML, "")
+      '"session.cleared": ev => _repaintClearedSession(ev && ev.session)' in HTML
+      and 'function _repaintClearedSession(sid)' in HTML, "")
 
 print("---")
 ok = sum(results)

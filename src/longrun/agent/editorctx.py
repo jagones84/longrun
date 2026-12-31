@@ -21,7 +21,8 @@ _STATE = {}
 
 # Shipped policy + the WebUI overlay (the same split every config file uses).
 _PATH = os.path.join(paths.REPO_ROOT, "config", "editor_context.yaml")
-_LOCAL_PATH = os.path.join(paths.REPO_ROOT, "config", "editor_context.local.yaml")
+_LOCAL_PATH = paths.config_overlay_path(os.path.join(paths.REPO_ROOT, "config"),
+                                        "editor_context.local.yaml")
 
 # Safe fallbacks that MATCH the shipped file, so a missing file changes nothing.
 _DEFAULTS = {

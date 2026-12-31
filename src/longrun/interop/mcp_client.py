@@ -47,6 +47,7 @@ import threading
 import time
 
 from longrun.util import osutil
+from longrun.util import paths
 from longrun.util.dataio import read_yaml, dump_yaml
 from longrun.util.fswrite import write_json  # 3e2ec5d94cc6: atomic local MCP config
 from longrun.util.fswrite import write_text
@@ -57,7 +58,8 @@ CONFIG_PATH = os.path.join(REPO, "config", "mcp_clients.yaml")
 CONFIG_JSON_PATH = os.path.join(REPO, "config", "mcp_clients.json")
 # JAG-108: user-added clients live in a LOCAL, gitignored file so tokens/paths
 # never reach the tracked repo (workspace rule: no secrets in the repository).
-CONFIG_LOCAL_PATH = os.path.join(REPO, "config", "mcp_clients.local.yaml")
+CONFIG_LOCAL_PATH = paths.config_overlay_path(os.path.join(REPO, "config"),
+                                             "mcp_clients.local.yaml")
 CONFIG_LOCAL_JSON_PATH = os.path.join(REPO, "config", "mcp_clients.local.json")
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -183,6 +185,16 @@ def _transport_status(resp) -> str:
 
 
 # --------------------------------------------------------------- session ---
+
+def _hdr_value(value):
+    """A header-safe token: a tool name may not carry CR/LF or non-ASCII.
+
+    A raw name would raise in the HTTP layer (or worse, split the header), and
+    the header is optional routing metadata, so strip what cannot travel.
+    """
+    s = str(value if value is not None else "")
+    return s.replace("\r", "").replace("\n", "").encode("ascii", "ignore").decode("ascii")
+
 
 class MCPSession:
     """A single MCP client session (stdio or HTTP)."""
@@ -457,6 +469,17 @@ class MCPSession:
         headers = {"Content-Type": "application/json", **self._http_headers}
         if self._http_session_id:
             headers["Mcp-Session-Id"] = self._http_session_id
+        # 2026-07-28 streamable HTTP: gateways route/meter from the
+        # Mcp-Method / Mcp-Name headers without reading the body, and a
+        # strict 2026 server may reject a call that omits them. Sent only
+        # after the server negotiated that revision, so a 2025 server
+        # sees unchanged bytes.
+        if self._server_protocol == LATEST_PROTOCOL and obj.get("method"):
+            headers["Mcp-Method"] = _hdr_value(obj["method"])
+            if obj["method"] == "tools/call":
+                _tool = (obj.get("params") or {}).get("name")
+                if _tool:
+                    headers["Mcp-Name"] = _hdr_value(_tool)
         req = ureq.Request(self._http_base, data=data, headers=headers)
         try:
             with ureq.urlopen(req, timeout=timeout) as r:

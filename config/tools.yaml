@@ -238,18 +238,23 @@ runtime:
   # deadline was the 1800 s idle wait above. Env LONGRUN_SHUTDOWN_BUDGET
   # overrides (tests). Bounds: [0, 60] enforced in core/restart.py.
   shutdown_budget_secs: 10
-  # 2026-12-26: diagnostics SELF-REMEDIATION for `service.stale` only
-  # (core/stale_remediation.py). When the running service is older than the
-  # code on disk, the harness restarts itself onto the current build via the
-  # ONE restart owner and re-verifies diagnostics reads clean. Guards: a
-  # cooldown between attempts and a max attempt count per rolling window,
-  # persisted across the restart. Any other diagnostics issue is reported,
-  # never acted on. enabled 0 = off.
+  # 2026-12-26: diagnostics SELF-REMEDIATION for the mechanically fixable
+  # issues (core/diagnostics_remediation.py): `service.stale` (the running
+  # service is older than the code on disk) is restarted onto the current build
+  # via the ONE restart owner, and a dangling clean+merged `evo.merged_worktree_open`
+  # worktree is swept away (`repogit.sweep_worktrees`); each is re-verified after
+  # the act. Guards: a cooldown between attempts and a max attempt count per
+  # rolling window (per code), persisted across the restart. Any other
+  # diagnostics issue is reported, never acted on. enabled 0 = off.
   stale_remediation_enabled: 1
   stale_remediation_interval_secs: 30
   stale_remediation_cooldown_secs: 600
   stale_remediation_max_attempts: 3
   stale_remediation_window_secs: 3600
+  # 2026-12-31: an UNMERGED worktree idle (tip age) past this many days, with no
+  # note, is a first-class `evo.worktree_idle_unmerged` diagnostics warning
+  # (actionable; never auto-closed). Read by diagnostics.worktree_issues.
+  worktree_idle_age_days: 3
   # 2026-12-26: /api/git/log is time-bounded with a last-good cache
   # (core/api_v02.git_log): a fresh payload is served from cache for
   # `git_log_cache_secs`; a computation that passes the deadline returns the
@@ -309,6 +314,22 @@ runtime:
   # tool `observation` still reaches the model. A suppressed repeat still shows on
   # the feed with `repeat: true`. 0 or negative disables the bound.
   inject_identical_cap: 1
+  # 2026-12-31: the SELF-REPAIR loop's own knobs. `autodebug_reverify_enabled` is
+  # the corpus re-verification gate: on a janitor round's CLOSING step,
+  # `forge.py autodebug --reverify --run` re-runs the pins of the `--FIXED`
+  # entries and REOPENS (in place) any whose pin fails; `autodebug_reverify_max_pins`
+  # bounds how many pins one round re-runs. `autodebug_graduation_threshold` is the
+  # recurrence count at which a failure CLASS (same failure_mode + class slug) must
+  # be answered by a DETERMINISTIC guard, not another LLM-handled instance.
+  autodebug_reverify_enabled: 1
+  autodebug_reverify_max_pins: 20
+  autodebug_graduation_threshold: 3
+  # 2026-12-31: the key-success-metrics rollup's window (`forge.py metrics` /
+  # `GET /api/metrics`): how many days back the task rate, cost/latency per task,
+  # escalation rate and tool error rate are counted. One home — the code fallback
+  # is `core/forge.py` `_METRICS_RUNTIME_DEFAULTS` and the module default
+  # `harness/checks/metrics_rollup.py` `DEFAULT_WINDOW_DAYS`.
+  metrics_window_days: 7
 
 # ---- context limits (2026-11-05) --------------------------------------------
 # EVERY budget that decides how much of the harness's own text reaches the model
@@ -525,6 +546,12 @@ limits:
   # --- editing ----------------------------------------------------------------
   fs_edit_max_edits: 50           # rows one fs.edit batch may carry
   fs_edit_stale_guard: true       # refuse an edit on a file changed since fs.read
+  # Serve an UNAMBIGUOUS single read-only `shell` command (`cat F`, `ls [D]`,
+  # `grep [-n] [-r] PAT TARGET`, `find [D]`) with the native tool instead of
+  # spawning bash — no process, same cwd, and the reply names the tool it used
+  # (`rewritten_to`). OFF = today's behavior byte-for-byte; ANY doubt (a shell
+  # metacharacter, an unmodelled flag, a glob, a `cd`) keeps the real shell.
+  shell_rewrite_reads: false
   # --- My Artifacts page ------------------------------------------------------
   # How many file rows the My Artifacts page may list in ONE view (this session's
   # folder, or every session's folders). It was a hardcoded 500 in the WebUI and a
@@ -540,6 +567,7 @@ limits:
   skill_max_files: 500
   graph_orphan_days: 14.0
   job_retries: 1                  # 0 = never retry a job
+  job_resuming_window_secs: 3600.0  # a failed attempt reads `resuming` only this long while its session is live
   # --- handoff policy / session inbox --------------------------------------
   # Pure-function fallback hop cap for handoff_policy.budget_ok when a caller
   # passes no max_hops. The LIVE handoff path declares its cap in

@@ -489,6 +489,12 @@ def running_count():
 
 _lock = threading.RLock()
 _running = {}     # subagent_id -> {state, parent_run_id, goal, result}
+# 2026-12-31: ids a restart-survival resume is CURRENTLY re-entering — the
+# claim that stops the boot sweep and a parent's collect() from spawning the
+# same child twice. Held only for the attempt; the durable record spawn()
+# overwrites (status "running") plus the live `_running` entry are the
+# long-term guards.
+_RESUME_CLAIMED: set[str] = set()
 _DEPTH = {}       # run_id -> depth of nesting (matrioska); 0 = top level
 # M8: successful spawns per parent run (the per-run budget). In-memory like
 # `_running`; cleared by `purge_parent`. A `None` parent is never counted.
@@ -658,7 +664,34 @@ def purge_parent(parent_run_id):
     return removed
 
 
-def _verdict(result):
+def _dirty_worktree_note(worktree):
+    """A bounded note naming uncommitted work in the child's worktree, or "".
+
+    A `no_progress` cut whose work sits uncommitted in a worktree looked to the
+    parent like FAILED work; the parent had to open the tree to find 7 edited
+    files and a green pin (autodebug 20261229-1510). Name the state so the
+    parent knows the work is there. Fail-open: any error -> "".
+    """
+    path = str(worktree or "").strip()
+    if not path:
+        return ""
+    try:
+        import subprocess as _sub
+        _r = _sub.run(["git", "-C", path, "status", "--porcelain"],
+                      capture_output=True, text=True, timeout=5)
+        if _r.returncode != 0:
+            return ""
+        _lines = [ln for ln in (_r.stdout or "").splitlines() if ln.strip()]
+        if not _lines:
+            return "; worktree %s is CLEAN (nothing uncommitted there)" % path
+        return ("; worktree %s holds %d UNCOMMITTED change(s) — the work is NOT "
+                "lost: inspect/commit them before re-delegating"
+                % (path, len(_lines)))
+    except Exception:  # noqa: BLE001 — a note must never break the verdict
+        return ""
+
+
+def _verdict(result, worktree=None):
     """The ONE success verdict for a child run, plus why it failed (3e8386539bc2).
 
     `status == "done"` is NOT enough: a run stopped by the step budget, aborted,
@@ -676,11 +709,24 @@ def _verdict(result):
     if status == "done" and term not in ("", "completed"):
         if term == "parked":
             # 2026-12-14: a shutdown park is a RESTART interruption, not a
-            # truncation — the child ended cleanly but delivered no result, and
-            # the resumed turn re-runs the delegation. Name the restart, never
-            # "truncated": the work was not cut mid-step, it was parked.
-            return False, "subagent interrupted by harness restart (parked)"
+            # truncation — the child ended cleanly but delivered no result.
+            # 2026-12-29: nothing re-enters a parked run after boot, so the
+            # message must say the work is NOT lost and how to continue it.
+            return False, ("subagent interrupted by harness restart (parked) — "
+                           "its record keeps the history; continue it with "
+                           "subagent.resume")
         err = "subagent truncated: termination=%s" % term
+        if term == "no_progress":
+            _wt = worktree or result.get("worktree") or result.get("worktree_path")
+            _dn = _dirty_worktree_note(_wt)
+            if _dn:
+                err += _dn
+            _ls = result.get("last_state") if isinstance(result.get("last_state"), dict) else {}
+            _le = str(result.get("last_error") or _ls.get("last_observation") or _ls.get("last_note") or "")
+            if _le:
+                err += "; last state: %s" % _le[:300]
+            if _ls.get("last_action"):
+                err += "; last action: %r" % (_ls.get("last_action"),)
         # 8606f9f5ef99: a child truncated at the step cap usually SAID where
         # it stopped — its last note. Surface a bounded excerpt so the
         # delegating parent sees the state without opening the graph trace.
@@ -865,6 +911,219 @@ def _history_slice(hist):
     return out
 
 
+def goal_mode_flag(v):
+    """STRICT parse of the `goal_mode` opt-in (one helper, every path).
+
+    2026-12-31 (review): `bool(v)` turned the STRING "false"/"0" — which a model
+    can send as tool input — into True, silently ENABLING the goal loop. Only the
+    real boolean True, the integer 1 and the strings "true"/"1" count as set.
+    """
+    if v is True:
+        return True
+    if v is False or v is None:
+        return False
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1")
+    if isinstance(v, int):
+        return v == 1
+    return False
+
+
+def _goal_verdict(run_id):
+    """The durable goal VERDICT of one child run (None when it has none).
+
+    2026-12-30: the parent reads this on collect — no polling, no second store.
+    `verified` is the harness's own check; otherwise the open steps / missing
+    evidence are named. Every coercion lives INSIDE the try: a malformed progress
+    read must never break collect.
+    """
+    def _as_int(v):
+        # 2026-12-31 (review): each numeric field is coerced INDEPENDENTLY — one
+        # malformed field degrades that field only, never the whole verdict.
+        # bool is NOT a number here (int(True) == 1 would fabricate a count).
+        if isinstance(v, bool):
+            return 0
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return 0
+    try:
+        from longrun.plan import goal as _goal_mod
+        st = _goal_mod.status(run_id) or {}
+    except Exception:  # noqa: BLE001 — a verdict read never breaks a collect
+        return None
+    if not isinstance(st, dict) or not st.get("goal"):
+        return None
+    _g = st.get("goal") if isinstance(st.get("goal"), dict) else {}
+    ver = st.get("verification") if isinstance(st.get("verification"), dict) else {}
+    pr = st.get("progress") if isinstance(st.get("progress"), dict) else {}
+    try:
+        _miss = ver.get("missing") or []
+        if not isinstance(_miss, list):
+            _miss = []
+        return {"verified": bool(ver.get("verified")),
+                "status": (st.get("effective_status") or _g.get("status")),
+                "objective": str(_g.get("objective") or "")[:400],
+                "missing": [str(m)[:300] for m in _miss[:8]],
+                "steps": _as_int(pr.get("steps")),
+                "open": _as_int(pr.get("open")),
+                "done": _as_int(pr.get("done"))}
+    except Exception:  # noqa: BLE001 — a verdict read never breaks a collect
+        return None
+
+
+def _goal_loop(result, run_id, goal, max_steps, model=None, on_event=None,
+               fallbacks=None, session=None, token_budget=None,
+               worktree=None, seed_history=None):
+    """Verify a goal_mode child and continue it while the budget allows.
+
+    SAME backend as `/goal`: `plan/goal.py` verify + `continue_after_verification`.
+    The loop is bounded by the child's configured `max_steps` (the run used it),
+    and a verdict that never passes is recorded INCOMPLETE — never `completed`,
+    never a success.
+    """
+    try:
+        from longrun.plan import goal as _goal_mod
+    except Exception:  # noqa: BLE001
+        return result
+    try:
+        budget = max(1, int(max_steps or 0) or default_steps())
+    except (TypeError, ValueError):
+        budget = default_steps()
+    spent_steps = len((result or {}).get("trace") or [])
+    rounds = 0
+    # `latest` carries the MOST RECENT result across the continuation rounds so a
+    # raise inside the body returns THAT (never the pre-loop original, which threw
+    # away every continuation's summary/trace).
+    latest = [result]
+    # The WHOLE loop body is guarded: verify_config(), verify(),
+    # continue_after_verification(), complete() and save() can each raise, and a
+    # raise here used to escape the CHILD RUN. Degrade the way _goal_verdict does
+    # — return the last result with the error recorded on it.
+    try:
+        return _goal_loop_body(_goal_mod, result, run_id, goal, budget,
+                               spent_steps, rounds, model, on_event, fallbacks,
+                               session, token_budget, worktree, seed_history,
+                               latest)
+    except Exception as _le:  # noqa: BLE001 — a goal hiccup never kills the child
+        result = latest[0] if latest and latest[0] is not None else result
+        if isinstance(result, dict):
+            result = dict(result)
+            result["goal_loop_error"] = str(_le)[:300]
+        try:
+            if on_event is not None:
+                on_event("goal.loop", run=run_id, status="stopped",
+                         reason="goal loop error: %s" % str(_le)[:200])
+        except Exception:  # noqa: BLE001
+            pass
+        return result
+
+
+def _trace_steps(trace):
+    """Steps the run's trace records: the monotonic step index when the run
+    provides one, else the entry count (explicit — never an element comparison)."""
+    best = 0
+    for e in (trace or []):
+        if isinstance(e, dict) and isinstance(e.get("i"), int) \
+                and not isinstance(e.get("i"), bool):
+            best = max(best, int(e["i"]))
+    return best or len(trace or [])
+
+
+def _goal_loop_body(_goal_mod, result, run_id, goal, budget, spent_steps, rounds,
+                    model, on_event, fallbacks, session, token_budget,
+                    worktree, seed_history, latest=None):
+    """The verify → continue loop; every raise is caught by `_goal_loop`."""
+    # 2026-12-31 (review): the token allowance is tracked as the MAX-SEEN spend
+    # (cumulative runs read the same number twice) and an exhausted allowance
+    # BREAKS the loop instead of calling agent_run_v2 with token_budget=0.
+    _tb_used = 0
+    _tb_left = token_budget
+    # The trace a continuation returns for the SAME run id is normally the SAME
+    # list EXTENDED (cumulative). Prefix equality — not first-entry equality — is
+    # the signal: a fresh, non-cumulative trace that merely shares its first step
+    # with the previous one is still counted in FULL.
+    _prev_trace = list((result or {}).get("trace") or [])
+    while True:
+        verdict = _goal_mod.verify(run_id)
+        if verdict.get("verified"):
+            _goal_mod.complete(run_id,
+                               "verified: plan complete + independent check passed")
+            break
+        rec = _goal_mod.load(run_id)
+        if not rec:
+            # The record is GONE (deleted or corrupt): writing a note-only record
+            # would RESURRECT it. Stop the loop and say so.
+            if on_event is not None:
+                try:
+                    on_event("goal.loop", run=run_id, status="stopped",
+                             reason="the goal record no longer exists")
+                except Exception:  # noqa: BLE001 — an event must not break the loop
+                    pass
+            break
+        rec["note"] = ("unverified: " + "; ".join(
+            str(m) for m in (verdict.get("missing") or [])[:3]))[:400]
+        _goal_mod.save(rec)
+        # A child has nobody to resume it: the step budget is the ceiling.
+        if spent_steps >= budget:
+            break
+        # 2026-12-31 (review): an EXPLICIT 0 switches auto-rounds OFF — only a
+        # MISSING value takes the default. (`or 10` made 0 unusable.)
+        try:
+            _raw_cap = (_goal_mod.verify_config() or {}).get("max_auto_rounds", 10)
+            _cap = 10 if _raw_cap is None else max(0, int(_raw_cap))
+        except (TypeError, ValueError):
+            _cap = 10
+        if _cap <= 0:
+            break
+        decision = _goal_mod.continue_after_verification(
+            run_id, max_rounds=_cap, reason="goal_verification_incomplete")
+        if not decision.get("continue"):
+            break
+        rounds += 1
+        _miss = [str(m) for m in (verdict.get("missing") or [])][:6]
+        more = (("%s\n\nThe harness goal verifier still needs evidence:\n- %s"
+                 % (str(goal), "\n- ".join(_miss))) if _miss else str(goal))
+        # 2026-12-31 (review): pass the REMAINING token budget, tracked as the
+        # MAX-SEEN cumulative spend; an exhausted allowance breaks the loop rather
+        # than launching a continuation with token_budget=0.
+        if token_budget is not None:
+            try:
+                _spent_now = int((result or {}).get("tokens_spent") or 0)
+            except (TypeError, ValueError):
+                _spent_now = 0
+            _tb_used = max(_tb_used, max(0, _spent_now))
+            _tb_left = max(0, int(token_budget) - _tb_used)
+            if _tb_left <= 0:
+                break
+        result = api_v02.agent_run_v2(
+            more, max(1, budget - spent_steps), model, on_event=on_event,
+            run_id=run_id, fallbacks=fallbacks, session=session,
+            worktree=worktree, seed_history=seed_history,
+            token_budget=_tb_left) or result
+        if latest is not None:
+            latest[0] = result
+        # 2026-12-31 (review): CUMULATIVE detection by PREFIX equality — the whole
+        # previous trace must be the new trace's head. A non-cumulative trace is
+        # counted in full even when its first step repeats the previous first step
+        # (first-entry equality alone under-counted and let a child exceed
+        # max_steps). Cumulative: high-water of the monotonic step index.
+        _new_trace = list((result or {}).get("trace") or [])
+        _cumulative = (bool(_prev_trace)
+                       and len(_new_trace) >= len(_prev_trace)
+                       and _new_trace[:len(_prev_trace)] == _prev_trace)
+        if _cumulative:
+            spent_steps = max(spent_steps, _trace_steps(_new_trace))
+        else:
+            spent_steps += len(_new_trace)
+        _prev_trace = _new_trace
+        # Bound by the CONFIGURED cap (never a literal): `_cap` is goal_verify's
+        # max_auto_rounds — the same number the chat goal loop obeys.
+        if rounds >= _cap:
+            break
+    return result
+
+
 def _shrink(result):
     """The persisted slice of a run result: status/summary kept, trace counted."""
     result = result or {}
@@ -876,7 +1135,16 @@ def _shrink(result):
         # (the anti-spin guard) means there is no usable output, so a Session Job
         # must not treat the disk record as a satisfied dependency (SJ, 2026-10-22).
         "termination": result.get("termination"),
+        # 20261229-1510: a no_progress cut's verdict names the dirty worktree,
+        # so the field must SURVIVE into the persisted slice.
+        "worktree": result.get("worktree"),
+        "last_state": result.get("last_state") if isinstance(result.get("last_state"), dict) else None,
+        "last_error": str(result.get("last_error") or ((result.get("last_state") or {}).get("last_observation") if isinstance(result.get("last_state"), dict) else "") or "")[:500] or None,
         "error": str(result.get("error") or _err)[:500],
+        # 2026-12-31 (review): a goal-store failure inside the loop degrades to
+        # this field — it must SURVIVE onto the durable record, not only memory.
+        "goal_loop_error": (str(result.get("goal_loop_error"))[:300]
+                            if result.get("goal_loop_error") else None),
         "summary": str(result.get("summary") or "")[:_MAX_SUMMARY],
         "steps": len(result.get("trace") or []),
         # 2026-12-12 (Trae parity): the card replay needs the transcript, not
@@ -913,7 +1181,8 @@ def depth_allowed(depth, max_depth=None):
 def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, depth=0,
           role=None, output_schema=None, acceptance_criteria=None, session=None,
           parent_allow=_PARENT_ALLOW_UNSET, chain=None, subagent_id=None,
-          worktree=None, seed_history=None):
+          worktree=None, seed_history=None, goal_mode=False,
+          goal_superseded=None):
     """Spawn a subagent run and return its id.
 
     The subagent runs asynchronously in a background thread. Call
@@ -931,6 +1200,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     M8b1: `acceptance_criteria` (a list of predicate strings, see
     `agent/acceptance.py`) is normalized here and evaluated in `collect`
     against the child's trace. The verdict is attached, never fatal.
+
+    goal_mode (operator 2026-12-30): `True` makes this child a DURABLE GOAL
+    (plan/goal.py) keyed on its OWN run id — the aim is the OBJECTIVE, the run
+    is verified by the same goal verifier `/goal` uses, and the verdict rides on
+    the collected result and the durable record. Default False: a plain brief,
+    byte-for-byte the pre-existing behaviour.
 
     Worktree duty (dispatch.md): a code-editing child (role `coder` /
     `editor`) must work in its OWN linked worktree on its own branch so the
@@ -1017,6 +1292,13 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     # refuses to spawn, instead of silently inheriting the full catalog.
     _parent_depth = _DEPTH.get(parent_run_id) if parent_run_id else None
     _parent_scope_name = None
+    # BUG-032: None is a RESOLVED grant meaning "unrestricted" (ARCHITECTURE.md:
+    # `None` = unrestricted, `[]` = none), not "unknown". Track resolution
+    # separately with `_parent_allow_resolved` so a legitimately unrestricted
+    # nested child (its RunState.tool_allow / _AUTH entry is None) can delegate
+    # onward to the depth cap, while a parent whose grant could not be resolved
+    # at all still fails closed below.
+    _parent_allow_resolved = parent_allow is not _PARENT_ALLOW_UNSET
     if parent_allow is _PARENT_ALLOW_UNSET:
         parent_allow = None
         if parent_run_id:
@@ -1029,10 +1311,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
             if _pst is not None and hasattr(_pst, "tool_allow"):
                 parent_allow = getattr(_pst, "tool_allow", None)
                 _parent_scope_name = getattr(_pst, "role", None)
+                _parent_allow_resolved = True
             elif parent_run_id in _AUTH:
                 _auth = _AUTH[parent_run_id]
                 parent_allow = (_auth.get("allow") if isinstance(_auth, dict)
                                 else _auth)
+                _parent_allow_resolved = True
             else:
                 try:
                     parent_allow, _parent_scope_name = api_v02.session_scope(
@@ -1041,8 +1325,15 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                     return {"subagent_id": None, "run_id": None, "goal": goal,
                             "error": "delegation authority unavailable: %s"
                                      % str(exc)[:200]}
-    if parent_allow is None and parent_run_id and _parent_depth is not None \
-            and int(_parent_depth) > 0:
+                # session_scope's (None, None) is a resolved "unrestricted"
+                # only for a top-level session/run. A parent recorded at
+                # depth > 0 with no live run/_AUTH record is an orphan whose
+                # grant is genuinely unknown — leave it unresolved so the
+                # fail-closed gate below still refuses it.
+                _parent_allow_resolved = not (
+                    _parent_depth is not None and int(_parent_depth) > 0)
+    if not _parent_allow_resolved and parent_run_id \
+            and _parent_depth is not None and int(_parent_depth) > 0:
         return {"subagent_id": None, "run_id": None, "goal": goal,
                 "error": "delegation authority unavailable (fail-closed)"}
     if not registry.in_scope("subagent", parent_allow):
@@ -1120,6 +1411,21 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     if session:
         _DEPTH.setdefault(str(session), depth_of(str(session)))
     taskgraph.ensure(st.id, session_id=st.id, goal=goal)
+    # 2026-12-30: goal_mode makes the child a DURABLE GOAL (plan/goal.py) keyed
+    # on its OWN run id — the SAME store and the SAME goal verifier `/goal`
+    # uses, never a second mechanism. Off by default: a plain brief is unchanged.
+    goal_start_error = ""
+    if goal_mode:
+        try:
+            from longrun.plan import goal as _goal_mod
+            _goal_mod.start(st.id, goal)
+        except Exception as _ge:  # noqa: BLE001 — a goal hiccup never blocks the spawn
+            # NEVER a silent downgrade: the caller asked for a durable goal, so a
+            # start failure is recorded and surfaces on the collected result / the
+            # durable child record — the parent must see that it got a plain brief.
+            goal_mode = False
+            goal_start_error = ("goal_mode failed: could not start the durable "
+                                "goal — %s" % str(_ge)[:300])
 
     # G2 (2026-12-26): a child inherits the parent RUN's REMAINING token room, so
     # a nearly spent parent cannot hand a straight full budget to a child and
@@ -1134,11 +1440,16 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         "id": sid,
         "state": st,
         "goal": goal,
+        "goal_mode": bool(goal_mode),
+        "goal_mode_requested": bool(goal_mode or goal_start_error),
+        "goal_mode_failed": goal_start_error or None,
+        "goal_superseded": goal_superseded or None,
         "max_steps": max_steps,
         "model": model,
         "role": role,
         "worktree": worktree,
         "parent_run_id": parent_run_id,
+        "session": session,
         "output_schema": schema,
         "acceptance_criteria": criteria,
         "schema_retries": 0,
@@ -1210,6 +1521,11 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 goal, max_steps, model, on_event=_tagged, run_id=st.id,
                 fallbacks=fallbacks, session=session, seed_history=seed_history,
                 token_budget=child_budget)
+            if goal_mode:
+                result = _goal_loop(result, st.id, goal, max_steps, model,
+                                    on_event=_tagged, fallbacks=fallbacks,
+                                    session=session, token_budget=child_budget,
+                                    worktree=worktree, seed_history=seed_history)
             entry["result"] = result
             status_txt = result.get("status")
             steps_n = len(result.get("trace", []))
@@ -1246,8 +1562,15 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 "parent": parent_run_id, "session": session,
                 "output_schema": schema,
                 "acceptance_criteria": criteria,
+                "goal_mode": bool(goal_mode),
+                "goal_mode_requested": bool(entry.get("goal_mode_requested")),
+                "goal_mode_failed": goal_start_error or None,
+                "goal_superseded": entry.get("goal_superseded") or None,
                 "status": status_txt or "error", "created": round(entry["created"], 3),
                 "ended": round(time.time(), 3), **_shrink(entry.get("result")),
+                # `goal` above stays the child's BRIEF (children_of reads it); the
+                # VERDICT is its own field.
+                "goal_verdict": _goal_verdict(st.id) if goal_mode else None,
                 "authority": authority["decision"], "chain": st.delegation["chain"],
             })
             # W5 (point 5): a parent that never COLLECTS must still learn the child
@@ -1258,7 +1581,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
                 _pst = api_v02.run_get(parent_run_id) if parent_run_id else None
                 if _pst is not None:
                     from longrun.util import session_inbox as _sib
-                    _ok, _err = _verdict(entry.get("result"))
+                    _ok, _err = _verdict(entry.get("result"), entry.get("worktree"))
                     _sib.append(
                         api_v02.run_inbox_id(_pst), "handoff",
                         text="[subagent %s] %s — %s" % (
@@ -1274,7 +1597,7 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
         # raw run `status` — "done" even for a `no_progress`/`max_steps` cut — and the
         # WebUI read that as success. Emit the SAME `_verdict` the collector uses (the
         # one honest `ok` + reason), so the chip names WHY the child ended.
-        _v_ok, _v_err = _verdict(entry.get("result"))
+        _v_ok, _v_err = _verdict(entry.get("result"), entry.get("worktree"))
         _tagged("subagent.done", parent=parent_run_id, run_id=st.id, goal=goal,
                 status=status_txt, steps=steps_n, ok=_v_ok, error=_v_err)
 
@@ -1282,11 +1605,12 @@ def spawn(goal, parent_run_id=None, max_steps=None, model=None, on_event=None, d
     _publish_event(parent_run_id, "subagent.spawned",
                    subagent_id=sid, goal=goal, max_steps=max_steps, model=model)
     return {"subagent_id": sid, "run_id": st.id, "goal": goal,
-            "worktree": worktree}
+            "goal_mode": bool(goal_mode), "worktree": worktree}
 
 
 def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
-           on_event=None, depth=0, role=None, session=None, worktree=None):
+           on_event=None, depth=0, role=None, session=None, worktree=None,
+           goal_mode=None):
     """Re-call an EXISTING child so it continues WITH ITS OWN CONTEXT (recall).
 
     Operator (2026-12-17): a chat subagent used to be one-shot — after it
@@ -1323,10 +1647,218 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
             max_steps = int(rec.get("max_steps") or 0) or None
         except (TypeError, ValueError):
             max_steps = None
+    if goal_mode is None:
+        # The REQUESTED goal_mode survives a failed start: without it a resume
+        # would derive goal_mode=False and silently drop `goal_mode_failed`.
+        goal_mode = bool(rec.get("goal_mode") or rec.get("goal_mode_requested"))
+    # 2026-12-31 (autodebug 20261231-1212): a resume starts a NEW run id, so the
+    # PREVIOUS attempt's durable goal must not stay `active` for ever — an orphan
+    # nobody pursues. Close it honestly (completed when its own check passed,
+    # else paused) and carry that fact onto the resumed child's result.
+    _superseded = None
+    if goal_mode:
+        _old_run = str(rec.get("run_id") or "").strip()
+        if _old_run:
+            try:
+                from longrun.plan import goal as _goal_mod
+                _old_goal = _goal_mod.load(_old_run)
+                if _old_goal and str(_old_goal.get("status") or "") == "active":
+                    _was_verified = bool(
+                        (_old_goal.get("verification") or {}).get("verified"))
+                    if _was_verified:
+                        _goal_mod.complete(
+                            _old_run, "superseded by the resumed run (verified)")
+                    else:
+                        _goal_mod.pause(
+                            _old_run,
+                            "superseded by the resumed run of child %s" % sid)
+                    _superseded = {"run_id": _old_run,
+                                   "status": "completed" if _was_verified else "paused"}
+            except Exception:  # noqa: BLE001 — closing an orphan never blocks a resume
+                _superseded = None
     return spawn(goal, parent_run_id=parent_run_id, max_steps=max_steps,
                  model=model, on_event=on_event, depth=depth, role=role,
                  session=session, subagent_id=sid, worktree=worktree,
-                 seed_history=rec.get("history") or [])
+                 seed_history=rec.get("history") or [], goal_mode=goal_mode,
+                 goal_superseded=_superseded)
+
+
+def _resumable(rec, running=False):
+    """True when a durable record is a restart victim worth re-entering.
+
+    A graceful drain parks a child (``termination="parked"``); a hard kill
+    (SIGKILL, crash, deadline exit) leaves it ``running`` or flipped to
+    ``interrupted`` by ``reconcile_orphans``. Both shapes describe the same
+    thing — a child a restart stopped mid-work whose record keeps its goal
+    and history — so survival treats them alike, exactly as a normal session
+    turn resumes from its checkpoint after either kind of stop.
+
+    A still-``running`` record counts only when ``running=True`` (the
+    collect() door, where no live entry exists): a live child's record also
+    reads ``running``, and the boot sweep must never re-enter it — at boot
+    ``reconcile_orphans`` has already flipped true orphans to
+    ``interrupted`` before the sweep runs.
+    """
+    if not isinstance(rec, dict):
+        return False
+    if rec.get("termination") == "parked":
+        return True
+    if rec.get("status") == "interrupted":
+        return True
+    return bool(running) and rec.get("status") == "running"
+
+
+def _resume_record(rec, timeout_s=None):
+    """Re-enter ONE restart-stopped child through the ``resume()`` door.
+
+    The ONE survival door (2026-12-31): the boot sweep and a parent's
+    ``collect()`` both come here, so a child is re-entered identically no
+    matter which notices first — claim-once (``_RESUME_CLAIMED``) plus the
+    live ``_running`` entry stop a duplicate spawn. Returns the resume()
+    result dict (``run_id`` set on success), or None when the child is
+    already live / claimed / has no goal. Never raises.
+    """
+    sid = str((rec or {}).get("id") or "").strip()
+    goal = str((rec or {}).get("goal") or "").strip()
+    if not sid or not goal:
+        return None
+    with _lock:
+        if sid in _running or sid in _RESUME_CLAIMED:
+            return None
+        _RESUME_CLAIMED.add(sid)
+    _keep_claim = False
+    try:
+        _box = {}
+
+        def _do_resume():
+            try:
+                _box["res"] = resume(
+                    sid, goal, parent_run_id=rec.get("parent"),
+                    max_steps=rec.get("max_steps"), model=rec.get("model"),
+                    role=rec.get("role"), session=rec.get("session"),
+                    worktree=rec.get("worktree"))
+            except Exception as e:  # noqa: BLE001
+                _box["err"] = e
+
+        _th = threading.Thread(target=_do_resume, daemon=True)
+        _th.start()
+        # None = wait forever; 0 = do not wait at all (review 2026-12-31:
+        # collect(timeout=0) must time out, not hang on the resume).
+        try:
+            _join_s = None if timeout_s is None else max(0.0, float(timeout_s))
+        except (TypeError, ValueError):
+            _join_s = None
+        _th.join(_join_s)
+        if _th.is_alive():
+            # Keep the claim until the thread actually finishes: releasing
+            # it now would let a second sweep/collect spawn the same child
+            # while this resume is still in flight (review 2026-12-31).
+            def _release_when_done():
+                _th.join()
+                with _lock:
+                    _RESUME_CLAIMED.discard(sid)
+
+            threading.Thread(target=_release_when_done, daemon=True).start()
+            _keep_claim = True
+            return {"subagent_id": None, "run_id": None, "goal": goal,
+                    "error": "resume timeout"}
+        if "err" in _box:
+            return {"subagent_id": None, "run_id": None, "goal": goal,
+                    "error": str(_box["err"])[:200]}
+        return _box.get("res")
+    except Exception as e:  # noqa: BLE001 — survival must never break a caller
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": str(e)[:200]}
+    finally:
+        if not _keep_claim:
+            with _lock:
+                _RESUME_CLAIMED.discard(sid)
+
+
+def resume_parked(before=None, max_n=3, background=False, on_done=None, timeout_s=10):
+    """Resume the subagent runs a harness restart PARKED (2026-12-29).
+
+    A shutdown park ends a run `done` with `termination="parked"` and the record
+    keeps its history — but nothing re-entered it after boot, so the parent was
+    told the child was interrupted and the work was dropped (measured: three
+    children of one session died this way). This sweep is the missing half: at
+    BOOT it re-enters each parked child through the SAME `resume()` door a caller
+    uses, with the record's own goal (the brief it was given), its parent, model,
+    role and worktree. Bounded (`max_n`) and fail-open — a resume that cannot
+    start is reported, never raised.
+
+    `before` bounds the sweep to records created before that timestamp so a run
+    parked by THIS boot is never re-entered. Returns {resumed, skipped}.
+    """
+    # Finding 2/3: explicit None (not `or`) so a configured 0 disables the
+    # sweep; background=True runs off the boot path in a daemon thread.
+    try:
+        _max = 3 if max_n is None else int(max_n)
+    except (TypeError, ValueError):
+        _max = 0
+    if _max <= 0:
+        return {"resumed": [], "skipped": []}
+    if background:
+        def _sweep_bg():
+            try:
+                _r = resume_parked(before=before, max_n=_max, background=False,
+                                   timeout_s=timeout_s)
+            except Exception as e:  # noqa: BLE001
+                _r = {"resumed": [], "skipped": [{"id": "", "why": str(e)[:200]}]}
+            if on_done is not None:
+                try:
+                    on_done(_r)
+                except Exception:  # noqa: BLE001
+                    pass
+        threading.Thread(target=_sweep_bg, daemon=True,
+                         name="resume-parked-sweep").start()
+        return {"resumed": [], "skipped": [], "background": True}
+    out = {"resumed": [], "skipped": []}
+    try:
+        if not os.path.isdir(SUBAGENT_DIR):
+            return out
+        cut = None
+        try:
+            cut = float(before) if before is not None else None
+        except (TypeError, ValueError):
+            cut = None
+        for fn in sorted(os.listdir(SUBAGENT_DIR)):
+            if len(out["resumed"]) >= _max:
+                break
+            if not fn.endswith(".json"):
+                continue
+            try:
+                from longrun.util.fswrite import read_json
+                rec = read_json(os.path.join(SUBAGENT_DIR, fn), None)
+            except Exception:  # noqa: BLE001 — unreadable is not ours to resume
+                continue
+            if not _resumable(rec):
+                continue
+            if cut is not None:
+                try:
+                    if float(rec.get("created") or 0) >= cut:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            sid = str(rec.get("id") or "").strip()
+            goal = str(rec.get("goal") or "").strip()
+            if not sid or not goal:
+                out["skipped"].append({"id": sid, "why": "no id/goal in the record"})
+                continue
+            # 2026-12-31: the ONE survival door — same claim-once re-entry a
+            # parent's collect() uses, so sweep and collect can never spawn
+            # the same child twice.
+            res = _resume_record(rec, timeout_s=timeout_s)
+            if res is None:
+                continue
+            if isinstance(res, dict) and res.get("run_id"):
+                out["resumed"].append({"id": sid, "run_id": res.get("run_id")})
+            else:
+                out["skipped"].append({"id": sid,
+                                       "why": str((res or {}).get("error") or "resume refused")[:200]})
+    except Exception:  # noqa: BLE001 — boot must never fail on a sweep
+        pass
+    return out
 
 
 def _repair_once(entry, errors, timeout):
@@ -1357,11 +1889,18 @@ def _repair_once(entry, errors, timeout):
         return None
 
 
-def collect(subagent_id, timeout=None):
+def collect(subagent_id, timeout=None, parent_session_id=None):
     """Wait for a subagent to finish and return the result.
 
     If timeout is None, blocks indefinitely (the main agent loop has a
     max_steps counter, so this is bounded in practice).
+
+    `parent_session_id` (b37ecbf39d16): when the chat caller passes its
+    session id, the wait is STEER-AWARE — it polls in slices and, on a
+    pending steer for that session, returns
+    {"ok": False, "steer_pending": True, ...} WITHOUT popping `_running`,
+    so the child keeps running and stays collectable while the parent acts
+    on the steer. Without it, the wait/timeout behaviour is unchanged.
 
     Returns: {"ok": bool, "result": ..., "trace": [...], "summary": str}
     """
@@ -1379,6 +1918,39 @@ def collect(subagent_id, timeout=None):
         # structured failure naming the interruption — never "not found" for
         # work that actually started (the JAG-533 phantom-absence shape).
         if rec and rec.get("status") is not None:
+            # 2026-12-31 (operator: subagents shall survive restarts like
+            # normal agents): a restart-stopped child (parked by a drain, or
+            # hard-killed and flipped to "interrupted"/left "running") is
+            # RE-ENTERED here through the same door the boot sweep uses —
+            # the sweep runs in the background AFTER parent turns resume, so
+            # without this a parent collecting first read the stale parked
+            # record and reported FAILED for work that was resumable. A
+            # refused/claimed resume falls through to the honest disk answer
+            # below. Never "not found" for work that started.
+            if _resumable(rec, running=True):
+                # Bound the re-entry by collect's own timeout (review
+                # 2026-12-31): a hung resume must not hang the collector.
+                _rt = None
+                if timeout is not None:
+                    try:
+                        _rt = max(0.0, float(timeout))
+                    except (TypeError, ValueError):
+                        _rt = None
+                _res = _resume_record(rec, timeout_s=_rt)
+                if isinstance(_res, dict) and _res.get("run_id"):
+                    with _lock:
+                        entry = _running.get(subagent_id)
+                    if entry is not None:
+                        # Re-enter collect(): the live entry now exists, so
+                        # it waits on the resumed child and returns its real
+                        # result, exactly as if no restart had happened.
+                        return collect(subagent_id, timeout=timeout,
+                                       parent_session_id=parent_session_id)
+                    else:
+                        # Spawned but not yet registered (or a stub): serve
+                        # the fresh durable record it just wrote.
+                        rec = load_record(subagent_id) or rec
+                # else: refused/claimed — the disk answer below stands.
             _fschema = rec.get("output_schema")
             _fvalid, _ferrs = None, []
             if _fschema is not None:
@@ -1394,7 +1966,7 @@ def collect(subagent_id, timeout=None):
             # 3e8386539bc2: replay the SAME honest verdict as the live path, so a child
             # recovered from disk after a restart is never called ok when it was
             # truncated (its `status` is "done" but its `termination` is not).
-            _fok, _ferr = _verdict(rec)
+            _fok, _ferr = _verdict(rec, rec.get("worktree"))
             if rec.get("status") in ("running", "interrupted"):
                 # D: the child never delivered — name the restart honestly
                 # instead of a bare verdict with an empty reason.
@@ -1405,6 +1977,10 @@ def collect(subagent_id, timeout=None):
             return {"ok": _fok, "status": rec.get("status"),
                     "error": str(rec.get("error") or _ferr)[:500],
                     "result": dict(rec), "trace": _ftrace,
+                    # 2026-12-30: the same goal VERDICT a live collect returns, so
+                    # a parent replaying a finished goal_mode child from disk after
+                    # a restart reads the same shape (no polling, one store).
+                    "goal": rec.get("goal_verdict"),
                     "summary": str(rec.get("summary") or ""),
                     "steps": rec.get("steps") or 0,
                     "subagent_id": subagent_id, "from_disk": True,
@@ -1414,9 +1990,35 @@ def collect(subagent_id, timeout=None):
                     "acceptance_ok": _acceptance.all_hold(_facc)}
         return {"ok": False, "error": "subagent %r not found" % subagent_id,
                 "schema_valid": None, "schema_errors": [], "schema_retries": 0}
-    if not entry["done"].wait(timeout=timeout):
-        return {"ok": False, "error": "subagent timeout", "subagent_id": subagent_id,
-                "schema_valid": None, "schema_errors": [], "schema_retries": 0}
+    # b37ecbf39d16 (autodebug 20261229-1830): steer-aware wait. The chat loop
+    # drains steers only at a step boundary, so one unbounded wait made a
+    # typed steer invisible until the child finished (measured 49 s late).
+    # Wait in slices; on a pending steer for the PARENT session return
+    # steer_pending WITHOUT popping `_running` — the child keeps running and
+    # stays collectable, and the caller acts on the steer now. No parent
+    # session (swarm/api/repair callers) -> timeout semantics unchanged.
+    _deadline = None if timeout is None else time.monotonic() + max(0.0, float(timeout))
+    while True:
+        if entry["done"].is_set():
+            break
+        if parent_session_id:
+            try:
+                from longrun.util import steering as _steering
+                _pending = _steering.has_steer(parent_session_id)
+            except Exception:  # noqa: BLE001 — a steer check must never break the wait
+                _pending = False
+            if _pending:
+                return {"ok": False, "steer_pending": True, "subagent_id": subagent_id,
+                        "error": "steer pending — child still running",
+                        "schema_valid": None, "schema_errors": [], "schema_retries": 0}
+        _slice = 0.5
+        if _deadline is not None:
+            _remain = _deadline - time.monotonic()
+            if _remain <= 0:
+                return {"ok": False, "error": "subagent timeout", "subagent_id": subagent_id,
+                        "schema_valid": None, "schema_errors": [], "schema_retries": 0}
+            _slice = min(_slice, _remain)
+        entry["done"].wait(timeout=_slice)
     # JAG-431r4b: pop the finished entry — _running/_DEPTH kept every completed
     # subagent forever (status() listed dead runs; both dicts grew unboundedly).
     with _lock:
@@ -1469,8 +2071,54 @@ def collect(subagent_id, timeout=None):
     # its step budget (or aborted) a success, and the caller then closed the
     # delegated step on a truncation (verified live on sub_5a7b03906a.json).
     _ok, _err = _verdict(result)
+    # 2026-12-30 (review): the goal VERDICT read and the ok override belong to a
+    # goal_mode child ONLY. A plain-brief child whose goal record was set later
+    # (via the `goal` action) must collect EXACTLY as before — the flag's promise
+    # is that WITHOUT it the behaviour is unchanged.
+    _gmf = entry.get("goal_mode_failed")
+    _gv = None
+    if entry.get("goal_mode") or _gmf:
+        if _gmf:
+            # NEVER a silent downgrade: the parent learns the durable goal was
+            # asked for and could NOT be started.
+            _ok = False
+            _err = _gmf
+        # 2026-12-31 (review): resolve the run id from the durable record first and
+        # only then from the state — GUARDED for both an object and a dict (a
+        # disk-replayed state is a dict; a bare `.id` raised AttributeError).
+        _grun = None
+        try:
+            _grun = ((load_record(subagent_id) or {}).get("run_id")
+                     or entry.get("run_id"))
+        except Exception:  # noqa: BLE001 — a record read never breaks collect
+            _grun = None
+        if not _grun:
+            _st = entry.get("state")
+            _grun = (_st.get("id") if isinstance(_st, dict)
+                     else getattr(_st, "id", None))
+        _gv = _goal_verdict(_grun)
+        if _gv is None and not _gmf:
+            # 2026-12-31 (review): a goal_mode child whose verdict cannot be read
+            # is NOT a success — `None` used to read as "no goal" and returned
+            # ok=True, a silent success on an unverified goal.
+            _ok = False
+            _err = ((_err + "; ") if _err else "") + \
+                   "goal verdict unreadable for this goal_mode child"
+        if _gv and not _gv.get("verified"):
+            # An unverified goal is NOT a delivered success, whatever it ended on.
+            _ok = False
+            _gm = _gv.get("missing")
+            _gm = ([str(m) for m in _gm[:6]] if isinstance(_gm, list)
+                   else ([str(_gm)] if _gm else []))
+            _err = _err or ("goal not verified: " + "; ".join(_gm)[:300])
     return {
-        "ok": _ok,
+        "ok": _ok, "goal": _gv,
+        "goal_mode": bool(entry.get("goal_mode")),
+        "goal_mode_requested": bool(entry.get("goal_mode_requested")),
+        "goal_mode_failed": _gmf or None,
+        # 2026-12-31: the PREVIOUS attempt's goal was closed by this resume —
+        # named on the result so the parent sees no orphan is left active.
+        "goal_superseded": entry.get("goal_superseded") or None,
         "status": result.get("status"),
         "error": str(result.get("error") or _err)[:500],
         "result": result,

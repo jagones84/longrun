@@ -65,6 +65,7 @@ runtime:
   stale_remediation_cooldown_secs: 600
   stale_remediation_max_attempts: 3
   stale_remediation_window_secs: 3600
+  worktree_idle_age_days: 3
   git_log_deadline_secs: 10
   git_log_cache_secs: 10
   diagnostics_cache_secs: 5
@@ -75,6 +76,10 @@ runtime:
   after_stage_shadow: 'on'
   conversation_health_mode: log-only
   inject_identical_cap: 1
+  autodebug_reverify_enabled: 1
+  autodebug_reverify_max_pins: 20
+  autodebug_graduation_threshold: 3
+  metrics_window_days: 7
 context:
   tool_obs_limit: 16000
   render_max: 200000
@@ -154,12 +159,14 @@ limits:
   offload_keep_days: 30.0
   fs_edit_max_edits: 50
   fs_edit_stale_guard: true
+  shell_rewrite_reads: false
   artifacts_list_limit: 5000
   skill_max_zip_bytes: 20971520
   skill_max_unzip_bytes: 62914560
   skill_max_files: 500
   graph_orphan_days: 14.0
   job_retries: 1
+  job_resuming_window_secs: 3600.0
   handoff_max_hops: 0
   session_inbox_max_events: 500
   team_local_slots: 1

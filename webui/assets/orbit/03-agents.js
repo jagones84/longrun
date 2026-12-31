@@ -280,6 +280,10 @@ class AgentsView {
       (voidP ? '<div class="small warnbox">This prompt is <b>EMPTY</b> — the agent runs on the bare ' +
         'system prompt with no role of its own. Write two or three lines and save.</div>' : "") +
       '<div class="small muted">Prompt — the role and a few behaviour notes for this session. It is the SAME <b>ROLE.md</b> you edit in the Sessions tab (Inspector &sect; Role): it is merged into the system prompt, never replaces it.</div>' +
+      /* 2026-12-31: the trigger's OWN home — the row's expanded body. Hover (desktop)
+         and this line (tap/click, every width) are the only places it is drawn; the
+         row itself no longer pays for it. */
+      (a.trigger ? '<div class="small muted atrig-full">\u21B3 call when: ' + esc(a.trigger) + '</div>' : "") +
       '<textarea class="inp" name="agent-prompt" aria-label="agent prompt (ROLE.md)" data-p="role" placeholder="Role: API designer&#10;- answer only with the endpoint list and JSON schema">' + roleText + '</textarea>' +
       '<div class="row" style="margin-top:6px;gap:6px"><button class="btn primary" data-save="' + esc(a.session) + '">save prompt</button>' +
       '<button class="btn ghost" data-genrole="' + esc(a.session) + '" title="draft this ROLE.md with AI — the harness knows this agent\u2019s name, team, model and reporting line">✨ generate</button>' +
@@ -307,7 +311,13 @@ class AgentsView {
     const ctxChip = (_ctxN == null || !isFinite(_ctxN)) ? ''
       : '<span class="actx' + (_ctxN >= 70 ? ' hot' : '') + '" title="context: '
         + _ctxN + '% of the budget">ctx ' + Math.round(_ctxN) + '%</span>';
-    return '<tr data-sid="' + esc(a.session) + '" data-grp="' + esc(grp) + '"' + (this.checked.has(a.session) ? ' class="msel"' : '') + hid + '>' +
+    /* 2026-12-31 (operator, phone screenshot: the agents table is bloated by each
+       row's "Call X when …" line): the trigger is NOT row content any more. On the
+       row it lives in the `title` only (hover, desktop); its full text is drawn in
+       the row's OWN expanded body (tap/click, every width), so the row stays one
+       compact name line and no information is lost. */
+    const trigTitle = a.trigger ? ' title="' + esc("call when: " + a.trigger) + '"' : "";
+    return '<tr data-sid="' + esc(a.session) + '" data-grp="' + esc(grp) + '"' + (this.checked.has(a.session) ? ' class="msel"' : '') + hid + trigTitle + '>' +
       '<td class="aid"><span class="aidbox"><span class="rowgrip" title="drag to reorder this agent">⋮⋮</span>' + idCell + run + '</span></td>' +
       '<td class="acell">' +
         '<button type="button" class="linklike" data-aedit="name" data-sid="' + esc(a.session) + '" title="edit name and role" aria-label="edit name and role"><span class="aname">' + esc(a.name || "\u2014") + '</span></button>' +
@@ -319,7 +329,6 @@ class AgentsView {
           // not open its prompt panel at all. It is ALWAYS the same button now;
           // an empty label shows "—" but still opens the ROLE.md editor.
             '<button type="button" class="linklike arole" data-aprompt="' + esc(a.session) + '" title="edit the agent\u2019s prompt (ROLE.md)" aria-label="edit prompt for ' + esc(a.name || a.session) + '">' + esc(a.role || "\u2014") + '</button>' +
-          (a.trigger ? '<span class="atrig muted small" title="call when: ' + esc(a.trigger) + '">\u21B3 ' + esc(a.trigger.length > 60 ? a.trigger.slice(0, 60) + "\u2026" : a.trigger) + '</span>' : "") +
           '<button type="button" class="linklike rep" data-aedit="reports_to" data-sid="' + esc(a.session) + '" title="reports to ' + esc(a.reports_to || "nobody") + '" aria-label="edit reports to">' + esc(repLabel) + '</button></span>' +
       '</td>' +
       '<td class="mcell"><button class="btn ghost mini cbtn' + (a.model ? '' : ' empty') + '" data-aedit="model" data-sid="' + esc(a.session) + '" title="model: ' + esc(a.model || "router default") + '" aria-label="edit model"><span class="cv" data-m="' + esc(a.model || "default") + '">' + esc(modelLabel) + '</span></button></td>' +

@@ -56,6 +56,11 @@ check("B a real dead repo path is flagged", _paths(_t) == ["src/longrun/gone_and
 _t2 = "Read `%s` first." % os.path.join(REPO, "definitely/not/here/real_file.py")
 check("B2 a real missing absolute path is flagged",
       _paths(_t2) == [os.path.join(REPO, "definitely/not/here/real_file.py")], _paths(_t2))
+# B3 (20261229-2352): a >120-char dead absolute path must still be flagged in
+# ANY checkout length — the old 120-char token cap blinded long-path worktrees.
+_long = os.path.join(REPO, "definitely/not/here/" + "x"*80 + "/real_file.py")
+check("B3 a >120-char dead absolute path is flagged", _paths("Read `%s` first." % _long) == [_long],
+      _paths("Read `%s` first." % _long))
 
 # ---- C) a REAL existing path is not flagged ---------------------------------
 _t3 = "The CLI lives in `src/longrun/core/forge.py`."

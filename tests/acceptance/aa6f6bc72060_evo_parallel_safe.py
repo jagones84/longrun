@@ -104,9 +104,13 @@ with tempfile.TemporaryDirectory() as d:
     for t in ts2:
         t.join()
     wins = [r for r in dup if r and r.get("ok")]
-    refusals = [r for r in dup if r and not r.get("ok")]
-    check("C two concurrent creates of the SAME name: one wins, one refuses (no collision)",
-          len(wins) == 1 and len(refusals) == 1,
+    reused = [r for r in dup if r and r.get("ok") and r.get("reused")]
+    fresh = [r for r in dup if r and r.get("ok") and not r.get("reused")]
+    # 2026-12-29: re-create is idempotent reuse, not refusal. Under the lock
+    # exactly one caller mints, the other reuses the same branch/worktree.
+    check("C two concurrent creates of the SAME name: one mints, one reuses (no collision)",
+          len(wins) == 2 and len(fresh) == 1 and len(reused) == 1
+          and len({r.get("branch") for r in wins}) == 1 and len({r.get("path") for r in wins}) == 1,
           [str((r or {}).get("error")) for r in dup])
 
     for k in ("LONGRUN_EVO_REPO", "LONGRUN_EVO_ROOT", "LONGRUN_EVO_BASE",

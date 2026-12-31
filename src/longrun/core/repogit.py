@@ -620,6 +620,7 @@ def _branch_added_commits(repo, target, branch, cap=80, merged_sha=""):
     out = []
     if not rng:
         return out
+    sid2aid = _session_agent_ids()
     r = _run(repo, ["log", "--reverse", "-n", str(int(cap)),
                     "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x1f%b%x1e", rng])
     if not r["ok"]:
@@ -631,7 +632,7 @@ def _branch_added_commits(repo, target, branch, cap=80, merged_sha=""):
         sha, ts, an, ae, cn, ce, subj = bits[:7]
         body = bits[7] if len(bits) > 7 else ""
         out.append({"sha": sha[:9], "ts": float(ts or 0), "subject": subj,
-                    "actor": _actor_of(an, ae, cn, ce, body)})
+                    "actor": _actor_of(an, ae, cn, ce, body, sid2aid=sid2aid)})
     return out
 
 
@@ -653,6 +654,7 @@ def _merges_of(repo, target, cap=400):
     out = []
     if not target:
         return out
+    sid2aid = _session_agent_ids()
     r = _run(repo, ["log", target, "-n", str(int(cap)), "--merges",
                     "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%s%x1f%b%x1e"])
     if not r["ok"]:
@@ -664,7 +666,7 @@ def _merges_of(repo, target, cap=400):
         sha, ts, an, ae, cn, ce, subj = bits[:7]
         body = bits[7] if len(bits) > 7 else ""
         out.append({"sha": sha[:9], "ts": float(ts or 0), "subject": subj,
-                    "actor": _actor_of(an, ae, cn, ce, body)})
+                    "actor": _actor_of(an, ae, cn, ce, body, sid2aid=sid2aid)})
     return out
 
 
@@ -1396,6 +1398,46 @@ def sweep_worktrees(repo, dry_run=False):
             "removed": removed, "kept": kept,
             "stdout": "swept %d, kept %d%s" % (len(removed), len(kept),
                                                " (dry run)" if dry_run else "")}
+
+
+def merged_open_worktrees(repo, target=None):
+    """READ-ONLY: the CLEAN, non-main worktrees whose branch is ALREADY MERGED.
+
+    2026-12-31 (operator: the "close-on-merge" rule was only WRITTEN, so five
+    worktrees sat open on branches already merged into the integration branch
+    because NOTHING observed the rule). This is the DERIVED, authoritative answer
+    the diagnostics warning and the sweep preview both read — never a guess: a
+    worktree qualifies when it is NOT the main checkout, holds a real branch
+    different from the checkout's own, is CLEAN (no uncommitted files), has NO
+    live owner, and its branch tip is an ANCESTOR of the target branch. The
+    ancestry test (`merge-base --is-ancestor`) is the authority; `ahead == 0` is a
+    cheap prefilter (an ancestor always rides `ahead 0`), never the verdict. A
+    dirty, detached, live-owned, main or not-yet-merged tree is NEVER returned.
+    Read-only; returns the `worktrees_report` rows so callers share one shape.
+    """
+    rep = worktrees_report(repo, target=target)
+    if not rep.get("ok"):
+        return []
+    tg = str(rep.get("target") or "").strip()
+    if not tg:
+        return []
+    out = []
+    for row in rep.get("worktrees") or []:
+        if row.get("main"):
+            continue
+        b = str(row.get("branch") or "").strip()
+        if not b or b == tg:
+            continue
+        if int(row.get("dirty") or 0) != 0:
+            continue
+        if row.get("alive") is True:
+            continue
+        ahead = row.get("ahead")
+        if isinstance(ahead, int) and ahead > 0:
+            continue
+        if bool(_run(repo, ["merge-base", "--is-ancestor", b, tg]).get("ok")):
+            out.append(row)
+    return out
 
 
 def salvage_worktree(repo, path, reason=None, include_untracked=True):
@@ -2678,6 +2720,15 @@ def worktree_add(repo, branch, path=None, create=None, base=None, session=""):
     # WHO opened this tree is data a path cannot carry: record it now, so the
     # ownership table answers owner + alive + orphan for an `agent` worktree too.
     owner_register(real, session)
+    # 2026-12-31 (tool-efficiency): record the creating session's ACTIVE worktree, so
+    # its RELATIVE paths resolve inside THIS tree (no `cd <worktree> &&` prefix).
+    # A lazy import keeps the session store off this module's load path; an empty
+    # session is a no-op, and recording never fails a worktree that was created.
+    try:
+        from longrun.memory import stores as _st
+        _st.set_session_worktree(session, real)
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
 
 
@@ -3342,6 +3393,9 @@ _NOREPLY = re.compile(r"(?:\d+\+)?([A-Za-z0-9][A-Za-z0-9-]*)@users\.noreply\.git
 #: avatar), `Generated-by:`/`Assisted-by:` name the TOOL. Most specific first.
 _TRAILER_KEYS = ("agent", "generated-by", "assisted-by", "co-authored-by")
 
+#: `A25` or `A25 · 0f3d55228d16` — the shape `_session_label` writes.
+_AGENT_TRAILER_RE = re.compile(r"^A(\d+)\s*(?:·\s*(\S+))?$")
+
 
 def _actor_rows():
     """The identity table — `data/actors.json` prepended to the shipped default."""
@@ -3378,13 +3432,58 @@ def _trailers(body):
     return out
 
 
-def _actor_of(author, author_email, committer, committer_email, body):
+def session_label(sid, sid2aid=None):
+    """`A<n> · <sid8>` for a session id — the ONE shape an `Agent:` trailer carries.
+
+    2026-12-31 (operator: *"that green code in src panel what is? The commit code or
+    the agent code? Agent code shall be used, the brief A# code"*): `evolve.commit`
+    stamped the raw calling run id, so the graph repeated `0f3d55228d16`. The
+    registry already maps that session to its A<n>, so ONE helper names the worker
+    both writers use (`_commit_actor` and the evolve tool) and the trailer is
+    readable in git history, not only in the panel.
+    """
+    sid = str(sid or "").strip()
+    if not sid:
+        return ""
+    m = _AGENT_TRAILER_RE.match(sid)
+    if m:                                   # already `A<n> · session` — never doubled
+        return sid
+    aid = str((sid2aid if sid2aid is not None else _session_agent_ids()).get(sid) or "")
+    # No registry row: the string is passed through UNTOUCHED — it may be an explicit
+    # name ("A36 Web UI Engineer"), never a session id to clip.
+    return (aid + " · " + sid) if aid else sid
+
+
+def _actor_label(val, sid2aid=None):
+    """The name the chip SHOWS: the A<n> agent code, never a raw 12-char session id.
+
+    Returns `(label, session)`: `session` is filled only when the trailer named a
+    session the registry knows, so the tooltip keeps the provenance the label drops.
+    """
+    raw = " ".join(str(val or "").split())
+    if not raw:
+        return raw, ""
+    m = _AGENT_TRAILER_RE.match(raw)
+    if m:
+        return "A" + m.group(1), (m.group(2) or "")
+    aid = str(((sid2aid if sid2aid is not None else _session_agent_ids())
+               or {}).get(raw) or "")
+    if aid:
+        return aid, raw
+    # A BARE hex id the registry has NO row for keeps its documented short 8-char form
+    # (it is an opaque run id, not a name); anything else is an explicit NAME and is
+    # shown whole, never clipped.
+    return (raw[:8] if re.match(r"^[0-9a-f]{8,}$", raw) else raw), ""
+
+
+def _actor_of(author, author_email, committer, committer_email, body, sid2aid=None):
     """WHO wrote this commit — an explicit trailer, else the committing identity.
 
-    Returns `{label, kind, app, github, source, trailer}`; `kind` is
+    Returns `{label, kind, app, github, source, trailer, session}`; `kind` is
     `agent`/`app`/`person`/`harness`/`unknown` and `source` says WHICH layer answered
     (`trailer` = the worker signed itself, `identity` = the git identity table,
-    `none` = no trace, so the caller shows nothing rather than a guess).
+    `none` = no trace, so the caller shows nothing rather than a guess). `sid2aid`
+    is the session -> A<n> map, read ONCE per caller (never per row).
     """
     tr = _trailers(body)
     for key in _TRAILER_KEYS:
@@ -3392,8 +3491,11 @@ def _actor_of(author, author_email, committer, committer_email, body):
         if not val:
             continue
         kind = "agent" if key == "agent" else "app"
-        return {"label": val[:60], "kind": kind, "app": (val if kind == "app" else "")[:40],
-                "github": "", "source": "trailer", "trailer": key}
+        label, sess = _actor_label(val, sid2aid) if kind == "agent" else (val[:60], "")
+        return {"label": label, "kind": kind,
+                "app": (val if kind == "app" else "")[:40],
+                "github": "", "source": "trailer", "trailer": key,
+                "session": sess}
     for who, email in ((committer, committer_email), (author, author_email)):
         m = _NOREPLY.search(str(email or ""))
         if m:
@@ -3461,6 +3563,7 @@ def log(repo, limit=MAX_LOG, skip=0, refs=False):
             return {"ok": True, "commits": [], "empty": True, "skip": s, "more": False}
         return {"ok": False, "commits": [], "error": r["err"] or "git log failed"}
     commits = []
+    sid2aid = _session_agent_ids()   # ONE registry read, never one per row
     for rec in (r["out"] or "").split("\x1e"):
         bits = rec.strip("\n").split("\x1f")
         if len(bits) < 10:
@@ -3478,7 +3581,8 @@ def log(repo, limit=MAX_LOG, skip=0, refs=False):
             # the SAME resolver the agent tool `git.log` returns, so the graph and the
             # tool cannot disagree (2026-12-09: the operator asked for the worker's
             # code/APP name beside every commit, not only the human's git name).
-            "actor": _actor_of(author, author_em, committer, committer_em, body),
+            "actor": _actor_of(author, author_em, committer, committer_em, body,
+                               sid2aid=sid2aid),
         })
     more = len(commits) > n
     return {"ok": True, "commits": commits[:n], "skip": s, "more": more}
@@ -3563,8 +3667,7 @@ def _commit_actor(repo):
         sid = sids[-1] if sids else ""        # the LATEST worker is the one committing
     if not sid:
         return ""
-    aid = str(_session_agent_ids().get(sid) or "")
-    return ((aid + " · ") if aid else "") + sid[:8]
+    return session_label(sid)
 
 
 def commit(repo, message):
@@ -3580,6 +3683,20 @@ def commit(repo, message):
     msg = str(message or "").strip()
     if not msg:
         return {"ok": False, "error": "empty commit message"}
+    # 2027-01-01 (operator mandate, Case 2): the source-control door is the OTHER
+    # lane that commits a visual artifact, so it obeys the SAME rule — one home
+    # (`harness/checks/visual_gate.gate`), never a second copy. A staged render
+    # with no recorded look is refused BEFORE git is invoked, with the reason.
+    try:
+        from longrun.harness.checks import visual_gate as _vg
+        _cached = _run(repo, ["diff", "--cached", "--name-only"])
+        _names = [ln.strip().strip('"')
+                  for ln in (_cached.get("out") or "").splitlines() if ln.strip()]
+        _ok, _why, _art = _vg.gate(_names)
+        if not _ok:
+            return {"ok": False, "error": _why, "visual_artifacts": _art}
+    except Exception:  # noqa: BLE001 — the gate must never break the commit door
+        pass
     if not _trailers(msg).get("agent"):
         who = _commit_actor(repo)
         if who:

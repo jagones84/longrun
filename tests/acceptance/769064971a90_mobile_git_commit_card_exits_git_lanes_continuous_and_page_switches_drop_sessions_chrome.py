@@ -77,9 +77,9 @@ _day_gap = CSS.find(".gitsc .gitgday { gap: 5px; }")
 check("B1 the phone day header shares the rows' 5px gap",
       _row_gap >= 0 and _day_gap >= 0 and 0 < _day_gap - _row_gap < 2000)
 check("B2 the expanded commit's lane gutter starts where the row's lane starts",
-      ".gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 21px; }" in CSS
-      and ".gitsc .gitcfiles.gitcfiles-lanes { padding-left: 18px; }" in CSS
-      and 0 < CSS.find(".gitsc .gitcfiles.gitcfiles-lanes { padding-left: 18px; }") - _day_gap < 2000)
+      ".gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 12px; }" in CSS
+      and ".gitsc .gitcfiles.gitcfiles-lanes { padding-left: 9px; }" in CSS
+      and 0 < CSS.find(".gitsc .gitcfiles.gitcfiles-lanes { padding-left: 9px; }") - _day_gap < 2000)
 check("B3 the class is emitted exactly when the gutter is drawn",
       "gitcfiles' + (laneGut ? \" gitcfiles-lanes\" : \"\")" in GIT)
 

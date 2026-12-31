@@ -427,20 +427,70 @@ step 1):
   `repeat_of: <id>`, or a class-key overlap the reader names `suspected` (a pointer, never a
   claim);
 - the `--FIXED` entries carrying no `pin:`/`pin_exempt:` — a close-protocol violation;
+- the FAILURE-MODE distribution (the FIXED enum on each entry's `failure_mode:`; the dominant
+  modes surface first — triage follows the dominant class, not the next stranger);
+- the GRADUATION clusters — a failure CLASS (one `failure_mode` + class slug) recurring past
+  `runtime.autodebug_graduation_threshold` is flagged `graduation: required` on each entry: it
+  needs a DETERMINISTIC guard, not another LLM-handled instance;
+- the MAINTENANCE metrics — opened / closed, mean-time-to-close (seconds), reopenings and the
+  maintenance share of activity (janitor round sessions ÷ sessions active in the period);
 - the per-day rounds (opened / closed / repeats) and a trend verdict that stays
   `not-enough-data` below 3 days of activity, so "better each round" is a number.
 
 `path` overrides the directory; `--json` prints the raw report (`counts`, `open`, `closed`,
-`repeats`, `rounds`, `trend`, `findings`); `--strict` turns the read into the round's OWN
-gate — it exits `1` while any `--FIXED` entry carries no `pin:`/`pin_exempt:`, so no unguarded
-fix can pass the janitor's round (2026-12-25: the read already NAMED the unguarded fixes, but
-nothing forced the round to fail on them). Otherwise reports exit `0` — it never writes,
+`repeats`, `failure_modes`, `graduations`, `maintenance`, `rounds`, `trend`, `findings`,
+`strict`); `--strict` turns the read into the round's OWN gate — it exits `1` while any
+`--FIXED` entry carries no `pin:`/`pin_exempt:`, pins a test id that resolves to NO file on
+disk, or records a `prediction_outcome:` that is not `verified` (pending/refuted), or any entry
+carries a `failure_mode:` outside the enum. Otherwise reports exit `0` — the read never writes,
 renames or deletes a register file.
 
+`--reverify` is the corpus re-verification (2026-12-31): it lists every `--FIXED` entry whose
+`pin:` names a minted test; with `--run` it executes them through the project's isolated battery
+runner (`tests/battery.sh`) and REOPENS IN PLACE (`status: open`, `occurrences` bumped,
+`reopened_at:`/`reopen_reason:`) each entry whose pin FAILED — a fix that stopped holding comes
+back to the open queue, never a rename (the data home is never moved). Bounded by
+`runtime.autodebug_reverify_max_pins`; gated by `runtime.autodebug_reverify_enabled`. The
+janitor round runs it as its closing step, then `--strict`.
+
 ```bash
-python3 forge.py autodebug          # the card for <data home>/autodebug
-python3 forge.py autodebug --json   # {"format":"longrun-autodebug-register/1","counts":{...},...}
-python3 forge.py autodebug --strict # exit 1 if any --FIXED entry is unguarded (the round's gate)
+python3 forge.py autodebug                  # the card for <data home>/autodebug
+python3 forge.py autodebug --json           # {"format":"longrun-autodebug-register/1","counts":{...},...}
+python3 forge.py autodebug --strict         # exit 1 if any --FIXED entry is unguarded/unproven
+python3 forge.py autodebug --reverify       # list the --FIXED pins (dry plan)
+python3 forge.py autodebug --reverify --run # re-run the pins; reopen the ones that fail
+```
+
+### The key-success-metrics rollup (`forge metrics`, `GET /api/metrics`)
+
+One local, read-only verb (no server, no token), added 2026-12-31. The agentic-AI
+map's metrics quadrant — task success rate, cost & latency per task, human escalation
+rate and tool-call accuracy — was fully recorded on disk but nothing ROLLED IT UP:
+the operator read the run ledger, goals, the HITL approval queue, the harness step
+records and the priced cost ledger by hand. `forge metrics` (and `GET /api/metrics`)
+turns them into one model over the last `--days` window (default
+`runtime.metrics_window_days`):
+
+- TASKS — `completed` (a run whose stored `failure_cause` is None, or a `completed`
+  goal), `failed` (a classified `failure_cause`), `abandoned` (a run that ended with
+  `interrupted`/`user_abort`, or a goal still `active`/`paused` in the window) and the
+  `success_rate` = completed / (completed + failed);
+- COST per task — the priced cost ledger's calls in the window (`usd_total`,
+  `usd_per_completed`, `tasks_with_cost`);
+- LATENCY per task — the run ledger's `duration_s` (mean, median, p50, p90, n);
+- ESCALATIONS — the HITL approval records in the window (raised = every status except
+  `auto_approved`, plus approved/denied/pending and `per_completed_task`);
+- TOOL CALLS — the harness step records in the window (`calls`, `errors`, `error_rate`;
+  a step with `ok` null is unknown, never an error);
+- BY AGENT — the same subset split per agent/session label.
+
+Every store is optional: an absent one is named under `sources` and its derived
+numbers stay `n/a` (never a fabricated 0). `--json` prints the raw rollup dict.
+
+```bash
+python3 forge.py metrics              # the rollup card (last 7 days)
+python3 forge.py metrics --days 30    # a wider window
+python3 forge.py metrics --json       # {"window_days":7,"tasks":{...},"sources":{...},...}
 ```
 
 ### Operator audit docs (`harness-audit`, `evals-baseline`, `golden-answers`)
@@ -889,7 +939,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `architect` | `forge architect [-h] [--session SESSION] [--limit LIMIT] [{status,reports,writes,access}] [target] [state]` | {status, reports, writes, access}; target? — access: the session id / AX; state? — access: on\\|off (grant/revoke the privilege); --session SESSION; --limit LIMIT |
 | `artifacts` | `forge artifacts [-h] [--session SESSION] [--kind KIND] [--q Q] [--scope {journal,workspace,sessions}] [--workspace WORKSPACE] [--limit LIMIT]` | --session SESSION; --kind KIND; --q Q; --scope {journal, workspace, sessions}; --workspace WORKSPACE; --limit LIMIT |
 | `attest` | `forge attest [-h] {identity,certificate,build,calls,accountability,measure,advise} [file]` | {identity, certificate, build, calls, accountability, measure, advise}; file? — JSON: {request}, {cert, federation}, {build, approved}, {call}, {entries}, {rows}, or {profile} |
-| `autodebug` | `forge autodebug [-h] [--json] [--strict] [path]` | path? — the register directory (default: <data home>/autodebug); --json — the raw report instead of the card; --strict — exit 1 when a --FIXED entry carries no pin:/pin_exempt: (the round's gate) |
+| `autodebug` | `forge autodebug [-h] [--json] [--strict] [--reverify] [--run] [path]` | path? — the register directory (default: <data home>/autodebug); --json — the raw report instead of the card; --strict — exit 1 when a --FIXED entry carries no pin:/pin_exempt:, pins a missing test, or records an unverified prediction; --reverify [--run] — list (and, with --run, execute) every --FIXED entry's pin, reopening the ones that fail |
 | `autonomy` | `forge autonomy [-h] {check} [file]` | {check}; file? — JSON: {actions:[{action, allowlist, ...}]} or a list |
 | `awareness` | `forge awareness [-h] {reduce,cost,best,regret,snapshot,choose,ablate,wilson,authority,audit,advise} [file]` | {reduce, cost, best, regret, snapshot, choose, ablate, wilson, authority, audit, advise}; file? — JSON: {observations}, {rows}, {arms}, or {record} |
 | `beliefprobe` | `forge beliefprobe [-h] {belief,categories,scaling,depth,judge,independence,reality,audit,advise} [file]` | {belief, categories, scaling, depth, judge, independence, reality, audit, advise}; file? — JSON: {rows}, {record}, or {profile} |
@@ -989,6 +1039,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `intent` | `forge intent [-h] {check,audit} [file]` | {check, audit}; file? — check: {declaration, effects}; audit: {entries} |
 | `intentc` | `forge intentc [-h] {validate,coverage,mcnemar,outcomes,bundling,targets,properties,audit,advise} [file]` | {validate, coverage, mcnemar, outcomes, bundling, targets, properties, audit, advise}; file? — JSON: {record}, {rows}, {b,c}, or {profile} |
 | `intentgraph` | `forge intentgraph [-h] {graph,scope,classify,audit,metrics,coupling,audit_record,advise} [file]` | {graph, scope, classify, audit, metrics, coupling, audit_record, advise}; file? — JSON: {record}, {call,graph,state}, {rows}, or {profile} |
+| `inter-agent-security` | `forge inter-agent-security [-h] {validate,audit,advise} [file]` | {validate, audit, advise}; file? — JSON: {handoffs:[{from?, to?, authenticated?, validated?, contract?, approval_recorded_before_transfer?, failed?, halted?}], max_depth?, max_turns?, max_spend?} or {handoff} or {profile} |
 | `invariants` | `forge invariants [-h]` |  |
 | `invocation` | `forge invocation [-h] {rates,wiring,severity,recovery,scoring,terminal,discrimination,advise} [file]` | {rates, wiring, severity, recovery, scoring, terminal, discrimination, advise}; file? — JSON: {rows, depth} or {profile} |
 | `jobs` | `forge jobs [-h] [--to TO] [--blocked-by BLOCKED_BY] [--agents AGENTS] [--coordinator COORDINATOR] [--mode MODE] [--deps DEPS] [--labels LABELS] [--priority PRIORITY] [--aim AIM] [--text TEXT] [--author AUTHOR] {ls,new,run,wake,get,set,comment} [value]` | {ls, new, run, wake, get, set, comment}; value?; --to TO; --blocked-by BLOCKED_BY; --agents AGENTS; --coordinator COORDINATOR; --mode MODE; --deps DEPS — worker DAG as JSON, e.g. '{"A69": ["A68"]}'; --labels LABELS — comma-separated tags (55e40a9f2961), e.g. 'security,ui'; --priority PRIORITY — 0-4 issue priority (55e40a9f2961), 0 = none; --aim AIM — new aim (jobs set, 55e40a9f2961); --text TEXT — comment text (jobs comment, e5e95e78dede); --author AUTHOR — comment author (jobs comment, e5e95e78dede; default operator) |
@@ -1008,12 +1059,14 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `memcredit` | `forge memcredit [-h] {credit,arbitrate,sparsity} [file]` | {credit, arbitrate, sparsity}; file? — JSON: {candidate, reference}, {candidates, budget}, or {rows} |
 | `memory` | `forge memory [-h] [--kind KIND] [--semantic] [--budget BUDGET] [--limit LIMIT] {store,search,forget,purge,surface,boundary,conflicts,ledger} [value] [value2]` | {store, search, forget, purge, surface, boundary, conflicts, ledger}; value?; value2?; --kind KIND; --semantic; --budget BUDGET — surface: token budget (rules are never dropped); --limit LIMIT |
 | `meta` | `forge meta [-h] [--n-candidates N_CANDIDATES] {run,status,best}` | {run, status, best}; --n-candidates N_CANDIDATES |
+| `metrics` | `forge metrics [-h] [--days DAYS] [--json]` | --days DAYS — window in days (default: runtime.metrics_window_days); --json — the raw rollup instead of the card |
 | `modelbudget` | `forge modelbudget [-h] [{report,audit,claim}] [file]` | {report, audit, claim}; file? — JSON: a claim record (audit), arms (claim) or a profile (report) |
 | `modelhandoff` | `forge modelhandoff [-h] {gate,signals,calibration,budget,pareto,handoff,recovery,saturate,audit,advise} [file]` | {gate, signals, calibration, budget, pareto, handoff, recovery, saturate, audit, advise}; file? — JSON: {features}, {rows}, {packet}, {record}, or {profile} |
 | `models` | `forge models [-h] [{ls,ensure}] [value]` | {ls, ensure}; value? |
 | `museprincipals` | `forge museprincipals [-h] {principals,precedence,access,selection,privacy_utility,meeting,conflict_effect,audit,advise} [file]` | {principals, precedence, access, selection, privacy_utility, meeting, conflict_effect, audit, advise}; file? — JSON: {record} or {profile} |
 | `mustsay` | `forge mustsay [-h] [file]` | file? — JSON: {baseline, conditioned, must_say?:[...]} |
 | `nums` | `forge nums [-h] [file]` | file? — JSON: {text, sources:[...]} |
+| `observation-continuity` | `forge observation-continuity [-h] {append-only,continuity,audit,advise} [file]` | {append-only, continuity, audit, advise}; file? — JSON: {observation_log:[{id?, date?, ts?, observed_at?}], observer_ok?, buffer_ok?, reflector_ok?, summarizer_ok?, failed_steps?, aborted?} or {record} or {profile} |
 | `opspolicy` | `forge opspolicy [-h] {realize,ground,affinity,route} [file]` | {realize, ground, affinity, route}; file? — JSON: {output, tools, guidance}, {claim, observations}, {rows}, or {models, learned} |
 | `optimizer` | `forge optimizer [-h] {runs} [n]` | {runs}; n? — how many runs (newest last) |
 | `optmemory` | `forge optmemory [-h] {record,continuity,advantage} [file]` | {record, continuity, advantage}; file? — JSON: {memory, edit}, {memory, target}, or {pairs} |
@@ -1214,6 +1267,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `api_meta` | `GET` | `/api/meta` |
 | `api_meta_get` | `GET` | `/api/meta?action=best` |
 | `api_meta_post` | `POST` | `/api/meta` |
+| `api_metrics` | `GET` | `/api/metrics` |
 | `api_model_ensure` | `POST` | `/api/model/ensure` |
 | `api_models` | `GET` | `/api/models` |
 | `api_orbit_sessions` | `POST` | `/api/orbit/sessions` |
@@ -1476,6 +1530,7 @@ are aliases of the same verbs.
 | POST | `/api/edits/approve` | `edits approve` |
 | POST | `/api/edits/reject` | `edits reject` |
 | GET | `/api/diagnostics` | `diagnostics` |
+| GET | `/api/metrics` | `metrics` |
 | GET | `/api/health` | `health` |
 | GET | `/api/threads` | `threads` |
 | GET | `/api/architect/status` | `architect status` |

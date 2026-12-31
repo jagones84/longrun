@@ -524,6 +524,38 @@ def turn_model(sess=None, model=None):
     return d
 
 
+def intent_model(sess=None, model=None):
+    """The model the precedence picks IGNORING the dead-provider guard.
+
+    ONE purpose: let a caller NOTICE that `turn_model` silently dropped the
+    operator's own pick — an explicit request model, else the session pin —
+    because its provider is KNOWN unreachable, and fell to the routed default.
+    2026-12-30 (operator, session `telegram`): a session pinned to
+    `deepseek:deepseek-flash` (the direct endpoint, blackholed from this DGX)
+    reached the provider as the OpenRouter default and the turn died on that
+    key's quota — reported to the operator as if his own DeepSeek pick had
+    failed. The substitution was invisible because the chat loop captured its
+    "requested" model AFTER `turn_model` had already substituted it.
+
+    Same precedence and the same `enforce` (allowed_models) step as
+    `turn_model`; the ONLY difference is that a dead provider does not drop the
+    ref. So `intent_model(...) != turn_model(...)` exactly when the
+    dead-provider guard was what stood between the operator's pick and the
+    default — the case worth a notice. Returns None when no explicit/pin ref is
+    in play (the routed default is nobody's pick). Never raises.
+    """
+    cand = model or None
+    if not cand:
+        if isinstance(sess, dict):
+            cand = sess.get("model")
+        elif isinstance(sess, str) and sess:
+            try:
+                cand = (_srv().load_session(sess) or {}).get("model")
+            except Exception:  # noqa: BLE001 — a missing store must not break routing
+                cand = None
+    return enforce(cand) or None
+
+
 def runtime_facts(sess=None, model=None):
     """Who answers THIS turn: the model ref, provider, local flag and endpoint.
 
@@ -814,6 +846,21 @@ def _vision_model(cfg):
     except Exception:  # noqa: BLE001 — vision is optional, never a failure
         m = ""
     return m if (m and _model_allowed(m, cfg)) else None
+
+
+def vision_model(config=None):
+    """The configured vision model ref (a `vision` role pin, else the knowledge
+    index's `image_caption_model`), or None.
+
+    Public accessor over `_vision_model`: the harness feeds this ref to
+    `model/vision.caption` when it must describe an image for a session whose
+    model cannot read pixels. Config-only by design — no model is hardcoded here.
+    """
+    cfg = _cfg_or(config) if config is not None else load_config()
+    try:
+        return _vision_model(cfg)
+    except Exception:  # noqa: BLE001 — vision is optional, never a failure
+        return None
 
 
 def route_step(kind, role=None, signals=None, text=None, ontology=None,

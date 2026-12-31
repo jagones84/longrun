@@ -44,6 +44,7 @@ from longrun.util.dataio import as_int as _int
 from longrun.util.fswrite import write_text  # 383b95642f8b: atomic editor Save
 from longrun.util.textkit import action_args  # 2026-12-08: a malformed `args` is {}
 from longrun.util.steering import clear_stale_abort  # the abort inbox's public clear
+from longrun.util.steering import reactivate as _reactivate_stop  # the wake-up on an explicit turn
 from longrun.tools import approvals
 from longrun.interop import mcp
 from longrun.tools import registry
@@ -802,7 +803,7 @@ def _workspace_is_object_field(tool):
             or str(tool).startswith("workspace."))
 
 
-def _inject_workspace(tool, args, workspace):
+def _inject_workspace(tool, args, workspace, session=None):
     """(args to dispatch, args the caller actually asked for).
 
     JAG-163: the session workspace IS the tool's working directory, so it is
@@ -812,12 +813,24 @@ def _inject_workspace(tool, args, workspace):
     and the recorded trace has the caller's args; injecting into the same object
     used to make an exact repeat of a non-idempotent call unmatchable. The
     dispatch copy also never aliases the caller's (or trace entry's) dict.
+
+    2026-12-31 (tool-efficiency): when the session has an ACTIVE worktree (a linked
+    tree it created), THAT is the working directory for RELATIVE paths — the
+    session workspace is replaced by the worktree, so an agent works inside its own
+    tree without prefixing every call with `cd <worktree> &&`. An explicit
+    `workspace`/`cwd` in `args` still wins (this only sets the default), and a
+    session with no worktree keeps the workspace byte-for-byte.
     """
+    if session:
+        _wt = registry.session_worktree(session)
+        if _wt:
+            workspace = _wt
     if workspace and "workspace" not in args and not _workspace_is_object_field(tool):
         dispatch = dict(args or {})
         dispatch["workspace"] = workspace
         return dispatch, dict(args or {})
     return args, args
+
 
 
 def tool_action(st, tool, args, on_event, workspace=None, hist=None):
@@ -834,7 +847,7 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
     # this, `shell` fell back to the per-run scratch dir (data/sandbox/<run>) and
     # the agent explored an empty folder, never the project it was asked about.
     # A tool whose `workspace` is the object's TARGET folder is never injected.
-    args, _judged_args = _inject_workspace(tool, args, workspace)
+    args, _judged_args = _inject_workspace(tool, args, workspace, session=run_id)
     spec = registry.tool_spec(tool)
     if spec is None:
         obs = "unknown tool %r — available: %s" % (tool, ", ".join(registry.tool_names()))
@@ -1129,6 +1142,45 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
 def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, workspace=None,
                obs_max=1600, hist=None, allow=None, scope_name=None, announce=True,
                trace=None, autonomous=False, untrusted_door=False):
+    """Observability wrapper around `_gated_call_impl` (2026-12-31).
+
+    EVERY lane (chat loop, POST /api/tools/call, plan runner, ACP) goes
+    through this one door, so this is where an in-flight call becomes a
+    live object: registered in `core.toolrun` (listed by
+    `/api/tools/running` for the whole execution, however long) and
+    heartbeated with a `tool.progress` event every 30s past the first
+    30s. Before this wrapper a long inline call emitted NOTHING between
+    `tool.call` and `tool.result` — a working turn and a dead turn were
+    indistinguishable on every surface (operator report 2026-12-31).
+    Registration/heartbeat are best-effort and can never fail the call.
+    """
+    _tr_token, _tr_stop = None, None
+    try:
+        from longrun.core import toolrun as _toolrun
+        _tr_token = _toolrun.register(run_id, tool, args)
+        _tr_stop = _toolrun.start_progress(run_id, tool, args)
+    except Exception:  # noqa: BLE001 — observability never blocks a call
+        _tr_token, _tr_stop = None, None
+    try:
+        return _gated_call_impl(
+            tool, args, run_id=run_id, wait=wait, by=by, timeout=timeout,
+            workspace=workspace, obs_max=obs_max, hist=hist, allow=allow,
+            scope_name=scope_name, announce=announce, trace=trace,
+            autonomous=autonomous, untrusted_door=untrusted_door)
+    finally:
+        try:
+            if _tr_stop is not None:
+                _tr_stop()
+            if _tr_token is not None:
+                from longrun.core import toolrun as _toolrun
+                _toolrun.unregister(_tr_token)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _gated_call_impl(tool, args, run_id=None, wait=True, by="api", timeout=None, workspace=None,
+               obs_max=1600, hist=None, allow=None, scope_name=None, announce=True,
+               trace=None, autonomous=False, untrusted_door=False):
     """One-shot gated tool call used by POST /api/tools/call and the chat loop.
 
     `announce` (round 88): whether this call publishes the `tool.result` event.
@@ -1203,7 +1255,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     args = normalize_tool_args(tool, dict(args or {}))
     # JAG-163: run the tool INSIDE the session workspace (see tool_action above).
     # A tool whose `workspace` is the object's TARGET folder is never injected.
-    args, _judged_args = _inject_workspace(tool, args, workspace)
+    args, _judged_args = _inject_workspace(tool, args, workspace, session=run_id)
     # I-1: an explicit scope wins; otherwise the SESSION's org role decides, so a
     # delegated turn (job assignment / cross-session dispatch) cannot use a tool
     # its role was never granted. Unregistered sessions resolve to (None, None).
@@ -1987,6 +2039,31 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         except Exception as e:  # noqa: BLE001 — graph must never break the run
             _publish("graph.error", run=st.id, error=str(e))
     last_sig, repeated = None, 0
+    # 6352140d9b35: signatures already nudged once for no-progress. The first
+    # identical repeat is not executed; the model gets a strategy-change nudge.
+    # A repeat of the SAME signature after its nudge stops the run (bounded).
+    _no_progress_nudged = set()
+
+    def _preserve_last_state(_act, _action):
+        _obs = ""
+        _note = ""
+        for _e in reversed(st.trace or []):
+            if not isinstance(_e, dict):
+                continue
+            if not _obs and _e.get("observation"):
+                _obs = str(_e["observation"])[:500]
+            if not _note and isinstance(_e.get("detail"), str) and _e["detail"].strip():
+                _note = _e["detail"].strip()[:500]
+            if _obs and _note:
+                break
+        if not _note and isinstance(_act, dict) and isinstance(_act.get("detail"), str):
+            _note = _act["detail"].strip()[:500]
+        _state = {"last_action": _action, "last_observation": _obs,
+                  "last_note": _note, "last_tool": (_act.get("tool") if isinstance(_act, dict) else None)}
+        st.last_state = _state
+        st.last_error = _obs or _note or ("no progress: %r repeated" % (_action,))
+        return _state
+
     # M5: per-run frequency guard (one instance, dies with the run).
     freq = _ToolFreq.from_config()
     freq_warned = set()
@@ -2340,25 +2417,35 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                     repeated += 1
                 else:
                     repeated, last_sig = 1, sig
-            if repeated >= 2:
-                # BUG-005 (2026-12-13): the guard used to report only the
-                # repeated ACTION name, never the cause, so the operator had
-                # to open the trace to learn what actually failed. Carry the
-                # last observation into the summary and a dedicated field.
-                last_obs = ""
-                for entry in reversed(st.trace):
-                    if isinstance(entry, dict) and entry.get("observation"):
-                        last_obs = str(entry["observation"])[:200]
-                        break
+            if repeated >= 2 and not _malformed:
+                _state = _preserve_last_state(act, action)
+                if sig not in _no_progress_nudged:
+                    _no_progress_nudged.add(sig)
+                    _nudge = ("NO_PROGRESS: the same action was repeated without new "
+                              "information. Do not repeat it. Change strategy: try a "
+                              "different tool/action, inspect the last observation, "
+                              "or finish with what you have. Last state: %s" % (_state,))
+                    _publish("agent.no_progress_nudged", run=st.id, action=action, last_state=_state)
+                    try:
+                        on_event("agent.no_progress_nudged", run=st.id, action=action, observation=_nudge)
+                    except Exception:  # noqa: BLE001 — a nudge publish must not kill the run
+                        pass
+                    st.trace.append({"i": i + 1, "thought": thought, "action": action,
+                                     "observation": _nudge, "no_progress_nudge": True,
+                                     "detail": str(act.get("detail") or "")})
+                    hist.append({"role": "user", "content": _nudge})
+                    continue
+                last_obs = str(_state.get("last_observation") or "")[:200]
                 summary = "no progress: %r repeated; concluding run (%s)" % (
                     action, last_obs or "no observation")
-                st.last_error = last_obs
+                st.last_error = last_obs or str(_state.get("last_note") or "")
+                st.last_state = _state
                 st.summary, st.status, st.termination = summary, "done", "no_progress"
                 on_event("agent.finish", run=st.id, summary=summary,
-                         termination=st.termination, no_progress=True)
-                _publish("agent.no_progress", run=st.id, action=action)
+                         termination=st.termination, no_progress=True, last_state=_state, last_error=st.last_error)
+                _publish("agent.no_progress", run=st.id, action=action, last_state=_state)
                 st.trace.append({"i": i + 1, "thought": thought, "action": "finish",
-                                 "summary": summary})
+                                 "summary": summary, "last_state": _state})
                 _record_metrics()
                 return _result(st, goal, model, hist)
 
@@ -2378,6 +2465,7 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                                    "instead of repeating the same kind of call."
                                    % (_n, _d["count"], freq.window)})
                     if _d["decision"] == "hard_stop":
+                        _state = _preserve_last_state(act, action)
                         summary = "loop capped: %s called %d times (window %d)" % (
                             _n, _d["count"], freq.window)
                         st.summary, st.status, st.termination = summary, "done", "no_progress"
@@ -2481,8 +2569,15 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
         # run ends `done` with termination="parked" so `collect`/`_verdict` name
         # the restart honestly, the finish action never ran, and the session's
         # steering flag is untouched (E: a park is NOT an operator stop).
+        # 2026-12-29: the old text promised an automatic resume and NOTHING did
+        # it — a parked child was lost every restart. Now `subagent.resume_parked`
+        # re-enters it at the next boot; the record keeps the history as the
+        # fallback and the parent can always continue it with subagent.resume.
         summary = ("parked: harness shutdown or restart requested at step %d; "
-                   "the work resumes after the restart" % len(st.trace))
+                   "the run is re-entered at the next boot (resume_parked) — its "
+                   "record keeps the history, so it can also be continued with "
+                   "subagent.resume (subagent_id %s)"
+                   % (len(st.trace), st.id))
         st.summary = summary
         st.status = "done"
         st.termination = "parked"
@@ -2655,6 +2750,8 @@ def _result(st, goal, model, history=None):
         prm_report = None
     return {"run_id": st.id, "goal": goal, "model": model, "status": st.status,
             "termination": st.termination,
+            "last_error": getattr(st, "last_error", None),
+            "last_state": getattr(st, "last_state", None),
             "summary": st.summary, "trace": st.trace, "prm": prm_report,
             "failures": failed_tool_calls(st.trace),
             "acceptance": getattr(st, "acceptance", None),
@@ -2787,6 +2884,11 @@ class LocalApi:
         # that ran after the planner, wiping a Stop pressed in between); a Stop
         # pressed DURING this turn is KEPT (same rule as the HTTP doors).
         clear_stale_abort(sess["id"], time.time())
+        # 2026-12-31: an explicit turn WAKES a stopped session (attributable).
+        try:
+            _reactivate_stop(sess["id"], by="operator")
+        except Exception:  # noqa: BLE001 — never block a turn on the wake-up
+            pass
         try:
             reply, mdl = srv.chat_once(sess, message, model)
         except Exception as e:  # noqa: BLE001
@@ -3069,7 +3171,16 @@ def handle(handler, method, path, qs, body):
                                      "footprint": registry.footprint(),
                                      "approvals": approvals.stats()})
         if path == "/api/tools/running":
-            return _r(handler, 200, {"running": sandbox.running()})
+            # 2026-12-31: sandbox jobs AND in-flight gated calls on ONE
+            # surface. Before, this listed only sandbox jobs, so a long
+            # inline tool (the common case) was invisible here too.
+            _running = list(sandbox.running())
+            try:
+                from longrun.core import toolrun as _toolrun
+                _running += _toolrun.list_running()
+            except Exception:  # noqa: BLE001 — the sandbox half still answers
+                pass
+            return _r(handler, 200, {"running": _running})
         # ROUND 180: the composer strip lists the SHELL background jobs (the ones a
         # `shell {background:true}` call detaches). Tool jobs and agent runs keep
         # their own endpoints (the RH Feed section) — one list per object kind.
@@ -7100,7 +7211,8 @@ def git_worktree(body) -> dict:
     # door serves every caller (the create-worktree contract predates the tool verb).
     res = repogit.worktree_add(target["root"], b.get("branch") or b.get("name"),
                                path=b.get("path"),
-                               create=b.get("create"), base=b.get("base"))
+                               create=b.get("create"), base=b.get("base"),
+                               session=b.get("session"))
     if res.get("ok"):
         _publish("git.worktree", session=b.get("session"), worktree=res.get("worktree"),
                  branch=res.get("branch"), created=res.get("created"),

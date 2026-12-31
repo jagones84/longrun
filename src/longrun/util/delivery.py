@@ -23,10 +23,10 @@ import time
 
 from longrun.util import paths as _paths
 
-_SENDS = {}
+_SENDS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 _SENDS_KEEP = 256
-_WATCHING = set()
+_WATCHING: set[str] = set()
 
 # `sessions.send` idempotency (I-3): a retried send (same sender, same target,
 # same `idempotency_key`) returns the ORIGINAL message_id with
@@ -285,7 +285,7 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
                                                 message_id=message_id)))}
 
 
-def wait_on(message_id, timeout_secs=180):
+def wait_on(message_id, timeout_secs=180, caller_session=None):
     """Block bounded until the peer's turn for `message_id` ends.
 
     The sanctioned replacement for sleep/poll loops: store reads only, no
@@ -388,29 +388,48 @@ def wait_on(message_id, timeout_secs=180):
                     "reply": reply,
                     "stdout": ("peer completed; response follows:\n" + reply
                                if reply else "peer completed without a final text reply")}
+        if caller_session:
+            # 8b96d68f741a: steer-aware wait (mirrors subagent.collect). On a
+            # pending steer for the CALLER return early WITHOUT dropping the
+            # _SENDS record — the message_id stays valid and waitable.
+            try:
+                from longrun.util import steering as _steering
+                _pending = _steering.has_steer(caller_session)
+            except Exception:  # noqa: BLE001 — a steer check must never break the wait
+                _pending = False
+            if _pending:
+                return {"ok": True, "state": "running", "steer_pending": True,
+                        "message_id": message_id, "session": rec["session"],
+                        "job": rec.get("job"),
+                        "stdout": ("steer pending — peer still running. Act on "
+                                   "the steer now; wait again with this "
+                                   "message_id to collect the reply.")}
         if time.monotonic() >= deadline:
             return {"ok": True, "state": "running",
                     "message_id": message_id, "session": rec["session"],
                     "stdout": ("peer is still working. Continue your own work, inspect "
                                "with sessions.read, then wait again with "
                                "this message_id.")}
-        time.sleep(0.25)
+        time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
 
 
-def abort(target):
+def abort(target, by="", reason=""):
     """HARD abort the target's live run: chat turn + background runs.
 
     Steer redirects, abort stops — separate flags, separate verbs. The
     permission ran BEFORE this call, in the caller.
+
+    2026-12-31: records a DURABLE stop (`mark_stopped`), not only the in-process
+    flag, so the stop survives a `systemctl restart` (which used to erase the
+    flag and let boot re-fire the turn). `by`/`reason` are the attribution.
     """
     target = str(target or "").strip()
     if not target:
         return {"ok": False, "error": "session required"}
     from longrun.util import steering as _steering
     from longrun.core import api_v02 as _api
-    _steering.push_abort(target, "delegate_stop")
+    _steering.mark_stopped(target, by=by, reason=reason or "delegate_stop")
     aborted = _api.abort_all_runs(only_session=target)
+    _tail = ("%d live run(s) aborted" % len(aborted)) if aborted else "no live background run"
     return {"ok": True, "session": target, "aborted_runs": aborted,
-            "stdout": ("stop[%s]: session abort flag set%s."
-                       % (target, ("; %d live run(s) aborted" % len(aborted))
-                          if aborted else "; no live background run"))}
+            "stdout": "stop[%s]: durable stop recorded; %s" % (target, _tail)}

@@ -29,7 +29,9 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "src"))
-os.environ["LONGRUN_DATA"] = tempfile.mkdtemp(prefix="sf-1157-")
+_TMP_DATA = tempfile.mkdtemp(prefix="sf-1157-")
+os.environ["LONGRUN_DATA_DIR"] = _TMP_DATA   # 2026-12-30: LONGRUN_DATA is dead (paths.py reads *_DIR)
+os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_TMP_DATA, "sessions")
 os.environ["LONGRUN_OPTIMIZER"] = "0"
 
 from longrun.core import server  # noqa: E402  (imported FIRST: breaks the cycle)

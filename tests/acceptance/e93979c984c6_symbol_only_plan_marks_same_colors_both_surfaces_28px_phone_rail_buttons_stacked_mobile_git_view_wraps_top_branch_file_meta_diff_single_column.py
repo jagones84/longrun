@@ -76,9 +76,15 @@ check("git top bar wraps at low width",
       ".gitsc .git-top { flex-wrap: wrap;" in _g)
 check("branch picker takes its own line",
       ".gitsc .git-branch { flex: 1 1 100%;" in _g)
-check("file rows wrap meta under the name",
-      ".gitsc .gitrow { flex-wrap: wrap;" in _g
-      and ".gitsc .gitdir { flex: 1 1 100%;" in _g)
+# INTENT CHANGE 2026-12-31 (operator, phone screenshot: the Changes list ate the
+# panel — three lines per changed file): the row does NOT stack its meta under the
+# name any more. It stays ONE line at every width, the directory ellipsizing inline
+# after the name. The pin now guards that one-line row (see d6eaf763c578).
+check("file rows keep their meta on ONE line (phone too)",
+      ".gitsc .gitrow { flex-wrap: wrap;" not in _g
+      and ".gitsc .gitdir { flex: 1 1 100%;" not in _g
+      and ".gitsc .gitname { flex: 0 1 auto; }" in _g
+      and ".gitsc .gitdir { flex: 1 2 auto; }" in _g)
 check("compare diff collapses to one column",
       ".diffhead, .diffrow { grid-template-columns: 1fr; }" in _g)
 

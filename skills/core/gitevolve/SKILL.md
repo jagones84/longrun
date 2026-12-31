@@ -15,7 +15,7 @@ always: true
 - **Detect first, never nest.** `git rev-parse --git-dir` vs `--git-common-dir` (`pwd -P`): equal = create; different = already linked. Non-empty `--show-superproject-working-tree` = submodule, normal.
 - **Where.** Operator preference; else `.worktrees/`/`worktrees/` (gitignored: `git check-ignore -q`), then `~/.config/superpowers/worktrees/<project>/`.
 - **Gitignored paths cannot be delivered via an evolve worktree** — `evolve.commit` refuses them: `.longrun/rules/` gitignored+NUCLEOUS_PROTECTED (protected≠versioned); use sanctioned door (`rules.save` / `improve.propose(scope=project)`).
-- **Fallback+baseline.** `worktree add` denied: say so, work in place. Auto-detect setup, run suite once: RED=stop.
+- **Fallback+baseline.** `worktree add` denied: say so, work in place. Run the suite once: RED=stop.
 - **Close merged:** `git worktree remove <path>` + `git branch -d <branch>` (`-d`, never `-D`; never non-empty).
 - **RETIRE never-mergeable** (`--no-merged`=ANCESTRY): prove (`git cherry -v <target> <branch>` all `-`/recorded rejection) → `git tag -a evo/restore-<slug> <branch> -m "<why>"` → `git branch -D <branch>`. Never `-D` untagged/mergeable.
 
@@ -34,7 +34,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 ## Tool map
 
 - `evolve`: status · prepare · create · list · diff · commit · review · overlaps · plan · rebase · continue · abort · merge · abandon · rollback · restore_trunk · failure/ack-failure.
-- `git`: run/status/log/diff/compare · branches · tags · worktrees · unmerged · conflicts · notes · note_add · salvage (`include_untracked:false`) · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · sweep (`dry_run`) · tag_create/delete/push · fork · cherry_pick/revert/reset.
+- `git`: run/status/log/diff/compare · branches · tags · worktrees · unmerged · conflicts · notes · note_add · salvage · review · branch_create/delete/rename/switch · worktree_add/remove/prune/lock/unlock · sweep (`dry_run`) · tag_create/delete/push · fork · cherry_pick/revert/reset.
 
 ## State · UNMERGED · notes
 
@@ -44,7 +44,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 **Notes** (`refs/notes/longrun`, no rewrite): read `git.notes` BEFORE touching a branch, `note_add` to write. An unmerged branch without a `git.note_add` reason is a defect.
 
-**Parallel**: one capability/branch, SMALL, UNIQUE `name`/caller, merge early+sequentially. New test id = CONTENT-hash (`scripts/new_test.py`).
+**Parallel**: one capability/branch, SMALL, UNIQUE `name`, merge early+sequentially. New test id = CONTENT-hash (`scripts/new_test.py`).
 
 ## A tree you did not create — commit FIRST, then judge
 
@@ -61,9 +61,9 @@ Same-file branches do NOT merge in any order.
 
 ## Product-only commits · WebUI
 
-**Deliveries are scratch, never root files.** Delivery/report/summary docs go ONLY to `<workspace>/.longrun/scratch/` — never as new files at the shared-checkout root or any tracked path. Every agent runs `git status --short` at START and END of its turn and moves/deletes any untracked root file it created before finishing; a turn ending with new untracked root files is a defect. `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; an end-of-turn `git status` sweep is mandatory. Scratch deliveries are proven by the turn write-record/read-back, never by git status; a status surface listing `.longrun/scratch` as changes/untracked is a bug there (`repogit.status`) — fix it there.
+**Deliveries are scratch, never root files.** Delivery/report/summary docs go ONLY to `<workspace>/.longrun/scratch/` — never at the shared-checkout root or any tracked path. Every agent runs `git status --short` at START and END and moves/deletes any untracked root file it created; a turn ending with new untracked root files is a defect. `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; an end-of-turn `git status` sweep is mandatory. Scratch deliveries are proven by the turn write-record/read-back, never by git status; a status surface listing `.longrun/scratch` as changes/untracked is a bug there (`repogit.status`) — fix it there.
 
-**Commit only what the PRODUCT ships.** Ask of every path whether the standard codebase NEEDS it to build, run or be tested: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
+**Commit only what the PRODUCT ships.** Ask of every path whether the codebase NEEDS it to build, run or be tested: scratch (`*.patch_*.py`), generated output, logs, caches, backups never committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (stays on disk) + a `.gitignore` rule so it cannot come back.
 
 After `webui/**` lands, CALL `webui.reload` (or `harness.reload`) so every tab reloads ITSELF — never leave a "click to reload" chip, never ask F5 (owner: `promoted/webui.publish_reload`). `browser` text-only → PROOF is Chrome DevTools MCP, or `not verified`.
 
@@ -85,7 +85,10 @@ The battery needs NO restart (imports disk); restart LIVE only via `harness.rest
 
 ## Blast radius · cause-first
 
-Live in prompt `## Change discipline`/`## Git workflow`; git-specific: dependent moves SAME commit (code+pin+spec, why), unupdated consumer=defect, unrelated breakage reported not fixed, no land with diagnostic standing.
+Live in prompt `## Change discipline`/`## Git workflow`; git-specific: a dependent moves in the SAME commit (code+pin+spec, why), an unupdated consumer is a defect, unrelated breakage is reported never fixed in the same diff.
+
+- **No land with a diagnostic error standing.** An `error`/`warning` from `harness.self {action:"diagnostics"}`, or a red `check.sh` design ratchet (coupling / encapsulation / cohesion), BLOCKS the land until remediated and re-read clean — 
+- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch it BEFORE fixing the reported instance, then the instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land meanwhile; the block above applies to a diagnostic whose checker is sound.
 
 ## Liveness
 

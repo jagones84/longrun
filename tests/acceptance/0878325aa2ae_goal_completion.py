@@ -66,9 +66,13 @@ check("goal mode recovers instead of stopping on no progress",
 # 2026-11-02: recovery is BOUNDED. A model that repeats the same call through two
 # recovery rounds ends the turn instead of spinning until the 1 h wall clock (measured
 # live on a goal turn that repeated `self.tools` for minutes). The goal stays active.
+# 2026-12-29: the goal arm now spends a bounded `no_progress_recoveries` budget
+# BEFORE the honest stop (operator: agents must not be blocked by no progress while
+# work remains). The stop is asserted with the budget SPENT.
 _hopeless = keepgoing.decide(
     open_nodes=1, rounds=0, stale=4, started=0, now=1,
-    goal_mode=True, goal_complete=False, override=_LIMITS)
+    goal_mode=True, goal_complete=False, override=_LIMITS,
+    no_progress_recoveries_used=int(keepgoing.cfg(_LIMITS).get("no_progress_recoveries", 0)))
 check("goal mode stops after the recovery budget is spent (no_progress)",
       _hopeless["continue"] is False and _hopeless["reason"] == "no_progress",
       _hopeless)

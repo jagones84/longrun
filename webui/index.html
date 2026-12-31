@@ -131,8 +131,14 @@
        stay in the rail's #apprBtn → the approvals inbox, one row per session. -->
   <button class="pill sbox" id="apprPill" hidden data-call="openApprovalSettings"
           title="tool approval mode — click to set it (Settings › Tools &amp; approvals › Approval mode)"></button>
+  <!-- 2026-12-30 (operator, mobile screenshot: "the 'remains loop: on/off' TEXT pill must be
+       an ICON like its neighbours, with a mouse-over tooltip that names it"): the words left
+       the bar. The repeat glyph (the rail's 17px / stroke-1.8 recipe) is the control and the
+       STATE rides on it — accent fill when on, dim outline when off (`aria-pressed`) — while
+       the tooltip still spells out what the loop does, so hover keeps defining it. -->
   <button class="pill sbox" id="remainsPill" data-call="toggleRemainsLoop"
-          title="remains loop — click to toggle">remains loop: off</button>
+          aria-pressed="false" aria-label="remains loop: off — click to toggle"
+          title="remains loop: off — after the final answer, a non-empty REMAINS block starts a new turn on this session (bounded by remains max rounds). Click to toggle."><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2.6 20.4 6 17 9.4"/><path d="M3.6 12V9.6A3.6 3.6 0 0 1 7.2 6h13.2"/><path d="M7 21.4 3.6 18 7 14.6"/><path d="M20.4 12v2.4a3.6 3.6 0 0 1-3.6 3.6H3.6"/></svg></button>
   <!-- RH-27 (operator, 2026-11-03): the settings gear LEFT the topbar — it now lives
        in the chat tool rail (#toolsBar), pinned level with the send button, found the
        same way on desktop and on a phone. Only the search stays up here. -->
@@ -555,27 +561,6 @@
           <button class="ghost" id="micBtn" title="voice input (Alt+X) — browser speech-to-text (Chrome/Edge; needs a microphone + permission); stops after 3s of silence" aria-label="voice input"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5a3.2 3.2 0 0 0 3.2-3.2V6.2a3.2 3.2 0 0 0-6.4 0v5.1A3.2 3.2 0 0 0 12 14.5Z"/><path d="M6.4 11.2a5.6 5.6 0 0 0 11.2 0"/><path d="M12 16.8V20"/></svg></button>
           <button id="sendBtn" data-call="sendOrStop" title="send (Enter — Shift+Enter for a newline)" aria-label="send">↑</button>        </div>
       </div>
-    </div>
-    <div id="tabbar">
-      <!-- 2026-11-01: monochrome SVG icons, 20px above a 10.5px label — the standard
-           bottom navigation. They were five COLOUR EMOJI (a speech bubble, a folder,
-           a check, a bar chart, an antenna) and the folder reads as "unknown icon"
-           the moment the label is clipped. -->
-      <button data-tab="chat" class="active" data-call="openTab" data-args='["chat"]' aria-label="chat"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5A8.5 8.5 0 0 1 12.5 20H8l-4.5 3v-3.8A8.5 8.5 0 1 1 21 11.5Z"/></svg><span>chat</span></button>
-      <button data-tab="sessions" data-call="openTab" data-args='["sessions"]' aria-label="sessions"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12.4 9 4.5 9-4.5"/></svg><span>sessions</span></button>
-      <!-- 2026-12-16 (operator: "how to open the editor? it's not intuitive"): the editor
-           had NO entry point on a phone — its toggle lives on the desktop rail, which the
-           bottom bar never named. Same 20px anatomy; the file-code glyph is the rail's.
-           One function: it drives the SAME dock toggle (`SparkEditorToggle`). -->
-      <button data-tab="editor" data-call="openTab" data-args='["editor"]' aria-label="editor"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5Z"/><path d="M14.5 3v4.5H19"/><path d="m10.4 12.6-1.9 1.9 1.9 1.9"/><path d="m13.6 12.6 1.9 1.9-1.9 1.9"/></svg><span>editor</span></button>
-      <button data-tab="tasks" data-call="openTab" data-args='["tasks"]' aria-label="tasks"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.6 6 1.3 1.3L7.4 4.7"/><path d="m3.6 12 1.3 1.3 2.5-2.6"/><path d="m3.6 18 1.3 1.3 2.5-2.6"/></svg><span>tasks</span></button>
-      <button data-tab="context" data-call="openTab" data-args='["context"]' aria-label="context"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20h17"/><path d="M7 20v-6M12 20V7.5M17 20v-9.5"/></svg><span>context</span></button>
-      <!-- 2026-12-10 (operator: the mobile bottom bar shall also carry the GIT source
-           panel icon): one more tab, same 20px anatomy — the branch glyph is the one
-           the rail jump already uses (twin surfaces, one icon). It opens the right
-           drawer focused on Source Control, like tasks opens it on Plan. -->
-      <button data-tab="git" data-call="openTab" data-args='["git"]' aria-label="git"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="9" r="2.2"/><path d="M6.5 8.2v7.6M8.7 6h6.6a2.2 2.2 0 0 1 2.2 2.2v.6"/></svg><span>git</span></button>
-      <button data-tab="feed" data-call="openTab" data-args='["feed"]' aria-label="feed"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.7 8.7a4.7 4.7 0 0 0 0 6.6M15.3 15.3a4.7 4.7 0 0 0 0-6.6M5.7 5.7a9 9 0 0 0 0 12.6M18.3 18.3a9 9 0 0 0 0-12.6"/></svg><span>feed</span></button>
     </div>
   </div>
   <aside id="toolsBar" data-col="tools" hidden aria-label="chat tools">
@@ -1469,6 +1454,27 @@
     </div>
   </aside>
 </main>
+    <div id="tabbar">
+      <!-- 2026-11-01: monochrome SVG icons, 20px above a 10.5px label — the standard
+           bottom navigation. They were five COLOUR EMOJI (a speech bubble, a folder,
+           a check, a bar chart, an antenna) and the folder reads as "unknown icon"
+           the moment the label is clipped. -->
+      <button data-tab="chat" class="active" data-call="openTab" data-args='["chat"]' aria-label="chat"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5A8.5 8.5 0 0 1 12.5 20H8l-4.5 3v-3.8A8.5 8.5 0 1 1 21 11.5Z"/></svg><span>chat</span></button>
+      <button data-tab="sessions" data-call="openTab" data-args='["sessions"]' aria-label="sessions"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12.4 9 4.5 9-4.5"/></svg><span>sessions</span></button>
+      <!-- 2026-12-16 (operator: "how to open the editor? it's not intuitive"): the editor
+           had NO entry point on a phone — its toggle lives on the desktop rail, which the
+           bottom bar never named. Same 20px anatomy; the file-code glyph is the rail's.
+           One function: it drives the SAME dock toggle (`SparkEditorToggle`). -->
+      <button data-tab="editor" data-call="openTab" data-args='["editor"]' aria-label="editor"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5Z"/><path d="M14.5 3v4.5H19"/><path d="m10.4 12.6-1.9 1.9 1.9 1.9"/><path d="m13.6 12.6 1.9 1.9-1.9 1.9"/></svg><span>editor</span></button>
+      <button data-tab="tasks" data-call="openTab" data-args='["tasks"]' aria-label="tasks"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.6 6 1.3 1.3L7.4 4.7"/><path d="m3.6 12 1.3 1.3 2.5-2.6"/><path d="m3.6 18 1.3 1.3 2.5-2.6"/></svg><span>tasks</span></button>
+      <button data-tab="context" data-call="openTab" data-args='["context"]' aria-label="context"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20h17"/><path d="M7 20v-6M12 20V7.5M17 20v-9.5"/></svg><span>context</span></button>
+      <!-- 2026-12-10 (operator: the mobile bottom bar shall also carry the GIT source
+           panel icon): one more tab, same 20px anatomy — the branch glyph is the one
+           the rail jump already uses (twin surfaces, one icon). It opens the right
+           drawer focused on Source Control, like tasks opens it on Plan. -->
+      <button data-tab="git" data-call="openTab" data-args='["git"]' aria-label="git"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="9" r="2.2"/><path d="M6.5 8.2v7.6M8.7 6h6.6a2.2 2.2 0 0 1 2.2 2.2v.6"/></svg><span>git</span></button>
+      <button data-tab="feed" data-call="openTab" data-args='["feed"]' aria-label="feed"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.7 8.7a4.7 4.7 0 0 0 0 6.6M15.3 15.3a4.7 4.7 0 0 0 0-6.6M5.7 5.7a9 9 0 0 0 0 12.6M18.3 18.3a9 9 0 0 0 0-12.6"/></svg><span>feed</span></button>
+    </div>
 <div class="backdrop" id="backdrop" data-call="closeAside"></div>
 <div id="settingsWin" role="dialog" aria-labelledby="settingsTitle" hidden>
   <div class="sw-head">

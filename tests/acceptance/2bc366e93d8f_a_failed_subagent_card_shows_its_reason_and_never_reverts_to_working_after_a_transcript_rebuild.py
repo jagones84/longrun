@@ -87,9 +87,10 @@ function el(tag) {
   return { tag, className: "", innerHTML: "", textContent: "", title: "",
     dataset: {}, children: [], open: false,
     classList: { add() {}, remove() {} }, style: {},
+    get firstChild() { return this.children[0] || null; },
     querySelector() { return null; }, querySelectorAll() { return []; },
-    appendChild(c) { this.children.push(c); }, setAttribute() {},
-    addEventListener() {} };
+    appendChild(c) { this.children.push(c); }, insertBefore(c) { this.children.unshift(c); },
+    setAttribute() {}, addEventListener() {} };
 }
 function mkCard() {
   const card = el("div");
@@ -109,6 +110,9 @@ function mkCard() {
   };
   card._body.querySelector = (sel) => {
     if (sel === ".subagent-kids") return card._kids;
+    if (sel === ":scope > .sub-fail") {
+      return card._body.children.find(c => c.className === "sub-fail") || null;
+    }
     return null;
   };
   return card;
@@ -116,8 +120,10 @@ function mkCard() {
 const document = { createElement: (t) => el(t) };
 const SUB_STATE = Object.create(null);
 const _subStatus = eval("(" + grab("_subStatus") + ")");
+const _subFailLine = eval("(" + grab("_subFailLine") + ")");
 const _subDone = eval("(" + grab("_subDone") + ")");
 const _subBind = eval("(" + grab("_subBind") + ")");
+const failRowOf = (card) => card._body.children.find(c => c.className === "sub-fail") || null;
 const out = [];
 function ck(n, ok, d) { out.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (ok ? "" : " :: " + d)); }
 
@@ -129,8 +135,14 @@ const stA = _subBind(a, "sub_x", true);
 ck("C0 the live bind creates the working chip",
    !!chipOf(a) && chipOf(a).textContent === "working", chipOf(a) && chipOf(a).textContent);
 _subDone(stA, false, 0, "role 'coder' requires a worktree hint");
-ck("C1 live chip names the reason",
-   chipOf(a).textContent === "failed: role 'coder' requires a worktree hint", chipOf(a).textContent);
+// 2026-12-31 (operator screenshot): the chip is the short status word and the
+// WHOLE reason rides a wrapping .sub-fail row in the card body (a phone has no
+// hover for the title). The reason must still be ON the card, not lost.
+ck("C1 live chip reads the short status word",
+   chipOf(a).textContent === "failed", chipOf(a).textContent);
+ck("C1b the live card body carries the WHOLE reason in a .sub-fail row",
+   !!failRowOf(a) && failRowOf(a).textContent.indexOf("role 'coder' requires a worktree hint") >= 0,
+   failRowOf(a) && failRowOf(a).textContent);
 ck("C2 live chip carries the error class", chipOf(a).className === "tc-substat err", chipOf(a).className);
 
 // reload: the transcript is rebuilt and the SAME sid binds a NEW card
@@ -139,8 +151,9 @@ const stB = _subBind(b, "sub_x", false);
 ck("C3 the rebuilt card does NOT read 'working'",
    !!chipOf(b) && chipOf(b).textContent !== "working" && chipOf(b).textContent !== "",
    chipOf(b) && chipOf(b).textContent);
-ck("C4 the rebuilt card keeps the reason",
-   chipOf(b).textContent === "failed: role 'coder' requires a worktree hint", chipOf(b).textContent);
+ck("C4 the rebuilt card keeps the reason (in the .sub-fail row)",
+   !!failRowOf(b) && failRowOf(b).textContent.indexOf("role 'coder' requires a worktree hint") >= 0,
+   failRowOf(b) && failRowOf(b).textContent);
 ck("C5 the rebuilt chip carries the error class", chipOf(b).className === "tc-substat err", chipOf(b).className);
 ck("C6 the full reason stays in the tooltip",
    chipOf(b).title === "role 'coder' requires a worktree hint", chipOf(b).title);

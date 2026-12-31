@@ -25,7 +25,7 @@ This pin locks:
 
 Deterministic: no model, no network. The create-reuse check runs against
 the REAL repo state read-only (branch existence only, no mint).
-Run: python3 tests/acceptance/a25c20261229_no_progress_causes_fixed.py
+Run: python3 tests/acceptance/0a654d44f3b3_no_progress_causes_fixed.py
 """
 import os
 import sys
@@ -42,6 +42,7 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
 
+os.environ["LONGRUN_EVO_ENABLED"] = "1"  # test seam: reach reuse path, not SELF_EVOLUTION_OFF
 from longrun.core import evolution as EV  # noqa: E402
 
 # A: pick a branch that exists in this repo (the integration branch's own

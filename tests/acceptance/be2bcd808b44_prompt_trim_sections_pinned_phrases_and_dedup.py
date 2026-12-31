@@ -7,7 +7,7 @@ src/longrun/ change with NO test change. This pin asserts the compressed text
 still carries every pinned phrase, the dedup moves of 7e00e2d1 hold (one home
 per concept), and prompts.py still compiles and imports.
 
-Run: python3 tests/acceptance/pts20261228_prompt_trim_sections_pinned_phrases_and_dedup.py
+Run: python3 tests/acceptance/be2bcd808b44_prompt_trim_sections_pinned_phrases_and_dedup.py
 """
 import io
 import os

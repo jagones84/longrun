@@ -88,7 +88,15 @@ _bg_loader = _inspector[_inspector.index("async function _loadBgJobs()"):
 check("the workspace path is a link to the exact job terminal tab",
       "termSelect" in _inspector.splitlines()[0:30].__str__()
       and 'data-bgtab="' in _panel and 'j.cwd' in _panel
-      and "bgjob:" in _panel and 'focusInsp("terminal")' in _panel)
+      and "bgjob:" in _panel and '_railOpenInsp("terminal")' in _panel)
+# 2026-12-31 (operator, phone: the batch-process path link "does nothing, doesn't open
+# the relevant terminal in mobile"): `focusInsp` expands the section but never opens the
+# RIGHT DRAWER — and on a phone the inspector IS a drawer. The link must surface the
+# rail (`_railOpenInsp`: drawer on a phone, un-collapse on a desktop column).
+check("the path link SURFACES the rail, not only the section (drawer on a phone)",
+      '_railOpenInsp("terminal")' in _panel and '_railOpenInsp("feed")' in _panel
+      and 'focusInsp("terminal")' not in _panel and 'focusInsp("feed")' not in _panel,
+      _panel[:400])
 check("background polling updates in place and keeps path links stable",
       "_bgPanelSignature" in _bg_loader and "_updateBgPanel()" in _bg_loader)
 check("background-log tabs are read-only, not an input shell",

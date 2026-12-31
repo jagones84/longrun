@@ -53,6 +53,13 @@ TELEGRAM_TITLE = "Telegram"
 #: already drives; it keeps its OWN transcript (the round log) and is NOT stateless.
 JANITOR_SESSION_ID = "bfd5e48fdc50"
 JANITOR_TITLE = "Janitor (autofix)"
+#: 2026-12-31 (operator): the Doc Keeper is the second pinned resident of the
+#: same idea — the recurring round that REVISES the documents against the code
+#: and keeps their freshness dates honest. Its session id is the one the
+#: `doc-keeper` routine drives (`orchestrate/doc_keeper.py`); it keeps its own
+#: transcript (the round log) and is NOT stateless.
+DOC_KEEPER_SESSION_ID = "doc-keeper"
+DOC_KEEPER_TITLE = "Doc Keeper"
 #: Titles the janitor carried BEFORE the operator's 2026-12-17 rename: a store
 #: written under one of these is repaired to `JANITOR_TITLE` at boot, the same
 #: one-time rule the Architect's `_LEGACY_TITLE` follows.
@@ -65,6 +72,7 @@ RESIDENTS = (
     (ARCHITECT_SESSION_ID, ARCHITECT_TITLE, True, True),
     (TELEGRAM_SESSION_ID, TELEGRAM_TITLE, False, False),
     (JANITOR_SESSION_ID, JANITOR_TITLE, False, True),
+    (DOC_KEEPER_SESSION_ID, DOC_KEEPER_TITLE, False, True),
 )
 #: The ONE set of resident SYSTEM sessions. Every "is this a system session?"
 #: question (`is_system_session`, the access gates, `coordinator_scope`) reads
@@ -465,7 +473,7 @@ TOOL_SCHEMAS = {
         ),
         "type": "object",
         "properties": {
-            "aim": {"type": "string", "description": "The job's AIM (delegation brief), in plain language. `goal` is a legacy alias."},
+            "aim": {"type": "string", "description": "The job's AIM (delegation brief), in plain language. `goal` is a legacy alias. For a CHILD run, the `subagent` harness action takes `goal_mode:true` to give that child a durable /goal objective (same verifier; verdict on the collected result)."},
             "goal": {"type": "string", "description": "Legacy alias of `aim` (older clients/models)."},
             "coordinator": {"type": "string", "description": "Coordinator agent ID/name (optional)."},
             "agents": {"type": "array", "description": "Worker agent IDs/names. When you name workers, exactly those run; when omitted, the coordinator's org team runs."},
@@ -3109,36 +3117,12 @@ def _team_models_set(args):
 #: repeat cap (which needs a FAILED signature) ever fired. The guard sits at the
 #: tool boundary, refuses with the EXACT cause, and its refusal now ALSO feeds the
 #: existing `failed_repeat_cap` (one error signature) as a second arm.
-_PLACEHOLDER_AIM_MARKERS = (
-    "dummy", "placeholder", "do not create", "dont create", "tbd",
-    "lorem ipsum", "xxx", "yyy", "zzz", "asdf",
-)
-#: An aim below this size is a LABEL, not a task ("fix it", "job1").
-_MIN_AIM_CHARS = 8
-_MIN_AIM_WORDS = 2
 
 
 def _placeholder_aim_reason(aim):
-    """The EXACT reason `aim` is a placeholder/label, or "" when it is plausible.
-
-    Conservative by construction: an aim is refused only when it is BELOW the size
-    floor, or when — with every placeholder marker removed — fewer than TWO real
-    words remain ("dummy-placeholder-do-not-create-3" → nothing left; but
-    "replace the dummy fixture with real data" keeps six real words and passes).
-    The cause is named, so the model reads WHY instead of a bare "refused".
-    """
-    words = [w for w in aim.split() if w]
-    if len(aim) < _MIN_AIM_CHARS or len(words) < _MIN_AIM_WORDS:
-        return ("it is %d char(s)/%d word(s) — a label, not a task"
-                % (len(aim), len(words)))
-    lowered = re.sub(r"[^a-z0-9]+", " ", aim.lower())
-    stripped = lowered
-    for marker in _PLACEHOLDER_AIM_MARKERS:
-        stripped = stripped.replace(marker, " ")
-    leftover = [w for w in stripped.split() if not w.isdigit() and len(w) > 1]
-    if len(leftover) < 2:
-        return ("apart from placeholder words it names no WORK (%r)" % aim[:60])
-    return ""
+    """Delegate to the shared guard (util.textkit.placeholder_reason)."""
+    from longrun.util import textkit as _tk
+    return _tk.placeholder_reason(aim)
 
 
 def _open_job_cap():
@@ -3491,6 +3475,19 @@ def _job_get(args, caller=None):
     return {"ok": True, "job": job}
 
 
+def _job_read(jid):
+    """Read one job through the overlay door, tolerating a stubbed registry.
+
+    20261230-1851: `job.wait` reads through `JOBS.read` (the overlay: a failed
+    attempt whose session is still live reads `resuming`). A test that swaps
+    `JOBS` for a minimal fake exposing only `get` must keep working — the door
+    degrades to `get` instead of raising `AttributeError`.
+    """
+    from longrun.orchestrate import jobs as jobs_mod
+    reader = getattr(jobs_mod.JOBS, "read", None) or jobs_mod.JOBS.get
+    return reader(jid)
+
+
 def _job_wait(args, caller=None):
     """Block server-side until a job reaches a terminal state, then report it.
 
@@ -3512,7 +3509,10 @@ def _job_wait(args, caller=None):
     except (TypeError, ValueError):
         timeout = 600.0
     timeout = max(5.0, min(timeout, 3600.0))
-    job = jobs_mod.JOBS.get(jid)
+    # 20261230-1851: read through the READ door (`read`), so a failed ATTEMPT whose
+    # session is still live reads `resuming` — non-terminal — and the wait keeps
+    # waiting instead of returning a verdict about a turn that is still running.
+    job = _job_read(jid)
     if not job:
         return _not_found("job", jid)
     scope = None if args.get("_peer_call") else job_scope(caller)
@@ -3521,9 +3521,30 @@ def _job_wait(args, caller=None):
                              "job %s has none of your team in it" % jid)
     terminal = ("done", "partial", "error")
     deadline = _time.monotonic() + timeout
-    while str((jobs_mod.JOBS.get(jid) or {}).get("status")) not in terminal:
+    _steer_session = str(args.get("caller_session") or caller or "").strip()
+    while str((_job_read(jid) or {}).get("status")) not in terminal:
+        if _steer_session:
+            # 8b96d68f741a: steer-aware wait (mirrors subagent.collect). Poll
+            # in 0.5s slices; on a pending steer for the caller return early
+            # WITHOUT dropping the job — it stays waitable via job.wait.
+            try:
+                from longrun.util import steering as _steering
+                _pending = _steering.has_steer(_steer_session)
+            except Exception:  # noqa: BLE001 — a steer check must never break the wait
+                _pending = False
+            if _pending:
+                live = _job_read(jid) or {}
+                return {"ok": True, "job": jid, "steer_pending": True,
+                        "status": str(live.get("status") or "running"),
+                        "state": "waiting",
+                        "notified": dict(live.get("notified") or {}),
+                        "stdout": ("steer pending — job %s still %s. Act on "
+                                   "the steer now; call job.wait again with "
+                                   "this job to collect it."
+                                   % (jid, str(live.get("status") or "running"))),
+                        "backend": "host", "sandboxed": False}
         if _time.monotonic() >= deadline:
-            live = jobs_mod.JOBS.get(jid) or {}
+            live = _job_read(jid) or {}
             return {"ok": True, "job": jid,
                     "status": str(live.get("status") or "running"),
                     "state": "waiting",
@@ -3534,8 +3555,8 @@ def _job_wait(args, caller=None):
                                % (jid, str(live.get("status") or "running"),
                                   int(timeout))),
                     "backend": "host", "sandboxed": False}
-        _time.sleep(2.0)
-    final = jobs_mod.JOBS.get(jid) or {}
+        _time.sleep(0.5)
+    final = _job_read(jid) or {}
     try:
         notice = jobs_mod.JOBS._notice_text(final)
     except Exception:  # noqa: BLE001 — the digest is additive, never a failure
@@ -3544,10 +3565,30 @@ def _job_wait(args, caller=None):
     # they fit the notice bound (the notice itself now carries them);
     # on overflow the bounded notice stands. stdout names the result so
     # a caller reading only stdout still receives the output.
+    # 20261230-1851: a FAILED run keeps its verdict visible. The old join preferred
+    # `result` over `error`, so a failed worker that had left any partial reply read
+    # as if it had answered — the failure vanished from the wait result.
+    def _run_line(aid, run):
+        run = run or {}
+        state = str(run.get("state") or "")
+        text = str(run.get("result") or "")
+        err = str(run.get("error") or "")
+        # 20261230-1851: the overlay rewrites a STILL-LIVE failed run to
+        # `resuming` and keeps its verdict under `attempt_state` — the join must
+        # still say the attempt failed, never present it as a plain answer.
+        if state == "failed" or str(run.get("attempt_state") or "") == "failed":
+            head = "%s [%s]: %s" % (aid,
+                                     "resuming" if state == "resuming" else "failed",
+                                     err or text)
+            if err and text and text.strip() != err.strip():
+                head += "\n%s" % text
+            return head
+        return "%s: %s" % (aid, text or err)
+
     _full = "\n\n".join(
-        "%s: %s" % (aid, (run or {}).get("result") or (run or {}).get("error") or "")
+        _run_line(aid, run)
         for aid, run in list((final.get("runs") or {}).items())
-        if str((run or {}).get("state")) in ("done", "failed")
+        if str((run or {}).get("state")) in ("done", "failed", "resuming")
         and ((run or {}).get("result") or (run or {}).get("error")))
     _result = _full if _full and len(_full) <= 1800 else notice[:1800]
     return {"ok": True, "job": jid, "status": str(final.get("status") or ""),

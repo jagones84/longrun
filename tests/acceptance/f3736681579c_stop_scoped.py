@@ -107,7 +107,11 @@ check("D1 the server still aborts ONLY the named session on the scoped path",
       # with the abort-provenance work so a stop never accuses the human), so the old
       # `push_abort(sid)` substring was stale and this pin was RED on the base commit
       # (`309004e2`). The session is still NAMED — the intent is unchanged.
-      "push_abort(sid" in _ab and "abort_session_processes(sid)" in _ab
+      # 2026-12-31 (INTENT CHANGE): the scoped Stop is now DURABLE — the named
+      # session is stopped through `mark_stopped(sid, by="operator", ...)`, which
+      # records the durable marker AND the in-process flag. The session is still
+      # NAMED and only it is touched; the writer's NAME moved.
+      "mark_stopped(sid" in _ab and "abort_session_processes(sid)" in _ab
       and "abort_all_runs(only_session=sid)" in _ab)
 check("D2 the server's all:true path is still reachable (the ⋮ menu keeps a panic)",
       'body.get("all")' in _ab)

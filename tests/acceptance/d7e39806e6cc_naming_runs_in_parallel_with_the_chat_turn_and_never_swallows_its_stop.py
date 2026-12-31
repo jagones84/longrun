@@ -92,7 +92,12 @@ try:
           r.get("started") is True, r)
     check("A2 it FINISHES without waiting for the lock (<= 2s)", named and dt < 2.0,
           {"named": named, "secs": round(dt, 3)})
-    check("A3 the in-flight guard is released", sid_a not in H._NAMING_IN_FLIGHT,
+    check("A3 the in-flight guard is released",
+          # 2026-12-31: the discard lives in the naming thread's `finally`, AFTER the
+          # `threads.named` publish A2 waits on — a bare synchronous read raced with
+          # it (measured: 5/5 on the base, ~3/5 once the abort path gained a little
+          # work). Poll instead: the intent (the guard IS released) is unchanged.
+          wait_for(lambda: sid_a not in H._NAMING_IN_FLIGHT),
           set(H._NAMING_IN_FLIGHT))
 finally:
     turn.release()

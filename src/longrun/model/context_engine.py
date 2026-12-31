@@ -17,7 +17,6 @@ budget:
 evidence (message counts, estimated tokens in/out, retrieved memory hits).
 """
 
-import os
 import re
 
 from longrun.model import context_limits as ctx_limits

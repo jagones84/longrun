@@ -41,6 +41,7 @@ Usage:
   python3 forge.py dreaming [extract|reflect|consolidate|run] [FILE.json]  # observer/reflector over transcripts
   python3 forge.py promptaudit [FILE.json]         # prompt anti-pattern audit (report-only)
   python3 forge.py autodebug [PATH] [--json]       # the autodebug register (read-only, local)
+  python3 forge.py metrics [--days N] [--json]      # key success metrics rollup (read-only)
   python3 forge.py evals-baseline check|update FILE.json   # the eval-baseline doc
   python3 forge.py golden-answers load | golden-answers evaluate FILE.json   # the golden-answer set
   python3 forge.py approvals audit [FILE.json]   # no FILE: the live approval store
@@ -555,6 +556,7 @@ ROUTES = {
     "api_meta":                     ("GET", "/api/meta"),
     "api_meta_get":                 ("GET", "/api/meta?action=best"),
     "api_meta_post":                ("POST", "/api/meta"),
+    "api_metrics":                  ("GET", "/api/metrics"),
     "api_model_ensure":             ("POST", "/api/model/ensure"),
     "api_models":                   ("GET", "/api/models"),
     "api_orbit_sessions":           ("POST", "/api/orbit/sessions"),
@@ -1214,6 +1216,136 @@ def cmd_promptaudit(args):
     _emit(_pa, _pa.audit(doc))
 
 
+#: The `runtime.*` knobs the autodebug loop reads (config/tools.yaml). Code
+#: fallbacks only — the live values are the config block (`registry.section_config`).
+_AUTODEBUG_RUNTIME_DEFAULTS = {
+    "autodebug_reverify_enabled": 1,     # the round's closing step re-runs the pins
+    "autodebug_reverify_max_pins": 20,   # bound: how many pins one round re-runs
+    "autodebug_graduation_threshold": 3,  # a class seen this often needs a deterministic guard
+}
+
+
+def _autodebug_cfg():
+    """The autodebug loop's `runtime.*` config, merged over the code defaults."""
+    from longrun.tools import registry as _registry
+    try:
+        return _registry.section_config("runtime", _AUTODEBUG_RUNTIME_DEFAULTS)
+    except Exception:  # noqa: BLE001 — a config read must never break the read
+        return dict(_AUTODEBUG_RUNTIME_DEFAULTS)
+
+
+def _autodebug_graduated(directory):
+    """The durable graduation record (`<register>/graduated.json`): cluster keys."""
+    import json as _json
+    try:
+        with open(os.path.join(directory, "graduated.json"), encoding="utf-8") as fh:
+            data = _json.load(fh)
+        return list(data) if isinstance(data, list) else list((data or {}).get("clusters") or [])
+    except (OSError, ValueError):
+        return []
+
+
+def _autodebug_session_counts():
+    """Best-effort (active, maintenance) session counts from the event log.
+
+    `maintenance` = the sessions that ARE the janitor (the autodebug round). The
+    register read owns the register, never the log, so the caller resolves this
+    and passes plain ints; an unreadable log leaves the share `None`.
+    """
+    try:
+        from longrun.core import events as _events
+        from longrun.agent.architect import JANITOR_SESSION_ID
+        rows = _events.query_events(limit=5000)
+        active = {r.get("session") for r in rows if r.get("session")}
+        if not active:
+            return None, None
+        maint = {s for s in active if s == JANITOR_SESSION_ID}
+        return len(active), len(maint)
+    except Exception:  # noqa: BLE001 — observability is best-effort
+        return None, None
+
+
+def _autodebug_run_pins(stems, repo):
+    """Run the pins through the ISOLATED battery runner; return {stem: passed}.
+
+    Never a hand env: `tests/battery.sh` sets every `LONGRUN_*` store knob and the
+    home tripwire. A run that did not complete (host lock, crash) returns None so
+    the caller ABORTS instead of mistaking "no FAIL line" for "all green".
+    """
+    import re as _re
+    import subprocess
+    env = dict(os.environ)
+    env["LONGRUN_BATTERY_TESTS"] = " ".join(stems)
+    env["LONGRUN_BATTERY_UI"] = "0"
+    proc = subprocess.run(["bash", os.path.join(repo, "tests", "battery.sh")],
+                          cwd=repo, env=env, capture_output=True, text=True)
+    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    if "=== battery:" not in out:
+        return None
+    failed = set(_re.findall(r"FAIL:\s*(\S+)", out))
+    return {s: (s not in failed) for s in stems}
+
+
+def _autodebug_reverify(directory, entries, args, repo):
+    """The corpus re-verification: run every FIXED entry's pin; REOPEN the failures.
+
+    Config-gated (`runtime.autodebug_reverify_enabled`) and bounded by
+    `runtime.autodebug_reverify_max_pins`. `--reverify` alone prints the plan;
+    `--reverify --run` executes it. A failed pin REOPENS its entry IN PLACE
+    (never a rename — `coding-workflow` §NEVER) and bumps `occurrences`.
+    """
+    from longrun.harness.checks import autodebug_register as _reg
+    cfg = _autodebug_cfg()
+
+    def _flag(name, default=0):
+        try:
+            return int(cfg.get(name) if cfg.get(name) is not None else default)
+        except (TypeError, ValueError):
+            return default
+
+    rows = _reg.reverify_plan(entries, limit=_flag("autodebug_reverify_max_pins", 20))
+    if not rows:
+        print("reverify: no --FIXED entry carries a runnable pin (nothing to re-run)")
+        return 0
+    print("reverify plan: %d --FIXED entry(ies) with a runnable pin" % len(rows))
+    for r in rows:
+        print("  %s -> %s" % (r.get("id"), ", ".join(r.get("tests") or [])))
+    if not getattr(args, "run", False):
+        print("reverify: dry plan (add --run to execute; gate "
+              "runtime.autodebug_reverify_enabled=%s)"
+              % cfg.get("autodebug_reverify_enabled"))
+        return 0
+    if not _flag("autodebug_reverify_enabled", 1):
+        print("reverify: disabled (runtime.autodebug_reverify_enabled=0)")
+        return 0
+
+    stems = sorted({s for r in rows for s in (r.get("tests") or [])})
+    verdicts = _autodebug_run_pins(stems, repo)
+    if verdicts is None:
+        print("reverify: the battery did not complete (host lock?) — no entry reopened",
+              file=sys.stderr)
+        return 1
+    verdict = _reg.judge_pins(rows, verdicts)
+    when = __import__("time").strftime("%Y-%m-%d %H:%M", __import__("time").localtime())
+    reopened = set(verdict.get("reopened") or [])
+    for r in rows:
+        if r.get("id") not in reopened:
+            continue
+        path = r.get("path")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            reason = "corpus reverify: pin %s FAILED" % ", ".join(r.get("tests") or [])
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(_reg.reopen_text(text, when, reason))
+        except OSError:
+            continue
+    print("reverify: checked %d | passed %d | REOPENED %d %s"
+          % (verdict.get("checked", 0), len(verdict.get("passed") or []),
+             len(reopened), sorted(reopened)))
+    return 0
+
+
 def cmd_autodebug(args):
     """Autodebug register read (2026-12-17): the recursion metrics of the janitor loop.
 
@@ -1222,24 +1354,40 @@ def cmd_autodebug(args):
     scanned open files only, and the same defect could be "fixed" every night
     unnoticed. This verb parses `<data home>/autodebug/` (OPEN queue ordered by
     severity x occurrences, the closed history, the REPEATS seen after a fix
-    closed an entry, the unguarded fixes) so the round and the operator read ONE
-    model. READ-ONLY: it never writes, renames or deletes a register file.
+    closed an entry, the unguarded fixes, the failure-mode DISTRIBUTION, the
+    graduation clusters, the maintenance metrics) so the round and the operator
+    read ONE model. READ-ONLY: it never writes, renames or deletes a register file.
 
     `--strict` is the ROUND'S OWN GATE (2026-12-25): the close protocol demands
     every `--FIXED-` rename ALSO carry `pin:` or `pin_exempt:` (the skill's "a fix
-    is not complete without a permanent guard"), yet nothing enforced it — three
-    fixes closed with the guard written only in prose were read as unguarded.
-    Default stays report-only (exit 0); with `--strict` a non-zero count of
-    unguarded fixes exits 1, so the janitor runs it before closing its round and
-    cannot call the round green while a fix has no guard. Since 2026-12-25 the
-    same gate also exits 1 on UNPREDICTED fixes (the AHE prediction gate): a
-    fix closed on/after the gate day with no falsifiable prediction recorded.
+    is not complete without a permanent guard"), an EXISTING test file, and a
+    VERIFIED prediction. Default stays report-only (exit 0); with `--strict` any
+    unguarded fix, missing pin, unverified prediction or out-of-enum failure mode
+    exits 1, so the janitor cannot call the round green while a fix is unproven.
+
+    `--reverify` is the corpus re-verification (item 3): it lists every `--FIXED`
+    entry whose pin names a minted test; `--run` executes them through the
+    isolated battery runner and REOPENS (in place) each entry whose pin failED.
     """
     from longrun.harness.checks import autodebug_register as _reg
     from longrun.util import paths
     directory = getattr(args, "path", None) or _reg.register_dir(paths.HOME_DIR)
     out = _reg.scan(directory)
-    rep = _reg.report(out["entries"])
+    cfg = _autodebug_cfg()
+    try:
+        threshold = int(cfg.get("autodebug_graduation_threshold")
+                        if cfg.get("autodebug_graduation_threshold") is not None else 3)
+    except (TypeError, ValueError):
+        threshold = 3
+
+    if getattr(args, "reverify", False):
+        sys.exit(_autodebug_reverify(directory, out["entries"], args, str(paths.REPO_ROOT)))
+    active, maint = _autodebug_session_counts()
+
+    rep = _reg.report(out["entries"], cluster_threshold=threshold,
+                      pin_root=str(paths.REPO_ROOT),
+                      graduated=_autodebug_graduated(directory),
+                      active_sessions=active, maintenance_sessions=maint)
     if getattr(args, "json", False):
         rep["dir"] = directory
         rep["unreadable"] = out["unreadable"]
@@ -1249,9 +1397,14 @@ def cmd_autodebug(args):
         print(_reg.render(rep))
         for bad in out["unreadable"]:
             print("unreadable: %s (%s)" % (bad.get("name") or "-", bad.get("error")))
-    bad_fixes = int(rep["counts"]["unguarded"])
-    unpredicted = int(rep["counts"].get("unpredicted") or 0)
-    if getattr(args, "strict", False) and (bad_fixes or unpredicted):
+    strict = rep.get("strict") or {}
+    bad_fixes = int(strict.get("unguarded") or 0)
+    unpredicted = int(strict.get("unpredicted") or 0)
+    pin_missing = int(strict.get("pin_missing") or 0)
+    pred_open = int(strict.get("prediction_unclosed") or 0)
+    bad_mode = int(strict.get("bad_failure_mode") or 0)
+    if getattr(args, "strict", False) and (bad_fixes or unpredicted or pin_missing
+                                           or pred_open or bad_mode):
         if bad_fixes:
             print("strict: %d --FIXED entry(ies) carry no pin:/pin_exempt: — a fix with no "
                   "guard is a repair, not a correction (close protocol)"
@@ -1261,7 +1414,91 @@ def cmd_autodebug(args):
                   "day carry no prediction_fixes:/prediction_risks:/prediction_exempt: — "
                   "a self-edit with no falsifiable prediction is not admitted (AHE gate)"
                   % unpredicted, file=sys.stderr)
+        if pin_missing:
+            print("strict: %d --FIXED entry(ies) pin a test id that resolves to NO file — "
+                  "a guard against a test that does not exist is not a guard"
+                  % pin_missing, file=sys.stderr)
+        if pred_open:
+            print("strict: %d --FIXED entry(ies) record a prediction_outcome that is not "
+                  "verified (pending/refuted) — the close is not evidence-gated"
+                  % pred_open, file=sys.stderr)
+        if bad_mode:
+            print("strict: %d entry(ies) carry a failure_mode outside the register's FIXED "
+                  "enum — use one of FAILURE_MODES" % bad_mode, file=sys.stderr)
         sys.exit(1)
+    return 0
+
+
+#: The `runtime.*` knob the metrics rollup reads (config/tools.yaml). A code
+#: fallback only — the live value is the config block (`registry.section_config`).
+_METRICS_RUNTIME_DEFAULTS = {"metrics_window_days": 7}
+
+
+def _metrics_cfg():
+    """The metrics rollup's `runtime.*` config, merged over the code defaults."""
+    from longrun.tools import registry as _registry
+    try:
+        return _registry.section_config("runtime", dict(_METRICS_RUNTIME_DEFAULTS))
+    except Exception:  # noqa: BLE001 — a config read must never break the read
+        return dict(_METRICS_RUNTIME_DEFAULTS)
+
+
+def metrics_sources():
+    """Every store directory/file the rollup reads, each named by its OWNER module.
+
+    One truth per path: the runs/goals/jobs/approvals/harness/costs/events anchors
+    are asked of the module that WRITES them, so a rename there moves this read
+    too. PUBLIC because `core/httpapi.py` (`GET /api/metrics`) must resolve the
+    same anchors — the CLI and the HTTP surface read ONE dict, never two.
+    """
+    from longrun.core import events as _events
+    from longrun.harness import record as _record
+    from longrun.model import costs as _costs
+    from longrun.model import runmetrics as _runmetrics
+    from longrun.orchestrate import jobs as _jobs
+    from longrun.tools import approvals as _approvals
+    from longrun.util import paths as _paths
+    return {
+        "runs_dir": _runmetrics.RUNS_DIR,
+        "goals_dir": _paths.GOALS_DIR,
+        "jobs_file": _jobs.JOBS_FILE,
+        "approvals_file": _approvals.PATH,
+        "harness_runs_dir": os.path.join(_record.dir_path(), "runs"),
+        "costs_dir": _costs.COSTS_DIR,
+        "events_db": _events.DB_PATH,
+    }
+
+
+def cmd_metrics(args):
+    """Key-success-metrics rollup (2026-12-31): the map's metrics quadrant, in ONE read.
+
+    Task success rate, cost & latency per task, human escalation rate and tool-call
+    accuracy are ALL already recorded on disk (the run ledger, goals, the HITL
+    approval queue, the harness step records, the priced cost ledger) but nothing
+    rolled them up — the operator read six stores by hand. This verb prints the
+    rollup card (or `--json`), over the last `--days` window (default
+    `runtime.metrics_window_days`). READ-ONLY: it never writes a store.
+    """
+    from longrun.harness import metrics_rollup as _metrics
+    days = getattr(args, "days", 0)
+    if days not in (0, None):
+        # `--days` is a BOUNDED knob: 1..90, a negative refused (evolve.review)
+        try:
+            days = _metrics.clamp_days(days)
+        except ValueError as exc:
+            print("metrics: %s" % exc, file=sys.stderr)
+            return 2
+    else:
+        try:
+            days = _metrics.window_days(_metrics_cfg().get("metrics_window_days"))
+        except (TypeError, ValueError):
+            days = _metrics.DEFAULT_WINDOW_DAYS
+    roll = _metrics.rollup(days=days, **metrics_sources())
+    if getattr(args, "json", False):
+        print(json.dumps(roll, indent=2, ensure_ascii=False))
+    else:
+        print(_metrics.render(roll))
+    return 0
 
 
 def cmd_harnesscov(args):
@@ -2657,6 +2894,35 @@ def cmd_deviation_disclosure(args):
     else:
         out = deviation_disclosure.advise(doc.get("profile") or doc)
     _emit(deviation_disclosure, out)
+
+
+def cmd_observation_continuity(args):
+    """Round 193 (Mastra Observational Memory + Anthropic Agent "Dreaming", 2026): a failed observation step aborts the run, never a corrupted picture."""
+    from longrun.harness.checks import observation_continuity
+    doc = _load_doc(args, "observation-continuity append-only|continuity|audit|advise FILE.json")
+    if args.action == "append-only":
+        out = observation_continuity.append_only(
+            doc.get("observation_log") or doc.get("entries") or doc)
+    elif args.action == "continuity":
+        out = observation_continuity.continuity(doc.get("record") or doc)
+    elif args.action == "audit":
+        out = observation_continuity.audit(doc.get("record") or doc)
+    else:
+        out = observation_continuity.advise(doc.get("profile") or doc)
+    _emit(observation_continuity, out)
+
+
+def cmd_inter_agent_security(args):
+    """Round 194 (OWASP ASI07/ASI08, 2026): every handoff carries a validated, authenticated contract; a failed handoff halts, never cascades."""
+    from longrun.harness.checks import inter_agent_security
+    doc = _load_doc(args, "inter-agent-security validate|audit|advise FILE.json")
+    if args.action == "validate":
+        out = inter_agent_security.validate(doc.get("handoff") or doc)
+    elif args.action == "audit":
+        out = inter_agent_security.audit(doc.get("record") or doc)
+    else:
+        out = inter_agent_security.advise(doc.get("profile") or doc)
+    _emit(inter_agent_security, out)
 
 
 def cmd_dialogue(args):
@@ -8024,8 +8290,21 @@ def _build_parser():
     p.add_argument("path", nargs="?", help="the register directory (default: <data home>/autodebug)")
     p.add_argument("--json", action="store_true", help="the raw report instead of the card")
     p.add_argument("--strict", action="store_true",
-                   help="exit 1 when a --FIXED entry carries no pin:/pin_exempt: (the round's gate)")
+                   help="exit 1 when a --FIXED entry carries no pin:/pin_exempt:, pins a "
+                        "missing test, or records an unverified prediction (the round's gate)")
+    p.add_argument("--reverify", action="store_true",
+                   help="corpus re-verification: list (and with --run, execute) every --FIXED "
+                        "entry's pin, reopening the entries whose pin fails")
+    p.add_argument("--run", action="store_true",
+                   help="with --reverify: actually run the pins through the isolated battery")
     p.set_defaults(fn=cmd_autodebug)
+    p = sub.add_parser("metrics",
+                       help="key success metrics: task rate, cost/latency per task, escalations, "
+                            "tool error rate — rolled up from the stores on disk (read-only, local)")
+    p.add_argument("--days", type=int, default=0,
+                   help="window in days (default: runtime.metrics_window_days)")
+    p.add_argument("--json", action="store_true", help="the raw rollup instead of the card")
+    p.set_defaults(fn=cmd_metrics)
     p = sub.add_parser("regret",
                        help="directional regret: a newly-broken criterion vs a still-unsolved one")
     p.add_argument("file", nargs="?", help="JSON: {baseline:{...}, candidate:{...}}")
@@ -8146,6 +8425,19 @@ def _build_parser():
                    help="JSON: {steps:[{key, expected?, actual?, deviated?, disclosed?, escalated?, "
                         "disclosure_requested?}]} or {step} or {profile}")
     p.set_defaults(fn=cmd_deviation_disclosure)
+    p = sub.add_parser("observation-continuity",
+                       help="observation continuity: a failed observation step aborts the run, never a corrupted picture")
+    p.add_argument("action", choices=["append-only", "continuity", "audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {observation_log:[{id?, date?, ts?, observed_at?}], observer_ok?, buffer_ok?, "
+                        "reflector_ok?, summarizer_ok?, failed_steps?, aborted?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_observation_continuity)
+    p = sub.add_parser("inter-agent-security",
+                       help="inter-agent security: authenticated, validated handoffs; a failed handoff halts, never cascades (ASI07/ASI08)")
+    p.add_argument("action", choices=["validate", "audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {handoffs:[{from?, to?, authenticated?, validated?, contract?, approval_recorded_before_transfer?, failed?, halted?}], max_depth?, max_turns?, max_spend?} or {handoff} or {profile}")
+    p.set_defaults(fn=cmd_inter_agent_security)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")

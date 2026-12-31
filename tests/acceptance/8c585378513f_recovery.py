@@ -5,8 +5,16 @@ log (JAG-262).
 Root cause of the "stuck session": a systemd restart (SIGTERM) kills an in-flight
 chat turn; its `finally` never runs, so the session keeps a trailing `user`
 message with no reply and the WebUI shows it as still working. On startup nothing
-is in flight, so any session ending on a `user` turn is an orphan and is closed
-with an explicit assistant notice. `query_events` gives the post-mortem view.
+is in flight, so any session ending on a `user` turn is an orphan and is RECORDED
+(`sess["interrupted"]`, the stamp the resume path reads) — never silently dropped.
+`query_events` gives the post-mortem view.
+
+RE-POINTED 2026-12-31 (operator: "an interrupted turn has ONE truthful presentation —
+resumed in place … NO error banner when the resume succeeds"). The sweep used to CLOSE
+the orphan with an assistant error notice; that banner coexisted with the auto-resume
+and cascaded (the resume is itself a user message). The sweep now only RECORDS the
+interruption; the continuation is delivered by `inflight.recover` (pin 85a6a40346a7).
+The property is unchanged: a killed turn is recorded and never lost.
 
 Deterministic, no live server, no network. Run: python3 tests/8c585378513f_recovery.py
 """
@@ -54,15 +62,13 @@ n = s.reconcile_orphan_turns()
 check("reconciles exactly the orphan session", n == 1, "n=%s" % n)
 
 orph = s.load_session("orphan1")
-check("orphan now ends on an assistant turn",
-      orph["messages"][-1]["role"] == "assistant",
+check("orphan keeps the operator's unanswered turn (no banner)",
+      orph["messages"][-1]["role"] == "user",
       orph["messages"][-1]["role"])
-check("orphan reply is flagged interrupted",
-      orph["messages"][-1].get("interrupted") is True
-      and orph["messages"][-1].get("error") is True)
-check("notice is in English",
-      "interrupted" in orph["messages"][-1]["content"]
-      and "errore" not in orph["messages"][-1]["content"])
+check("the interruption is STAMPED for the resume path",
+      bool(orph.get("interrupted")), str(orph.get("interrupted")))
+check("no error notice is appended (the resume owns the presentation)",
+      not any(m.get("error") is True for m in orph["messages"]))
 
 ok = s.load_session("ok1")
 check("a healthy session is untouched (idempotent)",
@@ -87,8 +93,9 @@ res = _tools.execute("reconcile", {"session": "orphan2"})
 check("reconcile tool returns ok", res.get("ok") is True, str(res)[:90])
 check("reconcile tool closed exactly the orphan", res.get("reconciled") == 1,
       str(res.get("reconciled")))
-check("orphan2 now ends on an assistant turn",
-      s.load_session("orphan2")["messages"][-1]["role"] == "assistant")
+check("the reconcile tool records the orphan (stamp), appends no banner",
+      bool(s.load_session("orphan2").get("interrupted"))
+      and s.load_session("orphan2")["messages"][-1]["role"] == "user")
 check("reconcile is a registered tool", "reconcile" in _registry.TOOL_SCHEMAS)
 check("reconcile description states WHEN to use it",
       "stuck" in _registry.TOOL_SCHEMAS["reconcile"]["description"].lower())

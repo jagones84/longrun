@@ -164,7 +164,7 @@ def touch(key, **fields):
 def finish(key, outcome="done", stop_reason=None, iterations=None, steps=None,
            tokens=None,
            prompt_tokens=0, completion_tokens=0, model=None, difficulty=None,
-           error=None, code=None, usd=None, duration_s=None):
+           error=None, code=None, usd=None, duration_s=None, goal_turn=None):
     """Close a run record. `duration_s` lets the CALLER own the clock.
 
     2026-11-15: a chat turn now prints its duration under the persisted answer, so
@@ -208,6 +208,8 @@ def finish(key, outcome="done", stop_reason=None, iterations=None, steps=None,
                 "failure_cause": _cause,
                 "failure_layer": classify_layer(cause=_cause, stop_reason=stop_reason,
                                                  code=code, error=error)})
+    if goal_turn is not None:
+        rec["goal_turn"] = bool(goal_turn)
     if usd is not None:
         # R6: the priced half of the same turn, from the cost ledger that already
         # owns it. Absent stays absent (a fake 0 would read as "free").

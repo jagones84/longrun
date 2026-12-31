@@ -125,7 +125,8 @@ check("D1 the server drops a subjob whose agent is out of scope",
       and "asid = by_id.get(s.get(\"agent\")).get(\"session\")" in API)
 
 _tmp = tempfile.mkdtemp(prefix="v658-")
-os.environ["LONGRUN_DATA"] = os.path.join(_tmp, "data")
+os.environ["LONGRUN_DATA_DIR"] = os.path.join(_tmp, "data")  # 2026-12-30: LONGRUN_DATA is dead; paths.py reads *_DIR
+os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_tmp, "data", "sessions")
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(_tmp, "config")
 sys.path.insert(0, os.path.join(REPO, "src"))
 try:

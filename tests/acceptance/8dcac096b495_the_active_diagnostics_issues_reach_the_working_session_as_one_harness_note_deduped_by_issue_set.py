@@ -3,7 +3,7 @@
 
 WHY: the diagnostics issues reach an agent ONLY as a WebUI badge and a tool it
 must remember to call, so an agent that never calls
-`harness.self {action:"diagnostics"}` never learns its infrastructure is broken
+`self.diagnostics` never learns its infrastructure is broken
 (the buffered auto-notes fired on recorded FAILURES only, and `note_from_issue`
 dropped every issue without a session — i.e. all the global ones). Operator
 2026-12-27: send ONE `[harness]` note naming the active issues, to the session
@@ -58,7 +58,7 @@ check("the note names the actionable codes and NEVER the info one",
       and "backup.stale" in _notes[0] and "sandbox.note" not in _notes[0],
       repr(_notes))
 check("the note points the agent at the diagnostics tool",
-      bool(_notes) and 'harness.self {action:"diagnostics"}' in _notes[0],
+      bool(_notes) and 'self.diagnostics' in _notes[0],
       repr(_notes))
 
 # 2. SAME issue set, next turn: nothing re-sent (no per-turn nag).

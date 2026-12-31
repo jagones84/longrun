@@ -338,8 +338,11 @@ def inventory(workspace, since=0.0, limit=MAX_FILES, exclude=(),
     if not root or not os.path.isdir(root):
         return []
     skip = {os.path.abspath(os.path.expanduser(str(p))) for p in (exclude or ()) if p}
-    if os.path.abspath(root) in skip:
-        return []
+    # The workspace being inventoried is never its own exclusion: a caller
+    # passing a container root (~/.longrun/workspaces) must not blind the
+    # read-back to the session workspace inside it (20261230-0112). Excluded
+    # SUBdirectories are still pruned below.
+    skip.discard(os.path.abspath(os.path.expanduser(root)))
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames
@@ -399,8 +402,7 @@ def inputs(workspace, since=0.0, limit=12, exclude=()):
     if not root or not os.path.isdir(root):
         return []
     skip = {os.path.abspath(os.path.expanduser(str(p))) for p in (exclude or ()) if p}
-    if os.path.abspath(root) in skip:
-        return []
+    skip.discard(os.path.abspath(os.path.expanduser(root)))
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames

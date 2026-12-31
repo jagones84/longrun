@@ -229,10 +229,15 @@ check("A5 one Compaction form owns auto policy and summarizer settings",
        settings.DEDICATED.get("compaction.yaml")))
 _compact_view = next((s for s in settings.view()["sections"]
                       if s.get("id") == "compaction"), {})
+# 2026-12-30: the overlay path has ONE owner — the loader (`compaction_config.local_path()`),
+# which also honours LONGRUN_CONFIG_OVERLAY_DIR. Comparing against a re-derived
+# `settings.CONFIG_DIR/compaction.local.yaml` looked for a file the isolated battery
+# never writes (it proved the wrong thing, not a regression).
+from longrun.model import compaction_config as _cc  # noqa: E402
 check("A6 the Compaction module exposes clickable editor paths for its files",
       "config/compaction.yaml" in (_compact_view.get("files") or [])
       and (("config/compaction.local.yaml" in (_compact_view.get("files") or []))
-           == os.path.isfile(os.path.join(settings.CONFIG_DIR, "compaction.local.yaml")))
+           == os.path.isfile(_cc.local_path()))
       and "config/compaction.yaml" in _read_spa(REPO)
       and 'data-config-file="' in _read_spa(REPO)
       and "openInEditor(link.dataset.configFile" in _read_spa(REPO),

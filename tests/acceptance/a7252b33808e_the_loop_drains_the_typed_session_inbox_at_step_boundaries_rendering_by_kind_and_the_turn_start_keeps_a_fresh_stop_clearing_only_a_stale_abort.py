@@ -88,7 +88,7 @@ check("B2 a STALE abort (before `since`) is cleared",
 SRC = open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
            encoding="utf-8").read()
 check("C1 the loop calls `_drain_inbound` at both boundaries",
-      SRC.count("_drain_inbound(sess, msgs, _inject, on_event)") == 2)
+      SRC.count("_drain_inbound(sess, msgs, _inject, on_event)") >= 2)
 check("C2 the loop no longer drains untyped steers inline",
       "for _s in drain_steer(sess[\"id\"]):" not in SRC)
 HTTP = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),

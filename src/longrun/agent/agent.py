@@ -15,10 +15,8 @@ keep taking effect; ``_server()`` resolves the module lazily, so this module hol
 no eager import edge back to ``server``. Everything else is stdlib or a sibling
 module.
 """
-import base64
 import hashlib
 import json
-import mimetypes
 import os
 import re
 import time
@@ -29,6 +27,10 @@ from longrun.core import api_v02
 from longrun.util import osutil
 from longrun.model import routing
 from longrun.model import context_limits as ctx_limits
+# 2027-01-01: image attachments are PREPARED before they ride a turn (scale down +
+# JPEG re-encode, config/images.yaml) — ONE owner of "an image path becomes wire
+# content", so no caller can inject the raw bytes again.
+from longrun.model import imageprep
 from longrun.plan import taskgraph
 from longrun.plan import verify as plan_verify
 from longrun.harness import shellread
@@ -270,6 +272,32 @@ def _repair_misplaced_tool_name(text):
         return text
 
 
+#: A rejected reply longer than this is worth naming as LARGE: re-sending it
+#: costs a full round-trip of the same bytes (autodebug 20261230-0200, a 28 KB
+#: fs.write rejected with no cause named).
+LARGE_REPLY_CHARS = 8000
+
+
+def _name_parse_stop(probe, exc):
+    """Name WHY the parser refused a structurally-closed payload.
+
+    The closed-brace checks above catch a truncated call; a payload whose braces
+    balance still fails when a string value carries an unescaped quote or a raw
+    control character. Both are the model's to fix, so the message says which.
+    """
+    msg = str(getattr(exc, "msg", "") or "")
+    pos = int(getattr(exc, "pos", 0) or 0)
+    if "Invalid control character" in msg:
+        return ("the parser stops at character %d on a raw control character — a "
+                "literal newline or tab inside a string must be written \\n / \\t" % pos)
+    if ("Expecting ',' delimiter" in msg or "Unterminated string" in msg
+            or "Expecting property name" in msg or "Expecting ':' delimiter" in msg
+            or "Invalid \\escape" in msg):
+        return ("the parser stops at character %d — usually an unescaped quote "
+                "inside a string value, which ends the string early" % pos)
+    return "the parser stops at character %d: %s" % (pos, msg or "invalid JSON")
+
+
 def _json_break(text):
     """Name the JSON malformation the MODEL can fix, or None when it is not JSON.
 
@@ -280,15 +308,30 @@ def _json_break(text):
     off with an unclosed block or list.
     """
     t = str(text or "").strip()
-    if not t.startswith(("{", "[")):
+    if not t:
         return None
-    if re.search(r",\s*[}\]]", t):
+    probe = t
+    if not t.startswith(("{", "[")):
+        # a prose prefix before the action ("I have the source base. {…}")
+        m = re.search(r"[{\[]", t)
+        if not m:
+            return None
+        probe = t[m.start():]
+        if probe.count("}") == 0 and probe.count("]") == 0:
+            return None   # prose that merely mentions a brace
+    if re.search(r",\s*[}\]]", probe):
         return "a trailing comma before a closing brace or bracket (JSON forbids it)"
-    blocks = t.count("{") - t.count("}")
+    blocks = probe.count("{") - probe.count("}")
     if blocks > 0:
         return "it stops before the JSON is closed (%d block(s) still open)" % blocks
-    if t.count("[") > t.count("]"):
+    if probe.count("[") > probe.count("]"):
         return "it stops before the JSON is closed (a list is still open)"
+    try:
+        json.loads(probe)
+    except json.JSONDecodeError as exc:
+        return _name_parse_stop(probe, exc)
+    except Exception:  # noqa: BLE001 — a probe must never raise
+        return None
     return None
 
 
@@ -346,6 +389,13 @@ def _rejected_reply_note(answer, finish_reason=None):
                 '{"action":"tool","tool":"<tool name>","args":{...}} — no native markup '
                 "and no wrapper. Or answer the user in plain prose.")
     out = ["Your reply could not be executed. It was: " + (snip[:300] or "(empty)")]
+    out.append("Nothing was executed: that call never ran, so a retry is safe and "
+               "no file was written.")
+    _total = len(str(answer or ""))
+    if _total > LARGE_REPLY_CHARS:
+        out.append("The payload is large (%d characters), so re-sending it whole is "
+                   "expensive: split the content and write it in chunks (several "
+                   "smaller calls, one section per call)." % _total)
     if str(finish_reason or "") == "length":
         out.append('It was CUT at the model\'s output limit — the reply ends before it '
                    'is finished. Send a SMALLER call: split the content and write it in '
@@ -663,8 +713,9 @@ def repeat_probe_progress(cfg=None):
 #: is code because a wrong entry here only weakens a steer, never a write.
 REPEAT_READONLY_TOOLS = frozenset({
     "fs.read", "agent.list", "agent.get", "sessions.list", "sessions.peek",
-    "job.list", "job.get", "memory.search", "memory.read", "skills.list",
-    "skills.read", "self.status",
+    "sessions.read", "sessions.lifecycle", "job.list", "job.get",
+    "memory.search", "memory.read", "skills.list", "skills.read",
+    "self.status", "self.tools",
 })
 
 
@@ -704,7 +755,7 @@ def repeat_readonly_tools(cfg=None):
 #: announced the merge it could not emit natively; the turn died
 #: `same_call_repeat` having never merged.
 REPEAT_RECEIPT_TOOLS = frozenset({
-    "evolve.commit",
+    "evolve.commit", "sessions.send",
 })
 
 
@@ -857,7 +908,7 @@ def _autodebug_clean(value):
 
 def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                                  symptom, evidence, impact, cause, fix_dir,
-                                 context, bump_to=None):
+                                 context, bump_to=None, failure_mode=None):
     """Create-or-bump ONE OPEN autodebug entry for a repeat/read-loop crossing.
 
     Protocol: skills/core/autodebug (one concise file per problem, dedup by
@@ -866,6 +917,10 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
     occurrence count to at least that value (the failed-repeat lane, whose
     count is the in-turn repeat count) — never downgrades a higher recorded
     count (J123.1); None increments the recorded count by one per crossing.
+    `failure_mode` is the structured MAST-style failure mode the caller KNOWS
+    (the enum lives in `harness/checks/autodebug_register.FAILURE_MODES`): the
+    entry is stamped `failure_mode:` + `failure_mode_source: deterministic`, so
+    the register can be counted by failure mode (the janitor refines it later).
     Best-effort by design: a register write must never break a turn, so
     every failure here is swallowed and None is returned.
     """
@@ -878,6 +933,7 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
     cause = _autodebug_clean(cause)
     fix_dir = _autodebug_clean(fix_dir)
     context = _autodebug_clean(context)
+    mode = _autodebug_clean(failure_mode) or "unknown"
     try:
         import time as _time
         from longrun.util import paths as _paths
@@ -903,6 +959,23 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(body)
                 return path
+        # 2026-12-31 (autodebug round 2, session bfd5e48fdc50): a slug that was
+        # CLOSED and is now minted AGAIN is a repeat, not a new problem —
+        # autodebug's own protocol says so. The loop above skips a closed entry,
+        # so the crossing used to arrive as a brand-new OPEN file with no link
+        # back to the fix it outlived (live: the 17:27 crossings re-minted the
+        # exact slugs closed at 17:19, and the janitor had to re-triage 7 files
+        # it had already disposed of). Declare the link instead: `repeat_of:` plus
+        # a body that opens with `REGRESSION of <id>`.
+        repeat_of = ""
+        for name in sorted(os.listdir(reg)):
+            if slug in name and ("--FIXED" in name or "--OBSOLETE" in name):
+                try:
+                    with open(os.path.join(reg, name), encoding="utf-8") as fh:
+                        _m = re.search(r"^id:\s*(\S+)", fh.read(), re.M)
+                    repeat_of = (_m.group(1) if _m else name) or name
+                except Exception:  # noqa: BLE001 — a closed entry is only a hint
+                    repeat_of = name
         path = os.path.join(reg, "%s-%s-%s.md" % (stamp, sess_id, slug))
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(
@@ -914,17 +987,23 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 "task_context: %s\n"
                 "category: harness\n"
                 "severity: medium\n"
+                "failure_mode: %s\n"
+                "failure_mode_source: deterministic\n"
                 "status: open\n"
                 "occurrences: %d\n"
+                "%s"
                 "---\n"
-                "# %s\n"
+                "# %s%s\n"
                 "## Symptom\n%s\n"
                 "## Evidence\n%s\n"
                 "## Impact\n%s\n"
                 "## Suspected cause\n%s\n"
                 "## Fix direction\n%s\n"
-                % (stamp, sess_id, slug, now, now, sess_id, context,
-                   occurrences, headline, symptom, evidence, impact,
+                % (stamp, sess_id, slug, now, now, sess_id, context, mode,
+                   occurrences,
+                   ("repeat_of: %s\n" % repeat_of) if repeat_of else "",
+                   ("REGRESSION of %s — " % repeat_of) if repeat_of else "",
+                   headline, symptom, evidence, impact,
                    cause, fix_dir))
         return path
     except Exception:  # noqa: BLE001 — registering must never break a turn
@@ -955,7 +1034,47 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
         "failed_repeat cap reached; the chain was forgiven with a "
         "visible warning and the turn was NOT stopped "
         "(2026-12-26 contract)",
-        bump_to=count)
+        bump_to=count, failure_mode="tool_error")
+
+
+def register_unreported_failures(sess_id, rec):
+    """File the turn's UNREPORTED tool failures — a forgetful close loses nothing.
+
+    2026-12-31 (operator mandate): `plan.remains_reconcile.reconcile` proves, at
+    turn close, which harness-observed failures the agent's closing block did NOT
+    name — including a MISSING closing block while failures occurred (the loop's
+    own blind spot). One OPEN register entry per session is created-or-bumped
+    (dedup by slug), the class the janitor already consumes; the register FORMAT
+    and the janitor's read are deliberately unchanged. Best-effort: a register
+    write never breaks a turn.
+    """
+    rec = rec if isinstance(rec, dict) else {}
+    missing = rec.get("missing") or []
+    if not missing:
+        return None
+    import hashlib
+    tools = ",".join(sorted({str(f.get("tool") or "?") for f in missing}))
+    slug = "unreported-tool-failures-" + hashlib.md5(
+        str(sess_id or "unknown").encode("utf-8")).hexdigest()[:8]
+    lines = ["- %s: %s" % (str(f.get("tool") or "?"), str(f.get("error") or "")[:160])
+             for f in missing[:12]]
+    return _register_autodebug_crossing(
+        sess_id, slug, len(missing),
+        "Turn closed without reporting %d harness-observed tool failure(s)"
+        % len(missing),
+        "The harness journaled failed tool calls this turn, but the agent's "
+        "closing REMAINS did not name them%s. A closing block that forgets a "
+        "failure must not make the self-repair loop lose it."
+        % (" and NO closing REMAINS block was present"
+           if rec.get("blind_spot") else ""),
+        "\n".join(lines),
+        "An observed failure the close omits is invisible to the REMAINS loop "
+        "and the autodebug feedback, so the self-repair input silently drops it.",
+        "The agent's closing block omitted a failure it actually hit (or the "
+        "REMAINS heading was missing/unparseable).",
+        "Read the session's journal (tool.result ok=false) for the exact calls; "
+        "fix the tool or the reporting duty it exposes.",
+        "tools: %s" % tools, failure_mode="incomplete_verification")
 
 
 def _register_repeat_autodebug(sess_id, tool, repeats, lane, signature=None):
@@ -991,7 +1110,7 @@ def _register_repeat_autodebug(sess_id, tool, repeats, lane, signature=None):
         "successful-repeat cap reached; the chain was forgiven "
         "with a visible warning and the turn was NOT stopped "
         "(2026-12-26 contract)",
-        bump_to=int(repeats or 1))
+        bump_to=int(repeats or 1), failure_mode="step_repetition")
 
 
 def _register_read_loop_autodebug(sess_id, path, count):
@@ -1023,7 +1142,7 @@ def _register_read_loop_autodebug(sess_id, path, count):
         "re-deriving it; inspect the session if it recurs.",
         "read-loop limit reached for one path; a note was added "
         "and the turn was NOT stopped",
-        bump_to=int(count or 1))
+        bump_to=int(count or 1), failure_mode="step_repetition")
 
 
 #: I-2: how many times the SAME `(kind, text)` may reach the model in one turn.
@@ -3526,7 +3645,32 @@ def _independent_open_nodes(nodes):
     return out
 
 
-def _fanout_text(nodes, limit=None):
+def _session_has_exclusive(sess):
+    """True when THIS session holds the exclusive (`namespace.tool`) tools.
+
+    2026-12-29 (autodebug 20261229-2235-architect-fanout-hint-...): the fan-out
+    directive named a batch of subagents for EVERY session, so the Architect was
+    told to spawn one child per step for work whose tools (`team.create`,
+    `agent.create`, …) it already holds — N round trips that buy nothing, and a
+    role-scoped child is clamped by `bind_authority` to its role's `tools` list
+    and loses them outright. ONE gate, the existing one. Fail closed: an
+    unreadable gate answers as a plain session.
+    """
+    sid = ""
+    if isinstance(sess, dict):
+        sid = str(sess.get("id") or "").strip()
+    elif isinstance(sess, str):
+        sid = sess.strip()
+    if not sid:
+        return False
+    try:
+        from longrun.agent import architect as _arch
+        return bool(_arch.session_has_access(sid))
+    except Exception:  # noqa: BLE001 — a broken gate must not reshape a hint
+        return False
+
+
+def _fanout_text(nodes, limit=None, sess=None):
     """The harness directive that turns INDEPENDENT open steps into ONE batch.
 
     The contract lives in the prompt (TASK_POLICY + CHAT_TOOL_PROMPT); this is the
@@ -3543,6 +3687,21 @@ def _fanout_text(nodes, limit=None):
     shown = "; ".join(labels)
     if len(nodes) > len(labels):
         shown += "; … +%d more" % (len(nodes) - len(labels))
+    if _session_has_exclusive(sess):
+        # 2026-12-29: the steps of a session holding the EXCLUSIVE tools run as
+        # TOOL calls it makes itself — the batch example must be that shape, not
+        # a batch of subagents.
+        return (
+            "FAN-OUT — %d open step(s) are INDEPENDENT (%s). Do not serialize "
+            "them: run them TOGETHER in ONE batch, DIRECTLY as tool calls from "
+            "this session — it already holds the EXCLUSIVE tools (`namespace.tool`) "
+            "these steps may need, so one child per step is a round trip that buys "
+            "nothing (and a role-scoped child is clamped to its role's `tools` "
+            "list). One item per step, each the tool call itself.\n"
+            '{"action":"batch","calls":[{"action":"tool","tool":"<the tool of '
+            'the first step>","args":{"<arg>":"<value>"}},{"action":"tool",'
+            '"tool":"<the tool of the next step>","args":{"<arg>":"<value>"}}]}'
+            % (len(nodes), shown))
     return (
         "FAN-OUT — %d open step(s) are INDEPENDENT (%s). Do not serialize them: run "
         "them TOGETHER in ONE batch, one subagent per step, instead of one round "
@@ -3850,6 +4009,31 @@ def _clean_offload(text):
     return t
 
 
+def _readable_offload_text(clean):
+    """Return the text to write for an offload, readable on disk.
+
+    A single LONG line (e.g. a 33k-char minified JSON `evolve.review` result)
+    is intact on disk but looks truncated in an editor and cannot be read
+    back by line. Pretty-print it when it is JSON (lossless round-trip:
+    ``json.loads`` of the file equals the original object); otherwise
+    hard-wrap at 200 chars (removing the inserted newlines restores the
+    exact payload). Multi-line payloads are returned byte-identical — a
+    reader may expect them raw, and reformatting them would change data.
+    """
+    if "\n" in clean or len(clean) <= 2000:
+        return clean
+    try:
+        obj = json.loads(clean)
+    except Exception:  # noqa: BLE001 — not JSON; fall through to wrapping
+        obj = None
+    if isinstance(obj, (dict, list)):
+        pretty = json.dumps(obj, indent=2, ensure_ascii=False)
+        if "\n" in pretty:
+            return pretty
+        clean = pretty
+    return "\n".join(clean[i:i + 200] for i in range(0, len(clean), 200))
+
+
 def offload_observation(sess, tool, text, tail=None):
     """JAG-88 (harness layer L2 — context budgeting): keep big tool outputs OUT
     of the model's context but NEVER lose them.
@@ -3875,12 +4059,13 @@ def offload_observation(sess, tool, text, tail=None):
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(tool))[:40] or "tool"
     fallback = ("Observation for tool %s:\n%s%s"
                 % (tool, clean[:CHAT_TOOL_OBS_LIMIT], tail))
+    written = _readable_offload_text(clean)
     try:
         outdir = os.path.join(DATA_DIR, "offload", sess["id"])
         os.makedirs(outdir, exist_ok=True)
         path = os.path.join(outdir, "%03d_%s.txt" % (seq, safe))
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write(clean)
+            fh.write(written)
     except Exception:  # noqa: BLE001 — offload must never kill the turn
         return fallback
     # 725f250ea9e0: the offload dir is a store, so its WRITER bounds it — the same rule as
@@ -3893,7 +4078,7 @@ def offload_observation(sess, tool, text, tail=None):
         _stores.prune_offload(session_id=sess["id"])
     except Exception:  # noqa: BLE001 — a sweep must never kill the turn
         pass
-    lines = clean.count("\n") + 1
+    lines = written.count("\n") + 1
     head = clean[:_OFFLOAD_HEAD]
     # The window a read-back may ask for must FIT the observation budget, or the
     # read comes back oversized and is offloaded AGAIN: the note telling the model
@@ -3909,17 +4094,40 @@ def offload_observation(sess, tool, text, tail=None):
     # decisive line — an `ERROR:`/`exit=1` in the middle of a build log — and the
     # model then reports success it never observed. The old preview shape is
     # kept (tests pin it) and the decisive lines are appended explicitly.
-    ref = (
-        "Observation for tool %s: output is LARGE (%d chars, %d lines) and was "
-        "saved to a file so it does not flood your context.\n"
-        "FULL OUTPUT FILE: %s\n"
-        "Read it back in WINDOWS so each reply stays inside the observation limit: "
-        "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
-        "\"start_line\":1,\"end_line\":%d}}, then continue from the first line you "
-        "have not seen (one huge fs.read would only be offloaded again; the shell is "
-        "scoped to the session workspace and this file is outside it).\n"
-        "Preview — first %d chars:\n%s\n"
-        % (tool, n, lines, path, path, _window, min(_OFFLOAD_HEAD, n), head))
+    if lines == 1:
+        # 2026-12-30 (operator, session telegram): a payload with NO line break
+        # (one huge JSON line — exactly what THIS reference becomes when read
+        # back, a minified bundle, a one-line log) has NO line to resume from:
+        # `start_line`/`end_line` cannot move, so every read returned the SAME
+        # bytes and the file looked truncated though it was complete on disk.
+        # `fs.read` accepts `start_byte`, a BYTE offset that always advances, so
+        # the recovery call is spelled in bytes (never a `start_line` window).
+        ref = (
+            "Observation for tool %s: output is LARGE (%d chars, one line) and was "
+            "saved to a file so it does not flood your context.\n"
+            "FULL OUTPUT FILE: %s\n"
+            "It has NO line breaks, so read it back by BYTE offset: "
+            "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\"}}, "
+            "then continue from the first byte you have not seen — the reply names "
+            "the exact start_byte, e.g. "
+            "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
+            "\"start_byte\":<next>}} (one huge fs.read would only be offloaded "
+            "again; the shell is scoped to the session workspace and this file is "
+            "outside it).\n"
+            "Preview — first %d chars:\n%s\n"
+            % (tool, n, path, path, path, min(_OFFLOAD_HEAD, n), head))
+    else:
+        ref = (
+            "Observation for tool %s: output is LARGE (%d chars, %d lines) and was "
+            "saved to a file so it does not flood your context.\n"
+            "FULL OUTPUT FILE: %s\n"
+            "Read it back in WINDOWS so each reply stays inside the observation limit: "
+            "{\"action\":\"tool\",\"tool\":\"fs.read\",\"args\":{\"path\":\"%s\","
+            "\"start_line\":1,\"end_line\":%d}}, then continue from the first line you "
+            "have not seen (one huge fs.read would only be offloaded again; the shell is "
+            "scoped to the session workspace and this file is outside it).\n"
+            "Preview — first %d chars:\n%s\n"
+            % (tool, n, lines, path, path, _window, min(_OFFLOAD_HEAD, n), head))
     if n > _OFFLOAD_HEAD + _OFFLOAD_TAIL:
         ref += "...\nPreview — last %d chars:\n%s\n" % (_OFFLOAD_TAIL,
                                                        clean[-_OFFLOAD_TAIL:])
@@ -4582,22 +4790,47 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         # the child stays recallable until its session is reset or deleted.
         recall = str(_act.get("subagent_id") or _args.get("subagent_id")
                      or _act.get("recall") or _args.get("recall") or "").strip()
+        # 2026-12-30: the ONE documented opt-in — this child runs the evidence-
+        # backed GOAL LOOP over the aim as its OBJECTIVE (plan/goal.py, keyed on
+        # the child's own run id). Absent: a plain brief, unchanged. STRICT parse
+        # (one helper, both paths): the string "false"/"0" must NOT enable it.
+        # 2026-12-31 (autodebug 20261231-1212): TRI-STATE — None means the caller
+        # said nothing about goal_mode, so a RESUME inherits the child record's
+        # flag (a parked goal_mode child used to be resumed as a plain brief
+        # because this path passed an explicit False).
+        _gm_raw = _act.get("goal_mode")
+        _gm_given = "goal_mode" in _act
+        if _gm_raw is None and isinstance(_args, dict) and "goal_mode" in _args:
+            _gm_raw, _gm_given = _args.get("goal_mode"), True
+        goal_mode = _sub.goal_mode_flag(_gm_raw)
+        goal_mode_arg = goal_mode if _gm_given else None
         sid = recall or _sub.new_id()
+        if recall:
+            # A resume with no explicit flag inherits the child's own goal_mode
+            # (the record carries it) — never a silent downgrade to a plain brief.
+            goal_mode = (goal_mode_arg if goal_mode_arg is not None else
+                         _sub.goal_mode_flag((_sub.load_record(sid) or {})
+                                             .get("goal_mode")
+                                             or (_sub.load_record(sid) or {})
+                                             .get("goal_mode_requested")))
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
-                       "role": role, "subagent_id": sid, "recalled": bool(recall)},
+                       "role": role, "subagent_id": sid, "recalled": bool(recall),
+                       "goal_mode": goal_mode},
                  inline=True, say=(say or None))
         if recall:
             spawned = _sub.resume(recall, goal, parent_run_id=sess["id"],
                                   max_steps=max_steps, model=model,
                                   depth=_sub.depth_of(sess["id"]) + 1,
                                   role=role, session=sess["id"],
-                                  on_event=on_event, worktree=worktree) or {}
+                                  on_event=on_event, worktree=worktree,
+                                  goal_mode=goal_mode_arg) or {}
         else:
             spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
                                  model=model, depth=_sub.depth_of(sess["id"]) + 1,
                                  role=role, session=sess["id"], subagent_id=sid,
-                                 on_event=on_event, worktree=worktree) or {}
+                                 on_event=on_event, worktree=worktree,
+                                 goal_mode=goal_mode) or {}
         if not spawned.get("subagent_id"):
             err = spawned.get("error") or "spawn failed"
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
@@ -4618,7 +4851,35 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                               say=(say or None))
             return "subagent error: %s" % err
         sid = spawned["subagent_id"]
-        res = _sub.collect(sid, timeout=SUBAGENT_WAIT) or {}
+        res = _sub.collect(sid, timeout=SUBAGENT_WAIT,
+                           parent_session_id=sess["id"]) or {}
+        if res.get("steer_pending"):
+            # b37ecbf39d16: a steer arrived while the child runs. Return at
+            # once so the loop boundary can apply it; the child keeps running
+            # and stays collectable — this is NOT a failed delegation, so the
+            # delegated node is left untouched and the card carries no error.
+            on_event("tool.result", session=sess["id"], tool="subagent", ok=True,
+                     exit_code=0, backend="subagent",
+                     args={"aim": goal, "max_steps": max_steps, "subagent_id": sid,
+                           "run_id": spawned.get("run_id"), "role": role,
+                           "recalled": bool(recall)},
+                     output="steer pending — child still running",
+                     summary="subagent %s: steer pending, still running" % sid)
+            persist_tool_card(sess, "subagent", True,
+                              args={"aim": goal, "max_steps": max_steps,
+                                    "subagent_id": sid,
+                                    "run_id": spawned.get("run_id"),
+                                    "role": role, "recalled": bool(recall)},
+                              result="steer pending — child still running",
+                              exit_code=0, backend="subagent", node=node,
+                              after=after, say=(say or None))
+            return ("Subagent %s is still running — a steer arrived, so this "
+                    "wait returned early (the child was NOT stopped and is NOT "
+                    "failed). Act on the steer now. To collect the child later, "
+                    "once it has finished, re-enter with "
+                    '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}'
+                    " — do not re-enter while it is still running, that starts "
+                    "a second run under the same id." % (sid, sid))
         summary = str(res.get("summary") or "").strip()
         ok = bool(res.get("ok"))
         # JAG-320: remember the OUTCOME on the delegated step's node (durable, so a
@@ -4666,6 +4927,17 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                           error=(str(res.get("error") or "")[:300] or None),
                           backend="subagent", node=node, after=after,
                           say=(say or None))
+        _gv = res.get("goal") if isinstance(res.get("goal"), dict) else None
+        _gtxt = ""
+        if _gv is not None:
+            # 2026-12-31 (review): `missing` may not be a list — joining a str
+            # would emit it character by character.
+            _gmiss = _gv.get("missing")
+            _gmiss = ([str(m) for m in _gmiss[:6]] if isinstance(_gmiss, list)
+                      else ([str(_gmiss)] if _gmiss else []))
+            _gtxt = ("\nGoal verdict: %s%s"
+                     % ("VERIFIED" if _gv.get("verified") else "INCOMPLETE (not verified)",
+                        (" — %s" % "; ".join(_gmiss)[:300]) if _gmiss else ""))
         if ok:
             # The digest is capped; the durable child record is the full deliverable.
             # 2026-12-08 (operator: "non vedo nessun hyperlink del job J133"): the path
@@ -4677,14 +4949,20 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                     "Recall it for a follow-up that keeps its context: "
                     '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}\n'
                     "Result (digest):\n%s"
-                    % (sid, goal[:120], _sub.rec_path(sid), sid, out[:4000]))
+                    % (sid, goal[:120], _sub.rec_path(sid), sid, out[:4000])
+                    + _gtxt)
         # JAG-320: say FAILED plainly (the old text said "finished" even on
         # failure) and forbid closing the delegated step on the back of it.
-        return ("Subagent %s FAILED: %s. This delegated step is NOT done — retry "
+        _ls = res.get("last_state") if isinstance(res.get("last_state"), dict) else {}
+        _le = str(res.get("last_error") or _ls.get("last_observation") or _ls.get("last_note") or "")
+        _ls_txt = (" Last state: %s" % _le[:300]) if _le else ""
+        if _ls.get("last_action"):
+            _ls_txt += " Last action: %r" % (_ls.get("last_action"),)
+        return ("Subagent %s FAILED: %s. Full record: %s.%s This delegated step is NOT done — retry "
                 "the delegation (recall the same child with "
                 '{"action":"subagent","subagent_id":"%s","aim":"<next step>"}), do '
                 "the work yourself, or mark the step blocked."
-                % (sid, str(res.get("error") or "unknown")[:200], sid))
+                % (sid, str(res.get("error") or "unknown")[:200], _sub.rec_path(sid), _ls_txt, sid))
     except Exception as e:  # noqa: BLE001 — delegation must never break chat
         try:
             on_event("tool.result", session=sess["id"], tool="subagent", ok=False,
@@ -4782,19 +5060,50 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             return "goal error: %s" % msg
 
         if not to:
-            return _fail('agent required (a direct report A-id, e.g. "A9")')
+            return _fail('agent required (a direct report A-id, or a subagent id you spawned)')
+        # 2026-12-30: a child THIS session spawned is addressed by its subagent
+        # id, under the SAME ownership rule as delegation: own children only,
+        # never another session's. Its durable goal is keyed on the child's OWN
+        # run id (plan/goal.py) — the one store, the one verifier.
         me = agents_mod.REGISTRY.get(sess["id"]) or {}
-        if not me.get("id"):
-            return _fail("this session is not an org agent — designate it first")
-        from longrun.agent import architect as _arch_gate
-        _ok, member = _arch_gate.can_delegate(sess["id"], to)
-        if not _ok:
-            return _fail("%r is not one of your direct reports%s"
-                         % (to, _direct_reports_hint(me)))
-        sid2 = member.get("session")
-        if not sid2:
-            return _fail("teammate %s has no session" % member.get("id"))
+        is_child = False
+        member = {}
+        sid2 = None
+        try:
+            from longrun.agent import subagent as _sub_mod
+            _child = _sub_mod.load_record(to) if str(to).startswith("sub_") else None
+        except Exception:  # noqa: BLE001 — a lookup hiccup refuses, never raises
+            _child = None
+        if _child:
+            # OWNERSHIP (security): the recorded SPAWNER only — the `parent`
+            # field. `session` is BILLING metadata (who pays for the child's
+            # model calls), never ownership: authorising on it would let any
+            # session named for billing read/set/delete the child's goal.
+            # Pinned by 7c41d9e0a2b6 C2/C2c.
+            _owner = {str(_child.get("parent") or "")} - {""}
+            if str(sess["id"]) not in _owner:
+                return _fail("subagent %r is not a child of this session" % to)
+            is_child = True
+            sid2 = str(_child.get("run_id") or "")
+            if not sid2:
+                return _fail("subagent %s has no run id yet" % to)
+            member = {"id": _child.get("id"),
+                      "name": "subagent child of this session", "session": None}
+        if not is_child:
+            if not me.get("id"):
+                return _fail("this session is not an org agent — designate it first")
+            from longrun.agent import architect as _arch_gate
+            _ok, member = _arch_gate.can_delegate(sess["id"], to)
+            if not _ok:
+                return _fail("%r is not one of your direct reports%s"
+                             % (to, _direct_reports_hint(me)))
+            sid2 = member.get("session")
+            if not sid2:
+                return _fail("teammate %s has no session" % member.get("id"))
 
+        # A subagent child is addressed by its RUN id: say so instead of calling it
+        # a session (it has none — the run is the goal key).
+        _where = (("child run %s" % sid2) if is_child else ("session %s" % sid2))
         on_event("tool.call", session=sess["id"], tool="goal",
                  args={"agent": member.get("id"), "op": op,
                        "objective": objective[:200], "session": sid2}, inline=True,
@@ -4802,7 +5111,13 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
         model2 = _pick("model") or member.get("model") or None
 
         def _pursue():
-            """Start the SAME detached pursuit turn `/goal resume` starts."""
+            """Start the SAME detached pursuit turn `/goal resume` starts.
+
+            A subagent child has no session to start a chat turn on — its goal is
+            pursued by the child's own run, so there is nothing to launch here.
+            """
+            if is_child:
+                return None
             try:
                 from longrun.core import httpapi as _httpapi
                 return _httpapi.start_goal_turn(sid2, model2)
@@ -4814,17 +5129,17 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             rec = st.get("goal") or {}
             pr = st.get("progress") or {}
             if not rec:
-                out = ('%s (%s) has NO durable goal on session %s. Set one with '
+                out = ('%s (%s) has NO durable goal on %s. Set one with '
                        'op:"set" and an `objective`.'
-                       % (member.get("id"), member.get("name") or "", sid2))
+                       % (member.get("id"), member.get("name") or "", _where))
             else:
                 _miss = (st.get("verification") or {}).get("missing") or []
-                out = ("%s (%s) goal [session %s]\n"
+                out = ("%s (%s) goal [%s]\n"
                        "- objective: %s\n"
                        "- status: %s\n"
                        "- steps: %d/%d done, %d open, %d struck, %d unproven\n"
                        "- verified: %s%s"
-                       % (member.get("id"), member.get("name") or "", sid2,
+                       % (member.get("id"), member.get("name") or "", _where,
                           rec.get("objective") or "(none)",
                           st.get("effective_status") or "",
                           int(pr.get("done") or 0), int(pr.get("steps") or 0),
@@ -4842,13 +5157,20 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             rec = goal_mod.start(sid2, objective)
             publish("goal.updated", session=sid2, goal=rec)
             turn = _pursue()
-            out = ("Set the durable goal on %s (%s) session %s and started the "
-                   "pursuing turn%s.\n- objective: %s\n- the report works until the "
-                   "goal is evidence-verified; read/edit/pause it live with this same "
-                   'action (op:"get"|"edit"|"pause"|"resume").'
-                   % (member.get("id"), member.get("name") or "", sid2,
-                      (" (turn %s)" % turn) if turn else " — none started (retry op:\"resume\")",
-                      objective[:400]))
+            if is_child:
+                _how = ("Set the durable goal on %s (%s) %s — the child's own run "
+                        "pursues it under the same verifier.\n- objective: %s\n"
+                        % (member.get("id"), member.get("name") or "", _where,
+                           objective[:400]))
+            else:
+                _how = ("Set the durable goal on %s (%s) session %s and started the "
+                        "pursuing turn%s.\n- objective: %s\n- the report works until the "
+                        "goal is evidence-verified; read/edit/pause it live with this same "
+                        'action (op:"get"|"edit"|"pause"|"resume").'
+                        % (member.get("id"), member.get("name") or "", sid2,
+                           (" (turn %s)" % turn) if turn else " — none started (retry op:\"resume\")",
+                           objective[:400]))
+            out = _how
         elif op == "edit":
             if not objective:
                 return _fail("op \"edit\" needs the new `objective`")
@@ -4866,6 +5188,14 @@ def _apply_chat_goal_action(sess, act, on_event, node=None, after=None, state=No
             out = ("Paused the goal on %s (%s)."
                    % (member.get("id"), member.get("name") or ""))
         elif op in ("resume", "continue"):
+            if is_child:
+                # A child has NO turn to re-enter: resuming would flip the record
+                # back to `active` with nothing to pursue (an orphaned active goal).
+                # Refuse and leave the record exactly as it was.
+                return _fail("subagent %s cannot be resumed — its run is over; "
+                             "recall it with {\"action\":\"subagent\","
+                             "\"subagent_id\":\"%s\",\"aim\":\"<next step>\"}"
+                             % (member.get("id"), member.get("id")))
             rec = goal_mod.resume(sid2)
             if rec is None:
                 return _fail("%s has no PAUSED goal to resume" % member.get("id"))
@@ -5076,6 +5406,23 @@ def _runs_in_shared_terminal(item):
     except Exception:  # noqa: BLE001 — an unknown item simply runs in the pool
         return False
     return name in _TERMINAL_TOOLS
+
+
+def _is_vision_tool_item(item):
+    """True when a batch item calls the vision tool (`agent.VISION_TOOL`).
+
+    A+ (2027-01-01): `image.view` delivers PIXELS by mutating the message the
+    single-call lane just appended (`_attach_tool_vision`); a batch observation is
+    ONE flat string, so inside a batch the image could never arrive. The tool is
+    therefore refused BY NAME in the batch lane and re-issued on its own.
+    """
+    try:
+        from longrun.tools import registry
+        name = registry.canonical_name(str(item.get("tool") or item.get("action") or ""),
+                                       item.get("args") or {})
+    except Exception:  # noqa: BLE001 — an unknown item simply runs in the pool
+        return False
+    return name == VISION_TOOL
 
 
 def map_tools(items, cap, fn):
@@ -5316,6 +5663,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
     # exist yet at this point).
     _say_first_item = None
     _say_sub_pending = [False]
+    # 2026-12-31: the subjob ids whose START frame already carried the narration.
+    # The persisted card of a subjob must carry the SAME narration its start frame
+    # did — never a sibling's (one narration, one card; see `_say_sub_card`).
+    _say_sub_given = {}
 
     def _say_for(it):
         if _say_first_item is not None and it is _say_first_item and say:
@@ -5330,6 +5681,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     _say_sub_pending[0] = False
                     return say or None
         return None
+
+    def _say_sub_card(spec):
+        """The narration for a subjob's PERSISTED card: exactly the one its start
+        frame received, `None` for every sibling. Storing the round's `say` on
+        EVERY subjob card painted the same sentence on all of them on reload."""
+        return _say_sub_given.get(str((spec or {}).get("id"))) or None
 
     def _one_tool(it):
         tc = _chat_tool_call(it, av02)
@@ -5544,7 +5901,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         try:
             persist_tool_card(sess, tool, ok, args=args, result=obs,
                               exit_code=0 if ok else 1, node=node, after=after,
-                              data=sub.get("data"), say=(say or None))
+                              data=sub.get("data"), say=_say_for(it))
         except Exception:  # noqa: BLE001
             pass
         if repeat_guard is not None and ok and _bh:
@@ -5576,6 +5933,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         return {"tool": tool, "ok": ok, "obs": obs}
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
+    # A+ (2027-01-01): the vision tool's image can only arrive through the
+    # single-call lane, so it is refused here BY NAME instead of silently
+    # running with nothing delivered (the corrected call costs one round).
+    _solo_vision = [it for it in tool_items if _is_vision_tool_item(it)]
+    if _solo_vision:
+        tool_items = [it for it in tool_items if not _is_vision_tool_item(it)]
     # 2026-12-15: the round's narration goes on the FIRST card — the first TOOL
     # item (the model's own order), else the first Session-Job subagent start.
     _say_first_item = tool_items[0] if tool_items else None
@@ -5586,6 +5949,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         # while the turn is executing (one claim, not one per parallel item).
         _claim_step(sess, on_event)
     results = []
+    for _it in _solo_vision:
+        results.append({"tool": VISION_TOOL, "ok": False, "blocked": True,
+                        "obs": ("`%s` cannot run inside a batch: its image reaches the "
+                                "turn as PIXELS through the single-call lane, while a "
+                                "batch observation is plain text. Call it on its own."
+                                % VISION_TOOL)})
     if tool_items:
         results.extend(map_tools(tool_items, parallel_tool_cap(), _one_tool))
     if sub_items:
@@ -5617,17 +5986,25 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                           "role": spec.get("role") or None,
                           "model": spec.get("model") or None,
                           "max_steps": spec.get("max_steps"),
+                          # 2026-12-31 (autodebug 20261231-1118): the durable-goal
+                          # opt-in rides the card too, exactly like the single
+                          # `subagent` path — a batched child keeps goal_mode.
+                          # STRICT parse (one helper): "false"/"0" is NOT set.
+                          "goal_mode": _sj.goal_mode_flag(spec.get("goal_mode")),
                           # Operator (2026-12-17): a batched child may RECALL an
                           # existing one; surface the id + the marker so the card
                           # shows a recall, not a fresh spawn.
                           "subagent_id": spec.get("recall_id") or None,
                           "recalled": bool(spec.get("recall_id"))}
                 if kind == "start":
+                    _s_say = _say_for_sub()
+                    if _s_say:
+                        _say_sub_given[str(spec.get("id"))] = _s_say
                     on_event("tool.call", session=sess["id"], tool="subagent",
                              args=dict(_brief, sj=spec.get("id"),
                                        label=spec.get("label"),
                                        deps=spec.get("deps") or []), inline=True,
-                             say=_say_for_sub())
+                             say=_s_say)
                     return
                 _ok = spec.get("status") == "done"
                 # 2026-12-14 (operator: a batch child killed by the anti-spin guard
@@ -5659,7 +6036,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                       result=_out, exit_code=0 if _ok else 1,
                                       error=_err,
                                       backend="subagent", node=node, after=after,
-                                      say=(say or None))
+                                      say=_say_sub_card(spec))
                 except Exception:  # noqa: BLE001
                     pass
             # JAG-662: pass THIS turn's emitter down, so a batched child's frames
@@ -6177,67 +6554,278 @@ def apply_skill_slash(message, unresolved=None):
 # `- file: <absolute path>` line inside the user message; a vision model never
 # saw the pixels (only the path). Detect those lines, read+base64 the real image
 # files, and turn the CURRENT user turn into OpenAI multimodal content blocks.
-_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+_IMAGE_EXTS = imageprep.IMAGE_EXTS
+# 2027-01-01 (operator, live session 65a627): a path NAMED INSIDE A SENTENCE
+# ("take that file /home/x/shot.png and look at it") was never extracted — the old
+# scan accepted a path only when it sat ALONE on its line (optionally after
+# `-`/`*`/`file:`), so the turn reached the model with no pixels, the model said
+# the truth ("I cannot look at it") and the operator read a refusal. ONE rule now:
+# any absolute path of an EXISTING image file, wherever it appears. The extension
+# set is derived from `_IMAGE_EXTS` (one truth); the leading boundary stops a
+# URL's tail (`https://host/a.png`, `file:///…`) from reading as a local path.
+_IMAGE_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9/])"
+    r"/[^\s\"'`()\[\]{}<>|,;:!?]*\.(?:%s)(?![A-Za-z0-9])"
+    % "|".join(sorted(e.lstrip(".") for e in _IMAGE_EXTS)),
+    re.IGNORECASE)
 
 
 def _extract_image_paths(text):
-    """Absolute local image paths named in `text`.
+    """Absolute local image paths named ANYWHERE in `text`.
 
-    Accepts `- file: <path>`, `- <path>` / `* <path>`, AND a bare absolute image
-    path on its own line (JAG-461: the operator often just writes the path). Every
-    candidate must be an existing file with a known image extension; duplicates are
-    dropped.
+    JAG-461/2027-01-01: a path counts wherever it sits — bare on its own line,
+    after `- file:` / `- `, or inside a sentence. Every candidate must be an
+    EXISTING file with a known image extension; duplicates are dropped and the
+    order of appearance is kept. Nothing is ever invented: a path with no file
+    behind it yields no candidate.
     """
     out = []
     if not isinstance(text, str):
         return out
     for line in text.splitlines():
-        s = line.strip()
-        if not s:
-            continue
-        if s[:1] in ("-", "*"):
-            s = s[1:].strip()
-        if s.startswith("file:"):
-            s = s[len("file:"):].strip()
-        cand = s.strip().strip('"').strip("'")
-        if not cand:
-            continue
-        if " " in cand:          # a bare line may be "<path> — note"; keep the path
-            cand = cand.split()[0]
-        if not os.path.isabs(cand):
-            continue
-        if os.path.splitext(cand)[1].lower() not in _IMAGE_EXTS:
-            continue
-        if os.path.isfile(cand) and cand not in out:
-            out.append(cand)
+        for m in _IMAGE_PATH_RE.finditer(line):
+            cand = m.group(0)
+            if not os.path.isabs(cand):
+                continue
+            # ONE usability rule (`imageprep.is_image`): existing file + known
+            # extension — the same gate the `image.view` tool applies.
+            if imageprep.is_image(cand) and cand not in out:
+                out.append(cand)
     return out
 
 
 def _image_content_blocks(text, paths):
-    """[text block] + one image_url block per readable, in-budget image path."""
+    """[text block] + one image_url block per readable, in-budget image path.
+
+    2027-01-01 (operator, live 65a627): a ~1.2 MB screenshot rode the turn byte for
+    byte and the reasoning model burned its whole envelope on the pixels (309.5 s /
+    29 rounds / 646 k tokens for one image). Every image now goes through
+    `model.imageprep` FIRST — long side scaled down, JPEG re-encoded (config/
+    images.yaml, never hardcoded) — from the SAME atoms; the file on disk is never
+    touched. Preparation is best effort: a disabled config, a missing tool, a
+    failed run or an image that came out no smaller all fall back to the ORIGINAL
+    bytes, and an unusable file yields no block (the caller's note still says so).
+    """
     blocks = [{"type": "text", "text": text}]
     for p in paths:
         try:
-            if os.path.getsize(p) > _IMAGE_MAX_BYTES:
-                continue
-            mime = mimetypes.guess_type(p)[0] or ""
-            if not mime.startswith("image/"):
-                continue
-            with open(p, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("ascii")
-        except OSError:
+            got = imageprep.data_url(p)
+        except Exception:  # noqa: BLE001 — preparation must never cost the attachment
+            got = None
+        if not got:
             continue
-        blocks.append({"type": "image_url",
-                       "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}})
+        blocks.append({"type": "image_url", "image_url": {"url": got["url"]}})
     return blocks
 
 
-def _inject_vision_blocks(msgs, model):
+def _vision_surrogate(paths):
+    """Machine captions for `paths` from the CONFIGURED vision model, or None.
+
+    A session whose model cannot read pixels must still be USABLE, not merely
+    told it is blind (2027-01-01: the operator's screenshots reached a text-only
+    session and the harness only appended a note TO THE MODEL — the operator saw
+    nothing and the agent answered about images it never saw). The harness asks
+    the `vision` role (config/routing.yaml, else config/index.yaml
+    `image_caption_model`) for a factual description plus a verbatim transcription
+    of the visible text, and hands that TEXT to the turn. No model is hardcoded:
+    with nothing configured this returns None and the caller warns instead.
+    """
+    try:
+        from longrun.model import routing as _routing
+        from longrun.model import vision as _vision
+        ref = _routing.vision_model()
+    except Exception:  # noqa: BLE001 — vision is optional, never a failure
+        return None
+    if not ref:
+        return None
+    out = []
+    for p in paths:
+        try:
+            cap = str(_vision.caption(p, ref) or "").strip()
+        except Exception:  # noqa: BLE001 — a caption is an enhancement
+            cap = ""
+        if cap:
+            out.append((p, cap))
+    return out or None
+
+
+#: (session, image set, reason) already announced — one notice per distinct
+#: degradation, never one per model call of the same turn.
+_VISION_NOTIFIED = set()
+
+
+def _vision_notice(sess, paths, model_ref, why, autodebug=True):
+    """Harness-side, deterministic observability for image attachments.
+
+    The harness OBSERVES an outcome the operator can act on, instead of trusting
+    the model to confess: a user-visible notice (`harness.inject`,
+    inject_kind="vision") so the degradation is SEEN in the chat, and — when the
+    operator's images reached the turn as text with no surrogate — an autodebug
+    entry, so the class is tracked until a vision model is configured.
+    Best-effort by design: observability must never break a turn.
+    """
+    sid = str((sess or {}).get("id") or "")
+    key = (sid, tuple(paths), why)
+    if key in _VISION_NOTIFIED:
+        return
+    _VISION_NOTIFIED.add(key)
+    msg = ("%d image attachment(s) — this session's model '%s' cannot read image "
+           "pixels (%s), so the images reached the turn as TEXT only."
+           % (len(paths), model_ref or "?", why))
+    try:
+        from longrun.core import events as _events
+        _events.publish("harness.inject", session=sid, inject_kind="vision",
+                        text=HARNESS_MARK + msg, role="user")
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    try:
+        if sess:
+            from longrun.memory.stores import persist_inject as _persist
+            _persist(sess, "vision", HARNESS_MARK + msg)
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    if not autodebug:
+        return
+    try:
+        _register_autodebug_crossing(
+            sid,
+            "vision-attachment-not-delivered-%s"
+            % (re.sub(r"[^a-z0-9]+", "-", str(model_ref or "unknown").lower())
+               .strip("-") or "unknown"),
+            1,
+            "Image attachment reached a session that cannot read its pixels",
+            msg,
+            "model=%s; attachments=%s; reason=%s"
+            % (model_ref or "?", ", ".join(paths)[:300], why),
+            "The agent reasons about images it never saw and the operator learns "
+            "it only from the chat text — a silent degradation.",
+            "The session model is not vision-capable and no vision surrogate is "
+            "configured (`routing.vision_model` empty).",
+            "Pin a `vision` role in config/routing.yaml (or config/index.yaml "
+            "image_caption_model) so the harness can caption attachments instead.",
+            "assemble_turn/_inject_vision_blocks",
+            failure_mode="incomplete_verification")
+    except Exception:  # noqa: BLE001 — registering must never break a turn
+        pass
+
+
+#: (session, why) already announced — one notice per distinct reasoning retry.
+_REASONING_RETRY_NOTIFIED: set = set()
+
+
+def _reasoning_retry_notice(sess, why, model=None):
+    """The operator-visible witness that a reasoning retry really fired.
+
+    Mandate B (2027-01-01): a heavy attachment — a 1.2 MB screenshot — makes a
+    reasoning model spend the WHOLE completion envelope on the pixels, so the reply
+    comes back empty with `finish_reason=length` and the harness silently asks the
+    same model to think less. Buried as one more `harness → LLM` chip, that retry is
+    invisible to the operator, who sees only a turn that cost minutes. This publishes
+    the SAME observability the vision/fallback notices use (`harness.inject` with a
+    notice kind, persisted so a reload keeps it). Best effort: a notice must never
+    break a turn. ONE notice per (session, why).
+    """
+    sid = str((sess or {}).get("id") or "")
+    key = (sid, str(why or ""))
+    if key in _REASONING_RETRY_NOTIFIED:
+        return
+    _REASONING_RETRY_NOTIFIED.add(key)
+    msg = ("%s produced no answer because %s — the harness asked it once more to "
+           "think less and emit the result (reasoning retry)."
+           % (model or "the model", why or "its reply held no answer"))
+    try:
+        from longrun.core import events as _events
+        _events.publish("harness.inject", session=sid,
+                        inject_kind="reasoning-retry",
+                        text=HARNESS_MARK + msg, role="user")
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    try:
+        if sess:
+            from longrun.memory.stores import persist_inject as _persist
+            _persist(sess, "reasoning-retry", HARNESS_MARK + msg)
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+
+
+def _vision_delivery(paths, model, sess=None):
+    """THE ONE vision-delivery subroutine (A+): `paths` -> `(blocks, note)`.
+
+    Every door that hands this turn an image routes through here — the message
+    ATTACHMENT, a path written in PROSE (JAG-461), and the `image.view` TOOL the
+    agent calls mid-turn. One path, three entries: the preparation of point B
+    (`model.imageprep`) and the branch of THIS turn's model are identical, so a
+    screenshot the agent found with its own tools becomes visible exactly like an
+    attachment.
+
+    Returns the `image_url` blocks to append (possibly empty) and the harness NOTE
+    the model must be told (possibly ""). A model that cannot read pixels never
+    degrades SILENTLY: the configured vision SURROGATE describes each image, else
+    the operator gets a notice and the model is told plainly that it cannot see.
+    Nothing is ever invented.
+    """
+    if not paths:
+        return [], ""
+    try:
+        eff_model = model or routing.pick("chat") or default_model()
+        can_see = bool(model_supports_vision(eff_model))
+    except Exception:  # noqa: BLE001 — never block a turn on vision detection
+        eff_model, can_see = model, False
+    if not can_see:
+        sur = _vision_surrogate(paths)
+        if sur:
+            body = "\n".join(
+                "--- image %d: %s (machine caption — not pixels) ---\n%s"
+                % (i + 1, p, cap) for i, (p, cap) in enumerate(sur))
+            _vision_notice(sess, paths, eff_model,
+                           "described by machine captions (text, not pixels)",
+                           autodebug=False)
+            return [], ("\n\n[harness] %d image attachment(s). This session's model (`%s`) "
+                        "cannot read image pixels, so the harness had a vision model "
+                        "describe each one. The MACHINE CAPTIONS below are your ONLY view "
+                        "of the images — text, not the pixels themselves, so they may miss "
+                        "or misread details. Use them, and say plainly that they are "
+                        "captions.\n%s" % (len(paths), eff_model or "?", body))
+        # JAG-461: when the harness CANNOT deliver the pixels, say so to the model in
+        # the turn itself. Otherwise a text-only session guesses (the live answer
+        # "non ho capacità vision, mmproj va configurato" invented a cause). The image
+        # stays a path the model cannot read; the note makes that explicit and the
+        # model stops pretending.
+        _vision_notice(sess, paths, eff_model,
+                       "no vision-capable model and no vision surrogate configured")
+        return [], ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "
+                    "deliver image pixels to this session's model (`%s` is not marked "
+                    "vision-capable). You CANNOT see these images — say so plainly and never "
+                    "invent a description. Do NOT search the knowledge base for their text and "
+                    "do NOT run OCR/shell tools on them: the harness does not index images and "
+                    "any OCR guess would be a fabrication. To let the agent read them, switch "
+                    "this session to a vision-capable model." % (len(paths), eff_model or "?"))
+    blocks = _image_content_blocks("", paths)[1:]
+    if not blocks:
+        # JAG-466: the model IS vision-capable, but every attachment was unusable
+        # (unreadable file, unsupported type, or over the size cap). Returning the
+        # message silently left the model free to invent a description of a picture it
+        # never received — the same failure the text-only note below prevents.
+        _vision_notice(sess, paths, eff_model,
+                       "vision-capable model, but every attachment was unusable")
+        return [], ("\n\n[harness] %d image attachment(s) were detected but could NOT be "
+                    "attached (unreadable file, unsupported type, or larger than the %d MiB "
+                    "cap). You did NOT receive them — say so plainly and never invent a "
+                    "description." % (len(paths), imageprep.max_bytes_mib()))
+    if len(blocks) < len(paths):
+        return blocks, ("\n\n[harness] %d of %d image attachment(s) could not be attached "
+                        "(unreadable/oversized); do not describe the missing one(s)."
+                        % (len(paths) - len(blocks), len(paths)))
+    return blocks, ""
+
+
+def _inject_vision_blocks(msgs, model, sess=None):
     """Give the CURRENT user message multimodal blocks when the model can see.
 
     Conservative on every axis: no image paths, a text-only model, or any bad
     file leaves `msgs` untouched (the plain-text note still reaches the model).
+    The delivery itself is `_vision_delivery` — the ONE subroutine every door
+    (attachment, prose path, `image.view` tool) shares.
     """
     if not msgs:
         return msgs
@@ -6250,49 +6838,63 @@ def _inject_vision_blocks(msgs, model):
     paths = _extract_image_paths(text)
     if not paths:
         return msgs
-    try:
-        eff_model = model or routing.pick("chat") or default_model()
-        can_see = bool(model_supports_vision(eff_model))
-    except Exception:  # noqa: BLE001 — never block a turn on vision detection
-        eff_model, can_see = model, False
-    if not can_see:
-        # JAG-461: when the harness CANNOT deliver the pixels, say so to the model in
-        # the turn itself. Otherwise a text-only session guesses (the live answer
-        # "non ho capacità vision, mmproj va configurato" invented a cause). The image
-        # stays a path the model cannot read; the note makes that explicit and the
-        # model stops pretending.
-        note = ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "
-                "deliver image pixels to this session's model (`%s` is not marked "
-                "vision-capable). You CANNOT see these images — say so plainly and never "
-                "invent a description. Do NOT search the knowledge base for their text and "
-                "do NOT run OCR/shell tools on them: the harness does not index images and "
-                "any OCR guess would be a fabrication. To let the agent read them, switch "
-                "this session to a vision-capable model." % (len(paths), eff_model or "?"))
-        out = list(msgs)
+    if any(m in text for m in ("You CANNOT see these images",
+                               "could NOT be attached",
+                               "cannot read image pixels",
+                               "machine caption \u2014 not pixels")):
+        # Already processed (a vision note / surrogate caption is appended):
+        # mid-turn re-entry on every model call must stay idempotent, never
+        # re-caption or stack a second note. The markers are the exact notes
+        # this function appends, never a bare substring of free text.
+        return msgs
+    blocks, note = _vision_delivery(paths, model, sess)
+    out = list(msgs)
+    if not blocks:
+        if not note:
+            return msgs
         out[-1] = dict(last, content=text + note)
         return out
-    blocks = _image_content_blocks(text, paths)
-    _sent = len(blocks) - 1
-    if _sent <= 0:
-        # JAG-466: the model IS vision-capable, but every attachment was unusable
-        # (unreadable file, unsupported type, or over the size cap). Returning the
-        # message silently left the model free to invent a description of a picture it
-        # never received — the same failure the text-only note below prevents.
-        note = ("\n\n[harness] %d image attachment(s) were detected but could NOT be "
-                "attached (unreadable file, unsupported type, or larger than the %d MiB "
-                "cap). You did NOT receive them — say so plainly and never invent a "
-                "description." % (len(paths), _IMAGE_MAX_BYTES // (1024 * 1024)))
-        out = list(msgs)
+    out[-1] = dict(last, content=[{"type": "text", "text": text + note}] + blocks)
+    return out
+
+
+#: The tool that is the THIRD door of the vision delivery — its module is
+#: `tools/promoted/image.py`, the schema key is its canonical name.
+VISION_TOOL = "image.view"
+
+
+def _attach_tool_vision(msgs, tool, sub, model, sess=None):
+    """A+ door 3: `image.view` delivers the SAME pixels as an attachment.
+
+    The tool only RESOLVES and VALIDATES the path (an honest error on a missing or
+    non-image file); the pixels come from `_vision_delivery`, the identical
+    subroutine the attachment and the prose path use — same `model.imageprep`
+    preparation, same vision/surrogate/blind branch of THIS turn's model. The
+    blocks ride the observation message the harness just appended, so the model
+    sees the image inside the conversation exactly as if the operator attached it.
+    Best effort: a delivery that cannot happen leaves the text observation alone.
+    """
+    if str(tool) != VISION_TOOL or not isinstance(sub, dict):
+        return msgs
+    if not sub.get("ok") or sub.get("error"):
+        return msgs
+    path = str(sub.get("path") or "").strip()
+    if not path:
+        return msgs
+    blocks, note = _vision_delivery([path], model, sess)
+    if not blocks and not note:
+        return msgs
+    if not msgs or not isinstance(msgs[-1], dict):
+        return msgs
+    last = msgs[-1]
+    base = last.get("content")
+    text = base if isinstance(base, str) else ""
+    out = list(msgs)
+    if blocks:
+        out[-1] = dict(last, content=[{"type": "text", "text": text + note}] + blocks)
+    else:
         out[-1] = dict(last, content=text + note)
-        return out
-    if _sent < len(paths):
-        blocks[0] = dict(blocks[0], text=text + (
-            "\n\n[harness] %d of %d image attachment(s) could not be attached "
-            "(unreadable/oversized); do not describe the missing one(s)."
-            % (len(paths) - _sent, len(paths))))
-    msgs = list(msgs)
-    msgs[-1] = dict(last, content=blocks)
-    return msgs
+    return out
 
 
 def _last_user_text(history):
@@ -6501,6 +7103,11 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
             "asking for confirmation. FIRST emit todo.write with 2-8 steps, then "
             "execute them one by one with tools, marking each 'doing' and then "
             "'done' with evidence, then finish with a short plain-text summary."
+            "\n\nIF THE GOAL IS ANSWERABLE FROM KNOWLEDGE ALONE (an arithmetic "
+            "question, a definition, a yes/no) answer it DIRECTLY in plain prose "
+            "— no todo.write, no tool calls, no evidence ceremony: a one-line "
+            "answer needs no proof. Do NOT re-verify a fact you already know "
+            "with repeated tool calls."
             "\n\nGOAL: " + str(message))
     # JAG-100: drop the just-stored user turn so it is never sent twice.
     # 2026-11-10 (prefix cache): a stored message that was SENT augmented carries
@@ -6527,13 +7134,13 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
             sys, transcript, eff_message, budget_tokens=context_budget(model),
             workspace=(sess or {}).get("workspace"),
             manifest=(sess or {}).get("tool_cards"), query=_query)
-        msgs = _inject_vision_blocks(msgs, model)
+        msgs = _inject_vision_blocks(msgs, model, sess=sess)
     except Exception:  # noqa: BLE001 — never block a turn on the context engine
         msgs = [{"role": "system", "content": sys}]
         msgs += [{"role": m["role"], "content": m["content"]}
                  for m in transcript[-20:]]
         msgs.append({"role": "user", "content": eff_message})
-        msgs, ctx_stats = _inject_vision_blocks(msgs, model), None
+        msgs, ctx_stats = _inject_vision_blocks(msgs, model, sess=sess), None
     try:
         from longrun.core import matrix as _mtx
         t_msgs = _mtx.call_hook("agent", "transform_turn", sess, msgs, message, default=msgs)
@@ -7315,17 +7922,32 @@ def _harness_state_roots():
     # Every managed root the paths module owns, by PATTERN rather than by a list
     # that goes stale: a new `*_DIR` (the Matrix bridge scaffolding bit us this
     # way) is excluded automatically.
+    # Container roots are NOT harness state: HOME_DIR (~/.longrun) and
+    # WORKSPACES_DIR (~/.longrun/workspaces) CONTAIN session workspaces.
+    # Excluding them made the read-back blind to every deliverable of a
+    # session whose workspace lives under ~/.longrun/workspaces/
+    # (autodebug 20261230-0112, REGRESSION of 20261229-1640). The state
+    # dirs INSIDE them (data/, matrix/, ...) are still excluded below.
+    _containers = set()
+    for _cn in ("HOME_DIR", "WORKSPACES_DIR"):
+        _cv = getattr(_p, _cn, None)
+        if isinstance(_cv, str) and os.path.isabs(_cv):
+            _containers.add(os.path.realpath(_cv))
     for _name in dir(_p):
         if not _name.endswith("_DIR") or _name == "REPO_ROOT":
             continue
+        if _name in ("HOME_DIR", "WORKSPACES_DIR"):
+            continue
         _v = getattr(_p, _name, None)
         if isinstance(_v, str) and os.path.isabs(_v):
+            if os.path.realpath(_v) in _containers:
+                continue
             roots.append(_v)
     for _name, _v in list(os.environ.items()):
         if not _name.startswith("LONGRUN_") or not _v:
             continue
         if _name.endswith("_DIR") or _name in ("LONGRUN_DB", "LONGRUN_HOOKS"):
-            if os.path.isabs(_v):
+            if os.path.isabs(_v) and os.path.realpath(_v) not in _containers:
                 roots.append(_v)
     return roots
 
@@ -7582,6 +8204,56 @@ def _review_for_effort(sess, request, since, state, effort):
     return None, "lite"
 
 
+def _readback_since(sess, message, goal_mode=False, resume_ts=None):
+    """Start instant for the deliverable read-back of this turn.
+
+    Ordinary turn: now (the mtime rule — files from before this turn are inputs,
+    never reported as written by it). Continuation turn (REMAINS / goal resume /
+    restart-resumed): the START OF THE CHAIN — the ts of the first user message
+    of the continuation chain in the transcript, or the resume checkpoint's
+    `started_ts`. A previous round of the same chain already wrote the
+    deliverable; judging from this turn's start made `nothing_written` falsely
+    claim "you have written NO file" for a file that exists on disk.
+    """
+    if resume_ts:
+        try:
+            return float(resume_ts)
+        except (TypeError, ValueError):
+            pass
+    _CONT = ("remains", "goal")
+    def _is_cont(m):
+        return isinstance(m, dict) and str(m.get("sender") or "") in _CONT
+    try:
+        msgs = [m for m in (sess.get("messages") or []) if isinstance(m, dict)]
+    except Exception:  # noqa: BLE001 — a read-back clock must never break a turn
+        return time.time()
+    _ui = [i for i, m in enumerate(msgs) if m.get("role") == "user"]
+    if not _ui:
+        return time.time()
+    _last = _ui[-1]
+    # Finding 5: a fresh NON-continuation last user message starts a new
+    # turn — return now regardless of goal_mode (goal_mode alone does not
+    # make a fresh message part of an earlier chain).
+    if not _is_cont(msgs[_last]):
+        return time.time()
+    # Finding 4: walk backwards over USER messages (by index in _ui),
+    # skipping interleaved system/tool entries, instead of stepping by 2
+    # over raw positions. Require an assistant reply between consecutive
+    # user messages so the chain only extends across completed rounds.
+    _pos = len(_ui) - 1
+    while _pos > 0 and _is_cont(msgs[_ui[_pos]]):
+        _prev = _ui[_pos - 1]
+        _cur = _ui[_pos]
+        if not any(msgs[k].get("role") == "assistant" for k in range(_prev + 1, _cur)):
+            break
+        _pos -= 1
+    _idx = _ui[_pos]
+    try:
+        return float(msgs[_idx].get("ts") or time.time())
+    except (TypeError, ValueError):
+        return time.time()
+
+
 def _deliverable_review_text(sess, request, since, state):
     """Mechanical read-back of what this turn WROTE, once per turn (or None).
 
@@ -7605,6 +8277,15 @@ def _deliverable_review_text(sess, request, since, state):
     # `paths` absent (a direct caller that does not track it) means NO filtering.
     _own = state.get("paths")
     _opaque = bool(state.get("opaque", True))
+    # Continuation chain: a previous round may have written the deliverable
+    # before THIS turn started; read back from the chain start, never later
+    # than the caller's `since`.
+    try:
+        _chain = float(state.get("chain_since") or 0)
+    except (TypeError, ValueError):
+        _chain = 0.0
+    if _chain and _chain < float(since or 0):
+        since = _chain
     had_files = False
     # 2026-12-01 (R-3 / LongHorizon-Harness arXiv:2608.01964 + AHE arXiv:2604.25850): a
     # plan step closed on the model's WORD alone is a CLAIM, not proof — the graph
@@ -7808,6 +8489,30 @@ def _needs_evidence(request):
             return False
         return bool(_INFORMATION_NEED.search(text))
     except Exception:  # noqa: BLE001
+        return False
+
+
+def _prior_task_evidence(sess, current_message=""):
+    """True when the CURRENT task already holds evidence (never raises).
+
+    2026-12-30 (operator, session ed002625fb17): the EVIDENCE GATE fired on a
+    REMAINS CONTINUATION turn and made the agent re-run `git merge-base`
+    ancestry checks it had already run — the closing answer cited evidence the
+    task had produced a turn earlier. The gate exists to catch an answer backed
+    by NOTHING; it must fire only when a factual claim has no evidence anywhere
+    in the TASK. A real request begins a fresh task (its own tools are counted
+    by `_total_work_steps`), while a harness continuation turn (the REMAINS
+    re-open, `remains_loop.is_continuation_message`) continues the task that
+    produced the session's recorded tool cards — that evidence already exists,
+    so the gate stands down.
+    """
+    try:
+        from longrun.plan import remains_loop as _rl
+        if not _rl.is_continuation_message(current_message):
+            return False
+        return any(isinstance(c, dict) and c.get("tool")
+                   for c in ((sess or {}).get("tool_cards") or []))
+    except Exception:  # noqa: BLE001 — a gate must never break a turn
         return False
 
 
@@ -8705,7 +9410,7 @@ def _turn_flags(autonomous=False, goal_mode=False, plan_only=False, headless=Fal
 
 def _emit_final_reply(on_event, sess, content, hitl=None, node=None, ts=None,
                       duration_s=None, iterations=None, steps=None, tokens=None,
-                      stop_reason=None):
+                      stop_reason=None, goal_turn=None):
     """Announce the CANONICAL reply of a turn — the one that was persisted.
 
     ONE owner for "what the chat shows live". The streamed `chat.delta`s carry the
@@ -8729,7 +9434,7 @@ def _emit_final_reply(on_event, sess, content, hitl=None, node=None, ts=None,
                  hitl=bool(hitl), reason=(hitl or {}).get("reason") or "",
                  node=node, ts=ts, duration_s=duration_s,
                  iterations=iterations, steps=steps, tokens=tokens,
-                 stop_reason=stop_reason)
+                 stop_reason=stop_reason, goal_turn=goal_turn)
     except Exception:  # noqa: BLE001 — the reply is persisted; the live echo is best-effort
         pass
 
@@ -8895,6 +9600,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # turn even after routing moved on. Resolve HERE, before the prompt is
     # assembled: explicit > session pin > routing default, with the
     # dead-provider guard (`enforce_live`) applied at that one point.
+    # 2026-12-30 (operator, session telegram): remember the model the operator's
+    # OWN precedence wanted (explicit pick, else the session pin) BEFORE
+    # `turn_model` may drop it for a KNOWN-unreachable provider and fall to the
+    # routed default. `_requested_model` below is captured AFTER that
+    # substitution, so it compared the substituted model to itself and the
+    # reroute stayed silent — the operator saw a "key limit" error for a DeepSeek
+    # turn he never routed to OpenRouter. `intent_model` ignores ONLY the
+    # dead-provider guard, so the notice fires exactly when that guard rerouted
+    # the operator's own pick (`_note_fallback`, further below).
+    try:
+        _intended_model = routing.intent_model(sess, model)
+    except Exception:  # noqa: BLE001 — an intent probe must never block a turn
+        _intended_model = None
     try:
         model = routing.turn_model(sess, model) or model
     except Exception:  # noqa: BLE001 — resolution must never block a turn
@@ -9124,9 +9842,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # Deliverable read-back (one shot): before the turn closes, the artifacts it
     # WROTE are described back to it — sheets, empty ranges, `charts=0`, page
     # counts. A status check cannot see a blank sheet; this can.
-    _deliv_since = time.time()
+    _deliv_since = _readback_since(sess, message, goal_mode=goal_mode,
+                                   resume_ts=_turn_origin)
     _deliv_state = {"left": 1, "wrote": False, "opaque": False, "paths": set(),
-                    "cite_left": 1, "since": _deliv_since}
+                    "cite_left": 1, "since": _deliv_since,
+                    "chain_since": _deliv_since}
     _verify_gate_used = False   # one round when the turn closes without opening its output
     _delivery_floor_used = False  # one extra round when a stop leaves nothing written
     # 2026-12-05: one harness-granted round to WRITE the task list when a long turn
@@ -9518,6 +10238,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             return False
         return True
 
+    # 2026-12-30 (operator, session telegram): surface the substitution the
+    # dead-provider guard made ABOVE — the operator's own pick (explicit, else
+    # the session pin) was dropped for a KNOWN-unreachable provider and the turn
+    # continues on the routed default. `_note_fallback` is a no-op unless
+    # `intended` was a real pick that differs from `model`, so an ordinary turn
+    # (or a pick that is alive) shows nothing. Same notice path as the mid-turn
+    # failover: published, persisted, rendered as `.hnote`.
+    _note_fallback(_intended_model, model)
+
     # I-2: what this turn has already injected, keyed by (kind, text). PER TURN on
     # purpose: a nudge that is a repeat within one turn carries no new information,
     # while the same nudge on the NEXT turn is a fresh push after the model has
@@ -9597,6 +10326,31 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         if kind != "system" and persist:
             persist_inject(sess, kind, wire["content"], node=_cur_node(),
                            after=_after())
+        if kind == "observation":
+            # An image READ by a tool (fs.read path line in the observation)
+            # reaches a vision model exactly like a chat attachment: convert
+            # this live wire message AFTER the text persist above, so the
+            # session store keeps text only (never base64) while every later
+            # model call of THIS turn sends the pixels. Same owner as
+            # attachments — _inject_vision_blocks — never a second path.
+            try:
+                _conv = _inject_vision_blocks([msgs[-1]], model, sess=sess)
+                if _conv and isinstance(_conv[-1], dict):
+                    msgs[-1] = _conv[-1]
+            except Exception:  # noqa: BLE001 — vision must never break a turn
+                # Never degrade silently: if conversion itself fails, the
+                # model still gets an explicit cannot-see note on the wire.
+                try:
+                    _last = msgs[-1] if msgs else {}
+                    if isinstance(_last, dict) and isinstance(_last.get("content"), str) \
+                            and "You CANNOT see these images" not in _last["content"]:
+                        msgs[-1] = dict(_last, content=_last["content"] +
+                            "\n\n[harness] An image was read from disk but could NOT "
+                            "be delivered to this session's model. You CANNOT see "
+                            "these images \u2014 say so plainly and never invent a "
+                            "description.")
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _withdraw(content):
         """The harness dropped a message before the next model call (JAG-465 trim).
@@ -9874,6 +10628,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # ask plus the follow-ups), never only the current sentence, and once per turn
     # even when every step is closed and no artefact was written.
     _request_thread_text = _request_thread(sess, message)
+    # 2026-12-30: does the CURRENT task already hold evidence? Computed ONCE at
+    # turn start (before this turn's own tools) — a REMAINS continuation turn
+    # inherits the task's evidence, so its EVIDENCE GATE stands down (see
+    # `_prior_task_evidence`).
+    _prior_evidence = _prior_task_evidence(sess, message)
     _request_verified = False
     # 2026-11-20: how many INDEPENDENT post-turn verifier rounds this turn has
     # already spent (bounded by `turn_verify.max_rounds`).
@@ -10244,7 +11003,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _indep = _independent_open_nodes(_open)
                 if len(_indep) >= 2 and not _fanout_used and not plan_only:
                     _fanout_used = True
-                    _cont += "\n\n" + _fanout_text(_indep)
+                    _cont += "\n\n" + _fanout_text(_indep, sess=sess)
                 _inject(_cont, "continue")
             continue
         # JAG-127b: inject any steering message typed while this turn was running.
@@ -10513,6 +11272,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                else ", %s reasoning tokens" % _rtok))
                 if not _reasoning_retry_used and not is_aborted(sess["id"]):
                     _reasoning_retry_used = True
+                    # 2027-01-01 (mandate B): the retry is an ACT of the harness on
+                    # the operator's turn, so it is stated as a NOTICE line, not left
+                    # buried as one more `harness → LLM` chip: a heavy attachment can
+                    # make the model exhaust its envelope, and the operator must see
+                    # the harness react instead of a turn that silently costs 300 s.
+                    _reasoning_retry_notice(sess, _why, model=model)
                     _inject("Your last message was EMPTY because %s. Keep the thinking "
                             "you already did and now EMIT the next tool call, or write "
                             "the answer as plain text — do not start a new analysis."
@@ -10793,7 +11558,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 _indep = []
             if len(_indep) >= 2 and not _fanout_used and not plan_only:
                 _fanout_used = True
-                _saved += "\n\n" + _fanout_text(_indep)
+                _saved += "\n\n" + _fanout_text(_indep, sess=sess)
             _inject(_saved, "nudge")
             continue
         if isinstance(act, dict) and act.get("action") in ("todo.update", "todo.replan"):
@@ -12019,6 +12784,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _fail_crossed[0], _fail_crossed[1], _fail_crossed[2])
             msgs.append({"role": "assistant", "content": answer})
             _inject(note, "observation")
+            # A+ (2027-01-01): the `image.view` tool lands its PIXELS on the very
+            # observation message just appended — the same delivery subroutine an
+            # attachment and a prose path use. Every other tool is untouched.
+            msgs = _attach_tool_vision(msgs, tool, sub, model, sess)
             continue
         if _is_explicit_finish(act):
             # The agent's own verdict: this turn is COMPLETE. Ends the turn and
@@ -12086,7 +12855,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
-            if (not _evidence_used and not _total_work_steps
+            if (not _evidence_used and not _total_work_steps and not _prior_evidence
                     and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A finished fact with zero tool calls in the whole turn: nothing
                 # in it was checked. One round, then the normal stop applies.
@@ -12135,6 +12904,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             final_answer = next(
                 (act[k].strip() for k in _FINISH_SUMMARY_KEYS
                  if isinstance(act.get(k), str) and act[k].strip()), "")
+            # 2026-12-29 steer-immediacy: a steer typed WHILE this finish call
+            # streamed must reach the model before the turn closes (same hole
+            # as the final-prose close, 9steer1) -- drain it and take one more
+            # round on the redirected directive instead of stranding it.
+            if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+                msgs.append({"role": "assistant", "content": answer})
+                _drain_inbound(sess, msgs, _inject, on_event)
+                continue
             on_delta("answer", final_answer)
             break
         if _term_action(act):
@@ -12177,7 +12954,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_intent_gate_text(), "intent-gate")
                     continue
-                if (not _evidence_used and not _total_work_steps
+                if (not _evidence_used and not _total_work_steps and not _prior_evidence
                         and _needs_evidence(message) and not is_aborted(sess["id"])):
                     # Same rule as the finish path: an "answer" envelope carrying a
                     # world fact, with zero tool calls behind it, is a guess.
@@ -12199,6 +12976,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
+                    continue
+                # steer-immediacy (9steer1): drain a steer that arrived during
+                # this call before closing on the pre-steer text.
+                if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+                    msgs.append({"role": "assistant", "content": answer})
+                    _drain_inbound(sess, msgs, _inject, on_event)
                     continue
                 final_answer = _txt
                 on_delta("answer", _txt)
@@ -12241,6 +13024,11 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _request_verified = True
                     msgs.append({"role": "assistant", "content": answer})
                     _inject(_closure_check_prompt(_request_thread_text), "closure-check")
+                    continue
+                # steer-immediacy (9steer1): drain before closing on the artifact.
+                if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+                    msgs.append({"role": "assistant", "content": answer})
+                    _drain_inbound(sess, msgs, _inject, on_event)
                     continue
                 final_answer = answer
                 _final_is_artifact = True
@@ -12518,7 +13306,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 msgs.append({"role": "assistant", "content": answer})
                 _inject(_intent_gate_text(), "intent-gate")
                 continue
-            if (not _evidence_used and not _total_work_steps
+            if (not _evidence_used and not _total_work_steps and not _prior_evidence
                     and _needs_evidence(message) and not is_aborted(sess["id"])):
                 # A prose answer to a fact request, with zero tool calls behind it.
                 _evidence_used = True
@@ -12606,6 +13394,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             msgs.append({"role": "assistant", "content": answer})
             _inject(_tv_bounce, "verifier")
             continue
+        # steer-immediacy (9steer1): the keepgoing gates above already continue
+        # on a steer in most paths, but a budget/blocked stop can still reach
+        # this final close with a steer queued DURING the last generation.
+        # Drain it here and take one more round -- never stream/close on the
+        # pre-steer prose while a steer is stranded for a redelivered turn.
+        if has_steer(sess["id"]) and not is_aborted(sess["id"]):
+            msgs.append({"role": "assistant", "content": answer})
+            _drain_inbound(sess, msgs, _inject, on_event)
+            continue
         for ch, t in collected:
             on_delta(ch, t)
         final_answer, think = answer, think
@@ -12662,6 +13459,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         # the reported bug. Only a round with neither real prose nor an executable
         # action consumes one of the `_final_tries` attempts.
         _tries = _final_tries
+        _steer_close_left = 3  # 9steer1: bounded drain-and-continue rounds
         _work_left = CHAT_CLOSE_ACTIONS
         # 2026-12-05: the forced close owes the SAME independent verdict as a
         # normal close. Measured live: the loop spent its tool budget, this path
@@ -12914,6 +13712,17 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     continue
                 if _vv is not None and _vv.get("ok"):
                     _final_incomplete = None
+                # steer-immediacy (9steer1): a steer arriving during THIS
+                # closing call is drained before the closing call's answer
+                # ships; bounded so a steer storm cannot hold the turn open.
+                if (_steer_close_left > 0 and has_steer(sess["id"])
+                        and not is_aborted(sess["id"])):
+                    _steer_close_left -= 1
+                    msgs.append({"role": "assistant", "content": final_answer})
+                    _drain_inbound(sess, msgs, _inject, on_event)
+                    final_answer = None
+                    _tries += 1
+                    continue
                 for ch, t in forced:  # only a REAL reply reaches the user live
                     on_delta(ch, t)
                 break
@@ -13016,7 +13825,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                    "iterations": int(iters),
                    "steps": int(_total_work_steps),
                    "tokens": int(_total_prompt + _total_completion),
-                   "stop_reason": _turn_stop or None}
+                   "stop_reason": _turn_stop or None,
+                   "goal_turn": bool(goal_mode)}
     meta = {"model": model, "node": _cur_node()}
     # The reply to persist: the model's prose when the last message was prose with its
     # call appended (the call already ran), else the synthetic "still an action" note.
@@ -13296,7 +14106,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                           usd=_spent.get("usd") if _spent.get("calls") else None,
                           model=model, difficulty=_diff_level,
                           # the SAME clock the persisted summary prints
-                          duration_s=_turn_stats.get("duration_s"))
+                          duration_s=_turn_stats.get("duration_s"),
+                          goal_turn=bool(goal_mode))
         publish("run.metrics", session=sess["id"], metrics=runmetrics.get(sess["id"]))
     except Exception:  # noqa: BLE001 — metrics must never break a turn
         pass
@@ -13374,6 +14185,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     total=len(_nodes),
                     items=[str(n.get("label", "")) for n in _open][:12])
     except Exception:  # noqa: BLE001
+        pass
+    # 2027-01-01 (operator mandate, Case 3 — "Architect ferma senza messaggio di
+    # fine"): a session must never look "stopped like that" with no state. From the
+    # operator's surface, a session WAITING for a live worker and a DEAD session were
+    # indistinguishable. Every turn now closes with this DURABLE event carrying WHY,
+    # the same reason the persisted turn summary records, so the UI (and a later
+    # reader, after a reload) can always answer "did it finish, and if not, why".
+    try:
+        _end_reason = _turn_stop or ("final_message" if _finished_cleanly else "unknown")
+        publish("turn.ended", session=sess["id"], reason=str(_end_reason),
+                final=bool(_finished_cleanly), has_answer=bool((content or "").strip()),
+                duration_s=(_turn_stats or {}).get("duration_s"))
+    except Exception:  # noqa: BLE001 — an end marker must never break a turn
         pass
     try:  # JAG-69: deterministic Stop hooks at the end of the turn
         from longrun.tools import hooks
@@ -13760,6 +14584,7 @@ def apply_agent_action(act, run_id=None, session=None, on_event=None):
                             on_event=on_event,
                             role=act.get("role"),
                             worktree=act.get("worktree"),
+                            goal_mode=bool(act.get("goal_mode")),
                             depth=_sub.depth_of(run_id) + 1)
         if result.get("error"):
             return "subagent error: %s" % result["error"]

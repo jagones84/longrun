@@ -132,8 +132,10 @@ check("B2 the refs live in ONE container (the phone wraps the whole set)",
       'class="gitgrefs"' in UI and ".gitsc .gitgrefs" in UI)
 # 2026-12-26 (operator: *"show all data … may go newline"*): the subject no longer
 # defends a third of a squeezed line — it wraps WHOLE, so nothing is `merg…`.
-check("B3 on a phone the subject wraps whole instead of truncating",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{[^}]*white-space: normal", _ph) is not None,
+# 2026-12-31 (operator: *"They shall be equal"*): that rule is the graph's BASE rule now
+# (the wrap is the default at every width), so the assertion reads it where it lives.
+check("B3 the subject wraps whole instead of truncating",
+      re.search(r"\.gitsc \.gitgsub \{[^}]*white-space: normal", UI) is not None,
       "the `merg…` defect")
 check("B4 on a phone a chip may SHRINK instead of being sliced by the edge",
       re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitref \{[^}]*flex: 0 1 auto", _ph) is not None)

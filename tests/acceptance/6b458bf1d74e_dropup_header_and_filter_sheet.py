@@ -81,15 +81,18 @@ check("B1 an icon is never the item that shrinks",
       "#topbar button > svg, #topbar a > svg, #topbar span > svg { flex: 0 0 auto; }" in HTML)
 check("B2 every right-side control is the same 30×30 box",
       "#topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {" in _BAND
-      and "width: 30px; min-width: 30px; height: 30px; padding: 0;" in _BAND
+      # 2026-12-31: pin drift — the shipped box also pins `min-height` (the glyph rows
+      # must not shrink); the intent (one 30x30 box) is unchanged.
+      and "width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;" in _BAND
       and "#topbar .brand-menu-btn { width: 30px; height: 30px; min-height: 30px; }" in _BAND)
 check("B3 the sandbox dot and the approvals ✓ share that box",
       "#topbar #sbxPill, #topbar #apprPill {" in _BAND
       and "width: 30px; height: 30px; min-height: 30px; padding: 0;" in _BAND)
 check("B4 the narrower tiers shrink the SAME boxes (no mixed sizes)",
       "@media (max-width: 360px) and (min-height: 501px)" in HTML
-      and "#topbar #sbxPill, #topbar #apprPill { width: 28px; height: 28px; min-height: 28px; }" in HTML
-      and "#topbar #sbxPill, #topbar #apprPill { width: 25px; height: 25px; min-height: 25px; }" in HTML)
+      # 2026-12-31: pin drift — the shipped 28px/25px tiers also pin `min-width`.
+      and "#topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }" in HTML
+      and "#topbar #sbxPill, #topbar #apprPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }" in HTML)
 
 # ---- C: the filter panel ---------------------------------------------------
 check("C1 labels are sentence case at the app's 11px",

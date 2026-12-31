@@ -69,12 +69,13 @@ from longrun.core import events  # design decoupling: the runtime registry's pub
 from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
                                    forget_session_state, persist_tombstones,
                                    purge_session_artifacts, remember_ctx, session_stamp,
-                                   set_session_model, valid_sid)
+                                   set_session_model, set_session_trust, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
 # reach the transcript even while the running turn is blocked).
 from longrun.util.steering import (clear_abort, clear_stale_abort, is_aborted,
+                                   mark_stopped,
                                    new_steer_id as _new_steer_id,
                                    push_abort, push_steer)
 
@@ -349,9 +350,10 @@ def _bad_session_id(sid):
 def _boot_diagnostics_background(host=None):
     """2026-12-26: the diagnostics subsystem's boot work, on daemon threads.
 
-    (a) self-remediation of a `service.stale` build — restarted away and
-        re-verified by the harness itself, under cooldown/attempt guards
-        (core/stale_remediation.py);
+    (a) self-remediation of the mechanically fixable diagnostics issues — a
+        `service.stale` build restarted away (`service.stale`) and a dangling
+        merged worktree swept, each re-verified by the harness itself under
+        cooldown/attempt guards (core/diagnostics_remediation.py);
     (b) a warm compute of the bounded report cache — `/api/diagnostics` serves
         a last-good report behind a deadline, so the FIRST-ever report has no
         last-good to serve and the operator's first open after a restart read
@@ -362,8 +364,8 @@ def _boot_diagnostics_background(host=None):
 
     Never blocks boot: both run on their own daemon threads."""
     try:
-        from longrun.core import stale_remediation
-        stale_remediation.start_async()
+        from longrun.core import diagnostics_remediation
+        diagnostics_remediation.start_async()
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -945,7 +947,7 @@ def start_goal_turn(session_id, model=None, automatic=False):
 REMAINS_SENDER = "remains"
 
 
-def _continue_remains_after_turn(sess, result=None, failed=False):
+def continue_remains_after_turn(sess, result=None, failed=False, since=None):
     """Continue the OPTIONAL REMAINS loop after this worker released its lock.
 
     2026-12-29 (operator: "iterative error minimization", OPTIONAL modality). A
@@ -961,6 +963,14 @@ def _continue_remains_after_turn(sess, result=None, failed=False):
     per-session round counter but never writes; a round is charged (``bump``)
     only once a turn really started, and the chain is cleared (``reset``) the
     moment REMAINS reads empty.
+
+    2026-12-30 (operator: the loop must CONVERGE and never run silently): (a) a
+    REAL request begins a fresh task, so the chain is cleared BEFORE the decision
+    — ``remains_max_rounds`` bounds CONSECUTIVE auto-continuation turns of ONE
+    task, never a lifetime total; (b) ``decide`` first verifies each item against
+    reality and, when nothing genuinely open is left, STOPS (``remains_resolved``);
+    (c) when the loop stops — resolved or cap reached — the operator is TOLD
+    (event + a line in the feed), so a stop is never silent.
     """
     if failed:
         return {"continue": False, "reason": "failed"}
@@ -980,20 +990,131 @@ def _continue_remains_after_turn(sess, result=None, failed=False):
         from longrun.plan import remains_loop
     except Exception:  # noqa: BLE001 — a missing module is simply a disabled loop
         return {"continue": False, "reason": "no_module"}
-    decision = remains_loop.decide(sid, text)
+    # PER TASK (2026-12-30): a real request opens a fresh chain. A harness
+    # continuation turn (this session's own REMAINS re-open) extends the current
+    # one, so the cap counts CONSECUTIVE auto-continuations of ONE task.
+    if not _is_remains_continuation(sess):
+        remains_loop.reset(sid)
+    # 2026-12-31 (mandate G1): a PROBE / live-TEST session is NEVER reopened — its
+    # rests are OBSOLETE, not work. The mark lives on the session NAME or its FIRST
+    # user message (OBSPROBE / livetest) and `remains_loop` owns the ONE spelling.
+    decision = remains_loop.decide(sid, text, probe=_session_is_probe(sess))
+    # 2026-12-31 (mandate): reconcile the turn's harness-OBSERVED failures with
+    # the agent's own closing block — a forgetful close must lose nothing. Any
+    # failure the block omits is appended to the items the loop consumes and
+    # filed in the autodebug register (see `_reconcile_remains_failures`).
+    decision = _reconcile_remains_failures(sid, text, decision, since=since)
     if not decision.get("continue"):
-        if decision.get("reason") == "remains_empty":
+        reason = decision.get("reason")
+        if reason == "remains_empty":
             remains_loop.reset(sid)
+        elif reason in ("remains_resolved", "remains_max_rounds", "probe_session"):
+            # Report EVERY stop: the operator asked that the loop never run
+            # silently to its bound (2026-12-30). 2026-12-31 (mandate G): the stop
+            # also carries the DISCARDED items with their recorded reason —
+            # `obsolete` for a probe session, `moot_capability_present:…` for an
+            # item that asks for a capability the catalogue already provides.
+            publish("remains.loop", session=sid, status="stopped", reason=reason,
+                    closed=decision.get("closed"),
+                    items=decision.get("items") or [],
+                    resolved=decision.get("resolved") or [],
+                    discarded=decision.get("resolved") or [],
+                    rounds=decision.get("rounds"),
+                    max_rounds=decision.get("max_rounds"))
         return decision
     started = start_session_turn(sid, decision.get("message") or "",
                                  sender=REMAINS_SENDER)
     if not isinstance(started, dict) or not started.get("ok"):
         return {"continue": False, "reason": "start_failed"}
     remains_loop.bump(sid)
-    publish("remains.loop", session=sid, round=decision.get("rounds"),
+    publish("remains.loop", session=sid, status="continuing",
+            round=decision.get("rounds"),
             max_rounds=decision.get("max_rounds"),
             items=decision.get("items") or [])
     return dict(decision, turn=started.get("turn_id"))
+
+
+def _reconcile_remains_failures(sid, text, decision, since=None):
+    """Reconcile the turn's harness-OBSERVED failures with the agent's close.
+
+    2026-12-31 (mandate): the harness journals every tool result, so it KNOWS
+    the turn's failed calls — regardless of whether the model wrote a REMAINS
+    line about them. Any failure the closing block does NOT name is (a) appended
+    to the items the loop consumes, so a forgetful close still continues on it,
+    and (b) filed in the autodebug register (dedup by slug), so no observed
+    failure is lost even when the loop is OFF. A MISSING closing block while
+    failures occurred is filed as the loop's own blind spot. The convergence
+    rules (2026-12-30) and the register FORMAT are untouched. Never raises.
+    """
+    if not sid:
+        return decision
+    try:
+        from longrun.plan import remains_loop, remains_reconcile as _rr
+    except Exception:  # noqa: BLE001 — a missing module is simply no reconcile
+        return decision
+    try:
+        fails = _rr.turn_failures(sid, since=since)
+        rec = _rr.reconcile(text, fails)
+    except Exception:  # noqa: BLE001 — a reconcile hiccup must never break a turn
+        return decision
+    if not rec.get("missing"):
+        return decision
+    try:
+        from longrun.agent import agent as _agent
+        _agent.register_unreported_failures(sid, rec)
+    except Exception:  # noqa: BLE001 — a register write must never break a turn
+        pass
+    try:
+        publish("remains.unreported_failures", session=sid,
+                failures=len(rec["missing"]), blind_spot=rec.get("blind_spot"),
+                closing_block=rec.get("closing_block"),
+                items=rec.get("items") or [])
+    except Exception:  # noqa: BLE001 — the event must never break a turn
+        pass
+    if decision.get("continue") and rec.get("items"):
+        items = list(decision.get("items") or []) + rec["items"]
+        decision = dict(decision, items=items, message=remains_loop.message(items))
+    return decision
+
+
+def _is_remains_continuation(sess):
+    """True when the turn just closed was a REMAINS re-open, not a real request.
+
+    The mark is the ONE in ``remains_loop.CONTINUATION_PREFIX`` — never
+    re-spelled here. Read from the session's LAST user message (the turn's own
+    request); a session with no user message is not a continuation.
+    """
+    try:
+        from longrun.plan import remains_loop
+        for m in reversed(list((sess or {}).get("messages") or [])):
+            if isinstance(m, dict) and m.get("role") == "user":
+                return remains_loop.is_continuation_message(str(m.get("content") or ""))
+    except Exception:  # noqa: BLE001 — a bad read is simply "not a continuation"
+        pass
+    return False
+
+
+def _session_is_probe(sess):
+    """True when the session NAME or its FIRST user message marks a probe/test (G1).
+
+    2026-12-31 (mandate G): a probe / live-test session exists to EXERCISE the
+    harness, never to carry open work — its REMAINS rests close as OBSOLETE. The
+    mark (`OBSPROBE` / `livetest`) is spelled ONCE in `remains_loop.is_probe_session`.
+    """
+    try:
+        from longrun.plan import remains_loop
+    except Exception:  # noqa: BLE001 — a missing module is simply "not a probe"
+        return False
+    name = str((sess or {}).get("title") or (sess or {}).get("name") or "")
+    first = ""
+    for m in ((sess or {}).get("messages") or []):
+        if isinstance(m, dict) and m.get("role") == "user":
+            first = str(m.get("content") or "")
+            break
+    return remains_loop.is_probe_session(name, first)
+
+
+_continue_remains_after_turn = continue_remains_after_turn
 
 
 class _DiscardTurnFrames:
@@ -1135,12 +1256,32 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
         _inflight.begin(sess["id"], _turn_tok, started_ts=_turn_origin)
     except Exception:  # noqa: BLE001 — bookkeeping must not break a turn
         pass
+    # 2026-12-31 (operator): a running turn owns a durable CHECKPOINT from its
+    # FIRST instant, not only from the loop's own `turnstate.begin` inside
+    # `agent.chat_once`. A restart landing before that first checkpoint left the
+    # turn with no continuable state, so boot fell back to the orphan path: an
+    # error banner plus a resume that restarted the clock at 0s ("Worked for
+    # 0.0s · N steps"). With the checkpoint written at turn start, boot resumes
+    # THIS turn in place, silently, with continuous counters and account.
+    try:
+        from longrun.core import turnstate as _turnstate_start
+        _turnstate_start.begin(sess["id"], started_ts=_turn_origin)
+    except Exception:  # noqa: BLE001 — a checkpoint must never break a turn
+        pass
     # JAG-431q / W1: drop any abort LEFT OVER from a previous turn AT TURN START —
     # before the planner/graph/answer emit their own model calls — but KEEP a Stop
     # the operator pressed DURING this turn (a Stop in the planner window used to be
     # wiped here and the whole turn ran anyway: "Stop does nothing"). Only an abort
     # stamped BEFORE `_turn_started` is stale.
     clear_stale_abort(sess["id"], time.time())
+    # 2026-12-31: an explicit operator turn WAKES a stopped session — the durable
+    # stop is cleared and the wake-up is an attributable event, never a silent
+    # resurrection (a stop is not a permanent brick).
+    try:
+        from longrun.util import steering as _steering_react
+        _steering_react.reactivate(sess["id"], by="operator")
+    except Exception:  # noqa: BLE001 — never block a turn on the wake-up notice
+        pass
 
     def _delta(channel, text):
         # 2026-11-01: publish FIRST (it returns the durable event) and announce it
@@ -1317,6 +1458,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                     _existing["jid"] = jid
                     _existing["subjob"] = subjob
                     taskgraph.save(_existing)
+                _turn_since = time.time()   # window for the failure reconcile (mandate 2026-12-31)
                 goal_result = chat_once(sess, message, target, on_delta, trace=trace,
                                         on_event=_emit, autonomous=autonomous,
                                         plan_only=plan_only, goal_mode=goal_mode,
@@ -1470,7 +1612,8 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                             # headless caller) are excluded, and a goal turn is
                             # owned by the goal supervisor above.
                             try:
-                                _continue_remains_after_turn(sess, result=goal_reply)
+                                continue_remains_after_turn(sess, result=goal_reply,
+                                                            since=_turn_since)
                             except Exception:  # noqa: BLE001 — never wedge a turn
                                 pass
                         # 2026-12-09: a steer/notice stranded by this turn must run.
@@ -1572,7 +1715,7 @@ def chat_stream_gen(sess, message, model, mark=None, autonomous=False, jid=None,
 # nothing is duplicated.
 _ATTACH_KINDS = (
     "chat.run", "chat.delta", "chat.done", "chat.user", "chat.final",
-    "harness.inject", "harness.drop", "tool.call", "tool.result", "tool.output", "approval.request",
+    "harness.inject", "harness.drop", "tool.call", "tool.result", "tool.output", "tool.progress", "approval.request",
     # 2026-12-06: a subagent's own activity is rendered NESTED under the card that
     # spawned it (prose + tool calls + done); a reconnect must replay it like any
     # other render frame instead of showing an empty "working…" card.
@@ -4900,6 +5043,36 @@ class Handler(BaseHTTPRequestHandler):
             import longrun.tools.registry as _reg
             return self._send(200, _skills_maintenance.maintain(
                 os.path.join(_reg.REPO, "skills"), repo=_reg.REPO))
+        if path == "/api/metrics":
+            # Key-success-metrics rollup (2026-12-31): the agentic-AI map's metrics
+            # quadrant — task success rate, cost & latency per task, human escalation
+            # rate, tool-call accuracy — rolled up from the stores already on disk.
+            # Read-only and additive; `?days=` sets the window. The rollup itself is
+            # pure (`harness/metrics_rollup.py`); the store anchors come from the
+            # ONE resolver (`core/forge.py` `metrics_sources`), so the CLI verb and
+            # this endpoint can never drift onto two different sets of stores.
+            from longrun.harness import metrics_rollup as _metrics
+            from longrun.core import forge as _forge
+            # `days` is a BOUNDED knob: 1..90. A negative/zero value is refused
+            # (a 400), a too-large one is clamped — never a whole-store scan
+            # (evolve.review 2026-12-31).
+            raw_days = qs.get("days", "") if isinstance(qs, dict) else ""
+            if raw_days not in ("", None):
+                try:
+                    days = _metrics.clamp_days(raw_days)
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+            else:
+                days = 0
+            if not days:
+                try:
+                    from longrun.tools import registry as _reg_metrics
+                    days = _metrics.window_days(
+                        (_reg_metrics.section_config("runtime", {}) or {})
+                        .get("metrics_window_days"))
+                except Exception:  # noqa: BLE001 — a config read must never break the read
+                    days = _metrics.DEFAULT_WINDOW_DAYS
+            return self._send(200, _metrics.rollup(days=days, **_forge.metrics_sources()))
         if path.startswith("/api/sessions/") and path.endswith("/reuse"):
             # Round 110 (arXiv:2611.09254): repeated deterministic tool reads in
             # the stored cards — what safe reuse would have saved, and which keys
@@ -5235,6 +5408,13 @@ class Handler(BaseHTTPRequestHandler):
                 # very start of this turn — but KEEP a Stop pressed during THIS turn
                 # (the planner/compaction/answer window; see the stream path).
                 clear_stale_abort(sess["id"], time.time())
+                # 2026-12-31: an explicit operator turn WAKES a stopped session
+                # (attributable wake-up; a stop is not a permanent brick).
+                try:
+                    from longrun.util import steering as _steering_react2
+                    _steering_react2.reactivate(sess["id"], by="operator")
+                except Exception:  # noqa: BLE001
+                    pass
                 # JAG-157: explicit model wins, else the session's own model.
                 sess = prepare_session_for_turn(sess, body.get("model") or sess.get("model"))  # JAG-70: auto-compact at the policy trigger
                 mark = session_mark(sess)  # JAG-51: boundary of this request
@@ -5425,7 +5605,11 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("all") or qs.get("all"):
                 sids = list(events.active_sessions())
                 for _s in sids:
-                    push_abort(_s, "stop_all")
+                    # 2026-12-31: the operator Stop is DURABLE — it survives a
+                    # restart and blocks the boot resume, so a stop that a landing
+                    # interrupted is not silently undone (same class as
+                    # `sessions.stop`). Cleared by an explicit new turn.
+                    mark_stopped(_s, by="operator", reason="stop_all")
                     abort_session_processes(_s)
                 runs = api_v02.abort_all_runs()
                 publish("chat.abort", session=None, all=len(sids), runs=runs)
@@ -5433,7 +5617,9 @@ class Handler(BaseHTTPRequestHandler):
             sid = body.get("session") or qs.get("session")
             if not sid:
                 return self._send(400, {"error": "session required"})
-            push_abort(sid, "stop")
+            # 2026-12-31: DURABLE operator Stop (survives a restart; blocks the
+            # boot resume) — same class as `sessions.stop`.
+            mark_stopped(sid, by="operator", reason="stop")
             stopped = abort_session_processes(sid)
             runs = api_v02.abort_all_runs(only_session=sid)
             publish("chat.abort", session=sid, stopped=stopped, runs=runs)
@@ -5750,6 +5936,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "session not found"})
             ref = set_session_model(sid, body.get("model"))
             return self._send(200, {"ok": True, "session": sid, "model": ref})
+        if path.startswith("/api/sessions/") and path.endswith("/trust"):
+            # 2026-12-31: the OPERATOR door for per-session FULL APPROVAL. This is
+            # the ONLY route that sets a session trust to `full`, and it is
+            # operator-only (the bearer proves the operator) — no TOOL sets it, so
+            # the agent can never widen its own fs boundary. A `full` session's fs
+            # tools reach the whole host without touching the global
+            # `approvals.mode` (registry.approvals_full / resolve_path).
+            # 2027-01-01 (live probe): `unquote` was used here while the ONLY
+            # import of it sat inside the `/chat` branch above (line ~5337) — and
+            # because that import makes the name LOCAL to this whole function, this
+            # line raised `UnboundLocalError: cannot access local variable 'unquote'`
+            # for every request: the operator door for per-session FULL APPROVAL
+            # could never succeed. The import belongs in THIS branch too.
+            from urllib.parse import unquote
+            sid = unquote(path[len("/api/sessions/"):-len("/trust")]).strip("/")
+            if not sid or "/" in sid or ".." in sid:
+                return self._send(404, {"error": "session not found"})
+            if not load_session(sid):
+                return self._send(404, {"error": "session not found"})
+            try:
+                set_session_trust(sid, str(body.get("trust") or "").strip().lower())
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"ok": True, "session": sid,
+                                    "trust": str(body.get("trust") or "").strip().lower()})
         # JAG-431r4: DEAD — api_v02.handle() (POST) already owns POST /api/checkpoints
         # (and accepts idempotency_key); this unreachable copy silently dropped it.
         if path == "/api/checkpoints/restore":
@@ -6192,6 +6403,16 @@ def main():
     except Exception:  # noqa: BLE001 — a resident ensure must never block the boot
         pass
     try:
+        # 2026-12-31 (operator): the Doc Keeper round — the owner of the
+        # documentation revision. Its resident session is ensured with the other
+        # residents just above; the ROUTINE is ensured here: idempotent, cadence
+        # from `config/docs.yaml` (`doc_review.cron`), read back BY NAME so a
+        # restart never duplicates it or re-targets an operator's edit.
+        from longrun.orchestrate import doc_keeper as _doc_keeper_boot
+        _doc_keeper_boot.ensure()
+    except Exception:  # noqa: BLE001 — an optional resident round must never block the boot
+        pass
+    try:
         # 2026-11-28: arm the Telegram channel BEFORE the resume sweep. The channel
         # is the listener that forwards `telegram`'s events back to the chat; if a
         # resumed turn starts first, its output is emitted with nobody attached and
@@ -6242,6 +6463,24 @@ def main():
                     resumed=_rep.get("resumed"), skipped=_rep.get("skipped"),
                     stopped=bool(_rep.get("stopped")))
     except Exception:  # noqa: BLE001 — recovery must never block startup
+        pass
+    # 2026-12-29: a subagent RUN that a restart PARKED is re-entered here — the
+    # sweep above resumes the SESSION turn only, so a parked child was dropped
+    # (three children of one session died that way). Bounded + fail-open.
+    try:
+        from longrun.agent import subagent as _sub
+        _boot_ts = time.time()
+        _cfg_max = (registry.load_config() or {}).get("runtime", {}).get("restart_resume_max", 3)
+        def _on_parked_done(_r):
+            if _r.get("resumed") or _r.get("skipped"):
+                publish("subagent.resume_parked", resumed=_r.get("resumed"),
+                        skipped=_r.get("skipped"))
+        _ps = _sub.resume_parked(before=_boot_ts, background=True, on_done=_on_parked_done,
+            max_n=(3 if _cfg_max is None else int(_cfg_max)))
+        if _ps.get("resumed") or _ps.get("skipped"):
+            publish("subagent.resume_parked", resumed=_ps.get("resumed"),
+                    skipped=_ps.get("skipped"))
+    except Exception:  # noqa: BLE001 — a sweep must never block startup
         pass
     try:
         # 2026-11-16 (operator: "i want runs survive restart — it's a tech spec

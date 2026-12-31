@@ -77,7 +77,11 @@ try:
     out = decide(open_nodes=3, goal_complete=False, goal_verified=None, stale=_np)
     check("C2 a stale incomplete goal spends a recovery round",
           out.get("continue") is True and out.get("reason") == "goal_recovery", out)
-    out = decide(open_nodes=3, goal_complete=False, goal_verified=None, stale=_np * 2)
+    # 2026-12-29: a bounded `no_progress_recoveries` budget is spent BEFORE the
+    # honest no_progress stop (operator: no-progress must not block agents while
+    # work remains). Assert the stop with the budget spent.
+    out = decide(open_nodes=3, goal_complete=False, goal_verified=None, stale=_np * 2,
+                 no_progress_recoveries_used=int(keepgoing.cfg(None).get("no_progress_recoveries", 0)))
     check("C3 a fully stale incomplete goal ends as no_progress",
           out.get("continue") is False and out.get("reason") == "no_progress", out)
 

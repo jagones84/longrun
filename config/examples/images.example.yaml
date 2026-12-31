@@ -1,0 +1,9 @@
+# EXAMPLE of `config/images.yaml` — same structure, same parameters, no user data.
+# Copy it to `config/images.yaml` (or override single keys in the gitignored
+# `data/images.overlay.yaml`). Read by `model/imageprep.py` (ONE owner).
+enabled: true
+max_side: 1280
+jpeg_quality: 80
+max_bytes: 8388608
+tool: ffmpeg
+timeout_secs: 20

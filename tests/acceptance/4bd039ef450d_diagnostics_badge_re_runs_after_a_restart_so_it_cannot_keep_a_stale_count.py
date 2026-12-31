@@ -67,8 +67,13 @@ boot = _read(BOOT)
 check("A the badge is written ONLY by renderDiagnostics (settings window)",
       'settingsDiagBadge' in settings and 'settingsDiagBadge' not in feed
       and 'settingsDiagBadge' not in boot)
-check("A2 renderDiagnostics hides the badge when nothing is actionable",
-      'badge.hidden = actionable <= 0;' in settings)
+check("A2 renderDiagnostics hides the badge when the issue list is empty",
+      # 2027-01-01 (mandate D): the badge counts the ENTRIES of the payload's own
+      # `issues` list — never a sum of the severity counters (`summary.actionable`),
+      # which could read "2 issues" over a one-entry list.
+      'badge.hidden = issueCount <= 0;' in settings
+      and 'const issueCount = issues.length;' in settings
+      and 'const actionable = ' not in settings)
 
 # ---- B) the boot fan-out still loads diagnostics once -----------------------
 check("B boot loads diagnostics (the initial snapshot exists)",

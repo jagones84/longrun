@@ -115,7 +115,13 @@ check("E3 the guard is in the todo-done path", "refusing 'done'" in src)
 check("E4 the delegation outcome is recorded on the step's node",
       "taskgraph.record_delegation(_g, node, ok" in src)
 check("E5 the failure observation says FAILED, not finished",
-      "FAILED: %s. This delegated step is NOT done" in src)
+      # STALE-PIN REPOINT (2026-12-30, register 2026-12-30-1925): the sentence
+      # drifted on 2026-12-29 (1b067dbc) — the observation now leads with
+      # "Subagent <sid> FAILED: ..." and still refuses the step in the SAME
+      # message. Assert the CONTRACT (a FAILED verdict + the refusal), not the
+      # old wording verbatim.
+      "FAILED:" in src and "This delegated step is NOT done" in src
+      and "Subagent %s FAILED:" in src)
 
 print("---")
 ok = sum(1 for r in results if r)

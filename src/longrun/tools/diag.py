@@ -636,6 +636,13 @@ def tools_report(tool=None, query=None, semantic=None, **extra) -> dict:
     # echoes unknown args instead of dropping them silently. When `tool` is
     # named, `query` has no meaning on that branch, so it is ignored too —
     # agents used to pass query:'both' and get ok:true with no word of it.
+    # BUG-037: harness-injected args (HARNESS_ARG_KEYS, e.g. `workspace` added
+    # by _inject_workspace) are not caller mistakes — never echo them as ignored.
+    try:
+        from longrun.tools.tools import HARNESS_ARG_KEYS as _harness_keys
+    except Exception:  # noqa: BLE001 — fallback mirrors the one definition
+        _harness_keys = frozenset({"workspace"})
+    extra = {k: v for k, v in (extra or {}).items() if str(k) not in _harness_keys}
     _ignored = sorted(extra) if extra else []
     if tool and query is not None:
         _ignored = sorted(set(_ignored) | {"query"})

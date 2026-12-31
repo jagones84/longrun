@@ -43,6 +43,15 @@ _DIR = os.path.join(DATA_DIR, "turnstate")
 #: The states boot knows how to continue. Anything else is "no turn".
 LIVE_STATES = ("running", "parked")
 
+#: 2026-12-31: how long a checkpoint's origin stays adoptable by a `begin()` that
+#: passes no origin. The worker opens the checkpoint at the turn's first instant and
+#: `agent.chat_once` re-begins it a moment later — a same-turn re-begin is
+#: milliseconds. A checkpoint NOT touched within this window belongs to a DIFFERENT,
+#: already-ended turn, so its `started_ts` must never be reused (the observed
+#: "a later run reuses the previous turn's started_ts"). A RESUMED turn passes its
+#: origin EXPLICITLY, so the window never affects the continuous-clock resume path.
+PRESERVE_WINDOW_SECS = 30.0
+
 
 def _path(sid):
     sid = str(sid or "").strip()
@@ -71,10 +80,36 @@ def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=N
     None (stamped now); a RESUMED turn passes the origin it already had, so its
     whole-turn elapsed time survives the restart and keeps counting. Returns the
     origin actually used, so the caller's own clock adopts the SAME instant.
+
+    2026-12-31 (operator): when no origin is passed, PRESERVE an origin already on
+    the checkpoint. The worker opens the checkpoint at the turn's first instant and
+    `agent.chat_once` re-begins it a moment later; without this the origin moved
+    forward and the "Worked for" clock (and `chat.done.duration_s`) started late.
+    A genuinely new turn has no file (`drop()` removed it at the last turn's end),
+    so it still stamps now.
     """
-    try:
-        _o = float(started_ts) if started_ts else time.time()
-    except (TypeError, ValueError):
+    _o = None
+    if started_ts:
+        try:
+            _o = float(started_ts)
+        except (TypeError, ValueError):
+            _o = None
+    if _o is None:
+        _prev_rec = load(sid) or {}
+        _prev = _prev_rec.get("started_ts")
+        try:
+            _written = float(_prev_rec.get("ts") or 0)
+        except (TypeError, ValueError):
+            _written = 0.0
+        # Adopt the existing origin ONLY for a same-turn re-begin (see
+        # PRESERVE_WINDOW_SECS). A checkpoint that has not been touched within the
+        # window is a DIFFERENT, already-ended turn: never inherit its origin.
+        if _prev and (time.time() - _written) <= PRESERVE_WINDOW_SECS:
+            try:
+                _o = float(_prev)
+            except (TypeError, ValueError):
+                _o = None
+    if _o is None:
         _o = time.time()
     _write(sid, {"state": "running", "iters": int(iters or 0),
                  "work_steps": int(work_steps or 0),

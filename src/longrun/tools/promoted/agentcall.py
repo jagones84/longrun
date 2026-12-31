@@ -26,6 +26,54 @@ must print nothing. The only module allowed to call another tool is
 """
 
 import threading
+import time
+
+
+def _peer_wait_event(phase, caller, job, workers, timeout=None, state=None,
+                     t0=None, what="job"):
+    """Durable, VISIBLE peer-wait state for the caller's session (2027-01-01).
+
+    Mandate Case 3: a session blocked on a worker and a DEAD session looked
+    identical on the operator's surface — the operator could not tell "waiting for
+    A44 since 18:44" from "stopped". This publishes the wait as a harness notice on
+    the CALLER's session (`harness.inject`, so the chat renders it live and it is
+    persisted for a reload), naming the workers, the job, since when and the
+    outcome. Purely observational: it never changes the call.
+
+    EVERY blocking wait goes through here: `launch wait:true`, and BOTH branches of
+    `agentcall.wait` (a terminal job AND a peer reply — a session waiting on a reply
+    is just as blocked, so `what` names which of the two is being awaited).
+    """
+    try:
+        # ONE subject phrase, built once: with a known worker it leads with WHO
+        # ("A44 (job J9.1)"), otherwise with WHAT is awaited ("job J9.1"). The label
+        # is never repeated — the first shipped wording read "J9.1 job (job J9.1)".
+        who = ", ".join([str(w) for w in (workers or [])][:8])
+        subj = ("%s (%s %s)" % (who, what, job or "?")) if who \
+            else ("%s %s" % (what, job or "?"))
+        if phase == "start":
+            text = ("waiting for %s since %s — up to %.0fs. The peer runs "
+                    "independently; this session stays blocked on it."
+                    % (subj, time.strftime("%H:%M:%S"), float(timeout or 0)))
+            kind = "peer-wait"
+        else:
+            waited = max(0.0, time.time() - float(t0 or time.time()))
+            text = ("%s settled after %.0fs — state: %s."
+                    % (subj, waited, state or "unknown"))
+            kind = "peer-wait-end"
+        from longrun.core.events import publish
+        publish("harness.inject", session=str(caller or ""), inject_kind=kind,
+                text="[harness] " + text, role="user")
+        try:
+            from longrun.core import server
+            from longrun.memory.stores import persist_inject
+            _sess = server.load_session(str(caller or ""))
+            if _sess:
+                persist_inject(_sess, kind, "[harness] " + text)
+        except Exception:  # noqa: BLE001 — a record must never break a call
+            pass
+    except Exception:  # noqa: BLE001 — observability must never break a call
+        pass
 
 
 def _reject(reason):
@@ -214,6 +262,24 @@ def _launch(args, run_id=None):
     wait = bool(args.get("wait"))
     if wait and stage_only:
         return _reject("agentcall wait:true with stage_only:true would park to timeout — pick one")
+    # J67.1 reuse-hygiene gate: a reuse of an EXISTING teammate session is
+    # inspected before job.create (fail-closed dict, never an exception).
+    # The registry resolve happens OUTSIDE the gate's try: an unresolvable
+    # worker is NOT a stale session, and the scope gate below owns that answer.
+    from longrun.agent import reuse_hygiene as _rh
+    from longrun.agent import agents as _agents_mod2
+    for _w in workers:
+        try:
+            _rec = _agents_mod2.REGISTRY.resolve(_w)
+        except Exception:  # noqa: BLE001 — an unreadable roster is not a gate verdict
+            _rec = None
+        _sid = str((_rec or {}).get("session") or "") if isinstance(_rec, dict) else ""
+        if not _sid:
+            continue
+        _verdict = _rh.check_reuse(_sid, aim, reuse=args.get("reuse"))
+        if not _verdict.get("ok"):
+            return {"ok": False, "error": _verdict.get("error"),
+                    "code": _verdict.get("code") or "reuse_hygiene_reset_required"}
     try:
         timeout = float(args.get("timeout_secs") or 600)
     except (TypeError, ValueError):
@@ -266,9 +332,21 @@ def _launch(args, run_id=None):
                _inbox_mod.report("detached", job=jid), workers[0]))
     tail = ("call job.get {\"job\":\"%s\"}. Open the job thread: %s." % (jid, jid))
     if wait and ran:
-        w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout,
-                                       "_peer_call": True},
-                          run_id=run_id)
+        # 2027-01-01 (mandate Case 3): while this call blocks, the CALLER's chat
+        # must say so — "waiting for <worker> (job <j>) since HH:MM:SS" — and must
+        # say how it ended. Without it, a session waiting on a live worker was
+        # indistinguishable from a dead one.
+        _pw_t0 = time.time()
+        _peer_wait_event("start", run_id, jid, workers, timeout=timeout)
+        try:
+            w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout,
+                                           "_peer_call": True},
+                              run_id=run_id)
+        except Exception:
+            _peer_wait_event("end", run_id, jid, workers, state="error", t0=_pw_t0)
+            raise
+        _peer_wait_event("end", run_id, jid, workers, t0=_pw_t0,
+                         state=str((w or {}).get("status") or (w or {}).get("state") or ""))
         state = str((w or {}).get("status") or "")
         if (w or {}).get("state") == "waiting":
             return {"ok": True, "job": jid, "workers": workers, "deps": deps,
@@ -334,6 +412,10 @@ def _steer(args, run_id=None):
     text = str(args.get("message") or args.get("text") or "").strip()
     if not agent or not text:
         return _reject("agentcall.steer needs agent + message")
+    from longrun.util import textkit as _tk
+    _ph = _tk.message_placeholder_reason(text)
+    if _ph:
+        return _reject("agentcall.steer refused: message is a placeholder — %s" % _ph)
     dest, err = _resolve_delegate(agent, run_id)
     if err:
         return _reject(err)
@@ -379,16 +461,37 @@ def _wait(args, run_id=None):
     timeout = max(5.0, min(timeout, 3600.0))
     if job:
         from longrun.agent import architect as _arch
-        res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout,
-                                         "_peer_call": True},
-                            run_id=run_id)
+        # 2027-01-01 (mandate Case 3): an EXPLICIT wait blocks the caller exactly
+        # like `launch wait:true` does, so it carries the same visible state.
+        _t0 = time.time()
+        _peer_wait_event("start", run_id, job, [], timeout=timeout)
+        try:
+            res = _arch.execute("job.wait", {"job": job, "timeout_secs": timeout,
+                                             "_peer_call": True},
+                                run_id=run_id)
+        except Exception:
+            _peer_wait_event("end", run_id, job, [], state="error", t0=_t0)
+            raise
+        _peer_wait_event("end", run_id, job, [], t0=_t0,
+                         state=str((res or {}).get("status")
+                                   or (res or {}).get("state") or ""))
         if not isinstance(res, dict):
             return _reject("job.wait gave no result")
         out = dict(res)
         out["via"] = "agentcall.wait"
         return out
     from longrun.util import delivery as _delivery
-    res = _delivery.wait_on(message_id, timeout)
+    _t0 = time.time()
+    _peer_wait_event("start", run_id, message_id, [], timeout=timeout,
+                     what="message")
+    try:
+        res = _delivery.wait_on(message_id, timeout, caller_session=run_id)
+    except Exception:
+        _peer_wait_event("end", run_id, message_id, [], state="error", t0=_t0,
+                         what="message")
+        raise
+    _peer_wait_event("end", run_id, message_id, [], t0=_t0, what="message",
+                     state=str((res or {}).get("state") or ""))
     if not isinstance(res, dict):
         return _reject("delivery wait gave no result")
     out = dict(res)

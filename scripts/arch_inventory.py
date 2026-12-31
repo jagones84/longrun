@@ -25,8 +25,13 @@ Criteria (declared, one home — here):
   approximation for those two languages).
 
 Usage:
-  python3 scripts/arch_inventory.py [--stamp <sha>]   # regenerate + restamp set
+  python3 scripts/arch_inventory.py [--stamp <sha>]   # regenerate; stamp HONESTLY
   python3 scripts/arch_inventory.py --check           # exit 1 if docs != tree
+
+Stamps: the stamp of a document this script does not rewrite advances only
+against a review entry for that commit (`config/docs.yaml` `doc_review`,
+`longrun.core.docreview.stamp_set`) — an unreviewed document is refused BY
+NAME, so its date keeps meaning "really revised then" (operator, 2026-12-31).
 """
 import ast
 import datetime
@@ -42,7 +47,6 @@ MD_PATH = os.path.join("docs", "ARCHITECTURE.md")
 BEGIN, END = "<!-- arch-inventory:begin -->", "<!-- arch-inventory:end -->"
 EXTS = {".py", ".js", ".html", ".css", ".sh", ".yaml", ".yml"}
 EXCLUDE = re.compile(r"(^|/)(vendor|node_modules|third[-_]?party|dist|__pycache__)/")
-STAMP_RE = re.compile(r"arch-stamp:\s*commit=[0-9a-fA-F]+\s+date=\d{4}-\d{2}-\d{2}")
 
 
 def collect_files(repo):
@@ -223,7 +227,7 @@ def render_md_block(inv):
 
 def update_md(repo, block):
     path = os.path.join(repo, MD_PATH)
-    text = open(path, encoding="utf-8").read()
+    text = _collapse_conflicts(open(path, encoding="utf-8").read())
     if BEGIN in text and END in text:
         text = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END), block, text, flags=re.S)
     else:
@@ -283,28 +287,103 @@ def run_check(repo):
     return problems
 
 
-def restamp_set(repo, stamp, date):
+
+def _collapse_conflicts(text):
+    """Collapse git conflict hunks to their first (HEAD/ours) side.
+
+    Generated stamped docs conflict on every merge that touches the
+    arch-stamp line (autodebug 20261229-2050): the only differing line is
+    the stamp, and the freshly generated body overwrites everything else
+    anyway, so keeping the first side deterministically is correct. A
+    diff3 base section (|||||||) is dropped with the second side. Malformed
+    hunks are still marker-free: a >>>>>>> in any state ends the hunk, a
+    nested <<<<<<< marker line is dropped, an unterminated hunk keeps its
+    first side. (A literal ======= line inside a git hunk IS the
+    separator by construction, so it is honoured as one.)
+    """
+    lines = text.splitlines(keepends=True)
+    out = []
+    state = None  # None | "ours" | "base" | "theirs"
+    for i, line in enumerate(lines):
+        if state is None and line.startswith("<<<<<<<"):
+            state = "ours"
+            continue
+        if state is not None and line.startswith("<<<<<<<"):
+            continue  # nested start marker: drop the marker line itself
+        if state == "ours" and line.startswith("|||||||"):
+            state = "base"
+            continue
+        if state in ("ours", "base") and line.startswith(">>>>>>>"):
+            state = None
+            continue
+        if state in ("ours", "base") and line.rstrip("\r\n").rstrip() == "=======":
+            state = "theirs"
+            continue
+        if state == "theirs" and line.startswith(">>>>>>>"):
+            state = None
+            continue
+        if state in ("base", "theirs"):
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def _write_atomic(path, text):
+    tmp = path + ".tmp-heal"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def _stamped_files(repo):
     import yaml
     cfg = (yaml.safe_load(open(os.path.join(repo, "config", "docs.yaml"),
                                encoding="utf-8")) or {}).get("arch_staleness") or {}
-    for rel in cfg.get("files") or []:
+    return list(cfg.get("files") or [])
+
+
+def heal_conflicts(repo):
+    """Collapse conflict markers in every stamped generated file.
+
+    Returns the list of healed relative paths. Idempotent: a clean tree
+    is untouched.
+    """
+    healed = []
+    for rel in _stamped_files(repo):
         path = os.path.join(repo, rel)
+        if not os.path.exists(path):
+            continue
         text = open(path, encoding="utf-8", errors="replace").read()
-        new, n = STAMP_RE.subn(f"arch-stamp: commit={stamp} date={date}", text, count=1)
-        if not n:
-            # The set requires a stamp on every file; a generator that drops it
-            # (an Archify `deliver` of the high-level HTML, measured 2026-12-27)
-            # must be healed, not left `missing-stamp`. Insert one comment line:
-            # after `<!DOCTYPE html>` for HTML/SVG, else at the very top (MD).
-            line = f"<!-- arch-stamp: commit={stamp} date={date} -->"
-            if text.startswith("<!DOCTYPE"):
-                cut = text.find("\n") + 1
-                new = text[:cut] + line + "\n" + text[cut:]
-            else:
-                new = line + "\n" + text
-            n = 1
-        if n:
-            open(path, "w", encoding="utf-8").write(new)
+        new = _collapse_conflicts(text)
+        if new != text:
+            _write_atomic(path, new)
+            healed.append(rel)
+    return healed
+
+
+def restamp_set(repo, stamp, date):
+    """Advance the stamps HONESTLY — the rule lives in ONE place.
+
+    `longrun.core.docreview.stamp_set` decides it: THIS script's own output (a
+    file rewritten from the tree) advances freely, and every other document
+    advances only against a review entry covering `stamp` — otherwise it is
+    refused BY NAME. Until 2026-12-31 this function rewrote the whole set with
+    today's date on a run where the content was neither regenerated nor re-read:
+    a freshness claim nobody had checked (operator order, 2026-12-31).
+
+    Fail-closed: when the package is not importable (a bare copied tree) NO
+    stamp advances and the reason is printed — never a silent blind restamp.
+    """
+    sys.path.insert(0, os.path.join(repo, "src"))
+    try:
+        from longrun.core import docreview
+    except Exception as e:  # noqa: BLE001 — a missing package is not a licence to fake a date
+        print("arch_inventory: honest-stamp gate unavailable (%s) — no stamp advanced" % e)
+        return {"stamped": [], "refused": [{"path": "*", "reason": str(e)}]}
+    res = docreview.stamp_set(repo, stamp, date)
+    for r in res["refused"]:
+        print("arch_inventory: stamp REFUSED for %s — %s" % (r["path"], r["reason"]))
+    return res
 
 
 def main(argv):
@@ -327,6 +406,13 @@ def main(argv):
     if "--stamp" in argv:
         stamp = argv[argv.index("--stamp") + 1]
     date = datetime.date.today().isoformat()
+    # Self-heal a conflicted tree before generating: stamped docs that
+    # conflicted on merge (stamp line only) collapse to one side here, so
+    # a single run yields a marker-free, correctly stamped tree.
+    _healed = heal_conflicts(REPO)
+    if _healed:
+        print(f"arch_inventory: healed conflict markers in "
+              f"{len(_healed)} file(s): {', '.join(_healed)}")
     # The inventory lists itself: create the placeholder first so the file
     # exists when the tree is collected (it is untracked until committed).
     out_pre = os.path.join(REPO, HTML_OUT)

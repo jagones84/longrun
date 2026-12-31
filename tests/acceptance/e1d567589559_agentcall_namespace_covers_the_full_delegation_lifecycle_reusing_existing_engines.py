@@ -111,8 +111,11 @@ def _fake_send(session, text, from_session=None, idempotency_key="", via=None):
             "stdout": "delivered into the peer's RUNNING turn (queue depth 1)."}
 
 
-def _fake_wait_on(message_id, timeout=180):
-    waited.append((message_id, timeout))
+# STALE-PIN REPOINT (2026-12-30): `delivery.wait_on` now takes
+# (message_id, timeout_secs, caller_session) — the steer-aware wait. The stub
+# still spelled the old two-arg form, so the verb raised TypeError.
+def _fake_wait_on(message_id, timeout_secs=180, caller_session=None):
+    waited.append((message_id, timeout_secs))
     return {"ok": True, "state": "done", "message_id": message_id,
             "session": "sess-A1", "reply": "pong",
             "stdout": "peer completed; response follows:\npong"}
@@ -133,6 +136,13 @@ _DELIVERY.abort = _fake_abort
 _ARCH._resolve_agent_session = lambda ref: (None, None) if ref == "ghost" else ("sess-A1", {"id": "A1"})
 _ARCH.coordinator_scope = lambda run_id: {"A9"} if run_id == "outsider" else None
 AC._clear_coordinator = lambda jid: {"ok": True}
+# STALE-PIN REPOINT (2026-12-30, register 2026-12-30-1925): J67.1 put the
+# reuse-hygiene gate AHEAD of job.create, so an unrelated injected session is
+# refused before the gated engine is ever reached (C1 came back
+# reuse_hygiene_reset_required, gated empty). The gate has its own pin — stub
+# it here so this pin keeps locking the launch SEQUENCE it was written for.
+from longrun.agent import reuse_hygiene as _RH
+_RH.check_reuse = lambda sid, aim, reuse=None: {"ok": True}
 AC._AGENTCALL_KEYS.clear()
 
 r = AC._launch({"agents": ["A1", "A2"], "aim": "do", "deps": {"A2": ["A1"]},

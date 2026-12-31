@@ -185,7 +185,7 @@ finally:
 _o_spawn, _o_collect = SA.spawn, SA.collect
 SA.spawn = lambda goal, **kw: {"subagent_id": "sub_chat", "run_id": "run_chat",
                                "goal": goal}
-SA.collect = lambda sid, timeout=None: {
+SA.collect = lambda sid, timeout=None, parent_session_id=None: {
     "ok": False, "status": "done",
     "error": "subagent truncated: termination=max_steps",
     "summary": "stopped at max_steps=8; trace: data/graphs/run_chat.json",

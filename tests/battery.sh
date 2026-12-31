@@ -340,6 +340,7 @@ _isolated_py() {           # $1 = test path, $2 = dir; returns the test's exit c
   LONGRUN_MATRIX_SRC="$2/matrix_src" \
   LONGRUN_MATRIX_DOT="$2/matrix_dot" \
   LONGRUN_ROUTING_OVERLAY="$2/cfg/routing.overlay.yaml" \
+  LONGRUN_CONFIG_OVERLAY_DIR="$2/overlays" \
   LONGRUN_OPTIMIZER=0 \
   LONGRUN_OFFLINE=1 \
   python3 "$1" > "$2/log" 2>&1
@@ -353,7 +354,7 @@ _run_one() {
   timing="${LONGRUN_BATTERY_TIMINGS:-0}"
   start_ms="$(date +%s%3N)"
   printf 'START %-42s %s\n' "$name" "$(date -u +%FT%TZ)" >> "$PROGRESS"
-  mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
+  mkdir -p "$d/cfg" "$d/overlays" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
            "$d/roles" "$d/remains" "$d/costs" "$d/threads" "$d/data" "$d/home" \
            "$d/workspaces" "$d/matrix_src" "$d/matrix_dot"
   _isolated_py "$t" "$d"
@@ -369,7 +370,7 @@ _run_one() {
     printf 'CRASH %-42s signal=%s retry\n' "$name" "$first_sig" >> "$PROGRESS"
     rm -rf "$d"
     d="$(mktemp -d "${TMPDIR:-/tmp}/sf-t-XXXXXX")"
-    mkdir -p "$d/cfg" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
+    mkdir -p "$d/cfg" "$d/overlays" "$d/sessions" "$d/graphs" "$d/edits" "$d/runs" \
              "$d/roles" "$d/costs" "$d/threads" "$d/data" "$d/home" "$d/workspaces" \
              "$d/matrix_src" "$d/matrix_dot"
     _isolated_py "$t" "$d"
@@ -522,6 +523,33 @@ else
   echo "=== battery: $pass/$total FAIL=$fail$([ "$crashes" -gt 0 ] && echo " · $crashes CRASHED") ==="
   echo "$FAILED" | tr ' ' '\n' | grep -v '^$' | head -20 | sed 's/^/  FAIL: /'
   [ "$fail" -gt 20 ] && echo "  ... and $((fail - 20)) more (all names in tests/results/<run>/failures/)"
+fi
+# Baseline compare (autodebug 20261230-1442): classify each failure as
+# NEW FAIL (not in the base run) or KNOWN RED (already red at base), so a
+# worktree report is self-attributing. Opt-in: LONGRUN_BATTERY_BASELINE=<dir>
+# is a previous results dir (tests/results/<ts> with failures/), or
+# LONGRUN_BATTERY_BASELINE=auto uses the newest OTHER results dir.
+BASELINE_DIR="${LONGRUN_BATTERY_BASELINE:-}"
+if [ -n "$BASELINE_DIR" ]; then
+  if [ "$BASELINE_DIR" = "auto" ]; then
+    BASELINE_DIR="$(ls -1dt "$ROOT"/tests/results/*/ 2>/dev/null | grep -v "^$RDIR" | head -1 || true)"
+    BASELINE_DIR="${BASELINE_DIR%/}"
+  fi
+  if [ -n "$BASELINE_DIR" ] && [ -d "$BASELINE_DIR/failures" ]; then
+    _new=0; _known=0; _new_list=""
+    for _f in $FAILED; do
+      if [ -f "$BASELINE_DIR/failures/$_f.log" ]; then
+        _known=$((_known + 1))
+      else
+        _new=$((_new + 1)); _new_list="$_new_list $_f"
+      fi
+    done
+    echo "baseline: $BASELINE_DIR — $_new NEW FAIL, $_known KNOWN RED"
+    [ -n "$_new_list" ] && echo "  NEW FAIL:$_new_list" | tr ' ' '\n' | sed 's/^/  /'
+    printf 'BASELINE base=%s new_fail=%s known_red=%s\n' "$BASELINE_DIR" "$_new" "$_known" >> "$PROGRESS"
+  else
+    echo "baseline: requested '$BASELINE_DIR' but no failures/ dir found there — skipped"
+  fi
 fi
 LAST_FULL="$STAMP_DIR/battery-last-full.txt"
 if [ -f "$LAST_FULL" ]; then

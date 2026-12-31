@@ -16,11 +16,15 @@ The abort flag stays an in-process, SESSION-keyed flag here in W0; turn/run
 scoping and the typed ``stop`` event land in W1/W2 (the ``stop`` kind exists in
 the store schema). Stdlib only.
 """
+import json
+import os
 import threading
 import time
 import uuid
 
+from longrun.util import fswrite
 from longrun.util import session_inbox as _ib
+from longrun.util.paths import DATA_DIR
 
 
 def push_steer(sess_id, text, steer_id=None, kind="steer_add", sender=None):
@@ -178,9 +182,16 @@ def push_abort(sess_id, reason=""):
 
 
 def is_aborted(sess_id):
-    """True when ``sess_id`` has a live Stop: the loop's per-iteration abort guard."""
+    """True when ``sess_id`` has a live Stop: the loop's per-iteration abort guard.
+
+    2026-12-31: a DURABLE stop counts too (see `mark_stopped`). The in-process
+    flag is wiped by a `systemctl restart`, so a session the operator stopped came
+    back to life when boot continued its turn while a stop was recorded on disk.
+    """
     with _abort_lock:
-        return sess_id in ABORT_INBOX
+        if sess_id in ABORT_INBOX:
+            return True
+    return stopped(sess_id)
 
 
 def abort_reason(sess_id):
@@ -215,3 +226,100 @@ def clear_stale_abort(sess_id, since):
         ABORT_REASON.pop(sess_id, None)
         ABORT_TS.pop(sess_id, None)
         return True
+
+
+# --------------------------------------------------------------- durable stop --
+# 2026-12-31 (operator, measured): a `sessions.stop` reported ok=True yet the
+# target kept running. Two causes fixed here. (1) The abort flag above is PROCESS
+# memory, so a `systemctl restart` between the stop and the next loop boundary
+# erased it while boot (`core/inflight.recover`) continued the interrupted turn —
+# a stopped session silently re-fired. (2) The stop was never READ BACK, so the
+# caller narrated a stop that had not happened. A DURABLE marker fixes (1): it
+# rides `is_aborted`, so the turn aborts at its next boundary even across a
+# restart, and boot's resume skips it. It clears ONLY on an explicit, attributable
+# reactivation (`reactivate`), so a stop is not a permanent brick.
+STOPPED_FILE = os.path.join(DATA_DIR, "stopped_sessions.json")
+_STOPPED_LOCK = threading.Lock()
+_STOPPED_MEM = None
+
+
+def _stopped_map():
+    """`sid -> {ts, by, reason}` of the sessions stopped and not yet reactivated."""
+    global _STOPPED_MEM
+    if _STOPPED_MEM is None:
+        try:
+            with open(STOPPED_FILE, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            _STOPPED_MEM = data if isinstance(data, dict) else {}
+        except Exception:  # noqa: BLE001 — a missing/corrupt file is "none stopped"
+            _STOPPED_MEM = {}
+    return _STOPPED_MEM
+
+
+def _persist_stopped():
+    try:
+        fswrite.write_json(STOPPED_FILE, _stopped_map())
+    except Exception:  # noqa: BLE001 — bookkeeping must never break a stop
+        pass
+
+
+def stopped(sid):
+    """True when ``sid`` carries a durable operator stop (survives a restart)."""
+    return str(sid or "").strip() in _stopped_map()
+
+
+def stop_meta(sid):
+    """The `{ts, by, reason}` of ``sid``'s durable stop, or None."""
+    return _stopped_map().get(str(sid or "").strip())
+
+
+def mark_stopped(sid, by="", reason=""):
+    """Record a durable stop for ``sid`` AND flag its live turn (the ONE door).
+
+    Writes `data/stopped_sessions.json` (so it outlives the process) and pushes
+    the in-process abort — together they make `is_aborted` true now and after a
+    restart. Idempotent.
+    """
+    sid = str(sid or "").strip()
+    if not sid:
+        return False
+    with _STOPPED_LOCK:
+        _stopped_map()[sid] = {"ts": round(time.time(), 3), "by": str(by or ""),
+                               "reason": str(reason or "")}
+        _persist_stopped()
+    push_abort(sid, reason or "delegated stop")
+    return True
+
+
+def unmark_stopped(sid):
+    """Clear ``sid``'s durable stop (an explicit reactivation owns this)."""
+    sid = str(sid or "").strip()
+    m = _stopped_map()
+    if sid not in m:
+        return False
+    with _STOPPED_LOCK:
+        m.pop(sid, None)
+        _persist_stopped()
+    return True
+
+
+def reactivate(sid, by="operator"):
+    """An EXPLICIT turn wakes a stopped session: clear the stop, say WHO woke it.
+
+    The mandate (2026-12-31): "a stopped session STAYS stopped — any later
+    reactivation is a visible, attributable event". Returns True when a stop was
+    actually cleared (so a caller may publish its own notice); never raises.
+    """
+    sid = str(sid or "").strip()
+    if not sid or not stopped(sid):
+        return False
+    meta = stop_meta(sid)
+    unmark_stopped(sid)
+    clear_abort(sid)
+    try:
+        from longrun.core import events as _events
+        _events.publish("session.reactivated", session=sid, by=str(by or "operator"),
+                        stopped_by=(meta or {}).get("by") or "")
+    except Exception:  # noqa: BLE001 — the notice must never block the turn
+        pass
+    return True

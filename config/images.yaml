@@ -1,0 +1,23 @@
+# Turn-side IMAGE preparation (2027-01-01) — one owner: `model/imageprep.py`.
+#
+# Measured live (session 65a627): a ~1.2 MB screenshot sent byte for byte as an
+# `image_url` data URL cost 309.5 s / 29 rounds / 646 k tokens for ONE question.
+# The harness now scales the long side down and re-encodes JPEG before the image
+# rides the turn; the file on disk is never touched.
+#
+# Every failure mode falls back to the ORIGINAL bytes: `enabled: false`, a
+# missing tool, a failed run, or a prepared image that is not smaller.
+enabled: true
+# Long side in px. A bigger image is scaled down to it (never up), aspect kept.
+max_side: 1280
+# JPEG quality of the re-encoded image, 1-100 (the tool's own inverted scale is
+# mapped in `imageprep._qscale`).
+jpeg_quality: 80
+# Hard cap: an image larger than this is not attached at all (falls back to the
+# "unusable attachment" note in the turn).
+max_bytes: 8388608
+# The scaler. A SYSTEM prerequisite (like the ffmpeg the voice features need):
+# not installable through pip. Missing → the original bytes are sent.
+tool: ffmpeg
+# A wedged scaler must not hold a turn hostage.
+timeout_secs: 20

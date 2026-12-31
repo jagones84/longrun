@@ -24,12 +24,34 @@ import { esc } from './19-knowledge-docs.js';
 import { _attr } from './20-git.js';
 import { _carryPreviewRequest, _inlineImages, _isImage, _previewRequested, renderAnswerBubble } from './21-diff-markdown.js';
 
-let _pendingUser = [];   // [{sid, text, ts}] newest last
+let _pendingUser = [];   // [{sid, text, ts, id}] newest last
+let _pendingSeq = 0;
 function _pendingUserAdd(sid, text, ts) {
   text = String(text || "").trim();
-  if (!text) return;
-  _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000) });
+  if (!text) return null;
+  const id = "p" + (++_pendingSeq) + "-" + Date.now().toString(36);
+  _pendingUser.push({ sid: sid || null, text: text, ts: ts || (Date.now() / 1000), id: id });
   if (_pendingUser.length > 8) _pendingUser.shift();   // bounded: the last turns only
+  return id;
+}
+/* 2026-12-29: a send the server REFUSED must not leave its optimistic entry
+   behind — `_reconcilePendingUser` would re-paint it on every history load
+   (operator screenshot: a YOU bubble for a message that reached nobody). */
+function _pendingDrop(sid, text, id) {
+  // Finding 9: prefer stable pending id captured at add-time; text re-derived
+  // from _splitAttBlock may differ from stored text.
+  if (id) {
+    const j = _pendingUser.findIndex(p => p.id === id);
+    if (j >= 0) _pendingUser.splice(j, 1);
+    return;
+  }
+  // Finding 6: only most recent matching entry for EXACT sid; falsy sid wipes nothing.
+  const t = String(text || "").trim();
+  if (!t || !sid) return;
+  for (let i = _pendingUser.length - 1; i >= 0; i--) {
+    const p = _pendingUser[i];
+    if (p.sid === sid && String(p.text || "").trim() === t) { _pendingUser.splice(i, 1); return; }
+  }
 }
 function _userBubblesText() {
   return [...document.querySelectorAll("#log .msg.user .bubble")]
@@ -48,12 +70,22 @@ function _reconcilePendingUser(sid) {
   const _now = Date.now() / 1000;
   for (let i = _pendingUser.length - 1; i >= 0; i--) {
     const p = _pendingUser[i];
-    // A brand-new chat the server never named (a send that was refused) must not
-    // leak its bubble into ANOTHER session's transcript.
+    // 2026-12-29 (operator screenshot: a queued message was reproduced EVERY
+    // TURN, each repaint opening a new TURN group): a pending entry that the
+    // server never accepted was re-painted on every history load — forever.
+    // A pending snapshot is a bridge for a send that is still in flight: it
+    // expires with age and is painted AT MOST ONCE.
+    if ((_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
     if (!p.sid && (_now - (p.ts || 0)) > 120) { _pendingUser.splice(i, 1); continue; }
     if (p.sid && p.sid !== sid) continue;
-    if (_userBubblePresent(p.text)) { _pendingUser.splice(i, 1); continue; }
+    // Finding 7: do NOT splice a painted entry on first reconcile — the
+    // bubble would vanish until the server persists the message. Keep the
+    // entry until expiry (120s above); if a repaint dropped the bubble
+    // before the server snapshot includes it, paint it again.
+    if (_userBubblePresent(p.text)) continue;
+    if (p._painted) { who("user", p.text, p.ts); continue; }
     p.sid = sid;
+    p._painted = true;
     who("user", p.text, p.ts);   // the painted snapshot predates the send: keep it
   }
 }
@@ -97,7 +129,8 @@ function _turnFoot(el, m) {
   const bits = [];
   // The stop line ("✓ work complete", "⏸ stopped with open steps", …) used to be a
   // `plan.stopped` bubble that vanished on reload; it is part of this summary now.
-  if (stop) bits.push(stopLabel(stop));
+  const goalTurn = (m.goal_turn != null) ? m.goal_turn : meta.goal_turn;
+  if (stop) bits.push(stopLabel(stop, goalTurn));
   if (dur != null) bits.push("turn took " + _turnDurLabel(dur));
   if (iters != null) bits.push(Number(iters) + (Number(iters) === 1 ? " round" : " rounds"));
   if (steps != null) bits.push(Number(steps) + (Number(steps) === 1 ? " step" : " steps"));
@@ -333,12 +366,37 @@ function harnessInject(d) {
   // model answered. Render it as a visible notice line, never as the `harness → LLM`
   // chip (that label promises the exact wire bytes). Same renderer for the live
   // event and the reloaded record, so the two can never disagree.
-  if (kind === "model-fallback") {
+  // 2027-01-01: the VISION notice is the same kind of thing — it reports that the
+  // operator's images could NOT reach this session's model as pixels (no surrogate
+  // configured), or that they were delivered as machine captions. It is harness
+  // observability about the turn, not a wire message, so it takes the same line.
+  // 2027-01-01 (mandate B): so does the REASONING RETRY — a heavy attachment made
+  // the model exhaust its envelope, and the harness asked it once more to think
+  // less. The operator must SEE that, not infer it from a 300 s turn.
+  // 2027-01-01 (mandate E): and so does the POST-RESTART RESUME — a turn the harness
+  // put back on its feet looks exactly like a turn that restarted by itself.
+  if (kind === "model-fallback" || kind === "vision" || kind === "reasoning-retry"
+      || kind === "restart-resume") {
     const n = document.createElement("div");
     n.className = "hnote";
     n.setAttribute("role", "status");
     n.textContent = "⚠ " + text;
     n.appendChild(itemCopyBtn(() => "⚠ " + text, "copy this harness message"));
+    _logAppend(n);
+    scroll();
+    return;
+  }
+  // 2027-01-01 (mandate Case 3): the PEER-WAIT notice. A session blocked on a
+  // worker used to look identical to a DEAD one — the operator could not tell
+  // "waiting for A44 (job J9) since 18:44" from "stopped". These two kinds are the
+  // live, readable state of that wait, so they take the same notice line.
+  if (kind === "peer-wait" || kind === "peer-wait-end") {
+    const n = document.createElement("div");
+    n.className = "hnote peerwait";
+    n.setAttribute("role", "status");
+    const mark = kind === "peer-wait" ? "\u23f3 " : "\u2713 ";
+    n.textContent = mark + text;
+    n.appendChild(itemCopyBtn(() => mark + text, "copy this harness message"));
     _logAppend(n);
     scroll();
     return;
@@ -728,6 +786,15 @@ function flushQueue(sid) {
   if (sessionId !== s || turnSSE[s]) return;
   const q = _q(s);
   if (!q.length) return;
+  // 2026-12-29 (operator screenshot: a queued message was reproduced EVERY TURN):
+  // an item that already FAILED to send was put back at the front and re-flushed
+  // on the next `done` — for ever. A failed item stays in the queue, flagged,
+  // and is never auto-flushed again (the operator re-sends or removes it).
+  // Finding 8: a failed head must not block the queue forever — park it
+  // (move to end, keep _failed) and flush the next live item instead.
+  let _guard = 0;
+  while (q[0] && q[0]._failed && _guard++ < q.length) { q.push(q.shift()); }
+  if (q[0] && q[0]._failed) { _qSave(s); renderQueue(); return; }  // all failed
   const it = _qNorm(q.shift()); _qSave(s); renderQueue();
   if (it.raw) {
     // 2026-12-08 (operator: *"if i send the queued message it doesn't disappear from
@@ -756,7 +823,9 @@ function flushQueue(sid) {
     // A flush that FAILS must not eat the message: the item is back at the FRONT of
     // the queue (its own place) and, when this box carried it, back in the box too.
     if (p && typeof p.catch === "function") p.catch(err => {
-      const qq = _q(s); qq.unshift({ raw: it.raw, text: it.text, atts: it.atts });
+      // 2026-12-29: flag it — a failed item must NOT be auto-flushed again on
+      // the next `done` (that loop reproduced the message every turn).
+      const qq = _q(s); qq.unshift({ raw: it.raw, text: it.text, atts: it.atts, _failed: true });
       _qSave(s); renderQueue();
       if (_mine && inp) { inp.value = _before; _draftSaveSoon(s); }
       console.debug("flushQueue: send failed, message restored: " + err);
@@ -875,7 +944,7 @@ function _attachBlock() {
 }
 
 // M3: module exports
-export { _pendingUser, _pendingUserAdd, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _attachSwap, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
+export { _pendingUser, _pendingUserAdd, _pendingDrop, _userBubblesText, _userBubblePresent, _reconcilePendingUser, _turnDurLabel, _turnTokLabel, _turnFoot, _goalVerdictRow, _applyFinalReply, _resetChatTree, _nodeDepth, _whyOf, _paintNode, _mkSection, chatNodeAdd, chatNodeUpdate, _repaintChatNodes, _attachSwap, _HARNESS_SCOPE, _harnessScope, harnessInject, harnessDrop, renderThink, hitlCard, _thinkPending, _thinkRAF, _writeThink, flushThink, pushThink, msgQueue, _qKey, _q, _qSave, enqueueMsg, _qNorm, _attMark, renderQueue, editQueued, steerQueued, steerNow, flushQueue, _attachments, _attachmentBusyBySession, _attachmentPending, _syncAttachmentBusyUI, _setAttachmentBusy, _attPath, _renderAttach, addAttachment, _attachBlock, _setAttachments};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

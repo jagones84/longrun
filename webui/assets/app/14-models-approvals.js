@@ -482,8 +482,13 @@ function _paintRemainsPill(el, enabled) {
   const on = !!enabled;
   el._remainsOn = on;
   el.hidden = false;
-  el.className = "pill sbox" + (on ? " ok" : "");
-  el.textContent = "remains loop: " + (on ? "on" : "off");
+  // 2026-12-30 (operator, mobile screenshot: the "remains loop: on/off" TEXT pill must be an
+  // ICON like its neighbours, with a mouse-over tooltip that names it): the words are GONE —
+  // the button's own SVG is the control, and the STATE is carried by `aria-pressed` (accent
+  // fill when on, dim outline when off: app.css `#topbar #remainsPill[aria-pressed="true"]`),
+  // the same mark-and-aria contract the approvals chip already uses on a phone. textContent
+  // must never be written here or it would delete the glyph.
+  el.className = "pill sbox";
   el.setAttribute("aria-pressed", on ? "true" : "false");
   el.setAttribute("aria-label", "remains loop: " + (on ? "on" : "off") + " — click to toggle");
   el.title = "remains loop: " + (on ? "on" : "off") + " — after the final answer, a non-empty REMAINS block starts a new turn on this session (bounded by remains max rounds). Click to toggle.";
@@ -504,12 +509,11 @@ async function toggleRemainsLoop() {
     const cur = await api("GET", "/api/tools");
     const x = (cur && cur.turn_verify) || {};
     const next = !x.remains_loop;
+    // 2026-12-30: PARTIAL save — only remains_loop. Re-posting the whole block read
+    // a moment earlier clobbered any concurrent Settings edit (and was one of the
+    // paths that silently reset the loop); the backend merges per key.
     const r = await api("POST", "/api/tools", {turn_verify: {
-      enabled: x.enabled !== false,
-      model: x.model || "",
-      max_rounds: (x.max_rounds ?? 2),
       remains_loop: next,
-      remains_max_rounds: (x.remains_max_rounds ?? 3),
     }});
     if (!r || r.ok === false) throw new Error((r && r.error) || "save failed");
     const y = (r && r.turn_verify) || {};
@@ -1331,7 +1335,12 @@ const STOP_LABEL = { goal_reached: "✓ goal reached", no_progress: "⚠ no prog
                      /* J16.1: the model/provider call failed past its retries; the
                         run closed with the classified cause, not a silent death. */
                      model_error: "⚠ model call failed" };
-function stopLabel(reason) {
+function stopLabel(reason, goalTurn) {
+  // 46f8c2b9c0e8: goal_reached is also the plain-turn token. Only a GOAL
+  // turn (goalTurn === true, stamped on the message meta) may consult the
+  // goal verdict; a plain turn always reads work complete. goalTurn
+  // undefined (legacy messages) keeps the previous behaviour.
+  if (reason === "goal_reached" && goalTurn === false) return "✓ work complete";
   if (reason === "goal_reached" && !goalVisible()) return "✓ work complete";
   // 2026-12-12 (operator): a goal whose INDEPENDENT check did not pass must never read
   // as reached — the footer printed "✓ goal reached" over a "✕ not verified" badge.

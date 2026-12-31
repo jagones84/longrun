@@ -37,7 +37,9 @@ caller asks to push. `review` runs ONE `reviewer`-role AI pass (skippable with
 controller runs headless (batch) and inside a chat turn alike.
 """
 import contextlib
+import errno
 import functools
+import inspect
 import json
 import os
 import re
@@ -162,8 +164,26 @@ def _active():
 
 
 def self_target():
-    """True when THIS call evolves the harness itself (the SELF target)."""
-    return bool((_active() or {}).get("self", True))
+    """True when THIS call evolves the harness itself (the SELF target).
+
+    2026-12-30 (autodebug 20261230-1225): the test was the `self` FLAG only, so an
+    evolve call from the longrun workspace that omitted `self:true` resolved to the
+    SAME repo + branch but counted as a generic target — and `merge` then skipped
+    `_run_badge_sync`/`_run_arch_sync`. Six merges landed a stale README badge
+    that way. The target's REPO is what makes it the harness, not the spelling of
+    the call: a resolved repo equal to REPO is SELF.
+    """
+    tgt = _active() or {}
+    if tgt.get("self"):
+        return True
+    repo = str(tgt.get("repo") or "")
+    if repo:
+        try:
+            if os.path.realpath(repo) == os.path.realpath(REPO):
+                return True
+        except Exception:  # noqa: BLE001 — a path compare must never raise
+            pass
+    return False
 
 
 def _slug(path):
@@ -310,14 +330,106 @@ def _git(args, cwd=None, timeout=60):
 _LOCK_STATE = threading.local()
 
 
-def _lock_path():
-    r = _git(["rev-parse", "--git-common-dir"])
-    d = (r["out"] or "").strip()
-    if not d:
-        return None
-    if not os.path.isabs(d):
-        d = os.path.join(repo_root(), d)
-    return os.path.join(d, "longrun-evo.lock")
+#: The ONE lock file name. The repo-wide mutex lives in the COMMON git dir; a
+#: worktree's own writer mutex lives in that worktree's PRIVATE git dir
+#: (`.git/worktrees/<n>/`), so one name never collides between the two scopes.
+_LOCK_NAME = "longrun-evo.lock"
+
+#: How long a second writer waits for a worktree, and the age after which an
+#: ownerless `index.lock` is declared STALE and removed (see `_stale_index_lock`).
+_WT_WAIT_SECONDS = 20.0
+_WT_STALE_SECONDS = 60.0
+
+#: Stable, testable prefix of the refusal — never git's own `index.lock` text.
+WORKTREE_WRITER_BUSY = "WORKTREE_WRITER_BUSY"
+
+
+class WorktreeWriterBusy(RuntimeError):
+    """Another writer holds the worktree's git-write lock — refuse, never collide."""
+
+
+def _abs_git_dir(cwd):
+    r = _git(["rev-parse", "--absolute-git-dir"], cwd)
+    return (r["out"] or "").strip() if r["ok"] else ""
+
+
+def _lock_path(cwd=None):
+    """The lock file for the CHECKOUT at `cwd` — else for the WHOLE repository.
+
+    `cwd=None` -> the shared COMMON git dir (the repo-wide mutex `evo_lock()`).
+    `cwd=<worktree>` -> that worktree's PRIVATE git dir, the ONE-WRITER-PER-
+    CHECKOUT mutex `worktree_write_lock()`. git's `index.lock` is per worktree,
+    so that is the exact scope where two agents collide (2026-12-31).
+    """
+    if cwd:
+        d = _abs_git_dir(cwd)
+    else:
+        d = (_git(["rev-parse", "--git-common-dir"])["out"] or "").strip()
+        if d and not os.path.isabs(d):
+            d = os.path.join(repo_root(), d)
+    return os.path.join(d, _LOCK_NAME) if d else None
+
+
+def _flock_exclusive(path, timeout, deadline=None):
+    """Exclusive flock on `path` until `deadline` (or at most `timeout`s).
+
+    `deadline` lets the caller share ONE budget with the rest of its work — a
+    lock plus a later wait must not total twice the timeout (evolve.review r3).
+    `(None, False)` means the lock could not even be OPENED (no `fcntl` or an
+    exotic filesystem): callers degrade to a no-op, as they always have.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        return None, False
+    fh = None
+    if path:
+        try:
+            fh = open(path, "a+")
+        except OSError:
+            fh = None
+    if fh is None:
+        return None, False
+    if deadline is None:
+        deadline = time.time() + max(0.0, float(timeout))
+    while True:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fh, True
+        except OSError as exc:
+            # ONLY real contention is worth waiting for: another process holds
+            # the lock (EACCES/EAGAIN) or a signal interrupted the call (EINTR).
+            # Retrying on ANY OSError spun a whole timeout on EBADF/EINVAL and
+            # masked a broken descriptor as "busy" (evolve.review round 2).
+            if exc.errno == errno.EINTR:
+                # a signal storm must not spin past the deadline (round 3)
+                if time.time() >= deadline:
+                    return fh, False
+                continue
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
+                try:
+                    fh.close()
+                except OSError:
+                    pass
+                return None, False
+            if time.time() >= deadline:
+                return fh, False
+            time.sleep(0.1)
+
+
+def _flock_release(fh, got):
+    if fh is None:
+        return
+    if got:
+        try:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except (ImportError, OSError):
+            pass
+    try:
+        fh.close()
+    except OSError:
+        pass
 
 
 @contextlib.contextmanager
@@ -331,44 +443,405 @@ def evo_lock(timeout=40.0):
         finally:
             _LOCK_STATE.depth -= 1
         return
-    path = _lock_path()
-    try:
-        import fcntl
-    except ImportError:
-        fcntl = None
-    fh = None
-    if path and fcntl is not None:
-        try:
-            fh = open(path, "a+")
-        except OSError:
-            fh = None
-    got = False
-    if fh is not None:
-        deadline = time.time() + timeout
-        while True:
-            try:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                got = True
-                break
-            except OSError:
-                if time.time() >= deadline:
-                    break
-                time.sleep(0.1)
+    fh, got = _flock_exclusive(_lock_path(), timeout)
     _LOCK_STATE.depth = 1
     try:
         yield
     finally:
         _LOCK_STATE.depth = 0
-        if fh is not None:
-            if got:
-                try:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-                except OSError:
-                    pass
-            try:
-                fh.close()
-            except OSError:
-                pass
+        _flock_release(fh, got)
+
+
+def _proc_available():
+    """True when this OS exposes `/proc` enough to judge a lock's OWNER."""
+    return os.path.isdir("/proc") and os.path.exists("/proc/self/comm")
+
+
+def _proc_writer_scan(path=None, gitdir=None):
+    """ONE pass over /proc -> (live WRITER pids, scan_complete).
+
+    A pid is a WRITER when it works on THIS worktree and either
+      * IS git (`comm` = git*) — its cwd may be inside the tree, or an explicit
+        path option names the tree/git dir; or
+      * names the tree's GIT DIR / worktree through an EXPLICIT git path option
+        (`-C <p>`, `-C<p>`, `--git-dir=<p>`, `--git-dir <p>`, `--work-tree=`,
+        `GIT_DIR=` / `GIT_WORK_TREE=`) — ANY program, not only git: a wrapper, an
+        IDE or a libgit2 host writes the same `index.lock` (evolve.review r2).
+    A mere MENTION of the path as a plain argument (an editor's file, a grep, an
+    agent shell) is NOT a writer: counting those blocked reclamation for ever.
+    Paths are compared WHOLE, never as substrings, so a sibling `evo-1` can
+    neither be matched by, nor match, `evo-10`.
+
+    THIS process is never a writer of its own lock (threads share the pid).
+
+    `scan_complete` is False when the scan cannot rule out a WRITER: any
+    `/proc/<pid>` whose identity (comm) could not be read, or a GIT process
+    whose cwd/cmdline/environ could not be read, for a reason other than the
+    pid exiting (hidepid, another uid). Then the scan proves NOTHING and no lock
+    may be deleted. An unreadable NON-git process (a root daemon) is not
+    evidence about this worktree — counting it would disable reclamation on
+    every machine with root services (1031 such entries measured here).
+    """
+    writers = []
+    if not _proc_available():
+        return writers, False
+    try:
+        pids = [p for p in os.listdir("/proc") if p.isdigit()]
+    except OSError:
+        return writers, False
+    real = os.path.realpath(path) if path else ""
+    want = path.rstrip(os.sep) if path else ""
+    gdir = gitdir if gitdir is not None else (_abs_git_dir(path) if path else "")
+    gdir_real = os.path.realpath(gdir) if gdir else ""
+    me = os.getpid()          # THIS process (threads share it) is never a writer
+    complete = True
+    for pid in pids:
+        try:
+            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f:
+                comm = f.read().strip()
+        except FileNotFoundError:
+            continue          # the pid exited mid-scan: no evidence either way
+        except OSError:
+            complete = False  # EACCES / hidepid: that owner is UNKNOWN
+            continue
+        if not path or int(pid) == me:
+            continue
+        is_git = comm.startswith("git")
+        try:
+            cwd = os.path.realpath(os.readlink("/proc/%s/cwd" % pid))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            # An unreadable entry only UNPROVES the scan when this process could
+            # BE a writer: it is git, or its identity (comm) is unknown. A
+            # root-owned daemon we cannot inspect is not evidence about this
+            # worktree, and treating every one as a suspect would disable
+            # reclamation on any machine with root services (measured here:
+            # 1031 unreadable /proc entries, all non-git).
+            if is_git:
+                complete = False
+            cwd = ""
+        if is_git and cwd and (cwd == real or cwd.startswith(real + os.sep)):
+            writers.append(int(pid))
+            continue
+        cands = []
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                argv = f.read().decode("utf-8", "replace").split("\0")
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if is_git:            # same rule as cwd: only a possible writer unproves it
+                complete = False
+            argv = []
+        for i, a in enumerate(argv):
+            if not a:
+                continue
+            if (a in ("-C", "--git-dir", "--work-tree") and i + 1 < len(argv)
+                    and not argv[i + 1].startswith("-")):
+                # a following TOKEN that is itself a flag is not a path: the s6
+                # init daemon runs `-C -B`, and reading `-B` as a relative git
+                # path marked the whole scan unproven on this host (2026-12-31)
+                cands.append(argv[i + 1])
+            elif a.startswith("-C") and len(a) > 2:
+                cands.append(a[2:])
+            elif a.startswith("--git-dir=") or a.startswith("--work-tree="):
+                cands.append(a.split("=", 1)[1])
+        try:
+            with open("/proc/%s/environ" % pid, "rb") as f:
+                env = f.read().decode("utf-8", "replace").split("\0")
+            for e in env:
+                if e.startswith("GIT_DIR=") or e.startswith("GIT_WORK_TREE="):
+                    cands.append(e.split("=", 1)[1])
+        except FileNotFoundError:
+            pass
+        except OSError:
+            if is_git:            # same rule as cwd: only a possible writer unproves it
+                complete = False
+        for cand in cands:
+            if not cand:
+                continue
+            if os.path.isabs(cand):
+                p = cand
+            elif cwd:
+                p = os.path.join(cwd, cand)     # relative to THAT process's cwd
+            else:
+                # cwd UNKNOWN: a relative candidate cannot be resolved, and
+                # realpath() would resolve it against the SCANNER's cwd — a
+                # false match or a miss. Fail SAFE: unprove the scan instead of
+                # letting a stale lock be declared dead (evolve.review r3).
+                complete = False
+                continue
+            if (os.path.realpath(p) == real or p.rstrip(os.sep) == want
+                    or (gdir_real and os.path.realpath(p) == gdir_real)):
+                writers.append(int(pid))
+                break
+    return writers, complete
+
+
+def _proc_scan_complete():
+    """True when EVERY pid's `/proc` entry can be READ — else nothing is proven."""
+    return _proc_writer_scan(None)[1]
+
+
+def _live_git_writers(path):
+    """PIDs of live GIT processes working on `path` (Linux /proc; [] elsewhere)."""
+    return _proc_writer_scan(path)[0]
+
+
+def _lock_identity(st):
+    """What makes an `index.lock` THE SAME file — inode, size, mtime AND ctime.
+
+    Inode + coarse mtime alone was not enough: a lock RECREATED in the window can
+    reuse the inode and land in the same second, and was deleted while live
+    (evolve.review round 2). Size and ctime_ns move with any recreation.
+    """
+    return (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _stale_index_lock(path, cap=None, gitdir=None, seen=None):
+    """Remove a DEAD writer's `index.lock` in `path`; return the lock path, else "".
+
+    Honest decision, no guessing: git's `index.lock` carries neither a pid nor any
+    text, so staleness rests on TWO observable facts — AGE (younger than `cap`
+    seconds means a live writer: never touched) and the OS (a live `git` process
+    working in this worktree means a live writer, whatever its age). Only an
+    OLD, PROCESS-LESS `index.lock` is declared STALE and removed, so a crashed
+    git can never block evolution for ever.
+
+    FAIL SAFE: deletion needs POSITIVE proof of death. With no `/proc` to ask,
+    nothing is ever deleted — a long-but-live git is never robbed of its index;
+    the wait still ends, and the caller gets the named refusal instead.
+    """
+    if not path:
+        return ""
+    gitdir = gitdir if gitdir is not None else _abs_git_dir(path)
+    if not gitdir:                      # unresolved git dir: never guess a path
+        return ""
+    lock = os.path.join(gitdir, "index.lock")
+    if not os.path.exists(lock):
+        return ""
+    cap = _WT_STALE_SECONDS if cap is None else float(cap)
+    try:
+        first = os.stat(lock)
+    except OSError:
+        return ""
+    if time.time() - first.st_mtime < cap:
+        return ""
+    writers, complete = seen if seen is not None else _proc_writer_scan(path, gitdir)
+    if writers or not complete:          # a writer is live, or death is UNPROVEN
+        return ""
+    try:                                # re-check the SAME file just before unlink
+        again = os.stat(lock)
+    except OSError:
+        return ""
+    if _lock_identity(again) != _lock_identity(first):
+        return ""
+    try:
+        os.remove(lock)
+    except OSError:
+        return ""
+    return lock
+
+
+def _wt_wait_seconds():
+    """How long a second writer waits for a worktree (env seam for the test pin)."""
+    raw = str(os.environ.get("LONGRUN_EVO_WT_WAIT", "") or "").strip()
+    if not raw:
+        return _WT_WAIT_SECONDS
+    try:
+        val = float(raw)
+    except ValueError:
+        return _WT_WAIT_SECONDS
+    if val != val or val in (float("inf"), float("-inf")):   # nan / inf: not bounded
+        return _WT_WAIT_SECONDS
+    return max(0.0, val)
+
+
+def _wt_busy_message(path, lock, waited):
+    return ("%s: another writer is active on worktree %s (lock %s) — waited %.0fs "
+            "and nothing was written; retry once that writer finishes"
+            % (WORKTREE_WRITER_BUSY, path, lock, waited))
+
+
+def _explain_index_lock(err, path):
+    """git's raw `index.lock` text -> the SAME named refusal, never the raw error.
+
+    Safety net for a filesystem where `flock` is unavailable: the caller still
+    learns WHICH worktree is busy and that another writer holds it.
+    """
+    e = str(err or "")
+    # git's OWN phrasing only (the same rule as `classify_merge_failure`): a bare
+    # `index.lock` mention in an unrelated error must not be relabelled a lock
+    # collision, losing the real message (evolve.review round 3).
+    if "index.lock" not in e or "Unable to create" not in e:
+        return ""
+    gitdir = _abs_git_dir(path) if path else ""
+    lock = os.path.join(gitdir, "index.lock") if gitdir else "index.lock"
+    return ("%s: another writer is active on worktree %s (%s already exists) — "
+            "nothing was written; retry once that writer finishes"
+            % (WORKTREE_WRITER_BUSY, path, lock))
+
+
+def _wt_name_from_call(args, kw, fn=None):
+    """The experiment name a decorated verb was called with, WHEREVER it came from.
+
+    Callers pass it positionally OR by keyword (`name=`, `experiment=`), and the
+    old lookup read only `args[0]`/`kw['name']`: any other convention produced an
+    EMPTY path, so `worktree_write_lock` silently no-oped and the one-writer
+    guarantee was bypassed (evolve.review round 2).
+    """
+    for key in ("name", "experiment", "n"):
+        if kw.get(key):                  # a FALSY keyword never shadows a later one
+            return kw[key]
+    slots = []
+    if fn is not None:
+        try:
+            slots = list(inspect.signature(fn).parameters)
+        except (TypeError, ValueError):
+            slots = []
+    for i, pname in enumerate(slots):
+        if pname in ("name", "experiment", "n") and i < len(args) and args[i]:
+            return args[i]               # the SIGNATURE says which slot is the name
+    if args and args[0]:
+        return args[0]
+    return None
+
+
+#: Stable, testable marker of a verb that could not resolve its worktree and so
+#: refused instead of running unprotected.
+WORKTREE_LOCK_UNRESOLVED = "WORKTREE_LOCK_UNRESOLVED"
+
+
+def _wt_serialised(fn):
+    """Run a worktree git-write verb under that worktree's ONE-WRITER lock.
+
+    A verb that writes a worktree's index/refs (`commit`, `rebase`,
+    `continue_op`, `abort_op`, `abandon`) takes it; contention becomes a clean
+    `ok:False` refusal naming the worktree, never git's raw `index.lock` text.
+    An UNRESOLVABLE name FAILS CLOSED: no lock can be taken, so nothing runs.
+    """
+    @functools.wraps(fn)
+    def _w(*args, **kw):
+        raw = _wt_name_from_call(args, kw, fn)
+        n = _valid_name(raw)
+        path = _worktree_path(n) if n else ""
+        # The SAME resolution the verb itself performs. When the NAME does not
+        # resolve (invalid, or no worktree on disk) the verb must answer with its
+        # OWN error ('invalid experiment name' / 'unknown experiment') — it then
+        # cannot write anything, so nothing is masked and nothing is unprotected
+        # (evolve.review round 3).
+        if not n or not os.path.isdir(path):
+            return fn(*args, **kw)
+        # The name AND the tree resolved but no lock path can be derived from it:
+        # this is the ONLY case that fails closed, because here the write WOULD
+        # happen with the one-writer guarantee silently gone.
+        if not _lock_path(path):
+            return {"ok": False, "busy": False, "name": n, "worktree": path,
+                    "error": ("%s: refusing to run evolve.%s on experiment %r — the "
+                              "worktree %s has no derivable lock path, so the "
+                              "single-writer lock cannot be taken and nothing was "
+                              "done" % (WORKTREE_LOCK_UNRESOLVED, fn.__name__, n,
+                                        path))}
+        try:
+            with worktree_write_lock(path):
+                res = fn(*args, **kw)
+        except WorktreeWriterBusy as exc:
+            return _wt_busy_result(exc, n, path)
+        # ONE refusal shape for EVERY decorated verb: when `flock` is unavailable
+        # the verb's own git error may still carry git's raw `index.lock` text —
+        # map it here, so rebase/continue/abort/abandon answer the SAME way commit
+        # does (evolve.review 2026-12-31).
+        if isinstance(res, dict) and res.get("ok") is False:
+            named = _explain_index_lock(res.get("error"), path)
+            if named:
+                res = _wt_busy_result(named, n, path)
+        return res
+    return _w
+
+
+@contextlib.contextmanager
+def worktree_write_lock(worktree=None, timeout=None):
+    """ONE WRITER PER CHECKOUT, enforced on an evolve worktree.
+
+    Takes the worktree's OWN flock (`_lock_path(worktree)`) and then waits bounded
+    for git's own `index.lock`, clearing it only when it is provably STALE. On
+    contention it raises `WorktreeWriterBusy` naming the worktree — so a second
+    writer is REFUSED cleanly instead of losing its commit to git's raw
+    `index.lock` text (autodebug 2026-12-31). Re-entrant; a no-op without a tree.
+    """
+    if not worktree or not os.path.isdir(worktree):
+        yield
+        return
+    lock = _lock_path(worktree)
+    held = _held_locks()
+    if lock and lock in held:                 # re-entrant: this thread owns it
+        held[lock] += 1
+        try:
+            yield
+        finally:
+            held[lock] -= 1
+            if held[lock] <= 0:
+                # a 0-count entry left behind LOOKED like ownership for ever,
+                # so the next acquire skipped flock entirely (evolve.review r2)
+                held.pop(lock, None)
+        return
+    timeout = _wt_wait_seconds() if timeout is None else float(timeout)
+    # ONE deadline for the WHOLE call: the flock wait and the index.lock wait
+    # share ONE budget, and the refusal reports the REAL elapsed wait — the old
+    # code started a fresh deadline for the second wait (up to 2x timeout) while
+    # claiming it had waited only `timeout` (evolve.review round 3).
+    started = time.time()
+    deadline = started + timeout
+    fh, got = _flock_exclusive(lock, timeout, deadline=deadline)
+    if fh is not None and not got:
+        _flock_release(fh, got)
+        raise WorktreeWriterBusy(_wt_busy_message(worktree, lock,
+                                                  time.time() - started))
+    # `fh is None` = no fcntl / unopenable lock file: no cross-process mutex is
+    # available here, so the git index.lock wait below PLUS `_explain_index_lock`
+    # on the verb's own git error stay the (weaker) safety net. A single writer
+    # is never blocked by that degradation.
+    if lock:
+        held[lock] = 1
+    gitdir = _abs_git_dir(worktree)     # resolved ONCE, outside the wait loop
+    index_lock = os.path.join(gitdir, "index.lock") if gitdir else ""
+    attempt = 0
+    try:
+        while index_lock and os.path.exists(index_lock):
+            # ONE /proc pass per attempt (it used to spawn git and walk /proc
+            # twice every 0.25-4s) with the git dir already resolved above.
+            seen = _proc_writer_scan(worktree, gitdir)
+            if _stale_index_lock(worktree, gitdir=gitdir, seen=seen):
+                break
+            if time.time() >= deadline:
+                raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock,
+                                                         time.time() - started))
+            # back OFF: a full /proc scan every 0.25s starves the writer waited for
+            time.sleep(min(4.0, 0.25 * (2 ** attempt)))
+            attempt += 1
+        yield
+    finally:
+        if lock:
+            held.pop(lock, None)
+        _flock_release(fh, got)
+
+
+def _wt_busy_result(err, n, path):
+    """The ONE refusal dict every decorated verb returns on contention."""
+    out = {"ok": False, "error": str(err), "name": n,
+           "worktree": path, "busy": True}
+    if n:
+        out["next"] = ("retry evolve once the other writer on %r has finished" % n)
+    return out
+
+
+def _held_locks():
+    h = getattr(_LOCK_STATE, "held", None)
+    if h is None:
+        h = {}
+        _LOCK_STATE.held = h
+    return h
 
 
 def _serialised(fn):
@@ -386,6 +859,42 @@ def _head_sha(cwd=None):
     return (r["out"] or "").strip() if r["ok"] else ""
 
 
+def verify_merge_result(sha, target_branch, branch, pre_merge_head):
+    """Prove a merge actually landed before any caller may report `ok`.
+
+    Autodebug 2026-12-30: `evolve.merge` returned ok=true with a
+    `merge_commit` that `git cat-file -e` could not resolve, the trunk
+    unmoved and no restore tag created — a success surface that lies.
+    This is the read-back: the claimed commit must exist, be an ancestor
+    of the target branch, the branch tip must be integrated into the
+    target, and (when the branch was not already integrated) the target
+    must have moved from its pre-merge HEAD. Fail closed with the reason.
+    """
+    sha = str(sha or "").strip()
+    if not sha:
+        return {"ok": False, "error": "merge verification failed: no merge commit sha reported"}
+    if not _git(["cat-file", "-e", "%s^{commit}" % sha])["ok"]:
+        return {"ok": False, "error": ("merge verification failed: reported merge commit %s "
+                                       "does not resolve (`git cat-file -e` failed) — refusing "
+                                       "to report a merge that did not land" % sha[:12])}
+    if not _git(["merge-base", "--is-ancestor", sha, target_branch])["ok"]:
+        return {"ok": False, "error": ("merge verification failed: reported merge commit %s is "
+                                       "not an ancestor of %r" % (sha[:12], target_branch))}
+    if branch and not _git(["merge-base", "--is-ancestor", branch, target_branch])["ok"]:
+        return {"ok": False, "error": ("merge verification failed: branch %r tip is not an "
+                                       "ancestor of %r — the branch was not integrated"
+                                       % (branch, target_branch))}
+    if pre_merge_head:
+        # State must have moved unless the branch was already integrated
+        # before this call (a truthful no-op re-merge: tip already ancestor
+        # of the pre-merge HEAD).
+        already = _git(["merge-base", "--is-ancestor", branch, pre_merge_head])["ok"] if branch else False
+        if not already and _head_sha() == pre_merge_head:
+            return {"ok": False, "error": ("merge verification failed: %r did not move from its "
+                                           "pre-merge HEAD %s" % (target_branch, pre_merge_head[:12]))}
+    return {"ok": True}
+
+
 def _current_branch(cwd=None):
     r = _git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
     b = (r["out"] or "").strip() if r["ok"] else ""
@@ -401,6 +910,34 @@ def _is_clean(cwd=None):
 def _branch_exists(name, cwd=None):
     return _git(["rev-parse", "--verify", "--quiet",
                  "refs/heads/%s" % name], cwd)["ok"]
+
+
+#: Porcelain XY codes for paths git could not merge cleanly.
+_UNMERGED_XY = ("UU", "AA", "DD", "AU", "UA", "DU", "UD")
+
+
+def _paused_merge_rows(rows):
+    """True only when every porcelain row is the merge's own STAGED content.
+
+    A paused merge (MERGE_HEAD, zero unmerged paths) has already staged its
+    result in the index, so each row must be index-status only: first column
+    non-space, second column space. Any unstaged (second column non-space),
+    unmerged, or untracked (`??`) row means the dirty set is not exactly that
+    staged merge content — committing MERGE_HEAD would sweep unrelated work
+    into the merge commit, so the caller must refuse as DIRTY instead.
+    """
+    rows = [ln for ln in rows if ln.strip()]
+    if not rows:
+        return False
+    for ln in rows:
+        if len(ln) < 2:
+            return False
+        xy = ln[:2]
+        if xy in _UNMERGED_XY or xy == "??":
+            return False
+        if xy[0] == " " or xy[1] != " ":
+            return False
+    return True
 
 
 def _tag_exists(name, cwd=None):
@@ -921,7 +1458,17 @@ def create(name, base=None):
     # because the worktree path names the project only. Recorded in DATA_DIR (never
     # inside the tree — a file there would read as `dirty`).
     from longrun.core import repogit as _repogit
-    _repogit.owner_register(path, (_active() or {}).get("session"))
+    _sess = (_active() or {}).get("session")
+    _repogit.owner_register(path, _sess)
+    # 2026-12-31 (tool-efficiency): the experiment is the creating session's ACTIVE
+    # worktree, so its RELATIVE paths (fs/shell/grep/glob) resolve inside THIS tree
+    # without a `cd <worktree> &&` prefix. A lazy import keeps the session store off
+    # this module's load path; recording never fails a worktree that was created.
+    try:
+        from longrun.memory import stores as _stw
+        _stw.set_session_worktree(_sess, path)
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True, "name": n, "branch": branch, "path": path,
             "base_tag": base_tag, "base": base_sha[:12],
             "stdout": ("experiment %r at %s (branch %s, base %s tagged %s) — edit the "
@@ -957,6 +1504,7 @@ def diff(name, limit=400):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def commit(name, summary, changes=None, why="", agent=""):
     """Record the experiment's change with a RECOGNISABLE, structured message.
 
@@ -1000,8 +1548,42 @@ def commit(name, summary, changes=None, why="", agent=""):
     if ag:
         # WHO made the change (the agent/session/worktree), so the history is
         # unambiguous about which autonomous worker produced it.
+        # 2026-12-31 (operator: *"that green code in src panel what is? The commit
+        # code or the agent code? Agent code shall be used, the brief A# code"*): the
+        # default here is the calling run id — the SOURCE CONTROL panel printed that
+        # raw 12-char id on every row. Resolve it to `A<n> · session` through the ONE
+        # helper the repogit writer uses, so both commit doors stamp the same shape.
+        try:
+            from longrun.core import repogit as _rg
+            ag = _rg.session_label(ag)
+        except Exception:  # noqa: BLE001 — a trailer is never worth a failed commit
+            pass
         lines.append("Agent: %s" % ag)
     msg = "\n".join(lines).rstrip() + "\n"
+    # 2027-01-01 (operator mandate, Case 2 — "committed three re-rendered pages
+    # without ever looking at the result, and my only proof was a schema gate"): a
+    # VISUAL artifact needs a visual look before it can be committed. The gate is
+    # checked BEFORE staging so a refusal leaves the index untouched. It fails OPEN
+    # on its own error only (an infrastructure fault is not a silent bypass: it is
+    # a crash, and the rule lives in `harness/checks/visual_gate.py`).
+    try:
+        from longrun.harness.checks import visual_gate as _vg
+        _porcelain = _git(["status", "--porcelain"], path)["out"] or ""
+        _changed = []
+        for _ln in _porcelain.splitlines():
+            _p = _ln[3:].strip() if len(_ln) > 3 else ""
+            if " -> " in _p:            # a rename: the DESTINATION is what changed
+                _p = _p.split(" -> ", 1)[1]
+            _p = _p.strip().strip('"')
+            if _p:
+                _changed.append(_p)
+        _visual = _vg.visual_artifacts(_changed)
+        if _visual:
+            _ok, _why, _art = _vg.gate(_changed)
+            if not _ok:
+                return {"ok": False, "error": _why, "visual_artifacts": _art}
+    except Exception:  # noqa: BLE001 — the gate must never break the commit machinery
+        pass
     _git(["add", "-A"], path)
     # Guard (2026-12-17): a gitignored path must never reach the index via
     # `add -A` — that is how trash/, reports/, .patch_*.py and .agent-*.py
@@ -1053,6 +1635,9 @@ def commit(name, summary, changes=None, why="", agent=""):
                 "subject": "evo(%s): %s" % (n, subj), "stdout": out}
     p = _git(["commit", "-m", msg], path)
     if not p["ok"]:
+        named = _explain_index_lock(p["err"], path)
+        if named:
+            return _wt_busy_result(named, n, path)
         return {"ok": False, "error": p["err"] or "git commit failed"}
     head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
     return {"ok": True, "name": n, "commit": head, "subject": "evo(%s): %s" % (n, subj),
@@ -1424,6 +2009,7 @@ def review_selection(shas, instructions=None, model=None, timeout=180, ai=True,
 
 @_targeted
 @_serialised
+@_wt_serialised
 def abandon(name):
     """Remove an experiment's worktree and branch; its tags stay as a record.
 
@@ -1466,9 +2052,14 @@ def classify_merge_failure(out, err):
         and are refined by the caller's ``_unmerged()``.
       * ``("overwrite", [files])`` — the checkout holds uncommitted changes to paths
         the merge would rewrite. NEVER called a conflict.
+      * ``("busy", [])`` — git could not even take its own `index.lock`: another
+        process is writing this checkout. Never called a conflict, never relayed
+        as git's raw text.
       * ``("error", [])`` — anything else; the caller relays git's own message.
     """
     blob = "%s\n%s" % (out or "", err or "")
+    if "index.lock" in blob and "Unable to create" in blob:
+        return "busy", []
     if "CONFLICT" in blob:
         files = []
         for ln in blob.splitlines():
@@ -1695,9 +2286,11 @@ def _arch_files_tracked():
         (r["out"] or "").splitlines())
 
 
-#: The derived doc set the arch generator writes and the merge stages. ONE list
-#: so a new generated file is added here once (SSOT).
-_ARCH_DERIVED = (
+#: Fallback of the derived doc set the arch generator writes. The ONE list is
+#: the generator's own — `config/docs.yaml` (`arch_staleness.files`, read by
+#: `scripts/arch_inventory.py::_stamped_files`) — and `_arch_generated_paths()`
+#: returns it; this tuple is used only when that file is absent or unreadable.
+_ARCH_DERIVED_FALLBACK = (
     "docs/ARCHITECTURE.md",
     "docs/diagrams/architecture.svg",
     "docs/diagrams/longrun-architecture.html",
@@ -1705,6 +2298,52 @@ _ARCH_DERIVED = (
     "docs/diagrams/longrun-turn-workflow.html",
     "docs/diagrams/longrun-architecture-inventory.html",
 )
+
+
+def _arch_generated_paths():
+    """The derived doc set: what the generator HEALS, rewrites, and the merge stages.
+
+    Read from `config/docs.yaml` (`arch_staleness.files`) — the generator's OWN
+    list (`scripts/arch_inventory.py::_stamped_files`), never a second copy here:
+    the merge preview may tolerate a conflict only in a path the generator really
+    heals. Unreadable config falls back to the shipped tuple, so an unparsable
+    file never widens OR silently empties what the merge regenerates.
+    """
+    try:
+        import yaml
+        with open(os.path.join(repo_root(), "config", "docs.yaml"),
+                  encoding="utf-8") as f:
+            cfg = (yaml.safe_load(f) or {}).get("arch_staleness") or {}
+    except Exception:  # noqa: BLE001 — no readable config = the shipped set
+        return _ARCH_DERIVED_FALLBACK
+    files = cfg.get("files")
+    if not isinstance(files, (list, tuple)):
+        return _ARCH_DERIVED_FALLBACK
+    # An EXPLICIT list is honoured as given, even empty: the operator/config owns
+    # the set, so an empty one tolerates nothing and regenerates nothing.
+    out = []
+    for p in files:
+        if not isinstance(p, str):
+            continue
+        p = p.strip()
+        if p.startswith("./"):
+            p = p[2:]
+        if not p or p.startswith("/") or ".." in p.split("/"):
+            continue
+        out.append(p)
+    return tuple(out)
+
+
+def _arch_conflict_regenerable(paths, gen):
+    """True when a conflicted path set is CONFINED to what the generator rewrites.
+
+    ONE predicate for both gates (the dry-run preview and the real merge that
+    follows it): the SELF target must ship the generator+doc pair, and every
+    conflicted path must be in the generator's own list. A generic target never
+    runs its same-named script, so it can never heal anything.
+    """
+    return bool(self_target() and _arch_files_tracked() and gen and paths
+                and all(p in gen for p in paths))
 
 
 def _run_arch_sync():
@@ -1717,7 +2356,9 @@ def _run_arch_sync():
 
     Note: the generator stamps with the CURRENT HEAD, which is still the
     pre-merge tip here; the content (file/symbol inventory) is what the pins
-    check, and `arch_staleness.py` tolerates the one-commit lag (threshold 20).
+    check. `merge` re-runs this once at the MERGE commit and lands that refresh
+    as a follow-up commit (`merge`'s "re-stamp" step), so the stamp names the
+    commit it describes instead of lagging one behind.
     """
     import subprocess
     try:
@@ -1731,7 +2372,7 @@ def _run_arch_sync():
         detail = ((p.stderr or "") + (p.stdout or "")).strip()
         return False, detail[-500:] or "arch_inventory exited %d" % p.returncode
     staged = []
-    for rel in _ARCH_DERIVED:
+    for rel in _arch_generated_paths():
         d = _git(["diff", "--quiet", "--", rel])
         if d["code"] == 1:
             a = _git(["add", "--", rel])
@@ -1742,6 +2383,43 @@ def _run_arch_sync():
             return False, "checking %s failed: %s" % (rel, d["err"] or d["out"])
     return True, ((p.stdout or "").strip()[-400:] or "no change") + (
         " | staged: " + ", ".join(staged) if staged else "")
+
+
+def _arch_staged_now():
+    """The derived paths the INDEX really holds, read from git — never from text.
+
+    `_run_arch_sync` stages what the generator rewrote, so the staged set is a
+    git fact (`diff --cached --name-only`), not something to parse back out of a
+    human-readable detail string (evolve.review 2026-12-31: a comma or an extra
+    space in that string would silently corrupt the re-stamp decision).
+    """
+    gen = set(_arch_generated_paths())
+    if not gen:
+        return []
+    r = _git(["diff", "--cached", "--name-only", "--"] + sorted(gen))
+    return [ln.strip() for ln in (r["out"] or "").splitlines()
+            if ln.strip() in gen]
+
+
+def _drop_arch_refresh():
+    """Undo a re-stamp that will NOT be committed, leaving the checkout CLEAN.
+
+    `git checkout --` alone leaves the refresh STAGED (index vs HEAD dirty), so
+    a refused follow-up would still hand back a dirty shared checkout — the exact
+    defect this change removes. Handled ONE path at a time: a generated file the
+    merge's HEAD does not track (a generator that ADDS a doc) would fail a whole
+    combined pathspec and leave every other path dirty; it is deleted instead.
+    """
+    for rel in _arch_generated_paths():
+        if _git(["cat-file", "-e", "HEAD:%s" % rel])["ok"]:
+            if not _git(["restore", "--staged", "--worktree", "--", rel])["ok"]:
+                _git(["checkout", "--", rel])
+                _git(["reset", "-q", "HEAD", "--", rel])
+        else:
+            try:
+                os.remove(os.path.join(repo_root(), rel))
+            except OSError:
+                pass
 
 
 def _run_badge_sync():
@@ -1848,7 +2526,34 @@ def merge(name, push=False):
     # restore point is torn, and no `git merge` process is ever started.
     st = _git(["status", "--porcelain", "--untracked-files=no"])
     dirty = [ln[3:].strip() for ln in (st["out"] or "").splitlines() if ln.strip()]
-    if dirty:
+    # 2026-12-29 (measured: a service restart mid-merge left a PAUSED merge in the
+    # integration checkout — MERGE_HEAD present, 0 unmerged paths, the 10 staged
+    # files ARE the merge's own content). The gate below refused it as DIRTY, and
+    # every other door was guarded too (evolve.continue looks in the worktree,
+    # restore_trunk refuses UNIQUE edits, git commit is blocked on the shared
+    # checkout), so the merge could never be finished. When a merge is PAUSED with
+    # zero unmerged paths it is a RESUMABLE merge, not uncommitted work: fall
+    # through to the staged-MERGE_HEAD commit path below.
+    # The dirty set must be EXACTLY the merge's own staged content: every
+    # porcelain row index-status only (first column non-space, second column
+    # space), zero unmerged paths, no untracked. Anything unstaged/untracked
+    # makes _paused_merge False so the DIRTY refusal below names the files —
+    # otherwise unrelated work would be swept into the merge commit.
+    _merge_head = _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]
+    # `st` above uses --untracked-files=no, so ?? rows are invisible there.
+    # A paused merge may resume ONLY on its exact staged content: any
+    # untracked file on top disqualifies it (measured by the real-repo pin
+    # paused_merge_resume_real_repo.py case (c) — the ?? row was silently
+    # ignored and the merge was treated as staged-only clean).
+    _st_u = _git(["status", "--porcelain"])
+    _untracked = [ln[3:].strip() for ln in (_st_u["out"] or "").splitlines()
+                  if ln.startswith("??")]
+    _paused_merge = (bool(dirty)
+                     and _merge_head
+                     and not _untracked
+                     and _paused_merge_rows((st["out"] or "").splitlines()))
+    if (dirty and not _paused_merge) or (_merge_head and _untracked):
+        dirty = dirty + [u for u in _untracked if u not in dirty] if _merge_head else dirty
         return {"ok": False, "name": n, "branch": merge_branch, "dirty": dirty,
                 "error": ("the integration checkout %r is DIRTY (%d file(s): %s) — commit "
                           "inside a worktree or run evolve{action:'restore_trunk'} to drop "
@@ -1870,7 +2575,17 @@ def merge(name, push=False):
     # Gate 1 — dry-run: `merge-tree` performs a REAL merge (rename detection
     # included) in the object db only. Exit 1 = predicted conflict, named
     # in the output before the blank line. No index, no worktree touched.
+    # 2026-12-31 (autodebug 20261231-1235, a REGRESSION of the FIXED 20261229-2050):
+    # the generated arch docs conflict on EVERY merge that moves the trunk — their
+    # only difference is the `arch-stamp` line and the inventory body — while the
+    # marker-healing fix could only run AFTER a merge, so this preview refused
+    # first and every merge cost an extra agent turn (`git merge` + regenerate).
+    # A conflict confined to the generator's OWN file list is therefore not fatal:
+    # the merge proceeds and the generator heals + rewrites those paths BEFORE the
+    # merge commit. ANY other conflicted path still refuses, same message as ever.
     _preview = ""
+    _gen = set(_arch_generated_paths())
+    _gen_conflict = []
     _mt = _git(["merge-tree", "--write-tree", "--name-only", merge_branch, branch])
     if _mt["code"] == 1:
         _lines = (_mt["out"] or "").splitlines()
@@ -1879,11 +2594,14 @@ def merge(name, push=False):
             if not _ln.strip():
                 break
             _paths.append(_ln.strip())
-        return {"ok": False, "name": n, "branch": merge_branch,
-                "conflicts": _paths, "hint": _hint,
-                "error": ("merge preview (merge-tree dry-run) predicts a "
-                          "conflict in: %s — nothing attempted, tree untouched"
-                          % (", ".join(_paths) or "(see merge-tree output)"))}
+        if not _arch_conflict_regenerable(_paths, _gen):
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "conflicts": _paths, "hint": _hint,
+                    "error": ("merge preview (merge-tree dry-run) predicts a "
+                              "conflict in: %s — nothing attempted, tree untouched"
+                              % (", ".join(_paths) or "(see merge-tree output)"))}
+        _gen_conflict = list(_paths)
+        _preview = (_lines[0][:12] if _lines else "")
     elif _mt["ok"]:
         _preview = (_mt["out"] or "").splitlines()[0][:12] if (_mt["out"] or "").splitlines() else ""
     # else: ancient git without --write-tree — fall through to the real
@@ -1896,7 +2614,11 @@ def merge(name, push=False):
     if _risk["suspect"]:
         _body = _git(["log", "-1", "--format=%B", branch])["out"] or ""
         _acked = {p for p in _risk["suspect"] if ("ACK-DELETE: " + p) in _body}
-        _unacked = [p for p in _risk["suspect"] if p not in _acked]
+        _unacked = [p for p in _risk["suspect"]
+                    if p not in _acked
+                    # a CONFLICTED generated doc is rewritten by the generator
+                    # below, so nothing the loss gate saw there survives it
+                    and not (p in _gen_conflict and p in _gen)]
         if _unacked:
             return {"ok": False, "name": n, "branch": merge_branch,
                     "loss_suspect": _unacked, "detail": _risk["detail"],
@@ -1925,6 +2647,8 @@ def merge(name, push=False):
                           "merged, tree untouched"
                           % ", ".join("%s in %s" % ("/".join(x["names"]), x["path"])
                                      for x in _undef["added"][:5]))}
+    _healed = []
+    _pre_merge_head = _head_sha()
     rp = prepare("pre-merge-%s" % n)
     if not rp.get("ok"):
         return {"ok": False, "error": "could not tear a restore point: %s" % rp.get("error")}
@@ -1944,7 +2668,12 @@ def merge(name, push=False):
     # file, and a repo without the pair keeps the exact old one-command merge.
     _badge = self_target() and _badge_files_tracked()
     _arch = self_target() and _arch_files_tracked()
-    if _badge or _arch:
+    # 2026-12-29: a PAUSED merge (MERGE_HEAD, 0 unmerged paths) is already staged —
+    # running `git merge` again would fail with 'You have not concluded your
+    # merge'. Skip straight to the staged-MERGE_HEAD commit path below.
+    if _paused_merge:
+        m = {"ok": True, "out": "", "err": "", "code": 0}
+    elif _badge or _arch:
         m = _git(["merge", "--no-ff", "--no-commit", branch])
     else:
         m = _git(["merge", "--no-ff", "-m", msg, branch])
@@ -1963,28 +2692,45 @@ def merge(name, push=False):
                               "evolve{action:'restore_trunk'} to drop byte-identical "
                               "leftovers, then merge again"
                               % (", ".join(files) or "(see git output)"))}
+        if kind == "busy":
+            return {"ok": False, "name": n, "branch": n, "busy": True,
+                    "restore": rp.get("tag"),
+                    "error": ("%s: another writer is active on the integration "
+                              "checkout %s (%s already exists) — nothing was "
+                              "merged; retry once that writer finishes"
+                              % (WORKTREE_WRITER_BUSY, repo_root(),
+                                 os.path.join(_abs_git_dir(repo_root()) or ".git",
+                                              "index.lock")))}
         if kind == "conflict":
             files = _unmerged() or files
-        _git(["merge", "--abort"])
-        out = {"ok": False, "name": n, "branch": n,
-               "error": ("merge conflict integrating %r — aborted, tree "
-                         "unchanged" % n) if kind == "conflict" else (m["err"] or "merge failed"),
-               "restore": rp.get("tag")}
-        if files:
-            out["conflicts"] = files
-            _wt = _worktree_path(n)
-            out["hint"] = (
-                "the experiment is behind the moved integration branch. DEFAULT: bring it "
-                "up to date by MERGING the target INTO it — `git -C %s merge %s` — harmonise "
-                "the conflicts, commit inside the worktree, re-run the battery, then merge "
-                "again. REBASE is the EXCEPTION (a private branch, clearly simpler): "
-                "evolve{action:'rebase', name:'%s', resolve:true} → harmonise → "
-                "evolve{action:'continue', name:'%s'}, then review and merge."
-                % (_wt, merge_branch, n, n))
-        return out
+        # 2026-12-31: a conflict the dry-run already vetted as GENERATED-ONLY is
+        # not aborted — the generator heals it right below (the very recovery the
+        # caller used to do by hand in its worktree: merge the target in, then
+        # regenerate), and the merge commit then carries the regenerated docs.
+        _healable = (bool(_gen_conflict) and kind == "conflict"
+                     and _arch_conflict_regenerable(files, _gen))
+        if not _healable:
+            _git(["merge", "--abort"])
+            out = {"ok": False, "name": n, "branch": n,
+                   "error": ("merge conflict integrating %r — aborted, tree "
+                             "unchanged" % n) if kind == "conflict" else (m["err"] or "merge failed"),
+                   "restore": rp.get("tag")}
+            if files:
+                out["conflicts"] = files
+                _wt = _worktree_path(n)
+                out["hint"] = (
+                    "the experiment is behind the moved integration branch. DEFAULT: bring it "
+                    "up to date by MERGING the target INTO it — `git -C %s merge %s` — harmonise "
+                    "the conflicts, commit inside the worktree, re-run the battery, then merge "
+                    "again. REBASE is the EXCEPTION (a private branch, clearly simpler): "
+                    "evolve{action:'rebase', name:'%s', resolve:true} → harmonise → "
+                    "evolve{action:'continue', name:'%s'}, then review and merge."
+                    % (_wt, merge_branch, n, n))
+            return out
+        _healed = list(files)
     _badge_out = ""
     _arch_out = ""
-    if (_badge or _arch) and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
+    if (_badge or _arch or _paused_merge) and _git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])["ok"]:
         # A real merge is staged. No MERGE_HEAD = "already up to date": nothing
         # was merged, so no derived sync and NO commit may be minted here.
         if _badge and _badge_files_tracked():
@@ -2010,6 +2756,12 @@ def merge(name, push=False):
                         "error": ("arch sync failed integrating %r — merge "
                                   "aborted, tree unchanged: %s" % (n, _adetail))}
             _arch_out = _adetail
+        if _healed:
+            # an unmerged index entry would make `git commit` refuse the merge it
+            # is meant to conclude: stage every healed generated doc
+            for _rel in _unmerged():
+                if _rel in _healed:
+                    _git(["add", "--", _rel])
         c = _git(["commit", "-m", msg])
         if not c["ok"]:
             # e.g. a pre-commit hook refused the merge commit (the old
@@ -2023,16 +2775,63 @@ def merge(name, push=False):
                               % (n, (c["err"] or c["out"]
                                      or "git commit failed").strip()[-500:]))}
     sha = _head_sha()
+    _verified = verify_merge_result(sha, merge_branch, branch, _pre_merge_head)
+    if not _verified.get("ok"):
+        return {"ok": False, "name": n, "branch": merge_branch,
+                "merge_commit": sha[:12] if sha else "",
+                "restore": rp.get("tag"), "preview_tree": _preview,
+                "verified": False, "error": _verified.get("error")}
     out = {"ok": True, "name": n, "branch": merge_branch, "merge_commit": sha[:12],
            "restore": rp.get("tag"), "preview_tree": _preview,
            "stdout": "integrated %r into %s @ %s (restore point %s)"
                      % (n, merge_branch, sha[:12], rp.get("tag"))}
+    # 2026-12-31 (autodebug 20261231-1705): the arch sync above stamps with the
+    # PRE-merge tip — HEAD is still that tip while the merge is staged — so the
+    # merge commit's docs named a commit BEHIND them, and the only way to refresh
+    # the stamp was regenerating by hand in the shared checkout, which left it
+    # DIRTY (6 modified generated files, `1.3.4+<sha>.dirty`). The merge now lands
+    # that refresh itself: regenerate at HEAD (now the merge commit) and COMMIT it
+    # as a follow-up on the target branch — the same shape the branch re-stamp
+    # commits use — so the checkout ends CLEAN and `docs/ARCHITECTURE.md` names the
+    # merge commit.
+    # Runs on EVERY landed merge, even when the first sync staged nothing: in that
+    # case the committed doc still carries the PRE-merge stamp, and only a run AT
+    # the merge commit names it. A run that stages nothing costs one generator call
+    # and mints no commit. The follow-up itself names the merge commit, so the
+    # stamp lags THAT commit by one — the tolerated lag (config/docs.yaml
+    # threshold 20) moves one commit forward; what it removes is the DIRTY
+    # shared checkout.
+    if _arch and _arch_files_tracked() and sha and sha != _pre_merge_head:
+        _rs_msg = ("merge(evo): re-stamp the generated arch docs at the merge commit %s"
+                   "\n\nExperiment: %s\nChange: arch inventory regenerated at %s (its"
+                   " arch-stamp names the commit it describes)\nRestore: %s"
+                   % (sha[:8], branch, sha[:8], rp.get("tag") or "none"))
+        _rs_ok, _rs_detail = _run_arch_sync()
+        _rs_staged = _arch_staged_now() if _rs_ok else []
+        if not _rs_ok:
+            # a failing re-stamp must not leave the tree dirty or hide the merge
+            _drop_arch_refresh()
+            out["arch_restamp_error"] = _rs_detail
+        elif _rs_staged:
+            # an explicit pathspec: the follow-up commits the re-stamped docs and
+            # NEVER sweeps something else a caller happened to have staged.
+            _rs = _git(["commit", "-m", _rs_msg, "--"] + _rs_staged)
+            if _rs["ok"]:
+                out["arch_commit"] = _head_sha()[:12]
+            else:
+                # a refused follow-up must never leave the docs dirty: drop the
+                # refresh and keep the merge's own (lagging) stamp, saying why
+                _drop_arch_refresh()
+                out["arch_restamp_error"] = ((_rs["err"] or _rs["out"]
+                                              or "git commit failed").strip()[-300:])
     if _acked:
         out["deletion_ack"] = sorted(_acked)
     if _badge_out:
         out["badge_sync"] = _badge_out
     if _arch_out:
         out["arch_sync"] = _arch_out
+    if _healed:
+        out["healed_conflicts"] = _healed
     # The static gate's outcome is DECLARED, never assumed: a skip (ruff absent,
     # git diff failed) and a truncated file list both ride the merge result, so a
     # permanently missing ruff cannot silently disable the check unnoticed.
@@ -2154,6 +2953,7 @@ def _tag_merged(name, sha):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def rebase(name, resolve=False):
     """Re-attach an experiment onto the moved integration HEAD — no dead conflict.
 
@@ -2207,6 +3007,7 @@ def rebase(name, resolve=False):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def continue_op(name):
     """Finish the rebase/merge LEFT OPEN in the worktree after harmonising the files.
 
@@ -2251,6 +3052,7 @@ def continue_op(name):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def abort_op(name):
     """Give up the rebase/merge LEFT OPEN in the worktree, back to its pre-op state."""
     if not enabled():
@@ -2258,11 +3060,37 @@ def abort_op(name):
     n = _valid_name(name)
     if not n:
         return {"ok": False, "error": "invalid experiment name %r" % name}
+    # Verify the named experiment FIRST: an unknown name must never reach the
+    # shared-checkout paused-merge path below (it could otherwise abort a
+    # merge that has nothing to do with the requested experiment).
+    if not _branch_exists(EVO_PREFIX + n):
+        return {"ok": False, "error": "unknown experiment %r (no branch)" % n}
     path = _worktree_path(n)
-    if not os.path.isdir(path):
-        return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
-    op = _in_progress(path)
+    op = _in_progress(path) if os.path.isdir(path) else ""
     if not op:
+        # Sanctioned exit from a PAUSED integration merge on the shared
+        # checkout (evolve.merge can leave MERGE_HEAD there when a later
+        # gate refuses): abort it ONLY when its MERGE_HEAD is already an
+        # ancestor of evo/<name> — the experiment's work already landed /
+        # was superseded, so nothing unique is lost. Any other paused
+        # merge is refused untouched, for a human to harmonise.
+        root = repo_root()
+        if _in_progress(root) == "merge":
+            mh = (_git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], root).get("out") or "").strip()
+            branch = EVO_PREFIX + n
+            if mh and is_ancestor(mh, branch):
+                r = _git(["merge", "--abort"], root)
+                if not r["ok"]:
+                    return {"ok": False, "name": n, "error": r["err"] or "merge --abort failed"}
+                return {"ok": True, "name": n, "aborted": "merge", "head": _head_sha(root)[:12],
+                        "stdout": ("aborted the paused integration merge in the shared checkout; "
+                                   "MERGE_HEAD %s is an ancestor of %s, so it is back to its "
+                                   "pre-merge state" % (mh[:12], branch))}
+            return {"ok": False, "name": n, "error": ("paused integration merge on the shared "
+                    "checkout refused: MERGE_HEAD %s is not an ancestor of %s — left untouched "
+                    "for a human to harmonise" % ((mh[:12] or "?"), branch))}
+        if not os.path.isdir(path):
+            return {"ok": False, "error": "unknown experiment %r (no worktree)" % n}
         return {"ok": False, "name": n, "error": ("no rebase or merge in progress in the "
                                                   "worktree")}
     r = _git([op, "--abort"], path)

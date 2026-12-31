@@ -1074,48 +1074,138 @@ def service_freshness_issues(repo_root: str | None = None,
         "service:freshness", file=rel, panel="diagnostics")]
 
 
+def _worktree_idle_age_days() -> float:
+    """The age (days) past which an UNMERGED worktree counts as IDLE (`runtime.*`).
+
+    Config-bound, never hardcoded: `runtime.worktree_idle_age_days` (default 3). A
+    missing/invalid value falls back to the default so the check never breaks.
+    """
+    raw = _diag_runtime().get("worktree_idle_age_days")
+    if raw is None:
+        return 3.0
+    try:
+        days = float(raw)
+    except (TypeError, ValueError):
+        return 3.0
+    return days if days > 0 else 3.0
+
+
+def _age_label(minutes: int) -> str:
+    """A short human age from minutes (`90` -> `1.5 h`, `4320` -> `3 d`)."""
+    try:
+        minutes = int(minutes)
+    except (TypeError, ValueError):
+        return "?"
+    if minutes >= 2880:
+        return "%d d" % round(minutes / 1440.0)
+    if minutes >= 120:
+        return "%.1f h" % (minutes / 60.0)
+    return "%d min" % minutes
+
+
 def worktree_issues(repo_root: str | None = None) -> list[dict]:
-    """check: an evolution branch whose work is NOT in the trunk and says no WHY.
+    """check: evolution worktrees/branches that break the git-housekeeping invariant.
 
     2026-12-26 (operator, "fixare longrun per sempre come codebase auto-evolutiva"):
     the standing rule is that an evo branch/worktree is CLOSED only when MERGED (or
     explicitly abandoned, with its state on the record) — unmerged branches left in
     silence are a diagnostics issue, not an oversight. Measured the same day: 18
     orphaned worktrees accumulated while nobody was watching, because NOTHING turned
-    that silence into a signal. This is that signal: a branch whose tip is NOT
-    reachable from the checkout's OWN branch (`repogit.unmerged_branches`), that still
-    carries unmerged LINES (`missing > 0`) and that has NO `refs/notes/longrun` note
-    becomes a first-class WARNING. A branch already SUPERSEDED (a rebase/cherry-pick
-    landed every line, `missing == 0`) is silent, and a branch carrying its own note
-    is DECLARED — silent too. Read-only; never raises.
+    that silence into a signal.
+
+    2026-12-31 (operator: the "close-on-merge" rule was only WRITTEN — five worktrees
+    sat open on branches already merged because nothing OBSERVED it). This check now
+    derives that observation. It emits THREE finding classes, all read-only and
+    authoritative:
+
+    * `evo.unmerged_branch` — a branch whose tip is NOT reachable from the checkout's
+      OWN branch (`repogit.unmerged_branches`), still carrying unmerged LINES
+      (`missing > 0`) and with NO `refs/notes/longrun` note. A branch already
+      SUPERSEDED (`missing == 0`) or one carrying a note is silent.
+    * `evo.merged_worktree_open` — a worktree (never the main checkout) whose branch is
+      ALREADY MERGED into the checkout's own branch, is CLEAN and has NO live owner —
+      a dangling merged WIP tree the harness closes itself (via
+      `repogit.sweep_worktrees`).
+    * `evo.worktree_idle_unmerged` — an UNMERGED worktree whose tip has been idle past
+      `runtime.worktree_idle_age_days` (default 3) with no note: actionable, never
+      auto-closed (merge it or abandon it explicitly).
+
+    A clean repo yields none. Read-only; never raises.
     """
+    root = repo_root or REPO_ROOT
+    issues: list[dict] = []
     try:
         from longrun.core import repogit
-        rep = repogit.unmerged_branches(repo_root or REPO_ROOT)
+        rep = repogit.unmerged_branches(root)
     except Exception:  # noqa: BLE001 — a git read must never break diagnostics
-        return []
-    if not rep.get("ok"):
-        return []
+        rep = {}
     base = str(rep.get("base") or "") or "the checkout's branch"
-    issues = []
-    for row in (rep.get("detail") or []):
-        name = str(row.get("name") or "")
-        if not name:
-            continue
-        missing = row.get("missing")
-        if missing == 0:                       # superseded: every line already in base
-            continue
-        if str(row.get("note") or "").strip():  # declared: the WHY travels with it
-            continue
-        _m = "?" if missing is None else str(missing)
+    unmerged_names: set[str] = set()
+    noted: set[str] = set()
+    if rep.get("ok"):
+        for row in (rep.get("detail") or []):
+            name = str(row.get("name") or "")
+            if not name:
+                continue
+            unmerged_names.add(name)
+            if str(row.get("note") or "").strip():  # declared: the WHY travels with it
+                noted.add(name)
+                continue
+            missing = row.get("missing")
+            if missing == 0:                       # superseded: every line already in base
+                continue
+            _m = "?" if missing is None else str(missing)
+            issues.append(_issue(
+                "evo.unmerged_branch", "warning",
+                "Branch %r is not merged and carries no note" % name,
+                "The branch %r is not reachable from %s and still carries %s unmerged "
+                "line(s) with no `refs/notes/longrun` note. Close it: merge it, or declare "
+                "it abandoned with a note (`git note_add`) saying why it stays unmerged."
+                % (name, base, _m),
+                "git:branch:%s" % name, panel="diagnostics"))
+    # (b) a worktree whose branch is ALREADY merged but still open (dangling WIP tree).
+    try:
+        from longrun.core import repogit as _rg
+        merged = _rg.merged_open_worktrees(root)
+    except Exception:  # noqa: BLE001 — never break diagnostics
+        merged = []
+    for row in merged:
+        name = str(row.get("branch") or "")
         issues.append(_issue(
-            "evo.unmerged_branch", "warning",
-            "Branch %r is not merged and carries no note" % name,
-            "The branch %r is not reachable from %s and still carries %s unmerged "
-            "line(s) with no `refs/notes/longrun` note. Close it: merge it, or declare "
-            "it abandoned with a note (`git note_add`) saying why it stays unmerged."
-            % (name, base, _m),
-            "git:branch:%s" % name, panel="diagnostics"))
+            "evo.merged_worktree_open", "warning",
+            "Worktree for %r is merged but still open" % name,
+            "The branch %r is already merged into %s and its worktree is clean with no "
+            "live owner — a dangling merged WIP tree. The harness closes it "
+            "automatically (`git worktree remove` + `git branch -d`, keeping the "
+            "restore tags)." % (name, base),
+            "git:worktree:%s" % name, panel="diagnostics"))
+    # (c) an UNMERGED worktree idle past the config-bound age, with no note.
+    idle_days = _worktree_idle_age_days()
+    if unmerged_names:
+        try:
+            from longrun.core import repogit as _rg2
+            wrep = _rg2.worktrees_report(root)
+        except Exception:  # noqa: BLE001 — never break diagnostics
+            wrep = {}
+        tg = str(wrep.get("target") or "")
+        idle_min = idle_days * 1440.0
+        for row in (wrep.get("worktrees") or []):
+            if row.get("main"):
+                continue
+            name = str(row.get("branch") or "").strip()
+            if not name or name == tg or name not in unmerged_names or name in noted:
+                continue
+            age = row.get("age_min")
+            if not isinstance(age, int) or age < idle_min:
+                continue
+            issues.append(_issue(
+                "evo.worktree_idle_unmerged", "warning",
+                "Worktree for %r is unmerged and idle %s" % (name, _age_label(age)),
+                "The worktree of branch %r is not merged into %s and its tip has not "
+                "moved in %s (over the %g-day idle threshold). Merge it, or abandon it "
+                "explicitly: remove the worktree and declare why with a `refs/notes/longrun` "
+                "note." % (name, base, _age_label(age), idle_days),
+                "git:worktree:%s" % name, panel="diagnostics"))
     return issues
 
 
@@ -1263,6 +1353,81 @@ def summarize(issues: list[dict]) -> dict:
     return {"errors": counts["error"], "warnings": counts["warning"],
             "info": counts["info"],
             "actionable": counts["error"] + counts["warning"]}
+
+
+#: First-sighting stamp per issue CODE, so the badge can answer "since WHEN".
+#: 2027-01-01 (operator, three screenshots): a bare COUNT that never says which
+#: issue, since when and who is acting on it IS the bug. A code that disappears
+#: is PRUNED, so the stamp measures the CURRENT streak, not the oldest sighting.
+_SEEN_NAME = "diagnostics_seen.json"
+
+
+def first_seen(issues, data_dir=None, now=None) -> dict:
+    """{code: first-seen epoch} for the codes present in `issues`.
+
+    Durable across restarts and bounded to the live codes. Best-effort: an
+    unreadable store degrades to "first seen now", never to an exception.
+    """
+    base = str(data_dir) if data_dir else DATA_DIR
+    path = os.path.join(base, _SEEN_NAME)
+    prev: dict = {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            prev = {str(k): float(v) for k, v in data.items()
+                    if isinstance(v, (int, float))}
+    except Exception:  # noqa: BLE001 — a missing stamp is a fresh stamp
+        prev = {}
+    now = float(now if now is not None else time.time())
+    cur: dict = {}
+    for issue in issues or []:
+        if not isinstance(issue, dict):
+            continue
+        code = str(issue.get("code") or "")
+        if not code:
+            continue
+        ts = issue.get("occurred_at")
+        cur[code] = prev.get(code) or (float(ts) if isinstance(ts, (int, float)) else now)
+    if cur != prev:
+        try:
+            from longrun.util import fswrite
+            os.makedirs(base, exist_ok=True)
+            fswrite.write_json(path, cur)
+        except Exception:  # noqa: BLE001 — bookkeeping must never break diagnostics
+            pass
+    return cur
+
+
+def _explain(issues, data_dir=None, now=None) -> list:
+    """Attach an AGE and a REMEDIATION verdict to every issue (the badge's detail).
+
+    The badge used to show a mute count. Each issue now carries `since`/`age_secs`
+    (first sighting of the CURRENT streak) and `remediation` (auto_in_progress /
+    exhausted / manual / disabled, with the attempt count and, for auto codes, the
+    next attempt time) — so opening it always answers WHO is handling it.
+    """
+    now = float(now if now is not None else time.time())
+    seen = first_seen(issues, data_dir=data_dir, now=now)
+    try:
+        from longrun.core import diagnostics_remediation as _rem
+        issues = _rem.annotate(issues, data_dir=data_dir, now=now)
+    except Exception:  # noqa: BLE001 — an explanation is an addition, never a failure
+        pass
+    out = []
+    for issue in issues or []:
+        if not isinstance(issue, dict):
+            out.append(issue)
+            continue
+        first = seen.get(str(issue.get("code") or ""))
+        if first is not None:
+            issue = dict(issue,
+                         since=time.strftime("%Y-%m-%dT%H:%M:%S",
+                                             time.localtime(first)),
+                         since_ts=first,
+                         age_secs=max(0.0, now - first))
+        out.append(issue)
+    return out
 
 
 def compaction_metrics(sessions_dir: str | None = None) -> dict:
@@ -1870,7 +2035,7 @@ def queue_active_issue_notes(session):
 
     Operator 2026-12-27: the diagnostics issues reach the agent only as a WebUI
     badge and a tool it must remember to call, so an agent that never calls
-    `harness.self {action:"diagnostics"}` never learns its infrastructure is
+    `self.diagnostics` never learns its infrastructure is
     broken. This turns the SAME last-good report the badge reads into one
     `[harness]` note, queued once at the NEXT turn's context — never mid-run, so
     a live turn is never interrupted. Re-notifies only when the issue SET
@@ -1899,12 +2064,12 @@ def queue_active_issue_notes(session):
             _ISSUE_SIG[session] = sig
         extra = len(codes) - _ISSUE_NOTE_CAP
         text = ("Auto-diagnostics: %d active issue(s) — %s%s. Fix them with "
-                'harness.self {action:"diagnostics"}.' %
+                'self.diagnostics.' %
                 (len(codes), "; ".join(codes[:_ISSUE_NOTE_CAP]),
                  (" (+%d more)" % extra) if extra > 0 else ""))
         _auto_queue(session, "diagnostics.active_issues", text,
                     {"code": "diagnostics.active_issues",
-                     "action": 'harness.self {action:"diagnostics"}'})
+                     "action": 'self.diagnostics'})
         return text
     except Exception:  # noqa: BLE001 — a note is additive, never load-bearing
         return None
@@ -2040,6 +2205,120 @@ def _scheduler_metrics() -> dict:
         return {"enabled": False, "jobs": 0, "runs_total": 0, "last_runs": []}
 
 
+def _doc_review_metrics() -> dict:
+    """The per-file doc-revision verdict, bounded, for the diagnostics card.
+
+    Two readings of the same store per collect (this one and the issue
+    provider) are deliberate: the card must state the SAME numbers the issues
+    name, and a cached copy is exactly the staleness this feature exists to
+    remove.
+    """
+    st = doc_review_state()
+    if not st:
+        return {"verdict": "unavailable", "files": []}
+    return {"verdict": st.get("verdict"), "head": st.get("head"),
+            "threshold": st.get("threshold"), "register": st.get("register"),
+            "defects": st.get("defects"), "overdue": st.get("overdue"),
+            "excluded": st.get("excluded"),
+            "files": [{"path": f.get("path"), "verdict": f.get("verdict"),
+                       "stamp_commit": f.get("stamp_commit"),
+                       "commits_since": f.get("commits_since"),
+                       "last_review": (f.get("last_review") or {}).get("date"),
+                       "last_outcome": (f.get("last_review") or {}).get("outcome")}
+                      for f in (st.get("files") or [])]}
+
+
+def doc_review_state(repo_root: str | None = None) -> dict:
+    """The doc-revision verdict, as a measurement (never raises, may be empty).
+
+    The per-file drift the diagnostics CARD shows: how far the code moved past
+    each document's last REAL review, and when that review happened. A clone
+    with no register reports every file `never-reviewed`, which is the truth.
+    """
+    try:
+        from longrun.core import docreview
+        return docreview.status(repo_root or REPO_ROOT)
+    except Exception:  # noqa: BLE001 — one unreadable store must not blank the surface
+        return {}
+
+
+def doc_review_issues(repo_root: str | None = None) -> list[dict]:
+    """check: documents that claim a freshness nobody checked, and stale docs.
+
+    2026-12-31 (operator): `arch_inventory` used to rewrite the date of every
+    architecture document to today while its content was neither regenerated nor
+    re-read, so a document could be silently obsolete and still look revised.
+    The review register is the evidence, and this is where the lie surfaces:
+
+    * `docs.stamp_unreviewed` (error) — a stamp with no review entry covering it.
+      The ONE actionable defect: the date claims a revision that never happened.
+    * `docs.review_overdue` (warning) — one issue naming the documents whose
+      substance the code has outgrown past `doc_review.threshold_commits`, with
+      the commits since each one's last real review and that review's date.
+    * `docs.never_reviewed` (warning) — in the perimeter, never reviewed at all.
+
+    Read-only; a clone with no register reports the truth instead of silence.
+    """
+    st = doc_review_state(repo_root)
+    if not st:
+        return []
+    issues = []
+    lies = [f for f in (st.get("files") or [])
+            if f.get("verdict") == "unreviewed-stamp"]
+    if lies:
+        # ONE issue for the class, naming every file: `_issue` reduces `file` to a
+        # basename and `_dedupe` keys on (scope, code, source), so a per-file issue
+        # would let a second lying document with the same basename be dropped. The
+        # per-file detail rides in the metric (`doc_review.files`), the sentence
+        # here names the paths.
+        shown = "; ".join("%s (stamp %s %s, newest entry covers %s)"
+                          % (f.get("path"), f.get("stamp_commit"),
+                             f.get("stamp_date") or "?", 
+                             (f.get("last_review") or {}).get("to_commit") or "nothing")
+                          for f in lies[:4])
+        issues.append(_issue(
+            "docs.stamp_unreviewed", "error",
+            "%d document(s) claim a revision that was never made" % len(lies),
+            "These carry an `arch-stamp` no review entry covers: %s. The date is a "
+            "claim with no evidence behind it. Revise each document against the code, "
+            "record the review (`python3 scripts/doc_review.py record`), then stamp it "
+            "— a stamp without its entry is refused by design." % shown,
+            "docs:review", action="config", panel="diagnostics"))
+    overdue = [f for f in (st.get("files") or []) if f.get("verdict") == "stale"]
+    deferred = [f for f in (st.get("files") or []) if f.get("deferred")]
+    if overdue or deferred:
+        shown = "; ".join("%s (%s commits since the review of %s)"
+                          % (f.get("path"), f.get("commits_since"),
+                             ((f.get("last_review") or {}).get("date") or "?"))
+                          for f in overdue[:4])
+        if deferred:
+            shown += ("%s%s: %s" % ("; " if shown else "", "deferred",
+                                    ", ".join("%s (%s)" % (f.get("path"),
+                                                           (f.get("deferred") or {}).get("note") or "no reason")
+                                              for f in deferred[:4])))
+        issues.append(_issue(
+            "docs.review_overdue", "warning",
+            "Documentation review is due (%d stale, %d deferred)"
+            % (len(overdue), len(deferred)),
+            "Stale past the threshold of %s commits, or knowingly deferred: %s. The "
+            "Doc Keeper round (`doc-keeper`, config/docs.yaml `doc_review`) revises the "
+            "perimeter against the code and records each outcome; run it now with "
+            "`python3 scripts/doc_review.py plan`." % (st.get("threshold"), shown),
+            "docs:review", action="config", panel="diagnostics"))
+    never = [f.get("path") for f in (st.get("files") or [])
+             if f.get("verdict") == "never-reviewed"]
+    if never:
+        issues.append(_issue(
+            "docs.never_reviewed", "warning",
+            "%d document(s) in the perimeter were never reviewed" % len(never),
+            "No review entry covers: %s. Their freshness cannot be dated — a document "
+            "without a reviewed point is exactly the limbo the review register exists to "
+            "end (config/docs.yaml `doc_review.files` owns the perimeter, `excluded` "
+            "states what is deliberately out)." % ", ".join(never[:6]),
+            "docs:review", action="config", panel="diagnostics"))
+    return issues
+
+
 def collect(session_id: str | None = None, model: str | None = None,
             host: str = "127.0.0.1") -> dict:
     """Collect local-only diagnostics; never sends a model or provider request.
@@ -2111,9 +2390,12 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("sandbox", sandbox_issues),
         ("service freshness", service_freshness_issues),
         ("worktrees", worktree_issues),
+        # 2026-12-31: the documentation drift — the freshness verdict of the doc
+        # perimeter (a stamp with no review behind it is the ONE error).
+        ("doc review", doc_review_issues),
     ]
     timings: dict = {}
-    issues = _dedupe(run_checks(checks, timings))
+    issues = _explain(_dedupe(run_checks(checks, timings)))
     return {
         "ok": True,
         "generated_at": time.time(),
@@ -2125,5 +2407,6 @@ def collect(session_id: str | None = None, model: str | None = None,
         # takes minutes says WHICH check held it.
         "metrics": {"compaction": compaction_metrics(),
                     "scheduler": _scheduler_metrics(),
+                    "doc_review": _doc_review_metrics(),
                     "check_ms": timings},
     }

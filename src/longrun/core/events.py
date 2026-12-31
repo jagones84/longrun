@@ -384,7 +384,7 @@ def _stale_turn_secs():
 #: a dead turn alive. Used only when the registration carries no `turn_id` to match on.
 _TURN_EVENT_KINDS = frozenset((
     "chat.delta", "chat.phase", "chat.final", "tool.call", "tool.result",
-    "tool.output", "agent.think", "agent.thought", "harness.inject"))
+    "tool.output", "tool.progress", "agent.think", "agent.thought", "harness.inject"))
 
 
 def _belongs_to_turn(rec, event_turn_id, kind):
@@ -919,7 +919,29 @@ def publish(kind, **data):
         _rj.append_event(event)
     except Exception:  # noqa: BLE001 — the journal must never break the feed
         pass
+    # 2027-01-01 (mandate): a TERMINAL run event closes the session's inflight
+    # record — not only `chat.done`. `turn_end` already closes it with the turn
+    # TOKEN on every end-of-turn path (and publishes `chat.done`/`turn.ended`), so
+    # this sweep covers the terminal kinds `turn_end` does NOT emit — `run.end`
+    # and `chat.stream.end` — for a path that ends a run without calling it. It
+    # drops the record ONLY when no turn is active for the session, so a newer
+    # turn's fresh record is never dropped. Best effort, never breaks the feed.
+    if (data.get("session") and (kind in _TURN_TERMINAL_KINDS
+                                or kind.endswith(".abort"))):
+        try:
+            from longrun.core import inflight as _inflight_t
+            _inflight_t.sweep_terminal(data.get("session"))
+        except Exception:  # noqa: BLE001 — bookkeeping must never break the feed
+            pass
     return event
+
+
+#: The run-terminal kinds `turn_end` does NOT publish itself. `chat.done`,
+#: `chat.error` and `turn.ended` are emitted by `turn_end`, which closes the
+#: record there with the turn TOKEN (an older turn's late end must never drop a
+#: newer turn's record — e5c1a7b39d24 E2); the sweep here must NOT redo that with
+#: a weaker guard. Kept beside `publish` — the one place that acts on them.
+_TURN_TERMINAL_KINDS = ("run.end", "chat.stream.end")
 
 
 def turn_begin(sid, started_ts=None):
@@ -997,12 +1019,18 @@ def turn_end(sid, tok=None, publish_done=True):
         still_running = sid in _ACTIVE_CHAT
     if released and not still_running:
         _release_doing_todos(sid)
-    if released:
-        try:
-            from longrun.core import inflight as _inflight
-            _inflight.end(sid, tok)
-        except Exception:  # noqa: BLE001 — a bookkeeping write must not break a turn
-            pass
+    # 2027-01-01 (mandate E): the durable inflight record is closed on EVERY
+    # end-of-turn path, not only while this call still owned the in-memory
+    # registration. A record left behind by a turn that ENDED is exactly what a
+    # later boot reads as "the process died mid-turn" and resumes as a phantom run
+    # (live 2027-01-01: a turn closed at 19:48, a restart at 19:50 resumed it). The
+    # token guard lives in `inflight.end`, so a NEWER turn's record is never
+    # dropped by the older turn's end.
+    try:
+        from longrun.core import inflight as _inflight
+        _inflight.end(sid, tok)
+    except Exception:  # noqa: BLE001 — a bookkeeping write must not break a turn
+        pass
     if publish_done:
         # IR-4: the feed's `chat.done` carries the turn duration the client reads
         # (`_turnEnd(d.duration_s)`); it was only on the persisted meta. The bracket

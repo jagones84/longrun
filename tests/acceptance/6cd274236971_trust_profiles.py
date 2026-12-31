@@ -5,8 +5,10 @@ Codex ships per-profile `sandbox_mode x approval_policy`. Longrun has a global
 `sandbox.backend` and a global `approvals.mode` but no per-session binding, so
 a worker session cannot be locked to isolated execution. The slice:
 
-- `sandbox.TRUST_PROFILES = ("locked", "standard", "open")` + pure
-  `sandbox.trust_profile(name)` (unknown name raises, JAG-2.7 style).
+- `sandbox.TRUST_PROFILES = ("locked", "standard", "open", "full")` + pure
+  `sandbox.trust_profile(name)` (unknown name raises, JAG-2.7 style). `full`
+  (2026-12-31) is standard for the SANDBOX but lifts the fs/approval boundary
+  for its session alone (`registry.approvals_full`, 93ad19c8adfe).
 - `sandbox.run(..., trust=None)`: `locked` forces an isolated backend (docker/
   bwrap/nsjail from the probe; fail-closed refusal when host-only),
   `open` is explicit host execution, `standard`/None keeps today's path.
@@ -45,8 +47,8 @@ def check(name, ok, detail=""):
 
 
 # ---- A: the profile vocabulary --------------------------------------------------
-check("A1 sandbox.TRUST_PROFILES lists locked/standard/open",
-      tuple(getattr(sandbox, "TRUST_PROFILES", ())) == ("locked", "standard", "open"),
+check("A1 sandbox.TRUST_PROFILES lists locked/standard/open/full",
+      tuple(getattr(sandbox, "TRUST_PROFILES", ())) == ("locked", "standard", "open", "full"),
       repr(getattr(sandbox, "TRUST_PROFILES", None)))
 check("A2 sandbox.trust_profile exists", callable(getattr(sandbox, "trust_profile", None)))
 tp = getattr(sandbox, "trust_profile", None)
@@ -57,6 +59,13 @@ if callable(tp):
           tp("open").get("backend") == "none", repr(tp("open")))
     check("A5 standard defers to global config",
           tp("standard").get("backend") is None, repr(tp("standard")))
+    # 2026-12-31: `full` is a per-session FULL-APPROVAL bundle — its SANDBOX
+    # policy is IDENTICAL to `standard` (it lifts the fs/approval boundary, not
+    # the sandbox). `registry.approvals_full` reads the name (93ad19c8adfe).
+    _full = tp("full")
+    check("A5b full is standard for the SANDBOX (same backend, not isolated)",
+          _full.get("backend") is None and _full.get("isolated_required") is False
+          and _full.get("name") == "full", repr(_full))
     try:
         tp("rootkit")
         check("A6 unknown profile raises, never guesses", False, "no raise")
@@ -103,6 +112,10 @@ if callable(st):
         check("C5 invalid trust rejected", True)
     check("C6 rejection leaves the old trust",
           stores.get_or_create_session(s["id"]).get("trust") == "open")
+    # 2026-12-31: `full` is a valid trust — the per-session FULL-APPROVAL bundle.
+    check("C7 set_session_trust accepts 'full'",
+          st(s["id"], "full") is True
+          and stores.get_or_create_session(s["id"]).get("trust") == "full")
 else:
     for n in ("C4", "C5", "C6"):
         check(n, False, "set_session_trust missing")

@@ -10,7 +10,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
-[![tests](https://img.shields.io/badge/battery-2013%2F2013%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-2128%2F2128%20tests-blue.svg)](#tests)
 
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
@@ -28,7 +28,7 @@ plus PyYAML: no framework to learn, no lock-in to any provider.
 | **Self-evolution** | The Matrix zone lets the harness extend itself live (tools, hooks, skills, rules); proven artifacts graduate into the protected Nucleous through verification gates. |
 | **Memory that lasts** | Session memory, a per-workspace codebase index, a shared Knowledge Base, and one compaction policy for manual and automatic summarization. |
 | **Honest costs** | Per-session model costs as exact provider charges, token-rate estimates, or explicitly unpriced calls — cached input included, attempts included. |
-| **Instruction discipline** | Every closing report is one of two shapes — **RESULT** with the inputs actually opened, or **BLOCKED** naming the missing input — and the harness checks the mechanical part (a cited path that does not exist is reported back). Measured on GAIA level 1 — 12 attachment-free questions, one model for both arms, official scorer, two identical runs — it answered **15/24** against **10/24** for openclaw; the gap was answer format, not reasoning. |
+| **Instruction discipline** | Every closing report is one of three shapes — **RESULT** with the inputs actually opened, **BLOCKED** naming the missing input, or **DECISION** with one recommendation when the request asks to choose — and the harness checks the mechanical part (a cited path that does not exist is reported back). Measured on GAIA level 1 — 12 attachment-free questions, one model for both arms, official scorer, two identical runs — it answered **15/24** against **10/24** for openclaw; the gap was answer format, not reasoning. |
 | **Deterministic quality** | Every behavior above is pinned by an isolated acceptance test (see the badge); the battery runs them all in seconds. |
 
 <p align="center">
@@ -609,7 +609,7 @@ The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 2013/2013 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 2128/2128 tests
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
@@ -634,6 +634,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | architecture and data flow |
 | [docs/CLI.md](docs/CLI.md) | CLI commands and API endpoints |
+| [docs/CONFORMANCE-AGENTIC-MAP.md](docs/CONFORMANCE-AGENTIC-MAP.md) | which agentic-AI concepts Longrun implements, where, and what is honestly missing |
 | [docs/TESTING-PLAYBOOK.md](docs/TESTING-PLAYBOOK.md) | live WebUI verification |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | runbooks: restarts, the turn gate, troubleshooting |
 | [docs/UPDATING.md](docs/UPDATING.md) | canonical update procedure: pull, restart decision, idle proof, prove live |
@@ -642,6 +643,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/RESEARCH-frontier-harnesses-2026-12-11.md](docs/RESEARCH-frontier-harnesses-2026-12-11.md) | the Dec-2026 frontier survey behind the harness-update work |
 | [docs/RESEARCH-frontier-harnesses-2026-12-15.md](docs/RESEARCH-frontier-harnesses-2026-12-15.md) | the 2026-12-15 frontier survey (handoff, A2A, sandboxing, observability) |
 | [docs/RESEARCH-frontier-harnesses-2026-12-16.md](docs/RESEARCH-frontier-harnesses-2026-12-16.md) | the 2026-12-16 frontier survey (GenAI semconv, tool clearing, approval review, agent plugins) |
+| [docs/RESEARCH-frontier-harnesses-2026-12-29.md](docs/RESEARCH-frontier-harnesses-2026-12-29.md) | the 2026-12-29 frontier survey |
 | [docs/ORCHESTRATION-PARITY-2026-12-05.md](docs/ORCHESTRATION-PARITY-2026-12-05.md) | plan-first, parallel fan-out and the honest close (spec + evidence) |
 | [GLOSSARY.md](GLOSSARY.md) | the domain vocabulary — the shared names |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | the judgement-call standards the reviewer enforces |

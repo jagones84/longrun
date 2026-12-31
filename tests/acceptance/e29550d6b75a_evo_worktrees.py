@@ -26,6 +26,15 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-12-29: isolate the DATA DIR before importing the registry — the live
+# `data/tools.overlay.yaml` can set `evo.remote` (the operator's fork), which
+# would make G1 push instead of hitting the no-remote fork rule.
+import tempfile as _tf
+_DATA_TMP = _tf.mkdtemp(prefix="sf-e29550d6b75a-data-")
+os.environ["LONGRUN_DATA_DIR"] = _DATA_TMP
+# also isolate the bootstrap config dir: `_heal_overlay` copies the live
+# overlay mirror from `<config_dir>/tools.overlay.yaml.bak`.
+os.environ["LONGRUN_CONFIG_DIR"] = _tf.mkdtemp(prefix="sf-e29550d6b75a-cfg-")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 results = []
@@ -96,8 +105,8 @@ with tempfile.TemporaryDirectory() as d:
           bool(b.get("base")) and _git(repo, "rev-parse", "--verify",
                                        "refs/tags/evo/base-probe").returncode == 0)
     dup = call(action="create", name="probe")
-    check("B3 re-creating an existing experiment is refused by name",
-          not dup.get("ok") and "already exists" in dup.get("error", ""), dup)
+    check("B3 re-creating an existing experiment is an idempotent reuse (2026-12-29)",
+          dup.get("ok") and dup.get("reused") is True and "already exists" in dup.get("stdout", ""), dup)
 
     with open(os.path.join(b["path"], "src", "longrun", "m.py"), "w") as f:
         f.write("v=2\n")

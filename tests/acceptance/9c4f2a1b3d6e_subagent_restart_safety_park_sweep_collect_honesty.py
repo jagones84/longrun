@@ -123,10 +123,19 @@ check("C2 the orphaned record now reads 'interrupted'",
       _rec1.get("status") == "interrupted", _rec1.get("status"))
 
 # --- D: collect() is honest about a child whose run died mid-flight
+# 2026-12-31: collect() now RE-ENTERS a resumable child through resume()
+# (7f3a9c1d2e4b) — so D pins the fall-through: a REFUSED resume must still
+# answer honestly from disk, never "not found".
 subagent._running.clear()
 subagent._persist({"id": "sub_dead2", "run_id": "run_dead2", "goal": "g",
                    "parent": "run_parent2", "status": "running", "created": 1})
-_got = subagent.collect("sub_dead2")
+_orig_resume_d = subagent.resume
+subagent.resume = lambda *a, **k: {"subagent_id": None, "run_id": None,
+                                   "error": "resume refused (D stub)"}
+try:
+    _got = subagent.collect("sub_dead2")
+finally:
+    subagent.resume = _orig_resume_d
 check("D1 collect() answers for a dead child instead of 'not found'",
       _got.get("from_disk") is True
       and "not found" not in str(_got.get("error") or ""), _got.get("error"))

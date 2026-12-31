@@ -247,6 +247,12 @@ LIMITS_DEFAULTS = {
     # --- editing (`tools/tools.py`) ---
     "fs_edit_max_edits": 50,
     "fs_edit_stale_guard": True,
+    # 2026-12-31 (tool-efficiency): serve an UNAMBIGUOUS single read-only `shell`
+    # command (`cat F`, `ls [D]`, `grep [-n] [-r] PAT TARGET`, `find [D]`) with the
+    # native tool instead of spawning bash — no process, same cwd, and the reply
+    # names the tool (`rewritten_to`). Default OFF = today's behavior byte-for-byte;
+    # ANY ambiguity keeps the real shell. Read live per `shell` call.
+    "shell_rewrite_reads": False,
     # --- My Artifacts page (`tools/edits.py` + the WebUI) ---
     # Rows one artifacts view may list. Was a 500 literal in the WebUI and a 2000
     # clamp in `edits.py`; one config value now bounds every request.
@@ -257,6 +263,11 @@ LIMITS_DEFAULTS = {
     "skill_max_files": 500,
     "graph_orphan_days": 14.0,
     "job_retries": 1,
+    # 20261230-1851: how long a failed attempt may read `resuming` while its
+    # worker's session has a turn in flight. A step-budget escalation resumes AT
+    # ONCE, so a genuinely resuming attempt is seconds old; past this window a
+    # session busy on other work must not keep an old failure `resuming`.
+    "job_resuming_window_secs": 3600.0,
     # --- handoff policy / session inbox (operator: no hardcoded limits) ---
     # Default hop cap when a caller passes no max_hops (0 = no cap). The live
     # handoff path declares its cap in jobs.handoff.max_hops; this is only the
@@ -351,6 +362,7 @@ LIMITS_ENV = {
     "skill_max_files": "LONGRUN_SKILL_MAX_FILES",
     "graph_orphan_days": "LONGRUN_GRAPH_ORPHAN_DAYS",
     "job_retries": "LONGRUN_JOB_RETRIES",
+    "job_resuming_window_secs": "LONGRUN_JOB_RESUMING_WINDOW",
     "handoff_max_hops": "LONGRUN_HANDOFF_MAX_HOPS",
     "session_inbox_max_events": "LONGRUN_SESSION_INBOX_MAX_EVENTS",
     "team_local_slots": "LONGRUN_TEAM_LOCAL_SLOTS",
@@ -358,6 +370,7 @@ LIMITS_ENV = {
     "tls_enabled": "LONGRUN_TLS",
     "fs_edit_max_edits": "LONGRUN_FS_EDIT_MAX_EDITS",
     "fs_edit_stale_guard": "LONGRUN_FS_EDIT_STALE",
+    "shell_rewrite_reads": "LONGRUN_SHELL_REWRITE_READS",
     "artifacts_list_limit": "LONGRUN_ARTIFACTS_LIST_LIMIT",
 }
 

@@ -28,7 +28,10 @@ def read(rel):
 
 reg = read("src/longrun/tools/registry.py")
 check("A1 sessions.reset description names new-topic-only + stop-first",
-      "NEW topic only" in reg and "sessions.stop" in reg,
+      # 2026-12-29: the wording was compressed to "RESET BEFORE DELEGATE" +
+      # "Reuse: a NEW topic on an existing peer" (registry ~2222) and the
+      # stop-first hint lives in the `sessions.stop` entry (~2490).
+      "NEW topic" in reg and "sessions.stop" in reg,
       "registry sessions.reset")
 
 t = read("src/longrun/tools/tools.py")
@@ -73,7 +76,9 @@ check("A7 feed renders job.finished with steer-vs-turn wording",
 
 graph = read("src/longrun/tools/promoted/graph.py")
 check("A9 graph.dispatch hygiene: same-topic never reset, detached delivery",
-      "never reset" in graph and "queued/steered if busy" in graph
+      # 2026-12-29: the description now says RESET BEFORE DELEGATE +
+      # "queued/steered if busy, new turn if idle — never sleep/poll job.get".
+      "RESET BEFORE DELEGATE" in graph and "queued/steered if busy" in graph
       and "never sleep/poll job.get" in graph,
       "graph.dispatch description")
 
@@ -83,7 +88,10 @@ check("A10 graph cards name graph/job/mode",
 
 arch = read("src/longrun/agent/role_seeds_data/architect.md")
 check("A8 architect seed lists dispatch/subagent/send/goal + reset-vs-stop",
-      "`sessions.stop` + `sessions.peek`" in arch and "`goal` = the durable objective" in arch,
+      # 2026-12-29: the seed now says `sessions.peek` then RESET BEFORE DELEGATE
+      # and `goal` = the durable objective, not the brief.
+      "`sessions.peek`" in arch and "RESET BEFORE DELEGATE" in arch
+      and "`goal` = the durable objective" in arch,
       "architect seed")
 
 

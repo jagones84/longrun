@@ -60,7 +60,10 @@ BACKENDS = ("auto", "docker", "bwrap", "nsjail", "none")
 # session to an isolation level. `locked` = isolated execution or refusal
 # (never the host); `standard` = today's global-config path; `open` = explicit
 # host execution. Sessions carry the name; `run(trust=...)` enforces it.
-TRUST_PROFILES = ("locked", "standard", "open")
+# `full` (2026-12-31) is a per-session FULL APPROVAL bundle: the SANDBOX
+# isolation is IDENTICAL to `standard` (the profile opens the fs/approval
+# boundary, never the sandbox) — `registry.approvals_full(session)` reads it.
+TRUST_PROFILES = ("locked", "standard", "open", "full")
 
 
 def trust_profile(name):
@@ -75,6 +78,11 @@ def trust_profile(name):
         return {"name": "locked", "backend": "locked", "isolated_required": True}
     if n == "standard":
         return {"name": "standard", "backend": None, "isolated_required": False}
+    if n == "full":
+        # Full APPROVAL: the sandbox policy is identical to `standard` (this
+        # profile does NOT escape isolation); only `approvals_full` reads its
+        # name, to lift the fs/approval boundary for this session alone.
+        return {"name": "full", "backend": None, "isolated_required": False}
     if n == "open":
         return {"name": "open", "backend": "none", "isolated_required": False}
     raise ValueError("sandbox: unknown trust profile %r (expected one of: %s); "

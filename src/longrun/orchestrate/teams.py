@@ -13,6 +13,7 @@ never drift. An agent in no team is an ad-hoc session.
 
 Storage: one JSON file (``LONGRUN_TEAMS_FILE``, default ``data/teams.json``).
 """
+import logging
 import os
 import threading
 import time
@@ -23,8 +24,8 @@ from longrun.util.paths import REPO_ROOT as REPO
 from longrun.model import context_limits as ctx_limits
 
 _LOCK = threading.RLock()
-TEAMS_FILE = os.environ.get("LONGRUN_TEAMS_FILE") or os.path.join(
-    paths.DATA_DIR, "teams.json")
+_LOG = logging.getLogger(__name__)
+TEAMS_FILE = paths.registry_file("LONGRUN_TEAMS_FILE", "teams.json")
 
 # A small, deterministic palette so a team always has a usable symbol + colour.
 PALETTE = [
@@ -263,10 +264,37 @@ class TeamRegistry:
             t = self._find(d, ref)
             if not t:
                 return {"ok": False, "error": "team not found"}
+            _members = list(t.get("members") or [])
             d["teams"].pop(t["id"], None)
             retract_seq(d, "teams")
             _save(d)
+            self._note_memberships([(_m, t["id"], False) for _m in _members])
             return {"ok": True, "deleted": t["id"]}
+
+    @staticmethod
+    def _note_membership(aid, tid, member):
+        """J63.1: mirror a membership edit onto the agent record's
+        `intended_teams`, so a later release/re-designation can restore it.
+        Fail-open for the membership write itself (teams.json stays the
+        truth), but never silent: a failed sync is logged so the drift is
+        visible instead of quietly defeating the restorable/loud goal."""
+        try:
+            from longrun.agent import agents as agents_mod
+            agents_mod.REGISTRY.note_team_membership(aid, tid, member)
+        except Exception:  # noqa: BLE001 — the sync must never block a membership write
+            _LOG.exception("J63.1 intended_teams sync failed for agent %s team %s member=%s", aid, tid, member)
+
+    @staticmethod
+    def _note_memberships(edits):
+        """J63.1: batch form — one agents load/save for many edits."""
+        edits = list(edits or [])
+        if not edits:
+            return
+        try:
+            from longrun.agent import agents as agents_mod
+            agents_mod.REGISTRY.note_team_memberships(edits)
+        except Exception:  # noqa: BLE001
+            _LOG.exception("J63.1 intended_teams batch sync failed for %d edits", len(edits))
 
     def add_member(self, ref, aid):
         """Add an agent id (``A3``) to a team (idempotent)."""
@@ -282,6 +310,7 @@ class TeamRegistry:
             if aid not in t["members"]:
                 t["members"].append(aid)
             _save(d)
+            self._note_membership(aid, t["id"], True)
             return {"ok": True, "team": dict(t), "unresolved": self._missing(t["members"])}
 
     def remove_member(self, ref, aid):
@@ -293,6 +322,7 @@ class TeamRegistry:
                 return {"ok": False, "error": "team not found"}
             t["members"] = [m for m in t.get("members", []) if m != aid]
             _save(d)
+            self._note_membership(aid, t["id"], False)
             return {"ok": True, "team": dict(t)}
 
     def set_members(self, ref, aids):
@@ -308,8 +338,12 @@ class TeamRegistry:
                 if a and a not in seen:
                     seen.add(a)
                     out.append(a)
+            old = list(t.get("members") or [])
             t["members"] = out
             _save(d)
+            self._note_memberships(
+                [(_m, t["id"], False) for _m in old if _m not in out]
+                + [(_m, t["id"], True) for _m in out if _m not in old])
             return {"ok": True, "team": dict(t), "unresolved": self._missing(out)}
 
     @staticmethod
@@ -401,11 +435,65 @@ class TeamRegistry:
                 "leads": leads, "local_kept": local_kept,
                 "lead_model": lead_model, "member_model": member_model}
 
-    def drop_agent(self, aid):
-        """Remove an agent id from EVERY team (called when an agent is released)."""
+    def drop_agent(self, aid, session_id=None):
+        """Remove an agent id from EVERY team (called when an agent is released).
+
+        J63.1: deliberately does NOT clear `intended_teams` on the agent
+        record — `release()` has already copied the intent into its
+        tombstone, and only a re-live designation may recover membership.
+        Explicit operator removals go through remove_member/set_members,
+        which do clear the intent.
+
+        J64.1: when `session_id` is given, refuse to strip an id that names
+        a LIVE agent belonging to a DIFFERENT session — a colliding id from
+        another (temp) registry must never strip the real agent's membership.
+        """
         aid = str(aid or "").strip()
         if not aid:
             return {"ok": False}
+        if True:
+            # J64.1 review: fail CLOSED and cross-registry, including when
+            # session_id is None (no caller context must not bypass the
+            # guard). Check (a) this process's agents registry and (b) the
+            # LIVE agents file on disk (DATA_DIR/agents.json when this
+            # process is redirected elsewhere) — the original defect was a
+            # temp registry invisible to the live one. Any lookup failure
+            # refuses the strip (loud), never passes. A record with a
+            # missing/empty session is NOT foreign (only present+different).
+            _foreign = None
+            _sid = str(session_id) if session_id is not None else None
+            try:
+                from longrun.agent import agents as _agents_mod
+                for _rec in _agents_mod.REGISTRY.list()["agents"]:
+                    _rs = str(_rec.get("session") or "")
+                    if _rec.get("id") == aid and _rs and _rs != _sid:
+                        _foreign = _rec.get("session")
+                        break
+            except Exception:  # noqa: BLE001
+                _LOG.exception("J64.1 drop_agent guard lookup failed for %s; refusing strip", aid)
+                return {"ok": False, "error": "guard lookup failed", "agent": aid}
+            if _foreign is None:
+                try:
+                    import json as _json
+                    _live_file = os.path.join(paths.DATA_DIR, "agents.json")
+                    _live_teams = os.path.join(paths.DATA_DIR, "teams.json")
+                    # Only when THIS process's teams file is the live one can
+                    # a foreign live agent be at risk; a temp teams registry
+                    # stripping its own temp agent is legitimate (fadff6 D1).
+                    if os.path.abspath(TEAMS_FILE) == os.path.abspath(_live_teams) and os.path.abspath(_live_file) != os.path.abspath(_agents_mod.AGENTS_FILE) and os.path.isfile(_live_file):
+                        with open(_live_file, encoding="utf-8") as _fh:
+                            _live_agents = (_json.load(_fh).get("agents") or {})
+                        for _rec in _live_agents.values():
+                            _rs = str(_rec.get("session") or "") if isinstance(_rec, dict) else ""
+                            if isinstance(_rec, dict) and _rec.get("id") == aid and _rs and _rs != _sid:
+                                _foreign = _rec.get("session")
+                                break
+                except Exception:  # noqa: BLE001
+                    _LOG.exception("J64.1 drop_agent live-file guard failed for %s; refusing strip", aid)
+                    return {"ok": False, "error": "guard lookup failed", "agent": aid}
+            if _foreign is not None:
+                _LOG.warning("J64.1 drop_agent refused: %s is live for session %s, not %s", aid, _foreign, session_id)
+                return {"ok": False, "error": "foreign live agent", "agent": aid}
         with _LOCK:
             d = _load()
             changed = False

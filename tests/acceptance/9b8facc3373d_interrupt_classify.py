@@ -110,10 +110,14 @@ check("C2 reconcile looks up the turn checkpoint",
       "turn:%s:%s" in _block or "turn:" in _block)
 check("C3 reconcile persists sess[\"interrupted\"]",
       'sess["interrupted"]' in _block or "['interrupted']" in _block)
-check("C4 notice branches on the effect",
-      "interrupted_before_effect" in _block)
-check("C5 unknown_effect keeps the send-a-new-message notice",
-      "send a new message" in _block)
+check("C4 reconcile consults the classifier and persists the effect",
+      "classify_interruption(" in _block and 'sess["interrupted"]' in _block,
+      "the effect rides the stamp the resume path reads")
+# RE-POINTED 2026-12-31 (operator: "NO error banner when the resume succeeds"): the
+# effect no longer chooses a NOTICE wording — the sweep appends no banner at all; the
+# resume path owns the presentation. The classifier behavior above is unchanged.
+check("C5 reconcile appends NO notice (the resume owns the presentation)",
+      "send a new message" not in _block and "append_message(" not in _block)
 
 print("\n%d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

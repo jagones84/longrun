@@ -21,6 +21,9 @@ import { _csLabel, _inspSecOf } from './18-inspector.js';
 import { _modelShort, currentModel, loadModels, openModelMenu, closeModelMenuHost } from './14-models-approvals.js';
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
 import { approveEdits, rejectEdits } from './21-diff-markdown.js';
+// 2026-12-31: the commit box grows with its message like the composer field — ONE
+// grower for every auto-sizing textarea (`_growField`), never a second copy.
+import { _growField } from './23-layout-boot.js';
 
 function _sessOfAgentLabel(ref) {
   const raw = String(ref == null ? "" : (ref.name || ref.id || ref)).trim();
@@ -1055,7 +1058,65 @@ function _gitGraphCommits(commits, repo) {
 }
 /* The Graph's own toolbar: the row FILTER, the count of hidden refs with the ONE reset
    that brings them back (GitLens' "N hidden"), and the hide-remotes shortcut. */
+/* 2026-12-30 (operator, mobile screenshot: *"I want a mode (button in source panels?)
+   to put comments on branch trees in one line (not wrapped). Clicking and re-clicking
+   would toggle between wrap and non-wrap, so that in non-wrap mode, I can see much more
+   compact lines. in mobile mode"*). The 2026-12-26 contract WRAPS every datum so
+   none is lost — right by default, but a merge subject then eats 3-4 lines and three
+   commits fill the screen. This is the MODE that stops the wrap on demand: ONE boolean,
+   persisted per browser, painted as `#gitPanel.git-oneline` — the geometry lives in
+   app.css (`.gitsc.git-oneline`), and NOTHING is hidden either way.
+   2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
+   version and not the desktop? They shall be equal"*): the wrap is the graph's default
+   at EVERY width, so the toggle is offered at every width too — one mode, one memory,
+   no dead control on either surface.
+   2026-12-31 (operator: *"i want a third mode on click on that icon … much more compact:
+   one line per text beside the bullet graph so graph lines appear much more compact, that
+   bullet in charts much more close each other … now three modes of display decided by
+   subsequent clicks on that icon"*): the boolean becomes a THREE-STATE cycle
+   wrap → one-line → dense → wrap, persisted in the same key as `0`/`1`/`d` (the old
+   `1`/`0` values keep reading as one-line/wrap, and `o` reads as one-line too, so a
+   saved choice survives the upgrade).
+   Dense is ONE 22px line per commit beside the lanes: the second text line folds into
+   the first (`display: contents`), the avatar/merge glyph goes, the bullet rows sit at
+   half the 44px pitch. The boolean helpers stay as the cycle's read/write face —
+   `_gitOneLine()` is now "a compact mode is on" (one-line OR dense) — so the standing
+   pins keep driving the same door. */
+const _GIT_ONELINE_KEY = "sf_git_oneline";
+const _GIT_MODES = ["wrap", "oneline", "dense"];
+function _gitMode() {
+  try {
+    const v = localStorage.getItem(_GIT_ONELINE_KEY);
+    if (v === "d") return "dense";
+    if (v === "1" || v === "o") return "oneline";
+    return "wrap";
+  } catch (e) { return "wrap"; }
+}
+function _gitSetMode(mode) {
+  const v = _GIT_MODES.indexOf(mode) >= 0 ? mode : "wrap";
+  try {
+    localStorage.setItem(_GIT_ONELINE_KEY,
+      v === "dense" ? "d" : v === "oneline" ? "1" : "0");
+  } catch (e) {}
+  _gitPaintOneLine();
+  return v;
+}
+function _gitCycleMode() {
+  const cur = _gitMode();
+  return _gitSetMode(_GIT_MODES[(_GIT_MODES.indexOf(cur) + 1) % _GIT_MODES.length]);
+}
+function _gitOneLine() { return _gitMode() !== "wrap"; }
+function _gitSetOneLine(on) { return _gitSetMode(on ? "oneline" : "wrap") !== "wrap"; }
+function _gitToggleOneLine() { return _gitCycleMode() !== "wrap"; }
+function _gitPaintOneLine() {
+  const p = $("gitPanel");
+  if (!p) return;
+  const m = _gitMode();
+  p.classList.toggle("git-oneline", m === "oneline");
+  p.classList.toggle("git-dense", m === "dense");
+}
 function _gitGraphBar(repo, hiddenN) {
+  const _m = _gitMode();   // read ONCE: label, tooltip and glyph must agree
   return '<div class="gitgbar">'
     + '<input class="gitgfilter" data-git-filter="1" data-repo="' + _attr(repo) + '"'
     + ' type="search" value="' + _attr(GIT_STATE.gfilter || "") + '"'
@@ -1068,6 +1129,22 @@ function _gitGraphBar(repo, hiddenN) {
     + '<button class="ghost gita gitghiderem" data-git-hide-remotes="1" data-repo="' + _attr(repo)
     + '" aria-label="hide every remote-tracking ref from this graph"'
     + ' title="hide every remote-tracking ref (fetched tips) from this graph">hide remotes</button>'
+    // 2026-12-30 (operator: *"a mode … to put comments on branch trees in one line (not
+    // wrapped). Clicking and re-clicking would toggle"*): ONE control, the glyph = the
+    // STATE (the apprPill pattern), aria-pressed = the machine-readable half, the
+    // tooltip names the act AND the next mode. It sits in the bar at EVERY width
+    // (2026-12-31: the modes it drives apply at every width, so neither surface gets a
+    // dead control). Frameless: the CSS drops the ghost border/box — the glyph is the
+    // control, the accent tint is the state.
+    + '<button class="ghost gita gitoneline" data-git-oneline="1" data-repo="' + _attr(repo)
+    + '" aria-pressed="' + (_m !== "wrap" ? "true" : "false") + '"'
+    + ' aria-label="graph display mode: ' + _m + ' — click to cycle"'
+    + ' title="' + _attr(_m === "dense"
+        ? "commit rows: dense — one tight line per commit beside the lanes. Click for wrapped."
+        : _m === "oneline"
+          ? "commit rows: one line per row — no wrapping (compact). Click for dense."
+          : "commit rows: wrapped. Click for one line per row (compact).") + '">'
+    + _gitIcon(_m) + "</button>"
     + "</div>";
 }
 function _gitToggleRepo(path, on) {
@@ -2424,6 +2501,12 @@ function _gitIcon(name) {
     // and a box with a dash (mark all back to not viewed).
     viewall: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7.5 12.5 3 3 6-6.5"/>',
     viewnone: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8"/>',
+    // 2026-12-30: the graph's one-line / wrap toggle — the STATE is the glyph.
+    // 2026-12-31: three glyphs for three modes, each drawn as the thing it does:
+    // wrap stacks lines, oneline is one line, dense is tight lines close together.
+    oneline: '<path d="M3 8h13"/><path d="M3 12h15"/><path d="M3 16h9"/><circle cx="19" cy="8" r=".9"/>',
+    wrap: '<path d="M3 8h14"/><path d="M3 16h9"/><path d="M18.5 16h3.5"/><path d="m19.6 14.4-1.6 1.6 1.6 1.6"/>',
+    dense: '<path d="M3 5h15"/><path d="M3 9.5h17"/><path d="M3 14h13"/><path d="M3 18.5h16"/><circle cx="20" cy="9.5" r=".9"/><circle cx="18" cy="14" r=".9"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
@@ -2800,8 +2883,16 @@ function _gitGroupHtml(g, multi) {
     // the flex spacer follows it, keeping the row full width.
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
     + '<span class="gitspark"></span><span class="u-f1"></span></div>'
-    + '<textarea data-git-msg="' + _attr(repo) + '" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
-    + _attr(branch) + '&quot;)"></textarea>'
+    // 2026-12-31 (operator, phone screenshot: the commit box opened as a 3-line
+    // paragraph): the placeholder repeated the Ctrl+Enter shortcut AND the branch, so
+    // in a narrow rail it wrapped three lines inside a 44px box. The shortcut already
+    // rides on the Commit button (`.git-kbd`) and the branch on the panel's top bar,
+    // so the field says only what it is.
+    // `rows="1"`: a textarea's intrinsic height is TWO rows, so `min-height: 34px`
+    // alone left the box 50px tall (measured, 390px viewport). The `input` handler
+    // below grows it with the message (the composer's own `_growField`).
+    + '<textarea rows="1" data-git-msg="' + _attr(repo) + '" aria-label="'
+    + _attr("commit message on " + branch) + '" placeholder="Commit message"></textarea>'
     + '<div class="git-commitrow">'
     + '<button class="git-commitbtn" data-git-commit="1" data-repo="' + _attr(repo) + '"'
     + (n ? "" : " disabled") + '><span class="git-commitic" aria-hidden="true">✓</span> Commit'
@@ -2873,6 +2964,7 @@ function _gitRender() {
   _gitLiveSave();
   _gitTipHide();
   const p = _gitPanel();
+  _gitPaintOneLine();   // 2026-12-30: the graph one-line mode rides the panel class
   const st = GIT_STATE.status || {};
   const groups = GIT_STATE.groups || [];
   const repos = GIT_STATE.repos || [];
@@ -3042,7 +3134,11 @@ function _gitRender() {
   Array.from(p.querySelectorAll("[data-git-msg]")).forEach(ta => {
     const repo = ta.dataset.gitMsg;
     ta.value = _gitDraft(repo);
-    ta.oninput = () => { try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {} };
+    _growField(ta, 160);   // 2026-12-31: a RESTORED multi-line draft must not sit in a one-row box
+    ta.oninput = () => {
+      try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {}
+      _growField(ta, 160);
+    };
     ta.onkeydown = ev => {
       if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(repo); }
     };
@@ -3351,7 +3447,12 @@ const _ACTOR_KIND = {
 };
 function _gitActorChip(a) {
   if (!a || !a.label || (a.kind || "unknown") === "unknown") return "";
+  // 2026-12-31 (operator: *"The commit code or the agent code? Agent code shall be
+  // used, the brief A# code"*): the CHIP shows the agent code (`A36`); the SESSION it
+  // came from stays reachable in the tooltip, so the provenance the short label drops
+  // is not lost.
   const tip = "who: " + a.label + " — " + (_ACTOR_KIND[a.kind] || a.kind)
+    + (a.session ? " · session " + a.session : "")
     + (a.trailer ? " · signed `" + a.trailer + "`" : "")
     + (a.source ? " · via " + a.source : "")
     + (a.github ? " · github.com/" + a.github : "");
@@ -3488,7 +3589,7 @@ function _gitGraphDayRow(label, row, width) {
     svg += '<line class="gl gl-' + hueOf(j) + '" x1="' + cx(j) + '" y1="0" x2="' + cx(j) + '" y2="' + h + '"/>';
   });
   svg += "</svg>";
-  return '<div class="gitgday" aria-hidden="true"><span class="gitgchev"></span>' + svg
+  return '<div class="gitgday" aria-hidden="true">' + svg
     + '<span class="gitgdayt">' + esc(label) + "</span></div>";
 }
 /* The Excel-style comment balloon: a tiny marker on a commit that carries an agent NOTE
@@ -3637,7 +3738,7 @@ function _gitGraphRow(row, width, repo) {
     + _attr(c.sha) + '" data-repo="' + _attr(repo || _gitRepo()) + '" role="button" tabindex="0" aria-expanded="' + (sel ? "true" : "false")
     + '" aria-selected="' + (msel ? "true" : "false")
     + '" aria-label="' + _attr((c.subject || "") + " — " + (c.short || "") + (msel ? " · selected for review" : "")) + '">'
-    + '<span class="gitgchev" aria-hidden="true">' + (sel ? "▾" : "▸") + "</span>" + cell
+    + cell
     // GitLens' anatomy, two lines: [avatar | merge glyph] subject / chips · sha author time.
     + '<span class="gitgb">'
     + '<span class="gitgl1">'
@@ -3684,8 +3785,8 @@ function _gitToSyncHtml(st, repo) {
   html += outg.map(c => _gitCommitRow(c, "↑", repo)).join("");
   html += inc.map(c => _gitCommitRow(c, "↓", repo)).join("");
   if (!outg.length && !inc.length) {
-    html += '<div class="remaining">this branch is not on the remote — Publish sends it '
-      + "and sets its upstream</div>";
+    html += '<div class="remaining githint" title="' + _attr("this branch is not on the remote — Publish sends it and sets its upstream")
+      + '">this branch is not on the remote — Publish sends it and sets its upstream</div>';
   }
   return html;
 }
@@ -3871,7 +3972,7 @@ function _gitGraphWcRow(wc, tip, width) {
     + ' role="button" tabindex="0"'
     + ' aria-label="' + _attr("working changes (WIP) in " + label + " — " + sub + " — show the Changes") + '"'
     + ' title="' + _attr(label + " — " + sub + " (WIP — show the Changes)") + '">'
-    + '<span class="gitgchev" aria-hidden="true"></span>' + cell
+    + cell
     + '<span class="gitwcbox">'
     + '<span class="gitgsub gitwc-label">WIP</span>'
     + '<span class="gitgrefs"><span class="gitref brc br-' + col(tip.lane) + '" title="'
@@ -4365,6 +4466,9 @@ function _gitWire(p) {
   wire("[data-git-hide-ref]", (repo, b) => _gitHideRef(repo, b.dataset.gitHideRef));
   wire("[data-git-hide-remotes]", repo => _gitHideRemotes(repo));
   wire("[data-git-unhide]", repo => _gitUnhide(repo));
+  // 2026-12-30: the wrap / one-line mode — the same wire(), so the state and the paint
+  // have ONE owner and the toolbar never carries a second listener.
+  wire("[data-git-oneline]", () => { _gitToggleOneLine(); _gitRender(); });
   wire("[data-git-sync]", repo => gitSyncChanges(repo));
   wire("[data-git-commit]", repo => gitCommit(repo));
   wire("[data-git-commitmenu]", (repo, b) => gitCommitMenu(b, repo));

@@ -83,7 +83,7 @@ check("C2 after clear_pending the obligation stays cleared (diagnose read-back)"
       and all(i.get("code") != "service.stale" for i in iss3), iss3)
 
 # ---- D) one restart owner only -------------------------------------------------
-_SR = open(os.path.join(REPO, "src", "longrun", "core", "stale_remediation.py"),
+_SR = open(os.path.join(REPO, "src", "longrun", "core", "diagnostics_remediation.py"),
            encoding="utf-8").read()
 check("D1 stale watcher remains the sole restart scheduler (no second path)",
       "schedule_restart" in _SR and "service.stale" in _SR

@@ -173,9 +173,15 @@ check("D2b both exits live outside the collapsed body",
       # operator: "non si annulla mai, rimarrà per sempre così?" — an exit the
       # operator has to expand a nested panel to find is the same dead end, and a
       # button inside <summary> is an a11y violation Chrome flags.
+      # 2026-12-29: the a11y clause is scoped to the APPROVALS asset (the panel
+      # this check is about). Three other assets (05-transcript, 04-toolcards,
+      # 15-feed) legitimately put a copy button in a <summary>, so a global
+      # `not in UI` assertion flagged unrelated, intended UI.
       'hd.appendChild(clr); decBox.appendChild(hd);' in UI
       and 'hd.appendChild(clr); box.appendChild(hd);' in UI
-      and 'querySelector("summary").appendChild' not in UI)
+      and 'querySelector("summary").appendChild' not in open(
+          os.path.join(REPO, "webui", "assets", "app", "14-models-approvals.js"),
+          encoding="utf-8").read())
 check("D2c decided history is its own top-level card",
       # nested in the pending card it was invisible while collapsed, exit included
       '<div id="impDecided"></div>' in UI

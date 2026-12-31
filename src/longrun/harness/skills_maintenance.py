@@ -29,7 +29,9 @@ import os
 import re
 
 FORMAT = "longrun-skill-maintenance/1"
-_TOKEN = re.compile(r"`([^`\n]{1,120})`")
+# Bound is a ReDoS guard, not a path-length limit: 120 blinded the audit to
+# dead absolute paths in long-path worktrees (20261229-2352, >120 chars).
+_TOKEN = re.compile(r"`([^`\n]{1,512})`")
 _TOOLISH = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 _PATHISH = re.compile(r"^(?:\.?/)?(?:[\w.@+-]+/)+[\w.@+*-]+$")
 # Only paths anchored to the harness checkout are auditable. A skill that says

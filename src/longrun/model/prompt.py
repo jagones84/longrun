@@ -215,12 +215,30 @@ def _provider_self_summary(sess, ws, ctx):
         return ""
 
 
+def _vision_capability(ref):
+    """`vision-capable` / `not vision-capable` for the model ref, or "" when unknown."""
+    try:
+        from longrun.model.rllm import model_supports_vision
+        return ("VISION-CAPABLE (image pixels can reach it)"
+                if model_supports_vision(ref)
+                else "NOT vision-capable (image pixels cannot reach it)")
+    except Exception:  # noqa: BLE001 — the prompt must never break the chat
+        return ""
+
+
 def runtime_model_text(sess=None, model=None):
     """The `runtime-model` section: the model and provider THIS session answers on.
 
     ONE derivation (`routing.runtime_facts` → `providers.describe`), also used by
     `self.info.llm`. `sess` may be a session dict, a session id, or None; an
     explicit `model` (the agent loop already resolved one) wins.
+
+    2027-01-01 (mandate C, measured on session 65a627): the block named the model
+    but never said whether a VISION model answers THIS turn, and it never stated
+    that the named model is the CURRENT turn's model. An agent asked about itself
+    answered "DeepSeekChat" — a ref that answered an EARLIER turn of the session —
+    and could not tell whether it could read the operator's screenshot. Both facts
+    are pinned here: the model of THIS turn, and its vision capability.
     """
     try:
         from longrun.model import routing
@@ -238,13 +256,17 @@ def runtime_model_text(sess=None, model=None):
     else:
         where = ("the local router's alias list (no providers.yaml entry for "
                  "this ref)")
+    _vision = _vision_capability(ref)
     return (
         "## Runtime (model and provider)\n"
-        "This session answers on `%s`, served by %s. When asked which model or "
-        "provider you are, or whether you run locally, answer from this line or "
-        "`self.info.llm`; never guess from the machine the harness runs on. A "
-        "per-call fallback can answer instead: the model that answered is "
-        "recorded in the run events (`model.fallback`)." % (ref, where)
+        "The model of the CURRENT turn is `%s`, served by %s — THIS is the model "
+        "answering you right now; an earlier turn, another session or an older "
+        "note in the conversation may name a different one, and that name is NOT "
+        "yours to claim. It is %s. When asked which model or provider you are, or "
+        "whether you run locally, answer from this line or `self.info.llm`; never "
+        "guess from the machine the harness runs on. A per-call fallback can "
+        "answer instead: the model that answered is recorded in the run events "
+        "(`model.fallback`)." % (ref, where, _vision or "of unknown vision capability")
     )
 
 
@@ -320,6 +342,30 @@ def _provider_role(sess, ws, ctx):
                             break
                         _d += 1; _walk = _p; _guard += 1
                     _depth[_x] = _d
+                # Depth indent is only truthful in tree order: BFS/registry
+                # order puts a depth-2 agent after an unrelated depth-1 agent,
+                # so it reads as that agent's report (autodebug 20261230-1224).
+                _in = set(_desc)
+                _kids = {}
+                for _x in _desc:
+                    _kids.setdefault((_by_id.get(_x) or {}).get("reports_to"), []).append(_x)
+                _ordered, _seen2 = [], set()
+
+                def _dfs(_node):
+                    for _c in _kids.get(_node, []):
+                        if _c in _seen2 or _c not in _in:
+                            continue
+                        _seen2.add(_c)
+                        _ordered.append(_c)
+                        _dfs(_c)
+
+                _dfs(_scope_aid)
+                for _x in _desc:  # dangling/cyclic parents: keep, never drop
+                    if _x not in _seen2:
+                        _seen2.add(_x)
+                        _ordered.append(_x)
+                        _dfs(_x)
+                _desc = _ordered
                 _lines = []
                 for _x in _desc:
                     _r = _by_id.get(_x) or {}

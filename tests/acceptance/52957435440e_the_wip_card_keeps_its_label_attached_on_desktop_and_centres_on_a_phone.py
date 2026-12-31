@@ -123,8 +123,9 @@ check("B2 the WIP row is centred again on a phone",
 JS = open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"), encoding="utf-8").read()
 check("C1 the connector is still drawn at the row's MIDDLE (mid = h / 2)",
       re.search(r"const h = _GIT_ROW_H, mid = h / 2", JS) is not None)
-check("C2 the WIP row is still EXACTLY the lane height (44px, no seam)",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{ height: 44px; \}", CSS)
+check("C2 the WIP row keeps the 44px LANE FLOOR (no seam; 2026-12-31: a floor, not an "
+      "exact height — the wrap mode may grow the row, the lane still spans it)",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{ height: auto; min-height: 44px; \}", CSS)
       is not None)
 
 # ---- D: a phone tightens the groups WITHOUT hiding the owner --------------
@@ -147,52 +148,59 @@ check("E1 the WIP label hugs its own text (it does NOT inherit the subject's fle
       re.search(r"\.gitgrow\.gitwc \.gitwc-label \{[^}]*flex: 0 0 auto", _ph) is not None,
       "without this the phone subject rule stretches the word WIP to min-width: 33%")
 # 2026-12-26: the subject rule itself changed (flex: 1 1 auto, wraps whole) — the
-# label override must still win over IT, in the block where it lives.
-check("E2 ...and that wins on a phone, where the subject rule lives",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgsub \{ flex: 1 1 auto",
-                phone("gitgsub { flex: 1 1 auto")) is not None,
-      "the subject rule lives in the REF-CHIP 640 block; the override's selector "
-      "(.gitgrow.gitwc .gitwc-label) is more specific and wins the cascade")
+# label override must still win over IT. 2026-12-31: the subject rule is the graph's
+# BASE rule now (the wrap is the default at every width, not a phone-only rule), so the
+# label override is compared against where the rule actually lives.
+check("E2 ...and that wins wherever the subject rule lives (the graph base block since "
+      "2026-12-31)",
+      re.search(r"\.gitsc \.gitgsub \{ flex: 1 1 auto; min-width: 0; white-space: normal;",
+                CSS) is not None
+      and re.search(r"\.gitgrow\.gitwc \.gitwc-label \{[^}]*flex: 0 0 auto", _ph) is not None,
+      "the override's selector (.gitgrow.gitwc .gitwc-label) carries more classes than "
+      "(.gitsc .git-graph > .gitgrow .gitgsub), so it wins the cascade")
 
-# ---- F: every graph row is EXACTLY the lane height (the dashed-line cause) --
+# ---- F: every graph row carries the lane floor (the dashed-line cause) ----
 # 2026-12-09 (operator, second phone screenshot: *"disc lines only in mobile"*): the
 # lane SVG is 44px tall (`_GIT_ROW_H`) and the row CLIPS it. Only `.gitg2` and
 # `.gitwc` forced that height, so a SHORTER row cut its own lane at the real bottom
 # edge while the next row started 44px lower — a seam that reads as a dashed line.
 # Desktop hid it (two-line rows); a phone renders single-line rows and exposed it.
-_all_rows = re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: 44px; \}", CSS)
-check("F1 EVERY graph row carries the lane height (no row can clip its own lane)",
+# 2026-12-31: the shared height is the FLOOR (`min-height: 44px` + `height: auto`) and
+# it applies at EVERY width, the wrap being the default — the invariant is unchanged.
+_all_rows = re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: auto; min-height: 44px; \}", CSS)
+check("F1 EVERY graph row carries the lane FLOOR (no row can clip its own lane)",
       _all_rows is not None,
       "the seam between a short row and the next one is the dashed line the operator saw")
 
-# ---- G: a phone row may GROW — the SVG spans it (2026-12-26) ---------------
+# ---- G: any graph row may GROW — the SVG spans it (2026-12-26, every width 2026-12-31) ---
 # 2026-12-26 (operator: *"show all data (compact text) without loosing
 # information … many info may go newline if forced not seeable in squeezed
-# layout"*): the 44px height stays the DESKTOP contract (F1/C2 above are
-# untouched), but on a phone the row grows with its wrapped text. The lane
+# layout"*): the 44px floor stays, but the row grows with its wrapped text. The lane
 # invariant survives in its new form: the row's lane SVG is stretched to the
 # row's full height (viewBox + preserveAspectRatio="none", the `gitcflanes`
 # mechanism), so the drawing still spans the row exactly — no seam, no clip.
-# 2026-12-26 (operator, same day: *"deformed shapes"*): the stretch now lands
+# 2026-12-26 (operator, same day: *"deformed shapes"*): the stretch lands
 # on the lane CELL (`.gitgcell`) and the svg fills the cell; the NODE is out
 # of the stretched svg entirely — it rides a fixed-geometry layer (`.gitgnode`)
 # centred on the cell, so a dot/ring keeps its shape at any row height (pin
 # 45385f4b55e8 holds that contract).
-check("G1 on a phone a graph row may grow past the lane height",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: auto; min-height: 44px; \}", _ph)
+# 2026-12-31 (operator: *"They shall be equal"*): these rules are the graph's BASE
+# rules, not phone-only — the wrap mode is the default at every width.
+check("G1 at EVERY width a graph row may grow past the lane floor",
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \{ height: auto; min-height: 44px; \}", CSS)
       is not None)
 # the generic rule alone LOSES the cascade: `.gitwc`/`.gitg2` rows carry their own
-# 44px rules at higher specificity (proven live 2026-12-26: rows stuck at 44px while
+# floor rules at higher specificity (proven live 2026-12-26: rows stuck at 44px while
 # their bodies measured 55–201px). The overrides must match that specificity.
 check("G1b ...at the WIP/commit rows' own specificity, or the cascade keeps 44px",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{ height: auto; min-height: 44px; \}", _ph)
+      re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitwc \{ height: auto; min-height: 44px; \}", CSS)
       is not None
-      and re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitg2 \{ height: auto; min-height: 44px; \}", _ph)
+      and re.search(r"\.gitsc \.git-graph > \.gitgrow\.gitg2 \{ height: auto; min-height: 44px; \}", CSS)
       is not None)
 check("G2 ...and its lane CELL stretches to the row's full height, the lane SVG filling it",
-      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgcell \{ align-self: stretch; \}", _ph)
+      re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgcell \{ align-self: stretch; \}", CSS)
       is not None
-      and re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgcell > \.gitg \{ height: 100%; \}", _ph)
+      and re.search(r"\.gitsc \.git-graph > \.gitgrow \.gitgcell > \.gitg \{ height: 100%; \}", CSS)
       is not None)
 check("G2b ...while the NODE layer is never stretched (fixed 44px, centred on the cell)",
       re.search(r"\.gitsc \.gitgnode \{ position: absolute; left: 0; top: 50%;", CSS)

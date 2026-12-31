@@ -231,7 +231,13 @@ LEGACY_SCHEMAS = {
                         "roots). Return the whole file, or ONE LINE RANGE with "
                         "start_line/end_line (1-based, inclusive) — use that to inspect "
                         "a slice of a large file instead of re-reading it truncated. "
-                        "max_bytes caps the returned content."),
+                        "max_bytes caps the returned content. An IMAGE file is NOT "
+                        "read as text: fs.read returns NO transcription of an image "
+                        "(never OCR-as-the-read) and tells you to call the `image.view` "
+                        "tool, which delivers the pixels to a vision-capable model "
+                        "through the same path as a chat attachment (text-only models "
+                        "get an explicit cannot-see note). Use fs.read for text and "
+                        "documents (pdf/docx/…), `image.view` for pictures."),
         "type": "object",
         "properties": {"path": {"type": "string", "description": _P_PATH},
                        "start_line": {"type": "integer",
@@ -240,7 +246,11 @@ LEGACY_SCHEMAS = {
                                     "description": "last line to return (1-based, inclusive; omit for end of file)"},
                        "max_bytes": {"type": "integer",
                                      "description": ("cap on returned bytes (default: context.fs_read_max_bytes "
-                                                     "in config/tools.yaml)")}},
+                                                     "in config/tools.yaml)")},
+                       "start_byte": {"type": "integer",
+                                      "description": ("0-based byte offset to start at — a BYTE window, not a line "
+                                                      "range. The ONLY resume for a file with no line breaks "
+                                                      "(start_line cannot move on one line).")}},
         "required": ["path"],
         "subject": "path",
     },
@@ -1048,7 +1058,8 @@ LEGACY_SCHEMAS = {
             "action": {"type": "string",
                        "enum": ["propose", "mine", "evolve", "verify", "promote",
                                 "forge", "abstract", "discard", "review", "review_apply", "scan", "ledger",
-                                "repairs", "repair-fixed", "capability", "measure"],
+                                "repairs", "repair-fixed", "capability", "measure",
+                                "backlog"],
                        "default": "propose"},
             "scope": {"type": "string",
                       "enum": ["skill", "project", "global", "mine", "review", "scan"],
@@ -1657,6 +1668,9 @@ _SUBTOOL_FIELDS = {
         # one repair it accepts (completing a trim interrupted by a crash).
         "ledger": ["repair"],
         "capability": [],
+        # 2026-12-30: the undecided-proposal backlog as ONE cheap read
+        # ({pending, oldest_age_days, by_scope}) — derived from list_proposals.
+        "backlog": [],
         "measure": ["name", "benchmark", "metric", "value", "reference", "date"],
         "repairs": ["limit", "min_severity", "since"],
         # Round 34: the closing act of a repair — record the commit that applied
@@ -1793,6 +1807,10 @@ _SUBTOOL_REQUIRED = {
     # paired gate runs only when they are supplied); measure needs the four fields
     # that carry the external number; capability reads nothing.
     "improve.capability": [],
+    # 2026-12-30: the pending-backlog read takes NO argument. Without this entry
+    # it inherited the namespace-level required ["action","scope"], so a caller
+    # had to invent a scope for a verb that ignores it.
+    "improve.backlog": [],
     "improve.measure": ["name", "benchmark", "metric", "value"],
     "improve.promote": ["path"],
     # EV-14: forge needs only the draft folder. Without this row the canonical
@@ -5269,19 +5287,105 @@ def _is_system(path):
     return any(path == r or path.startswith(r + "/") for r in _SYSTEM_ROOTS)
 
 
-def approvals_full():
-    """JAG-516: True when the operator chose `approvals.mode=full` (or the
-    `auto`/`yolo` aliases) — the explicit "let the agent work" opt-out.
+# Per-session FULL APPROVAL (2026-12-31): the operator may mark ONE session
+# (`stores.set_session_trust(sid, "full")`) so its fs tools reach the whole host
+# WITHOUT changing the global `approvals.mode`. `approvals_full` sits on the fs
+# HOT PATH (every fs.read/write/edit/glob/grep resolves a path), so a per-call
+# session-file read would tax every call. This small in-process cache answers
+# from a dict AFTER the FIRST read for a given session; `stores.set_session_trust`
+# calls `invalidate_session_trust` so a change is seen at once. The global config
+# still answers FIRST, so a global `full`/`auto`/`yolo` never touches a session.
+_SESSION_TRUST_CACHE: dict[str, str] = {}
 
-    In that mode the filesystem tools (fs.read / fs.write / fs.edit / diff /
-    glob) are UNRESTRICTED, exactly like `shell.exec`, which never had a root
+
+def invalidate_session_trust(sid):
+    """Drop the cached trust of `sid` (called by `stores.set_session_trust`)."""
+    try:
+        _SESSION_TRUST_CACHE.pop(str(sid), None)
+    except Exception:  # noqa: BLE001 — invalidation must never raise
+        pass
+
+
+def _session_full(session):
+    """True when `session`'s stored trust is `full`. Cached — one read, then a
+    dict lookup; an unreadable record degrades to `standard` (never `full`)."""
+    if not session:
+        return False
+    sid = str(session)
+    trust = _SESSION_TRUST_CACHE.get(sid)
+    if trust is None:
+        try:
+            from longrun.memory import stores as _st
+            trust = str((_st.load_session(sid) or {}).get("trust")
+                        or "standard").strip().lower()
+        except Exception:  # noqa: BLE001 — trust must never break a resolve
+            trust = "standard"
+        _SESSION_TRUST_CACHE[sid] = trust
+    return trust == "full"
+
+
+def approvals_full(session=None):
+    """JAG-516: True when the operator chose `approvals.mode=full` (or the
+    `auto`/`yolo` aliases) — the explicit "let the agent work" opt-out — OR when
+    the named SESSION carries the per-session `full` trust (2026-12-31).
+
+    In `full` the filesystem tools (fs.read / fs.write / fs.edit / diff / glob)
+    are UNRESTRICTED, exactly like `shell.exec`, which never had a root
     allow-list. Any other mode keeps the per-tool roots from config/tools.yaml.
+
+    The cheap global config is read FIRST: a global `full`/`auto`/`yolo` answers
+    True without ever consulting the session, so the normal case adds no per-call
+    session read (a dict lookup after the first, cached lookup).
     """
+    global_full = False
     try:
         ap = load_config().get("approvals") or {}
-        return str(ap.get("mode", "normal")).lower() in ("full", "auto", "yolo")
+        global_full = str(ap.get("mode", "normal")).lower() in ("full", "auto", "yolo")
     except Exception:  # noqa: BLE001
-        return False
+        global_full = False
+    if global_full:
+        return True
+    return _session_full(session)
+
+
+# 2026-12-31 (tool-efficiency): the session's ACTIVE worktree, once it created one.
+# Same hot-path reason as the trust cache above: `resolve_path` runs on every fs
+# call, so a per-call session read would tax it. One read, then a dict lookup;
+# `stores.set_session_worktree` calls `invalidate_session_worktree` on a change.
+_SESSION_WORKTREE_CACHE: dict[str, str] = {}
+
+
+def invalidate_session_worktree(sid):
+    """Drop `sid`'s cached ACTIVE worktree (called by `stores.set_session_worktree`)."""
+    try:
+        _SESSION_WORKTREE_CACHE.pop(str(sid), None)
+    except Exception:  # noqa: BLE001 — invalidation must never raise
+        pass
+
+
+def _session_worktree(session):
+    """The realpath of `session`'s stored ACTIVE worktree, else "" (cached).
+
+    Empty for a session with no worktree, an unreadable record or no session at
+    all — so a caller with no active worktree keeps its byte-identical behavior.
+    """
+    if not session:
+        return ""
+    sid = str(session)
+    wt = _SESSION_WORKTREE_CACHE.get(sid)
+    if wt is None:
+        try:
+            from longrun.memory import stores as _st
+            wt = str((_st.load_session(sid) or {}).get("worktree") or "").strip()
+        except Exception:  # noqa: BLE001 — a worktree must never break a resolve
+            wt = ""
+        _SESSION_WORKTREE_CACHE[sid] = wt
+    return wt
+
+
+def session_worktree(session=None):
+    """Public read of `_session_worktree` for callers outside this module."""
+    return _session_worktree(session)
 
 
 def _resolve_any(raw, base):
@@ -5657,6 +5761,13 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     ap = load_config().get("approvals") or {}
     if str(ap.get("mode", "normal")).lower() in ("full", "auto", "yolo"):
         return "auto", "approvals.mode=full — never ask"
+    # 2026-12-31: a per-session `full` trust relaxes the boundary exactly like the
+    # global mode — but ONLY for its own session. Placed HERE, AFTER hard-deny,
+    # disabled, role-scope, exclusive, delegation, plan-lock and always-ask (all
+    # of which still win) and reusing the `_sess` resolved above. The hard-deny
+    # list stays ABSOLUTE: a session-full never lifts it (same as global full).
+    if _sess and _session_full(_sess):
+        return "auto", "session trust=full — never ask"
     # M11: a destructive SUBTOOL overrides the per-tool policy. `improve` is
     # `approval: auto`, but `improve.evolve` archives a live skill — ask.
     # Checked AFTER the global mode (full/auto/yolo still bypasses) and BEFORE
@@ -5718,7 +5829,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     return "required", "mutating action requires approval"
 
 
-def resolve_path(path, roots=None, base=None):
+def resolve_path(path, roots=None, base=None, session=None):
     """Resolve `path` against a base dir (default: the repo) + check allowed roots.
 
     JAG-191: when a session workspace is open, a RELATIVE path resolves against
@@ -5733,6 +5844,9 @@ def resolve_path(path, roots=None, base=None):
     tool already runs with that folder as its cwd, so this only makes the fs
     doors as capable as the shell; the configured roots still cover everything
     else and the `deny` patterns (`.env`, the data stores) still apply.
+
+    `session` (2026-12-31): the session whose per-session `full` trust lifts the
+    allow-list exactly like a global `approvals.mode=full` (see `approvals_full`).
     """
     if roots is None:
         roots = ["."]
@@ -5741,13 +5855,23 @@ def resolve_path(path, roots=None, base=None):
     if "\x00" in str(path):
         return None, "path contains a null byte"
     explicit_base = os.path.realpath(base) if base else None
+    # 2026-12-31 (tool-efficiency): with NO explicit base and a RELATIVE path, the
+    # session's ACTIVE worktree (the tree it created) is the base, exactly like an
+    # explicit `workspace` would be — the tree becomes an allowed root too. An
+    # ABSOLUTE path is untouched (base_dir is unused) and an explicit `base` wins,
+    # so the allow-list and the hard deny behave as before; no worktree = no change.
+    if explicit_base is None and not os.path.isabs(path):
+        _wt = _session_worktree(session)
+        if _wt:
+            explicit_base = os.path.realpath(_wt)
     base_dir = explicit_base or REPO
     p = path if os.path.isabs(path) else os.path.join(base_dir, path)
     p = os.path.realpath(p)
-    # JAG-516: `approvals.mode=full` is the explicit opt-out; with it the fs
-    # tools see the WHOLE filesystem (shell.exec already could), so the
-    # allow-list below is the boundary for every OTHER mode.
-    if approvals_full():
+    # JAG-516: `approvals.mode=full` (or a session whose trust is `full`) is the
+    # explicit opt-out; with it the fs tools see the WHOLE filesystem
+    # (shell.exec already could), so the allow-list below is the boundary for
+    # every OTHER mode.
+    if approvals_full(session):
         return p, None
     allowed = [explicit_base] if explicit_base else []
     for r in roots:

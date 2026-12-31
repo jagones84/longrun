@@ -11,7 +11,7 @@ import { api, loadSlashCatalog } from './08-slash-send.js';
 import { loadHistory, newSession, newSessionIn, openRewindDlg, resetChat } from './10-session-actions.js';
 import { ctxNa, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
-import { _docBarForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
+import { _docBarForget, goalForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
 import { _ensureAvailableModel, _sessList, _sessModel, _sessPath, _sessTitle, modelLabel, _setSessList} from './14-models-approvals.js';
 import { _namingBtn, _namingEpoch, _namingSeen, _runningEpoch, _runningSeen, _saveUnread, attachIfRunning, clearDone, closeAside, compactBarClear, doneSessions, namingSessions, refreshSendBtn, renderRuns, runningSessions, setRunning, turnSSE, updateDoneTitle } from './15-feed.js';
 import { confirmDelete, loadRules, uiAsk, uiConfirm } from './16-tools-panels.js';
@@ -127,6 +127,7 @@ function selectSession(s) {
      and the re-read is one request, so it stays in the switch's critical set instead of
      the deferred panel fill. */
   _docBarForget();
+  goalForget();       // 46f8c2b9c0e8: never answer goalVisible() for the previous session
   loadDocBar();       // a81b48468504: the plan/spec bar follows the session
   // (the rest of the side-panel fill is chained after loadHistory() — see _loadSessionPanels)
   // 2026-11-11: a message left in this session's queue while it was busy is
@@ -799,6 +800,33 @@ function _applyRailLevel() {
   box.classList.toggle("rail-lvl2", _railLevel >= 2);
   box.classList.toggle("rail-lvl3", _railLevel >= 3);
 }
+/* review (ai:2:0): ONE owner for "no active session -> show the rail". Both render
+   branches (projects + teams) need it, and `open` is a LOCAL array the paint reads with
+   `open.indexOf(g.key)`, so it must be widened here too — storing the keys alone left the
+   rows built collapsed. Dependency-free on purpose: it runs while the module is loading,
+   before the helpers below exist. */
+function _openAllGroupsFirstRun(open, groups) {
+  const keys = (groups || []).map(g => g.key).filter(Boolean);
+  keys.forEach(k => _rememberGroupOpen(k, true));
+  return [...new Set((open || []).concat(keys))];
+}
+function _railLevelReset() {
+  // 2026-12-27 (operator: "the collapse of the sessions panel can cause the list
+  // of sessions to totally disappear"): the folded rail is a state of the PANEL's
+  // content, not of the panel's visibility — hiding and showing the panel must not
+  // bring back a rail whose every row is display:none.
+  _railLevel = 0; _railLevelDir = 1;
+  _applyRailLevel();
+  // _paintRailToggle lives in 23-layout-boot.js, which imports THIS module: the two
+  // are a cycle, so an early reset can run while that binding is still in its TDZ
+  // (`typeof` on a TDZ import THROWS, it does not answer "undefined"). Hence the
+  // try/catch: a repaint that is not available yet must never break a reset.
+  try { _paintRailToggle(); } catch (e) {
+    // Only the cycle's TDZ binding is tolerated; a REAL repaint failure must
+    // still leave a trace instead of a silently stale toggle label.
+    if (!e || e.name !== "ReferenceError") console.error("rail toggle repaint failed", e);
+  }
+}
 function _railLevelStep() {
   _railLevel += _railLevelDir;
   if (_railLevel >= 3) { _railLevel = 3; _railLevelDir = -1; }
@@ -885,23 +913,46 @@ function _orgInfo(ag) {
     ancestors,
   };
 }
-function _orgCollapsed() {
-  try { return new Set(JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]")); }
-  catch (e) { return new Set(); }
+/* J30.1: fold state is scoped PER RAIL GROUP ("groupKey|bossSession").
+   A fold made in Pinned must never hide rows in a team group: the old
+   global boss-session set hid every T6 member when A1/A25 was folded
+   in Pinned, and the undo arrow was not in T6. Legacy bare boss ids
+   (no "|") are ignored on read and dropped on write - self-healing. */
+function _orgFoldKey(groupKey, bossSession) {
+  return (groupKey || "__none__") + "|" + bossSession;
 }
-function _orgSetCollapsed(set) {
-  try { localStorage.setItem("sf_org_collapsed_bosses", JSON.stringify([...set])); } catch (e) {}
+function _orgCollapsed(groupKey) {
+  try {
+    const raw = JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]");
+    const all = new Set(Array.isArray(raw) ? raw : []);
+    const prefix = (groupKey || "__none__") + "|";
+    const out = new Set();
+    all.forEach(k => { if (typeof k === "string" && k.startsWith(prefix)) out.add(k.slice(prefix.length)); });
+    return out;
+  } catch (e) { return new Set(); }
+}
+function _orgSetCollapsed(set, groupKey) {
+  try {
+    const prefix = (groupKey || "__none__") + "|";
+    let kept = [];
+    try { const raw = JSON.parse(localStorage.getItem("sf_org_collapsed_bosses") || "[]"); kept = (Array.isArray(raw) ? raw : []).filter(k => typeof k === "string" && k.includes("|") && !k.startsWith(prefix)); } catch (e) {}
+    set.forEach(boss => kept.push(_orgFoldKey(groupKey, boss)));
+    localStorage.setItem("sf_org_collapsed_bosses", JSON.stringify(kept));
+  } catch (e) {}
 }
 /* Fold/unfold one boss: hide or show every row in the SAME group whose ancestor
    chain contains it. Local paint only — the rows are already in the DOM. */
 function _toggleOrgBoss(rowEl, bossSession) {
-  const set = _orgCollapsed();
+  const sec0 = rowEl.closest ? rowEl.closest(".sgroup") : null;
+  const groupKey = rowEl.dataset.groupKey || (sec0 && sec0.dataset.groupKey) || "__none__";
+  const set = _orgCollapsed(groupKey);
   const fold = !set.has(bossSession);
   if (fold) set.add(bossSession); else set.delete(bossSession);
-  _orgSetCollapsed(set);
-  const sec = rowEl.closest ? rowEl.closest(".sgroup") : null;
+  _orgSetCollapsed(set, groupKey);
+  const sec = sec0;
   const scope = sec || document;
   scope.querySelectorAll(".sess[data-org-ancestors]").forEach(r => {
+    if ((r.dataset.groupKey || "__none__") !== groupKey) return;
     const anc = (r.dataset.orgAncestors || "").split(",").filter(Boolean);
     const hidden = anc.some(a => set.has(a));
     r.classList.toggle("orghidden", hidden);
@@ -1141,7 +1192,8 @@ function _sessRowEl(s, pinnedIds, ag, groupKey, orderContainer) {
   // immediately before the context ring, always visible.
   const _org = _orgInfo(ag);
   const _isBoss = _org.kids.length > 0;
-  const _collapsedSet = _orgCollapsed();
+  const _groupKey = groupKey || "__none__";
+  const _collapsedSet = _orgCollapsed(_groupKey);
   const _orgHidden = _org.ancestors.some(a => _collapsedSet.has(a));
   // orgfold-left-bigger (operator, 2026-12-26): the right-side arrow was tiny
   // and the row tap (open chat) swallowed it. The fold now sits LEFT of the
@@ -1554,9 +1606,12 @@ async function _loadSessionsOnce() {
     const _pstored = _projSessOrderLoad();
     const _pstoredFor = (g) => (_manual ? (_pstored[g] || []) : []);
     let open = _hasPainted ? _paintedOpen.slice() : _openGroups();  // rail-open-state-sync: painted DOM wins over storage
+    // 2026-12-30: true only when this render BIRTHED the open list with no active session.
+    let _openFirstNoSess = false;
     if (open === null) {   // first run: everything collapsed except the active session's project
       const me0 = sessionId ? _all.find(s => s.id === sessionId) : null;
       open = sessionId ? [me0 ? (_isScratchWs(me0.workspace) ? "__scratch__" : _projKeyOf(me0)) : "__noproj__"] : [];
+      _openFirstNoSess = !sessionId;
       _setOpenGroups(open);
     }
     // In PROJECT view the shared `team` slot carries a project key (TRAE parity:
@@ -1651,6 +1706,14 @@ async function _loadSessionsOnce() {
         if (ss.length || _scopeKey === "__scratch__") groups.push({ key: "__scratch__", symbol: "◧", name: "Agent scratch", col: "var(--dim)", sessions: ss });
       }
     }
+    // 2026-12-30 (operator: on mobile the 'sessions' bottom tab shows NO sessions when you
+    // are not inside a chat thread — after "Reset all chats", where `sessions.reset_all`
+    // leaves `sessionId` null): the FIRST-RUN open list is seeded from the ACTIVE session's
+    // group, so with no session it came out EMPTY and every group rendered COLLAPSED — the
+    // drawer read as an empty rail. Open them all in that one case. Gated on `_openFirstNoSess`
+    // (set only when the list was born this render), never on the stored list, so the
+    // operator's own collapse-all is not fought on the next paint.
+    if (_openFirstNoSess) open = _openAllGroupsFirstRun(open, groups);
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
       const isCol = open.indexOf(g.key) < 0;
@@ -1722,9 +1785,12 @@ async function _loadSessionsOnce() {
     // selection (never on a plain re-render — else the user could not collapse the
     // group of their own active session).
     let open = _hasPainted ? _paintedOpen.slice() : _openGroups();  // rail-open-state-sync: painted DOM wins over storage
+    // 2026-12-30: true only when this render BIRTHED the open list with no active session.
+    let _openFirstNoSess = false;
     if (open === null) {   // first run: everything collapsed except the active session's group
       const at = sessionId ? teamsOf({ id: sessionId }) : [];   // team IDS this session is in
       open = sessionId ? (at.length ? at : ["__none__"]) : [];
+      _openFirstNoSess = !sessionId;
       _setOpenGroups(open);
     }
     // 2026-11-22 (operator): *"if I filter a team I want only that team"*. A member can
@@ -1794,6 +1860,14 @@ async function _loadSessionsOnce() {
       // makes the fresh team actually visible on that reload.
       groups.push({ key: t.id, symbol: t.symbol || "•", name: t.name || t.id, id: t.id, col: t.color || "var(--acc)", sessions: ss });
     });
+    // 2026-12-30 (operator: on mobile the 'sessions' bottom tab shows NO sessions when you
+    // are not inside a chat thread — after "Reset all chats", where `sessions.reset_all`
+    // leaves `sessionId` null): the FIRST-RUN open list is seeded from the ACTIVE session's
+    // group, so with no session it came out EMPTY and every group rendered COLLAPSED — the
+    // drawer read as an empty rail. Open them all in that one case. Gated on `_openFirstNoSess`
+    // (set only when the list was born this render), never on the stored list, so the
+    // operator's own collapse-all is not fought on the next paint.
+    if (_openFirstNoSess) open = _openAllGroupsFirstRun(open, groups);
     _lastGroupKeys = groups.map(g => g.key);
     groups.forEach(g => {
       const isCol = open.indexOf(g.key) < 0;
@@ -1870,7 +1944,7 @@ async function _loadSessionsOnce() {
 }
 
 // M3: module exports
-export { selectSession, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _railLevelStep, _applyRailLevel, _railLevelNextLabel, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
+export { selectSession, _railLevelReset, _agents, _sessMeta, _teamsById, _sidebarOrder, _teamOrderBase, _sessionOrderBase, _sidebarOrderSaving, loadSidebarOrder, _sidebarOrdered, _announceSidebarOrder, _persistSidebarOrder, _bindSidebarDrag, _agentNum, loadAgents, _isSystemSess, _systemPinnedIds, _pinned, _togglePin, _sessMenuFor, closeSessMenu, _wireSessMenuClose, openSessMenu, openTeamMenu, openProjMenu, _teamBulk, _bulkResult, _noTeamBulk, _openGroups, _setOpenGroups, _toggleGroup, _lastGroupKeys, _lastTeamScope, _setAllGroups, _railLevelStep, _applyRailLevel, _railLevelNextLabel, _orgRankMap, _ctxPct, _ringCircles, _ctxRingHtml, _cmpRing, _cmpRingLvl, _setCmpRing, _repaintCtx, _ctxDisplay, _ctxPopEl, _closeCtxPop, _ctxCardHTML, _ctxPopover, _sessAgeText, _sessRowEl, _forceExpandActive, sessionErrorCard, _sessionsRefreshInFlight, _sessionsRefreshAgain, loadSessions, _loadSessionsOnce, _setCtxDisplay, _setCtxPct, _setForceExpandActive, _sessGroupBy, _setSessGroupBy, _projKeyOf, _projNameOf, _projDisplay, _isScratchWs, _projOrderLoad, _projOrderSave, _projSessOrderLoad, _projSessOrderSave, _projOrderBase, _projSessionOrderBase, _paintSessView};
 
 // M3: registry for 01-core (leaf module) — getter keeps the binding live.
 Object.defineProperty(R, "_agents", { get: () => _agents });

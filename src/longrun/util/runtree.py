@@ -29,7 +29,6 @@ Read-only: nothing is written, no model is called. The failure CLASS is
 tree's class and the miner's class are one string, never two.
 PURE module: no server dependency, unit-testable.
 """
-import os
 
 from longrun.plan import taskgraph
 from longrun.util import skills_miner

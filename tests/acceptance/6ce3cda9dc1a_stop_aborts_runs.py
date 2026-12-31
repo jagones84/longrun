@@ -157,7 +157,10 @@ check("C3 a run with no Stop and no session is not cancelled",
 _http = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"),
              encoding="utf-8").read()
 _i = _http.find('if path == "/api/chat/abort":')
-_seg = _http[_i:_i + 1600] if _i > 0 else ""
+# 2026-12-31: the window grew — the durable-stop comments pushed the SCOPED
+# `abort_all_runs(only_session=sid)` past 1600 chars. The contract (BOTH branches
+# abort the runs) is unchanged; only the read window widened.
+_seg = _http[_i:_i + 3000] if _i > 0 else ""
 check("D1 both /api/chat/abort branches abort the runs",
       _seg.count("api_v02.abort_all_runs(") == 2, _seg.count("api_v02.abort_all_runs("))
 

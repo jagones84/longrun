@@ -66,7 +66,7 @@ check("B2 recoveries=0 config -> old hard stop",
 check("C stale + nothing open -> unchanged close",
       dec(open_nodes=0, no_progress_recoveries_used=0)["continue"] is False)
 # 2026-12-29 remote-etiology fix: the goal arm now ALSO recovers (bounded)
-# before the honest stop — pin a25c20261229_no_progress_remote_etiologies
+# before the honest stop — pin 2c6f54628e1f_no_progress_remote_etiologies
 # locks the new arm; here the spent-bound stop is what remains.
 check("D goal_mode arm recovers first, honest no_progress past bound",
       dec(goal_mode=True, goal_complete=False,

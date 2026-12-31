@@ -98,6 +98,27 @@ function scheduleDiagnosticsRefresh() {
   clearTimeout(_diagRefreshTimer);
   _diagRefreshTimer = setTimeout(loadDiagnostics, 180);
 }
+/* 2027-01-01 (operator, mobile top bar): the diagnostics badge is an ICON — a warning
+   triangle with the COUNT as its only text, coloured red (error) / yellow (warning).
+   One builder, so the badge can never drift from the count it prints. */
+function _diagBadgeIcon(n) {
+  const num = Number(n) || 0;
+  return '<svg class="dbg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M10.3 3.9 1.9 18.4a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>'
+    + '<path d="M12 9.2v4.4"/><path d="M12 17.1h.01"/></svg>'
+    + '<span class="dbg-n">' + (num > 99 ? "99+" : String(num)) + "</span>";
+}
+/* 2027-01-01: how long an issue has been standing, in the shortest honest form.
+   Used by the diagnostics card's `Since:` line — "2d 4h" reads at a glance where
+   "178320 s" does not. */
+function _ageLabel(secs) {
+  const s = Math.max(0, Number(secs) || 0);
+  if (s < 60) return Math.round(s) + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m";
+  return Math.floor(s / 86400) + "d " + Math.floor((s % 86400) / 3600) + "h";
+}
 function renderDiagnostics(report) {
   // A FIRST-ever report is still being computed (`diagnostics.collect_bounded`
   // returns `computing: true`): that is transient, never a fault. Show it
@@ -124,15 +145,43 @@ function renderDiagnostics(report) {
   const warnings = Number(counts.warnings) || 0;
   const info = Number(counts.info) || 0;
   const countLabel = (count, word) => count + " " + word + (count === 1 ? "" : "s");
-  const actionable = Number.isFinite(Number(counts.actionable))
-    ? Number(counts.actionable) : errors + warnings;
+  // 2027-01-01 (mandate D, operator live): the badge read "2 issues" while the
+  // panel below listed ONE. The count came from `summary.actionable`, a SUM of
+  // severity counters that can drift from the list the panel renders. ONE truth:
+  // the badge counts the ENTRIES of the same payload's `issues` list, so the badge
+  // and the panel can never disagree again.
+  const issueCount = issues.length;
   const badge = $("settingsDiagBadge");
   if (badge) {
-    badge.hidden = actionable <= 0;
-    badge.textContent = actionable + (actionable === 1 ? " issue" : " issues");
+    badge.hidden = issueCount <= 0;
+    // 2027-01-01 (operator: *"Issue occupa troppo spazio nella top bar. Va fatto a icona
+    // e ristretto spazio tra icone per farlo entrare in mobile senza scroll. Sara il
+    // numero delle issue che appare e il colore giallo rosso del numero"*): the pill
+    // carried the WORD ("1 issue" ~40px of a 390px bar); now it is an ICON with the
+    // COUNT inside it, and the NUMBER's colour (yellow = warning, red = error) carries
+    // the severity. The tooltip still spells out the count and names the issue, so
+    // nothing the pill said is lost — it is no longer printed as a word.
+    badge.innerHTML = _diagBadgeIcon(issueCount);
     badge.className = "ghost diag-badge" + (errors ? " error" : " warning");
+    badge.setAttribute("aria-label", countLabel(issueCount, "issue")
+      + (errors ? " (error)" : ""));
+    // 2027-01-01 (operator: the badge was a mute count): the tooltip must NAME the
+    // first issue, say SINCE WHEN it has been standing and WHO is acting on it —
+    // the self-heal's own verdict rides on the issue (`remediation`).
+    const _first = issues[0];
+    let _why = "";
+    if (_first) {
+      _why = " — " + (_first.title || _first.code || "issue");
+      if (_first.since) _why += ", since " + new Date(_first.since).toLocaleString();
+      const _r = _first.remediation;
+      if (_r && typeof _r === "object") {
+        _why += " [" + (_r.auto ? "self-heal" : "needs you")
+          + (Number(_r.attempts) ? ", " + _r.attempts + " attempt(s)" : "")
+          + (_r.auto_reason ? ": " + _r.auto_reason : "") + "]";
+      }
+    }
     badge.title = countLabel(errors, "error") + " · " + countLabel(warnings, "warning")
-      + " — open Settings diagnostics";
+      + _why + " — open Settings diagnostics";
   }
   const summary = $("diagSummary"), box = $("diagIssues");
   if (!summary || !box) return;
@@ -220,6 +269,32 @@ function renderDiagnostics(report) {
       time.className = "remaining u-mt4";
       time.textContent = "Observed: " + new Date(issue.occurred_at * 1000).toLocaleString();
       card.appendChild(time);
+    }
+    // 2027-01-01 (operator: a mute "1 issue" badge): every card must answer WHEN
+    // this has been standing and WHO is acting on it. `since`/`age_secs` and
+    // `remediation` come from the backend and are optional — an absent one prints
+    // nothing rather than an invented value.
+    const _since = issue.since
+      || (issue.occurred_at ? new Date(issue.occurred_at * 1000).toISOString().slice(0, 19) : "");
+    if (_since) {
+      const sin = document.createElement("div");
+      sin.className = "remaining u-mt4";
+      const _age = Number(issue.age_secs);
+      sin.textContent = "Since: " + new Date(_since).toLocaleString()
+        + (Number.isFinite(_age) ? " (" + _ageLabel(_age) + ")" : "");
+      card.appendChild(sin);
+    }
+    const _rem = issue.remediation;
+    if (_rem && typeof _rem === "object") {
+      const r = document.createElement("div");
+      r.className = "remaining u-mt4";
+      r.textContent = "Handling: " + (_rem.auto ? "self-heal" : "needs you")
+        + (Number(_rem.attempts) ? " · " + _rem.attempts + "/"
+           + (Number(_rem.max_attempts) || "?") + " attempt(s)" : "")
+        + (_rem.auto_reason ? " — " + _rem.auto_reason : "")
+        + (_rem.next_at && _rem.next_at * 1000 > Date.now()
+           ? " · next at " + new Date(_rem.next_at * 1000).toLocaleTimeString() : "");
+      card.appendChild(r);
     }
     const panelCat = issue.panel && SETTINGS_CATS.some(([k]) => k === issue.panel)
       ? issue.panel : null;
@@ -597,6 +672,15 @@ function settingsCategory(name) {
     if (typeof loadSettingsForms === "function") loadSettingsForms();
     if (typeof loadConfigFiles === "function") loadConfigFiles();
   }
+  // 2026-12-30 (operator: *"the compaction settings are not synced in real-time with
+  // the WebUI"*): the Compaction panel had NO branch here, so the one reloader
+  // (`settingsSyncFromBackend` → `settingsCategory(cur)`) that follows a BACKEND
+  // write of a config file did nothing for it: an agent, the CLI or a hand edit
+  // changed the policy and the visible form kept the numbers it was built with
+  // until the window was closed and reopened. Same door the Config panel uses.
+  else if (name === "compaction") {
+    if (typeof loadSettingsForms === "function") loadSettingsForms();
+  }
   else if (name === "tools" || name === "sandbox") {
     api("GET", "/api/tools").then(d => renderTools($("configPanel"), d)).catch(e => {
       json_pre($("configPanel"), { error: String(e) });
@@ -907,13 +991,19 @@ async function testConnector(id) {
   if (out) out.textContent = JSON.stringify(r).slice(0, 400);
 }
 function openSettings(cat) {
-  buildSettingsWin(); settingsWin().hidden = false;
+  buildSettingsWin();
+  // 2026-12-30 (review ai:3:0): remember whether the window was CLOSED — a second
+  // openSettings() while it is already up (a deep link, the ☰ menu) must not wipe
+  // the operator's unsaved edits with a fresh fetch.
+  const wasClosed = settingsWin().hidden;
+  settingsWin().hidden = false;
   // JAG-499b: every structured config form lives in its OWN Settings panel, so
   // load them as soon as the window opens (not only when the Config tab is viewed).
-  if (typeof loadSettingsForms === "function" && !loadSettingsForms._loaded) {
-    loadSettingsForms._loaded = true;
-    loadSettingsForms();
-  }
+  // 2026-12-30: RE-READ on every open. The `_loaded` guard made the forms read
+  // `/api/settings` exactly once per page life, so a policy changed while the
+  // window was closed (CLI, another agent, a hand edit, a battery run) was only
+  // seen after a full reload — the operator's *"not synced in real-time"* report.
+  if (wasClosed && typeof loadSettingsForms === "function") loadSettingsForms();
   _applySettingsGeom(settingsWin());   // JAG-3xx: re-place on every open (the viewport may have changed)
   const saved = cat || localStorage.getItem("sf_settings_cat") || "models";
   const known = SETTINGS_CATS.some(([k]) => k === saved);

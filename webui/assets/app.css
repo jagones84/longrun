@@ -63,6 +63,24 @@
     color: var(--dim); white-space: nowrap; background: var(--panel2); }
   .pill.ok { color: var(--ok); border-color: color-mix(in srgb, currentColor 40%, transparent); }
   .pill.warn { color: var(--warn); border-color: color-mix(in srgb, currentColor 40%, transparent); }
+  /* 2026-12-30 (operator: the remains-loop TEXT pill must be an ICON like its neighbours):
+     the glyph is the control and the STATE is legible from it alone — accent fill + accent
+     hairline when the loop is ON, the dim outline of a bare `.pill` when it is OFF. */
+  #topbar #remainsPill { display: inline-flex; align-items: center; justify-content: center;
+    padding: 4px 7px; }
+  #topbar #remainsPill svg { display: block; }
+  /* The state is NOT colour-only (2026-12-30 follow-up, operator: *"I can't understand
+     if it's now on or off, it's not clear"*): OFF is the bare outline (transparent,
+     dim glyph at .55), ON is a SOLID accent fill with the glyph in the dark ink colour
+     at full opacity — the filled-vs-outline language the pane toggles use, so the state
+     reads at a glance without relying on a 16% tint. These two rules sit HERE, but the
+     winning ON/OFF pair is re-declared after `#topbar .pill.sbox` (line ~5413), whose
+     `background: transparent` would otherwise repaint the fill away; the probe in
+     tests/acceptance/8f3a1c07d5b2_...py measures the computed colours to prove it. */
+  #topbar #remainsPill svg { opacity: .55; }
+  #topbar #remainsPill[aria-pressed="true"] { color: var(--bg); opacity: 1;
+    border-color: var(--acc); background: var(--acc); }
+  #topbar #remainsPill[aria-pressed="true"] svg { opacity: 1; }
   /* JAG-359: the topbar indicators are compact GRAPHICS, not debug text — a tiny
      ring for the context load, a status DOT for the sandbox. The verbose string
      lives in the tooltip. The context indicator turns RED from 70% up. */
@@ -386,7 +404,16 @@
      hide-empty. The lost session NAME is asked in the new-session DIALOG, and the
      search field only appears when the magnifier is pressed: two permanent input
      rows used to eat ~120px at the top of the rail. */
-  aside .rail-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  /* 2026-12-31 (operator, squeezed rail: *"alcuni comandi non entrano se squeezed"* —
+     the screenshot cut `teams proje…` off at the panel edge). The row is `nowrap` and
+     every item but the runs bar is `flex: 0 0 auto`, so its ~360px of content overflowed
+     the 220px default rail and the `aside`'s `overflow: hidden` CLIPPED the last
+     controls — an unreachable command, the same defect the rail HEAD already fixed
+     (2026-11-17) by growing a second line. The toolbar now wraps the same way: the
+     items keep their place and their size, and the teams/projects switch drops to the
+     next line instead of being cut. */
+  aside .rail-tools { display: flex; align-items: center; gap: 6px; row-gap: 6px;
+    flex: 0 0 auto; flex-wrap: wrap; }
   aside .rail-tools .rail-btn { width: 26px; height: 26px; padding: 0; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
     font-size: 13px; line-height: 1; background: transparent; color: var(--dim);
@@ -993,13 +1020,30 @@
   button:active { transform: translateY(1px); }
   button.ghost { background: transparent; border: 1px solid var(--line-2); color: var(--dim); font-weight: 500; padding: 6px 11px; }
   button.ghost:hover { color: var(--txt); border-color: var(--acc); }
+  /* 2026-12-31 (operator, phone screenshots: "icon buttons sit in bordered square
+     frames that waste room — see the Changes row actions and panel toolbars"): an
+     ICON-ONLY control is a GLYPH. It keeps its box, its size and its hit area, but
+     paints NO resting frame; the frame appears on hover/focus — exactly how the
+     Orbit deck's `.btn.ghost` and this app's own topbar icons already read. A
+     `button.ghost` WITH a text label keeps its frame. */
+  button.ghost.ed-ok, button.ghost.ed-no,
+  .gitsc .gitrow .gita, .gitsc .gita.git-ic, .cs-tab { border-color: transparent; }
+  button.ghost.ed-ok:hover, button.ghost.ed-no:hover,
+  .gitsc .gitrow .gita:hover, .gitsc .gita.git-ic:hover, .cs-tab:hover,
+  button.ghost.ed-ok:focus-visible, button.ghost.ed-no:focus-visible,
+  .gitsc .gitrow .gita:focus-visible, .gitsc .gita.git-ic:focus-visible,
+  .cs-tab:focus-visible { border-color: var(--line-2); }
   /* JAG-159: the settings gear gets an accent (copper) border so it stands out. */
   /* 5fe07bb7a727 (operator: "make a bit smaller the setting gear and remove that frame"):
      the gear is a frameless glyph like the other icon controls — 26px, no border, a
-     hover surface, and the accent only while it is open. */
+     hover surface, and the accent only while it is open.
+     2026-12-31 (operator: *"anche … l'icona ingranaggio troppo piccola, soprattutto in
+     mobile"*): the 16px glyph was the ONLY topbar icon under the set's 17px, so it read
+     as the small one in a row of equal glyphs — it now carries the same 17px as
+     `#palette-open` and `#changelogBtn` beside it. */
   #settingsBtn { width: 26px; height: 26px; padding: 0; border: 0; background: transparent;
     color: var(--dim); }
-  #settingsBtn svg { width: 16px; height: 16px; }
+  #settingsBtn svg { width: 17px; height: 17px; }
   #settingsBtn:hover { background: var(--hover); color: var(--txt); }
   #settingsBtn[aria-expanded="true"] { color: var(--acc); }
   .feed-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -1375,6 +1419,13 @@
   .toolcard .tc-substat.starting { color: var(--warn); border-color: var(--warn); }
   .toolcard .tc-substat.done { color: var(--ok); border-color: var(--ok); }
   .toolcard .tc-substat.err { color: var(--err); border-color: var(--err); }
+  /* 2026-12-31 (operator screenshot, session bfd5e48fdc50): the failure reason
+     WRAPS inside the card — the chip above stays the short status word, this row
+     is what a phone (no hover) can actually read. */
+  .toolcard .sub-fail { margin: 4px 0 6px; padding: 5px 7px; border-left: 2px solid var(--err);
+    border-radius: 3px; background: rgba(248, 81, 73, .08); color: var(--txt);
+    font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .toolcard .sub-fail:empty { display: none; }
   /* 2026-12-11 (operator: *"devo poter collassare anche gli output degli agenti"*):
      the override used to REMOVE the scroll container (`max-height: none`), so N
      children grew an unbounded wall. The card still gets more room than a normal
@@ -2177,6 +2228,16 @@
   #topbar { position: sticky; top: 0; z-index: 25; }
   #controlView { position: fixed; left: 0; right: 0; top: 52px; bottom: 0; z-index: 20;
     background: var(--bg); display: none; }
+  /* 2026-12-30 (operator: on mobile the 'sessions' bottom tab did nothing outside a chat
+     thread — Control/Artifacts/Market): #tabbar is body chrome now (outside #app, which
+     those pages hide or make `inert`), so the Control deck ends ABOVE it like every drawer
+     does — the navigation stays reachable and on top. */
+  body.control-on #controlView { bottom: var(--sf-bottombar, 0px); }
+  body.control-on #tabbar, body.artifacts-on #tabbar, body.market-on #tabbar { z-index: 21; }
+  /* review (ai:1:0): Artifacts and Market own the row too — their view ends above the
+     bar exactly like the Control deck, so no list row can hide behind the navigation. */
+  body.artifacts-on #artifactsView, body.market-on #marketView {
+    padding-bottom: calc(42px + var(--sf-bottombar, 0px)); }
   #controlView.on { display: block; }
   #controlView iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
   /* 2026-11-16: ONE reusable panel window hosted by the Sessions page. It shows a
@@ -3130,7 +3191,7 @@
     flex: 0 0 auto; }
   .gitsc .git-tag-acts button { padding: 0 4px; line-height: 1.4; }
   .gitsc .git-cbox { display: flex; flex-direction: column; gap: 6px; }
-  .gitsc .git-cbox textarea { width: 100%; min-height: 44px; resize: vertical; font: inherit;
+  .gitsc .git-cbox textarea { width: 100%; min-height: 34px; resize: vertical; font: inherit;
     font-size: 12px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line);
     background: var(--bg2); color: var(--txt); }
   .gitsc .git-cbox textarea:focus { outline: none; border-color: var(--acc); }
@@ -3156,7 +3217,10 @@
   .gitsc .gfld-h { display: flex; align-items: center; gap: 6px; padding: 3px 2px;
     cursor: pointer; list-style: none; user-select: none; }
   .gitsc .gfld-t { font-size: 11.5px; font-weight: 600; color: var(--txt); }
-  .gitsc .gfld-b { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 18px; }
+  /* 2026-12-31 (operator: stop wasting space): the nested list kept an 18px gutter
+     on a ~360px rail — 5% of the row's width spent on air. 10px still reads as one
+     level of nesting and gives every file name + path 8px back. */
+  .gitsc .gfld-b { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 10px; }
   /* 2026-11-28: the panel is THREE collapsible sections (the Trae/GitLens
      anatomy): Repositories → Changes → Graph. `<details>` is the disclosure, so
      the open state is native and keyboard-reachable; tokens only. */
@@ -3501,7 +3565,9 @@
   .gitsc .gitrv-files { display: flex; flex-direction: column; min-width: 0; }
   .gitsc .gitrv-f { display: flex; align-items: center; gap: 5px; padding: 3px 6px;
     min-height: 24px; border-radius: 5px; cursor: pointer; min-width: 0;
-    box-sizing: border-box; flex-wrap: wrap; row-gap: 1px; }
+    box-sizing: border-box; /* 2026-12-31: no wrap — the review file row is the
+       changed-file row's twin (name · dir · stat · exclude), and stacking it cost the
+       checklist a second line per file. The dir ellipsizes instead. */ }
   .gitsc .gitrv-f:hover { background: var(--hover); }
   .gitsc .gitrv-f.viewed { opacity: .6; }
   .gitsc .gitrv-f.viewed .gitrv-name { text-decoration: line-through; }
@@ -3565,13 +3631,21 @@
     .gitsc .gitrv-next { order: 2; }   /* icon only: never a full-width empty bar */
     .gitsc .gitrv-read-p { flex: 1 1 100%; order: 3; padding-left: 2px; }
     .gitsc .gitrv-meta { display: none; }
-    .gitsc .gitrv-ch { flex-wrap: wrap; row-gap: 1px; }
-    .gitsc .gitrv-subj { flex: 1 1 100%; order: 2; white-space: normal; }
-    .gitsc .gitrv-dir { flex: 1 1 100%; order: 3; padding-left: 42px; }
+    /* 2026-12-31: the review checklist header is the SAME row anatomy as a changed
+       file — it no longer stacks the subject over the directory. One line, the
+       directory yields first (flex-shrink 2) and ellipsizes. */
+    .gitsc .gitrv-ch { gap: 4px; padding: 3px 6px; }
+    .gitsc .gitrv-subj { flex: 0 1 auto; white-space: nowrap; }
+    .gitsc .gitrv-dir { flex: 0 2 auto; padding-left: 0; }
     .gitsc .gitrv-note { padding-left: 28px; }
   }
-  /* A commit row opens its files NESTED under it (one level of indentation). */
-  .gitsc .gitgchev { width: 9px; font-size: 9px; color: var(--muted); flex: 0 0 auto; }
+  /* A commit row opens its files NESTED under it (one level of indentation).
+     2026-12-31 (operator: *"anche le frecce di expand collapse le rimuoverei da GRAPH
+     occupano spazio orizzontale (la loro funzione rimane … basta cliccare sul nodo per
+     espanderlo come ora)"*): the 9px ▸/▾ column is GONE. The whole row is the target
+     (`role="button"` + `aria-expanded` + its own click handler), so every graph row
+     reclaims 9px plus a gap of text width. The day header and the WIP row carried the
+     same empty span for alignment and lost it in the same change. */
   /* 2026-12-09: the expanded commit's file block is BETWEEN two graph rows. It
      now paints the lanes the commit continues in a left gutter, so opening a
      commit no longer cuts every line for the block's height. */
@@ -3580,9 +3654,11 @@
   /* 2026-12-12 (operator: "the git colored lines appear discontinuous"): the block's
      lane gutter must start where the ROW's lane SVG starts, or opening a commit
      shifts every continued line sideways (measured: row lane x=85, block lane x=58,
-     a 27px jump under the selected commit). The row's offset is its 4px padding +
-     the 9px chevron + the row gap; the gap changes to 5px on a phone, so both below. */
-  .gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 21px; }
+     a 27px jump under the selected commit). 2026-12-31: the row's offset is now its
+     4px padding + the row gap ALONE — the 9px chevron that used to sit before the lane
+     is gone — so the gutter keeps the same arithmetic (row padding + gap) and the
+     files keep their one level of nesting through `.gitcfin`'s own 16px. */
+  .gitsc .gitcfiles.gitcfiles-lanes { box-sizing: border-box; padding-left: 12px; }
   .gitsc .gitcfgut { flex: 0 0 auto; display: block; }
   .gitsc .gitcflanes { display: block; height: 100%; }
   .gitsc .gitcfin { flex: 1 1 auto; min-width: 0; margin-left: 8px; padding-left: 8px;
@@ -3598,8 +3674,13 @@
   .gitsc .gen-bar .gen-spark:hover { background: var(--hover); }
   .gitsc .git-cap { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px;
     color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  /* 2026-12-31 (same phone screenshot): 'this branch is not on the remote — Publish
+     sends it and sets its upstream' wrapped into a paragraph under a list that was
+     itself the whole panel. ONE clamped line; the full sentence lives in `title`. */
+  .gitsc .remaining.githint { white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
   .gitsc .gitrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px;
-    border-radius: 6px; min-height: 24px; }
+    border-radius: 6px; min-height: 24px; flex-wrap: nowrap; }
   .gitsc .gitrow:hover { background: var(--hover); }
   /* 2026-12-18 (operator, phone screenshot: the TO SYNC list eats the panel):
      sync rows are ONE compact line — subject truncated with ellipsis, sha right. */
@@ -3613,7 +3694,7 @@
   .gitsc .gitchip.g-A, .gitsc .gitchip.g-U { color: var(--ok); }
   .gitsc .gitchip.g-D, .gitsc .gitchip.g-X { color: var(--err); }
   .gitsc .gitname { cursor: pointer; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; }
+    white-space: nowrap; min-width: 0; }
   .gitsc .gitname:hover { text-decoration: underline; }
   .gitsc .gitdir { color: var(--muted); font-size: 11px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
@@ -3623,6 +3704,14 @@
   .gitsc .gitstat .d { color: var(--err); }
   .gitsc .gita { height: 22px; min-width: 22px; padding: 0 4px; font-size: 11px; opacity: .75; }
   .gitsc .gitrow:hover .gita { opacity: 1; }
+  /* 2026-12-31 (operator, phone screenshot: each changed file cost three lines with two
+     oversized square buttons): the row's stage/discard verbs are GLYPHS — a 24x24 box
+     (the 39b4919681df a11y floor) with the padding dropped, instead of inheriting
+     `#inspector button.ghost`'s 28px / 10px-padding button. Same anatomy as the
+     panel's `.git-ic` icons, so the row reads as one dense line of files. */
+  .gitsc .gitrow .gita, #inspector .gitsc .gitrow .gita { width: 24px; height: 24px;
+    min-width: 24px; min-height: 24px; padding: 0; flex: 0 0 auto; display: inline-flex;
+    align-items: center; justify-content: center; }
   .gitsc.wide { gap: 10px; }
   .gitsc .gitgrow { display: flex; align-items: center; gap: 8px; padding: 1px 4px;
     /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag …
@@ -3642,10 +3731,14 @@
      padding left a 2px break between two consecutive rows of the same lane, so a lane
      read as a dashed line. Graph rows keep horizontal padding only. */
   .gitsc .git-graph > .gitgrow { padding-top: 0; padding-bottom: 0; }
-  /* 2026-12-07 (operator: *"linee continue no spezzate"*): a graph row is EXACTLY the
+  /* 2026-12-07 (operator: *"linee continue no spezzate"*): a graph row must be the
      lane SVG's height. If the row grew past 44px the line drawn to the SVG's bottom
-     edge stopped short of the next row's top edge, leaving a seam in the lane. */
-  .gitsc .git-graph > .gitgrow.gitg2 { height: 44px; }
+     edge stopped short of the next row's top edge, leaving a seam in the lane.
+     2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
+     version and not the desktop? They shall be equal"*): the 44px is now a FLOOR at
+     EVERY width — the wrap mode may grow the row — and the lane still spans it,
+     because the CELL stretches and the svg is `height: 100%` of that cell. */
+  .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
   /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
      entrambi"* — *"disc lines only in mobile"*): the lane SVG of EVERY graph row is
      drawn 44px tall (`_GIT_ROW_H`, 20-git.js:597) and the row clips it
@@ -3654,16 +3747,28 @@
      at the real bottom edge — and the next row started 44px lower, leaving a seam
      that reads as a DASHED line. Desktop hid it because its rows are two-line;
      a phone renders single-line rows, so the seam surfaced there only. The row and
-     the SVG now share ONE height: the geometry cannot disagree with the drawing. */
-  .gitsc .git-graph > .gitgrow { height: 44px; }
-  .gitsc .gitgsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    flex: 1; min-width: 0; }
+     the SVG now share ONE height: the geometry cannot disagree with the drawing.
+     2026-12-31: that shared height is the 44px FLOOR (`min-height`) plus `height:
+     auto`, at EVERY width, so a wrapped row grows and its lane grows with it. */
+  .gitsc .git-graph > .gitgrow { height: auto; min-height: 44px; }
+  /* 2026-12-31: the commit subject WRAPS at every width — that is the default (wrap)
+     mode the graph bar's toggle switches off; the one-line mode re-imposes `nowrap`
+     + ellipsis on it further down. 2026-12-26 (operator: *"show all data … many info
+     may go newline if forced not seeable in squeezed layout"*) is the contract this
+     serves: the subject is prose, and a narrow column wraps it instead of cutting it. */
+  .gitsc .gitgsub { flex: 1 1 auto; min-width: 0; white-space: normal;
+    overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .gitsc .gitgmeta { color: var(--muted); font-size: 10px; white-space: nowrap;
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
     font-family: var(--mono); }
   /* 2026-12-07 (operator: *"deve essere identico"*): GitLens' two-line row —
      [avatar | merge glyph] subject, then chips · sha · author · relative time. */
   .gitsc .gitgb { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+  /* NOT `flex-wrap: wrap`: the subject wraps INSIDE its own box (`white-space:
+     normal`), so line 1 keeps the avatar/merge glyph BESIDE it. A wrapping flex
+     line would instead push the 18px icon onto a line of its own as soon as the
+     subject's max-content width exceeded the row (measured live 2026-12-31: the
+     avatar orphaned on line 2 and every wrapped row grew a third text line). */
   .gitsc .gitgl1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
   /* 2026-12-08 (operator: *"i balloon piccoli che se passo sopra si apre la nota"*):
      Excel's cell-comment marker — a small amber balloon beside a commit that carries an
@@ -3672,7 +3777,8 @@
     color: var(--warn); cursor: help; opacity: .85; }
   .gitsc .gitnote:hover { opacity: 1; }
   .gitsc .gitnote svg { display: block; fill: currentColor; }
-  .gitsc .gitgl2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .gitsc .gitgl2 { display: flex; flex-wrap: wrap; row-gap: 1px;
+    align-items: center; gap: 6px; min-width: 0; }
   .gitsc .gitgav { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
     font: 700 9px/1 var(--mono); color: var(--muted); background: var(--hover);
@@ -3717,28 +3823,44 @@
      they run into the centre, where the node paints over their ends. */
   .gitsc .gitgcell { position: relative; flex: 0 0 auto; display: block; }
   .gitsc .gitgcell > .gitg { display: block; }
+  /* 2026-12-31: the CELL stretches to the row (the row centres its items, so the
+     stretch is explicit) and the lane svg is 100% of that definite height, so the
+     lane spans whatever height the row has — 44px or a wrapped 160px — at EVERY
+     width. A percentage height resolves against the CELL, never the content-height
+     row (proven live 2026-12-26). */
+  .gitsc .git-graph > .gitgrow .gitgcell { align-self: stretch; }
+  .gitsc .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
   .gitsc .gitgnode { position: absolute; left: 0; top: 50%;
     transform: translateY(-50%); pointer-events: none; }
   /* 2026-12-07 (operator: *"mancano i working changes"*): GitLens' Working Changes
      node — a DOTTED circle on the branch's own column (the `.gl`/`.gl-N` rules
      already give it the lane's stroke and no fill), the label italic like
      GitLens' uncommitted node. */
-  .gitsc .gitg .gwc { stroke-dasharray: 2.5 2.5; }
-  .gitsc .gitgrow.gitwc .gitwc-label { font-style: normal; font-weight: 800;
-    letter-spacing: .04em; }
+  .gitsc .gitgnode .gwc { stroke-dasharray: 2.5 2.5; }
+  /* 2026-12-31: the label is a fixed WORD, never an elastic field — it keeps its own
+     width at EVERY width. It carries the SUBJECT class (`.gitgsub`), which is elastic
+     (`flex: 1 1 auto; white-space: normal`) and squeezed "WIP" to nothing outside the
+     phone block (measured live at 700px: width 0). The phone block's own rule stays. */
+  .gitsc .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; font-style: normal;
+    font-weight: 800; letter-spacing: .04em; }
   /* 2026-12-07 (operator: *"WIP va dentro un text box … quello WIP dell'altro non
      può stare diretto ma di lato che spezza la linea"*): the uncommitted node's
      label is a framed CARD (a real text box), but the frame wraps ONLY the TEXT
      (`.gitwcbox`) — the lanes ride OUTSIDE it on the left and stay continuous, so a
-     worktree's card never sits over the main line. The row is EXACTLY the lane
-     height (44px) so the dotted node's line reaches the commit below with no seam. */
-  .gitsc .git-graph > .gitgrow.gitwc { height: 44px; }
+     worktree's card never sits over the main line. The row keeps the 44px lane
+     FLOOR at every width (2026-12-31), so the dotted node's line reaches the commit
+     below with no seam. */
+  .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
   /* `flex: 0 1 auto` (NOT `1`): the frame must HUG its text — a growing box would
      stretch the border across the whole row, which is not "the frame wraps ONLY the
      text" and not the card the operator asked for. It may still SHRINK (`1`) so a
-     long branch name ellipsises inside the row instead of overflowing it. */
-  .gitsc .gitwcbox { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto;
-    min-width: 0; height: 32px; padding: 0 10px; box-sizing: border-box;
+     long branch name ellipsises inside the row instead of overflowing it.
+     2026-12-31 (operator, desktop screenshot: the card showed `W` + cut chips — the box
+     clipped its own content): the box WRAPS its content and grows past the 32px floor
+     instead of clipping. With room the card is unchanged (one line, 32px). */
+  .gitsc .gitwcbox { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+    flex: 0 1 auto; min-width: 0; height: auto; min-height: 32px; padding: 0 10px;
+    box-sizing: border-box;
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line-2));
     background: color-mix(in srgb, var(--ok) 8%, transparent); }
@@ -3818,7 +3940,7 @@
      anatomy — a MERGE is a HOLLOW ring (the lane passes under it, the row reads
      lighter), its message is indented, and the checkout's own commit carries a grey
      `HEAD` chip. A plain commit keeps the solid dot. */
-  .gitsc .gitg .gdm { fill: none; stroke-width: 2.6; }
+  .gitsc .gitgnode .gdm { fill: none; stroke-width: 2.6; }
   .gitsc .gitgrow.gitgmerge .gitgb { padding-left: 10px; }
   .gitsc .githead { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .04em;
     padding: 0 5px; border-radius: 4px; color: var(--muted); border: 1px solid var(--line-2); }
@@ -3834,9 +3956,16 @@
        ref. */
     flex: 0 0 auto; }
   /* 2026-12-05: the row's refs live in ONE container, so the phone can keep a single
-     chip and leave the subject readable; the container's tooltip names every ref. */
+     chip and leave the subject readable; the container's tooltip names every ref.
+     2026-12-31 (operator, desktop screenshot: every chip was CUT mid-token — "Experi-
+     mental-Ref", "7b7fa9a" — with no ellipsis): the container gives width back and its
+     chips FLOW inside it, at EVERY width. `flex: 0 0 auto` kept the container at its
+     max-content width, so a narrow panel (the 641–860px band, where the app already
+     wears its phone chrome but the graph's ≤640px rules do not apply) ran the chips
+     past the row and the row clipped them. With room, nothing changes: the container
+     takes its content width and never wraps. */
   .gitsc .gitgrefs { display: inline-flex; align-items: center; gap: 4px;
-    flex: 0 0 auto; min-width: 0; }
+    flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
   /* 2026-12-18 (operator, beside GitLens': *"i don't see origins"*): a remote-tracking
      chip keeps its `origin/` prefix and reads DASHED and a touch dimmer, so a fetched
      branch is told apart from a checked-out one; `+N` is the overflow chip whose tooltip
@@ -3880,7 +4009,8 @@
        the rows above/below (measured lane x: 85 rows vs 89.5 day header). Three
        pixels are enough to read as a break in every lane at every separator. */
     .gitsc .gitgday { gap: 5px; }
-    .gitsc .gitcfiles.gitcfiles-lanes { padding-left: 18px; }
+    /* 2026-12-31: 4px row padding + the phone's 5px row gap (the 9px chevron is gone). */
+    .gitsc .gitcfiles.gitcfiles-lanes { padding-left: 9px; }
     .gitsc .git-graph > .gitgrow .gitgmeta { display: inline-flex; white-space: normal; }
     /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag"*
        and, one row lower, a subject squeezed to `merg…`): on a phone both ref chips
@@ -3889,8 +4019,8 @@
        third of the row so the commit is still identifiable. */
     .gitsc .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0; max-width: none;
       white-space: normal; word-break: break-all; }
-    .gitsc .git-graph > .gitgrow .gitgsub { flex: 1 1 auto; min-width: 0;
-      white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+    /* the subject's own wrap/flex is the base rule (2026-12-31): the phone does not
+       restate it — one home for the wrap, one for the one-line mode. */
     /* 2026-12-09 (operator, second phone screenshot, still wrong: *"ancora sbagliati
        entrambi"*): the WIP label is `<span class="gitgsub gitwc-label">WIP</span>` —
        it carries the SUBJECT class, so a rule IN THE WIP BLOCK below stretches the
@@ -3931,7 +4061,7 @@
      makes possible without growing the row past a thumb's target. */
   .gitsc .gitgrow .gitname { min-width: 0; }
   @media (max-width: 640px) {
-    .gitsc .gitrow { min-height: 0; padding: 4px 6px; align-items: flex-start; }
+    .gitsc .gitrow { min-height: 0; padding: 2px 4px; align-items: center; }
     .gitsc .gitgrow { padding: 4px; align-items: flex-start; }
     /* 2026-12-09 (operator, phone screenshot: *"disc lines only in mobile"*): the rule
        above turns EVERY graph row to `align-items: flex-start` — right for a commit
@@ -3984,35 +4114,18 @@
     .gitsc .gitrow .gitstat, .gitsc .gitgrow .gitstat { flex: 0 0 auto; }
     .gitsc .gitrow .git-sync-chip, .gitsc .gitgrow .git-sync-chip { margin-top: 2px; }
     /* 2026-12-26 (operator: *"show all data … may go newline if forced not
-       seeable in squeezed layout"*): a graph row GROWS past the 44px lane
-       height and its text wraps instead of truncating. The lane SVG (a viewBox
-       with preserveAspectRatio="none", 20-git.js) stretches to the row's full
-       height, so the geometry still agrees with the drawing — the invariant
-       now reads "the SVG spans the row", not "the row is 44px". The chips
-       become TEXT: no box, no border, no padding — each segment keeps its
-       colour (lane hue for a ref, kind colour for the actor, green for a
-       merged life) and the segments read as one flowing, `·`-separated text. */
-    .gitsc .git-graph > .gitgrow { height: auto; min-height: 44px; }
-    /* the WIP and commit rows carry their OWN 44px rules at HIGHER specificity
-       (`.gitgrow.gitwc` / `.gitgrow.gitg2`) — the generic override above loses to
-       both, which is exactly what the first live shot showed (rows stuck at 44px,
-       bodies painting over the next row). These two match that specificity. */
-    .gitsc .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
-    .gitsc .git-graph > .gitgrow.gitg2 { height: auto; min-height: 44px; }
-    /* The stretch lands on the CELL (`.gitgcell`, a stretched flex item with a
-       definite height), so the lane svg's `height: 100%` resolves against the
-       CELL — not against the content-height row, where a percentage used to
-       fall back to the svg's 44px attribute (proven live 2026-12-26). The
-       NODE layer (`.gitgnode`) is NOT stretched: it stays 44px tall, centred
-       on the cell, so the dot is the same shape on a 44px row and a 160px one. */
-    .gitsc .git-graph > .gitgrow .gitgcell { align-self: stretch; }
-    .gitsc .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
-    .gitsc .git-graph > .gitgrow .gitgl1 { flex-wrap: wrap; }
+       seeable in squeezed layout"*): on a phone the graph row's chips become
+       TEXT — no box, no border, no padding — each segment keeping its colour
+       (lane hue for a ref, kind colour for the actor, green for a merged life),
+       so the segments read as one flowing, `·`-separated text.
+       2026-12-31: the row's GROWTH and the lane's STRETCH are no longer phone
+       rules — they are the graph's wrap mode at every width (see `.gitgrow` /
+       `.gitgcell` in the base block). What stays phone-only is this density:
+       the segment texts, the tighter leading, the hidden spacer. */
     /* 2026-12-26 (operator: *"wasted space"*): the wrapped subject/meta text
        inherits the app leading (~1.46); 1.3 keeps every line — nothing is
        truncated — and spends the difference (a 4-line subject sheds ~8px). */
     .gitsc .git-graph > .gitgrow .gitgb { line-height: 1.3; }
-    .gitsc .git-graph > .gitgrow .gitgl2 { flex-wrap: wrap; row-gap: 1px; }
     .gitsc .git-graph > .gitgrow .gitgl2 .u-f1 { display: none; }
     .gitsc .git-graph > .gitgrow .gitref,
     .gitsc .git-graph > .gitgrow .gitgactor,
@@ -4064,6 +4177,169 @@
      use a DEDICATED six-hue palette (`--br0..5`), vivid on the dark surfaces and
      deepened on the three light themes so each hue keeps AA. Tags keep the panel
      accent: a release is not a branch. */
+  /* 2026-12-30 (operator: *"a mode (button in source panels?) to put comments on
+     branch trees in one line (not wrapped) … so that in non-wrap mode, I can see much
+     more compact lines. in mobile mode"*). The wrapping contract (2026-12-26: show every
+     datum, let the row grow) stays the DEFAULT and stays the wrap mode. This is the
+     other half of the toggle: `#gitPanel.git-oneline` puts a commit row back on ONE
+     line — same data, same chips, nothing hidden — and keeps the 44px lane geometry.
+     2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
+     version and not the desktop? They shall be equal"*): the mode was PHONE-ONLY, on the
+     argument that a desktop row never wrapped so the control would be dead. The wrap
+     mode is now the default at EVERY width (the base `.gitgsub`/`.gitgl1`/`.gitgl2`
+     rules), so the mode applies at every width too. Declared after the ≤640px block so
+     the mode wins the cascade where both apply. */
+  /* 2026-12-30 (operator: *"the source panel one line no wrap view is not done
+     correctly aesthetic"*, phone screenshot showing the subject painted OVER the
+     author chip). ONE line per commit at the SAME 44px lane geometry, every datum
+     still in the DOM. The phone's two-line anatomy is what made a row 84-99px;
+     this mode folds the SAME fields back into the 44px contract by letting each
+     one ellipsize instead of hiding it.
+     Measured at 390px BEFORE this rewrite (scratch probe): the subject box ran
+     [81,272] inside a [57,248] line — 18px OVER the actor chip — and `.gitgau` /
+     `.gitgtime` spilled past the row. Cause: `.gitgsub` was `flex: 1 0 auto`
+     (shrink weight 0) on a nowrap line whose PARENT still took the flex item's
+     automatic minimum size (437px measured inside a 328px `.gitgb`), so nothing
+     could give width back. AFTER: row 44px, subject 304px ellipsized, refs 135px,
+     meta 130px, zero overlapping boxes, zero spill. */
+  /* min-height, not height: the 44px lane contract is a FLOOR — a scaled font
+     (review ai:1:1) must be able to grow the row instead of being clipped. */
+  .gitsc.git-oneline .git-graph > .gitgrow,
+  .gitsc.git-oneline .git-graph > .gitgrow.gitg2,
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc { height: auto; min-height: 44px; }
+  .gitsc.git-oneline .git-graph > .gitgrow { align-items: center; }
+  /* the two lines of the commit stay two lines (they FIT in 44px): line 1 subject,
+     line 2 chips + sha/author/age — the desktop anatomy, unwrapped. */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgb {
+    flex-direction: column; align-items: stretch; justify-content: center;
+    gap: 1px; line-height: 1.25; }
+  /* `flex: 0 0 auto` is what makes each line take the COLUMN's width: a nowrap
+     flex line otherwise reports its intrinsic 437px and the subject never shrinks
+     (measured), even with min-width:0 on the line itself. */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgl1 { flex: 0 0 auto; flex-wrap: nowrap;
+    min-width: 0; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgl2 { flex: 0 0 auto; flex-wrap: nowrap;
+    min-width: 0; max-width: none; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgsub {
+    flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
+  /* the ref chips keep their names: they yield width after the subject, one line only.
+     2026-12-31: they must EACH be able to give that width back — `flex: 0 0 auto` on a
+     chip made the CONTAINER absorb the whole overflow and cut the token mid-word
+     ("Experimental-Ref", "7b7fa9a") with no ellipsis (measured live at 700px: the
+     container hid 106px of its own content). A chip that must yield ellipsizes. */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgrefs {
+    flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  /* sha · author · age keep their column: the id is rigid, the author gives first */
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
+    gap: 5px; overflow: hidden; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgtime { flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; }
+  .gitsc.git-oneline .git-graph > .gitgrow .gitgactor { white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  /* a WIP card keeps its one-line shape WHEN IT FITS — the dotted node stays centred.
+     2026-12-31: it may WRAP instead of squeezing (measured live in the mode at 700px:
+     the word "WIP" fell to 17px with 11 hidden, "no changes" to 44px with 29 hidden).
+     A card is one row of the graph; growing it beats clamping its content to `W`. */
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; }
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-owner,
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
+    flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  /* ── end of the graph ONE-LINE mode rules (pins slice on this marker) ── */
+  /* 2026-12-31 (operator: "i want that icon image to be better done … and non-frame. I want
+     a third mode on click on that icon that makes much more compact: one line per text
+     beside the bullet graph so graph lines appear much more compact, that bullet in
+     charts much more close each other. A very compact format, so now three modes of
+     display decided by subsequent clicks on that icon") — the toggle is a FRAMELESS
+     glyph (no border, no box: the state is the glyph + accent colour, like the topbar
+     pills) and it cycles wrap → one-line → DENSE → wrap. The dense block follows the
+     one-line block (same sentinel discipline) and only reclaims height + the second
+     text line: the lane svg stretches to the 22px row and the node layer stays
+     centred, so the lanes stay continuous at the tighter pitch. */
+  .gitsc .gitgbar .gitoneline, #inspector .gitsc .gitgbar .gitoneline {
+    border: 0; background: transparent; box-shadow: none; width: 28px; height: 28px;
+    min-width: 28px; min-height: 28px; padding: 0; color: var(--dim); }
+  .gitsc .gitgbar .gitoneline:hover, #inspector .gitsc .gitgbar .gitoneline:hover {
+    background: var(--hover); color: var(--txt); }
+  .gitsc .gitgbar .gitoneline svg { display: block; width: 18px; height: 18px; }
+  .gitsc .gitgbar .gitoneline[aria-pressed="true"] { color: var(--acc);
+    background: color-mix(in srgb, var(--acc) 16%, transparent); }
+  .gitsc .gitgbar .gitoneline:focus-visible { outline: 2px solid var(--acc);
+    outline-offset: 1px; }
+  .gitsc.git-dense .git-graph > .gitgrow,
+  .gitsc.git-dense .git-graph > .gitgrow.gitg2,
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc { height: auto; min-height: 22px; }
+  /* the lane cell's svg carries height="44" — without an explicit cell height the
+     cell's intrinsic size holds the row at 44px (measured: dense rows stayed 44px).
+     The svg stretches to the cell, the node layer stays centred on it. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgcell { height: 22px; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgb { flex-direction: row;
+    align-items: center; gap: 6px; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgl1 { flex: 1 1 auto; min-width: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgl2 { display: contents; }
+  /* the avatar/merge glyph (`.gitgav` — `_gitAvatar`/`_gitMergeGlyph`, 20-git.js) is
+     chrome, not data: dense drops it so the subject owns the line. The selection tick
+     (`.gitgselmark`) is a row-level child, not part of line 1, and stays. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgl1 .gitgav { display: none; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitgmerge .gitgb { padding-left: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgsub { flex: 1 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    overflow-wrap: normal; word-break: normal; }
+  .gitsc.git-dense .git-graph > .gitgrow .u-f1 { display: none; }
+  /* dense folds line 2 into line 1, so it needs the one-line mode's yield rules too:
+     without them the refs wrap to a second line and the meta spills (measured at
+     390px: rows 58-75px and overflowing). Same contract as `.git-oneline`. */
+  /* the refs keep a FLOOR: measured at 390px the last row's refs collapsed to 1px
+     (an empty 1px chip left beside the meta, reading as a gap) while the subject
+     still held 195px. The subject is the elastic field; a ref yields to 44px and
+     then stops, so a branch name stays readable. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; min-width: 44px;
+    flex-wrap: nowrap; overflow: hidden; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  /* 2026-12-31 (operator: *"text is weird in new modality"*): measured at 390px with
+     the meta shrinkable, the AUTHOR and the TIME collapsed to ZERO width (`gitgau`
+     0x13, `gitgtime` 0x13) while the subject still held 180px — the row printed a
+     sha followed by nothing. The identifiers no longer yield: the subject ellipsizes
+     first, then the refs; sha · author · time keep their width. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto;
+    min-width: 0; margin-left: auto; gap: 5px; overflow: hidden; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 40px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgtime { flex: 0 0 auto;
+    white-space: nowrap; }
+  /* 2026-12-31 (operator: *"in dense mode … the codes eat the row's scarce horizontal
+     space and truncate every row"*): the commit's WORKER code — the green ORIGIN SESSION
+     id (or the `A<n>` agent code) the row prints through `_gitActorChip` — is HIDDEN in
+     dense so the subject owns the line. The mode is a CLASS on `#gitPanel` toggled WITHOUT
+     a re-render, so the chip MUST stay in the DOM and be hidden by CSS (never omitted by
+     the row builder); EVERY non-dense mode (wrap, one-line) keeps it visible. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgactor { display: none; }
+  /* 2026-12-31 (operator: *"wip detach lines"*): measured in dense at 390px the day
+     row was 16px tall while its lane svg is 22px (laneTop -3, gapToPrev -3: the line
+     jumped ±3px at every header), the WIP row was 34px (its `.gitwcbox` keeps a 32px
+     min-height) while the cell was pinned to 22px (nodeOff -6, gapToPrev 12: the lane
+     broke 12px under the card), and the WIP label clipped to 19px because the dense
+     `.gitgsub` rule outranked `.gitwc-label`. Dense now keeps ONE 22px pitch for ALL
+     three row kinds: day row 22, the WIP card a single 22px line, the label rigid. */
+  .gitsc.git-dense .gitgday { height: 22px; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwcbox {
+    height: 22px; min-height: 0; flex-wrap: nowrap; min-width: 0; overflow: hidden;
+    padding-top: 0; padding-bottom: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; }
+  /* 2026-12-31 (operator, same order): the WIP row's AGENT code — the `A<n>` owner chip
+     (`repogit` `owner_label`) — is HIDDEN in dense too, kept in the DOM and shown in every
+     non-dense mode, so a dense WIP row carries data, not the code that ate the line. */
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-owner { display: none; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 1 auto;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* ── end of the graph DENSE mode rules (pins slice on this marker) ── */
   .br-0 { --brc: var(--br0); }
   .br-1 { --brc: var(--br1); }
   .br-2 { --brc: var(--br2); }
@@ -4098,32 +4374,40 @@
      read as the line riding the node. An OPAQUE centre (the panel background) makes the
      dotted circle sit ON TOP of the lane — a real waypoint the line meets, not a ring it
      passes through. Higher specificity than `.gl` so it wins on the same element. */
-  .gitsc .gitg .gl.gwc { fill: var(--bg); stroke-width: 2.2; }
-  .gitsc .gitg .gl-0 { stroke: var(--br0); }
-  .gitsc .gitg .gl-1 { stroke: var(--br1); }
-  .gitsc .gitg .gl-2 { stroke: var(--br2); }
-  .gitsc .gitg .gl-3 { stroke: var(--br3); }
-  .gitsc .gitg .gl-4 { stroke: var(--br4); }
-  .gitsc .gitg .gl-5 { stroke: var(--br5); }
-  .gitsc .gitg .gl-6 { stroke: var(--br6); }
-  .gitsc .gitg .gl-7 { stroke: var(--br7); }
-  .gitsc .gitg .gl-8 { stroke: var(--br8); }
-  .gitsc .gitg .gl-9 { stroke: var(--br9); }
-  .gitsc .gitg .gl-10 { stroke: var(--br10); }
-  .gitsc .gitg .gl-11 { stroke: var(--br11); }
-  .gitsc .gitg .gd { stroke: var(--bg); stroke-width: 2; }
-  .gitsc .gitg .gd-0 { fill: var(--br0); }
-  .gitsc .gitg .gd-1 { fill: var(--br1); }
-  .gitsc .gitg .gd-2 { fill: var(--br2); }
-  .gitsc .gitg .gd-3 { fill: var(--br3); }
-  .gitsc .gitg .gd-4 { fill: var(--br4); }
-  .gitsc .gitg .gd-5 { fill: var(--br5); }
-  .gitsc .gitg .gd-6 { fill: var(--br6); }
-  .gitsc .gitg .gd-7 { fill: var(--br7); }
-  .gitsc .gitg .gd-8 { fill: var(--br8); }
-  .gitsc .gitg .gd-9 { fill: var(--br9); }
-  .gitsc .gitg .gd-10 { fill: var(--br10); }
-  .gitsc .gitg .gd-11 { fill: var(--br11); }
+  .gitsc .gitgnode .gl.gwc { fill: var(--bg); stroke-width: 2.2; }
+  /* 2026-12-31 (operator, dark theme: the graph's commit NODES read as black dots on the
+     near-black panel while the lanes stayed coloured): the node layer is its own svg
+     (`.gitgnode`), so any hue/fill rule written for the lane svg (`.gitg`) never matched
+     it and the circles fell back to the SVG default `fill: black`. Every rule below that
+     paints a NODE is scoped to the real element — the dot (`.gd`/`.gd-N`), the merge ring
+     (`.gdm`) and the WIP node (`.gl.gwc`) — while the lane hue (`.gl-N`, shared by lanes,
+     the merge ring's stroke and the WIP node) is no longer pinned to `.gitg`. Same `--brN`
+     tokens as the lanes, so the nodes now follow every theme like the panels do. */
+  .gitsc .gl-0 { stroke: var(--br0); }
+  .gitsc .gl-1 { stroke: var(--br1); }
+  .gitsc .gl-2 { stroke: var(--br2); }
+  .gitsc .gl-3 { stroke: var(--br3); }
+  .gitsc .gl-4 { stroke: var(--br4); }
+  .gitsc .gl-5 { stroke: var(--br5); }
+  .gitsc .gl-6 { stroke: var(--br6); }
+  .gitsc .gl-7 { stroke: var(--br7); }
+  .gitsc .gl-8 { stroke: var(--br8); }
+  .gitsc .gl-9 { stroke: var(--br9); }
+  .gitsc .gl-10 { stroke: var(--br10); }
+  .gitsc .gl-11 { stroke: var(--br11); }
+  .gitsc .gitgnode .gd { stroke: var(--bg); stroke-width: 2; }
+  .gitsc .gd-0 { fill: var(--br0); }
+  .gitsc .gd-1 { fill: var(--br1); }
+  .gitsc .gd-2 { fill: var(--br2); }
+  .gitsc .gd-3 { fill: var(--br3); }
+  .gitsc .gd-4 { fill: var(--br4); }
+  .gitsc .gd-5 { fill: var(--br5); }
+  .gitsc .gd-6 { fill: var(--br6); }
+  .gitsc .gd-7 { fill: var(--br7); }
+  .gitsc .gd-8 { fill: var(--br8); }
+  .gitsc .gd-9 { fill: var(--br9); }
+  .gitsc .gd-10 { fill: var(--br10); }
+  .gitsc .gd-11 { fill: var(--br11); }
   /* The commit hover card: the WHOLE message in the panel's tokens, floating above
      every surface (the inspector is narrow, the window is modal). Anatomy follows
      Trae's commit card: an author avatar + "5 minutes ago (November 28, 2026 at 8:27 PM)"
@@ -4193,15 +4477,27 @@
       max-height: 100vh; border-radius: 0; }
   }
   /* 2026-12-10 (operator: the Source Control view is terrible in mobile mode):
-     at low width stack what was side-by-side, one below the other. The top bar
-     wraps with the branch picker on its own line; file rows wrap their meta
-     under the name; the compare diff collapses to one column. Desktop untouched. */
+     at low width stack what was side-by-side, one below the other — the top bar
+     with its branch picker and the compare diff (one column).
+     2026-12-31 (operator, phone screenshot: the Changes list ate the panel): a FILE
+     ROW is NOT stacked any more. Stacking it cost three lines per file (name, the
+     directory alone on line 2, then the stat + the two verbs), so a 9-file change
+     filled the whole rail. The row stays ONE line at every width: the name keeps its
+     width, the directory ellipsizes inline after it, and the verbs stay put. */
   @media (max-width: 700px) {
     .gitsc { gap: 6px; font-size: 11.5px; }
     .gitsc .git-top { flex-wrap: wrap; row-gap: 4px; }
     .gitsc .git-branch { flex: 1 1 100%; max-width: 100%; }
-    .gitsc .gitrow { flex-wrap: wrap; row-gap: 1px; }
-    .gitsc .gitdir { flex: 1 1 100%; }
+    .gitsc .gitrow { gap: 4px; padding: 2px 4px; }
+    /* 2026-12-31 (measured at 390px): the row's spacer kept 87-127px of EMPTY middle
+       while the directory was squeezed to ~87px. The spacer exists to park the stat
+       at the right edge; the directory does that better — it absorbs the free width
+       and ellipsizes. Name hugs its text, the path takes what is left. */
+    .gitsc .gitrow .u-f1 { display: none; }
+    .gitsc .gitname { flex: 0 1 auto; }
+    .gitsc .gitdir { flex: 1 2 auto; }
+    /* a ROOT file (no directory span) still parks its stat at the right edge */
+    .gitsc .gitrow .gitstat { margin-left: auto; }
     .diffhead, .diffrow { grid-template-columns: 1fr; }
   }
   /* JAG-127e: in-app image preview — clicking an image URL in a reply opens it
@@ -4307,9 +4603,20 @@
   /* 2026-11-05: on a phone the 19-item nav is a SELECT, not a strip that scrolls
      sideways — the media query below swaps them (one control, never two rows). */
   #settingsWin .sw-nav-sel { display: none; }
-  .diag-badge { padding: 4px 8px; font-size: 10px; white-space: nowrap; }
-  .diag-badge.error { color: var(--err); border-color: var(--err); }
-  .diag-badge.warning { color: var(--warn); border-color: var(--warn); }
+  /* 2027-01-01 (operator: *"Issue occupa troppo spazio nella top bar … va fatto a icona
+     e ristretto spazio tra icone per farlo entrare in mobile senza scroll … il numero
+     delle issue che appare e il colore giallo rosso del numero"*): the pill is an ICON
+     now — the triangle is the glyph, the COUNT is the only text, and the SEVERITY is
+     the number's colour (red = error, yellow = warning). Same 26x26 box as its
+     neighbours in the phone rail, so it can never push the row into a scroll. */
+  .diag-badge { display: inline-flex; align-items: center; justify-content: center;
+    gap: 2px; padding: 0 6px; height: 26px; min-height: 26px; font-size: 11px;
+    font-weight: 700; white-space: nowrap; }
+  .diag-badge .dbg-ico { width: 15px; height: 15px; flex: 0 0 auto; }
+  .diag-badge .dbg-n { line-height: 1; font-variant-numeric: tabular-nums; }
+  .diag-badge.error { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+  .diag-badge.warning { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+  .diag-badge[hidden] { display: none; }
   .diag-issue { border-left: 1px solid var(--warn); margin-bottom: 8px; }
   .diag-issue.error { border-left-color: var(--err); }
   .diag-issue.info { border-left-color: var(--acc); }
@@ -5310,6 +5617,17 @@
   #topbar .topTabs { margin-right: 4px; }
   #topbar .pill.sbox { background: transparent; border-color: transparent; padding: 4px 8px; }
   #topbar .pill.sbox:hover { background: var(--hover); border-color: var(--line); }
+  /* 2026-12-30 (operator: *"I can't understand if it's now on or off, it's not clear"*):
+     the remains pill's ON/OFF pair lives AFTER the `.pill.sbox` reset above, because
+     that reset (`background: transparent`) is what silently repainted the old 16%
+     tint away — measured computed background was transparent in BOTH states. ON is a
+     solid accent fill with a dark-ink glyph; OFF stays the bare outline. Same
+     specificity as the rules at the top of the file, later order wins. */
+  #topbar #remainsPill[aria-pressed="false"] { background: transparent; border-color: transparent; color: var(--dim); }
+  #topbar #remainsPill[aria-pressed="false"] svg { opacity: .55; }
+  #topbar #remainsPill[aria-pressed="true"] { background: var(--acc); border-color: var(--acc); color: var(--bg); }
+  #topbar #remainsPill[aria-pressed="true"] svg { opacity: 1; }
+  #topbar #remainsPill[aria-pressed="true"]:hover { background: var(--acc); border-color: var(--acc); color: var(--bg); }
   #topbar #palette-open {
     height: 30px; min-height: 30px; padding: 0 10px; border-radius: var(--r-sm);
     background: transparent; border-color: transparent; color: var(--dim); font-size: 12px; }
@@ -5878,8 +6196,11 @@
       padding: 6px 0; gap: 4px; z-index: 26;
       overflow: hidden;
     }
-    #topbar .logo { font-size: 0; padding: 0; margin: 0; }
+    /* 2026-12-30 (operator: on mobile the Longrun LOGO must DISAPPEAR — it eats top-bar
+       space): the rail is 44 px wide and the wordmark was still taking a row of it. */
+    #topbar .logo { font-size: 0; padding: 0; margin: 0; display: none; }
     #topbar .logo svg { width: 20px; height: 20px; vertical-align: 0; }
+    #topbar #remainsPill { padding: 0; width: 30px; height: 26px; min-height: 26px; }
     #topbar #topTabs { display: flex; flex-direction: column; gap: 2px; margin: 0; }
     #topbar #topTabs .ttab {
       width: 34px; height: 30px; min-height: 30px; padding: 0;
@@ -5999,6 +6320,24 @@
     #sessBadge { display: none !important; }
   }
 
+  /* ---- ONE glyph size for a control that IS an icon ------------------------
+     2026-12-31 (operator: *"in mobile le icone di +, x etcetera devono essere
+     corrette di dimensione, cosi come tutte le icone"*, and *"anche … la X di
+     chiusura e l'icona ingranaggio troppo piccole, soprattutto in mobile"*).
+     A control drawn as a DRAWN icon renders at its own 17px SVG size; a control
+     drawn as a TEXT glyph (`＋` `✕` `×`) instead kept whatever font its own home
+     gave the button — measured live 2026-12-31: `#plusBtn` 12px, the settings
+     window ✕ 11.5px, the deck panel ✕ 11px, `.cs-x` 12px, `.gb-x` 11px — so every
+     one of them read as a SPECK inside a 26–30px box, worst on a phone where the
+     box grows and the glyph does not. They all carry the icon set's 16px now, so
+     a glyph and a drawn mark of the same control read the same weight at every
+     width. Selectors carry their own home's id where the button-font rule is
+     stronger (the specificity trap the PHONE HEADER block below documents). */
+  #composerBar #plusBtn, #panelView #pvClose, #pvWin .pv-btn,
+  #runsPanelClose, #csClose, #gitWinClose,
+  #settingsWin .sw-head > .ghost, .pick-hd > .ghost, .mj-head > .ghost,
+  .gb-editor-hd .gb-x, .gb-verdict .gb-x, .brbtn { font-size: 16px; line-height: 1; }
+
   /* ---- PHONE HEADER (≤640, portrait) — declared LAST on purpose -------------
      The topbar's geometry is written twice in this sheet (the early layout block
      and the Graphite block at ~1273/~2420). A media query placed between them
@@ -6015,7 +6354,14 @@
               clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
     #sbxPill { padding: 3px 7px; }
     #topbar { padding: 8px 10px; gap: 8px; }
-    #topbar .logo { font-size: 0; }
+    /* 2027-01-01 (measured): `.u-f1` is a zero-WIDTH spacer, but as a flex item it still
+       costs a full gap on both sides — on a phone that is 4px of nothing in a row that
+       must fit. Gone on every phone tier. */
+    #topbar .u-f1 { display: none; }
+    /* 2026-12-30 (operator: on mobile the Longrun LOGO must DISAPPEAR — it eats top-bar
+       space): the wordmark is not SHRUNK to a 20 px mark any more, it is gone, so the bar
+       trades it for real control width on every phone tier below. */
+    #topbar .logo { font-size: 0; display: none; }
     #topbar .logo svg { width: 20px; height: 20px; vertical-align: middle; }
     #topbar .topTabs { margin-right: 0; }
   }
@@ -6025,28 +6371,49 @@
        the tabs, the sandbox dot and the approvals ✓ inside the same 30×30 box, all on one
        baseline. Measured before: 24×30, 24×16, 32×20, 27×30, 27×27, 27×27 with tops at
        11/16/18/11/12 px — a ragged row of six different sizes. */
-    #topbar { gap: 4px; padding: 8px 7px; }
+    /* 2027-01-01 (operator: *"ristretto spazio tra icone per farlo entrare in mobile
+       senza scroll"*): the bar had 3px between boxes and still overflowed at 360 with the
+       issue badge on; 2px + a tighter horizontal padding buys the row back. */
+    #topbar { gap: 2px; padding: 8px 4px; }
     #topbar .logo { padding-right: 0; }
+    /* the issue icon rides THIS bar: same 30px box, glyph 15px, count 11px */
+    #topbar #settingsDiagBadge { width: 30px; min-width: 30px; height: 30px; min-height: 30px;
+      padding: 0; gap: 1px; }
+    #topbar #settingsDiagBadge .dbg-ico { width: 14px; height: 14px; }
+    #topbar #settingsDiagBadge .dbg-n { font-size: 10px; }
     #topbar .brand-wrap { margin-left: -3px; }
     #topbar .brand-menu-btn { width: 30px; height: 30px; min-height: 30px; }
-    #topbar #topTabs .ttab { width: 32px; }
+    #topbar .topTabs { height: 30px; gap: 1px; }
+    #topbar #topTabs .ttab { width: 30px; height: 30px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
-      width: 30px; min-width: 30px; height: 30px; padding: 0; }
+      width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
     #topbar #sbxPill, #topbar #apprPill {
-      width: 30px; height: 30px; min-height: 30px; padding: 0;
+      width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
       justify-content: center; font-size: 0; }
     #topbar #apprPill::before { content: "\2713"; font-size: 12px; line-height: 1; }
+    #topbar #remainsPill { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
+    /* ONE glyph size for every icon in the bar (the ≤340 tier used to drop three of
+       them to 16px while the tab glyphs stayed 17px). */
+    #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
+    #topbar #changelogBtn svg, #topbar #remainsPill svg,
+    #topbar #topTabs .ttab svg { width: 17px; height: 17px; }
   }
   @media (max-width: 360px) and (min-height: 501px) {
     /* 320-360 px: the same anatomy, one step smaller — every box shrinks together, so the
        row keeps ONE baseline instead of mixing sizes. */
-    #topbar { gap: 3px; padding: 8px 6px; }
+    #topbar { gap: 2px; padding: 8px 4px; }
+    #topbar #settingsDiagBadge { width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; }
     #topbar .logo svg { width: 18px; height: 18px; }
     #topbar .brand-menu-btn { width: 28px; height: 28px; min-height: 28px; }
-    #topbar #topTabs .ttab { width: 30px; }
+    #topbar .topTabs { height: 28px; }
+    /* 2027-01-01 (measured): the four tab BOXES stayed 30px wide while every
+       neighbour shrank to 28, which is exactly the 6px that pushed the row (with the
+       issue icon on) past 360. One box size per tier, or the row cannot fit. */
+    #topbar #topTabs .ttab { width: 28px; height: 28px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
-      width: 28px; min-width: 28px; height: 28px; }
-    #topbar #sbxPill, #topbar #apprPill { width: 28px; height: 28px; min-height: 28px; }
+      width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+    #topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+    #topbar #remainsPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
   }
   /* 2026-11-21 (measured defect): at 320 CSS px the bar still carried 348 px with the
      approvals chip visible — 28 px over — and the header scroller clipped the GEAR
@@ -6054,15 +6421,24 @@
      This tier exists only for that case; 360 px phones keep their comfortable 32 px
      tabs. Targets stay >= 24 px (the a11y floor the app already uses in a rail). */
   @media (max-width: 340px) and (min-height: 501px) {
-    #topbar { gap: 2px; padding: 8px 5px; }
+    /* 2027-01-01 (measured at 320 with the issue icon ON): the row ended exactly at the
+       bar edge and still scrolled 4px into the padding — 1px between the 9 boxes buys
+       it back without shrinking any control below the 24px floor. */
+    #topbar { gap: 1px; padding: 8px 3px; }
+    #topbar #settingsDiagBadge { width: 25px; min-width: 25px; height: 25px; min-height: 25px; padding: 0; }
+    #topbar #settingsDiagBadge .dbg-ico { width: 12px; height: 12px; }
     #topbar .logo svg { width: 18px; height: 18px; }
-    #topbar .brand-menu-btn { width: 26px; height: 26px; min-height: 26px; }
-    #topbar #topTabs .ttab { width: 26px; }
+    #topbar .brand-menu-btn { width: 25px; height: 25px; min-height: 25px; }
+    #topbar .topTabs { height: 25px; }
+    /* 2027-01-01 (measured at 320 with the issue icon ON): 4px off the tabs + the
+       zero-width spacer's gap is the 6px the row was over. */
+    #topbar #topTabs .ttab { width: 25px; height: 25px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
-      width: 25px; min-width: 25px; height: 25px; }
-    #topbar #sbxPill, #topbar #apprPill { width: 25px; height: 25px; min-height: 25px; }
+      width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
+    #topbar #sbxPill, #topbar #apprPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
+    #topbar #remainsPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
-    #topbar #changelogBtn svg { width: 16px; height: 16px; }
+    #topbar #changelogBtn svg { width: 17px; height: 17px; }
   }
   /* a54de72b9855: the narrow phone's side room is the cheapest space the model name can
      have — 16 px here, and no control is resized or covered. Declared LAST for the

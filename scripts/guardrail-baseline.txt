@@ -21,6 +21,10 @@
 # line 81, this one is removed here. Measured 304 with
 # `ruff check src/longrun --output-format=json` (the same target and flags
 # scripts/check.sh uses), so the ratchet follows.
+# 2026-12-30: removed the 3 dead textkit placeholder aliases in
+# agent/architect.py (left by 63780fb4; _placeholder_aim_reason delegates to
+# textkit.placeholder_reason) that had pushed the count to 307. Measured
+# 304 with the check.sh ruff invocation — back AT baseline, not below it.
 ruff=304
 # 2026-12-10: healed to the MEASURED value — 93 on base 69f0ba96 (verified on a
 # pristine worktree of the base; voice-origin and voice-agent-dispatch both add 0
@@ -48,7 +52,18 @@ ruff=304
 # 2026-12-28(b) healing arrived with a post-94 merge — two module-global dicts that
 # now need annotations (util/delivery.py `_WATCHING`, util/inbox.py `_WAKE_SCHEDULED`).
 # Annotating those dicts lowers it; the ratchet only goes down.
-mypy=95
+# 2026-12-31: paid DOWN to 93 — annotated the three module globals the 2026-12-29 note
+# named (util/delivery.py `_SENDS`/`_WATCHING`, util/inbox.py `_WAKE_SCHEDULED`), which
+# also clears the stray "Need type annotation" that had pushed the tree to 96. Measured 93
+# with the exact check.sh mypy invocation. The ratchet only goes down.
+# 2026-12-31 (b): healed to the MEASURED value — 94 on base 439c20ec (verified with the
+# project .venv mypy, the exact check.sh invocation, on a pristine `git archive 439c20ec`
+# AND the CLEAN checkout: both read 94, the two error lists IDENTICAL). The +1 over the 93
+# healing arrived with an earlier merge, none of it in a file the per-session full-approval
+# change touches (annotating its own `_SESSION_TRUST_CACHE` keeps it at 94 — that change
+# adds 0; only two pre-existing tools.py lines shifted). Annotating the remaining dicts
+# lowers it; the ratchet only goes down.
+mypy=94
 cycles=0
 # 2026-12-13: healed to the MEASURED value — 1 on base f6728c68 (verified on the
 # CLEAN main checkout AND the worktree — both read 1 before any edit): a single
@@ -72,6 +87,13 @@ private_imports=0
 # 0a84c1bd reads 5 too (and 15 large units), so this +1 arrived with a merge that
 # landed before this branch. This change adds 0 to both counts (verified: worktree
 # and base both read private_attrs=5, god_units=15).
+# 2026-12-30: the count read 6 against this 5 baseline (the CLEAN main checkout
+# reads 6 too, so the +1 arrived with a post-0a84c1bd merge, not this branch).
+# Healed back to 5: core/inflight.py reached `_httpapi._continue_remains_after_turn`,
+# a genuinely cross-module contract, so the function is now PUBLIC
+# (`httpapi.continue_remains_after_turn`) and inflight reaches the public name.
+# Measured 5 with scripts/count_private_attrs.py on this tree. The ratchet only
+# goes down.
 private_attrs=5
 # 2026-12-28: healed to the MEASURED value — 16 on base 7b3280aa (count_god_units.py
 # on a pristine `git archive` of the base reads 16; the working branch gained a large
@@ -82,8 +104,28 @@ private_attrs=5
 # 2026-12-28 healing arrived with a post-7b3280aa merge: core/httpapi.py
 # `_start_chat_worker` grew past the 400-line function cap (403). Splitting it lowers
 # the count; the ratchet only goes down.
-god_units=17
+# 2026-12-30: healed to the MEASURED value — 18 on base 1e7835cc (verified: a pristine
+# `git archive 1e7835cc` reads 18 too, so the model-routing/fs.read-byte-window change
+# adds 0). The +1 over the 17-healing arrived with a merge already on the branch.
+# Splitting the oversized unit lowers the count; the ratchet only goes down.
+# 2026-12-31: healed to the MEASURED value — 19 on base 0cddc907 (verified: a pristine
+# `git archive 0cddc907` reads 19 too, and the scheduled-session worktree reads 19, so
+# this round adds 0). The +1 over the 18-healing arrived with a merge already on the
+# branch. Splitting the oversized unit lowers the count; the ratchet only goes down.
+# 2026-12-31: healed to the MEASURED value — 20 on base ddd6541d (verified: a pristine
+# `git archive ddd6541d` reads 20 too, so the sessions-stop change adds 0). The +1 over
+# the 19-healing arrived with the merge-preview work: core/evolution.py `merge` grew past
+# the 400-line function cap (430). Splitting it lowers the count; the ratchet only goes down.
+# 2026-12-31 (b): healed to the MEASURED value — 21 on base 946476f4 (verified: a pristine
+# checkout of 946476f4 reads 21 too: core/evolution.py crossed the 3000-line module cap,
+# 2809 at ddd6541d -> 3155 here, in the actor-acode-bgmobile merge — NOT this branch). The
+# metrics-rollup change adds 0 (its only new module, metrics_rollup.py, is 445 lines).
+# Splitting core/evolution.py lowers the count; the ratchet only goes down.
+god_units=21
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.
+# 2026-12-30: a silent swallow on base 1e7835cc (core/api_v02.py:2379, an
+# `agent.no_progress_nudged` publish) was REASONED at the site; the count returns
+# to 0 without a ratchet bump.
 silent_excepts=0

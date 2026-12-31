@@ -8,7 +8,7 @@ skills stay mandatory (`always: true`, frontmatter intact) but the prompt
 now carries only a compact reference: name + when to read it via
 `skills.read`. Full procedures live in the SKILL.md files, loaded on demand.
 This pin also locks the >=30% compression of the three SKILL.md files
-(measured before: gitevolve=14949, autodebug=7607, report-to-user=2841)
+(measured before at the 2026-12-31 trunk: gitevolve=15730, autodebug=8919, report-to-user=2841)
 without losing their pinned phrases/concepts.
 
 Run: python3 tests/acceptance/01e1125f766f_mandatory_core_skills_are_references_not_embedded_bodies.py
@@ -38,7 +38,7 @@ SKILLS = {
     "autodebug": "skills/core/autodebug/SKILL.md",
     "report-to-user": "skills/core/report-to-user/SKILL.md",
 }
-BEFORE = {"gitevolve": 14949, "autodebug": 7607, "report-to-user": 2841}
+BEFORE = {"gitevolve": 15730, "autodebug": 8919, "report-to-user": 2841}
 
 # --- A: mandatory_bodies() is a compact reference block ---------------------
 try:

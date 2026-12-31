@@ -31,6 +31,7 @@ from longrun.util.dag import validate as _dag_validate    # G3: pre-schedule top
 from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was local, JAG-533)
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
+from longrun.orchestrate.job_overlay import live_overlay
 from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
 
@@ -38,8 +39,7 @@ _LOCK = threading.RLock()
 #: Jobs this PROCESS already re-armed after a restart. Boot reconcile idempotence:
 #: a second sweep must never start a second runner for the same job.
 _REARMED: set = set()
-JOBS_FILE = os.environ.get("LONGRUN_JOBS_FILE") or os.path.join(
-    paths.DATA_DIR, "jobs.json")
+JOBS_FILE = paths.registry_file("LONGRUN_JOBS_FILE", "jobs.json")
 
 # 0529d55d15c4: the marker the boot sweep (`reconcile`) leaves on a job the previous
 # process was still running. NOT a failure: that work may be re-armed and
@@ -47,6 +47,75 @@ JOBS_FILE = os.environ.get("LONGRUN_JOBS_FILE") or os.path.join(
 # being failed with a false "dependency failed" (observed on every restart,
 # 2026-11-09: J25 <- J24 and J35 <- J34, both blockers later done).
 INTERRUPTED_BY_RESTART = "interrupted by restart"
+
+# 2026-12-31: ONE delivery per subjob unit. Live incident (session 0503fade9ec5,
+# subjob J91.1): the drain boundary was honoured by the agent loop (a draining
+# turn PARKS) and by `reconcile` (boot re-arms a running job), but NOT by the
+# dispatch RETRY loop — after the turn parked at the drain it re-dispatched the
+# subjob ("Resume subjob J91.1 …"), which parked again at 0 iterations while boot
+# delivered the real work. Two rules, both below: a draining process starts NO new
+# turn (it hands the continuation to boot's `reconcile`), and a delivery is claimed
+# ONCE by (job, subjob, attempt) so a genuine double dispatch is a no-op with a
+# `job.subjob.duplicate` receipt — never a second run.
+DISPATCH_RECEIPT = paths.registry_file("LONGRUN_JOB_DISPATCH_FILE",
+                                       "job_dispatch.json")
+#: Bound on the receipt map so it cannot grow without limit.
+DISPATCH_KEEP = 2000
+
+
+def _drain_requested():
+    """True while the service is draining for a restart/stop (new turns refused)."""
+    try:
+        from longrun.core import shutdown as _shutdown
+        return bool(_shutdown.requested())
+    except Exception:  # noqa: BLE001 — an unreadable flag is "not draining"
+        return False
+
+
+def _pid_alive(pid):
+    """True when process `pid` still exists (an unknown pid keeps its receipt)."""
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except Exception:  # noqa: BLE001 — permission/again: assume alive, never reap a live claim
+        return True
+    return True
+
+
+def _claim_delivery(jid, sub_id, attempt):
+    """Claim the ONE delivery of ``(jid, sub_id, attempt)``; ``(owned, receipt)``.
+
+    A receipt whose owning process is GONE is stale and REAPED, so a restart's boot
+    re-arm is always a fresh delivery — never blocked by a dead process's claim, and
+    never a second run for the SAME live claim (2026-12-31). Never raises.
+    """
+    key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
+    me = os.getpid()
+    with _LOCK:
+        d = read_registry(DISPATCH_RECEIPT)
+        try:
+            for k, v in list(d.items()):
+                _owner = (v or {}).get("pid")
+                if _owner != me and not _pid_alive(_owner):
+                    d.pop(k, None)
+        except Exception:  # noqa: BLE001 — a reap failure must not block a delivery
+            pass
+        rec = d.get(key)
+        if isinstance(rec, dict) and rec.get("pid") == me:
+            return False, dict(rec)
+        rec = {"pid": me, "ts": round(time.time(), 3), "jid": str(jid),
+               "subjob": sub_id, "attempt": int(attempt or 1)}
+        d[key] = rec
+        if len(d) > DISPATCH_KEEP:
+            for k in sorted(d, key=lambda k: (d.get(k) or {}).get("ts") or 0)[:-DISPATCH_KEEP]:
+                d.pop(k, None)
+        try:
+            write_json(DISPATCH_RECEIPT, d)
+        except Exception:  # noqa: BLE001 — a receipt write must never break a dispatch
+            pass
+        return True, dict(rec)
+
 
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
 # defaults, so an old checkout keeps working untouched.
@@ -924,7 +993,7 @@ class JobRegistry:
             j.setdefault("blocked_by", [])
         # 2026-11-08: what every UI prints is `readable_job`, so a brief recorded
         # as raw tool markup (legacy rows) never reaches the operator verbatim.
-        jobs = [readable_job(j) for j in jobs]
+        jobs = [readable_job(live_overlay(j)) for j in jobs]
         out = {"kind": "team", "jobs": jobs, "seq": d["seq"], "count": len(jobs)}
         try:
             from longrun.core import matrix as _mtx
@@ -936,6 +1005,18 @@ class JobRegistry:
     def get(self, jid):
         with _LOCK:
             return _load()["jobs"].get(_norm_jid(jid))
+
+    def read(self, jid):
+        """The READ door for one job: `get` plus the LIVE-session overlay.
+
+        Register 20261230-1851: every SURFACE (`job.get` through `detail`, `job.wait`,
+        `job.list`, `delegate.status`) must read a failed attempt whose session is
+        still live as `resuming` — while the WRITER path (`_one_impl`, `_run`) keeps
+        reading the raw record through `get`, so the job's own verdict is never
+        computed on the overlay (a live worker must not let a job close `done`).
+        """
+        job = self.get(jid)
+        return live_overlay(job) if job is not None else None
 
     def delete(self, jid):
         """Remove a job from the store. Refused while it is running.
@@ -979,16 +1060,26 @@ class JobRegistry:
 
         Removes the agent id from each job's ``agents`` list and re-points (or
         clears) ``coordinator`` so a dispatch does not silently skip a member.
+        The coordinator is re-pointed even when it is NOT one of the workers:
+        a coordinator-only job (`agents: []`) otherwise keeps a dangling
+        coordinator no dispatch can satisfy (refcheck
+        `dangling-job-coordinator`, 2026-12-30).
         """
         aid = str(aid or "")
         with _LOCK:
             d = _load()
             changed = []
             for j in d["jobs"].values():
-                if aid and aid in (j.get("agents") or []):
+                if not aid:
+                    continue
+                hit = False
+                if aid in (j.get("agents") or []):
                     j["agents"] = [x for x in j["agents"] if x != aid]
-                    if (j.get("coordinator") or "") == aid:
-                        j["coordinator"] = (j["agents"][0] if j["agents"] else None)
+                    hit = True
+                if (j.get("coordinator") or "") == aid:
+                    j["coordinator"] = (j["agents"][0] if j.get("agents") else None)
+                    hit = True
+                if hit:
                     changed.append(j["id"])
             if changed:
                 _save(d)
@@ -1474,7 +1565,9 @@ class JobRegistry:
         job = self.get(jid)
         if not job:
             return None
-        j = readable_job(job)
+        # live_overlay BEFORE the readable projection: a worker whose session is
+        # still resolving must not read `failed` (register 20261230-1851).
+        j = readable_job(live_overlay(job))
         todos = self.subjob_todos(jid)
         subs = job.get("subjobs") or {}
         j["subjobs"] = {sid: dict(s,
@@ -1807,6 +1900,28 @@ class JobRegistry:
                                      sender_session=sender_session,
                                      parent_event=parent_event):
             pass
+        # 2026-12-30 (J62, autodebug 20261230-1555): draining the stream is NOT
+        # proof the session turn ended - the chat worker puts its None sentinel
+        # before its finally redelivers a stranded steer as a follow-on turn on
+        # this same session, so the job used to close done on the interim first
+        # reply while the session kept running. Wait until the session is
+        # inactive for a stable window (a follow-on turn registers within ms of
+        # turn_end; the window covers that gap), then read the reply.
+        # session_active sweeps stale registrations, so a dead worker cannot
+        # pin this wait forever.
+        try:
+            from longrun.core import events as _ev
+            _idle_since = None
+            while True:
+                if _ev.session_active(sid):
+                    _idle_since = None
+                elif _idle_since is None:
+                    _idle_since = time.monotonic()
+                elif time.monotonic() - _idle_since >= 0.5:
+                    break
+                time.sleep(0.05)
+        except Exception:  # noqa: BLE001 - a liveness probe must never fail a job
+            pass
         s = srv.load_session(sid) or {}
         # JAG-303: return THIS turn's substantial reply, not the trailing summary.
         # JAG-310: only THIS turn may answer. Scanning the WHOLE session returned
@@ -2098,6 +2213,14 @@ class JobRegistry:
             self._schedule(jid, job, deps, sessions, subs, plan, coord,
                            _skip_coord_work, sender_label, roster)
 
+            # 2026-12-31: a drain owns the continuation. The workers above DEFERRED
+            # (no turn started while draining) and the job is still `running` — the
+            # exact state `reconcile()` re-arms on boot. Closing it now (and running
+            # the coordinator's synthesis turn) would drop re-armable work and would
+            # itself be a doomed turn. Leave it running and let boot deliver it once.
+            if _drain_requested():
+                return
+
             # 12ba3fa81bc0: the failed list is the JOB's verdict, not the coordinator's.
             # It used to be computed INSIDE the coordinator branch, so a
             # `mode=run` job (a detached dispatch) whose only worker ended in an
@@ -2188,7 +2311,7 @@ class JobRegistry:
         raises, because a notice must not turn a finished job into an error.
         """
         try:
-            job = self.get(jid) or {}
+            job = self.read(jid) or {}
             target = str(job.get("assigned_by") or "").strip()
             state = dict(job.get("notified") or {})
             if not target or state.get("at"):
@@ -2280,6 +2403,11 @@ class JobRegistry:
         head = ("[tasks] job %s FINISHED — status: %s" % (jid, status)
                 if status in ("done", "partial")
                 else "[tasks] job %s ENDED — status: %s" % (jid, status))
+        # 20261230-1851: a worker whose session is STILL LIVE is not a dead end —
+        # the notice must never read as if the work had stopped.
+        if status == "resuming":
+            head = ("[tasks] job %s STILL RUNNING — status: resuming (%s)"
+                    % (jid, ", ".join((job.get("resuming") or {}).get("agents") or [])))
         # HARNESS_MARK, inlined (importing agent.py from here would be a cycle).
         lines = ["[harness] " + head, "Aim: %s" % _clip(aim_of(job), 200)]
         # The ONE plain-prose reference, EARLY: `_linkJobsIn` chips it, and no
@@ -2764,7 +2892,31 @@ class JobRegistry:
         # when it names no session or the worker's OWN session — a self-link is
         # meaningless.
         _sender_sid = _psid if (_psid and _psid != sid) else ""
+        # 2026-12-31: a drain (systemctl restart / stop) OWNS the continuation —
+        # `reconcile()` re-arms the job on boot. Starting a turn now would only park
+        # at the boundary (0 iterations) and show up as a spurious `TURN.0.0s` beside
+        # the boot delivery (the live J91.1 double-dispatch). Defer SILENTLY: the run
+        # and subjob stay `running`, exactly the state `reconcile()` revives.
+        if _drain_requested():
+            return
+        deferred = False
         for attempt in range(1, attempts + 1):
+            if _drain_requested():
+                deferred = True
+                break
+            if sub_id:
+                _owned, _receipt = _claim_delivery(jid, sub_id, attempt)
+                if not _owned:
+                    # A second lane already owns THIS unit (job, subjob, attempt): a
+                    # no-op with a receipt, never a second run.
+                    deferred = True
+                    try:
+                        from longrun.core.events import publish as _publish
+                        _publish("job.subjob.duplicate", job=jid, subjob=sub_id,
+                                 attempt=attempt, receipt=_receipt)
+                    except Exception:  # noqa: BLE001 — a receipt is observability, not control
+                        pass
+                    break
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
                                       sender=sender, subjob=sub_id,
@@ -2787,6 +2939,11 @@ class JobRegistry:
                             reason = "%d open step(s): %s" % (len(steps), "; ".join(steps[:5]))
             if status == "DONE":
                 break
+            if _drain_requested():
+                # The turn parked at the shutdown boundary (a drain began while it
+                # ran): boot continues it — never a doomed retry that doubles the lane.
+                deferred = True
+                break
             # 2026-12-08: a PERMANENT refusal ends the attempts HERE. Only transient
             # classes (5xx / timeout / reset) reach the retry branch below; a fatal
             # one would fail identically and is already classified.
@@ -2806,6 +2963,10 @@ class JobRegistry:
                        "Finish the work now with your tools and end with a line "
                        "`STATUS: DONE`, or `STATUS: BLOCKED: <why>` if it is truly impossible."
                        % (sub_id or "-", reason or "incomplete"))
+        if deferred:
+            # The drain owns this turn: leave run/subjob `running` (NOT failed) so
+            # `reconcile()` re-arms exactly this state on boot and delivers it ONCE.
+            return
         if status == "DONE":
             self._update(jid, lambda j: j["runs"].__setitem__(
                 aid, {"state": "done", "result": out, "ended": round(time.time(), 3)}))
