@@ -328,14 +328,88 @@ def _git(args, cwd=None, timeout=60):
 _LOCK_STATE = threading.local()
 
 
-def _lock_path():
-    r = _git(["rev-parse", "--git-common-dir"])
-    d = (r["out"] or "").strip()
-    if not d:
-        return None
-    if not os.path.isabs(d):
-        d = os.path.join(repo_root(), d)
-    return os.path.join(d, "longrun-evo.lock")
+#: The ONE lock file name. The repo-wide mutex lives in the COMMON git dir; a
+#: worktree's own writer mutex lives in that worktree's PRIVATE git dir
+#: (`.git/worktrees/<n>/`), so one name never collides between the two scopes.
+_LOCK_NAME = "longrun-evo.lock"
+
+#: How long a second writer waits for a worktree, and the age after which an
+#: ownerless `index.lock` is declared STALE and removed (see `_stale_index_lock`).
+_WT_WAIT_SECONDS = 20.0
+_WT_STALE_SECONDS = 60.0
+
+#: Stable, testable prefix of the refusal — never git's own `index.lock` text.
+WORKTREE_WRITER_BUSY = "WORKTREE_WRITER_BUSY"
+
+
+class WorktreeWriterBusy(RuntimeError):
+    """Another writer holds the worktree's git-write lock — refuse, never collide."""
+
+
+def _abs_git_dir(cwd):
+    r = _git(["rev-parse", "--absolute-git-dir"], cwd)
+    return (r["out"] or "").strip() if r["ok"] else ""
+
+
+def _lock_path(cwd=None):
+    """The lock file for the CHECKOUT at `cwd` — else for the WHOLE repository.
+
+    `cwd=None` -> the shared COMMON git dir (the repo-wide mutex `evo_lock()`).
+    `cwd=<worktree>` -> that worktree's PRIVATE git dir, the ONE-WRITER-PER-
+    CHECKOUT mutex `worktree_write_lock()`. git's `index.lock` is per worktree,
+    so that is the exact scope where two agents collide (2026-12-31).
+    """
+    if cwd:
+        d = _abs_git_dir(cwd)
+    else:
+        d = (_git(["rev-parse", "--git-common-dir"])["out"] or "").strip()
+        if d and not os.path.isabs(d):
+            d = os.path.join(repo_root(), d)
+    return os.path.join(d, _LOCK_NAME) if d else None
+
+
+def _flock_exclusive(path, timeout):
+    """Exclusive flock on `path` for at most `timeout`s -> (file handle, acquired).
+
+    `(None, False)` means the lock could not even be OPENED (no `fcntl` or an
+    exotic filesystem): callers degrade to a no-op, as they always have.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        return None, False
+    fh = None
+    if path:
+        try:
+            fh = open(path, "a+")
+        except OSError:
+            fh = None
+    if fh is None:
+        return None, False
+    deadline = time.time() + max(0.0, float(timeout))
+    while True:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fh, True
+        except OSError:
+            if time.time() >= deadline:
+                return fh, False
+            time.sleep(0.1)
+
+
+def _flock_release(fh, got):
+    if fh is None:
+        return
+    if got:
+        try:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except (ImportError, OSError):
+            pass
+    try:
+        fh.close()
+    except OSError:
+        pass
 
 
 @contextlib.contextmanager
@@ -349,44 +423,187 @@ def evo_lock(timeout=40.0):
         finally:
             _LOCK_STATE.depth -= 1
         return
-    path = _lock_path()
-    try:
-        import fcntl
-    except ImportError:
-        fcntl = None
-    fh = None
-    if path and fcntl is not None:
-        try:
-            fh = open(path, "a+")
-        except OSError:
-            fh = None
-    got = False
-    if fh is not None:
-        deadline = time.time() + timeout
-        while True:
-            try:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                got = True
-                break
-            except OSError:
-                if time.time() >= deadline:
-                    break
-                time.sleep(0.1)
+    fh, got = _flock_exclusive(_lock_path(), timeout)
     _LOCK_STATE.depth = 1
     try:
         yield
     finally:
         _LOCK_STATE.depth = 0
-        if fh is not None:
-            if got:
-                try:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-                except OSError:
-                    pass
+        _flock_release(fh, got)
+
+
+def _live_git_writers(path):
+    """PIDs of live `git` processes working in `path` (Linux /proc; [] elsewhere).
+
+    A process counts when it IS git (comm) and either its cwd is inside the
+    worktree OR the worktree path appears in its command line — which is how
+    every git invocation here reaches it (`git -C <worktree> …`: `-C` does not
+    change the child's cwd).
+    """
+    out = []
+    real = os.path.realpath(path)
+    try:
+        pids = [p for p in os.listdir("/proc") if p.isdigit()]
+    except OSError:
+        return out
+    for pid in pids:
+        try:
+            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f:
+                comm = f.read().strip()
+        except OSError:
+            continue
+        if not comm.startswith("git"):
+            continue
+        try:
+            cwd = os.path.realpath(os.readlink("/proc/%s/cwd" % pid))
+        except OSError:
+            cwd = ""
+        inside = cwd == real or cwd.startswith(real + os.sep)
+        if not inside:
             try:
-                fh.close()
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    cmd = f.read().decode("utf-8", "replace")
             except OSError:
-                pass
+                cmd = ""
+            inside = real in cmd or path in cmd
+        if inside:
+            out.append(int(pid))
+    return out
+
+
+def _stale_index_lock(path, cap=None):
+    """Remove a DEAD writer's `index.lock` in `path`; return the lock path, else "".
+
+    Honest decision, no guessing: git's `index.lock` carries neither a pid nor any
+    text, so staleness rests on TWO observable facts — AGE (younger than `cap`
+    seconds means a live writer: never touched) and the OS (a live `git` process
+    whose cwd is inside the worktree means a live writer, whatever its age). Only
+    an OLD, PROCESS-LESS `index.lock` is declared STALE and removed, so a crashed
+    git can never block evolution for ever.
+    """
+    lock = os.path.join(_abs_git_dir(path), "index.lock") if path else ""
+    if not lock or not os.path.exists(lock):
+        return ""
+    cap = _WT_STALE_SECONDS if cap is None else float(cap)
+    try:
+        age = time.time() - os.path.getmtime(lock)
+    except OSError:
+        return ""
+    if age < cap or _live_git_writers(path):
+        return ""
+    try:
+        os.remove(lock)
+    except OSError:
+        return ""
+    return lock
+
+
+def _wt_wait_seconds():
+    """How long a second writer waits for a worktree (env seam for the test pin)."""
+    raw = str(os.environ.get("LONGRUN_EVO_WT_WAIT", "") or "").strip()
+    try:
+        return max(0.0, float(raw)) if raw else _WT_WAIT_SECONDS
+    except ValueError:
+        return _WT_WAIT_SECONDS
+
+
+def _wt_busy_message(path, lock, waited):
+    return ("%s: another writer is active on worktree %s (lock %s) — waited %.0fs "
+            "and nothing was written; retry once that writer finishes"
+            % (WORKTREE_WRITER_BUSY, path, lock, waited))
+
+
+def _explain_index_lock(err, path):
+    """git's raw `index.lock` text -> the SAME named refusal, never the raw error.
+
+    Safety net for a filesystem where `flock` is unavailable: the caller still
+    learns WHICH worktree is busy and that another writer holds it.
+    """
+    e = str(err or "")
+    if "index.lock" not in e:
+        return ""
+    lock = os.path.join(_abs_git_dir(path), "index.lock") if path else "index.lock"
+    return ("%s: another writer is active on worktree %s (%s already exists) — "
+            "nothing was written; retry once that writer finishes"
+            % (WORKTREE_WRITER_BUSY, path, lock))
+
+
+def _wt_serialised(fn):
+    """Run a worktree git-write verb under that worktree's ONE-WRITER lock.
+
+    A verb that writes a worktree's index/refs (`commit`, `rebase`,
+    `continue_op`, `abort_op`, `abandon`) takes it; contention becomes a clean
+    `ok:False` refusal naming the worktree, never git's raw `index.lock` text.
+    """
+    @functools.wraps(fn)
+    def _w(*args, **kw):
+        raw = args[0] if args else kw.get("name", "")
+        n = _valid_name(raw)
+        path = _worktree_path(n) if n else ""
+        try:
+            with worktree_write_lock(path):
+                return fn(*args, **kw)
+        except WorktreeWriterBusy as exc:
+            out = {"ok": False, "error": str(exc), "name": n,
+                   "worktree": path, "busy": True}
+            if n:
+                out["next"] = ("retry evolve once the other writer on %r has "
+                               "finished" % n)
+            return out
+    return _w
+
+
+@contextlib.contextmanager
+def worktree_write_lock(worktree=None, timeout=None):
+    """ONE WRITER PER CHECKOUT, enforced on an evolve worktree.
+
+    Takes the worktree's OWN flock (`_lock_path(worktree)`) and then waits bounded
+    for git's own `index.lock`, clearing it only when it is provably STALE. On
+    contention it raises `WorktreeWriterBusy` naming the worktree — so a second
+    writer is REFUSED cleanly instead of losing its commit to git's raw
+    `index.lock` text (autodebug 2026-12-31). Re-entrant; a no-op without a tree.
+    """
+    if not worktree or not os.path.isdir(worktree):
+        yield
+        return
+    lock = _lock_path(worktree)
+    held = _held_locks()
+    if lock and lock in held:                 # re-entrant: this thread owns it
+        held[lock] += 1
+        try:
+            yield
+        finally:
+            held[lock] -= 1
+        return
+    timeout = _wt_wait_seconds() if timeout is None else float(timeout)
+    fh, got = _flock_exclusive(lock, timeout)
+    if fh is not None and not got:
+        _flock_release(fh, got)
+        raise WorktreeWriterBusy(_wt_busy_message(worktree, lock, timeout))
+    if lock:
+        held[lock] = 1
+    try:
+        index_lock = os.path.join(_abs_git_dir(worktree), "index.lock")
+        deadline = time.time() + timeout
+        while os.path.exists(index_lock):
+            if _stale_index_lock(worktree):
+                break
+            if time.time() >= deadline:
+                raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock, timeout))
+            time.sleep(0.25)
+        yield
+    finally:
+        if lock:
+            held.pop(lock, None)
+        _flock_release(fh, got)
+
+
+def _held_locks():
+    h = getattr(_LOCK_STATE, "held", None)
+    if h is None:
+        h = {}
+        _LOCK_STATE.held = h
+    return h
 
 
 def _serialised(fn):
@@ -1049,6 +1266,7 @@ def diff(name, limit=400):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def commit(name, summary, changes=None, why="", agent=""):
     """Record the experiment's change with a RECOGNISABLE, structured message.
 
@@ -1145,7 +1363,9 @@ def commit(name, summary, changes=None, why="", agent=""):
                 "subject": "evo(%s): %s" % (n, subj), "stdout": out}
     p = _git(["commit", "-m", msg], path)
     if not p["ok"]:
-        return {"ok": False, "error": p["err"] or "git commit failed"}
+        return {"ok": False,
+                "error": (_explain_index_lock(p["err"], path)
+                          or p["err"] or "git commit failed")}
     head = _git(["rev-parse", "--short", "HEAD"], path)["out"].strip()
     return {"ok": True, "name": n, "commit": head, "subject": "evo(%s): %s" % (n, subj),
             "branch": branch, "next": "evolve.merge {name: %s}" % n,
@@ -1516,6 +1736,7 @@ def review_selection(shas, instructions=None, model=None, timeout=180, ai=True,
 
 @_targeted
 @_serialised
+@_wt_serialised
 def abandon(name):
     """Remove an experiment's worktree and branch; its tags stay as a record.
 
@@ -1558,9 +1779,14 @@ def classify_merge_failure(out, err):
         and are refined by the caller's ``_unmerged()``.
       * ``("overwrite", [files])`` — the checkout holds uncommitted changes to paths
         the merge would rewrite. NEVER called a conflict.
+      * ``("busy", [])`` — git could not even take its own `index.lock`: another
+        process is writing this checkout. Never called a conflict, never relayed
+        as git's raw text.
       * ``("error", [])`` — anything else; the caller relays git's own message.
     """
     blob = "%s\n%s" % (out or "", err or "")
+    if "index.lock" in blob and "Unable to create" in blob:
+        return "busy", []
     if "CONFLICT" in blob:
         files = []
         for ln in blob.splitlines():
@@ -2154,6 +2380,15 @@ def merge(name, push=False):
                               "evolve{action:'restore_trunk'} to drop byte-identical "
                               "leftovers, then merge again"
                               % (", ".join(files) or "(see git output)"))}
+        if kind == "busy":
+            return {"ok": False, "name": n, "branch": n, "busy": True,
+                    "restore": rp.get("tag"),
+                    "error": ("%s: another writer is active on the integration "
+                              "checkout %s (%s already exists) — nothing was "
+                              "merged; retry once that writer finishes"
+                              % (WORKTREE_WRITER_BUSY, repo_root(),
+                                 os.path.join(_abs_git_dir(repo_root()) or ".git",
+                                              "index.lock")))}
         if kind == "conflict":
             files = _unmerged() or files
         # 2026-12-31: a conflict the dry-run already vetted as GENERATED-ONLY is
@@ -2367,6 +2602,7 @@ def _tag_merged(name, sha):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def rebase(name, resolve=False):
     """Re-attach an experiment onto the moved integration HEAD — no dead conflict.
 
@@ -2420,6 +2656,7 @@ def rebase(name, resolve=False):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def continue_op(name):
     """Finish the rebase/merge LEFT OPEN in the worktree after harmonising the files.
 
@@ -2464,6 +2701,7 @@ def continue_op(name):
 
 @_targeted
 @_serialised
+@_wt_serialised
 def abort_op(name):
     """Give up the rebase/merge LEFT OPEN in the worktree, back to its pre-op state."""
     if not enabled():
