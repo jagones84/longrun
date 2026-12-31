@@ -66,7 +66,11 @@ READ = {"artifacts", "diagnostics", "docsguard", "events", "feed", "harness",
         # -> harness.checks.autodebug_register.scan/report). The module opens the
         # register files read-only ("never writes, renames or deletes a register
         # file") — no control-plane state, so it belongs here, not in the deny rule.
-        "autodebug"}
+        "autodebug",
+        # 2026-12-31: `metrics` is a pure ROLLUP READ over the stores already on
+        # disk (run ledger, goals, approvals, step records, cost ledger) — it
+        # writes nothing, so it belongs with the other read verbs.
+        "metrics"}
 
 # ---- A/B: the ratchet over the LIVE parser ----------------------------------
 parser = forge._build_parser()

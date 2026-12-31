@@ -5015,6 +5015,36 @@ class Handler(BaseHTTPRequestHandler):
             import longrun.tools.registry as _reg
             return self._send(200, _skills_maintenance.maintain(
                 os.path.join(_reg.REPO, "skills"), repo=_reg.REPO))
+        if path == "/api/metrics":
+            # Key-success-metrics rollup (2026-12-31): the agentic-AI map's metrics
+            # quadrant — task success rate, cost & latency per task, human escalation
+            # rate, tool-call accuracy — rolled up from the stores already on disk.
+            # Read-only and additive; `?days=` sets the window. The rollup itself is
+            # pure (`harness/metrics_rollup.py`); the store anchors come from the
+            # ONE resolver (`core/forge.py` `metrics_sources`), so the CLI verb and
+            # this endpoint can never drift onto two different sets of stores.
+            from longrun.harness import metrics_rollup as _metrics
+            from longrun.core import forge as _forge
+            # `days` is a BOUNDED knob: 1..90. A negative/zero value is refused
+            # (a 400), a too-large one is clamped — never a whole-store scan
+            # (evolve.review 2026-12-31).
+            raw_days = qs.get("days", "") if isinstance(qs, dict) else ""
+            if raw_days not in ("", None):
+                try:
+                    days = _metrics.clamp_days(raw_days)
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+            else:
+                days = 0
+            if not days:
+                try:
+                    from longrun.tools import registry as _reg_metrics
+                    days = _metrics.window_days(
+                        (_reg_metrics.section_config("runtime", {}) or {})
+                        .get("metrics_window_days"))
+                except Exception:  # noqa: BLE001 — a config read must never break the read
+                    days = _metrics.DEFAULT_WINDOW_DAYS
+            return self._send(200, _metrics.rollup(days=days, **_forge.metrics_sources()))
         if path.startswith("/api/sessions/") and path.endswith("/reuse"):
             # Round 110 (arXiv:2611.09254): repeated deterministic tool reads in
             # the stored cards — what safe reuse would have saved, and which keys
