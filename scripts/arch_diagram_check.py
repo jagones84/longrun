@@ -11,6 +11,12 @@ preserved from 2026-11-30). Coverage contract:
      are the diagram's representation of code edges);
   3. every block maps to a real subsystem dir/file (no stale blocks).
 Exit 0 = 1:1; exit 1 = gaps printed.
+
+`--refresh` recomputes every PRIMARY block's `detail` module list from the tree
+before checking: that list is DERIVED data, and writing it by hand is how it went
+24 modules stale. It never invents a missing edge — a block-level edge needs a
+route the machine cannot guess, so an undrawn edge stays a reported gap.
+Usage: python3 scripts/arch_diagram_check.py [repo-root] [--refresh]
 """
 import ast, json, os, sys
 from collections import defaultdict
