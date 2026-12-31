@@ -1,6 +1,6 @@
 ---
 name: architecture-docs
-description: "Update Longrun's architecture documentation set: docs/ARCHITECTURE.md (text, for agents — it is ALSO the technical specification; no separate TECHNICAL/SPEC document exists) and the Archify HTML/SVG diagrams in docs/diagrams/ (for humans). Covers the two scopes, when an update is due (substantial change, NOT every merge), the arch-stamp each file carries, and the arch_staleness tool that measures drift. Triggers: architecture docs, ARCHITECTURE.md, technical spec, archify diagram, docs stale, arch_staleness, update the architecture."
+description: "Update Longrun's architecture documentation set: docs/ARCHITECTURE.md (text, for agents — it is ALSO the technical specification; no separate TECHNICAL/SPEC document exists) and the Archify HTML/SVG diagrams in docs/diagrams/ (for humans). Covers the two scopes, when an update is due (substantial change, NOT every merge), the arch-stamp each file carries and the review register (docs/reviews.jsonl) that makes that date honest, the arch_staleness tool that measures drift and the Doc Keeper round that revises the perimeter. Triggers: architecture docs, ARCHITECTURE.md, technical spec, archify diagram, docs stale, arch_staleness, doc_review, review register, arch-stamp, doc keeper, update the architecture."
 origin: longrun
 ---
 
@@ -37,7 +37,7 @@ Standing prompt rule (canonical home: ENGINEERING_POLICY in `src/longrun/agent/p
   section (freshness rule in the doc header); the stamp/diagram refresh is
   the periodic half, driven by the tool below.
 
-## The stamp (generation marker, one format everywhere)
+## The stamp (a CLAIM, never a generation time)
 
 First lines of every file in the set:
 
@@ -45,9 +45,46 @@ First lines of every file in the set:
 arch-stamp: commit=<sha the doc describes> date=<YYYY-MM-DD>
 ```
 
-Markdown/HTML/SVG: inside a comment (`<!-- … -->`); the sha is the HEAD the
-doc was verified against when refreshed. A file without a stamp is a defect
-the tool reports as `missing-stamp`, never a silent pass.
+Markdown/HTML/SVG: inside a comment (`<!-- … -->`). It means "the content was
+REVISED against the code at that commit" — so it advances ONLY against a review
+entry for that file and that commit (§Review). A generator that rewrites a file
+from the tree (the inventory) is exempt. A file without a stamp is a defect the
+tools report as `missing-stamp`, never a silent pass; a stamp no entry covers is
+`unreviewed-stamp`, the defect this mechanism exists for.
+
+## Review — the register that makes the date honest
+
+`docs/reviews.jsonl`, append-only, one JSON object per line:
+`{ts, date, file, from_commit, to_commit, outcome, note, by}` with
+`outcome ∈ updated | verified | deferred` (a `deferred` REQUIRES its reason in
+`note`). Measured 2026-12-31: before this existed, `arch_inventory.py::restamp_set`
+rewrote the stamp of EVERY file with HEAD and today's date on a run where the
+content was neither regenerated nor re-read — the date declared a revision that
+never happened.
+
+```
+python3 scripts/doc_review.py status [--json]   # 0 fresh · 1 overdue/attention · 2 a stamp with no review
+python3 scripts/doc_review.py plan   [--json]   # what to READ: per due file, the commit range + changed paths
+python3 scripts/doc_review.py record --file F --outcome updated|verified|deferred [--from C] [--to C] [--note …]
+python3 scripts/doc_review.py stamp  [--dry-run] # advance the stamps that are BACKED; refusals printed by name
+```
+
+- Verdict logic (pure): `harness/doc_review.py` — `audit()`,
+  `stamp_allowed()` (fail-closed); it sits at the harness ROOT (not `checks/`)
+  because the running app reaches its verdict. Live half (the register, the
+  drift, the honest restamp): `core/docreview.py`. Perimeter/threshold/cadence:
+  `config/docs.yaml` `doc_review` (`files`, `generated`, `excluded` + reason,
+  `threshold_commits`, `cron`) — never a literal in code.
+- The recurring owner is the Doc Keeper round (`doc-keeper` routine, resident
+  `Doc Keeper`, agent `DK`): `status` → read each due range → update what the code
+  has outgrown → `record` every outcome → `stamp` → land via `gitevolve`. It runs
+  SEPARATELY from the Janitor so neither round starves the other.
+- The verdict is live: `GET /api/diagnostics` publishes `docs.stamp_unreviewed`
+  (error), `docs.review_overdue` (with the commits since each file's last REAL
+  review) and `docs.never_reviewed`, plus per-file rows in `metrics.doc_review`.
+- Deferring is allowed and honest: `record --outcome deferred --note "<why>"`.
+  The file then keeps its old date and stays flagged as due — a deferral is
+  visible, a fake date is not.
 
 ## Measure drift — `arch_staleness`
 
@@ -75,13 +112,16 @@ REPORTS the drift — how many commits the code has moved past each stamp
 3. Diagrams: regenerate the Archify HTML from the updated text, re-export
    the SVG (§Diagrams commands).
 4. Inventory: run `python3 scripts/arch_inventory.py` — it regenerates the
-   inventory HTML + the MD block, re-stamps the whole set (config/docs.yaml
-   list) and `--check` proves both documents match the tree exactly. Never
-   hand-edit the generated block.
-5. Re-stamp every refreshed file with the new HEAD sha + today's date
-   (step 4 does it for the set).
-6. Re-run the tool (all `fresh`), run pins `db8293674e3d` and
-   `d7138ea39e81`, commit doc + stamps together.
+   inventory HTML + the MD block and proves both documents match the tree with
+   `--check`. Never hand-edit the generated block. It stamps ONLY its own
+   output: it will refuse (and print) every other document, which is the
+   review gate, not a failure.
+5. Review the perimeter (`scripts/doc_review.py plan`) and record each outcome
+   (§Review); then `scripts/doc_review.py stamp` advances the stamps that are
+   backed. A file you did not read this way keeps its old date — correct: the
+   date means "really revised then".
+6. Re-run the tool (all `fresh`), run pins `db8293674e3d`, `d7138ea39e81` and
+   the three doc-review pins, commit doc + stamps + `docs/reviews.jsonl` together.
 
 ## Homes (where each neighbouring concept lives — point here, never copy)
 

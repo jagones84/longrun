@@ -26,7 +26,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
-from longrun.harness.checks import doc_review as D   # noqa: E402
+from longrun.harness import doc_review as D   # noqa: E402
 
 results = []
 
@@ -105,6 +105,30 @@ check("D4 a covering entry inside the threshold is `current`",
       _v.get("docs/ok.md") == "current", _v)
 check("D5 a generated file is exempt (`generated`)",
       _v.get("docs/diagrams/inventory.html") == "generated", _v)
+
+# ---- D) a DEFERRAL is visible, never covers, never fakes a date ------------
+_DR = [{"file": "docs/d.md", "to_commit": "ccc", "date": "2026-12-01",
+        "outcome": "updated"},
+       {"file": "docs/d.md", "to_commit": "ddd", "date": "2026-12-31",
+        "outcome": "deferred", "note": "diagram round, separate pass"}]
+check("D6 covering_review skips a deferral, returning the last REAL review",
+      (D.covering_review(_DR, "docs/d.md") or {}).get("to_commit") == "ccc")
+check("D7 latest_review still sees the deferral (it is the newest row)",
+      (D.latest_review(_DR, "docs/d.md") or {}).get("outcome") == "deferred")
+_DEF = {"threshold": 10,
+        "files": [{"path": "docs/d.md", "stamped": True, "stamp_commit": "ccc"}],
+        "commits_since": {"docs/d.md": 3},
+        "reviews": {"docs/d.md": _DR[-1]}}
+check("D8 a deferral can NEVER advance a stamp (a date covers work done)",
+      D.stamp_allowed("docs/d.md", "ddd", _DR)[0] is False
+      and "deferral" in D.stamp_allowed("docs/d.md", "ddd", _DR)[1])
+check("D9 a file whose newest entry is a deferral reads `deferred`",
+      D.audit(_DEF)["files"][0]["verdict"] == "deferred", D.audit(_DEF)["files"][0])
+check("D10 a deferral keeps the set DUE (overall `stale`, and it is listed)",
+      D.audit(_DEF)["verdict"] == "stale"
+      and D.audit(_DEF)["deferred"] == ["docs/d.md"], D.audit(_DEF)["verdict"])
+check("D11 a deferral is NOT a defect — the date it kept is still honest",
+      D.audit(_DEF)["defects"] == [] and not D.audit(_DEF)["overdue"])
 check("E1 a document nobody reviewed is `never-reviewed`, never fresh",
       _v.get("README.md") == "never-reviewed" and "README.md" in out["attention"], _v)
 check("E2 each verdict carries what it was read from (the evidence)",
