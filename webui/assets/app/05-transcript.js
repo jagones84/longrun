@@ -370,7 +370,13 @@ function harnessInject(d) {
   // operator's images could NOT reach this session's model as pixels (no surrogate
   // configured), or that they were delivered as machine captions. It is harness
   // observability about the turn, not a wire message, so it takes the same line.
-  if (kind === "model-fallback" || kind === "vision") {
+  // 2027-01-01 (mandate B): so does the REASONING RETRY — a heavy attachment made
+  // the model exhaust its envelope, and the harness asked it once more to think
+  // less. The operator must SEE that, not infer it from a 300 s turn.
+  // 2027-01-01 (mandate E): and so does the POST-RESTART RESUME — a turn the harness
+  // put back on its feet looks exactly like a turn that restarted by itself.
+  if (kind === "model-fallback" || kind === "vision" || kind === "reasoning-retry"
+      || kind === "restart-resume") {
     const n = document.createElement("div");
     n.className = "hnote";
     n.setAttribute("role", "status");

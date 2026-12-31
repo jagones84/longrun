@@ -134,12 +134,16 @@ function renderDiagnostics(report) {
   const warnings = Number(counts.warnings) || 0;
   const info = Number(counts.info) || 0;
   const countLabel = (count, word) => count + " " + word + (count === 1 ? "" : "s");
-  const actionable = Number.isFinite(Number(counts.actionable))
-    ? Number(counts.actionable) : errors + warnings;
+  // 2027-01-01 (mandate D, operator live): the badge read "2 issues" while the
+  // panel below listed ONE. The count came from `summary.actionable`, a SUM of
+  // severity counters that can drift from the list the panel renders. ONE truth:
+  // the badge counts the ENTRIES of the same payload's `issues` list, so the badge
+  // and the panel can never disagree again.
+  const issueCount = issues.length;
   const badge = $("settingsDiagBadge");
   if (badge) {
-    badge.hidden = actionable <= 0;
-    badge.textContent = actionable + (actionable === 1 ? " issue" : " issues");
+    badge.hidden = issueCount <= 0;
+    badge.textContent = issueCount + (issueCount === 1 ? " issue" : " issues");
     badge.className = "ghost diag-badge" + (errors ? " error" : " warning");
     // 2027-01-01 (operator: the badge was a mute count): the tooltip must NAME the
     // first issue, say SINCE WHEN it has been standing and WHO is acting on it —

@@ -215,12 +215,30 @@ def _provider_self_summary(sess, ws, ctx):
         return ""
 
 
+def _vision_capability(ref):
+    """`vision-capable` / `not vision-capable` for the model ref, or "" when unknown."""
+    try:
+        from longrun.model.rllm import model_supports_vision
+        return ("VISION-CAPABLE (image pixels can reach it)"
+                if model_supports_vision(ref)
+                else "NOT vision-capable (image pixels cannot reach it)")
+    except Exception:  # noqa: BLE001 — the prompt must never break the chat
+        return ""
+
+
 def runtime_model_text(sess=None, model=None):
     """The `runtime-model` section: the model and provider THIS session answers on.
 
     ONE derivation (`routing.runtime_facts` → `providers.describe`), also used by
     `self.info.llm`. `sess` may be a session dict, a session id, or None; an
     explicit `model` (the agent loop already resolved one) wins.
+
+    2027-01-01 (mandate C, measured on session 65a627): the block named the model
+    but never said whether a VISION model answers THIS turn, and it never stated
+    that the named model is the CURRENT turn's model. An agent asked about itself
+    answered "DeepSeekChat" — a ref that answered an EARLIER turn of the session —
+    and could not tell whether it could read the operator's screenshot. Both facts
+    are pinned here: the model of THIS turn, and its vision capability.
     """
     try:
         from longrun.model import routing
@@ -238,13 +256,17 @@ def runtime_model_text(sess=None, model=None):
     else:
         where = ("the local router's alias list (no providers.yaml entry for "
                  "this ref)")
+    _vision = _vision_capability(ref)
     return (
         "## Runtime (model and provider)\n"
-        "This session answers on `%s`, served by %s. When asked which model or "
-        "provider you are, or whether you run locally, answer from this line or "
-        "`self.info.llm`; never guess from the machine the harness runs on. A "
-        "per-call fallback can answer instead: the model that answered is "
-        "recorded in the run events (`model.fallback`)." % (ref, where)
+        "The model of the CURRENT turn is `%s`, served by %s — THIS is the model "
+        "answering you right now; an earlier turn, another session or an older "
+        "note in the conversation may name a different one, and that name is NOT "
+        "yours to claim. It is %s. When asked which model or provider you are, or "
+        "whether you run locally, answer from this line or `self.info.llm`; never "
+        "guess from the machine the harness runs on. A per-call fallback can "
+        "answer instead: the model that answered is recorded in the run events "
+        "(`model.fallback`)." % (ref, where, _vision or "of unknown vision capability")
     )
 
 

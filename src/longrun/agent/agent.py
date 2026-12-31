@@ -15,10 +15,8 @@ keep taking effect; ``_server()`` resolves the module lazily, so this module hol
 no eager import edge back to ``server``. Everything else is stdlib or a sibling
 module.
 """
-import base64
 import hashlib
 import json
-import mimetypes
 import os
 import re
 import time
@@ -29,6 +27,10 @@ from longrun.core import api_v02
 from longrun.util import osutil
 from longrun.model import routing
 from longrun.model import context_limits as ctx_limits
+# 2027-01-01: image attachments are PREPARED before they ride a turn (scale down +
+# JPEG re-encode, config/images.yaml) — ONE owner of "an image path becomes wire
+# content", so no caller can inject the raw bytes again.
+from longrun.model import imageprep
 from longrun.plan import taskgraph
 from longrun.plan import verify as plan_verify
 from longrun.harness import shellread
@@ -6524,58 +6526,66 @@ def apply_skill_slash(message, unresolved=None):
 # saw the pixels (only the path). Detect those lines, read+base64 the real image
 # files, and turn the CURRENT user turn into OpenAI multimodal content blocks.
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+# 2027-01-01 (operator, live session 65a627): a path NAMED INSIDE A SENTENCE
+# ("take that file /home/x/shot.png and look at it") was never extracted — the old
+# scan accepted a path only when it sat ALONE on its line (optionally after
+# `-`/`*`/`file:`), so the turn reached the model with no pixels, the model said
+# the truth ("I cannot look at it") and the operator read a refusal. ONE rule now:
+# any absolute path of an EXISTING image file, wherever it appears. The extension
+# set is derived from `_IMAGE_EXTS` (one truth); the leading boundary stops a
+# URL's tail (`https://host/a.png`, `file:///…`) from reading as a local path.
+_IMAGE_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9/])"
+    r"/[^\s\"'`()\[\]{}<>|,;:!?]*\.(?:%s)(?![A-Za-z0-9])"
+    % "|".join(sorted(e.lstrip(".") for e in _IMAGE_EXTS)),
+    re.IGNORECASE)
 
 
 def _extract_image_paths(text):
-    """Absolute local image paths named in `text`.
+    """Absolute local image paths named ANYWHERE in `text`.
 
-    Accepts `- file: <path>`, `- <path>` / `* <path>`, AND a bare absolute image
-    path on its own line (JAG-461: the operator often just writes the path). Every
-    candidate must be an existing file with a known image extension; duplicates are
-    dropped.
+    JAG-461/2027-01-01: a path counts wherever it sits — bare on its own line,
+    after `- file:` / `- `, or inside a sentence. Every candidate must be an
+    EXISTING file with a known image extension; duplicates are dropped and the
+    order of appearance is kept. Nothing is ever invented: a path with no file
+    behind it yields no candidate.
     """
     out = []
     if not isinstance(text, str):
         return out
     for line in text.splitlines():
-        s = line.strip()
-        if not s:
-            continue
-        if s[:1] in ("-", "*"):
-            s = s[1:].strip()
-        if s.startswith("file:"):
-            s = s[len("file:"):].strip()
-        cand = s.strip().strip('"').strip("'")
-        if not cand:
-            continue
-        if " " in cand:          # a bare line may be "<path> — note"; keep the path
-            cand = cand.split()[0]
-        if not os.path.isabs(cand):
-            continue
-        if os.path.splitext(cand)[1].lower() not in _IMAGE_EXTS:
-            continue
-        if os.path.isfile(cand) and cand not in out:
-            out.append(cand)
+        for m in _IMAGE_PATH_RE.finditer(line):
+            cand = m.group(0)
+            if not os.path.isabs(cand):
+                continue
+            if os.path.splitext(cand)[1].lower() not in _IMAGE_EXTS:
+                continue
+            if os.path.isfile(cand) and cand not in out:
+                out.append(cand)
     return out
 
 
 def _image_content_blocks(text, paths):
-    """[text block] + one image_url block per readable, in-budget image path."""
+    """[text block] + one image_url block per readable, in-budget image path.
+
+    2027-01-01 (operator, live 65a627): a ~1.2 MB screenshot rode the turn byte for
+    byte and the reasoning model burned its whole envelope on the pixels (309.5 s /
+    29 rounds / 646 k tokens for one image). Every image now goes through
+    `model.imageprep` FIRST — long side scaled down, JPEG re-encoded (config/
+    images.yaml, never hardcoded) — from the SAME atoms; the file on disk is never
+    touched. Preparation is best effort: a disabled config, a missing tool, a
+    failed run or an image that came out no smaller all fall back to the ORIGINAL
+    bytes, and an unusable file yields no block (the caller's note still says so).
+    """
     blocks = [{"type": "text", "text": text}]
     for p in paths:
         try:
-            if os.path.getsize(p) > _IMAGE_MAX_BYTES:
-                continue
-            mime = mimetypes.guess_type(p)[0] or ""
-            if not mime.startswith("image/"):
-                continue
-            with open(p, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("ascii")
-        except OSError:
+            got = imageprep.data_url(p)
+        except Exception:  # noqa: BLE001 — preparation must never cost the attachment
+            got = None
+        if not got:
             continue
-        blocks.append({"type": "image_url",
-                       "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}})
+        blocks.append({"type": "image_url", "image_url": {"url": got["url"]}})
     return blocks
 
 
@@ -6670,6 +6680,45 @@ def _vision_notice(sess, paths, model_ref, why, autodebug=True):
         pass
 
 
+#: (session, why) already announced — one notice per distinct reasoning retry.
+_REASONING_RETRY_NOTIFIED: set = set()
+
+
+def _reasoning_retry_notice(sess, why, model=None):
+    """The operator-visible witness that a reasoning retry really fired.
+
+    Mandate B (2027-01-01): a heavy attachment — a 1.2 MB screenshot — makes a
+    reasoning model spend the WHOLE completion envelope on the pixels, so the reply
+    comes back empty with `finish_reason=length` and the harness silently asks the
+    same model to think less. Buried as one more `harness → LLM` chip, that retry is
+    invisible to the operator, who sees only a turn that cost minutes. This publishes
+    the SAME observability the vision/fallback notices use (`harness.inject` with a
+    notice kind, persisted so a reload keeps it). Best effort: a notice must never
+    break a turn. ONE notice per (session, why).
+    """
+    sid = str((sess or {}).get("id") or "")
+    key = (sid, str(why or ""))
+    if key in _REASONING_RETRY_NOTIFIED:
+        return
+    _REASONING_RETRY_NOTIFIED.add(key)
+    msg = ("%s produced no answer because %s — the harness asked it once more to "
+           "think less and emit the result (reasoning retry)."
+           % (model or "the model", why or "its reply held no answer"))
+    try:
+        from longrun.core import events as _events
+        _events.publish("harness.inject", session=sid,
+                        inject_kind="reasoning-retry",
+                        text=HARNESS_MARK + msg, role="user")
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    try:
+        if sess:
+            from longrun.memory.stores import persist_inject as _persist
+            _persist(sess, "reasoning-retry", HARNESS_MARK + msg)
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+
+
 def _inject_vision_blocks(msgs, model, sess=None):
     """Give the CURRENT user message multimodal blocks when the model can see.
 
@@ -6741,7 +6790,7 @@ def _inject_vision_blocks(msgs, model, sess=None):
         note = ("\n\n[harness] %d image attachment(s) were detected but could NOT be "
                 "attached (unreadable file, unsupported type, or larger than the %d MiB "
                 "cap). You did NOT receive them — say so plainly and never invent a "
-                "description." % (len(paths), _IMAGE_MAX_BYTES // (1024 * 1024)))
+                "description." % (len(paths), imageprep.max_bytes_mib()))
         out = list(msgs)
         out[-1] = dict(last, content=text + note)
         return out
@@ -11105,6 +11154,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                else ", %s reasoning tokens" % _rtok))
                 if not _reasoning_retry_used and not is_aborted(sess["id"]):
                     _reasoning_retry_used = True
+                    # 2027-01-01 (mandate B): the retry is an ACT of the harness on
+                    # the operator's turn, so it is stated as a NOTICE line, not left
+                    # buried as one more `harness → LLM` chip: a heavy attachment can
+                    # make the model exhaust its envelope, and the operator must see
+                    # the harness react instead of a turn that silently costs 300 s.
+                    _reasoning_retry_notice(sess, _why, model=model)
                     _inject("Your last message was EMPTY because %s. Keep the thinking "
                             "you already did and now EMIT the next tool call, or write "
                             "the answer as plain text — do not start a new analysis."
