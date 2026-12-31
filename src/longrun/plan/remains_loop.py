@@ -283,7 +283,7 @@ def _ancestor_state(tok, repo_root=None):
     return "invalid"
 
 
-def _clause_resolved(clause, repo_root, register_dir):
+def _clause_resolved(clause, repo_root, register_dir, capability=None):
     """The reason a clause is provably done, or None when it is not (or unknown)."""
     try:
         if _DEFERRED_RE.search(clause):
@@ -302,26 +302,129 @@ def _clause_resolved(clause, repo_root, register_dir):
             cites += 1
             if state != "yes":
                 return None     # a real, still-unmerged branch/commit
-        return "cited_done" if cites else None
+        if cites:
+            return "cited_done"
+        # 2026-12-31 (merit): an item that asks for a capability the harness ALREADY
+        # reports present is MOOT — re-opening would be busywork, not work.
+        if capability is not None:
+            return capability(clause)
+        return None
     except Exception:  # noqa: BLE001
         return None
 
 
-def resolve_items(items, repo_root=None, register_dir=None):
+# ---------------------------------------------------------------------------
+# 2026-12-31 (mandate G): the 2026-12-30 convergence rule — "verify each rest
+# against REALITY before reopening" — EXTENDED to (a) the NATURE of the session
+# and (b) the MERIT of the item.
+#
+# Live (session 65a6279356d1, OBSPROBE, 19:39): a probe session born from another
+# mandate's live test closed a turn with a REMAINS block ("routing.vision…") and
+# the loop RE-OPENED it, driving a turn that set out to pin a vision model — while
+# the configured model (deepseek-flash) is ALREADY `vision: true` in the local
+# provider catalogue. Pointless work the operator had to stop by hand. Two rules:
+#   G1 a probe/test session is NEVER reopened — its rests close as OBSOLETE;
+#   G2 a rest that asks for a capability the catalogue already provides is MOOT
+#      and is discarded WITH A RECORDED REASON, never executed.
+# ---------------------------------------------------------------------------
+
+#: A session that is a PROBE / live TEST, not real work (G1). Matched against the
+#: session NAME and its FIRST user message, case-insensitively.
+_PROBE_RE = re.compile(r"\bobsprobe\b|\blivetest\b|\blive[\s_-]?test\b"
+                       r"|\bprobe[\s_-]?session\b|\btest[\s_-]?session\b", re.I)
+
+#: A clause that ASKS FOR a vision capability (G2), plus the context words that
+#: mark it as a configuration request (so a plain "vision is broken" report is
+#: NOT silently mooted).
+_VISION_ASK_RE = re.compile(
+    r"\b(vision|multimodal|screenshot|image[_ ]?caption|image[_ ]?input"
+    r"|describe\s+images?|read\s+images?|see\s+images?)\b", re.I)
+_CAP_CONTEXT_RE = re.compile(
+    r"\b(pin|configure|set\s+up|setup|add|enable|install|make|switch|register|wire"
+    r"|attach|capab\w*|role|route\w*|model)\b", re.I)
+
+
+def is_probe_session(name=None, first_message=None):
+    """True when the session name / first message marks a PROBE or live TEST (G1)."""
+    for text in (name, first_message):
+        try:
+            if text and _PROBE_RE.search(str(text)):
+                return True
+        except Exception:  # noqa: BLE001 — an unreadable field is not a probe mark
+            continue
+    return False
+
+
+def _catalog_vision_refs():
+    """Model ids the LOCAL provider catalogue flags `vision: true` (offline)."""
+    out = set()
+    try:
+        from longrun.model import providers as _p
+        cfg = _p.load() or {}
+        for prov in (cfg.get("providers") or {}).values():
+            for m in (prov.get("models") or []):
+                if isinstance(m, dict) and m.get("vision"):
+                    mid = str(m.get("id") or "").strip()
+                    if mid:
+                        out.add(mid)
+                        out.add(mid.rsplit("/", 1)[-1])
+    except Exception:  # noqa: BLE001 — an unreadable catalogue proves nothing
+        return out
+    return out
+
+
+def _vision_present():
+    """True when the harness ALREADY has a vision-capable model (G2, offline)."""
+    refs = _catalog_vision_refs()
+    if not refs:
+        return False
+    try:
+        from longrun.model import providers as _p
+        cur = str(_p.default_ref() or "").strip()
+    except Exception:  # noqa: BLE001
+        cur = ""
+    if cur and (cur in refs or cur.rsplit(":", 1)[-1] in refs):
+        return True
+    # No resolved default: any catalogue vision model still proves the capability
+    # is present in the installation.
+    return True
+
+
+def capability_moot(clause):
+    """A MOOT reason for a capability the catalogue already provides, else None (G2).
+
+    Bounded on purpose: only a VISION request with configuration context, and only
+    when a vision-capable model is already in the LOCAL catalogue. A report that
+    vision is BROKEN has no configuration verb and is left OPEN (never mooted).
+    """
+    try:
+        text = str(clause or "")
+        if _VISION_ASK_RE.search(text) and _CAP_CONTEXT_RE.search(text) and _vision_present():
+            return "moot_capability_present:vision"
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+
+def resolve_items(items, repo_root=None, register_dir=None, capability=None):
     """Split REMAINS items into ``(really_open, resolved)``.
 
     An item is dropped ONLY when EVERY clause of it is proven done: it cites a
     commit/branch already an ancestor of HEAD, a register entry that is FIXED/
-    CLOSED, or it is explicitly NOT this agent's action. Anything the resolver
-    cannot prove stays open — it may never silently drop unverified work. The
-    resolved entries carry the WHY so the caller can report them to the operator.
+    CLOSED, it is explicitly NOT this agent's action, or (2026-12-31, merit) it
+    asks for a capability the catalogue ALREADY provides (``capability`` probe).
+    Anything the resolver cannot prove stays open — it may never silently drop
+    unverified work. The resolved entries carry the WHY so the caller can report
+    them to the operator.
     """
     open_items, resolved = [], []
     for item in (items or []):
         clauses = [c.strip() for c in re.split(r"[;\n]+", str(item or "")) if c.strip()]
         if not clauses:
             continue
-        whys = [_clause_resolved(c, repo_root, register_dir) for c in clauses]
+        whys = [_clause_resolved(c, repo_root, register_dir, capability)
+                for c in clauses]
         if all(whys):
             resolved.append({"item": str(item), "why": sorted(set(whys))})
         else:
@@ -329,7 +432,8 @@ def resolve_items(items, repo_root=None, register_dir=None):
     return open_items, resolved
 
 
-def decide(session_id, answer_text, cfg=None, repo_root=None, register_dir=None):
+def decide(session_id, answer_text, cfg=None, repo_root=None, register_dir=None,
+           probe=False, capability="default"):
     """Whether the closing answer must start ONE more turn, and why.
 
     Pure with respect to WRITES: it reads the counter but never moves it — the
@@ -338,19 +442,35 @@ def decide(session_id, answer_text, cfg=None, repo_root=None, register_dir=None)
     the effective config, so a caller (or a test) can pass a fixed one — the
     same seam ``turn_verify.verify_turn(cfg=...)`` uses.
 
-    A non-empty REMAINS block is NOT enough: each item is first checked against
-    reality (``resolve_items``). If nothing genuinely open is left the loop STOPS
-    with ``remains_resolved`` and the turn closes normally, instead of re-opening
-    a turn on work the cited history proves already done (2026-12-30).
+    A non-empty REMAINS block is NOT enough. 2026-12-30: each item is checked
+    against reality (``resolve_items``) — a cited item already done is dropped.
+    2026-12-31 (mandate G), two gates BEFORE any re-open:
+      * ``probe=True``: the session is a PROBE / live TEST — its rests are
+        OBSOLETE, never work, so the loop stops (``probe_session``).
+      * ``capability``: the merit probe (default ``capability_moot``) drops an
+        item that asks for a capability the catalogue ALREADY provides — MOOT,
+        discarded with a recorded reason, never executed.
+    If nothing genuinely open is left, the loop STOPS (``remains_resolved``) and
+    the turn closes normally instead of re-opening a turn on completed or moot work.
     """
     items = parse_remains(answer_text)
     if not items:
         return {"continue": False, "reason": "remains_empty", "items": []}
+    # G1: a probe/test session is NEVER reopened — its rests close as OBSOLETE.
+    # This gate is checked BEFORE the enabled check so a probe session is always
+    # reported as obsolete, whether or not the loop is on.
+    if probe:
+        return {"continue": False, "reason": "probe_session", "closed": "obsolete",
+                "items": [],
+                "resolved": [{"item": str(i), "why": ["probe_session"]} for i in items]}
     cfg = cfg or config()
     if not cfg["enabled"]:
         return {"continue": False, "reason": "disabled", "items": items}
+    if capability == "default":
+        capability = capability_moot
     open_items, resolved = resolve_items(items, repo_root=repo_root,
-                                         register_dir=register_dir)
+                                         register_dir=register_dir,
+                                         capability=capability)
     if not open_items:
         return {"continue": False, "reason": "remains_resolved", "items": [],
                 "resolved": resolved}

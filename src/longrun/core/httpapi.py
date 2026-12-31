@@ -995,7 +995,10 @@ def continue_remains_after_turn(sess, result=None, failed=False, since=None):
     # one, so the cap counts CONSECUTIVE auto-continuations of ONE task.
     if not _is_remains_continuation(sess):
         remains_loop.reset(sid)
-    decision = remains_loop.decide(sid, text)
+    # 2026-12-31 (mandate G1): a PROBE / live-TEST session is NEVER reopened — its
+    # rests are OBSOLETE, not work. The mark lives on the session NAME or its FIRST
+    # user message (OBSPROBE / livetest) and `remains_loop` owns the ONE spelling.
+    decision = remains_loop.decide(sid, text, probe=_session_is_probe(sess))
     # 2026-12-31 (mandate): reconcile the turn's harness-OBSERVED failures with
     # the agent's own closing block — a forgetful close must lose nothing. Any
     # failure the block omits is appended to the items the loop consumes and
@@ -1005,12 +1008,17 @@ def continue_remains_after_turn(sess, result=None, failed=False, since=None):
         reason = decision.get("reason")
         if reason == "remains_empty":
             remains_loop.reset(sid)
-        elif reason in ("remains_resolved", "remains_max_rounds"):
+        elif reason in ("remains_resolved", "remains_max_rounds", "probe_session"):
             # Report EVERY stop: the operator asked that the loop never run
-            # silently to its bound (2026-12-30).
+            # silently to its bound (2026-12-30). 2026-12-31 (mandate G): the stop
+            # also carries the DISCARDED items with their recorded reason —
+            # `obsolete` for a probe session, `moot_capability_present:…` for an
+            # item that asks for a capability the catalogue already provides.
             publish("remains.loop", session=sid, status="stopped", reason=reason,
+                    closed=decision.get("closed"),
                     items=decision.get("items") or [],
                     resolved=decision.get("resolved") or [],
+                    discarded=decision.get("resolved") or [],
                     rounds=decision.get("rounds"),
                     max_rounds=decision.get("max_rounds"))
         return decision
@@ -1084,6 +1092,26 @@ def _is_remains_continuation(sess):
     except Exception:  # noqa: BLE001 — a bad read is simply "not a continuation"
         pass
     return False
+
+
+def _session_is_probe(sess):
+    """True when the session NAME or its FIRST user message marks a probe/test (G1).
+
+    2026-12-31 (mandate G): a probe / live-test session exists to EXERCISE the
+    harness, never to carry open work — its REMAINS rests close as OBSOLETE. The
+    mark (`OBSPROBE` / `livetest`) is spelled ONCE in `remains_loop.is_probe_session`.
+    """
+    try:
+        from longrun.plan import remains_loop
+    except Exception:  # noqa: BLE001 — a missing module is simply "not a probe"
+        return False
+    name = str((sess or {}).get("title") or (sess or {}).get("name") or "")
+    first = ""
+    for m in ((sess or {}).get("messages") or []):
+        if isinstance(m, dict) and m.get("role") == "user":
+            first = str(m.get("content") or "")
+            break
+    return remains_loop.is_probe_session(name, first)
 
 
 _continue_remains_after_turn = continue_remains_after_turn
