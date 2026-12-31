@@ -69,7 +69,23 @@ def test_filename(text):
 def allocate(text, accdir=None):
     """Create the test file atomically and return its path. Never overwrites."""
     accdir = accdir or _acceptance_dir()
-    path = os.path.join(accdir, test_filename(text))
+    name = test_filename(text)
+    path = os.path.join(accdir, name)
+    # 2027-01-01 (hygiene finding, mandate e5c1a7b39d24): a HAND-copied file can sit
+    # in the directory carrying an id this tool is about to mint — measured live,
+    # two acceptance files shared `a1b2c3d4e5f6` and the collision-guard test failed
+    # the whole battery. An acceptance ID must identify ONE test, so refuse instead
+    # of adding a third name behind the same id.
+    tid = test_id(text)
+    try:
+        for other in sorted(os.listdir(accdir)):
+            if other != name and other.endswith(".py") and other.split("_", 1)[0] == tid:
+                raise SystemExit(
+                    "refusing to mint %s: the ID %s is already used by %s in %s. "
+                    "Pick a different slug, or rename the other file."
+                    % (name, tid, other, accdir))
+    except OSError:  # noqa: BLE001 — a missing directory is not a collision
+        pass
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:

@@ -15,10 +15,8 @@ keep taking effect; ``_server()`` resolves the module lazily, so this module hol
 no eager import edge back to ``server``. Everything else is stdlib or a sibling
 module.
 """
-import base64
 import hashlib
 import json
-import mimetypes
 import os
 import re
 import time
@@ -29,6 +27,10 @@ from longrun.core import api_v02
 from longrun.util import osutil
 from longrun.model import routing
 from longrun.model import context_limits as ctx_limits
+# 2027-01-01: image attachments are PREPARED before they ride a turn (scale down +
+# JPEG re-encode, config/images.yaml) — ONE owner of "an image path becomes wire
+# content", so no caller can inject the raw bytes again.
+from longrun.model import imageprep
 from longrun.plan import taskgraph
 from longrun.plan import verify as plan_verify
 from longrun.harness import shellread
@@ -5406,6 +5408,23 @@ def _runs_in_shared_terminal(item):
     return name in _TERMINAL_TOOLS
 
 
+def _is_vision_tool_item(item):
+    """True when a batch item calls the vision tool (`agent.VISION_TOOL`).
+
+    A+ (2027-01-01): `image.view` delivers PIXELS by mutating the message the
+    single-call lane just appended (`_attach_tool_vision`); a batch observation is
+    ONE flat string, so inside a batch the image could never arrive. The tool is
+    therefore refused BY NAME in the batch lane and re-issued on its own.
+    """
+    try:
+        from longrun.tools import registry
+        name = registry.canonical_name(str(item.get("tool") or item.get("action") or ""),
+                                       item.get("args") or {})
+    except Exception:  # noqa: BLE001 — an unknown item simply runs in the pool
+        return False
+    return name == VISION_TOOL
+
+
 def map_tools(items, cap, fn):
     """Run batch TOOL items with `cap` workers, SERIALISING the terminal ones.
 
@@ -5914,6 +5933,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         return {"tool": tool, "ok": ok, "obs": obs}
 
     tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
+    # A+ (2027-01-01): the vision tool's image can only arrive through the
+    # single-call lane, so it is refused here BY NAME instead of silently
+    # running with nothing delivered (the corrected call costs one round).
+    _solo_vision = [it for it in tool_items if _is_vision_tool_item(it)]
+    if _solo_vision:
+        tool_items = [it for it in tool_items if not _is_vision_tool_item(it)]
     # 2026-12-15: the round's narration goes on the FIRST card — the first TOOL
     # item (the model's own order), else the first Session-Job subagent start.
     _say_first_item = tool_items[0] if tool_items else None
@@ -5924,6 +5949,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         # while the turn is executing (one claim, not one per parallel item).
         _claim_step(sess, on_event)
     results = []
+    for _it in _solo_vision:
+        results.append({"tool": VISION_TOOL, "ok": False, "blocked": True,
+                        "obs": ("`%s` cannot run inside a batch: its image reaches the "
+                                "turn as PIXELS through the single-call lane, while a "
+                                "batch observation is plain text. Call it on its own."
+                                % VISION_TOOL)})
     if tool_items:
         results.extend(map_tools(tool_items, parallel_tool_cap(), _one_tool))
     if sub_items:
@@ -6523,67 +6554,67 @@ def apply_skill_slash(message, unresolved=None):
 # `- file: <absolute path>` line inside the user message; a vision model never
 # saw the pixels (only the path). Detect those lines, read+base64 the real image
 # files, and turn the CURRENT user turn into OpenAI multimodal content blocks.
-_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+_IMAGE_EXTS = imageprep.IMAGE_EXTS
+# 2027-01-01 (operator, live session 65a627): a path NAMED INSIDE A SENTENCE
+# ("take that file /home/x/shot.png and look at it") was never extracted — the old
+# scan accepted a path only when it sat ALONE on its line (optionally after
+# `-`/`*`/`file:`), so the turn reached the model with no pixels, the model said
+# the truth ("I cannot look at it") and the operator read a refusal. ONE rule now:
+# any absolute path of an EXISTING image file, wherever it appears. The extension
+# set is derived from `_IMAGE_EXTS` (one truth); the leading boundary stops a
+# URL's tail (`https://host/a.png`, `file:///…`) from reading as a local path.
+_IMAGE_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9/])"
+    r"/[^\s\"'`()\[\]{}<>|,;:!?]*\.(?:%s)(?![A-Za-z0-9])"
+    % "|".join(sorted(e.lstrip(".") for e in _IMAGE_EXTS)),
+    re.IGNORECASE)
 
 
 def _extract_image_paths(text):
-    """Absolute local image paths named in `text`.
+    """Absolute local image paths named ANYWHERE in `text`.
 
-    Accepts `- file: <path>`, `- <path>` / `* <path>`, AND a bare absolute image
-    path on its own line (JAG-461: the operator often just writes the path). Every
-    candidate must be an existing file with a known image extension; duplicates are
-    dropped.
+    JAG-461/2027-01-01: a path counts wherever it sits — bare on its own line,
+    after `- file:` / `- `, or inside a sentence. Every candidate must be an
+    EXISTING file with a known image extension; duplicates are dropped and the
+    order of appearance is kept. Nothing is ever invented: a path with no file
+    behind it yields no candidate.
     """
     out = []
     if not isinstance(text, str):
         return out
     for line in text.splitlines():
-        s = line.strip()
-        if not s:
-            continue
-        if s[:1] in ("-", "*"):
-            s = s[1:].strip()
-        if s.startswith("file:"):
-            s = s[len("file:"):].strip()
-        elif s.startswith("path:") and ("Observation for tool" in text or "[fs.read]" in text):
-            # Tool observations render a result path as its own `path: <abs>`
-            # line (tools.observation); an image read that way must reach a
-            # vision model exactly like an attachment, so the same extractor
-            # recognizes that one line shape too (extension+isfile still gate).
-            # Gated to observation text: a bare `path:` line in arbitrary
-            # quoted/user text must not trigger pixel delivery.
-            s = s[len("path:"):].strip()
-        cand = s.strip().strip('"').strip("'")
-        if not cand:
-            continue
-        if " " in cand:          # a bare line may be "<path> — note"; keep the path
-            cand = cand.split()[0]
-        if not os.path.isabs(cand):
-            continue
-        if os.path.splitext(cand)[1].lower() not in _IMAGE_EXTS:
-            continue
-        if os.path.isfile(cand) and cand not in out:
-            out.append(cand)
+        for m in _IMAGE_PATH_RE.finditer(line):
+            cand = m.group(0)
+            if not os.path.isabs(cand):
+                continue
+            # ONE usability rule (`imageprep.is_image`): existing file + known
+            # extension — the same gate the `image.view` tool applies.
+            if imageprep.is_image(cand) and cand not in out:
+                out.append(cand)
     return out
 
 
 def _image_content_blocks(text, paths):
-    """[text block] + one image_url block per readable, in-budget image path."""
+    """[text block] + one image_url block per readable, in-budget image path.
+
+    2027-01-01 (operator, live 65a627): a ~1.2 MB screenshot rode the turn byte for
+    byte and the reasoning model burned its whole envelope on the pixels (309.5 s /
+    29 rounds / 646 k tokens for one image). Every image now goes through
+    `model.imageprep` FIRST — long side scaled down, JPEG re-encoded (config/
+    images.yaml, never hardcoded) — from the SAME atoms; the file on disk is never
+    touched. Preparation is best effort: a disabled config, a missing tool, a
+    failed run or an image that came out no smaller all fall back to the ORIGINAL
+    bytes, and an unusable file yields no block (the caller's note still says so).
+    """
     blocks = [{"type": "text", "text": text}]
     for p in paths:
         try:
-            if os.path.getsize(p) > _IMAGE_MAX_BYTES:
-                continue
-            mime = mimetypes.guess_type(p)[0] or ""
-            if not mime.startswith("image/"):
-                continue
-            with open(p, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("ascii")
-        except OSError:
+            got = imageprep.data_url(p)
+        except Exception:  # noqa: BLE001 — preparation must never cost the attachment
+            got = None
+        if not got:
             continue
-        blocks.append({"type": "image_url",
-                       "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}})
+        blocks.append({"type": "image_url", "image_url": {"url": got["url"]}})
     return blocks
 
 
@@ -6678,14 +6709,123 @@ def _vision_notice(sess, paths, model_ref, why, autodebug=True):
         pass
 
 
+#: (session, why) already announced — one notice per distinct reasoning retry.
+_REASONING_RETRY_NOTIFIED: set = set()
+
+
+def _reasoning_retry_notice(sess, why, model=None):
+    """The operator-visible witness that a reasoning retry really fired.
+
+    Mandate B (2027-01-01): a heavy attachment — a 1.2 MB screenshot — makes a
+    reasoning model spend the WHOLE completion envelope on the pixels, so the reply
+    comes back empty with `finish_reason=length` and the harness silently asks the
+    same model to think less. Buried as one more `harness → LLM` chip, that retry is
+    invisible to the operator, who sees only a turn that cost minutes. This publishes
+    the SAME observability the vision/fallback notices use (`harness.inject` with a
+    notice kind, persisted so a reload keeps it). Best effort: a notice must never
+    break a turn. ONE notice per (session, why).
+    """
+    sid = str((sess or {}).get("id") or "")
+    key = (sid, str(why or ""))
+    if key in _REASONING_RETRY_NOTIFIED:
+        return
+    _REASONING_RETRY_NOTIFIED.add(key)
+    msg = ("%s produced no answer because %s — the harness asked it once more to "
+           "think less and emit the result (reasoning retry)."
+           % (model or "the model", why or "its reply held no answer"))
+    try:
+        from longrun.core import events as _events
+        _events.publish("harness.inject", session=sid,
+                        inject_kind="reasoning-retry",
+                        text=HARNESS_MARK + msg, role="user")
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    try:
+        if sess:
+            from longrun.memory.stores import persist_inject as _persist
+            _persist(sess, "reasoning-retry", HARNESS_MARK + msg)
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+
+
+def _vision_delivery(paths, model, sess=None):
+    """THE ONE vision-delivery subroutine (A+): `paths` -> `(blocks, note)`.
+
+    Every door that hands this turn an image routes through here — the message
+    ATTACHMENT, a path written in PROSE (JAG-461), and the `image.view` TOOL the
+    agent calls mid-turn. One path, three entries: the preparation of point B
+    (`model.imageprep`) and the branch of THIS turn's model are identical, so a
+    screenshot the agent found with its own tools becomes visible exactly like an
+    attachment.
+
+    Returns the `image_url` blocks to append (possibly empty) and the harness NOTE
+    the model must be told (possibly ""). A model that cannot read pixels never
+    degrades SILENTLY: the configured vision SURROGATE describes each image, else
+    the operator gets a notice and the model is told plainly that it cannot see.
+    Nothing is ever invented.
+    """
+    if not paths:
+        return [], ""
+    try:
+        eff_model = model or routing.pick("chat") or default_model()
+        can_see = bool(model_supports_vision(eff_model))
+    except Exception:  # noqa: BLE001 — never block a turn on vision detection
+        eff_model, can_see = model, False
+    if not can_see:
+        sur = _vision_surrogate(paths)
+        if sur:
+            body = "\n".join(
+                "--- image %d: %s (machine caption — not pixels) ---\n%s"
+                % (i + 1, p, cap) for i, (p, cap) in enumerate(sur))
+            _vision_notice(sess, paths, eff_model,
+                           "described by machine captions (text, not pixels)",
+                           autodebug=False)
+            return [], ("\n\n[harness] %d image attachment(s). This session's model (`%s`) "
+                        "cannot read image pixels, so the harness had a vision model "
+                        "describe each one. The MACHINE CAPTIONS below are your ONLY view "
+                        "of the images — text, not the pixels themselves, so they may miss "
+                        "or misread details. Use them, and say plainly that they are "
+                        "captions.\n%s" % (len(paths), eff_model or "?", body))
+        # JAG-461: when the harness CANNOT deliver the pixels, say so to the model in
+        # the turn itself. Otherwise a text-only session guesses (the live answer
+        # "non ho capacità vision, mmproj va configurato" invented a cause). The image
+        # stays a path the model cannot read; the note makes that explicit and the
+        # model stops pretending.
+        _vision_notice(sess, paths, eff_model,
+                       "no vision-capable model and no vision surrogate configured")
+        return [], ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "
+                    "deliver image pixels to this session's model (`%s` is not marked "
+                    "vision-capable). You CANNOT see these images — say so plainly and never "
+                    "invent a description. Do NOT search the knowledge base for their text and "
+                    "do NOT run OCR/shell tools on them: the harness does not index images and "
+                    "any OCR guess would be a fabrication. To let the agent read them, switch "
+                    "this session to a vision-capable model." % (len(paths), eff_model or "?"))
+    blocks = _image_content_blocks("", paths)[1:]
+    if not blocks:
+        # JAG-466: the model IS vision-capable, but every attachment was unusable
+        # (unreadable file, unsupported type, or over the size cap). Returning the
+        # message silently left the model free to invent a description of a picture it
+        # never received — the same failure the text-only note below prevents.
+        _vision_notice(sess, paths, eff_model,
+                       "vision-capable model, but every attachment was unusable")
+        return [], ("\n\n[harness] %d image attachment(s) were detected but could NOT be "
+                    "attached (unreadable file, unsupported type, or larger than the %d MiB "
+                    "cap). You did NOT receive them — say so plainly and never invent a "
+                    "description." % (len(paths), imageprep.max_bytes_mib()))
+    if len(blocks) < len(paths):
+        return blocks, ("\n\n[harness] %d of %d image attachment(s) could not be attached "
+                        "(unreadable/oversized); do not describe the missing one(s)."
+                        % (len(paths) - len(blocks), len(paths)))
+    return blocks, ""
+
+
 def _inject_vision_blocks(msgs, model, sess=None):
     """Give the CURRENT user message multimodal blocks when the model can see.
 
     Conservative on every axis: no image paths, a text-only model, or any bad
     file leaves `msgs` untouched (the plain-text note still reaches the model).
-    A model that cannot read pixels never degrades SILENTLY: the harness first
-    tries a configured vision SURROGATE (a machine caption per image), and,
-    failing that, shows the operator a notice and files an autodebug entry.
+    The delivery itself is `_vision_delivery` — the ONE subroutine every door
+    (attachment, prose path, `image.view` tool) shares.
     """
     if not msgs:
         return msgs
@@ -6707,69 +6847,54 @@ def _inject_vision_blocks(msgs, model, sess=None):
         # re-caption or stack a second note. The markers are the exact notes
         # this function appends, never a bare substring of free text.
         return msgs
-    try:
-        eff_model = model or routing.pick("chat") or default_model()
-        can_see = bool(model_supports_vision(eff_model))
-    except Exception:  # noqa: BLE001 — never block a turn on vision detection
-        eff_model, can_see = model, False
-    if not can_see:
-        sur = _vision_surrogate(paths)
-        out = list(msgs)
-        if sur:
-            body = "\n".join(
-                "--- image %d: %s (machine caption — not pixels) ---\n%s"
-                % (i + 1, p, cap) for i, (p, cap) in enumerate(sur))
-            note = ("\n\n[harness] %d image attachment(s). This session's model (`%s`) "
-                    "cannot read image pixels, so the harness had a vision model "
-                    "describe each one. The MACHINE CAPTIONS below are your ONLY view "
-                    "of the images — text, not the pixels themselves, so they may miss "
-                    "or misread details. Use them, and say plainly that they are "
-                    "captions.\n%s" % (len(paths), eff_model or "?", body))
-            _vision_notice(sess, paths, eff_model,
-                           "described by machine captions (text, not pixels)",
-                           autodebug=False)
-            out[-1] = dict(last, content=text + note)
-            return out
-        # JAG-461: when the harness CANNOT deliver the pixels, say so to the model in
-        # the turn itself. Otherwise a text-only session guesses (the live answer
-        # "non ho capacità vision, mmproj va configurato" invented a cause). The image
-        # stays a path the model cannot read; the note makes that explicit and the
-        # model stops pretending.
-        _vision_notice(sess, paths, eff_model,
-                       "no vision-capable model and no vision surrogate configured")
-        note = ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "
-                "deliver image pixels to this session's model (`%s` is not marked "
-                "vision-capable). You CANNOT see these images — say so plainly and never "
-                "invent a description. Do NOT search the knowledge base for their text and "
-                "do NOT run OCR/shell tools on them: the harness does not index images and "
-                "any OCR guess would be a fabrication. To let the agent read them, switch "
-                "this session to a vision-capable model." % (len(paths), eff_model or "?"))
+    blocks, note = _vision_delivery(paths, model, sess)
+    out = list(msgs)
+    if not blocks:
+        if not note:
+            return msgs
         out[-1] = dict(last, content=text + note)
         return out
-    blocks = _image_content_blocks(text, paths)
-    _sent = len(blocks) - 1
-    if _sent <= 0:
-        # JAG-466: the model IS vision-capable, but every attachment was unusable
-        # (unreadable file, unsupported type, or over the size cap). Returning the
-        # message silently left the model free to invent a description of a picture it
-        # never received — the same failure the text-only note below prevents.
-        _vision_notice(sess, paths, eff_model,
-                       "vision-capable model, but every attachment was unusable")
-        note = ("\n\n[harness] %d image attachment(s) were detected but could NOT be "
-                "attached (unreadable file, unsupported type, or larger than the %d MiB "
-                "cap). You did NOT receive them — say so plainly and never invent a "
-                "description." % (len(paths), _IMAGE_MAX_BYTES // (1024 * 1024)))
-        out = list(msgs)
+    out[-1] = dict(last, content=[{"type": "text", "text": text + note}] + blocks)
+    return out
+
+
+#: The tool that is the THIRD door of the vision delivery — its module is
+#: `tools/promoted/image.py`, the schema key is its canonical name.
+VISION_TOOL = "image.view"
+
+
+def _attach_tool_vision(msgs, tool, sub, model, sess=None):
+    """A+ door 3: `image.view` delivers the SAME pixels as an attachment.
+
+    The tool only RESOLVES and VALIDATES the path (an honest error on a missing or
+    non-image file); the pixels come from `_vision_delivery`, the identical
+    subroutine the attachment and the prose path use — same `model.imageprep`
+    preparation, same vision/surrogate/blind branch of THIS turn's model. The
+    blocks ride the observation message the harness just appended, so the model
+    sees the image inside the conversation exactly as if the operator attached it.
+    Best effort: a delivery that cannot happen leaves the text observation alone.
+    """
+    if str(tool) != VISION_TOOL or not isinstance(sub, dict):
+        return msgs
+    if not sub.get("ok") or sub.get("error"):
+        return msgs
+    path = str(sub.get("path") or "").strip()
+    if not path:
+        return msgs
+    blocks, note = _vision_delivery([path], model, sess)
+    if not blocks and not note:
+        return msgs
+    if not msgs or not isinstance(msgs[-1], dict):
+        return msgs
+    last = msgs[-1]
+    base = last.get("content")
+    text = base if isinstance(base, str) else ""
+    out = list(msgs)
+    if blocks:
+        out[-1] = dict(last, content=[{"type": "text", "text": text + note}] + blocks)
+    else:
         out[-1] = dict(last, content=text + note)
-        return out
-    if _sent < len(paths):
-        blocks[0] = dict(blocks[0], text=text + (
-            "\n\n[harness] %d of %d image attachment(s) could not be attached "
-            "(unreadable/oversized); do not describe the missing one(s)."
-            % (len(paths) - _sent, len(paths))))
-    msgs = list(msgs)
-    msgs[-1] = dict(last, content=blocks)
-    return msgs
+    return out
 
 
 def _last_user_text(history):
@@ -11147,6 +11272,12 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                                else ", %s reasoning tokens" % _rtok))
                 if not _reasoning_retry_used and not is_aborted(sess["id"]):
                     _reasoning_retry_used = True
+                    # 2027-01-01 (mandate B): the retry is an ACT of the harness on
+                    # the operator's turn, so it is stated as a NOTICE line, not left
+                    # buried as one more `harness → LLM` chip: a heavy attachment can
+                    # make the model exhaust its envelope, and the operator must see
+                    # the harness react instead of a turn that silently costs 300 s.
+                    _reasoning_retry_notice(sess, _why, model=model)
                     _inject("Your last message was EMPTY because %s. Keep the thinking "
                             "you already did and now EMIT the next tool call, or write "
                             "the answer as plain text — do not start a new analysis."
@@ -12653,6 +12784,10 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     _fail_crossed[0], _fail_crossed[1], _fail_crossed[2])
             msgs.append({"role": "assistant", "content": answer})
             _inject(note, "observation")
+            # A+ (2027-01-01): the `image.view` tool lands its PIXELS on the very
+            # observation message just appended — the same delivery subroutine an
+            # attachment and a prose path use. Every other tool is untouched.
+            msgs = _attach_tool_vision(msgs, tool, sub, model, sess)
             continue
         if _is_explicit_finish(act):
             # The agent's own verdict: this turn is COMPLETE. Ends the turn and

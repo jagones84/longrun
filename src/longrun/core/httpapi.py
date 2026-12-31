@@ -5943,6 +5943,13 @@ class Handler(BaseHTTPRequestHandler):
             # the agent can never widen its own fs boundary. A `full` session's fs
             # tools reach the whole host without touching the global
             # `approvals.mode` (registry.approvals_full / resolve_path).
+            # 2027-01-01 (live probe): `unquote` was used here while the ONLY
+            # import of it sat inside the `/chat` branch above (line ~5337) — and
+            # because that import makes the name LOCAL to this whole function, this
+            # line raised `UnboundLocalError: cannot access local variable 'unquote'`
+            # for every request: the operator door for per-session FULL APPROVAL
+            # could never succeed. The import belongs in THIS branch too.
+            from urllib.parse import unquote
             sid = unquote(path[len("/api/sessions/"):-len("/trust")]).strip("/")
             if not sid or "/" in sid or ".." in sid:
                 return self._send(404, {"error": "session not found"})

@@ -136,6 +136,114 @@ def _resume_marker_in(messages, n=RESUMED_SEARCH_N):
     return False
 
 
+#: Durable turn-lifecycle events (the journal in `events.db`). `chat.run` OPENS a
+#: turn; the three terminal kinds CLOSE it. The journal is the ONE durable record of
+#: both, so a boot can ask it what the dying process actually left OPEN instead of
+#: trusting a record that may be stale (2027-01-01).
+_TURN_OPEN_KINDS = ("chat.run",)
+_TURN_CLOSED_KINDS = ("chat.done", "chat.error", "turn.ended")
+
+
+def _journal_verdict(sid, query=None):
+    """('closed' | 'open' | None, kind, ts) — the journal's last turn verdict.
+
+    2027-01-01 (operator, live session 65a627): a turn had ENDED normally
+    (`chat.done` + `turn.ended` at 19:48:11) and the restart at 19:50:33 still
+    injected "[Harness restart] The service was restarted while a turn was
+    running…" and started a resume run that burned context — started 19:51:08,
+    aborted by hand at 19:54. WHATEVER left the stale liveness record behind, the
+    journal knew the turn was closed. So the resume path asks the journal first:
+    the newest turn-lifecycle event decides, and a terminal one means "closed".
+
+    `None` means the journal holds no lifecycle event for this session (an old
+    transcript, a fresh events.db): the caller keeps its previous behaviour instead
+    of inventing a verdict. Never raises.
+    """
+    try:
+        if query is None:
+            from longrun.core import events as _events
+            query = _events.query_events
+        rows = query(session=sid, limit=200) or []
+    except Exception:  # noqa: BLE001 — an unreadable journal is "no verdict"
+        return None, "", 0.0
+    for row in rows:                       # newest first
+        kind = str((row or {}).get("kind") or "")
+        if kind not in _TURN_CLOSED_KINDS and kind not in _TURN_OPEN_KINDS:
+            continue
+        try:
+            ts = float((row or {}).get("ts") or 0)
+        except (TypeError, ValueError):
+            ts = 0.0
+        return ("closed" if kind in _TURN_CLOSED_KINDS else "open"), kind, ts
+    return None, "", 0.0
+
+
+def _forget_closed(sid):
+    """Drop every liveness trace of a session the journal says is CLOSED.
+
+    A record, a checkpoint or an `interrupted` stamp left behind by a turn that
+    ended is exactly what makes a later boot resume a phantom, and it re-enters the
+    scan at EVERY boot until it is dropped. The transcript is never touched. Best
+    effort: cleanup must never block recovery.
+    """
+    sid = str(sid or "")
+    if not sid:
+        return
+    try:
+        with _LOCK:
+            data = _read(INFLIGHT)
+            if sid in data:
+                data.pop(sid, None)
+                if data:
+                    _write(INFLIGHT, data)
+                else:
+                    try:
+                        os.remove(INFLIGHT)
+                    except OSError:
+                        pass
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from longrun.core import turnstate as _turnstate
+        _turnstate.drop(sid)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from longrun.memory import stores as _stores
+        _sess = _stores.load_session(sid)
+        if _sess and _sess.get("interrupted"):
+            _sess.pop("interrupted", None)
+            _stores.save_session(_sess)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _notify_resume(sid):
+    """Say, in the UI, that what follows is a POST-RESTART RESUME.
+
+    The legacy continuation is a user message ("[Harness restart] …") and the
+    turnstate continuation is deliberately silent, so both look like an ordinary
+    turn: the operator cannot tell "the harness put my turn back on its feet" from
+    "something is running again by itself". ONE notice, same surface the vision /
+    fallback / reasoning-retry notices use. Best effort, never breaks recovery.
+    """
+    msg = (RESUME_MARK + " this session's turn was interrupted by a service "
+           "restart and is resuming now — nothing below is a new request.")
+    try:
+        from longrun.core import events as _events
+        _events.publish("harness.inject", session=str(sid),
+                        inject_kind="restart-resume", text=msg, role="user")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from longrun.memory import stores as _stores
+        _sess = _stores.load_session(sid)
+        if _sess:
+            _stores.persist_inject(_sess, "restart-resume", msg)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _read(path):
     try:
         with open(path, "r", encoding="utf-8") as fh:
@@ -456,7 +564,7 @@ def _write_cannot_resume(sess, reason):
 
 
 def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
-            deliver=None, clear_after=True):
+            deliver=None, clear_after=True, journal=None):
     """Resume the turns a restart interrupted.
 
     `load` / `active` / `deliver` are injectable so a test needs no server, no
@@ -467,6 +575,14 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
     because only THIS function knows whether a resume is genuinely impossible
     (a deliberate stop / an exhausted resume window). When it is, the interrupted
     turn gets exactly that message — never the ambiguous "if nothing follows".
+
+    2027-01-01 (mandate E): the JOURNAL has the last word. Before any candidate is
+    resumed, `_journal_verdict` reads the durable turn-lifecycle events of that
+    session: a turn whose newest lifecycle event is terminal (`chat.done`,
+    `chat.error`, `turn.ended`) is CLOSED — no resume run, no "[Harness restart]"
+    message, and the stale record/stamp/checkpoint is dropped so it cannot re-enter
+    at the next boot either. A genuinely open turn resumes exactly as before.
+    `journal` (a `query_events`-shaped callable) is injectable for tests.
     """
     rec = snapshot()
     stop = _consume_stop()
@@ -580,6 +696,22 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         if limit and len(out["resumed"]) >= limit:
             out["skipped"].append({"session": sid, "why": "cap reached"})
             continue
+        # 2027-01-01 (mandate E): THE JOURNAL'S VERDICT COMES FIRST. A session whose
+        # newest durable turn-lifecycle event is terminal had already ENDED when the
+        # process died — the record/stamp/checkpoint that put it in the work list is
+        # stale evidence, not a live turn. Resume nothing, inject nothing, and drop
+        # the stale evidence so the next boot cannot re-enter it either (live: a
+        # closed turn at 19:48 was resumed as a phantom run after the 19:50 restart).
+        try:
+            _verdict, _vkind, _vts = _journal_verdict(sid, query=journal)
+        except Exception:  # noqa: BLE001 — the journal can never block recovery
+            _verdict, _vkind, _vts = None, "", 0.0
+        if _verdict == "closed":
+            _forget_closed(sid)
+            out["skipped"].append({
+                "session": sid,
+                "why": "turn already closed in the journal (%s)" % (_vkind or "terminal")})
+            continue
         # 2026-12-31 (operator): a session the operator STOPPED must not be
         # resurrected by the boot resume — a stopped session STAYS stopped. The
         # durable stop (`util.steering.stopped`) outlives the process; only an
@@ -657,6 +789,10 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             threading.Thread(target=_continue_turnstate, args=(sid, _ts),
                              daemon=True).start()
             out["resumed"].append(sid)
+            # 2027-01-01 (mandate E): a legitimate resume is never SILENT — the
+            # operator sees that the harness put an interrupted turn back on its
+            # feet instead of a turn that restarted by itself.
+            _notify_resume(sid)
             # Same idempotence: a later recover() for the SAME record `ts` skips.
             _mark_resumed(sid, info.get("ts"))
             continue
@@ -732,6 +868,10 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             continue
         if res.get("ok"):
             out["resumed"].append(sid)
+            # 2027-01-01 (mandate E): the delivered continuation is a user message,
+            # so on its own it reads as a fresh request. The notice says what it
+            # really is: the interrupted turn of THIS session, resumed.
+            _notify_resume(sid)
             # 2026-12-13: record the interruption as resumed, so a later `recover()`
             # for the SAME record `ts` is skipped even if the transcript lost the marker.
             _mark_resumed(sid, info.get("ts"))
