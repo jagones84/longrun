@@ -206,10 +206,14 @@ try:
           "plive" in I.snapshot(), I.snapshot())
     E.turn_end("plive", _tok)
     check("F3 turn_end closes the record", "plive" not in I.snapshot(), I.snapshot())
-    # and a terminal event on a session with NO live turn + NO record is a no-op
-    _seen.clear()
+    # the sweep's own case: `run.end` closes a leftover record when NO turn is live
+    I.begin("psweep", object())
+    E.publish("run.end", session="psweep", run="rsweep")
+    check("F4 run.end closes a leftover record when no turn is live",
+          "psweep" not in I.snapshot(), I.snapshot())
+    # ...and a terminal event with no record at all is a harmless no-op
     E.publish("run.end", session="pnobody", run="rnobody")
-    check("F4 a terminal event with no live turn is a harmless no-op",
+    check("F5 a terminal event with no record is a harmless no-op",
           "pnobody" not in I.snapshot())
 finally:
     I._notify_resume = _orig_notify
