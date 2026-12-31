@@ -90,6 +90,13 @@ function _turnGroupNew(chapter) {
   return det.querySelector(".tg-kids");
 }
 function _turnGroupAppend(el, chapter) {
+  // 2026-12-31 (operator): a row must NEVER nest inside the compacted-history
+  // head — the head holds only the summary, the retained answer and the
+  // `compact` marker. A steered user row arriving while the head is still the
+  // active group used to land inside it, so folding the head hid a real
+  // post-compaction message. Close the head first; the row then opens (or
+  // joins) a real Turn.N group at the root.
+  if (_turnGroup && _turnGroup.classList && _turnGroup.classList.contains("head")) _headGroupClose();
   const k = _turnGroupKids();
   if (k) { k.appendChild(el); return; }
   _turnGroupNew(chapter).appendChild(el);
@@ -136,6 +143,13 @@ function _headGroup(tok) {
   _logParent().appendChild(det);
   _turnGroup = det;
   return det.querySelector(".tg-kids");
+}
+/* 2026-12-31 (operator): close the compacted-history head so NOTHING after
+   the compaction boundary nests inside it. Called when the `compact` marker
+   has been painted (replay) and defensively from `_turnGroupAppend`. The
+   head element stays in the log, foldable, holding only its own rows. */
+function _headGroupClose() {
+  if (_turnGroup && _turnGroup.classList && _turnGroup.classList.contains("head")) _turnGroup = null;
 }
 /* JAG-431j: pull the turn groups (titles + rewind anchors) from the durable ledger. */
 async function loadThreadTitles(sid) {
@@ -780,7 +794,7 @@ function _railToggleInsp(name) {
 let cursorEl = null;
 
 // M3: module exports
-export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _placeWork, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setTurnNBase, _setNowLast, _setSysInjectEl, setCursorEl};
+export { _chatNodes, _chatData, _chatSections, _activeScope, _activeNodeId, _sysInjectEl, _turnGroup, _turnN, _threadGroups, _turnGroupKids, _turnGroupClose, _turnGroupMeta, _turnGroupPaint, _turnGroupNew, _turnGroupAppend, _turnGroupAppendWithTurn, _shortTok, _cmpStr, _headGroup, _headGroupClose, loadThreadTitles, _normTxt, _turnGroupReqText, applyThreadTitles, rewindTurnGroup, nameThreads, _scope, _nodeById, _queueHistoryGraphEvent, _flushHistoryGraphEvents, _atNode, _openSection, _logAppend, _isSeqWork, _seqLabel, _seqPaint, _seqAppend, _placeWork, _latestSection, _alignChatNodeTop, _alignElTop, _findLastIn, _openSessionAt, _xlinkBtn, _whoLink, _scrollToNode, _nowLast, _updateNowBar, _allSeqs, _allTodos, _allGroups, _allTurnHeads, _groupCycleStorageKey, _GROUP_CYCLE_LABELS, _groupCycleMap, _groupCycleState, _saveGroupCycleState, _applyGroupCycle, _restoreGroupCycle, toggleGroups, toggleThoughts, _updateTreeTools, _setRailBadge, _railOpenInsp, openChanges, openApprovals, openApprovalSettings, _railToggleInsp, cursorEl, _setActiveNodeId, _setActiveScope, _setChatNodes, _setChatData, _setChatSections, _setTurnGroup, _setTurnN, _setTurnNBase, _setNowLast, _setSysInjectEl, setCursorEl};
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
 function _setActiveNodeId(v) { _activeNodeId = v; return v; }
