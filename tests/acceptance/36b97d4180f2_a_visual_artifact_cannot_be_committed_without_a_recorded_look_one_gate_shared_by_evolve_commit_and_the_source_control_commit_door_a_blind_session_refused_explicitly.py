@@ -123,8 +123,29 @@ try:
           row2 is None and "--image" in (err2 or ""))
     row3, err3 = VV.run([], image="/tmp/x.png", data_dir="/tmp")
     check("D3 no artifact named is REFUSED", row3 is None and "no artifact" in (err3 or ""))
+    check("D4 the refusal NAMES the operator alternative (else the gate is a dead end)",
+          "--viewer" in (err or ""))
 finally:
     VV._vision_ref = _orig
+
+# The mandate allows the evidence to come from a vision model OR FROM THE OPERATOR.
+# Without the operator path the gate is unsatisfiable in a DEFAULT config (no
+# `image_caption_model`, no `vision` role) — a page could never be committed again.
+with tempfile.TemporaryDirectory() as tmp:
+    VV._vision_ref = lambda: ""
+    try:
+        rowop, errop = VV.run([HTML], image="", data_dir=tmp,
+                              viewer="operator:jagones84")
+    finally:
+        VV._vision_ref = _orig
+    check("D5 a NAMED operator look records the evidence with no vision model",
+          rowop is not None and errop is None and rowop.get("viewer") == "operator:jagones84")
+    okop, whyop, _ = VG.gate([HTML], data_dir=tmp, now=time.time())
+    check("D6 an operator look OPENS the gate (the commit can proceed)",
+          okop is True and "operator" in whyop)
+    _, errbad = VV.run([HTML], image="", data_dir=tmp, viewer="   ")
+    check("D7 a blank viewer is NOT anonymous evidence (it falls through and refuses)",
+          errbad is not None and "no vision model" in (errbad or ""))
 
 # --------------------------------------------- E: the machine-generated exception ----
 # Measured while landing this gate: scripts/check.sh step 9 rewrites the architecture

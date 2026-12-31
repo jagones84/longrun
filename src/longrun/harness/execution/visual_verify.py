@@ -26,12 +26,26 @@ def _vision_ref():
     return routing.vision_model()
 
 
-def run(artifacts, image, note="", data_dir=None):
-    """(row, error). `error` is a human reason when the look could NOT happen."""
+def run(artifacts, image, note="", data_dir=None, viewer=""):
+    """(row, error). `error` is a human reason when the look could NOT happen.
+
+    TWO honest ways to satisfy the gate (2027-01-01, mandate Case 2 — "screenshot
+    del render guardato da un modello vision o DALL'UTENTE"):
+      * default: the configured vision model looks at `image` and its description
+        IS the evidence — a blind session with no vision model is refused;
+      * `viewer` given: a NAMED LOOKER (the operator) states what was seen. Without
+        this the gate is a dead end in a default config (`image_caption_model` is
+        empty out of the box): a page could never be committed again, which is the
+        very failure the mandate exists to prevent, inverted.
+    """
     from longrun.harness.checks import visual_gate as vg
     art = vg.visual_artifacts(artifacts) or list(artifacts or [])
     if not art:
         return None, "no artifact given (--artifact, repeatable)"
+    who = str(viewer or "").strip()
+    if who:
+        row = vg.record(art, viewer=who, note=note, image=image, data_dir=data_dir)
+        return row, None
     ref = ""
     try:
         ref = str(_vision_ref() or "")
@@ -39,9 +53,11 @@ def run(artifacts, image, note="", data_dir=None):
         ref = ""
     if not ref:
         return None, ("no vision model is configured (`routing.vision_model` is "
-                      "empty): a render can NOT be verified from a blind session. "
-                      "Pin a `vision` role in config/routing.yaml (or "
-                      "config/index.yaml image_caption_model) and re-run.")
+                      "empty): a render can NOT be verified by a model from a blind "
+                      "session. Either pin a `vision` role in config/routing.yaml "
+                      "(or config/index.yaml image_caption_model), or record the "
+                      "OPERATOR's own look with `--viewer <name>` after examining "
+                      "the rendered result.")
     if not image:
         return None, ("--image <render.png> is required: the gate needs an actual "
                       "rendered image that a vision model can look at.")
@@ -65,6 +81,9 @@ def main(argv=None):
                     help="visual artifact being committed (repeatable)")
     ap.add_argument("--image", default="", help="the rendered image that was looked at")
     ap.add_argument("--note", default="", help="what the viewer concluded")
+    ap.add_argument("--viewer", default="",
+                    help="a NAMED human looker (e.g. 'operator:jagones84'): records "
+                         "the operator's own look instead of a vision-model one")
     ap.add_argument("--list", action="store_true", help="print the evidence rows")
     ap.add_argument("--data-dir", default="", help="override the data dir (tests)")
     args = ap.parse_args(argv)
@@ -73,7 +92,8 @@ def main(argv=None):
         from longrun.harness.checks import visual_gate as vg
         print(json.dumps(vg.load(data_dir), indent=1))
         return 0
-    row, err = run(args.artifact, args.image, note=args.note, data_dir=data_dir)
+    row, err = run(args.artifact, args.image, note=args.note, data_dir=data_dir,
+                   viewer=args.viewer)
     if err:
         print("REFUSED: " + err, file=sys.stderr)
         return 2
