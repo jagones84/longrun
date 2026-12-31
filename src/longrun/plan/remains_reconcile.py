@@ -180,6 +180,11 @@ def _note_scan_failure(exc):
                  type(exc).__name__, exc)
 
 
+#: Public door for cross-module callers (httpapi's close path observes the
+#: same scan failure and must have it counted HERE, by the owning module).
+note_scan_failure = _note_scan_failure
+
+
 #: How many times the close-time diagnostics scan failed in this process.
 _SCAN_FAILURES = 0
 

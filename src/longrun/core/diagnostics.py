@@ -2319,6 +2319,58 @@ def doc_review_issues(repo_root: str | None = None) -> list[dict]:
     return issues
 
 
+def resident_seed_issues() -> list[dict]:
+    """check: every resident session (`architect.RESIDENTS`) has a role seed.
+
+    2026-12-31 (autodebug 20261231-2311-architect-resident-session-doc-keeper-
+    ships-with-no-role-seed): the Doc Keeper resident booted with an EMPTY
+    ROLE.md because `role_seeds.RESIDENTS` lagged `architect.RESIDENTS` and
+    the boot swallowed the failure. ONE error issue naming every unseeded
+    resident — the same class-not-instance shape as `docs.stamp_unreviewed`.
+    Read-only; an import failure reports the gap as an error, never silence.
+    """
+    try:
+        # Lazy import, same idiom as governance_issues() above: core must not
+        # import agent at module load (agent imports core), and
+        # architect.RESIDENTS is the source of truth this check compares
+        # against, so there is no cheaper low-level home for the id list.
+        from longrun.agent import role_seeds
+        missing = role_seeds.missing_seed_sessions()
+        orphans = role_seeds.orphan_seed_sessions()
+    except Exception as exc:  # noqa: BLE001 — a broken check must surface, not hide
+        return [_issue(
+            "residents.role_seed_missing", "error",
+            "Resident role-seed check could not run",
+            "The resident seed check failed (%s); a resident may be booting "
+            "with an empty ROLE.md unseen." % _scrub(str(exc))[:200],
+            "residents:seeds", action="config", panel="diagnostics")]
+    if not missing and not orphans:
+        return []
+    issues = []
+    if missing:
+        issues.append(_issue(
+        "residents.role_seed_missing", "error",
+        "%d resident session(s) boot with no role seed" % len(missing),
+        "These residents have no seed body in `role_seeds.RESIDENTS` and boot "
+        "with an empty ROLE.md: %s. Add a seed body under "
+        "`src/longrun/agent/role_seeds_data/` and register it in "
+        "`role_seeds.RESIDENTS` (autodebug "
+        "20261231-2311-architect-resident-session-doc-keeper-ships-with-no-role-seed)."
+        % ", ".join(missing),
+        "residents:seeds", action="config", panel="diagnostics"))
+    if orphans:
+        issues.append(_issue(
+            "residents.role_seed_orphan", "error",
+            "%d orphan role seed(s) name no resident" % len(orphans),
+            "These seeds in `role_seeds.RESIDENTS` have no matching "
+            "`architect.RESIDENTS` resident and can never seed anyone: %s. "
+            "Remove the orphan entry or add the resident (autodebug "
+            "20261231-2311-architect-resident-session-doc-keeper-ships-with-no-role-seed)."
+            % ", ".join(orphans),
+            "residents:seeds", action="config", panel="diagnostics"))
+    return issues
+
+
 def collect(session_id: str | None = None, model: str | None = None,
             host: str = "127.0.0.1") -> dict:
     """Collect local-only diagnostics; never sends a model or provider request.
@@ -2393,6 +2445,9 @@ def collect(session_id: str | None = None, model: str | None = None,
         # 2026-12-31: the documentation drift — the freshness verdict of the doc
         # perimeter (a stamp with no review behind it is the ONE error).
         ("doc review", doc_review_issues),
+        # 2026-12-31: a resident with no role seed boots prompt-less — an error,
+        # never a silent boot (autodebug 20261231-2311-…).
+        ("resident seeds", resident_seed_issues),
     ]
     timings: dict = {}
     issues = _explain(_dedupe(run_checks(checks, timings)))
