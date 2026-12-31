@@ -5342,6 +5342,46 @@ def approvals_full(session=None):
     return _session_full(session)
 
 
+# 2026-12-31 (tool-efficiency): the session's ACTIVE worktree, once it created one.
+# Same hot-path reason as the trust cache above: `resolve_path` runs on every fs
+# call, so a per-call session read would tax it. One read, then a dict lookup;
+# `stores.set_session_worktree` calls `invalidate_session_worktree` on a change.
+_SESSION_WORKTREE_CACHE: dict[str, str] = {}
+
+
+def invalidate_session_worktree(sid):
+    """Drop `sid`'s cached ACTIVE worktree (called by `stores.set_session_worktree`)."""
+    try:
+        _SESSION_WORKTREE_CACHE.pop(str(sid), None)
+    except Exception:  # noqa: BLE001 — invalidation must never raise
+        pass
+
+
+def _session_worktree(session):
+    """The realpath of `session`'s stored ACTIVE worktree, else "" (cached).
+
+    Empty for a session with no worktree, an unreadable record or no session at
+    all — so a caller with no active worktree keeps its byte-identical behavior.
+    """
+    if not session:
+        return ""
+    sid = str(session)
+    wt = _SESSION_WORKTREE_CACHE.get(sid)
+    if wt is None:
+        try:
+            from longrun.memory import stores as _st
+            wt = str((_st.load_session(sid) or {}).get("worktree") or "").strip()
+        except Exception:  # noqa: BLE001 — a worktree must never break a resolve
+            wt = ""
+        _SESSION_WORKTREE_CACHE[sid] = wt
+    return wt
+
+
+def session_worktree(session=None):
+    """Public read of `_session_worktree` for callers outside this module."""
+    return _session_worktree(session)
+
+
 def _resolve_any(raw, base):
     """Absolute-ize a path-like token: expand `~`, join a RELATIVE path against
     `base` (the session workspace), then realpath. None when unresolvable."""
@@ -5809,6 +5849,15 @@ def resolve_path(path, roots=None, base=None, session=None):
     if "\x00" in str(path):
         return None, "path contains a null byte"
     explicit_base = os.path.realpath(base) if base else None
+    # 2026-12-31 (tool-efficiency): with NO explicit base and a RELATIVE path, the
+    # session's ACTIVE worktree (the tree it created) is the base, exactly like an
+    # explicit `workspace` would be — the tree becomes an allowed root too. An
+    # ABSOLUTE path is untouched (base_dir is unused) and an explicit `base` wins,
+    # so the allow-list and the hard deny behave as before; no worktree = no change.
+    if explicit_base is None and not os.path.isabs(path):
+        _wt = _session_worktree(session)
+        if _wt:
+            explicit_base = os.path.realpath(_wt)
     base_dir = explicit_base or REPO
     p = path if os.path.isabs(path) else os.path.join(base_dir, path)
     p = os.path.realpath(p)

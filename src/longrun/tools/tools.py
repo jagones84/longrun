@@ -258,6 +258,144 @@ def _status_hint(res):
             "the reason." % code)
 
 
+# 2026-12-31 (tool-efficiency): a `shell` call that is UNAMBIGUOUSLY one read-only
+# verb (`cat F`, `ls [D]`, `grep [-n] [-r] PAT TARGET`, `find [D]`) is served by the
+# native tool instead of spawning bash — no process, the same working directory, and
+# the reply names the tool that served it (`rewritten_to`). Gated by
+# `limits.shell_rewrite_reads` (Settings ▸ Harness, default OFF = today's behavior
+# byte-for-byte). ANY doubt — a shell metacharacter, an unmodelled flag, a glob we
+# cannot reproduce, a `cd` — runs the command through the real shell exactly as
+# before, so nothing that used to work can regress.
+
+#: Shell syntax that makes a command more than one plain read: control operators,
+#: redirections, command substitution, a background `&`, a heredoc or a newline.
+#: Present anywhere ⇒ do NOT rewrite — let the shell decide.
+_REWRITE_SHELL_OPERATORS = ("&&", "||", ";", "|", ">", "<", "`", "$(", "${",
+                            "\n", "\r")
+
+#: A token may not carry a glob / brace / tilde / env expansion: each needs the
+#: shell to expand it, and the native tools do not (`grep '[0-9]' f` is a regex the
+#: SHELL would try to glob, so it keeps its real shell).
+_REWRITE_TOKEN_GLOB = "*?[]{}~$`"
+
+
+def _rewrite_read_tokens(command):
+    """`shlex` tokens of a read-only command with no shell syntax, else None."""
+    s = str(command or "").strip()
+    if not s:
+        return None
+    if any(op in s for op in _REWRITE_SHELL_OPERATORS):
+        return None
+    try:
+        toks = shlex.split(s)
+    except ValueError:
+        return None
+    if not toks:
+        return None
+    for t in toks:
+        if any(ch in t for ch in _REWRITE_TOKEN_GLOB):
+            return None
+    return toks
+
+
+def _rewrite_read_grep(rest):
+    """`grep <flags> PATTERN TARGET` → `grep.search`, or None when not plain.
+
+    Only `-n`/`-r`/`-R`/`-i` (and their combos) are modelled: `-n`/`-r` change
+    nothing (`grep.search` always prints line numbers and walks directories) and
+    `-i` becomes `ignore_case`. Any other flag means we cannot reproduce the real
+    output, so the command keeps its shell.
+    """
+    flags = set()
+    i = 0
+    while i < len(rest) and rest[i].startswith("-") and rest[i] != "-":
+        if rest[i] == "--":
+            i += 1
+            break
+        body = rest[i][1:]
+        if not body or any(ch not in "nrRi" for ch in body):
+            return None
+        flags |= set(body)
+        i += 1
+    args = rest[i:]
+    if len(args) != 2:
+        return None
+    out = {"pattern": args[0], "path": args[1]}
+    if "i" in flags:
+        out["ignore_case"] = True
+    return {"tool": "grep.search", "args": out}
+
+
+def _rewrite_read_command(command):
+    """The native `{tool, args}` a read-only `command` maps to, or None.
+
+    Only the narrow, unambiguous forms are rewritten (see the note above);
+    everything else — including any flag we do not model — returns None so the
+    command runs through the real shell unchanged.
+    """
+    toks = _rewrite_read_tokens(command)
+    if not toks:
+        return None
+    verb = os.path.basename(toks[0])
+    if verb == "cat":
+        if len(toks) == 2 and not toks[1].startswith("-"):
+            return {"tool": "fs.read", "args": {"path": toks[1]}}
+        return None
+    if verb in ("ls", "find"):
+        pat = "*" if verb == "ls" else "**/*"
+        if len(toks) == 1:
+            return {"tool": "glob.list", "args": {"pattern": pat, "root": "."}}
+        if len(toks) == 2 and not toks[1].startswith("-"):
+            return {"tool": "glob.list", "args": {"pattern": pat, "root": toks[1]}}
+        return None
+    if verb == "grep":
+        return _rewrite_read_grep(toks[1:])
+    return None
+
+
+def _maybe_rewrite_read(args, run_id):
+    """Serve a plain read-only `command` natively, or None to run the shell.
+
+    Returns the native tool's result plus `rewritten_to` (the tool name) and the
+    original `shell_command`. Returns None — so `_shell` runs unchanged — when the
+    switch is off, the command is not unambiguous, or dispatch cannot be resolved.
+    Never raises: a rewrite must be no worse than the real shell.
+    """
+    if not isinstance(args, dict):
+        return None
+    try:
+        if not ctx_limits.limitb("shell_rewrite_reads"):
+            return None
+    except Exception:  # noqa: BLE001 — a config read must never break a call
+        return None
+    spec = _rewrite_read_command(args.get("command"))
+    if not spec:
+        return None
+    merged = dict(spec["args"])
+    # Same working directory the shell would use (mirrors `_shell`): an explicit
+    # `cwd` wins, a relative one joins the injected workspace, else the workspace.
+    # The native fs/glob/grep tools resolve their relative target against
+    # `workspace`, so setting it here reproduces the shell's cwd.
+    base = args.get("workspace")
+    cwd = args.get("cwd")
+    if cwd and base and not os.path.isabs(str(cwd)):
+        cwd = os.path.join(str(base), str(cwd))
+    cwd = cwd or base
+    if cwd:
+        merged["workspace"] = cwd
+    merged["_session"] = args.get("_session") or run_id
+    try:
+        res = _dispatch_execute_raw(spec["tool"], merged, run_id)
+    except Exception:  # noqa: BLE001 — fall back to the real shell
+        return None
+    if not isinstance(res, dict):
+        return None
+    res = dict(res)
+    res["rewritten_to"] = spec["tool"]
+    res["shell_command"] = str(args.get("command") or "")
+    return res
+
+
 def _shell_hinted(args, run_id):
     """Dispatch entry for `shell`: a failed call explains the likely cause.
 
@@ -303,6 +441,11 @@ def _shell_hinted(args, run_id):
                     "in the WRONG field: emit it as your action "
                     "(`{\"action\":\"…\"}`, e.g. fs.read / todo.write / batch), not "
                     "inside the `command` field of shell.exec." % shown)}
+    # 2026-12-31 (tool-efficiency): a plain read-only command is served by the
+    # native tool (see `_maybe_rewrite_read`); None means "run the real shell".
+    _rw = _maybe_rewrite_read(args, run_id)
+    if _rw is not None:
+        return _rw
     res = _shell(args, run_id)
     try:
         cmd = str(args.get("command") or "")
@@ -943,22 +1086,71 @@ def _edit_window(content, start_line, end_line):
             "".join(lines[last:]), first, last)
 
 
+def _heal_search(body, search):
+    """Char span of the ONE body block that equals `search` line-wise, else None.
+
+    2026-12-31 (tool-efficiency): a model that pastes a block with the wrong
+    leading indentation, or with a blank line the file does not have (or vice
+    versa), used to get `search text not found` and had to re-read + restate the
+    whole file. This is the conservative ONE re-anchor: split `search` into its
+    SIGNIFICANT lines (trimmed, blank lines dropped) and find the single
+    CONTIGUOUS run of body lines whose significant lines match. Internal
+    whitespace is NOT normalised. UNIQUENESS is required — 0 or >1 candidate
+    returns None, so the caller keeps its exact-match behavior (the not-found
+    refusal) unchanged. Never raises.
+    """
+    try:
+        want = [ln.strip() for ln in search.splitlines() if ln.strip()]
+        if not want:
+            return None
+        sig = []  # (trimmed-line, char_start, char_end) for each NON-BLANK line
+        pos = 0
+        for ln in body.splitlines(keepends=True):
+            if ln.strip():
+                sig.append((ln.strip(), pos, pos + len(ln)))
+            pos += len(ln)
+        n = len(want)
+        span = None
+        for i in range(len(sig) - n + 1):
+            if [sig[j][0] for j in range(i, i + n)] != want:
+                continue
+            if span is not None:      # a second candidate ⇒ ambiguous, refuse
+                return None
+            span = (sig[i][1], sig[i + n - 1][2])
+        return span
+    except Exception:  # noqa: BLE001 — a heal attempt must never break an edit
+        return None
+
+
 def _apply_edits(body, rows):
-    """Apply rows in order to `body`; (new_body, counts, None) or (None, error, index)."""
+    """Apply rows in order to `body`; (new_body, counts, error, healed).
+
+    On success `error` is None and `counts` is one replacement count per row;
+    on failure `error` is the message and `counts` the failing row index (the
+    historical shape). `healed` is True when at least one row's exact `search`
+    was NOT found and a single unambiguous `_heal_search` block stood in for it.
+    """
     counts = []
+    healed = False
     for i, (search, replace, all_) in enumerate(rows):
         if not search:
-            return None, "edit %d: empty search string" % (i + 1), i
+            return None, "edit %d: empty search string" % (i + 1), i, healed
         count = body.count(search)
         if count == 0:
-            return None, "edit %d: search text not found" % (i + 1), i
+            span = _heal_search(body, search)
+            if span is None:
+                return None, "edit %d: search text not found" % (i + 1), i, healed
+            body = body[:span[0]] + replace + body[span[1]:]
+            counts.append(1)
+            healed = True
+            continue
         if count > 1 and not all_:
             return None, ("edit %d: search text matches %d times; pass replace_all=true "
-                          "or use a more specific search" % (i + 1, count)), i
+                          "or use a more specific search" % (i + 1, count)), i, healed
         take = count if all_ else 1
         body = body.replace(search, replace, take)
         counts.append(take)
-    return body, counts, None
+    return body, counts, None, healed
 
 
 def _nearby_names(folder, want="", limit=6):
@@ -1431,17 +1623,20 @@ def _fs_edit(args, run_id):
         head, body, tail, first, last = split
     else:
         head, body, tail, first, last = "", content, "", 1, content.count("\n") + 1
-    new_body, counts, _bad = _apply_edits(body, rows)
+    new_body, counts, _bad, _healed = _apply_edits(body, rows)
     if new_body is None:
         where = (" (inside lines %d-%d)" % (first, last)) if windowed else ""
         return {"ok": False, "path": path, "error": "%s%s" % (counts, where)}
     new = head + new_body + tail
     total = sum(counts)
     if args.get("dry_run"):
-        return {"ok": True, "dry_run": True, "path": path, "edits": len(counts),
-                "replacements": total, "per_edit": counts, "window": [first, last],
-                "bytes_before": len(content), "bytes_after": len(new),
-                "backend": "host", "sandboxed": False, "exit_code": 0}
+        res = {"ok": True, "dry_run": True, "path": path, "edits": len(counts),
+               "replacements": total, "per_edit": counts, "window": [first, last],
+               "bytes_before": len(content), "bytes_after": len(new),
+               "backend": "host", "sandboxed": False, "exit_code": 0}
+        if _healed:
+            res["healed"] = True
+        return res
     # 2026-11-05: ATOMIC write (unique temp + os.replace); the old direct write
     # truncated the target first, so a crash mid-write left a half file. The file
     # keeps its mode — `write_text` now preserves it itself (v1446), so 0755
@@ -1464,6 +1659,11 @@ def _fs_edit(args, run_id):
                        % (" inside lines %d-%d" % (first, last) if windowed else ""))
     else:
         res["changed"] = True
+    if _healed:
+        # 2026-12-31 (tool-efficiency): the exact `search` was NOT in the file;
+        # ONE unambiguous whitespace/blank-line re-anchor matched it, so the edit
+        # landed on a near-miss rather than a byte-exact block. Say so.
+        res["healed"] = True
     return _verify_edit("fs.edit", path, {"exists": True, "content": content},
                         res, args, run_id)
 

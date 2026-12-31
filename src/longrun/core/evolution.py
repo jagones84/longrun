@@ -1003,7 +1003,17 @@ def create(name, base=None):
     # because the worktree path names the project only. Recorded in DATA_DIR (never
     # inside the tree — a file there would read as `dirty`).
     from longrun.core import repogit as _repogit
-    _repogit.owner_register(path, (_active() or {}).get("session"))
+    _sess = (_active() or {}).get("session")
+    _repogit.owner_register(path, _sess)
+    # 2026-12-31 (tool-efficiency): the experiment is the creating session's ACTIVE
+    # worktree, so its RELATIVE paths (fs/shell/grep/glob) resolve inside THIS tree
+    # without a `cd <worktree> &&` prefix. A lazy import keeps the session store off
+    # this module's load path; recording never fails a worktree that was created.
+    try:
+        from longrun.memory import stores as _stw
+        _stw.set_session_worktree(_sess, path)
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True, "name": n, "branch": branch, "path": path,
             "base_tag": base_tag, "base": base_sha[:12],
             "stdout": ("experiment %r at %s (branch %s, base %s tagged %s) — edit the "

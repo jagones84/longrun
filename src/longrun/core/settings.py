@@ -766,6 +766,9 @@ SECTIONS = [
             _i("limits.cost_retention_days", "cost history kept (days)", 1, 3650),
             _i("limits.fs_edit_max_edits", "edits per call", 1, 10000),
             _b("limits.fs_edit_stale_guard", "refuse a stale edit"),
+            # 2026-12-31 (tool-efficiency): serve a plain read-only `shell`
+            # command with the native tool (no process) instead of bash.
+            _b("limits.shell_rewrite_reads", "serve a plain read natively"),
             _i("limits.skill_max_zip_bytes", "skill zip cap (bytes)", 1024,
                1073741824),
             _i("limits.skill_max_unzip_bytes", "skill unpacked cap (bytes)", 1024,

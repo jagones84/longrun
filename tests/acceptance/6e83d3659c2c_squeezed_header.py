@@ -119,10 +119,13 @@ check("B3 the badge is still in the DOM for the desktop sessions view",
 # ---- C: 320 px still fits, with the gear inside the padding -------------------
 # 2026-11-22 ROUND 173: the 360 tier narrows the SAME boxes as the 480 one (30 -> 28 px),
 # so the header keeps one anatomy and one baseline instead of mixing six sizes.
+# INTENT CHANGE 2026-12-31 (operator: "normalize it … dimensions icon maybe are not all
+# coherent"): the tab box now carries its HEIGHT too (30px wide / 28px tall at this tier,
+# matching the 28px controls beside it) instead of inheriting the 52px base strip.
 check("C1 the narrowest phone narrows the tab targets",
       "gap: 3px; padding: 8px 6px;" in NARROW
-      and "#topbar #topTabs .ttab { width: 30px; }" in NARROW
-      and "#topbar #sbxPill, #topbar #apprPill { width: 28px; height: 28px; min-height: 28px; }" in NARROW)
+      and "#topbar #topTabs .ttab { width: 30px; height: 28px; }" in NARROW
+      and "#topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }" in NARROW)
 
 # ---- D: no object was dropped from the bar -----------------------------------
 check("D1 the sandbox state, approval mode, search and settings all remain",

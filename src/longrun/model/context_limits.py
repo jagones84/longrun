@@ -247,6 +247,12 @@ LIMITS_DEFAULTS = {
     # --- editing (`tools/tools.py`) ---
     "fs_edit_max_edits": 50,
     "fs_edit_stale_guard": True,
+    # 2026-12-31 (tool-efficiency): serve an UNAMBIGUOUS single read-only `shell`
+    # command (`cat F`, `ls [D]`, `grep [-n] [-r] PAT TARGET`, `find [D]`) with the
+    # native tool instead of spawning bash — no process, same cwd, and the reply
+    # names the tool (`rewritten_to`). Default OFF = today's behavior byte-for-byte;
+    # ANY ambiguity keeps the real shell. Read live per `shell` call.
+    "shell_rewrite_reads": False,
     # --- My Artifacts page (`tools/edits.py` + the WebUI) ---
     # Rows one artifacts view may list. Was a 500 literal in the WebUI and a 2000
     # clamp in `edits.py`; one config value now bounds every request.
@@ -364,6 +370,7 @@ LIMITS_ENV = {
     "tls_enabled": "LONGRUN_TLS",
     "fs_edit_max_edits": "LONGRUN_FS_EDIT_MAX_EDITS",
     "fs_edit_stale_guard": "LONGRUN_FS_EDIT_STALE",
+    "shell_rewrite_reads": "LONGRUN_SHELL_REWRITE_READS",
     "artifacts_list_limit": "LONGRUN_ARTIFACTS_LIST_LIMIT",
 }
 
