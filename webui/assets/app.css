@@ -4231,14 +4231,69 @@
     flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
   /* ── end of the graph ONE-LINE mode rules (pins slice on this marker) ── */
-  /* the bar's own toggle: the glyph IS the state (aria-pressed), a quiet icon button,
-     present at EVERY width (2026-12-31) — the mode it drives applies at every width. */
-  .gitsc .gitgbar .gitoneline { display: inline-flex; align-items: center;
-    justify-content: center; width: 26px; min-width: 26px; padding: 0; }
-  .gitsc .gitgbar .gitoneline svg { display: block; }
+  /* 2026-12-31 (operator: "i want that icon image to be better done … and non-frame. I want
+     a third mode on click on that icon that makes much more compact: one line per text
+     beside the bullet graph so graph lines appear much more compact, that bullet in
+     charts much more close each other. A very compact format, so now three modes of
+     display decided by subsequent clicks on that icon") — the toggle is a FRAMELESS
+     glyph (no border, no box: the state is the glyph + accent colour, like the topbar
+     pills) and it cycles wrap → one-line → DENSE → wrap. The dense block follows the
+     one-line block (same sentinel discipline) and only reclaims height + the second
+     text line: the lane svg stretches to the 22px row and the node layer stays
+     centred, so the lanes stay continuous at the tighter pitch. */
+  .gitsc .gitgbar .gitoneline, #inspector .gitsc .gitgbar .gitoneline {
+    border: 0; background: transparent; box-shadow: none; width: 28px; height: 28px;
+    min-width: 28px; min-height: 28px; padding: 0; color: var(--dim); }
+  .gitsc .gitgbar .gitoneline:hover, #inspector .gitsc .gitgbar .gitoneline:hover {
+    background: var(--hover); color: var(--txt); }
+  .gitsc .gitgbar .gitoneline svg { display: block; width: 18px; height: 18px; }
   .gitsc .gitgbar .gitoneline[aria-pressed="true"] { color: var(--acc);
-    border-color: color-mix(in srgb, var(--acc) 45%, transparent);
     background: color-mix(in srgb, var(--acc) 16%, transparent); }
+  .gitsc .gitgbar .gitoneline:focus-visible { outline: 2px solid var(--acc);
+    outline-offset: 1px; }
+  .gitsc.git-dense .git-graph > .gitgrow,
+  .gitsc.git-dense .git-graph > .gitgrow.gitg2,
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc { height: auto; min-height: 22px; }
+  /* the lane cell's svg carries height="44" — without an explicit cell height the
+     cell's intrinsic size holds the row at 44px (measured: dense rows stayed 44px).
+     The svg stretches to the cell, the node layer stays centred on it. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgcell { height: 22px; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgcell > .gitg { height: 100%; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgb { flex-direction: row;
+    align-items: center; gap: 6px; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgl1 { flex: 1 1 auto; min-width: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgl2 { display: contents; }
+  /* the avatar/merge glyph (`.gitgav` — `_gitAvatar`/`_gitMergeGlyph`, 20-git.js) is
+     chrome, not data: dense drops it so the subject owns the line. The selection tick
+     (`.gitgselmark`) is a row-level child, not part of line 1, and stays. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgl1 .gitgav { display: none; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitgmerge .gitgb { padding-left: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgsub { flex: 1 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    overflow-wrap: normal; word-break: normal; }
+  .gitsc.git-dense .git-graph > .gitgrow .u-f1 { display: none; }
+  /* dense folds line 2 into line 1, so it needs the one-line mode's yield rules too:
+     without them the refs wrap to a second line and the meta spills (measured at
+     390px: rows 58-75px and overflowing). Same contract as `.git-oneline`. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; min-width: 0;
+    flex-wrap: nowrap; overflow: hidden; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
+    margin-left: auto; gap: 5px; overflow: hidden; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgtime { flex: 0 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgactor { white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .gitsc.git-dense .gitgday { height: 16px; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwcbox { flex-wrap: nowrap;
+    min-width: 0; overflow: hidden; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-owner,
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 1 auto;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* ── end of the graph DENSE mode rules (pins slice on this marker) ── */
   .br-0 { --brc: var(--br0); }
   .br-1 { --brc: var(--br1); }
   .br-2 { --brc: var(--br2); }
@@ -6255,18 +6310,24 @@
        the tabs, the sandbox dot and the approvals ✓ inside the same 30×30 box, all on one
        baseline. Measured before: 24×30, 24×16, 32×20, 27×30, 27×27, 27×27 with tops at
        11/16/18/11/12 px — a ragged row of six different sizes. */
-    #topbar { gap: 4px; padding: 8px 7px; }
+    #topbar { gap: 3px; padding: 8px 6px; }
     #topbar .logo { padding-right: 0; }
     #topbar .brand-wrap { margin-left: -3px; }
     #topbar .brand-menu-btn { width: 30px; height: 30px; min-height: 30px; }
-    #topbar #topTabs .ttab { width: 32px; }
+    #topbar .topTabs { height: 30px; gap: 1px; }
+    #topbar #topTabs .ttab { width: 30px; height: 30px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
-      width: 30px; min-width: 30px; height: 30px; padding: 0; }
+      width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
     #topbar #sbxPill, #topbar #apprPill {
       width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
       justify-content: center; font-size: 0; }
     #topbar #apprPill::before { content: "\2713"; font-size: 12px; line-height: 1; }
     #topbar #remainsPill { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
+    /* ONE glyph size for every icon in the bar (the ≤340 tier used to drop three of
+       them to 16px while the tab glyphs stayed 17px). */
+    #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
+    #topbar #changelogBtn svg, #topbar #remainsPill svg,
+    #topbar #topTabs .ttab svg { width: 17px; height: 17px; }
   }
   @media (max-width: 360px) and (min-height: 501px) {
     /* 320-360 px: the same anatomy, one step smaller — every box shrinks together, so the
@@ -6274,9 +6335,10 @@
     #topbar { gap: 3px; padding: 8px 6px; }
     #topbar .logo svg { width: 18px; height: 18px; }
     #topbar .brand-menu-btn { width: 28px; height: 28px; min-height: 28px; }
-    #topbar #topTabs .ttab { width: 30px; }
+    #topbar .topTabs { height: 28px; }
+    #topbar #topTabs .ttab { width: 30px; height: 28px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
-      width: 28px; min-width: 28px; height: 28px; }
+      width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
     #topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
     #topbar #remainsPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
   }
@@ -6288,14 +6350,15 @@
   @media (max-width: 340px) and (min-height: 501px) {
     #topbar { gap: 2px; padding: 8px 5px; }
     #topbar .logo svg { width: 18px; height: 18px; }
-    #topbar .brand-menu-btn { width: 26px; height: 26px; min-height: 26px; }
-    #topbar #topTabs .ttab { width: 26px; }
+    #topbar .brand-menu-btn { width: 25px; height: 25px; min-height: 25px; }
+    #topbar .topTabs { height: 25px; }
+    #topbar #topTabs .ttab { width: 26px; height: 25px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
-      width: 25px; min-width: 25px; height: 25px; }
+      width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar #sbxPill, #topbar #apprPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar #remainsPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar .brand-menu-btn svg, #topbar #palette-open svg, #topbar #settingsBtn svg,
-    #topbar #changelogBtn svg { width: 16px; height: 16px; }
+    #topbar #changelogBtn svg { width: 17px; height: 17px; }
   }
   /* a54de72b9855: the narrow phone's side room is the cheapest space the model name can
      have — 16 px here, and no control is resized or covered. Declared LAST for the

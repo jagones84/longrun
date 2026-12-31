@@ -1069,24 +1069,54 @@ function _gitGraphCommits(commits, repo) {
    2026-12-31 (operator: *"Why is the wrap commit button only present in the mobile
    version and not the desktop? They shall be equal"*): the wrap is the graph's default
    at EVERY width, so the toggle is offered at every width too — one mode, one memory,
-   no dead control on either surface. */
+   no dead control on either surface.
+   2026-12-31 (operator: *"i want a third mode on click on that icon … much more compact:
+   one line per text beside the bullet graph so graph lines appear much more compact, that
+   bullet in charts much more close each other … now three modes of display decided by
+   subsequent clicks on that icon"*): the boolean becomes a THREE-STATE cycle
+   wrap → one-line → dense → wrap, persisted in the same key as `0`/`1`/`d` (the old
+   `1`/`0` values keep reading as one-line/wrap, and `o` reads as one-line too, so a
+   saved choice survives the upgrade).
+   Dense is ONE 22px line per commit beside the lanes: the second text line folds into
+   the first (`display: contents`), the avatar/merge glyph goes, the bullet rows sit at
+   half the 44px pitch. The boolean helpers stay as the cycle's read/write face —
+   `_gitOneLine()` is now "a compact mode is on" (one-line OR dense) — so the standing
+   pins keep driving the same door. */
 const _GIT_ONELINE_KEY = "sf_git_oneline";
-function _gitOneLine() {
-  try { return localStorage.getItem(_GIT_ONELINE_KEY) === "1"; }
-  catch (e) { return false; }
+const _GIT_MODES = ["wrap", "oneline", "dense"];
+function _gitMode() {
+  try {
+    const v = localStorage.getItem(_GIT_ONELINE_KEY);
+    if (v === "d") return "dense";
+    if (v === "1" || v === "o") return "oneline";
+    return "wrap";
+  } catch (e) { return "wrap"; }
 }
-function _gitSetOneLine(on) {
-  const v = !!on;
-  try { localStorage.setItem(_GIT_ONELINE_KEY, v ? "1" : "0"); } catch (e) {}
+function _gitSetMode(mode) {
+  const v = _GIT_MODES.indexOf(mode) >= 0 ? mode : "wrap";
+  try {
+    localStorage.setItem(_GIT_ONELINE_KEY,
+      v === "dense" ? "d" : v === "oneline" ? "1" : "0");
+  } catch (e) {}
   _gitPaintOneLine();
   return v;
 }
-function _gitToggleOneLine() { return _gitSetOneLine(!_gitOneLine()); }
+function _gitCycleMode() {
+  const cur = _gitMode();
+  return _gitSetMode(_GIT_MODES[(_GIT_MODES.indexOf(cur) + 1) % _GIT_MODES.length]);
+}
+function _gitOneLine() { return _gitMode() !== "wrap"; }
+function _gitSetOneLine(on) { return _gitSetMode(on ? "oneline" : "wrap") !== "wrap"; }
+function _gitToggleOneLine() { return _gitCycleMode() !== "wrap"; }
 function _gitPaintOneLine() {
   const p = $("gitPanel");
-  if (p) p.classList.toggle("git-oneline", _gitOneLine());
+  if (!p) return;
+  const m = _gitMode();
+  p.classList.toggle("git-oneline", m === "oneline");
+  p.classList.toggle("git-dense", m === "dense");
 }
 function _gitGraphBar(repo, hiddenN) {
+  const _m = _gitMode();   // read ONCE: label, tooltip and glyph must agree
   return '<div class="gitgbar">'
     + '<input class="gitgfilter" data-git-filter="1" data-repo="' + _attr(repo) + '"'
     + ' type="search" value="' + _attr(GIT_STATE.gfilter || "") + '"'
@@ -1100,17 +1130,21 @@ function _gitGraphBar(repo, hiddenN) {
     + '" aria-label="hide every remote-tracking ref from this graph"'
     + ' title="hide every remote-tracking ref (fetched tips) from this graph">hide remotes</button>'
     // 2026-12-30 (operator: *"a mode … to put comments on branch trees in one line (not
-    // wrapped). Clicking and re-clicking would toggle"*): ONE toggle, the glyph = the
+    // wrapped). Clicking and re-clicking would toggle"*): ONE control, the glyph = the
     // STATE (the apprPill pattern), aria-pressed = the machine-readable half, the
-    // tooltip names the act. It sits in the bar at EVERY width (2026-12-31: the mode
-    // it drives applies at every width, so neither surface gets a dead control).
+    // tooltip names the act AND the next mode. It sits in the bar at EVERY width
+    // (2026-12-31: the modes it drives apply at every width, so neither surface gets a
+    // dead control). Frameless: the CSS drops the ghost border/box — the glyph is the
+    // control, the accent tint is the state.
     + '<button class="ghost gita gitoneline" data-git-oneline="1" data-repo="' + _attr(repo)
-    + '" aria-pressed="' + (_gitOneLine() ? "true" : "false") + '"'
-    + ' aria-label="one line per commit"'
-    + ' title="' + _attr(_gitOneLine()
-        ? "commit rows: one line per row — no wrapping (compact). Click for wrapped."
-        : "commit rows: wrapped. Click for one line per row (compact).") + '">'
-    + _gitIcon(_gitOneLine() ? "oneline" : "wrap") + "</button>"
+    + '" aria-pressed="' + (_m !== "wrap" ? "true" : "false") + '"'
+    + ' aria-label="graph display mode: ' + _m + ' — click to cycle"'
+    + ' title="' + _attr(_m === "dense"
+        ? "commit rows: dense — one tight line per commit beside the lanes. Click for wrapped."
+        : _m === "oneline"
+          ? "commit rows: one line per row — no wrapping (compact). Click for dense."
+          : "commit rows: wrapped. Click for one line per row (compact).") + '">'
+    + _gitIcon(_m) + "</button>"
     + "</div>";
 }
 function _gitToggleRepo(path, on) {
@@ -2468,8 +2502,11 @@ function _gitIcon(name) {
     viewall: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7.5 12.5 3 3 6-6.5"/>',
     viewnone: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8"/>',
     // 2026-12-30: the graph's one-line / wrap toggle — the STATE is the glyph.
+    // 2026-12-31: three glyphs for three modes, each drawn as the thing it does:
+    // wrap stacks lines, oneline is one line, dense is tight lines close together.
     oneline: '<path d="M3 8h13"/><path d="M3 12h15"/><path d="M3 16h9"/><circle cx="19" cy="8" r=".9"/>',
     wrap: '<path d="M3 8h14"/><path d="M3 16h9"/><path d="M18.5 16h3.5"/><path d="m19.6 14.4-1.6 1.6 1.6 1.6"/>',
+    dense: '<path d="M3 5h15"/><path d="M3 9.5h17"/><path d="M3 14h13"/><path d="M3 18.5h16"/><circle cx="20" cy="9.5" r=".9"/><circle cx="18" cy="14" r=".9"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
