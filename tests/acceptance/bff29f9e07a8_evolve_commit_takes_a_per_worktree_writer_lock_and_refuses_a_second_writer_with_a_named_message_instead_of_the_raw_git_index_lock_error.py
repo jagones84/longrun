@@ -139,8 +139,9 @@ with tempfile.TemporaryDirectory() as d:
           _git(wt, "log", "-1", "--format=%s").stdout.strip()
           == "evo(wt-writer): single writer commits as before",
           _git(wt, "log", "-1", "--format=%s").stdout.strip())
-    check("B3 the worktree lock is RELEASED after the verb",
-          ev._flock_exclusive(ev._lock_path(wt), 0.2)[1] is True)
+    _probe_fh, _probe_got = ev._flock_exclusive(ev._lock_path(wt), 0.2)
+    ev._flock_release(_probe_fh, _probe_got)
+    check("B3 the worktree lock is RELEASED after the verb", _probe_got is True)
     check("B4 no index.lock is left behind by a clean commit",
           not os.path.exists(index_lock))
 
@@ -160,10 +161,11 @@ with tempfile.TemporaryDirectory() as d:
           waited < 8, "%.1fs" % waited)
     check("C3 the stale lock file is gone",
           not os.path.exists(index_lock))
-    check("C4 _stale_index_lock REFUSES a FRESH lock (a live writer is not stolen)",
-          (lambda: (open(index_lock, "w").close(),
-                    ev._stale_index_lock(wt) == "",
-                    os.remove(index_lock))[1])())
+    with open(index_lock, "w") as f:
+        f.write("")
+    _fresh = ev._stale_index_lock(wt) == ""
+    os.remove(index_lock)
+    check("C4 _stale_index_lock REFUSES a FRESH lock (a live writer is not stolen)", _fresh)
 
     # ── D · git's raw text is mapped to the SAME named refusal (flock-less) ──
     raw = ("fatal: Unable to create '%s': File exists.\nAnother git process "
@@ -173,6 +175,29 @@ with tempfile.TemporaryDirectory() as d:
           ev.WORKTREE_WRITER_BUSY in mapped and wt in mapped, mapped)
     check("D2 an unrelated git error is left alone (no false mapping)",
           ev._explain_index_lock("fatal: not a git repository", wt) == "")
+
+    # ── E · deletion needs POSITIVE proof of death (no /proc -> never delete) ─
+    old = time.time() - (ev._WT_STALE_SECONDS + 600)
+    with open(index_lock, "w") as f:
+        f.write("")
+    os.utime(index_lock, (old, old))
+    _real_proc = ev._proc_available
+    real_writers = ev._live_git_writers
+    ev._live_git_writers = lambda _p: []          # no live writer visible
+    ev._proc_available = lambda: False            # ...but no proof either
+    try:
+        kept = ev._stale_index_lock(wt) == "" and os.path.exists(index_lock)
+    finally:
+        ev._proc_available = _real_proc
+        ev._live_git_writers = real_writers
+    check("E1 without /proc an old lock is NEVER deleted (fail safe)", kept)
+    ev._proc_available = lambda: True
+    try:
+        removed = bool(ev._stale_index_lock(wt))
+    finally:
+        ev._proc_available = _real_proc
+    check("E2 with /proc and no live writer it IS reclaimed",
+          removed and not os.path.exists(index_lock))
 
     for k in ENV_KEYS:
         os.environ.pop(k, None)

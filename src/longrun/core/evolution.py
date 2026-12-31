@@ -432,13 +432,19 @@ def evo_lock(timeout=40.0):
         _flock_release(fh, got)
 
 
+def _proc_available():
+    """True when this OS exposes `/proc` enough to judge a lock's OWNER."""
+    return os.path.isdir("/proc") and os.path.exists("/proc/self/comm")
+
+
 def _live_git_writers(path):
     """PIDs of live `git` processes working in `path` (Linux /proc; [] elsewhere).
 
     A process counts when it IS git (comm) and either its cwd is inside the
-    worktree OR the worktree path appears in its command line — which is how
-    every git invocation here reaches it (`git -C <worktree> …`: `-C` does not
-    change the child's cwd).
+    worktree OR one of its arguments NAMES exactly that worktree — which is how
+    every git call here reaches it (`git -C <worktree> …`: `-C` never changes
+    the child's cwd). Arguments are compared as whole paths, never substrings,
+    so a sibling `evo-1` can neither be matched by, nor match, `evo-10`.
     """
     out = []
     real = os.path.realpath(path)
@@ -462,10 +468,13 @@ def _live_git_writers(path):
         if not inside:
             try:
                 with open("/proc/%s/cmdline" % pid, "rb") as f:
-                    cmd = f.read().decode("utf-8", "replace")
+                    argv = f.read().decode("utf-8", "replace").split("\0")
             except OSError:
-                cmd = ""
-            inside = real in cmd or path in cmd
+                argv = []
+            for a in argv:
+                if a and (os.path.realpath(a) == real or a.rstrip(os.sep) == path):
+                    inside = True
+                    break
         if inside:
             out.append(int(pid))
     return out
@@ -477,21 +486,35 @@ def _stale_index_lock(path, cap=None):
     Honest decision, no guessing: git's `index.lock` carries neither a pid nor any
     text, so staleness rests on TWO observable facts — AGE (younger than `cap`
     seconds means a live writer: never touched) and the OS (a live `git` process
-    whose cwd is inside the worktree means a live writer, whatever its age). Only
-    an OLD, PROCESS-LESS `index.lock` is declared STALE and removed, so a crashed
+    working in this worktree means a live writer, whatever its age). Only an
+    OLD, PROCESS-LESS `index.lock` is declared STALE and removed, so a crashed
     git can never block evolution for ever.
+
+    FAIL SAFE: deletion needs POSITIVE proof of death. With no `/proc` to ask,
+    nothing is ever deleted — a long-but-live git is never robbed of its index;
+    the wait still ends, and the caller gets the named refusal instead.
     """
-    lock = os.path.join(_abs_git_dir(path), "index.lock") if path else ""
-    if not lock or not os.path.exists(lock):
+    if not path:
+        return ""
+    gitdir = _abs_git_dir(path)
+    if not gitdir:                      # unresolved git dir: never guess a path
+        return ""
+    lock = os.path.join(gitdir, "index.lock")
+    if not os.path.exists(lock):
         return ""
     cap = _WT_STALE_SECONDS if cap is None else float(cap)
     try:
-        age = time.time() - os.path.getmtime(lock)
+        first = os.stat(lock)
     except OSError:
         return ""
-    if age < cap or _live_git_writers(path):
+    if time.time() - first.st_mtime < cap or _live_git_writers(path):
         return ""
-    try:
+    if not _proc_available():           # cannot prove the owner is dead
+        return ""
+    try:                                # re-check the SAME file just before unlink
+        again = os.stat(lock)
+        if (again.st_ino, again.st_mtime) != (first.st_ino, first.st_mtime):
+            return ""
         os.remove(lock)
     except OSError:
         return ""
@@ -522,7 +545,8 @@ def _explain_index_lock(err, path):
     e = str(err or "")
     if "index.lock" not in e:
         return ""
-    lock = os.path.join(_abs_git_dir(path), "index.lock") if path else "index.lock"
+    gitdir = _abs_git_dir(path) if path else ""
+    lock = os.path.join(gitdir, "index.lock") if gitdir else "index.lock"
     return ("%s: another writer is active on worktree %s (%s already exists) — "
             "nothing was written; retry once that writer finishes"
             % (WORKTREE_WRITER_BUSY, path, lock))
@@ -580,17 +604,22 @@ def worktree_write_lock(worktree=None, timeout=None):
     if fh is not None and not got:
         _flock_release(fh, got)
         raise WorktreeWriterBusy(_wt_busy_message(worktree, lock, timeout))
+    # `fh is None` = no fcntl / unopenable lock file: no cross-process mutex is
+    # available here, so the git index.lock wait below PLUS `_explain_index_lock`
+    # on the verb's own git error stay the (weaker) safety net. A single writer
+    # is never blocked by that degradation.
     if lock:
         held[lock] = 1
+    gitdir = _abs_git_dir(worktree)     # resolved ONCE, outside the wait loop
+    index_lock = os.path.join(gitdir, "index.lock") if gitdir else ""
     try:
-        index_lock = os.path.join(_abs_git_dir(worktree), "index.lock")
         deadline = time.time() + timeout
-        while os.path.exists(index_lock):
+        while index_lock and os.path.exists(index_lock):
             if _stale_index_lock(worktree):
                 break
             if time.time() >= deadline:
                 raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock, timeout))
-            time.sleep(0.25)
+            time.sleep(0.5 if _proc_available() else 0.25)
         yield
     finally:
         if lock:
