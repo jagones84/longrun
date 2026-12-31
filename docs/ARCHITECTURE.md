@@ -549,13 +549,13 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 174 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 175 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
-* `harness/execution/` — the 10 gated executors (`probe`, `runner`, `editors`,
+* `harness/execution/` — the 11 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`,
-  `external`). The nine experiment executors are reached only by `cycle` (with
+  `visual_verify`, `external`). The ten experiment executors are reached only by `cycle` (with
   `dry_run=False`), and only after `whole.readiness()` passes; `external` is
   the external-harness delegate — a session whose MODEL is a `kind: harness`
   provider runs its chat turn on that installed binary, and Longrun keeps the
