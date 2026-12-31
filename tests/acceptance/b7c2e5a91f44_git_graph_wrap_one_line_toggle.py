@@ -111,8 +111,10 @@ check("A2 it is a real control: button + aria-pressed + a NAME (label and toolti
       and 'aria-pressed="' in _bar
       and 'aria-label="' in _bar
       and 'title="' in _bar, _bar[:400])
+# 2026-12-31 (review): the mode is read ONCE per render (`const _m = _gitMode()`), so
+# label, tooltip, glyph and aria-pressed cannot disagree mid-render.
 check("A3 the state is reflected in aria-pressed (never colour/position only)",
-      "_gitOneLine()" in _bar and 'aria-pressed="' in _bar, _bar[:400])
+      "const _m = _gitMode()" in _bar and 'aria-pressed="' in _bar, _bar[:400])
 
 _oneline = fn(GIT, "_gitOneLine")
 _set = fn(GIT, "_gitSetOneLine")

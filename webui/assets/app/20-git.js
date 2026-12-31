@@ -1074,8 +1074,9 @@ function _gitGraphCommits(commits, repo) {
    one line per text beside the bullet graph so graph lines appear much more compact, that
    bullet in charts much more close each other … now three modes of display decided by
    subsequent clicks on that icon"*): the boolean becomes a THREE-STATE cycle
-   wrap → one-line → dense → wrap, persisted in the same key as `w`/`o`/`d` (the old
-   `1`/`0` values keep reading as one-line/wrap, so a saved choice survives the upgrade).
+   wrap → one-line → dense → wrap, persisted in the same key as `0`/`1`/`d` (the old
+   `1`/`0` values keep reading as one-line/wrap, and `o` reads as one-line too, so a
+   saved choice survives the upgrade).
    Dense is ONE 22px line per commit beside the lanes: the second text line folds into
    the first (`display: contents`), the avatar/merge glyph goes, the bullet rows sit at
    half the 44px pitch. The boolean helpers stay as the cycle's read/write face —
@@ -1115,6 +1116,7 @@ function _gitPaintOneLine() {
   p.classList.toggle("git-dense", m === "dense");
 }
 function _gitGraphBar(repo, hiddenN) {
+  const _m = _gitMode();   // read ONCE: label, tooltip and glyph must agree
   return '<div class="gitgbar">'
     + '<input class="gitgfilter" data-git-filter="1" data-repo="' + _attr(repo) + '"'
     + ' type="search" value="' + _attr(GIT_STATE.gfilter || "") + '"'
@@ -1135,14 +1137,14 @@ function _gitGraphBar(repo, hiddenN) {
     // dead control). Frameless: the CSS drops the ghost border/box — the glyph is the
     // control, the accent tint is the state.
     + '<button class="ghost gita gitoneline" data-git-oneline="1" data-repo="' + _attr(repo)
-    + '" aria-pressed="' + (_gitOneLine() ? "true" : "false") + '"'
-    + ' aria-label="graph display mode: ' + _gitMode() + ' — click to cycle"'
-    + ' title="' + _attr(_gitMode() === "dense"
+    + '" aria-pressed="' + (_m !== "wrap" ? "true" : "false") + '"'
+    + ' aria-label="graph display mode: ' + _m + ' — click to cycle"'
+    + ' title="' + _attr(_m === "dense"
         ? "commit rows: dense — one tight line per commit beside the lanes. Click for wrapped."
-        : _gitMode() === "oneline"
+        : _m === "oneline"
           ? "commit rows: one line per row — no wrapping (compact). Click for dense."
           : "commit rows: wrapped. Click for one line per row (compact).") + '">'
-    + _gitIcon(_gitMode()) + "</button>"
+    + _gitIcon(_m) + "</button>"
     + "</div>";
 }
 function _gitToggleRepo(path, on) {

@@ -120,7 +120,7 @@ check("A4 the button names the mode and the NEXT one (label + tooltip)",
       and "Click for dense" in _bar and "Click for wrapped" in _bar, _bar[:400])
 check("A5 three glyphs, one per mode (the state is drawn, not coloured only)",
       "dense:" in GIT and "oneline:" in GIT and "wrap:" in GIT
-      and "_gitIcon(_gitMode())" in _bar)
+      and "_gitIcon(_m)" in _bar and "const _m = _gitMode()" in _bar)
 
 # ------------------------------------------------------- B · frameless toggle
 _tog = re.search(r"\.gitsc \.gitgbar \.gitoneline, #inspector \.gitsc \.gitgbar \.gitoneline \{([^}]*)\}", CSS)

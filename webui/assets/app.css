@@ -4249,6 +4249,8 @@
   .gitsc .gitgbar .gitoneline svg { display: block; width: 18px; height: 18px; }
   .gitsc .gitgbar .gitoneline[aria-pressed="true"] { color: var(--acc);
     background: color-mix(in srgb, var(--acc) 16%, transparent); }
+  .gitsc .gitgbar .gitoneline:focus-visible { outline: 2px solid var(--acc);
+    outline-offset: 1px; }
   .gitsc.git-dense .git-graph > .gitgrow,
   .gitsc.git-dense .git-graph > .gitgrow.gitg2,
   .gitsc.git-dense .git-graph > .gitgrow.gitwc { height: auto; min-height: 22px; }
