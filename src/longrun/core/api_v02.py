@@ -802,7 +802,7 @@ def _workspace_is_object_field(tool):
             or str(tool).startswith("workspace."))
 
 
-def _inject_workspace(tool, args, workspace):
+def _inject_workspace(tool, args, workspace, session=None):
     """(args to dispatch, args the caller actually asked for).
 
     JAG-163: the session workspace IS the tool's working directory, so it is
@@ -812,12 +812,24 @@ def _inject_workspace(tool, args, workspace):
     and the recorded trace has the caller's args; injecting into the same object
     used to make an exact repeat of a non-idempotent call unmatchable. The
     dispatch copy also never aliases the caller's (or trace entry's) dict.
+
+    2026-12-31 (tool-efficiency): when the session has an ACTIVE worktree (a linked
+    tree it created), THAT is the working directory for RELATIVE paths — the
+    session workspace is replaced by the worktree, so an agent works inside its own
+    tree without prefixing every call with `cd <worktree> &&`. An explicit
+    `workspace`/`cwd` in `args` still wins (this only sets the default), and a
+    session with no worktree keeps the workspace byte-for-byte.
     """
+    if session:
+        _wt = registry.session_worktree(session)
+        if _wt:
+            workspace = _wt
     if workspace and "workspace" not in args and not _workspace_is_object_field(tool):
         dispatch = dict(args or {})
         dispatch["workspace"] = workspace
         return dispatch, dict(args or {})
     return args, args
+
 
 
 def tool_action(st, tool, args, on_event, workspace=None, hist=None):
@@ -834,7 +846,7 @@ def tool_action(st, tool, args, on_event, workspace=None, hist=None):
     # this, `shell` fell back to the per-run scratch dir (data/sandbox/<run>) and
     # the agent explored an empty folder, never the project it was asked about.
     # A tool whose `workspace` is the object's TARGET folder is never injected.
-    args, _judged_args = _inject_workspace(tool, args, workspace)
+    args, _judged_args = _inject_workspace(tool, args, workspace, session=run_id)
     spec = registry.tool_spec(tool)
     if spec is None:
         obs = "unknown tool %r — available: %s" % (tool, ", ".join(registry.tool_names()))
@@ -1203,7 +1215,7 @@ def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, works
     args = normalize_tool_args(tool, dict(args or {}))
     # JAG-163: run the tool INSIDE the session workspace (see tool_action above).
     # A tool whose `workspace` is the object's TARGET folder is never injected.
-    args, _judged_args = _inject_workspace(tool, args, workspace)
+    args, _judged_args = _inject_workspace(tool, args, workspace, session=run_id)
     # I-1: an explicit scope wins; otherwise the SESSION's org role decides, so a
     # delegated turn (job assignment / cross-session dispatch) cannot use a tool
     # its role was never granted. Unregistered sessions resolve to (None, None).
@@ -7145,7 +7157,8 @@ def git_worktree(body) -> dict:
     # door serves every caller (the create-worktree contract predates the tool verb).
     res = repogit.worktree_add(target["root"], b.get("branch") or b.get("name"),
                                path=b.get("path"),
-                               create=b.get("create"), base=b.get("base"))
+                               create=b.get("create"), base=b.get("base"),
+                               session=b.get("session"))
     if res.get("ok"):
         _publish("git.worktree", session=b.get("session"), worktree=res.get("worktree"),
                  branch=res.get("branch"), created=res.get("created"),

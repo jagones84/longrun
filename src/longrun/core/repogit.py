@@ -2678,6 +2678,15 @@ def worktree_add(repo, branch, path=None, create=None, base=None, session=""):
     # WHO opened this tree is data a path cannot carry: record it now, so the
     # ownership table answers owner + alive + orphan for an `agent` worktree too.
     owner_register(real, session)
+    # 2026-12-31 (tool-efficiency): record the creating session's ACTIVE worktree, so
+    # its RELATIVE paths resolve inside THIS tree (no `cd <worktree> &&` prefix).
+    # A lazy import keeps the session store off this module's load path; an empty
+    # session is a no-op, and recording never fails a worktree that was created.
+    try:
+        from longrun.memory import stores as _st
+        _st.set_session_worktree(session, real)
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True, "worktree": real, "branch": n, "created": made, "root": real}
 
 
