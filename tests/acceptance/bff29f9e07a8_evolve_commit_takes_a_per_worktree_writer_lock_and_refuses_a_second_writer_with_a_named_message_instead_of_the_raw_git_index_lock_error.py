@@ -365,6 +365,19 @@ with tempfile.TemporaryDirectory() as d:
         finally:
             mention.kill()
             mention.wait(10)
+        # a NON-git program (wrapper / libgit2 host / IDE) that names the tree
+        # through an EXPLICIT git path option IS a writer (evolve.review r2)
+        non_git_writer = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)",
+             "--git-dir=%s" % gitdir], start_new_session=True)
+        try:
+            time.sleep(0.4)
+            check("K7 a NON-git program naming --git-dir=<tree> IS a live writer",
+                  non_git_writer.pid in ev._live_git_writers(wt),
+                  ev._live_git_writers(wt))
+        finally:
+            non_git_writer.kill()
+            non_git_writer.wait(10)
 
         # ── L · the OTHER decorated verbs refuse the same way ────────────────
         outs = _hold_and_call(lambda: {

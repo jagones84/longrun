@@ -39,6 +39,7 @@ controller runs headless (batch) and inside a chat turn alike.
 import contextlib
 import errno
 import functools
+import inspect
 import json
 import os
 import re
@@ -450,43 +451,30 @@ def _proc_available():
     return os.path.isdir("/proc") and os.path.exists("/proc/self/comm")
 
 
-def _self_and_ancestors():
-    """This process and its ancestors — never a COMPETING writer.
-
-    The scan runs inside a process that is itself sitting in, or working on, the
-    worktree: counting that one made reclamation impossible for as long as the
-    caller lived (evolve.review round 2).
-    """
-    out = set()
-    pid = os.getpid()
-    for _ in range(64):
-        if not pid or pid in out:
-            break
-        out.add(pid)
-        try:
-            with open("/proc/%d/stat" % pid, encoding="utf-8", errors="replace") as f:
-                data = f.read()
-            pid = int(data.rsplit(")", 1)[1].split()[1])   # after ')' comes: state ppid
-        except (OSError, ValueError, IndexError):
-            break
-    return out
-
-
 def _proc_writer_scan(path=None, gitdir=None):
     """ONE pass over /proc -> (live WRITER pids, scan_complete).
 
-    A pid is a WRITER when it IS git (`comm` = git*) and it works on THIS
-    worktree: its cwd is inside the tree, or a path option names the tree or its
-    git dir — `-C <p>`, `-C<p>`, `--git-dir=<p>`, `--git-dir <p>`,
-    `--work-tree=<p>` / `<p>`, and `GIT_DIR` / `GIT_WORK_TREE` in its
-    environment. A mere MENTION of the path in some other program's argv (an
-    editor, a grep, an agent shell) is NOT a writer: counting those blocked
-    reclamation for ever. Paths are compared WHOLE, never as substrings, so a
-    sibling `evo-1` can neither be matched by, nor match, `evo-10`.
+    A pid is a WRITER when it works on THIS worktree and either
+      * IS git (`comm` = git*) — its cwd may be inside the tree, or an explicit
+        path option names the tree/git dir; or
+      * names the tree's GIT DIR / worktree through an EXPLICIT git path option
+        (`-C <p>`, `-C<p>`, `--git-dir=<p>`, `--git-dir <p>`, `--work-tree=`,
+        `GIT_DIR=` / `GIT_WORK_TREE=`) — ANY program, not only git: a wrapper, an
+        IDE or a libgit2 host writes the same `index.lock` (evolve.review r2).
+    A mere MENTION of the path as a plain argument (an editor's file, a grep, an
+    agent shell) is NOT a writer: counting those blocked reclamation for ever.
+    Paths are compared WHOLE, never as substrings, so a sibling `evo-1` can
+    neither be matched by, nor match, `evo-10`.
 
-    `scan_complete` is False when a `/proc/<pid>` entry could not be read for a
-    reason other than the pid exiting (hidepid, another uid): then the scan
-    proves NOTHING and no lock may be deleted.
+    THIS process is never a writer of its own lock (threads share the pid).
+
+    `scan_complete` is False when the scan cannot rule out a WRITER: any
+    `/proc/<pid>` whose identity (comm) could not be read, or a GIT process
+    whose cwd/cmdline/environ could not be read, for a reason other than the
+    pid exiting (hidepid, another uid). Then the scan proves NOTHING and no lock
+    may be deleted. An unreadable NON-git process (a root daemon) is not
+    evidence about this worktree — counting it would disable reclamation on
+    every machine with root services (1031 such entries measured here).
     """
     writers = []
     if not _proc_available():
@@ -499,7 +487,7 @@ def _proc_writer_scan(path=None, gitdir=None):
     want = path.rstrip(os.sep) if path else ""
     gdir = gitdir if gitdir is not None else (_abs_git_dir(path) if path else "")
     gdir_real = os.path.realpath(gdir) if gdir else ""
-    mine = _self_and_ancestors() if path else set()
+    me = os.getpid()          # THIS process (threads share it) is never a writer
     complete = True
     for pid in pids:
         try:
@@ -510,20 +498,35 @@ def _proc_writer_scan(path=None, gitdir=None):
         except OSError:
             complete = False  # EACCES / hidepid: that owner is UNKNOWN
             continue
-        if not path or int(pid) in mine or not comm.startswith("git"):
+        if not path or int(pid) == me:
             continue
+        is_git = comm.startswith("git")
         try:
             cwd = os.path.realpath(os.readlink("/proc/%s/cwd" % pid))
+        except FileNotFoundError:
+            continue
         except OSError:
+            # An unreadable entry only UNPROVES the scan when this process could
+            # BE a writer: it is git, or its identity (comm) is unknown. A
+            # root-owned daemon we cannot inspect is not evidence about this
+            # worktree, and treating every one as a suspect would disable
+            # reclamation on any machine with root services (measured here:
+            # 1031 unreadable /proc entries, all non-git).
+            if is_git:
+                complete = False
             cwd = ""
-        if cwd and (cwd == real or cwd.startswith(real + os.sep)):
+        if is_git and cwd and (cwd == real or cwd.startswith(real + os.sep)):
             writers.append(int(pid))
             continue
         cands = []
         try:
             with open("/proc/%s/cmdline" % pid, "rb") as f:
                 argv = f.read().decode("utf-8", "replace").split("\0")
+        except FileNotFoundError:
+            continue
         except OSError:
+            if is_git:            # same rule as cwd: only a possible writer unproves it
+                complete = False
             argv = []
         for i, a in enumerate(argv):
             if not a:
@@ -540,8 +543,11 @@ def _proc_writer_scan(path=None, gitdir=None):
             for e in env:
                 if e.startswith("GIT_DIR=") or e.startswith("GIT_WORK_TREE="):
                     cands.append(e.split("=", 1)[1])
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            if is_git:            # same rule as cwd: only a possible writer unproves it
+                complete = False
         for cand in cands:
             if not cand:
                 continue
@@ -657,7 +663,7 @@ def _explain_index_lock(err, path):
             % (WORKTREE_WRITER_BUSY, path, lock))
 
 
-def _wt_name_from_call(args, kw):
+def _wt_name_from_call(args, kw, fn=None):
     """The experiment name a decorated verb was called with, WHEREVER it came from.
 
     Callers pass it positionally OR by keyword (`name=`, `experiment=`), and the
@@ -666,9 +672,18 @@ def _wt_name_from_call(args, kw):
     guarantee was bypassed (evolve.review round 2).
     """
     for key in ("name", "experiment", "n"):
-        if key in kw:
+        if kw.get(key):                  # a FALSY keyword never shadows a later one
             return kw[key]
-    if args:
+    slots = []
+    if fn is not None:
+        try:
+            slots = list(inspect.signature(fn).parameters)
+        except (TypeError, ValueError):
+            slots = []
+    for i, pname in enumerate(slots):
+        if pname in ("name", "experiment", "n") and i < len(args) and args[i]:
+            return args[i]               # the SIGNATURE says which slot is the name
+    if args and args[0]:
         return args[0]
     return None
 
@@ -688,7 +703,7 @@ def _wt_serialised(fn):
     """
     @functools.wraps(fn)
     def _w(*args, **kw):
-        raw = _wt_name_from_call(args, kw)
+        raw = _wt_name_from_call(args, kw, fn)
         n = _valid_name(raw)
         path = _worktree_path(n) if n else ""
         if not n or not path:
