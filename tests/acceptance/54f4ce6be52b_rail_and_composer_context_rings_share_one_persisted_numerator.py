@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """54f4ce6be52b — rail and composer context rings share ONE numerator.
 
-Operator, 2026-01-01: the two circular context icons disagreed on the same
+Operator, 2027-01-01: the two circular context icons disagreed on the same
 chat (44% in one, 54% in the other) and swapped when entering/leaving it.
 
 Measured cause (2026-01-01, python.run over the live store): the composer
@@ -63,19 +63,20 @@ sess0 = {"id": SID, "title": "numerator", "created": 1.0,
          "messages": [{"role": "user", "content": "hi"}]}
 budget = httpapi.context_budget(httpapi.resolve_ctx_model(sess0, None))
 persisted_tokens = budget // 2
+expected_pct = round(persisted_tokens / budget * 100, 1) if budget else 0.0
 ctx_at = time.time()
 sess0["ctx"] = {"tokens_used": persisted_tokens, "budget_tokens": budget,
-                "pct": 50.0, "model": None, "at": ctx_at}
+                "pct": expected_pct, "model": None, "at": ctx_at}
 stores.save_session(sess0)
 forget_real_tokens(SID)  # a fresh process after a restart: register empty
 
 row = next((r for r in stores.list_sessions() if r.get("id") == SID), {})
 check("A0 the rail row serves the persisted numerator",
-      row.get("ctx_tokens") == persisted_tokens and row.get("ctx_pct") == 50.0, row)
+      row.get("ctx_tokens") == persisted_tokens and row.get("ctx_pct") == expected_pct, row)
 
 u = httpapi.context_usage(SID)
 check("A1 live meter uses the persisted numerator when no real value is in memory",
-      u.get("tokens_used") == persisted_tokens and u.get("pct") == 50.0,
+      u.get("tokens_used") == persisted_tokens and u.get("pct") == expected_pct,
       {k: u.get(k) for k in ("tokens_used", "pct", "estimate_tokens_used", "source")})
 
 set_real_tokens(SID, prompt=persisted_tokens + 10000)

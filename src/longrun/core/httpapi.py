@@ -2773,13 +2773,14 @@ def context_usage(session_id=None, message=None, model=None,
         # is in memory, fall back to that same persisted snapshot — unless a
         # compaction postdates it (the rail's own freshness rule), because a
         # pre-compaction snapshot describes a transcript that no longer exists.
-        _snap = sess.get("ctx") if isinstance(sess.get("ctx"), dict) else {}
-        _cmpd = sess.get("compaction") if isinstance(sess.get("compaction"), dict) else {}
+        _sessd = sess if isinstance(sess, dict) else {}
+        _snap = _sessd.get("ctx") if isinstance(_sessd.get("ctx"), dict) else {}
+        _cmpd = _sessd.get("compaction") if isinstance(_sessd.get("compaction"), dict) else {}
         try:
             _snap_tok = int(_snap.get("tokens_used") or 0)
             _cmp_ts = float(_cmpd.get("ts") or 0)
             _snap_at = float(_snap.get("at") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             _snap_tok, _cmp_ts, _snap_at = 0, 0.0, 0.0
         if _snap_tok and not (_cmp_ts and (not _snap_at or _cmp_ts > _snap_at)):
             real = _snap_tok
