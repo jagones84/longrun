@@ -4395,6 +4395,8 @@
     .gitsc .gitrow .u-f1 { display: none; }
     .gitsc .gitname { flex: 0 1 auto; }
     .gitsc .gitdir { flex: 1 2 auto; }
+    /* a ROOT file (no directory span) still parks its stat at the right edge */
+    .gitsc .gitrow .gitstat { margin-left: auto; }
     .diffhead, .diffrow { grid-template-columns: 1fr; }
   }
   /* JAG-127e: in-app image preview — clicking an image URL in a reply opens it

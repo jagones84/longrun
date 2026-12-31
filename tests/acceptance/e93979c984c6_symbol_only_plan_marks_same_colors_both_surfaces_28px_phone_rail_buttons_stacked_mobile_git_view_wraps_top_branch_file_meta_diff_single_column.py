@@ -84,7 +84,7 @@ check("file rows keep their meta on ONE line (phone too)",
       ".gitsc .gitrow { flex-wrap: wrap;" not in _g
       and ".gitsc .gitdir { flex: 1 1 100%;" not in _g
       and ".gitsc .gitname { flex: 0 1 auto; }" in _g
-      and ".gitsc .gitdir { flex: 0 2 auto; }" in _g)
+      and ".gitsc .gitdir { flex: 1 2 auto; }" in _g)
 check("compare diff collapses to one column",
       ".diffhead, .diffrow { grid-template-columns: 1fr; }" in _g)
 

@@ -55,6 +55,8 @@ check("A4 on a phone the directory ellipsizes INLINE after the name",
       and ".gitsc .gitdir { flex: 1 2 auto; }" in _m700, _m700[:400])
 check("A4b the empty spacer yields to the path on a phone",
       ".gitsc .gitrow .u-f1 { display: none; }" in _m700, _m700[:400])
+check("A4c a ROOT file (no directory span) still parks its stat at the edge",
+      ".gitsc .gitrow .gitstat { margin-left: auto; }" in _m700, _m700[:400])
 
 d = re.search(r"\n  \.gitsc \.gitdir \{([^}]*)\}", CSS)
 check("A5 the directory truncates instead of overflowing",
@@ -93,6 +95,11 @@ check("C3 the shortcut still lives on the Commit button (no datum lost)",
       'class="git-kbd"' in GIT and "Ctrl+Enter" in GIT)
 check("C4 the textarea declares rows=1 (a textarea defaults to TWO rows tall)",
       '<textarea rows="1" data-git-msg=' in GIT)
+check("C5 the commit box GROWS with its message via the composer's own grower",
+      "import { _growField } from './23-layout-boot.js'" in GIT
+      and "_growField(ta, 160)" in GIT)
+check("C6 the whole branch is still announced (aria-label, not a tooltip)",
+      '_attr("commit message on " + branch)' in GIT)
 
 # --- D. the 'not on the remote' hint is ONE clamped line --------------------
 hint = re.search(r"\n  \.gitsc \.remaining\.githint \{([^}]*)\}", CSS)
@@ -114,7 +121,8 @@ check("E2 the review header keeps subject + directory inline",
 # --- F. the review file row is the changed-file row's twin (no wrap) --------
 f = re.search(r"\n  \.gitsc \.gitrv-f \{([^}]*)\}", CSS)
 check("F1 the review file row does not wrap either",
-      f is not None and "flex-wrap: wrap" not in f.group(1),
+      f is not None and "flex-wrap: wrap" not in f.group(1)
+      and "display: flex" in f.group(1) and "min-width: 0" in f.group(1),
       f.group(1)[:200] if f else "rule not found")
 
 # --- G. the nested list gutter is not 18px of air ---------------------------

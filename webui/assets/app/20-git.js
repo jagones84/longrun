@@ -21,6 +21,9 @@ import { _csLabel, _inspSecOf } from './18-inspector.js';
 import { _modelShort, currentModel, loadModels, openModelMenu, closeModelMenuHost } from './14-models-approvals.js';
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
 import { approveEdits, rejectEdits } from './21-diff-markdown.js';
+// 2026-12-31: the commit box grows with its message like the composer field — ONE
+// grower for every auto-sizing textarea (`_growField`), never a second copy.
+import { _growField } from './23-layout-boot.js';
 
 function _sessOfAgentLabel(ref) {
   const raw = String(ref == null ? "" : (ref.name || ref.id || ref)).trim();
@@ -2849,10 +2852,10 @@ function _gitGroupHtml(g, multi) {
     // rides on the Commit button (`.git-kbd`) and the branch on the panel's top bar,
     // so the field says only what it is.
     // `rows="1"`: a textarea's intrinsic height is TWO rows, so `min-height: 34px`
-    // alone left the box 50px tall (measured, 390px viewport). It grows with the
-    // message (resize: vertical + the box's own scroll), like the composer field.
-    + '<textarea rows="1" data-git-msg="' + _attr(repo) + '" aria-label="commit message"'
-    + ' placeholder="Commit message"></textarea>'
+    // alone left the box 50px tall (measured, 390px viewport). The `input` handler
+    // below grows it with the message (the composer's own `_growField`).
+    + '<textarea rows="1" data-git-msg="' + _attr(repo) + '" aria-label="'
+    + _attr("commit message on " + branch) + '" placeholder="Commit message"></textarea>'
     + '<div class="git-commitrow">'
     + '<button class="git-commitbtn" data-git-commit="1" data-repo="' + _attr(repo) + '"'
     + (n ? "" : " disabled") + '><span class="git-commitic" aria-hidden="true">✓</span> Commit'
@@ -3094,7 +3097,10 @@ function _gitRender() {
   Array.from(p.querySelectorAll("[data-git-msg]")).forEach(ta => {
     const repo = ta.dataset.gitMsg;
     ta.value = _gitDraft(repo);
-    ta.oninput = () => { try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {} };
+    ta.oninput = () => {
+      try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {}
+      _growField(ta, 160);
+    };
     ta.onkeydown = ev => {
       if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(repo); }
     };
