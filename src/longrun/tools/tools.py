@@ -1348,6 +1348,17 @@ def _fs_read(args, run_id):
         res = _docio.extract(path, max_kb=max(1024, max_bytes // 1024))
         text = res.get("text") or ""
         if not text:
+            # A photo with no OCR text is not a failed read: the observation
+            # still carries its `path:` line, and the agent loop converts
+            # that line into image blocks for a vision model through the
+            # SAME owner as chat attachments (_inject_vision_blocks). Failing
+            # here hid the pixels behind an error before they could be seen.
+            if os.path.splitext(path)[1].lower() in getattr(_docio, "IMAGE_EXT", set()):
+                _remember_read(path)
+                return {"ok": True, "path": path, "content": "",
+                        "engine": res.get("engine"),
+                        "recommend_visual": True, "backend": "host",
+                        "sandboxed": False, "exit_code": 0}
             return {"ok": False, "path": path,
                     "error": "no extractable text: %s" % (res.get("engine") or "?"),
                     "engine": res.get("engine"),
