@@ -234,11 +234,18 @@ def normalise_slug(name):
     for suffix in (_FIXED, _OBSOLETE):
         if suffix in base:
             base = base.split(suffix, 1)[0]
+    # 2026-12-31: strip the WHOLE filing stamp `YYYYMMDD-HHMM-`. The token loop
+    # below drops the 8-digit DATE but kept the 4-digit CLOCK, so two entries of
+    # the SAME class filed at different minutes never clustered (`…-1600-…` vs
+    # `…-1601-…`): the determinism-graduation counter could never fire on real
+    # files, only on fixtures that shared a clock. The docstring always promised
+    # the HHMM is dropped — this makes the code match it.
+    base = re.sub(r"^\d{8}-\d{4}-", "", base)
     out = []
     for tok in re.split(r"[^a-z0-9]+", base.lower()):
         if not tok:
             continue
-        if re.fullmatch(r"\d{5,}", tok):      # a date/clock stamp (20261226, 1224)
+        if re.fullmatch(r"\d{5,}", tok):      # a residual date/hash stamp (20261226)
             continue
         if re.fullmatch(r"[0-9a-f]{8,}", tok):  # a session id / md5 short hash
             continue

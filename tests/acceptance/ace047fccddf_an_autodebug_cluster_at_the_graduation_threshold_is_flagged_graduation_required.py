@@ -72,5 +72,27 @@ rec = R.report([a, b, c], cluster_threshold=3, graduated=[R.cluster_key(a)])
 check("E1 the durable record marks the cluster graduated",
       rec["graduations"][0]["graduated"] is True, rec["graduations"])
 
+# 2026-12-31: the REAL filing shape — the same class filed at DIFFERENT minutes
+# must still cluster. The clock lives in the file name (`YYYYMMDD-HHMM-…`); before
+# the fix it survived `normalise_slug`, so two real entries never shared a cluster
+# and graduation could never fire outside these fixtures.
+def entry_hhmm(day, hhmm, sess):
+    nam = "202612%s-%s-%s-read-loop.md" % (day, hhmm, sess)
+    txt = ("---\nid: %s\nfound_at: 2026-12-%s 08:00\nstatus: open\n"
+           "failure_mode: step_repetition\n---\n# same class, different clock\n"
+           "## Symptom\nx\n" % (nam[:-3], day))
+    return R.parse(txt, nam)
+
+
+d = entry_hhmm("20", "0800", "aabbccdd")
+e = entry_hhmm("21", "1547", "11223344")
+f = entry_hhmm("22", "0305", "99aabbcc")
+check("F1 the same class filed at DIFFERENT minutes shares ONE cluster",
+      len({R.cluster_key(x) for x in [d, e, f]}) == 1,
+      [R.cluster_key(x) for x in [d, e, f]])
+check("F2 that realistic cluster reaches the graduation threshold",
+      len(R.report([d, e, f], cluster_threshold=3)["graduations"]) == 1,
+      R.report([d, e, f], cluster_threshold=3)["graduations"])
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)
