@@ -1407,6 +1407,16 @@ def commit(name, summary, changes=None, why="", agent=""):
     if ag:
         # WHO made the change (the agent/session/worktree), so the history is
         # unambiguous about which autonomous worker produced it.
+        # 2026-12-31 (operator: *"that green code in src panel what is? The commit
+        # code or the agent code? Agent code shall be used, the brief A# code"*): the
+        # default here is the calling run id — the SOURCE CONTROL panel printed that
+        # raw 12-char id on every row. Resolve it to `A<n> · session` through the ONE
+        # helper the repogit writer uses, so both commit doors stamp the same shape.
+        try:
+            from longrun.core import repogit as _rg
+            ag = _rg.session_label(ag)
+        except Exception:  # noqa: BLE001 — a trailer is never worth a failed commit
+            pass
         lines.append("Agent: %s" % ag)
     msg = "\n".join(lines).rstrip() + "\n"
     _git(["add", "-A"], path)

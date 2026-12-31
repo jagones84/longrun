@@ -3447,7 +3447,12 @@ const _ACTOR_KIND = {
 };
 function _gitActorChip(a) {
   if (!a || !a.label || (a.kind || "unknown") === "unknown") return "";
+  // 2026-12-31 (operator: *"The commit code or the agent code? Agent code shall be
+  // used, the brief A# code"*): the CHIP shows the agent code (`A36`); the SESSION it
+  // came from stays reachable in the tooltip, so the provenance the short label drops
+  // is not lost.
   const tip = "who: " + a.label + " — " + (_ACTOR_KIND[a.kind] || a.kind)
+    + (a.session ? " · session " + a.session : "")
     + (a.trailer ? " · signed `" + a.trailer + "`" : "")
     + (a.source ? " · via " + a.source : "")
     + (a.github ? " · github.com/" + a.github : "");
