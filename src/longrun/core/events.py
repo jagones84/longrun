@@ -919,7 +919,29 @@ def publish(kind, **data):
         _rj.append_event(event)
     except Exception:  # noqa: BLE001 — the journal must never break the feed
         pass
+    # 2027-01-01 (mandate): a TERMINAL run event closes the session's inflight
+    # record — not only `chat.done`. `turn_end` already closes it with the turn
+    # TOKEN on every end-of-turn path (and publishes `chat.done`/`turn.ended`), so
+    # this sweep covers the terminal kinds `turn_end` does NOT emit — `run.end`
+    # and `chat.stream.end` — for a path that ends a run without calling it. It
+    # drops the record ONLY when no turn is active for the session, so a newer
+    # turn's fresh record is never dropped. Best effort, never breaks the feed.
+    if (data.get("session") and (kind in _TURN_TERMINAL_KINDS
+                                or kind.endswith(".abort"))):
+        try:
+            from longrun.core import inflight as _inflight_t
+            _inflight_t.sweep_terminal(data.get("session"))
+        except Exception:  # noqa: BLE001 — bookkeeping must never break the feed
+            pass
     return event
+
+
+#: The run-terminal kinds `turn_end` does NOT publish itself. `chat.done`,
+#: `chat.error` and `turn.ended` are emitted by `turn_end`, which closes the
+#: record there with the turn TOKEN (an older turn's late end must never drop a
+#: newer turn's record — e5c1a7b39d24 E2); the sweep here must NOT redo that with
+#: a weaker guard. Kept beside `publish` — the one place that acts on them.
+_TURN_TERMINAL_KINDS = ("run.end", "chat.stream.end")
 
 
 def turn_begin(sid, started_ts=None):
