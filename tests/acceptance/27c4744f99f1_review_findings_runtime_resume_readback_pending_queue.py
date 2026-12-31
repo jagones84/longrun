@@ -35,7 +35,7 @@ check("1b httpapi passes before=_boot_ts background=True", "resume_parked(before
 check("3a httpapi explicit None not or-3", "_cfg_max is None" in http and 'get("restart_resume_max", 3) or 3' not in http)
 subsrc=open(os.path.join(REPO,"src/longrun/agent/subagent.py"),encoding="utf-8").read()
 check("2a background daemon thread", 'name="resume-parked-sweep"' in subsrc and "daemon=True" in subsrc)
-check("2b per-run timeout join", "_th.join(timeout_s" in subsrc and "resume timeout" in subsrc)
+check("2b per-run timeout join", "_th.join(_join_s)" in subsrc and "resume timeout" in subsrc)
 check("3b subagent explicit None", "3 if max_n is None else int(max_n)" in subsrc)
 # --- behaviour resume_parked ---
 SUB.SUBAGENT_DIR=SUBDIR
@@ -58,6 +58,10 @@ SUB.resume=_slow
 t0=time.time(); r=SUB.resume_parked(before=2000.0,max_n=1,timeout_s=0.05); dt=time.time()-t0
 check("2c per-run timeout bounds sweep", dt<0.5 and r["skipped"] and r["skipped"][0]["why"]=="resume timeout", (dt,r))
 SUB.resume=_fake_resume; calls.clear()
+# 2026-12-31 (7f3a9c1d2e4b review): a timed-out resume now KEEPS its claim
+# until the thread finishes, so the background sweep below must use fresh
+# records — the timed-out ids stay claimed and are never double-spawned.
+_park("bg1",1000.0); _park("bg2",1001.0)
 done=[]
 r=SUB.resume_parked(before=2000.0,max_n=2,background=True,on_done=lambda x: done.append(x))
 check("2d background returns immediately shape+flag", r.get("background") is True and r.get("resumed")==[] and "skipped" in r, r)

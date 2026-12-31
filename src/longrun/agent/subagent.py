@@ -489,6 +489,12 @@ def running_count():
 
 _lock = threading.RLock()
 _running = {}     # subagent_id -> {state, parent_run_id, goal, result}
+# 2026-12-31: ids a restart-survival resume is CURRENTLY re-entering — the
+# claim that stops the boot sweep and a parent's collect() from spawning the
+# same child twice. Held only for the attempt; the durable record spawn()
+# overwrites (status "running") plus the live `_running` entry are the
+# long-term guards.
+_RESUME_CLAIMED = set()
 _DEPTH = {}       # run_id -> depth of nesting (matrioska); 0 = top level
 # M8: successful spawns per parent run (the per-run budget). In-memory like
 # `_running`; cleared by `purge_parent`. A `None` parent is never counted.
@@ -1630,6 +1636,98 @@ def resume(subagent_id, goal, parent_run_id=None, max_steps=None, model=None,
                  seed_history=rec.get("history") or [], goal_mode=goal_mode)
 
 
+def _resumable(rec, running=False):
+    """True when a durable record is a restart victim worth re-entering.
+
+    A graceful drain parks a child (``termination="parked"``); a hard kill
+    (SIGKILL, crash, deadline exit) leaves it ``running`` or flipped to
+    ``interrupted`` by ``reconcile_orphans``. Both shapes describe the same
+    thing — a child a restart stopped mid-work whose record keeps its goal
+    and history — so survival treats them alike, exactly as a normal session
+    turn resumes from its checkpoint after either kind of stop.
+
+    A still-``running`` record counts only when ``running=True`` (the
+    collect() door, where no live entry exists): a live child's record also
+    reads ``running``, and the boot sweep must never re-enter it — at boot
+    ``reconcile_orphans`` has already flipped true orphans to
+    ``interrupted`` before the sweep runs.
+    """
+    if not isinstance(rec, dict):
+        return False
+    if rec.get("termination") == "parked":
+        return True
+    if rec.get("status") == "interrupted":
+        return True
+    return bool(running) and rec.get("status") == "running"
+
+
+def _resume_record(rec, timeout_s=None):
+    """Re-enter ONE restart-stopped child through the ``resume()`` door.
+
+    The ONE survival door (2026-12-31): the boot sweep and a parent's
+    ``collect()`` both come here, so a child is re-entered identically no
+    matter which notices first — claim-once (``_RESUME_CLAIMED``) plus the
+    live ``_running`` entry stop a duplicate spawn. Returns the resume()
+    result dict (``run_id`` set on success), or None when the child is
+    already live / claimed / has no goal. Never raises.
+    """
+    sid = str((rec or {}).get("id") or "").strip()
+    goal = str((rec or {}).get("goal") or "").strip()
+    if not sid or not goal:
+        return None
+    with _lock:
+        if sid in _running or sid in _RESUME_CLAIMED:
+            return None
+        _RESUME_CLAIMED.add(sid)
+    _keep_claim = False
+    try:
+        _box = {}
+
+        def _do_resume():
+            try:
+                _box["res"] = resume(
+                    sid, goal, parent_run_id=rec.get("parent"),
+                    max_steps=rec.get("max_steps"), model=rec.get("model"),
+                    role=rec.get("role"), session=rec.get("session"),
+                    worktree=rec.get("worktree"))
+            except Exception as e:  # noqa: BLE001
+                _box["err"] = e
+
+        _th = threading.Thread(target=_do_resume, daemon=True)
+        _th.start()
+        # None = wait forever; 0 = do not wait at all (review 2026-12-31:
+        # collect(timeout=0) must time out, not hang on the resume).
+        try:
+            _join_s = None if timeout_s is None else max(0.0, float(timeout_s))
+        except (TypeError, ValueError):
+            _join_s = None
+        _th.join(_join_s)
+        if _th.is_alive():
+            # Keep the claim until the thread actually finishes: releasing
+            # it now would let a second sweep/collect spawn the same child
+            # while this resume is still in flight (review 2026-12-31).
+            def _release_when_done():
+                _th.join()
+                with _lock:
+                    _RESUME_CLAIMED.discard(sid)
+
+            threading.Thread(target=_release_when_done, daemon=True).start()
+            _keep_claim = True
+            return {"subagent_id": None, "run_id": None, "goal": goal,
+                    "error": "resume timeout"}
+        if "err" in _box:
+            return {"subagent_id": None, "run_id": None, "goal": goal,
+                    "error": str(_box["err"])[:200]}
+        return _box.get("res")
+    except Exception as e:  # noqa: BLE001 — survival must never break a caller
+        return {"subagent_id": None, "run_id": None, "goal": goal,
+                "error": str(e)[:200]}
+    finally:
+        if not _keep_claim:
+            with _lock:
+                _RESUME_CLAIMED.discard(sid)
+
+
 def resume_parked(before=None, max_n=3, background=False, on_done=None, timeout_s=10):
     """Resume the subagent runs a harness restart PARKED (2026-12-29).
 
@@ -1687,7 +1785,7 @@ def resume_parked(before=None, max_n=3, background=False, on_done=None, timeout_
                 rec = read_json(os.path.join(SUBAGENT_DIR, fn), None)
             except Exception:  # noqa: BLE001 — unreadable is not ours to resume
                 continue
-            if not isinstance(rec, dict) or rec.get("termination") != "parked":
+            if not _resumable(rec):
                 continue
             if cut is not None:
                 try:
@@ -1700,28 +1798,11 @@ def resume_parked(before=None, max_n=3, background=False, on_done=None, timeout_
             if not sid or not goal:
                 out["skipped"].append({"id": sid, "why": "no id/goal in the record"})
                 continue
-            try:
-                _box = {}
-                def _do_resume():
-                    try:
-                        res = resume(sid, goal, parent_run_id=rec.get("parent"),
-                            max_steps=rec.get("max_steps"), model=rec.get("model"),
-                            role=rec.get("role"), session=rec.get("session"),
-                            worktree=rec.get("worktree"))
-                        _box["res"] = res
-                    except Exception as e:  # noqa: BLE001
-                        _box["err"] = e
-                _th = threading.Thread(target=_do_resume, daemon=True)
-                _th.start()
-                _th.join(timeout_s if timeout_s and float(timeout_s) > 0 else None)
-                if _th.is_alive():
-                    out["skipped"].append({"id": sid, "why": "resume timeout"})
-                    continue
-                if "err" in _box:
-                    raise _box["err"]
-                res = _box.get("res")
-            except Exception as e:  # noqa: BLE001 — a sweep must never break boot
-                out["skipped"].append({"id": sid, "why": str(e)[:200]})
+            # 2026-12-31: the ONE survival door — same claim-once re-entry a
+            # parent's collect() uses, so sweep and collect can never spawn
+            # the same child twice.
+            res = _resume_record(rec, timeout_s=timeout_s)
+            if res is None:
                 continue
             if isinstance(res, dict) and res.get("run_id"):
                 out["resumed"].append({"id": sid, "run_id": res.get("run_id")})
@@ -1790,6 +1871,39 @@ def collect(subagent_id, timeout=None, parent_session_id=None):
         # structured failure naming the interruption — never "not found" for
         # work that actually started (the JAG-533 phantom-absence shape).
         if rec and rec.get("status") is not None:
+            # 2026-12-31 (operator: subagents shall survive restarts like
+            # normal agents): a restart-stopped child (parked by a drain, or
+            # hard-killed and flipped to "interrupted"/left "running") is
+            # RE-ENTERED here through the same door the boot sweep uses —
+            # the sweep runs in the background AFTER parent turns resume, so
+            # without this a parent collecting first read the stale parked
+            # record and reported FAILED for work that was resumable. A
+            # refused/claimed resume falls through to the honest disk answer
+            # below. Never "not found" for work that started.
+            if _resumable(rec, running=True):
+                # Bound the re-entry by collect's own timeout (review
+                # 2026-12-31): a hung resume must not hang the collector.
+                _rt = None
+                if timeout is not None:
+                    try:
+                        _rt = max(0.0, float(timeout))
+                    except (TypeError, ValueError):
+                        _rt = None
+                _res = _resume_record(rec, timeout_s=_rt)
+                if isinstance(_res, dict) and _res.get("run_id"):
+                    with _lock:
+                        entry = _running.get(subagent_id)
+                    if entry is not None:
+                        # Re-enter collect(): the live entry now exists, so
+                        # it waits on the resumed child and returns its real
+                        # result, exactly as if no restart had happened.
+                        return collect(subagent_id, timeout=timeout,
+                                       parent_session_id=parent_session_id)
+                    else:
+                        # Spawned but not yet registered (or a stub): serve
+                        # the fresh durable record it just wrote.
+                        rec = load_record(subagent_id) or rec
+                # else: refused/claimed — the disk answer below stands.
             _fschema = rec.get("output_schema")
             _fvalid, _ferrs = None, []
             if _fschema is not None:
