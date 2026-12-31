@@ -745,6 +745,17 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("tool.output", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (_isChildFrame(d)) { _subOutput(d); return; }
     liveToolOutput(d); });
+  // 2026-12-31 (operator: a long tool showed NOTHING — the session looked
+  // dead for 7+ minutes inside one shell.exec): the harness now heartbeats
+  // `tool.progress` every 30s for an in-flight call. Paint it into the
+  // call's card; if this tab never saw the `tool.call` (history view /
+  // re-attach), OPEN the card from the heartbeat so the running call is
+  // visible at all. One card per call: an existing pending card is reused.
+  es.addEventListener("tool.progress", e => { const d = JSON.parse(e.data); if (!live()) return;
+    if (_isChildFrame(d)) return;
+    const open = Array.from(document.querySelectorAll(".toolcard.pending"));
+    if (!open.some(c => c.dataset.tool === d.tool)) toolCard(d.tool, { command: d.summary || "" });
+    liveToolOutput({ tool: d.tool, text: "\n⏳ still running · " + (d.elapsed_s || 0) + "s · " + (d.summary || d.tool) + "\n" }); });
   // The child's own prose and lifecycle: what the subagent is doing, in its block.
   es.addEventListener("subagent.start", e => { const d = JSON.parse(e.data); if (!live()) return;
     let st = _subEnsure(d.subagent_id);
