@@ -1993,10 +1993,12 @@ rejected on sight (the module lists were painted into the diagram) and
 reverted. With `detail` stripped, `longrun-architecture.html`, its
 `architecture.svg` and `longrun-turn-workflow.html` were re-rendered on
 2026-12-31 (the workflow page to identical geometry).
-`longrun-architecture-detail.html` is still at its pre-2026-12-31 revision and
-stays deferred: it was rendered from an older 37-node spec that is no longer in
-the repo (the current candidate has 18 blocks), and 3.4.0 lays those 18 out in
-one 4860x488 strip, so it cannot be re-rendered from what is checked in.
+`longrun-architecture-detail.html` was re-rendered on 2026-12-31 too, to the
+SAME geometry as before (2561x2516, 126 text nodes, 90 edges, 0 numbered claim
+lines): its spec was recovered OUT OF the shipped page — the artifact carries
+every node (`data-node-*`) with its rect geometry and every edge
+(`data-edge-*`), so the 37-node candidate was rebuilt from it. All four
+diagrams are `detail`-free and current.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
