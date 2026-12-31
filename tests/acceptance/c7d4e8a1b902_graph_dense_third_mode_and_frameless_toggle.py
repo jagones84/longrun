@@ -26,7 +26,9 @@ Contract:
       folds into the first (`display: contents`), the avatar/merge glyph goes,
       the subject ellipsizes, the meta parks right; the lane svg stretches to the
       22px row and the node layer stays centred, so lanes stay continuous at
-      half the 44px pitch. The day header drops to 16px. NOTHING else is hidden.
+      half the 44px pitch. The day header drops to 16px. Beyond the glyph + spacer
+      it hides ONLY the two provenance codes (the commit worker/session code and
+      the WIP agent code) — 2026-12-31, see C6.
   D · the phone topbar is ONE 30px box (28px at <=360, 25px at <=340) for every
       control INCLUDING the tabs, gap 3px, and ONE 17px glyph size at every tier.
 
@@ -153,8 +155,14 @@ check("C4 the subject ellipsizes on the one line (never wraps, never cuts)",
 # 22px pitch for all three row kinds.
 check("C5 the meta parks right and the day header keeps the 22px lane pitch",
       "margin-left: auto" in _dense and ".gitgday { height: 22px; }" in _dense)
-check("C6 dense hides NOTHING else (the only display:none is the glyph + spacer)",
-      _dense.count("display: none") == 2, _dense[:300])
+# INTENT CHANGE 2026-12-31 (operator: *"in dense mode the graph row shows NEITHER the
+# session-provenance code NOR the agent code — they eat the row's scarce horizontal
+# space"*): the dense block now ALSO hides the commit worker/session code
+# (`.gitgactor`) and the WIP agent code (`.gitwc-owner`) — two codes added to the
+# glyph + spacer, so the display:none count is 4. The codes stay in the DOM (a mode
+# switch is a class toggle, no re-render). The dedicated pin is `55bd118c79be`.
+check("C6 dense hides only chrome + the two codes (display:none count is 4)",
+      _dense.count("display: none") == 4, _dense[:300])
 # 2026-12-31 (operator: *"wip detach lines. and text is weird in new modality"*):
 # measured in dense at 390px before this fix — the day row was 16px against its 22px
 # lane svg (laneTop -3, gapToPrev -3), the WIP row was 34px against a 22px cell

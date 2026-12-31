@@ -4307,8 +4307,13 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gitsc.git-dense .git-graph > .gitgrow .gitgtime { flex: 0 0 auto;
     white-space: nowrap; }
-  .gitsc.git-dense .git-graph > .gitgrow .gitgactor { white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis; }
+  /* 2026-12-31 (operator: *"in dense mode … the codes eat the row's scarce horizontal
+     space and truncate every row"*): the commit's WORKER code — the green ORIGIN SESSION
+     id (or the `A<n>` agent code) the row prints through `_gitActorChip` — is HIDDEN in
+     dense so the subject owns the line. The mode is a CLASS on `#gitPanel` toggled WITHOUT
+     a re-render, so the chip MUST stay in the DOM and be hidden by CSS (never omitted by
+     the row builder); EVERY non-dense mode (wrap, one-line) keeps it visible. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgactor { display: none; }
   /* 2026-12-31 (operator: *"wip detach lines"*): measured in dense at 390px the day
      row was 16px tall while its lane svg is 22px (laneTop -3, gapToPrev -3: the line
      jumped ±3px at every header), the WIP row was 34px (its `.gitwcbox` keeps a 32px
@@ -4321,7 +4326,10 @@
     height: 22px; min-height: 0; flex-wrap: nowrap; min-width: 0; overflow: hidden;
     padding-top: 0; padding-bottom: 0; }
   .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; }
-  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-owner,
+  /* 2026-12-31 (operator, same order): the WIP row's AGENT code — the `A<n>` owner chip
+     (`repogit` `owner_label`) — is HIDDEN in dense too, kept in the DOM and shown in every
+     non-dense mode, so a dense WIP row carries data, not the code that ate the line. */
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-owner { display: none; }
   .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 1 auto;
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* ── end of the graph DENSE mode rules (pins slice on this marker) ── */
