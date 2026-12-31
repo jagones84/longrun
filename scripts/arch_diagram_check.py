@@ -75,6 +75,36 @@ PRIMARY = {"agent":"agentloop","core":"gateway","plan":"control","util":"observe
  "orchestrate":"orchestrate","orbit":"orbit","research":"research","gen":"gen",
  "interop":"mcp","integrations":"integrations","evolve":"evolve","watchdog.py":"watchdog"}
 
+# ---- refresh (--refresh): rewrite the spec's per-block module lists from the tree
+# `detail` is a FREE-TEXT field (archify schema >= 3.4.0); the module list inside
+# it is DERIVED data, and writing it by hand is how it went 24 modules stale.
+# This mode rewrites every list from the tree. It deliberately does NOT invent a
+# connection for a missing code edge: a block-level edge needs a route the
+# machine cannot guess (archify rejects one that crosses a block), so an
+# undrawn edge is REPORTED here and the check below stays red until it is drawn.
+if "--refresh" in sys.argv:
+    spec = json.load(open(CAND))
+    by_id = {c["id"]: c for c in spec.get("components", [])}
+    changed = []
+    for bid, subs in sorted(BLOCKMAP.items()):
+        comp = by_id.get(bid)
+        if comp is None or not subs:
+            continue
+        # A single-FILE subsystem (watchdog) is named by its path, not by a
+        # module list: `bysub` keys it under the bare stem.
+        detail = " | ".join(
+            "Modules \u2014 %s (%d): %s" % (s, len(bysub.get(s, [])),
+                                         (s if s.endswith(".py")
+                                          else ", ".join(sorted(bysub.get(s, [])))))
+            for s in subs)
+        if comp.get("detail") != detail:
+            comp["detail"] = detail
+            changed.append(bid)
+    json.dump(spec, open(CAND, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print("arch_diagram_check: refreshed %d block detail list(s) from the tree%s"
+          % (len(changed), (": " + ", ".join(changed)) if changed else ""))
+    sys.exit(0)
+
 d = json.load(open(CAND))
 comps = {c["id"]: c for c in d["components"]}
 fail = []
