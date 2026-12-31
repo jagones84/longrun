@@ -558,7 +558,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 175 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 174 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
@@ -569,7 +569,7 @@ Layout (2026-11-20), by runtime role:
   the external-harness delegate — a session whose MODEL is a `kind: harness`
   provider runs its chat turn on that installed binary, and Longrun keeps the
   harness's own session id per session to resume it; tests inject a fake runner.
-* `harness/` root — the 44 modules the running app imports (live turn seams,
+* `harness/` root — the 45 modules the running app imports (live turn seams,
   read-only HTTP surfaces and their support, including `harness_evolution`
   (moved up from `checks/` on 2026-12-27: `util/improve.py` and
   `harness/checks/autodebug_register.py` reach its verdicts at runtime),
@@ -2409,6 +2409,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/time_budget.py`: `_minutes`, `check`, `text`
 - `src/longrun/harness/tool_policy.py`: `classify`
 - `src/longrun/harness/verification_transport.py`: `evidence`, `_text_of`, `transport`, `restore_block`, `audit_messages`
+- `src/longrun/harness/visual_gate.py`: `_data_dir`, `evidence_path`, `_clean`, `visual_artifacts`, `record`, `load`, `verdict`, `derived_artifacts`, `gate`
 - `src/longrun/harness/work_report.py`: `_sentences`, `_paths`, `_commands`, `claims`, `_call_text`, `_ok`, `_supported`, `audit`, `message`, `summary`
 - `src/longrun/harness/workspace_check.py`: `detect`, `_tail`, `run`, `text`
 - `src/longrun/harness/checks/__init__.py`
@@ -2584,7 +2585,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/checks/uncertainty_context.py`: `_num`, `paired`, `alignment`, `subset`, `flips`, `correctness`, `entropy`, `sensitivity`, `audit`, `advise`
 - `src/longrun/harness/checks/validation_ladder.py`: `_num`, `_class`, `risk`, `autonomy`, `controls`, `domains`, `evidence`, `calibrate`, `advise`
 - `src/longrun/harness/checks/value_disposition.py`: `_text`, `statement`, `compare`, `solutions`, `oversight`, `progress`, `advise`
-- `src/longrun/harness/checks/visual_gate.py`: `_data_dir`, `evidence_path`, `_clean`, `visual_artifacts`, `record`, `load`, `verdict`, `derived_artifacts`, `gate`
 - `src/longrun/harness/checks/work_transfer.py`: `_num`, `transfer`, `pool`, `ceiling`, `design`, `reversal`, `pooled_comparison`, `power`, `advise`
 - `src/longrun/harness/checks/write_integrity.py`: `_canon`, `_num`, `policy`, `grounding`, `grounded`, `commit`, `append`, `_placeholder`, `mediate`, `integrity`, `ablate`, `audit_record`, `advise`
 - `src/longrun/harness/execution/__init__.py`

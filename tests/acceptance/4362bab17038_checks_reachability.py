@@ -33,8 +33,10 @@ ADAPTER = os.path.join("src", "longrun", "core", "forge.py")
 # The live seams moved out of the report-only zone: two on 2026-11-22
 # (`recall_log`, `skill_os_contract`), and `harness_evolution` on 2026-12-27 —
 # the AHE closing half (`util.improve.verify_predictions`, called by
-# `evolve.optimizer`) made its `verify_prediction` a running-app seam.
-MOVED = ("recall_log", "skill_os_contract", "harness_evolution")
+# `evolve.optimizer`) made its `verify_prediction` a running-app seam; and
+# `visual_gate` on 2027-01-01 — `evolve.commit` and repogit's commit door both
+# call its `gate()`, so the rule is a LIVE seam, not a survey.
+MOVED = ("recall_log", "skill_os_contract", "harness_evolution", "visual_gate")
 
 results = []
 

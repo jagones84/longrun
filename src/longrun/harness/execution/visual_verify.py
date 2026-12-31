@@ -1,7 +1,7 @@
 """Look at a rendered artifact with the configured vision model, and record it.
 
 2027-01-01 (operator mandate, Case 2). The COMMIT of a visual artifact
-(`harness/checks/visual_gate.py` owns the rule) requires that somebody actually
+(`harness/visual_gate.py` owns the rule) requires that somebody actually
 LOOKED at the render. This is that act: it spends ONE vision-model call on the
 rendered image, records the description as the evidence, and refuses loudly when
 no vision model is configured — a blind session must never "verify" a render.
@@ -38,7 +38,7 @@ def run(artifacts, image, note="", data_dir=None, viewer=""):
         empty out of the box): a page could never be committed again, which is the
         very failure the mandate exists to prevent, inverted.
     """
-    from longrun.harness.checks import visual_gate as vg
+    from longrun.harness import visual_gate as vg
     art = vg.visual_artifacts(artifacts) or list(artifacts or [])
     if not art:
         return None, "no artifact given (--artifact, repeatable)"
@@ -89,7 +89,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     data_dir = args.data_dir or None
     if args.list:
-        from longrun.harness.checks import visual_gate as vg
+        from longrun.harness import visual_gate as vg
         print(json.dumps(vg.load(data_dir), indent=1))
         return 0
     row, err = run(args.artifact, args.image, note=args.note, data_dir=data_dir,

@@ -42,7 +42,7 @@ def _read(*parts):
         return f.read()
 
 
-from longrun.harness.checks import visual_gate as VG  # noqa: E402
+from longrun.harness import visual_gate as VG  # noqa: E402
 
 HTML = "docs/diagrams/longrun-architecture.html"
 SVG = "docs/diagrams/architecture.svg"
@@ -105,7 +105,7 @@ check("C1 evolve.commit consults the shared gate before staging",
 check("C2 the source-control commit door consults the SAME entry point",
       "visual_gate as _vg" in REPO_GIT and "_vg.gate(_names)" in REPO_GIT)
 check("C3 the rule has ONE home (the two doors hold no second copy of the list)",
-      '".html"' in _read("src", "longrun", "harness", "checks", "visual_gate.py")
+      '".html"' in _read("src", "longrun", "harness", "visual_gate.py")
       and '".html"' not in EVO and '".html"' not in REPO_GIT)
 
 # ------------------------------------------------------------- D: the verifier CLI ----
@@ -161,7 +161,7 @@ okm, whym, artm = VG.gate([DERIVED, HTML], data_dir=os.path.join(REPO, ".nosuchs
 check("E3 a hand-authored page BESIDE it still needs the look (no blanket skip)",
       okm is False and artm == [HTML])
 check("E4 the skip list is not hardcoded in the gate module",
-      '"' + DERIVED + '"' not in _read("src", "longrun", "harness", "checks",
+      '"' + DERIVED + '"' not in _read("src", "longrun", "harness",
                                        "visual_gate.py"))
 
 print("---")
