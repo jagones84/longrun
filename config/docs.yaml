@@ -22,7 +22,8 @@ arch_staleness:
 # freshness date. A stamp is a claim ("this document was revised against the
 # code at this commit"): it may advance only with the review entry that backs
 # it. Owner: skill `architecture-docs` §Review and the `doc-keeper` routine; the
-# verdict logic is `longrun.harness.checks.doc_review`, the live half
+# verdict logic is `longrun.harness.doc_review` (pure, at the harness root because
+# the running app reaches it), the live half
 # `longrun.core.docreview`, the CLI `scripts/doc_review.py`. THIS section is the
 # one home of the perimeter, the drift threshold, the register path and the
 # round's cadence.

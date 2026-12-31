@@ -100,3 +100,28 @@ narrate a stop the tool did not measure.
     operator-only backup) — harmonising with `CONTRIBUTING.md` §"Branches and releases"
     and the gitevolve skill. One branch integrates at a time; the integrator merges
     and restarts (see `docs/UPDATING.md`).
+
+## A document's freshness date
+
+11. Every document in the architecture set carries `arch-stamp: commit=<sha>
+    date=<YYYY-MM-DD>` — a CLAIM that its content was revised against the code at
+    that commit. It advances ONLY against a review entry in `docs/reviews.jsonl`
+    (the range read, the outcome, the date); the generator refuses anything else
+    and PRINTS the refusal, and nothing is stamped when the harness package is not
+    importable (fail-closed). Never hand-edit a stamp: a stamp no entry covers is
+    a defect the diagnostics report as `docs.stamp_unreviewed`.
+12. Run a round: `python3 scripts/doc_review.py status` (drift per document, exit
+    2 = a stamp with no review behind it), `plan` (the commit range and the
+    changed paths each due document must be read against), then `record --file F
+    --outcome updated|verified|deferred [--note …]` per document, and `stamp` to
+    advance what is now backed. `deferred` REQUIRES the reason in `--note`. The
+    recurring owner is the Doc Keeper round (`doc-keeper`, cadence
+    `config/docs.yaml` `doc_review.cron`), separate from the Janitor so neither
+    starves the other; the verdict is also live at `GET /api/diagnostics`
+    (`docs.stamp_unreviewed`, `docs.review_overdue`, `docs.never_reviewed`, plus
+    the per-file rows in `metrics.doc_review`).
+13. Perimeter and threshold are config, never code: `doc_review.files` (reviewed),
+    `doc_review.generated` (rewritten by a generator, no judgement),
+    `doc_review.excluded` (deliberately out, each with its reason),
+    `doc_review.threshold_commits`. A document in none of them is limbo — add it
+    to a list, or state why it is out.

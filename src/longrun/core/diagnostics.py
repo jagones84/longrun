@@ -2210,18 +2210,25 @@ def doc_review_issues(repo_root: str | None = None) -> list[dict]:
             "— a stamp without its entry is refused by design." % shown,
             "docs:review", action="config", panel="diagnostics"))
     overdue = [f for f in (st.get("files") or []) if f.get("verdict") == "stale"]
-    if overdue:
+    deferred = [f for f in (st.get("files") or []) if f.get("deferred")]
+    if overdue or deferred:
         shown = "; ".join("%s (%s commits since the review of %s)"
                           % (f.get("path"), f.get("commits_since"),
                              ((f.get("last_review") or {}).get("date") or "?"))
                           for f in overdue[:4])
+        if deferred:
+            shown += ("%s%s: %s" % ("; " if shown else "", "deferred",
+                                    ", ".join("%s (%s)" % (f.get("path"),
+                                                           (f.get("deferred") or {}).get("note") or "no reason")
+                                              for f in deferred[:4])))
         issues.append(_issue(
             "docs.review_overdue", "warning",
-            "Documentation review is overdue (%d file(s))" % len(overdue),
-            "Past the review threshold of %s commits: %s. The Doc Keeper round "
-            "(`doc-keeper`, config/docs.yaml `doc_review`) revises the perimeter against "
-            "the code and records each outcome; run it now with `python3 "
-            "scripts/doc_review.py plan`." % (st.get("threshold"), shown),
+            "Documentation review is due (%d stale, %d deferred)"
+            % (len(overdue), len(deferred)),
+            "Stale past the threshold of %s commits, or knowingly deferred: %s. The "
+            "Doc Keeper round (`doc-keeper`, config/docs.yaml `doc_review`) revises the "
+            "perimeter against the code and records each outcome; run it now with "
+            "`python3 scripts/doc_review.py plan`." % (st.get("threshold"), shown),
             "docs:review", action="config", panel="diagnostics"))
     never = [f.get("path") for f in (st.get("files") or [])
              if f.get("verdict") == "never-reviewed"]

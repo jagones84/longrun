@@ -12,3 +12,37 @@ arch_staleness:
   - docs/diagrams/longrun-architecture-detail.html
   - docs/diagrams/longrun-turn-workflow.html
   - docs/diagrams/longrun-architecture-inventory.html
+doc_review:
+  threshold_commits: 10
+  cron: "30 4 * * *"
+  register: docs/reviews.jsonl
+  generated:
+  - docs/diagrams/longrun-architecture-inventory.html
+  files:
+  - docs/ARCHITECTURE.md
+  - docs/diagrams/architecture.svg
+  - docs/diagrams/longrun-architecture.html
+  - docs/diagrams/longrun-architecture-detail.html
+  - docs/diagrams/longrun-turn-workflow.html
+  - README.md
+  - CHANGELOG.md
+  - GLOSSARY.md
+  - CONTRIBUTING.md
+  - CODING_STANDARDS.md
+  - docs/CLI.md
+  - docs/OPERATIONS.md
+  - docs/UPDATING.md
+  - docs/CONFORMANCE-AGENTIC-MAP.md
+  - docs/TESTING-PLAYBOOK.md
+  - docs/REPORTING.md
+  excluded:
+  - path: .agent/
+    why: gitignored maintainer working memory, never shipped
+  - path: docs/adr/
+    why: append-only decision records, dated by their own commit
+  - path: docs/agents/
+    why: workflow guides owned by the .scratch issue tracker
+  - path: docs/RESEARCH-frontier-harnesses-*.md
+    why: dated research reports, a snapshot at their date
+  - path: docs/ORCHESTRATION-PARITY-2026-12-05.md
+    why: dated parity audit, a record of that day

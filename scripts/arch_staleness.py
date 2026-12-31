@@ -8,6 +8,12 @@ extracts each file's
 HEAD is ahead of that stamp (`git rev-list --count <stamp>..HEAD`), and asks
 the pure checker `longrun.harness.checks.arch_staleness` for the verdict.
 
+The same config file carries the `doc_review` section — the review threshold,
+the perimeter, the register path and the Doc Keeper cadence — read by
+`scripts/doc_review.py` / `longrun.core.docreview`, which decide whether a stamp
+may ADVANCE (a date needs the review entry behind it; this tool only measures
+distance). One file, two freshness questions.
+
 Usage: python3 scripts/arch_staleness.py [--json]
 Exit: 0 fresh · 1 stale (update due) · 2 attention (missing/unknown stamp).
 Report-only: never edits a file. Refresh procedure: skill `architecture-docs`.

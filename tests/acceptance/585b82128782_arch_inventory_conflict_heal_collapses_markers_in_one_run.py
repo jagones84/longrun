@@ -38,7 +38,13 @@ def check(name, ok, detail=""):
 
 
 def _run(cmd, cwd):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=60)
+    # The generator's honest-stamp gate imports the harness package; the temp
+    # checkout is a bare copy, so the package is reached the way a real run
+    # reaches it — on PYTHONPATH from THIS repo. Without it the gate is
+    # fail-closed and stamps nothing, which is proven by pin 1a0855271b59.
+    env = dict(os.environ, PYTHONPATH=os.path.join(REPO, "src"))
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=60,
+                          env=env)
 
 
 CONFLICT_MD = """<<<<<<< HEAD
@@ -80,6 +86,10 @@ DOCS_YAML = """arch_staleness:
   files:
     - docs/ARCHITECTURE.md
     - docs/diagrams/architecture.svg
+    - docs/diagrams/longrun-architecture-inventory.html
+doc_review:
+  register: docs/reviews.jsonl
+  generated:
     - docs/diagrams/longrun-architecture-inventory.html
 """
 
@@ -169,10 +179,18 @@ def main():
         check("no conflict markers remain in any stamped file",
               all(not any(m in t for m in MARKERS) for t in texts.values()),
               [rel for rel, t in texts.items() if any(m in t for m in MARKERS)])
-        check("exactly one fresh stamp per stamped file",
-              all(t.count("arch-stamp:") == 1 and "commit=abc1234" in t
-                  for t in texts.values()),
+        check("exactly one stamp per file — and ONLY the generated output advanced",
+              all(t.count("arch-stamp:") == 1 for t in texts.values())
+              and "commit=abc1234" in texts["docs/diagrams/longrun-architecture-inventory.html"]
+              and "aaaa111" in texts["docs/ARCHITECTURE.md"]
+              and "aaaa111" in texts["docs/diagrams/architecture.svg"],
               {rel: t.count("arch-stamp:") for rel, t in texts.items()})
+        # 2026-12-31 (operator): the stamp is a claim, so the generator refuses
+        # every document it did NOT rewrite — here the prose and the SVG, which
+        # keep the date of the last review nobody has recorded yet.
+        check("the refusal is PRINTED by name, never a silent skip",
+              "REFUSED" in r.stdout and "no review entry" in r.stdout,
+              r.stdout[-300:])
         svg = texts["docs/diagrams/architecture.svg"]
         check("body hunk collapsed to first (HEAD) side",
               "head-body" in svg and "branch-body" not in svg, svg[:300])

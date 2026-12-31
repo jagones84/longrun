@@ -74,10 +74,12 @@ def cmd_status(args, out):
               % (st["head"], st["threshold"], st["register"]))
         for f in st["files"]:
             rv = f["last_review"] or {}
-            print("  %-16s %-34s stamp=%s (%s)  last_review=%s%s  commits_since=%s"
+            seen = ("%s/%s" % (rv.get("date"), rv.get("outcome"))) if rv else "never"
+            if not rv and f.get("deferred"):
+                seen = "deferred %s" % (f["deferred"].get("date") or "?")
+            print("  %-16s %-34s stamp=%s (%s)  last_review=%-22s commits_since=%s"
                   % (f["verdict"], f["path"], f["stamp_commit"] or "-",
-                     f["stamp_date"] or "-", rv.get("date") or "never",
-                     ("/" + rv["outcome"]) if rv else "",
+                     f["stamp_date"] or "-", seen,
                      f["commits_since"] if f["commits_since"] is not None else "?"))
         if st["excluded"]:
             print("  excluded by config (not in the perimeter):")
@@ -143,7 +145,7 @@ def cmd_stamp(args, out):
     if args.dry_run:
         cfg = docreview.load_config(args.repo)
         recs, _bad = docreview.read_register(args.repo)
-        from longrun.harness.checks import doc_review as _c
+        from longrun.harness import doc_review as _c
         res = {"stamped": [], "refused": []}
         for rel in cfg["files"]:
             if rel not in set(cfg["stamped"]) | set(cfg["generated"]):

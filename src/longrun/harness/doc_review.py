@@ -16,10 +16,13 @@ that was REALLY examined and what came out of it. Mechanically GENERATED files
 (the inventory HTML a generator rewrites from the tree) are exempt: nobody
 judges them, so nobody has to.
 
-Pure decision surface (plain data in, verdict out — the `harness/checks`
-contract): the CLI adapter `scripts/doc_review.py` and `longrun.core.docreview`
-read the config, the register and `git rev-list`, then hand plain data HERE.
-This module never reads, writes, or spawns anything.
+Pure decision surface (plain data in, verdict out — the style every checker in
+`harness/checks/` follows, but this module sits at the harness ROOT because the
+RUNNING APP reaches its verdict: module placement by runtime role, the same move
+`answer_grounding`, `harness_evolution` and `governance` made). The CLI adapter
+`scripts/doc_review.py` and `longrun.core.docreview` read the config, the
+register and `git rev-list`, then hand plain data HERE; this module never reads,
+writes or spawns anything.
 
 Input doc::
 
@@ -35,10 +38,16 @@ Verdicts per file::
     generated         a generator owns it — exempt from the entry requirement
     current           a review entry covers the stamp and the drift is <= threshold
     stale             reviewed, but the code moved on by more than the threshold
+    deferred          examined and knowingly left (a `deferred` entry): it stays
+                      DUE, and it can never advance a stamp
     never-reviewed    carries a freshness claim with NO review entry behind it
     unreviewed-stamp  the stamp advanced past the newest entry covering it (DEFECT)
     missing-stamp     in the stamped set with no stamp at all
     unknown-distance  covered, but the distance from the code is unmeasurable
+
+A `deferred` entry is never a covering entry: it records work NOT done, and a
+stamp is a claim that the content WAS revised. So a file whose newest entry is a
+deferral keeps its old date and is reported `deferred` — visible, never covered.
 
 Reference: skill `architecture-docs` §Review, docs/ARCHITECTURE.md §Doc review.
 """
@@ -82,11 +91,25 @@ def parse_records(text):
 
 
 def latest_review(records, path):
-    """The newest entry for `path` (last one wins — the register is append-only)."""
+    """The newest entry for `path`, whatever its outcome (last one wins)."""
     p = _text(path)
     hit = None
     for rec in records or ():
         if _text(rec.get("file")) == p:
+            hit = rec
+    return hit
+
+
+def covering_review(records, path):
+    """The newest entry that REVISED or VERIFIED `path` — a deferral never counts.
+
+    A `deferred` entry records work NOT done, so it cannot back a freshness
+    claim: the newest updated/verified entry is what a stamp can point at.
+    """
+    p = _text(path)
+    hit = None
+    for rec in records or ():
+        if _text(rec.get("file")) == p and _text(rec.get("outcome")) != "deferred":
             hit = rec
     return hit
 
@@ -105,12 +128,17 @@ def stamp_allowed(path, commit, records, generated=False):
     Fail-closed by construction: without a covering entry the answer is no, so
     the blind restamp of the whole set is impossible — the generator must skip
     the file and SAY so. `generated` files are rewritten from the tree by the
-    generator itself, so no human judgement (and no entry) is involved.
+    generator itself, so no human judgement (and no entry) is involved. A
+    DEFERRED top entry also refuses: the date must not summarise work undone.
     """
     p = _text(path)
     if generated:
         return True, "generated from the tree (no review entry required)"
-    rec = latest_review(records, p)
+    newest = latest_review(records, p)
+    if newest and _text(newest.get("outcome")) == "deferred":
+        return False, ("the newest review entry for %s is a deferral (%s) — a stamp "
+                       "cannot cover work not done" % (p, _text(newest.get("note")) or "no reason"))
+    rec = covering_review(records, p)
     if not rec:
         return False, "no review entry for %s" % p
     if same_commit(rec.get("to_commit"), commit):
@@ -119,20 +147,22 @@ def stamp_allowed(path, commit, records, generated=False):
                    % (p, _text(rec.get("to_commit")) or "-", commit))
 
 
-def _verdict(stamped, generated, stamp, rec, since, threshold):
+def _verdict(stamped, generated, stamp, rec, newest, since, threshold):
     if generated:
         return "generated"
     if stamped and not stamp:
         return "missing-stamp"
+    deferral = bool(newest) and _text(newest.get("outcome")) == "deferred" \
+        and newest is not rec
     if not rec:
-        return "never-reviewed"
+        return "deferred" if deferral else "never-reviewed"
     if stamped and not same_commit(rec.get("to_commit"), stamp):
         return "unreviewed-stamp"
     if since is None:
         return "unknown-distance"
     if since > threshold:
         return "stale"
-    return "current"
+    return "deferred" if deferral else "current"
 
 
 def audit(doc):
@@ -150,22 +180,32 @@ def audit(doc):
         threshold = DEFAULT_THRESHOLD
     counts = d.get("commits_since") or {}
     reviews = d.get("reviews") or {}
-    files, defects, overdue, attention = [], [], [], []
+    records = list(d.get("records") or [])
+    files, defects, overdue, deferred, attention = [], [], [], [], []
     for entry in d.get("files") or []:
         e = entry or {}
         path = _text(e.get("path"))
         stamped = bool(e.get("stamped"))
         generated = bool(e.get("generated"))
         stamp = _text(e.get("stamp_commit"))
-        rec = reviews.get(path) or None
+        if records:
+            rec = covering_review(records, path)
+            newest = latest_review(records, path)
+        else:                       # the plain-dict form: one entry per file
+            rec = newest = reviews.get(path) or None
+            if rec and _text(rec.get("outcome")) == "deferred":
+                rec = None
         since = counts.get(path)
-        verdict = _verdict(stamped, generated, stamp, rec, since, threshold)
+        verdict = _verdict(stamped, generated, stamp, rec, newest, since, threshold)
+        deferral = bool(newest) and _text(newest.get("outcome")) == "deferred"
         if verdict == "unreviewed-stamp":
             defects.append(path)
         elif verdict == "stale":
             overdue.append(path)
         elif verdict in ("never-reviewed", "missing-stamp", "unknown-distance"):
             attention.append(path)
+        if deferral:
+            deferred.append(path)   # a deferral stays DUE whatever the drift says
         files.append({
             "path": path, "verdict": verdict, "stamped": stamped,
             "generated": generated, "stamp_commit": stamp,
@@ -174,17 +214,22 @@ def audit(doc):
                              "to_commit": _text(rec.get("to_commit")),
                              "outcome": _text(rec.get("outcome")),
                              "note": _text(rec.get("note"))} if rec else None),
+            "deferred": ({"date": _text((newest or {}).get("date")),
+                          "to_commit": _text((newest or {}).get("to_commit")),
+                          "note": _text((newest or {}).get("note"))}
+                         if verdict == "deferred" else None),
         })
     if not files:
         overall = "no-files"
     elif defects:
         overall = "defect"
-    elif overdue:
+    elif overdue or deferred:
         overall = "stale"
     elif attention or int(d.get("register_bad") or 0):
         overall = "attention"
     else:
         overall = "fresh"
     return {"format": FORMAT, "threshold": threshold, "verdict": overall,
-            "defects": defects, "overdue": overdue, "attention": attention,
-            "register_bad": int(d.get("register_bad") or 0), "files": files}
+            "defects": defects, "overdue": overdue, "deferred": deferred,
+            "attention": attention, "register_bad": int(d.get("register_bad") or 0),
+            "files": files}
