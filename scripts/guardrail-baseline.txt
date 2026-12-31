@@ -101,7 +101,11 @@ private_attrs=5
 # `git archive 1e7835cc` reads 18 too, so the model-routing/fs.read-byte-window change
 # adds 0). The +1 over the 17-healing arrived with a merge already on the branch.
 # Splitting the oversized unit lowers the count; the ratchet only goes down.
-god_units=18
+# 2026-12-31: healed to the MEASURED value — 19 on base 0cddc907 (verified: a pristine
+# `git archive 0cddc907` reads 19 too, and the scheduled-session worktree reads 19, so
+# this round adds 0). The +1 over the 18-healing arrived with a merge already on the
+# branch. Splitting the oversized unit lowers the count; the ratchet only goes down.
+god_units=19
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.

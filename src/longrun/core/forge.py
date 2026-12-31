@@ -2675,6 +2675,19 @@ def cmd_observation_continuity(args):
     _emit(observation_continuity, out)
 
 
+def cmd_inter_agent_security(args):
+    """Round 194 (OWASP ASI07/ASI08, 2026): every handoff carries a validated, authenticated contract; a failed handoff halts, never cascades."""
+    from longrun.harness.checks import inter_agent_security
+    doc = _load_doc(args, "inter-agent-security validate|audit|advise FILE.json")
+    if args.action == "validate":
+        out = inter_agent_security.validate(doc.get("handoff") or doc)
+    elif args.action == "audit":
+        out = inter_agent_security.audit(doc.get("record") or doc)
+    else:
+        out = inter_agent_security.advise(doc.get("profile") or doc)
+    _emit(inter_agent_security, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8169,6 +8182,12 @@ def _build_parser():
                    help="JSON: {observation_log:[{id?, date?, ts?, observed_at?}], observer_ok?, buffer_ok?, "
                         "reflector_ok?, summarizer_ok?, failed_steps?, aborted?} or {record} or {profile}")
     p.set_defaults(fn=cmd_observation_continuity)
+    p = sub.add_parser("inter-agent-security",
+                       help="inter-agent security: authenticated, validated handoffs; a failed handoff halts, never cascades (ASI07/ASI08)")
+    p.add_argument("action", choices=["validate", "audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {handoffs:[{from?, to?, authenticated?, validated?, contract?, approval_recorded_before_transfer?, failed?, halted?}], max_depth?, max_turns?, max_spend?} or {handoff} or {profile}")
+    p.set_defaults(fn=cmd_inter_agent_security)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
