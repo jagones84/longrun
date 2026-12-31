@@ -3097,6 +3097,7 @@ function _gitRender() {
   Array.from(p.querySelectorAll("[data-git-msg]")).forEach(ta => {
     const repo = ta.dataset.gitMsg;
     ta.value = _gitDraft(repo);
+    _growField(ta, 160);   // 2026-12-31: a RESTORED multi-line draft must not sit in a one-row box
     ta.oninput = () => {
       try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {}
       _growField(ta, 160);

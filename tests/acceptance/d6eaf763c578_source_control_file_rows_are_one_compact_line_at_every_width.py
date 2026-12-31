@@ -100,6 +100,9 @@ check("C5 the commit box GROWS with its message via the composer's own grower",
       and "_growField(ta, 160)" in GIT)
 check("C6 the whole branch is still announced (aria-label, not a tooltip)",
       '_attr("commit message on " + branch)' in GIT)
+check("C7 a RESTORED draft is grown too (a re-render sets value, never fires input)",
+      "ta.value = _gitDraft(repo);" in GIT
+      and GIT.count("_growField(ta, 160)") >= 2)
 
 # --- D. the 'not on the remote' hint is ONE clamped line --------------------
 hint = re.search(r"\n  \.gitsc \.remaining\.githint \{([^}]*)\}", CSS)
