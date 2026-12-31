@@ -5043,7 +5043,7 @@ class Handler(BaseHTTPRequestHandler):
             if not days:
                 try:
                     from longrun.tools import registry as _reg_metrics
-                    days = _metrics._window_days(
+                    days = _metrics.window_days(
                         (_reg_metrics.section_config("runtime", {}) or {})
                         .get("metrics_window_days"))
                 except Exception:  # noqa: BLE001 — a config read must never break the read

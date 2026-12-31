@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=6e8a5b4b date=2026-12-31 -->
+<!-- arch-stamp: commit=eb976b76 date=2026-12-31 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -2426,7 +2426,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/checks/memory_commune.py`: `_num`, `entry`, `scope_ok`, `proposals`, `transfer`, `selection`, `citation`, `audit`, `alignment`, `gap`, `activity`, `audit_record`, `advise`
 - `src/longrun/harness/checks/memory_credit.py`: `_tokens`, `_novelty`, `credit`, `arbitrate`, `sparsity`
 - `src/longrun/harness/checks/memory_poison.py`: `_positive`, `trace`, `descendants`
-- `src/longrun/harness/checks/metrics_rollup.py`: `_num`, `clamp_days`, `_window_days`, `_read_json`, `_read_dir_json`, `_read_approvals`, `_read_jobs`, `_read_cost_files`, `_in_window`, `_goal_ts`, `_run_ts`, `_pct`, `_median`, `_latency`, `_norm_status`, `_counts`, `_label`, `rollup`, `rollup._windowed`, `_fmt`, `render`
+- `src/longrun/harness/checks/metrics_rollup.py`: `_num`, `clamp_days`, `window_days`, `_read_json`, `_read_dir_json`, `_read_approvals`, `_read_jobs`, `_read_cost_files`, `_in_window`, `_goal_ts`, `_run_ts`, `_pct`, `_median`, `_latency`, `_norm_status`, `_counts`, `_label`, `rollup`, `rollup._windowed`, `_fmt`, `render`
 - `src/longrun/harness/checks/model_budget.py`: `_stamp`, `classify`, `delegation_gain`, `worthwhile`, `osc`, `plan`, `certified`, `oracle_gap`, `capture`, `efficiency`, `record_from_arms`, `audit`, `audit.add`, `advise`
 - `src/longrun/harness/checks/model_handoff.py`: `_num`, `gate`, `signals`, `calibration`, `budget`, `pareto`, `handoff`, `recovery`, `saturate`, `audit`, `advise`
 - `src/longrun/harness/checks/multiagent_formation.py`: `_num`, `formations`, `outcome`, `participation`, `fairness`, `interference`, `mitigation`, `failure`, `audit_record`, `advise`

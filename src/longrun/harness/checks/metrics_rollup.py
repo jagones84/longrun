@@ -116,7 +116,7 @@ def clamp_days(value, default=DEFAULT_WINDOW_DAYS, maximum=MAX_WINDOW_DAYS):
     return int(min(float(maximum), n))
 
 
-def _window_days(value, default=DEFAULT_WINDOW_DAYS):
+def window_days(value, default=DEFAULT_WINDOW_DAYS):
     """`clamp_days` that NEVER raises — the rollup's own fallback (review item 4)."""
     try:
         return clamp_days(value, default)
@@ -420,7 +420,7 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
     """
     now_val = _num(now)
     now = float(now_val if now_val is not None else time.time())
-    days = _window_days(days)          # never raises on garbage (review item 4)
+    days = window_days(days)          # never raises on garbage (review item 4)
     start = now - days * 86400
 
     runs, runs_found, runs_trunc = _read_dir_json(runs_dir)

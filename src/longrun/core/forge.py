@@ -1485,7 +1485,7 @@ def cmd_metrics(args):
             return 2
     else:
         try:
-            days = _metrics._window_days(_metrics_cfg().get("metrics_window_days"))
+            days = _metrics.window_days(_metrics_cfg().get("metrics_window_days"))
         except (TypeError, ValueError):
             days = _metrics.DEFAULT_WINDOW_DAYS
     roll = _metrics.rollup(days=days, **_metrics_dirs())
