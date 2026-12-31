@@ -98,6 +98,17 @@ function scheduleDiagnosticsRefresh() {
   clearTimeout(_diagRefreshTimer);
   _diagRefreshTimer = setTimeout(loadDiagnostics, 180);
 }
+/* 2027-01-01 (operator, mobile top bar): the diagnostics badge is an ICON — a warning
+   triangle with the COUNT as its only text, coloured red (error) / yellow (warning).
+   One builder, so the badge can never drift from the count it prints. */
+function _diagBadgeIcon(n) {
+  const num = Number(n) || 0;
+  return '<svg class="dbg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M10.3 3.9 1.9 18.4a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>'
+    + '<path d="M12 9.2v4.4"/><path d="M12 17.1h.01"/></svg>'
+    + '<span class="dbg-n">' + (num > 99 ? "99+" : String(num)) + "</span>";
+}
 /* 2027-01-01: how long an issue has been standing, in the shortest honest form.
    Used by the diagnostics card's `Since:` line — "2d 4h" reads at a glance where
    "178320 s" does not. */
@@ -143,8 +154,17 @@ function renderDiagnostics(report) {
   const badge = $("settingsDiagBadge");
   if (badge) {
     badge.hidden = issueCount <= 0;
-    badge.textContent = issueCount + (issueCount === 1 ? " issue" : " issues");
+    // 2027-01-01 (operator: *"Issue occupa troppo spazio nella top bar. Va fatto a icona
+    // e ristretto spazio tra icone per farlo entrare in mobile senza scroll. Sara il
+    // numero delle issue che appare e il colore giallo rosso del numero"*): the pill
+    // carried the WORD ("1 issue" ~40px of a 390px bar); now it is an ICON with the
+    // COUNT inside it, and the NUMBER's colour (yellow = warning, red = error) carries
+    // the severity. The tooltip still spells out the count and names the issue, so
+    // nothing the pill said is lost — it is no longer printed as a word.
+    badge.innerHTML = _diagBadgeIcon(issueCount);
     badge.className = "ghost diag-badge" + (errors ? " error" : " warning");
+    badge.setAttribute("aria-label", countLabel(issueCount, "issue")
+      + (errors ? " (error)" : ""));
     // 2027-01-01 (operator: the badge was a mute count): the tooltip must NAME the
     // first issue, say SINCE WHEN it has been standing and WHO is acting on it —
     // the self-heal's own verdict rides on the issue (`remediation`).

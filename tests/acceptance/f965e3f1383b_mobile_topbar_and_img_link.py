@@ -68,7 +68,9 @@ def check(name, ok, detail=""):
 
 # ---- A: the 361..480 phone band fits ---------------------------------------
 _BAND = HTML.split("@media (max-width: 480px) and (min-height: 501px)")[1].split("}")[0:1]
-_band = HTML.split("@media (max-width: 480px) and (min-height: 501px)")[1][:1400]
+# 2027-01-01: the band's rules grew past the old 1400-char slice (a comment was added
+# above the bar rule) — the slice must cover the WHOLE band or A2/A3 read past it.
+_band = HTML.split("@media (max-width: 480px) and (min-height: 501px)")[1][:2600]
 # 2026-11-22 ROUND 173: one 30x30 anatomy (the 3px/27px band had six different sizes).
 # INTENT CHANGE 2026-12-31 (operator, mobile screenshot: "top bar in mobile is not
 # fully visible, reduce space waste horizontal between icons and normalize it"):
@@ -77,8 +79,13 @@ _band = HTML.split("@media (max-width: 480px) and (min-height: 501px)")[1][:1400
 # base height to the bar's own 30px box (the waste was 22px of vertical air per tab
 # plus the 4px gap on nine items). The ONE-box contract is unchanged; the box is
 # now the bar's height for tabs too.
+# INTENT CHANGE 2027-01-01 (operator: "Issue occupa troppo spazio nella top bar …
+# ristretto spazio tra icone per farlo entrare in mobile senza scroll"): with the issue
+# badge ON the row measured 6px over at 360 and 320, so the band tightens once more —
+# gap 2px, padding 4px, and the zero-width `.u-f1` spacer stops costing a gap on phones.
 check("A1 the band exists and tightens the bar padding + gap",
-      "#topbar { gap: 3px; padding: 8px 6px; }" in _band, _band[:300])
+      "#topbar { gap: 2px; padding: 8px 4px; }" in _band
+      and "#topbar .u-f1 { display: none; }" in HTML, _band[:300])
 check("A2 the ⋮ hugs the wordmark (logo padding gone, brand pulled in)",
       "#topbar .logo { padding-right: 0; }" in _band
       and "#topbar .brand-wrap { margin-left: -3px; }" in _band)

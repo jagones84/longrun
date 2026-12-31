@@ -4603,9 +4603,20 @@
   /* 2026-11-05: on a phone the 19-item nav is a SELECT, not a strip that scrolls
      sideways — the media query below swaps them (one control, never two rows). */
   #settingsWin .sw-nav-sel { display: none; }
-  .diag-badge { padding: 4px 8px; font-size: 10px; white-space: nowrap; }
-  .diag-badge.error { color: var(--err); border-color: var(--err); }
-  .diag-badge.warning { color: var(--warn); border-color: var(--warn); }
+  /* 2027-01-01 (operator: *"Issue occupa troppo spazio nella top bar … va fatto a icona
+     e ristretto spazio tra icone per farlo entrare in mobile senza scroll … il numero
+     delle issue che appare e il colore giallo rosso del numero"*): the pill is an ICON
+     now — the triangle is the glyph, the COUNT is the only text, and the SEVERITY is
+     the number's colour (red = error, yellow = warning). Same 26x26 box as its
+     neighbours in the phone rail, so it can never push the row into a scroll. */
+  .diag-badge { display: inline-flex; align-items: center; justify-content: center;
+    gap: 2px; padding: 0 6px; height: 26px; min-height: 26px; font-size: 11px;
+    font-weight: 700; white-space: nowrap; }
+  .diag-badge .dbg-ico { width: 15px; height: 15px; flex: 0 0 auto; }
+  .diag-badge .dbg-n { line-height: 1; font-variant-numeric: tabular-nums; }
+  .diag-badge.error { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+  .diag-badge.warning { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+  .diag-badge[hidden] { display: none; }
   .diag-issue { border-left: 1px solid var(--warn); margin-bottom: 8px; }
   .diag-issue.error { border-left-color: var(--err); }
   .diag-issue.info { border-left-color: var(--acc); }
@@ -6343,6 +6354,10 @@
               clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
     #sbxPill { padding: 3px 7px; }
     #topbar { padding: 8px 10px; gap: 8px; }
+    /* 2027-01-01 (measured): `.u-f1` is a zero-WIDTH spacer, but as a flex item it still
+       costs a full gap on both sides — on a phone that is 4px of nothing in a row that
+       must fit. Gone on every phone tier. */
+    #topbar .u-f1 { display: none; }
     /* 2026-12-30 (operator: on mobile the Longrun LOGO must DISAPPEAR — it eats top-bar
        space): the wordmark is not SHRUNK to a 20 px mark any more, it is gone, so the bar
        trades it for real control width on every phone tier below. */
@@ -6356,8 +6371,16 @@
        the tabs, the sandbox dot and the approvals ✓ inside the same 30×30 box, all on one
        baseline. Measured before: 24×30, 24×16, 32×20, 27×30, 27×27, 27×27 with tops at
        11/16/18/11/12 px — a ragged row of six different sizes. */
-    #topbar { gap: 3px; padding: 8px 6px; }
+    /* 2027-01-01 (operator: *"ristretto spazio tra icone per farlo entrare in mobile
+       senza scroll"*): the bar had 3px between boxes and still overflowed at 360 with the
+       issue badge on; 2px + a tighter horizontal padding buys the row back. */
+    #topbar { gap: 2px; padding: 8px 4px; }
     #topbar .logo { padding-right: 0; }
+    /* the issue icon rides THIS bar: same 30px box, glyph 15px, count 11px */
+    #topbar #settingsDiagBadge { width: 30px; min-width: 30px; height: 30px; min-height: 30px;
+      padding: 0; gap: 1px; }
+    #topbar #settingsDiagBadge .dbg-ico { width: 14px; height: 14px; }
+    #topbar #settingsDiagBadge .dbg-n { font-size: 10px; }
     #topbar .brand-wrap { margin-left: -3px; }
     #topbar .brand-menu-btn { width: 30px; height: 30px; min-height: 30px; }
     #topbar .topTabs { height: 30px; gap: 1px; }
@@ -6378,11 +6401,15 @@
   @media (max-width: 360px) and (min-height: 501px) {
     /* 320-360 px: the same anatomy, one step smaller — every box shrinks together, so the
        row keeps ONE baseline instead of mixing sizes. */
-    #topbar { gap: 3px; padding: 8px 6px; }
+    #topbar { gap: 2px; padding: 8px 4px; }
+    #topbar #settingsDiagBadge { width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; }
     #topbar .logo svg { width: 18px; height: 18px; }
     #topbar .brand-menu-btn { width: 28px; height: 28px; min-height: 28px; }
     #topbar .topTabs { height: 28px; }
-    #topbar #topTabs .ttab { width: 30px; height: 28px; }
+    /* 2027-01-01 (measured): the four tab BOXES stayed 30px wide while every
+       neighbour shrank to 28, which is exactly the 6px that pushed the row (with the
+       issue icon on) past 360. One box size per tier, or the row cannot fit. */
+    #topbar #topTabs .ttab { width: 28px; height: 28px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
     #topbar #sbxPill, #topbar #apprPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
@@ -6394,11 +6421,18 @@
      This tier exists only for that case; 360 px phones keep their comfortable 32 px
      tabs. Targets stay >= 24 px (the a11y floor the app already uses in a rail). */
   @media (max-width: 340px) and (min-height: 501px) {
-    #topbar { gap: 2px; padding: 8px 5px; }
+    /* 2027-01-01 (measured at 320 with the issue icon ON): the row ended exactly at the
+       bar edge and still scrolled 4px into the padding — 1px between the 9 boxes buys
+       it back without shrinking any control below the 24px floor. */
+    #topbar { gap: 1px; padding: 8px 3px; }
+    #topbar #settingsDiagBadge { width: 25px; min-width: 25px; height: 25px; min-height: 25px; padding: 0; }
+    #topbar #settingsDiagBadge .dbg-ico { width: 12px; height: 12px; }
     #topbar .logo svg { width: 18px; height: 18px; }
     #topbar .brand-menu-btn { width: 25px; height: 25px; min-height: 25px; }
     #topbar .topTabs { height: 25px; }
-    #topbar #topTabs .ttab { width: 26px; height: 25px; }
+    /* 2027-01-01 (measured at 320 with the issue icon ON): 4px off the tabs + the
+       zero-width spacer's gap is the 6px the row was over. */
+    #topbar #topTabs .ttab { width: 25px; height: 25px; }
     #topbar #palette-open, #topbar #settingsBtn, #topbar #changelogBtn {
       width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
     #topbar #sbxPill, #topbar #apprPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }
