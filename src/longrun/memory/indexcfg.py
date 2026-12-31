@@ -42,6 +42,10 @@ DEFAULT_CONFIG = {
     # JAG-490: OPT-IN vision caption for images whose OCR text is too thin to be
     # searchable (an OpenAI-compatible model ref, e.g. openrouter:google/gemini-2.5-flash).
     "image_caption_model": "",
+    # JAG-490r2 (2027-01-01): the caption's completion budget. Measured live on a
+    # real screenshot, a 400-token cap truncated the transcription mid-line — the
+    # very text the surrogate exists to deliver. Tunable, never a literal in code.
+    "image_caption_max_tokens": 1200,
     "image_min_chars": 80,
     # A video URL has no text to read: the WORDS are in the audio, so the source
     # is transcribed by an out-of-process transcriber. These two keys name it

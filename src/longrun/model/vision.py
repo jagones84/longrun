@@ -24,10 +24,29 @@ PROMPT = (
 )
 
 
-def caption(path, model, timeout=120, max_bytes=8 * 1024 * 1024):
+def _caption_max_tokens():
+    """The caption completion budget, from the config home the ref comes from.
+
+    A literal `400` used to sit in the request body below; measured live
+    2027-01-01 on a real screenshot it cut the transcription mid-line, which is
+    exactly the text a surrogate for a blind session has to deliver.
+    """
+    try:
+        from longrun.memory import indexcfg
+        raw = indexcfg.load_config().get("image_caption_max_tokens")
+        if raw:
+            return max(64, int(raw))
+        return max(64, int(indexcfg.DEFAULTS["image_caption_max_tokens"]))
+    except Exception:  # noqa: BLE001 — a budget must never break a caption
+        return 1200
+
+
+def caption(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=None):
     """A vision-model description of ``path`` (or None). Never raises."""
     if not model or not path or not os.path.isfile(path):
         return None
+    if max_tokens is None:
+        max_tokens = _caption_max_tokens()
     try:
         if os.path.getsize(path) > max_bytes:
             return None
@@ -48,7 +67,7 @@ def caption(path, model, timeout=120, max_bytes=8 * 1024 * 1024):
                 {"type": "image_url",
                  "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}},
             ]}],
-            "max_tokens": 400,
+            "max_tokens": max_tokens,
             "temperature": 0.1,
         }
         req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
