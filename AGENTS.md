@@ -14,6 +14,8 @@ The operator's own general rules are `Global_rules.md` in `~/.longrun/config/`
 1. **`GLOSSARY.md`** — vocabulary; stops `job`/`run`/`turn` drifting.
 2. **`docs/adr/`** — hard-to-reverse decisions + rejected alternative.
 3. **`docs/ARCHITECTURE.md`** + **`docs/CLI.md`** — wiring and commands.
+   **`docs/CONFORMANCE-AGENTIC-MAP.md`** — which industry agentic-AI concepts
+   this harness implements, where, and what is honestly missing.
 4. **`docs/TESTING-PLAYBOOK.md`** — testing the harness live.
 5. **`CONTRIBUTING.md`** + **`CODING_STANDARDS.md`** — gate and standards.
 
