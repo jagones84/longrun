@@ -36,7 +36,7 @@ def _caption_max_tokens():
         raw = indexcfg.load_config().get("image_caption_max_tokens")
         if raw:
             return max(64, int(raw))
-        return max(64, int(indexcfg.DEFAULTS["image_caption_max_tokens"]))
+        return max(64, int(indexcfg.DEFAULT_CONFIG["image_caption_max_tokens"]))
     except Exception:  # noqa: BLE001 — a budget must never break a caption
         return 1200
 
