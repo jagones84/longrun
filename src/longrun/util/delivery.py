@@ -203,7 +203,7 @@ def resume():
             peer = str(rec.get("session") or "").strip()
             if not sender or sender == "unknown" or not peer or sender == peer:
                 continue
-            _start_watcher(mid)
+            start_watcher(mid)          # the public knob: one arming policy, overridable
     except Exception:  # noqa: BLE001 — re-arming must never block startup
         pass
 
@@ -272,6 +272,15 @@ def _start_watcher(message_id):
         with _LOCK:
             _WATCHING.discard(message_id)
         return False
+
+
+# 2027-01-01 (park mandate): the durable wait registry and its boot re-arm are read
+# by the boot path (`httpapi` -> `resume`) and locked by the park pin, so they get
+# the same public boundary as the names above — no caller reaches a private
+# attribute (the module docstring says why). Here: all three exist by now.
+sends_path = _SENDS_PATH
+register = _register
+start_watcher = _start_watcher
 
 
 def send(target, text, from_session=None, idempotency_key="", via=""):

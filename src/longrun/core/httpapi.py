@@ -1064,7 +1064,7 @@ def _reconcile_remains_failures(sid, text, decision, since=None):
         except Exception as _exc:  # noqa: BLE001 — a scan failure is surfaced, not fatal
             try:
                 from longrun.plan import remains_reconcile as _rr2
-                _rr2._note_scan_failure(_exc)
+                _rr2.note_scan_failure(_exc)
             except Exception:  # noqa: BLE001
                 pass
             _issues = None

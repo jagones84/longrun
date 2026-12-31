@@ -88,10 +88,9 @@ def _reset():
         except OSError:
             pass
     try:
-        for fn in os.listdir(TS._DIR):
-            if fn.endswith(".json"):
-                os.remove(os.path.join(TS._DIR, fn))
-    except OSError:
+        for _sid in list(TS.resumable()):        # the public accessor, no private path
+            TS.drop(_sid)
+    except Exception:  # noqa: BLE001
         pass
 
 
@@ -201,12 +200,12 @@ try:
             {"role": "assistant", "content": "done: the peer reply"}]})
         _orbit.job_status = lambda _j: {"state": "done", "ended": time.time()}
         D.SENDS.clear()
-        D._register({"message_id": "peerP:1:ab", "session": "peerP",
-                     "from_session": "wpark", "mode": "turn", "job": "j1",
-                     "before_messages": 0, "created": time.time()})
+        D.register({"message_id": "peerP:1:ab", "session": "peerP",
+                    "from_session": "wpark", "mode": "turn", "job": "j1",
+                    "before_messages": 0, "created": time.time()})
         check("D1 the registry is DURABLE (written to disk)",
-              os.path.exists(D._SENDS_PATH) and "peerP:1:ab" in (
-                  __import__("json").load(open(D._SENDS_PATH)) or {}))
+              os.path.exists(D.sends_path) and "peerP:1:ab" in (
+                  __import__("json").load(open(D.sends_path)) or {}))
         D.SENDS.clear()                     # the restart: process memory is gone
         _res = D.wait_on("peerP:1:ab", 5)
         check("D2 after a restart the wait RESOLVES and returns AT ONCE when the "
@@ -214,18 +213,18 @@ try:
               _res.get("state") == "done" and "peer reply" in str(_res.get("reply")),
               _res)
         D.SENDS.clear()
-        D._register({"message_id": "peerP:2:cd", "session": "peerP",
-                     "from_session": "wpark", "mode": "turn", "job": "j2",
-                     "state": "running", "before_messages": 0,
-                     "created": time.time()})
+        D.register({"message_id": "peerP:2:cd", "session": "peerP",
+                    "from_session": "wpark", "mode": "turn", "job": "j2",
+                    "state": "running", "before_messages": 0,
+                    "created": time.time()})
         D.SENDS.clear()                     # the restart again
         _armed = []
-        _oreg = D._start_watcher
-        D._start_watcher = lambda mid: (_armed.append(mid), True)[1]
+        _oreg = D.start_watcher
+        D.start_watcher = lambda mid: (_armed.append(mid), True)[1]
         try:
             D.resume()
         finally:
-            D._start_watcher = _oreg
+            D.start_watcher = _oreg
         check("D3 delivery.resume() re-loads the registry AND re-arms the watcher",
               "peerP:2:cd" in D.SENDS and _armed == ["peerP:2:cd"], (_armed, list(D.SENDS)))
     finally:
