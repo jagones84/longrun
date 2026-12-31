@@ -175,6 +175,8 @@ with tempfile.TemporaryDirectory() as d:
           ev.WORKTREE_WRITER_BUSY in mapped and wt in mapped, mapped)
     check("D2 an unrelated git error is left alone (no false mapping)",
           ev._explain_index_lock("fatal: not a git repository", wt) == "")
+    check("D3 a message that only MENTIONS index.lock is not remapped ",
+          ev._explain_index_lock("error: pathspec index.lock did not match", wt) == "")
 
     # ── E · deletion needs POSITIVE proof of death (no /proc -> never delete) ─
     old = time.time() - (ev._WT_STALE_SECONDS + 600)
@@ -243,6 +245,27 @@ with tempfile.TemporaryDirectory() as d:
     check("G1 evolve.rebase answers the SAME named refusal",
           reb.get("ok") is False and reb.get("busy") is True
           and ev.WORKTREE_WRITER_BUSY in rerr and wt in rerr, reb)
+
+    # ── H · a shell that merely SITS in the worktree is not a writer ─────────
+    # (a non-git process with cwd inside the tree once blocked reclamation for
+    # ever; the battery's own runners do exactly that)
+    squatter = subprocess.Popen(["bash", "-c", "sleep 20"], cwd=wt)
+    try:
+        time.sleep(0.3)
+        check("H1 a non-git process with cwd in the tree is NOT a live writer",
+              squatter.pid not in ev._live_git_writers(wt),
+              ev._live_git_writers(wt))
+        old = time.time() - (ev._WT_STALE_SECONDS + 600)
+        with open(index_lock, "w") as f:
+            f.write("")
+        os.utime(index_lock, (old, old))
+        check("H2 ... so an old index.lock is still reclaimed while it sits there",
+              bool(ev._stale_index_lock(wt)) if ev._proc_scan_complete() else True,
+              "scan incomplete")
+        os.path.exists(index_lock) and os.remove(index_lock)
+    finally:
+        squatter.kill()
+        squatter.wait(10)
 
     for k in ENV_KEYS:
         os.environ.pop(k, None)

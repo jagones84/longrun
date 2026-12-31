@@ -455,21 +455,29 @@ def _proc_scan_complete():
         try:
             with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace"):
                 pass
+        except FileNotFoundError:
+            continue          # the pid exited mid-scan: no evidence either way
         except OSError:
-            return False
+            return False      # EACCES / hidepid: that owner is UNKNOWN
     return True
 
 
 def _live_git_writers(path):
-    """PIDs of live processes working in `path` (Linux /proc; [] elsewhere).
+    """PIDs of live processes that may be WRITING `path` (Linux /proc; [] elsewhere).
 
-    ANY process counts — not only one named `git`: a wrapper, an IDE or a
-    libgit2 host writes the same `index.lock` (evolve.review 2026-12-31). It
-    counts when its cwd is inside the worktree, OR when one of its arguments
-    NAMES exactly that worktree. `git -C <wt>` never changes the child's cwd, so
-    the argument form is the usual one; `-C<wt>` and `--git-dir=<wt>` spellings
-    are read too. Paths are compared WHOLE, never as substrings, so a sibling
-    `evo-1` can neither be matched by, nor match, `evo-10`.
+    A process counts when it NAMES the worktree in its arguments — any program,
+    not only `git`: a wrapper, an IDE or a libgit2 host writes the same
+    `index.lock` (evolve.review 2026-12-31) — or when it IS git and its cwd is
+    inside the worktree. `git -C <wt>` never changes the child's cwd, so the
+    argument form is the usual one; `-C<wt>`, `--git-dir=<wt>` and
+    `--work-tree=<wt>` are read too. Paths are compared WHOLE, never as
+    substrings, so a sibling `evo-1` can neither be matched by, nor match,
+    `evo-10`.
+
+    A shell that merely HAS its cwd in the worktree is NOT a writer: counting it
+    made reclamation impossible whenever any agent shell sat in the tree (the
+    battery's own runners do exactly that — measured 2026-12-31). Its git child
+    is caught above anyway.
     """
     out = []
     real = os.path.realpath(path)
@@ -483,7 +491,13 @@ def _live_git_writers(path):
             cwd = os.path.realpath(os.readlink("/proc/%s/cwd" % pid))
         except OSError:
             cwd = ""
-        inside = bool(cwd) and (cwd == real or cwd.startswith(real + os.sep))
+        try:
+            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f:
+                comm = f.read().strip()
+        except OSError:
+            comm = ""
+        inside = (comm.startswith("git") and bool(cwd)
+                  and (cwd == real or cwd.startswith(real + os.sep)))
         if not inside:
             try:
                 with open("/proc/%s/cmdline" % pid, "rb") as f:
@@ -578,7 +592,10 @@ def _explain_index_lock(err, path):
     learns WHICH worktree is busy and that another writer holds it.
     """
     e = str(err or "")
-    if "index.lock" not in e:
+    # git's OWN phrasing only (the same rule as `classify_merge_failure`): a bare
+    # `index.lock` mention in an unrelated error must not be relabelled a lock
+    # collision, losing the real message (evolve.review round 3).
+    if "index.lock" not in e or "Unable to create" not in e:
         return ""
     gitdir = _abs_git_dir(path) if path else ""
     lock = os.path.join(gitdir, "index.lock") if gitdir else "index.lock"
@@ -651,6 +668,7 @@ def worktree_write_lock(worktree=None, timeout=None):
         held[lock] = 1
     gitdir = _abs_git_dir(worktree)     # resolved ONCE, outside the wait loop
     index_lock = os.path.join(gitdir, "index.lock") if gitdir else ""
+    attempt = 0
     try:
         deadline = time.time() + timeout
         while index_lock and os.path.exists(index_lock):
@@ -658,7 +676,9 @@ def worktree_write_lock(worktree=None, timeout=None):
                 break
             if time.time() >= deadline:
                 raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock, timeout))
-            time.sleep(0.5 if _proc_available() else 0.25)
+            # back OFF: a full /proc scan every 0.25s starves the writer waited for
+            time.sleep(min(4.0, 0.25 * (2 ** attempt)))
+            attempt += 1
         yield
     finally:
         if lock:
