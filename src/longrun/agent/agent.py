@@ -1007,6 +1007,46 @@ def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
         bump_to=count)
 
 
+def register_unreported_failures(sess_id, rec):
+    """File the turn's UNREPORTED tool failures — a forgetful close loses nothing.
+
+    2026-12-31 (operator mandate): `plan.remains_reconcile.reconcile` proves, at
+    turn close, which harness-observed failures the agent's closing block did NOT
+    name — including a MISSING closing block while failures occurred (the loop's
+    own blind spot). One OPEN register entry per session is created-or-bumped
+    (dedup by slug), the class the janitor already consumes; the register FORMAT
+    and the janitor's read are deliberately unchanged. Best-effort: a register
+    write never breaks a turn.
+    """
+    rec = rec if isinstance(rec, dict) else {}
+    missing = rec.get("missing") or []
+    if not missing:
+        return None
+    import hashlib
+    tools = ",".join(sorted({str(f.get("tool") or "?") for f in missing}))
+    slug = "unreported-tool-failures-" + hashlib.md5(
+        str(sess_id or "unknown").encode("utf-8")).hexdigest()[:8]
+    lines = ["- %s: %s" % (str(f.get("tool") or "?"), str(f.get("error") or "")[:160])
+             for f in missing[:12]]
+    return _register_autodebug_crossing(
+        sess_id, slug, len(missing),
+        "Turn closed without reporting %d harness-observed tool failure(s)"
+        % len(missing),
+        "The harness journaled failed tool calls this turn, but the agent's "
+        "closing REMAINS did not name them%s. A closing block that forgets a "
+        "failure must not make the self-repair loop lose it."
+        % (" and NO closing REMAINS block was present"
+           if rec.get("blind_spot") else ""),
+        "\n".join(lines),
+        "An observed failure the close omits is invisible to the REMAINS loop "
+        "and the autodebug feedback, so the self-repair input silently drops it.",
+        "The agent's closing block omitted a failure it actually hit (or the "
+        "REMAINS heading was missing/unparseable).",
+        "Read the session's journal (tool.result ok=false) for the exact calls; "
+        "fix the tool or the reporting duty it exposes.",
+        "tools: %s" % tools)
+
+
 def _register_repeat_autodebug(sess_id, tool, repeats, lane, signature=None):
     """Register a forgiven SUCCESSFUL-repeat crossing (J55.1).
 

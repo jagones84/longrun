@@ -69,6 +69,21 @@ def is_continuation_message(text):
         return False
 
 
+def has_block(text):
+    """True when `text` carries a REAL closing ``REMAINS`` heading (never raises).
+
+    ``parse_remains`` answers ``[]`` both for a block that reads ``nothing`` and
+    for an answer with NO block at all, so a caller cannot tell "declared
+    nothing" from "forgot to close" with it alone. This is that ONE distinction,
+    built on the same ``_HEADING_RE`` — the heading has ONE home, never a second
+    spelling.
+    """
+    try:
+        return any(_HEADING_RE.search(line) for line in str(text or "").splitlines())
+    except Exception:  # noqa: BLE001 — an unreadable text is simply no block
+        return False
+
+
 def _int(value, default):
     try:
         return max(0, int(value))
