@@ -1,6 +1,7 @@
+<!-- arch-stamp: commit=f38c5d2e date=2027-01-01 -->
 # Longrun Architecture
 
-<!-- arch-stamp: commit=d207e0f0 date=2026-12-31 -->
+
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -317,6 +318,14 @@ when a session is actually continued, `tracing.mark_resumed()` turns its rows in
 and appends a `restart.resumed` span naming the session (`runs.resumed`); `interrupted` remains
 only for a run the harness could NOT continue. Locked by `53f336afb55e`.
 
+**A PARK is a SUSPENSION, not a closure** (2027-01-01). A turn parked on `sessions.wait`
+(or a drain) records `chat.parked`; its own `run.end`/`chat.stream.end` bracket is never
+read as the turn ending, and it is never stale-dropped at boot — the per-turn verdict
+in `util/delivery.py` (`_PARK_KIND`, `_row_turn`) is park-aware and a parked turn is
+continued through the existing resume path. The `sessions.wait` registry is durable
+(`_sends_write`/`_sends_load`/`resume()`): after a restart the boot re-arms every live
+wait, so a resumed turn's wait resolves its peer's durable message. Locked by pin `8781b8b3589f`.
+
 **The `harness → LLM` chat label is the wire** (2026-11-05). One chip exists per
 message actually appended to the outgoing list, its body is that message verbatim
 (role + `[harness] ` prefix), and a suppressed repeat is only a counter on the
@@ -618,12 +627,18 @@ with the protocol, report once, stay silent when nothing is open.
 
 Since 2026-12-17 the janitor is a PINNED resident session, like the Architect: undeletable,
 and reaching the exclusive (`namespace.tool`) tools through the SAME `SYSTEM_SESSIONS` set
-(no second gate). The three residents live in ONE table, `architect.RESIDENTS`
+(no second gate). The four residents live in ONE table, `architect.RESIDENTS`
 (id, title, stateless, undeletable): `SYSTEM_SESSIONS` (who is systemic) and
 `UNDELETABLE_SESSIONS` (who the delete guard refuses) both derive from it, and
 `ensure_resident_sessions()` repairs them all at boot. The janitor is NOT stateless — its
 transcript IS the round log — and its `A8` is pinned in `agents.PINNED_AGENT_IDS` so the
-routine's `agent: A8` binding survives a registry reset.
+routine's `agent: A8` binding survives a registry reset. Since 2026-12-31 a fourth
+resident, the Doc Keeper (`doc-keeper`, undeletable, not stateless — its transcript is
+the round log), joins them; every resident must carry a seed body in
+`role_seeds.RESIDENTS` (`missing_seed_sessions()` / `orphan_seed_sessions()` in
+`src/longrun/agent/role_seeds.py`), and a gap surfaces as the
+`residents.role_seed_missing` / `residents.role_seed_orphan` diagnostics instead of a
+silent prompt-less boot (pin `2fdbab37c1cb`).
 
 The register was WRITE-ONLY until 2026-12-17: nothing under `src/` read it, and registration
 dedup scanned OPEN files only, so a defect that came back after its `--FIXED` rename looked
@@ -1403,7 +1418,10 @@ boundaries.
   origin, ts}` and returns `stats["tokens_before"]`. Every operator surface reads that one record
   or the one `marker` line (which already says "140k → 20k tokens"): the WebUI's "compacted
   history" header renders a `10k → 2k tokens` chip (`_headGroup`/`_cmpStr`/`_shortTok`, the same
-  `>=10k → Nk` rule as the server's `_short_tokens`), the compact toast and the `context.compact`
+  `>=10k → Nk` rule as the server's `_short_tokens`); `_headGroupClose()` (2026-12-31) closes
+  that head before any post-compaction append — in `_turnGroupAppend` and in the history
+  replay after the `compact` marker — so a steered row opens its own `Turn.N` at the root
+  instead of nesting in the foldable head (pin `4ccf8398a7d0`). The compact toast and the `context.compact`
   / `context.auto_compact` log lines name the before→after pair, and Telegram relays the marker
   verbatim. One producer, no per-surface re-formatting.
 - **A compaction offers both modes, and the operator picks** (C-1, arXiv:2609.26779 CliffCompaction —
@@ -2027,7 +2045,11 @@ Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
 (the defect the checker exists for), `missing-stamp`, `unknown-distance`;
 generated files (the inventory HTML) are exempt. Surfaced as the
 `docs.stamp_unreviewed`, `docs.review_overdue` and `docs.never_reviewed`
-diagnostics. Procedure: skill `architecture-docs` §Review.
+diagnostics. A re-stamp also HEALS a stamp comment that landed above the document
+prolog (`` / `<!DOCTYPE html>`): `_prolog_end`/`_stamp_after_prolog` in
+`core/docreview.py` restore the declaration to the top and place the stamp right after
+it, so a misplaced stamp (which made Chrome refuse the SVG) cannot stay broken on
+every later restamp (pin `8c4f2b71d9ae`). Procedure: skill `architecture-docs` §Review.
 
 ## Entry points
 
