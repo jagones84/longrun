@@ -22,14 +22,17 @@ Pure: dicts/lists in, findings out; inputs never mutated; never raises.
 """
 from __future__ import annotations
 
+from longrun.harness.checks.handoff_depth import MAX_HANDOFFS
+
 FORMAT = "longrun-inter-agent-security/1"
 
 VERDICTS = ("secure", "unvalidated-handoff", "unbounded-chain",
             "cascading-failure", "insufficient-data")
 
-#: Frontier depth bound (Microsoft, via `handoff_depth`): more than four
-#: agent-to-agent handoffs almost always fails.
-MAX_DEPTH = 4
+#: Frontier depth bound — owned by `handoff_depth` (Microsoft, via the Dec-2026
+#: frontier sweep): more than four agent-to-agent handoffs almost always fails.
+#: Imported, never re-declared, so the two bounds can never drift apart.
+MAX_DEPTH = MAX_HANDOFFS
 
 
 def _num(value):
@@ -80,12 +83,16 @@ def validate(handoff):
         findings.append({"kind": "unvalidated-contract",
                          "detail": "payload transferred without a validated contract (ASI07)"})
     # Approval that lands after the transfer it authorises is no approval.
-    if h.get("approval_recorded_before_transfer") is False or h.get("approved_after_transfer"):
+    # Every flag is coerced the SAME way (`_truthy`): a string "false"/"0" must
+    # read as False — never slip past an `is False` test, never read truthy by
+    # being a non-empty string (the class the failed/ok flags were fixed for).
+    before = h.get("approval_recorded_before_transfer")
+    if _truthy(h.get("approved_after_transfer")) \
+            or (before is not None and not _truthy(before)):
         findings.append({"kind": "approval-after-transfer",
                          "detail": "approval recorded after transfer, not before it (ASI07)"})
     elif "approval_required" in h and _truthy(h.get("approval_required")) \
-            and not _truthy(h.get("approval_recorded_before_transfer")) \
-            and not _truthy(h.get("approved")):
+            and before is None and not _truthy(h.get("approved")):
         findings.append({"kind": "approval-missing",
                          "detail": "approval required but none recorded before transfer (ASI07)"})
     return {"format": FORMAT, "peer": _peer(h), "findings": findings,
@@ -116,11 +123,13 @@ def audit(record):
     for i, h in enumerate(rows):
         for f in validate(h)["findings"]:
             findings.append({**f, "index": i, "peer": _peer(h)})
-        # ASI08: a failed handoff that did not halt cascades downstream.
+        # ASI08: a further handoff EXISTS in the record, so the chain continued
+        # after the failure — whatever a `halted`/`breaker_tripped` flag claims.
+        # A halt that truly stopped the chain leaves nothing downstream; a
+        # claimed halt WITH a later handoff is a self-contradicting record and
+        # must never read `secure`.
         failed = _truthy(h.get("failed")) or ("ok" in h and not _truthy(h.get("ok")))
-        halted = _truthy(h.get("halted")) or _truthy(h.get("breaker_tripped")) \
-            or _truthy(h.get("aborted"))
-        if failed and not halted and i < len(rows) - 1:
+        if failed and i < len(rows) - 1:
             findings.append({"kind": "cascading-failure", "index": i,
                              "peer": _peer(h),
                              "detail": "failed handoff continued downstream without halting (ASI08)"})

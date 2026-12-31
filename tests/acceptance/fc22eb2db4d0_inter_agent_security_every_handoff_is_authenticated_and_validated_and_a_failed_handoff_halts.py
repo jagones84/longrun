@@ -44,6 +44,7 @@ os.makedirs(os.environ["LONGRUN_SESSIONS_DIR"], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.harness.checks import inter_agent_security as IAS  # noqa: E402
+from longrun.harness.checks import handoff_depth as HD  # noqa: E402
 
 RESULTS = []
 
@@ -107,13 +108,14 @@ check("turns beyond the cap is an unbounded chain",
 check("spend beyond the cap is an unbounded chain",
       IAS.audit({"handoffs": [SECURE], "spend": 12.5, "max_spend": 10})["verdict"]
       == "unbounded-chain")
-check("a failed handoff that continues downstream cascades (ASI08)",
+check("a failed handoff that still has a later handoff cascades (ASI08)",
       IAS.audit({"handoffs": [{**SECURE, "failed": True}, SECURE]})["verdict"]
       == "cascading-failure",
       IAS.audit({"handoffs": [{**SECURE, "failed": True}, SECURE]}))
-check("a failed handoff that halts does not cascade",
+check("a failed handoff claiming a halt but with a later handoff still cascades",
       IAS.audit({"handoffs": [{**SECURE, "failed": True, "halted": True}, SECURE]})["verdict"]
-      == "secure")
+      == "cascading-failure",
+      IAS.audit({"handoffs": [{**SECURE, "failed": True, "halted": True}, SECURE]}))
 check("a failed LAST handoff has nothing downstream to cascade into",
       IAS.audit({"handoffs": [SECURE, {**SECURE, "failed": True}]})["verdict"] == "secure")
 check("a bare list IS the chain",
@@ -167,6 +169,13 @@ check("review: string/1 failed flags cascade like booleans",
 check("review: cascading-failure dominates unvalidated-handoff",
       IAS.audit({"handoffs": [{"to": "A25", "failed": True}, SECURE]})["verdict"] == "cascading-failure",
       IAS.audit({"handoffs": [{"to": "A25", "failed": True}, SECURE]}))
+check("review: a string 'false' approval-before-transfer is not read as valid",
+      any(f["kind"] == "approval-after-transfer"
+          for f in IAS.validate({**SECURE, "approval_recorded_before_transfer": "false"})["findings"]))
+check("review: a string 'false' approved_after_transfer never reads truthy",
+      IAS.validate({**SECURE, "approved_after_transfer": "false"})["ok"] is True)
+check("review: MAX_DEPTH is the SAME bound handoff_depth owns (no drift)",
+      IAS.MAX_DEPTH == HD.MAX_HANDOFFS)
 
 
 check("review: explicit turns=0/spend=0 are honoured, not masked by chain length",
