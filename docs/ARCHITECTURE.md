@@ -317,6 +317,20 @@ when a session is actually continued, `tracing.mark_resumed()` turns its rows in
 and appends a `restart.resumed` span naming the session (`runs.resumed`); `interrupted` remains
 only for a run the harness could NOT continue. Locked by `53f336afb55e`.
 
+**The resume is gated by the RUN LIFECYCLE, not by a closure type** (2027-01-01). A turn that
+ended with `run.end` + `chat.stream.end` and **no** `chat.done` was still resumed after a restart
+as a phantom run (measured: session `0996e748`, run `f1791d97deb4`, closed 20:39, restart 20:43)
+because the gate recognised only `chat.done`/`turn.ended`. `inflight._journal_verdict` now asks
+the journal (`_kind_verdict`): a run is OPEN only while its newest lifecycle event is an opening
+one (`chat.run` / `run.start`); ANY terminal kind closes it (`run.end`, `chat.stream.end`,
+`chat.done`, `chat.error`, `turn.ended`, `*.abort`). A terminal verdict resumes nothing, injects
+nothing, and DROPS the stale liveness record/checkpoint/stamp with an `inflight.stale_dropped`
+journal entry (`_discard_stale`). A terminal run EVENT also closes the session's inflight record
+(`events.publish` → `inflight.sweep_terminal`) for any path that ends a run without `turn_end`;
+the drop happens only when no turn is active, so a newer turn's record is never lost. A genuinely
+open turn still resumes once, announced by `_notify_resume`, keeping its own origin so the
+turn timer stays continuous across the restart. Locked by `c67f811f4858` + `e5c1a7b39d24`.
+
 **The `harness → LLM` chat label is the wire** (2026-11-05). One chip exists per
 message actually appended to the outgoing list, its body is that message verbatim
 (role + `[harness] ` prefix), and a suppressed repeat is only a counter on the
