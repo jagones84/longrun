@@ -288,5 +288,48 @@ check("C1 a generic target still refuses the docs-only preview conflict",
 check("C2 nothing attempted on the generic target either",
       _head(repo) == _head0 and _clean(repo) and not _merge_head(repo))
 
+# ---- D: the tolerated set is the generator's OWN list, honoured as given -------
+_cfgdir = os.path.join(TMP, "cfgprobe")
+
+def _paths_for(yaml_text):
+    os.makedirs(os.path.join(_cfgdir, "config"), exist_ok=True)
+    p = os.path.join(_cfgdir, "config", "docs.yaml")
+    if yaml_text is None:
+        if os.path.exists(p):
+            os.remove(p)
+    else:
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(yaml_text)
+    os.environ["LONGRUN_EVO_REPO"] = _cfgdir
+    try:
+        return ev._arch_generated_paths()
+    finally:
+        os.environ["LONGRUN_EVO_REPO"] = os.path.join(TMP, "happy")
+
+
+_real = os.environ.get("LONGRUN_EVO_REPO")
+os.environ["LONGRUN_EVO_REPO"] = REPO
+try:
+    _shipped = ev._arch_generated_paths()
+finally:
+    if _real:
+        os.environ["LONGRUN_EVO_REPO"] = _real
+with open(os.path.join(REPO, "config", "docs.yaml"), encoding="utf-8") as _f:
+    import yaml as _yaml
+    _cfg_files = tuple((_yaml.safe_load(_f) or {})["arch_staleness"]["files"])
+check("D1 the tolerated set IS the generator's own config/docs.yaml list",
+      _shipped == _cfg_files and len(_shipped) == 6, _shipped)
+check("D2 an EXPLICIT empty list tolerates nothing (no silent widening)",
+      _paths_for("arch_staleness:\n  files: []\n") == ())
+check("D3 a malformed files value falls back to the shipped tuple",
+      _paths_for("arch_staleness:\n  files: not-a-list\n")
+      == ev._ARCH_DERIVED_FALLBACK)
+check("D4 a missing config falls back to the shipped tuple",
+      _paths_for(None) == ev._ARCH_DERIVED_FALLBACK)
+check("D5 entries are normalised and unsafe paths dropped",
+      _paths_for("arch_staleness:\n  files:\n    - ./docs/A.md\n    - /etc/passwd\n"
+                 "    - ../escape.md\n    - docs/B.md\n    - 7\n")
+      == ("docs/A.md", "docs/B.md"))
+
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

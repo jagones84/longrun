@@ -1815,10 +1815,36 @@ def _arch_generated_paths():
         with open(os.path.join(repo_root(), "config", "docs.yaml"),
                   encoding="utf-8") as f:
             cfg = (yaml.safe_load(f) or {}).get("arch_staleness") or {}
-        files = tuple(str(p) for p in (cfg.get("files") or []) if p)
-        return files or _ARCH_DERIVED_FALLBACK
-    except Exception:  # noqa: BLE001 — no readable list = the shipped set
+    except Exception:  # noqa: BLE001 — no readable config = the shipped set
         return _ARCH_DERIVED_FALLBACK
+    files = cfg.get("files")
+    if not isinstance(files, (list, tuple)):
+        return _ARCH_DERIVED_FALLBACK
+    # An EXPLICIT list is honoured as given, even empty: the operator/config owns
+    # the set, so an empty one tolerates nothing and regenerates nothing.
+    out = []
+    for p in files:
+        if not isinstance(p, str):
+            continue
+        p = p.strip()
+        if p.startswith("./"):
+            p = p[2:]
+        if not p or p.startswith("/") or ".." in p.split("/"):
+            continue
+        out.append(p)
+    return tuple(out)
+
+
+def _arch_conflict_regenerable(paths, gen):
+    """True when a conflicted path set is CONFINED to what the generator rewrites.
+
+    ONE predicate for both gates (the dry-run preview and the real merge that
+    follows it): the SELF target must ship the generator+doc pair, and every
+    conflicted path must be in the generator's own list. A generic target never
+    runs its same-named script, so it can never heal anything.
+    """
+    return bool(self_target() and _arch_files_tracked() and gen and paths
+                and all(p in gen for p in paths))
 
 
 def _run_arch_sync():
@@ -2030,9 +2056,7 @@ def merge(name, push=False):
             if not _ln.strip():
                 break
             _paths.append(_ln.strip())
-        _regenerable = (self_target() and _arch_files_tracked() and bool(_gen)
-                        and bool(_paths) and all(p in _gen for p in _paths))
-        if not _regenerable:
+        if not _arch_conflict_regenerable(_paths, _gen):
             return {"ok": False, "name": n, "branch": merge_branch,
                     "conflicts": _paths, "hint": _hint,
                     "error": ("merge preview (merge-tree dry-run) predicts a "
@@ -2136,8 +2160,8 @@ def merge(name, push=False):
         # not aborted — the generator heals it right below (the very recovery the
         # caller used to do by hand in its worktree: merge the target in, then
         # regenerate), and the merge commit then carries the regenerated docs.
-        _healable = (bool(_gen_conflict) and kind == "conflict" and bool(files)
-                     and all(p in _gen for p in files))
+        _healable = (bool(_gen_conflict) and kind == "conflict"
+                     and _arch_conflict_regenerable(files, _gen))
         if not _healable:
             _git(["merge", "--abort"])
             out = {"ok": False, "name": n, "branch": n,
