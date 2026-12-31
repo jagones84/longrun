@@ -44,6 +44,78 @@ def _path(job):
     return os.path.join(LOG_DIR, job + ".log")
 
 
+def _meta_path(job):
+    return os.path.join(LOG_DIR, job + ".json")
+
+
+def _write_meta(job, rec):
+    # Durable sidecar so a post-restart status/read can recover pid/cmd/cwd
+    # (autodebug 20261230-1445: handle table dies on restart, log survives).
+    import json as _json
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with open(_meta_path(job), "w", encoding="utf-8") as f:
+            _json.dump({"job": job, "pid": rec.get("pid"),
+                        "cmd": rec.get("cmd") or "", "cwd": rec.get("cwd") or "",
+                        "label": rec.get("label") or "",
+                        "started": rec.get("started")}, f)
+    except OSError:
+        pass
+
+
+def _read_meta(job):
+    import json as _json
+    try:
+        with open(_meta_path(job), encoding="utf-8") as f:
+            data = _json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _pid_alive(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    if pid <= 0:
+        return None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+    return True
+
+
+def _durable_status(job):
+    log = _path(job)
+    if not os.path.isfile(log):
+        return None
+    meta = _read_meta(job)
+    alive = _pid_alive(meta.get("pid"))
+    started = meta.get("started")
+    if not isinstance(started, (int, float)):
+        try:
+            started = float(str(job).split("-")[1])
+        except Exception:
+            started = time.time()
+    try:
+        mtime = os.path.getmtime(log)
+    except OSError:
+        mtime = started
+    return {"ok": True, "job": job, "post_restart": True,
+            "running": bool(alive) if alive is not None else False,
+            "exit_code": None,
+            "elapsed_s": round(max(0.0, mtime - float(started)), 1),
+            "command": meta.get("cmd") or "", "cwd": meta.get("cwd") or "",
+            "log": log, "tail": _tail(log),
+            "note": "recovered from the durable log after a harness restart"}
+
+
 def _prune():
     """Drop the OLDEST finished jobs beyond MAX_JOBS (logs are left on disk)."""
     done = [(j["ended"], job) for job, j in _JOBS.items()
@@ -97,6 +169,9 @@ def start(command, cwd=None, label=None, session=None):
                       "session": str(session or ""), "announced": False,
                       "persisted": False,
                       "started": time.time(), "ended": None, "exit_code": None}
+        _write_meta(job, {"pid": proc.pid, "cmd": cmd, "cwd": cwd or os.getcwd(),
+                          "label": str(label or "")[:120],
+                          "started": _JOBS[job]["started"]})
         _prune()
         try:
             threading.Thread(target=_watch, args=(job,), daemon=True,
@@ -235,6 +310,9 @@ def status(job):
     with _LOCK:
         rec = _JOBS.get(job)
     if not rec:
+        durable = _durable_status(job)
+        if durable is not None:
+            return durable
         return {"ok": False, "error": "unknown job %r — it was never started in this "
                                       "process (a restart forgets the handles)" % job}
     code = _exit_of(job, rec)
@@ -250,7 +328,17 @@ def read(job, cursor=0, session=None, max_bytes=16000):
     job = str(job or "").strip()
     with _LOCK:
         rec = _JOBS.get(job)
-    if not rec or (session and str(rec.get("session") or "") != str(session)):
+    _post_restart = False
+    if not rec:
+        if os.path.isfile(_path(job)):
+            _meta = _read_meta(job)
+            rec = {"session": "", "log": _path(job), "cmd": _meta.get("cmd") or "",
+                   "cwd": _meta.get("cwd") or "", "label": _meta.get("label") or "",
+                   "proc": None}
+            _post_restart = True
+        else:
+            return {"ok": False, "error": "background job not found for this session"}
+    elif session and str(rec.get("session") or "") != str(session):
         return {"ok": False, "error": "background job not found for this session"}
     try:
         pos = max(0, int(cursor or 0))
@@ -273,14 +361,20 @@ def read(job, cursor=0, session=None, max_bytes=16000):
         text = raw.decode("utf-8", "replace")
     except OSError as exc:
         return {"ok": False, "error": "background log unavailable: %s" % exc}
-    code = _exit_of(job, rec)
+    if _post_restart:
+        code = None
+        running = bool(_pid_alive(_read_meta(job).get("pid")))
+    else:
+        code = _exit_of(job, rec)
+        running = code is None
     events = ([{"kind": "out", "text": text}] if text else [])
     return {"ok": True, "kind": "background", "job": job,
             "events": events, "cursor": next_pos,
-            "reset": reset, "running": code is None,
+            "reset": reset, "running": running,
             "exit_code": None if code is None else int(code),
             "cwd": rec.get("cwd") or "", "command": rec.get("cmd") or "",
-            "label": rec.get("label") or "", "alive": True}
+            "label": rec.get("label") or "", "alive": True,
+            "post_restart": _post_restart}
 
 
 def stop(job):
