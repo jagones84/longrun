@@ -2188,21 +2188,27 @@ def doc_review_issues(repo_root: str | None = None) -> list[dict]:
     if not st:
         return []
     issues = []
-    for f in st.get("files") or []:
-        if f.get("verdict") != "unreviewed-stamp":
-            continue
-        rv = f.get("last_review") or {}
+    lies = [f for f in (st.get("files") or [])
+            if f.get("verdict") == "unreviewed-stamp"]
+    if lies:
+        # ONE issue for the class, naming every file: `_issue` reduces `file` to a
+        # basename and `_dedupe` keys on (scope, code, source), so a per-file issue
+        # would let a second lying document with the same basename be dropped. The
+        # per-file detail rides in the metric (`doc_review.files`), the sentence
+        # here names the paths.
+        shown = "; ".join("%s (stamp %s %s, newest entry covers %s)"
+                          % (f.get("path"), f.get("stamp_commit"),
+                             f.get("stamp_date") or "?", 
+                             (f.get("last_review") or {}).get("to_commit") or "nothing")
+                          for f in lies[:4])
         issues.append(_issue(
             "docs.stamp_unreviewed", "error",
-            "%s claims a revision that was never made" % f.get("path"),
-            "Its `arch-stamp` says commit=%s (%s), but the newest review entry for this "
-            "file covers %s. The date is a claim with no evidence behind it. Revise the "
-            "document against the code, record the review (`python3 scripts/doc_review.py "
-            "record`), then stamp it — a stamp without its entry is refused by design."
-            % (f.get("stamp_commit") or "?", f.get("stamp_date") or "?",
-               rv.get("to_commit") or "nothing"),
-            "docs:%s" % f.get("path"), action="config", file=f.get("path"),
-            panel="diagnostics"))
+            "%d document(s) claim a revision that was never made" % len(lies),
+            "These carry an `arch-stamp` no review entry covers: %s. The date is a "
+            "claim with no evidence behind it. Revise each document against the code, "
+            "record the review (`python3 scripts/doc_review.py record`), then stamp it "
+            "— a stamp without its entry is refused by design." % shown,
+            "docs:review", action="config", panel="diagnostics"))
     overdue = [f for f in (st.get("files") or []) if f.get("verdict") == "stale"]
     if overdue:
         shown = "; ".join("%s (%s commits since the review of %s)"

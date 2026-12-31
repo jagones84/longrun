@@ -62,8 +62,8 @@ check("A3 the ONE RESIDENTS table carries the janitor row",
 check("A4 SYSTEM_SESSIONS derives from RESIDENTS (no second literal list)",
       A.SYSTEM_SESSIONS == tuple(r[0] for r in A.RESIDENTS)
       and JID in A.SYSTEM_SESSIONS)
-check("A5 UNDELETABLE_SESSIONS holds the architect and the janitor, not telegram",
-      set(A.UNDELETABLE_SESSIONS) == {"architect", JID}
+check("A5 UNDELETABLE_SESSIONS holds every pinned resident but telegram",
+      set(A.UNDELETABLE_SESSIONS) == {"architect", JID, A.DOC_KEEPER_SESSION_ID}
       and "telegram" not in A.UNDELETABLE_SESSIONS, A.UNDELETABLE_SESSIONS)
 check("A6 the boot ensure creates it with system+undeletable flags",
       A.ensure_janitor_session() is not None)

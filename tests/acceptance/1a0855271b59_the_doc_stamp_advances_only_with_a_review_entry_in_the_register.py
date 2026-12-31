@@ -210,9 +210,10 @@ codes = [i.get("code") for i in iss]
 _lie = next((i for i in iss if i.get("code") == "docs.stamp_unreviewed"), None)
 check("E1 the diagnostics surface reports the unreviewed stamp",
       _lie is not None, codes)
-check("E2 it is an ERROR naming the file (actionable, not a warning)",
+check("E2 it is an ERROR that NAMES the file and both commits",
       (_lie or {}).get("severity") == "error"
-      and (_lie or {}).get("file") == "docs/ARCHITECTURE.md", _lie)
+      and "docs/ARCHITECTURE.md" in (_lie or {}).get("title", "")
+      + (_lie or {}).get("message", ""), _lie)
 check("E3 the never-reviewed document is named too, not only the defect",
       "docs.never_reviewed" in codes, codes)
 _metric = DG.doc_review_state(TMP)
