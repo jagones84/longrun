@@ -34,6 +34,9 @@ from longrun.harness import doc_review as _check
 STAMP_RE = re.compile(r"arch-stamp:\s*commit=([0-9a-fA-F]+)\s+date=(\d{4}-\d{2}-\d{2})")
 #: Rewrites whatever stamp line is there, so a stale one is replaced, not doubled.
 STAMP_ANY_RE = re.compile(r"arch-stamp:\s*commit=[0-9a-fA-F]+\s+date=\d{4}-\d{2}-\d{2}")
+#: The stamp COMMENT itself (never a prose mention of `arch-stamp`), used to
+#: heal a comment that landed above the document's declaration.
+_STAMP_COMMENT_RE = re.compile(r"<!--\s*arch-stamp:.*?-->", re.S)
 _ENTRY_KEYS = ("ts", "date", "file", "from_commit", "to_commit", "outcome", "note", "by")
 #: The outcomes a register entry may carry — the checker's OWN list, re-exported
 #: so the CLI's `--outcome` choices can never drift from what the audit accepts.
@@ -267,6 +270,44 @@ def stamp_set(repo, stamp, date):
     return {"stamped": stamped, "refused": refused}
 
 
+def _decl_end_at(text, i):
+    """Index just past the declaration that starts at `i`, else -1.
+
+    A declaration is `<?xml …?>` or `<!DOCTYPE …>`; the match is
+    case-insensitive and quote-aware, and it spans newlines because a real XML
+    declaration may wrap. A `<!DOCTYPE html [ … ]>` internal subset is skipped
+    as a unit so a `>` quoted inside it never ends the declaration early.
+    """
+    low = text[i:i + 14].lower()
+    if low.startswith("<?xml"):
+        return _scan_decl(text, i, "?>", None)
+    if low.startswith("<!doctype"):
+        return _scan_decl(text, i, ">", ("[", "]"))
+    return -1
+
+
+def _scan_decl(text, i, terminator, brackets):
+    """Index just past `terminator`, skipping quoted runs (and a [ … ] subset)."""
+    quote = None
+    depth = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif brackets and ch == brackets[0]:
+            depth += 1
+        elif brackets and ch == brackets[1] and depth:
+            depth -= 1
+        elif not depth and text.startswith(terminator, i):
+            return i + len(terminator)
+        i += 1
+    return -1
+
+
 def _prolog_end(text):
     """Index just past the declaration a comment must FOLLOW, else 0.
 
@@ -275,29 +316,63 @@ def _prolog_end(text):
     "XML declaration allowed only at the start of the document") — measured
     2026-12-31 on `docs/diagrams/architecture.svg`, autodebug entry
     20261231-1905. `<!DOCTYPE html>` is the same rule for HTML.
+
+    The index is a LINE START after the declaration, so the comment lands on
+    its own line; a one-line document with no newline is appended to instead of
+    returning 0 (that 0 was the original bug: the comment went back above the
+    declaration). A leading BOM and a lowercase declaration are recognised.
     """
-    if text.startswith(("<?xml", "<!DOCTYPE")):
-        nl = text.find("\n")
-        return nl + 1 if nl != -1 else 0
-    return 0
+    start = 1 if text[:1] == "\ufeff" else 0
+    end = _decl_end_at(text, start)
+    if end == -1:
+        return 0
+    nl = text.find("\n", end)
+    if nl == -1:
+        return len(text)          # single-line file: append AFTER the prolog
+    if text[end:nl].strip():
+        return end                # the declaration shares its line with content
+    return nl + 1
+
+
+def _find_decl(text, start=0):
+    """(index, end) of the FIRST declaration at or after `start`, else None."""
+    low = text.lower()
+    best = None
+    for token in ("<?xml", "<!doctype"):
+        k = low.find(token, start)
+        while k != -1:
+            end = _decl_end_at(text, k)
+            if end != -1:
+                if best is None or k < best[0]:
+                    best = (k, end)
+                break
+            k = low.find(token, k + 1)
+    return best
 
 
 def _stamp_after_prolog(text):
-    """Move an `arch-stamp` comment that landed ABOVE the declaration.
+    """Restore the declaration to the top and put the stamp right after it.
 
     A re-stamp rewrites the stamp text IN PLACE, so a file whose comment was
     written before `<?xml …?>` stayed broken on every later restamp; this heals
-    that placement instead of only guarding new insertions.
+    that placement instead of only guarding new insertions. Only the real stamp
+    COMMENT is matched (never a prose mention), and the declaration is searched
+    for anywhere in the file rather than over a fixed window of lines. Any
+    other comment that preceded the declaration is kept, after the stamp.
     """
-    lines = text.split("\n")
-    head = range(min(3, len(lines)))
-    stamp_at = next((i for i in head if "arch-stamp" in lines[i]), None)
-    decl_at = next((i for i in head
-                    if lines[i].startswith(("<?xml", "<!DOCTYPE"))), None)
-    if stamp_at is None or decl_at is None or stamp_at > decl_at:
+    m = _STAMP_COMMENT_RE.search(text)
+    if not m:
         return text
-    lines[decl_at], lines[stamp_at] = lines[stamp_at], lines[decl_at]
-    return "\n".join(lines)
+    bom = "\ufeff" if text[:1] == "\ufeff" else ""
+    if _decl_end_at(text, len(bom)) != -1:
+        return text               # the declaration already opens the file
+    pos = _find_decl(text, m.end())
+    if pos is None:
+        return text               # no declaration at all: nothing to heal
+    i, end = pos
+    decl = text[i:end]
+    rest = (text[:m.start()] + text[m.end():i] + text[end:]).lstrip("\n")
+    return bom + decl + "\n" + m.group(0) + "\n" + rest
 
 
 def _write_atomic(path, text):

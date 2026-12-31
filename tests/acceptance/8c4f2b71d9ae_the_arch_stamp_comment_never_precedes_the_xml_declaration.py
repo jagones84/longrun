@@ -36,7 +36,10 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import atexit  # noqa: E402
+
 TMP = tempfile.mkdtemp(prefix="sf-doc-stamp-order-")
+atexit.register(shutil.rmtree, TMP, True)
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 results = []
@@ -72,6 +75,21 @@ SVG_BROKEN = ('<!-- arch-stamp: commit=aaaa111 date=2026-01-01 -->\n'
 HTML = ('<!DOCTYPE html>\n'
         '<html><body><p>a page with no stamp</p></body></html>\n')
 MD = '# Architecture\n\nProse an agent reads.\n'
+ONE_LINE_SVG = '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg"/>'
+MULTILINE_SVG = ('<?xml version="1.0"\n'
+                 '     encoding="UTF-8"\n'
+                 '     standalone="yes"?>\n'
+                 '<svg xmlns="http://www.w3.org/2000/svg"><text>wrapped</text></svg>\n')
+BOM_SVG = ('\ufeff<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<svg xmlns="http://www.w3.org/2000/svg"><text>bom</text></svg>\n')
+LOWERCASE_HTML = '<!doctype html>\n<html><body><p>lowercase doctype</p></body></html>\n'
+LATE_STAMP_SVG = ('<!-- note: arch-stamp is documented here, not repeated -->\n'
+                  '<!-- filler 1 -->\n'
+                  '<!-- filler 2 -->\n'
+                  '<!-- filler 3 -->\n'
+                  '<!-- arch-stamp: commit=bbbb222 date=2026-01-01 -->\n'
+                  '<?xml version="1.0" encoding="UTF-8"?>\n'
+                  '<svg xmlns="http://www.w3.org/2000/svg"><text>late</text></svg>\n')
 
 
 def _write(rel, text):
@@ -171,25 +189,140 @@ check("D1 Markdown (no prolog) carries the stamp on its first line",
       _read("docs/ARCHITECTURE.md").startswith("<!-- arch-stamp:"),
       _read("docs/ARCHITECTURE.md")[:80])
 
-# ---- E) the shipped diagram parses as XML at THIS commit --------------------
-shipped = os.path.join(REPO, "docs", "diagrams", "architecture.svg")
-if os.path.isfile(shipped):
-    with open(shipped, encoding="utf-8") as f:
+# ---- F) the shapes the first cut of _prolog_end got wrong ---------------
+# F1: a prolog file with NO newline (the CRITICAL: returning 0 put the comment
+#     back ABOVE the declaration — the very bug this pin exists for).
+_write("docs/diagrams/architecture.svg", ONE_LINE_SVG)
+_write("docs/ARCHITECTURE.md", MD)
+_git("add", "-A")
+_git("commit", "-qm", "one-line svg, no newline")
+C3 = _git("rev-parse", "--short", "HEAD")
+with open(reg, "a", encoding="utf-8") as f:
+    for rel in ("docs/diagrams/architecture.svg", "docs/ARCHITECTURE.md"):
+        f.write('{"ts": 3.0, "date": "2026-01-03", "file": "%s", "from_commit": "", '
+                '"to_commit": "%s", "outcome": "verified", "note": "pin", "by": "pin"}\n'
+                % (rel, C3))
+docreview.stamp_set(TMP, C3, "2026-01-03")
+one = _read("docs/diagrams/architecture.svg")
+check("F1 a one-line SVG keeps the declaration first (never stamped at offset 0)",
+      one.startswith("<?xml"), one[:120])
+check("F2 the one-line SVG still carries the new stamp",
+      ("commit=%s" % C3) in one and one.count("arch-stamp") == 1, one[:200])
+try:
+    ET.fromstring(one)
+    ok_one = True
+except ET.ParseError as exc:
+    ok_one = exc
+check("F3 the one-line SVG parses as XML", ok_one is True, ok_one)
+
+# F4: a MULTI-LINE XML declaration — the comment must not land inside it.
+_write("docs/diagrams/architecture.svg", MULTILINE_SVG)
+_git("add", "-A")
+_git("commit", "-qm", "multi-line xml declaration")
+C4 = _git("rev-parse", "--short", "HEAD")
+with open(reg, "a", encoding="utf-8") as f:
+    f.write('{"ts": 4.0, "date": "2026-01-04", "file": "docs/diagrams/architecture.svg", '
+            '"from_commit": "", "to_commit": "%s", "outcome": "verified", '
+            '"note": "pin", "by": "pin"}\n' % C4)
+docreview.stamp_set(TMP, C4, "2026-01-04")
+multi = _read("docs/diagrams/architecture.svg")
+_ml = multi.splitlines()
+_decl_line = next((k for k, ln in enumerate(_ml) if "?>" in ln), -1)
+_stamp_line = next((k for k, ln in enumerate(_ml) if ln.lstrip().startswith("<!-- arch-stamp")), -1)
+check("F4 the comment follows the WHOLE multi-line declaration",
+      _decl_line != -1 and _stamp_line == _decl_line + 1, _ml[:5])
+try:
+    ET.fromstring(multi)
+    ok_multi = True
+except ET.ParseError as exc:
+    ok_multi = exc
+check("F5 the multi-line-declaration SVG parses as XML", ok_multi is True, ok_multi)
+
+# F6: a leading UTF-8 BOM — a BOM file is still a prolog file.
+_write("docs/diagrams/architecture.svg", BOM_SVG)
+_git("add", "-A")
+_git("commit", "-qm", "bom svg")
+C5 = _git("rev-parse", "--short", "HEAD")
+with open(reg, "a", encoding="utf-8") as f:
+    f.write('{"ts": 5.0, "date": "2026-01-05", "file": "docs/diagrams/architecture.svg", '
+            '"from_commit": "", "to_commit": "%s", "outcome": "verified", '
+            '"note": "pin", "by": "pin"}\n' % C5)
+docreview.stamp_set(TMP, C5, "2026-01-05")
+bom = _read("docs/diagrams/architecture.svg")
+check("F6 a BOM file is stamped AFTER its declaration, not at offset 0",
+      bom.lstrip("\ufeff").startswith("<?xml") and "arch-stamp" in bom,
+      bom[:120])
+try:
+    ET.fromstring(bom.lstrip("\ufeff"))
+    ok_bom = True
+except ET.ParseError as exc:
+    ok_bom = exc
+check("F7 the BOM SVG parses as XML", ok_bom is True, ok_bom)
+
+# F8: a LOWERCASE doctype is still a prolog.
+_write("docs/diagrams/page.html", LOWERCASE_HTML)
+_git("add", "-A")
+_git("commit", "-qm", "lowercase doctype")
+C6 = _git("rev-parse", "--short", "HEAD")
+with open(reg, "a", encoding="utf-8") as f:
+    f.write('{"ts": 6.0, "date": "2026-01-06", "file": "docs/diagrams/page.html", '
+            '"from_commit": "", "to_commit": "%s", "outcome": "verified", '
+            '"note": "pin", "by": "pin"}\n' % C6)
+docreview.stamp_set(TMP, C6, "2026-01-06")
+low_html = _read("docs/diagrams/page.html")
+check("F8 a lowercase <!doctype> keeps the comment below it",
+      low_html.splitlines()[0].lower().startswith("<!doctype")
+      and low_html.splitlines()[1].lstrip().startswith("<!-- arch-stamp"),
+      low_html[:140])
+
+# F9: healing finds a LATE stamp (not just one in the first 3 lines) and never
+#     mistakes a prose mention of `arch-stamp` for the stamp comment itself.
+_write("docs/diagrams/architecture.svg", LATE_STAMP_SVG)
+_git("add", "-A")
+_git("commit", "-qm", "late stamp below a prose mention")
+C7 = _git("rev-parse", "--short", "HEAD")
+with open(reg, "a", encoding="utf-8") as f:
+    f.write('{"ts": 7.0, "date": "2026-01-07", "file": "docs/diagrams/architecture.svg", '
+            '"from_commit": "", "to_commit": "%s", "outcome": "verified", '
+            '"note": "pin", "by": "pin"}\n' % C7)
+docreview.stamp_set(TMP, C7, "2026-01-07")
+late = _read("docs/diagrams/architecture.svg")
+check("F9 the declaration is back at the very top after healing a late stamp",
+      late.startswith("<?xml"), late[:160])
+check("F10 a prose mention of arch-stamp is not treated as the stamp",
+      "arch-stamp is documented here" in late and late.count("arch-stamp") == 2,
+      late[:300])
+try:
+    ET.fromstring(late)
+    ok_late = True
+except ET.ParseError as exc:
+    ok_late = exc
+check("F11 the healed late-stamp SVG parses as XML", ok_late is True, ok_late)
+
+# ---- E) EVERY shipped diagram parses and carries a legal stamp ------------
+diag_dir = os.path.join(REPO, "docs", "diagrams")
+diags = sorted(f for f in os.listdir(diag_dir)
+               if f.endswith((".svg", ".html"))) if os.path.isdir(diag_dir) else []
+check("E0 docs/diagrams ships diagrams to check", bool(diags), diag_dir)
+for name in diags:
+    path = os.path.join(diag_dir, name)
+    with open(path, encoding="utf-8") as f:
         text = f.read()
-    try:
-        ET.fromstring(text)
-        ok = True
-        why = ""
-    except ET.ParseError as exc:
-        ok = False
-        why = str(exc)
-    check("E1 docs/diagrams/architecture.svg parses as XML (the diagram renders)",
-          ok, why)
-    check("E2 its stamp does not precede the XML declaration",
-          not text.startswith("<!-- arch-stamp"),
-          text.splitlines()[0][:80] if text else "")
-else:
-    check("E1 docs/diagrams/architecture.svg exists", False, shipped)
+    head = text[:1] == "\ufeff" and text[1:] or text
+    first = head.splitlines()[0].strip() if head.splitlines() else ""
+    check("E1 %s: the stamp does not precede the declaration" % name,
+          not first.startswith("<!-- arch-stamp"), first[:80])
+    if name.endswith(".svg"):
+        try:
+            ET.fromstring(head)
+            ok_d = True
+            why_d = ""
+        except ET.ParseError as exc:
+            ok_d = False
+            why_d = str(exc)
+        check("E2 %s: parses as XML (the diagram renders)" % name, ok_d, why_d)
+    check("E3 %s: carries exactly one arch-stamp" % name,
+          text.count("arch-stamp: commit=") == 1, text.count("arch-stamp: commit="))
 
 print("---")
 ok_count = sum(results)
