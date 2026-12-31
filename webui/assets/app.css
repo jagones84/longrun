@@ -4288,10 +4288,10 @@
      0x13, `gitgtime` 0x13) while the subject still held 180px — the row printed a
      sha followed by nothing. The identifiers no longer yield: the subject ellipsizes
      first, then the refs; sha · author · time keep their width. */
-  .gitsc.git-dense .git-graph > .gitgrow .gitgmeta { flex: 0 0 auto;
-    margin-left: auto; gap: 5px; }
-  .gitsc.git-dense .git-graph > .gitgrow .gitgau { flex: 0 0 auto;
-    white-space: nowrap; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto;
+    min-width: 0; margin-left: auto; gap: 5px; overflow: hidden; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 40px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gitsc.git-dense .git-graph > .gitgrow .gitgtime { flex: 0 0 auto;
     white-space: nowrap; }
   .gitsc.git-dense .git-graph > .gitgrow .gitgactor { white-space: nowrap;

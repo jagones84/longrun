@@ -164,9 +164,9 @@ check("C6 dense hides NOTHING else (the only display:none is the glyph + spacer)
 check("C10 dense keeps ONE 22px pitch for the WIP card too (box height 22, label rigid)",
       ".gitgrow.gitwc .gitwcbox {\n    height: 22px; min-height: 0;" in _dense
       and ".gitwc-label { flex: 0 0 auto; }" in _dense, _dense[:400])
-check("C11 dense identifiers do NOT yield: the author/time keep their width",
-      ".gitgmeta { flex: 0 0 auto;" in _dense
-      and ".gitgau { flex: 0 0 auto;" in _dense
+check("C11 dense identifiers keep a FLOOR (meta 0 1 auto, author >= 40px, time rigid)",
+      ".gitgmeta { flex: 0 1 auto;" in _dense
+      and ".gitgau { flex: 0 1 auto; min-width: 40px;" in _dense
       and ".gitgtime { flex: 0 0 auto;" in _dense, _dense[:400])
 check("C12 a ref keeps a 44px floor so it never collapses to an empty 1px chip",
       ".gitgrefs { flex: 0 1 auto; min-width: 44px;" in _dense, _dense[:400])
