@@ -85,6 +85,37 @@ with open(os.path.join(root, "docs", "diagrams",
 '''
 BROKEN_GEN = "import sys\nprint('arch boom', file=sys.stderr)\nsys.exit(3)\n"
 
+# Succeeds once (the merge's own sync), then FAILS: the re-stamp follow-up cannot
+# run. The counter lives OUTSIDE the repo — an untracked file inside it would
+# itself dirty the checkout this pin asserts clean.
+FLAKY_GEN = '''#!/usr/bin/env python3
+import glob
+import os
+import subprocess
+import sys
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+counter = os.environ.get("FLAKY_GEN_COUNTER") or ""
+if counter:
+    n = int(open(counter).read().strip() or "0") if os.path.exists(counter) else 0
+    n += 1
+    open(counter, "w").write(str(n))
+    if n > 1:
+        print("arch boom on run %d" % n, file=sys.stderr)
+        sys.exit(4)
+pins = len(glob.glob(os.path.join(root, "tests", "acceptance", "*.py")))
+sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=root,
+                     capture_output=True, text=True).stdout.strip() or "unknown"
+with open(os.path.join(root, "docs", "ARCHITECTURE.md"), "w", encoding="utf-8") as f:
+    f.write("# fixture arch\\n\\n<!-- arch-stamp: commit=%s date=2026-12-31 -->\\n\\npins=%d\\n"
+            % (sha, pins))
+with open(os.path.join(root, "docs", "diagrams",
+                       "longrun-architecture-inventory.html"), "w",
+          encoding="utf-8") as f:
+    f.write("<!DOCTYPE html>\\n<!-- arch-stamp: commit=%s date=2026-12-31 -->\\n"
+            "<html>pins=%d</html>\\n" % (sha, pins))
+'''
+
 
 def _mk_repo(name, generator=FIXTURE_GEN):
     """A fixture SELF repo: one acceptance pin, one derived generated doc set."""
@@ -177,9 +208,11 @@ check("A6 the follow-up sits ON the real 2-parent merge commit",
       len(_parents) == 1 and _parents[0].startswith(_mc)
       and len(_msg_parents) == 2, (_parents, _msg_parents, _mc))
 _doc = _show(repo, "HEAD:docs/ARCHITECTURE.md")
+import re as _re  # noqa: E402
+_stamp = (_re.search(r"arch-stamp: commit=([0-9a-f]+)", _doc) or [None, ""])[1]
 check("A7 the committed arch-stamp names the MERGE commit (not the pre-merge tip)",
-      ("arch-stamp: commit=" + _mc[:7]) in _doc or ("commit=" + _mc[:8]) in _doc,
-      _doc)
+      bool(_stamp) and _mc.startswith(_stamp) and len(_stamp) >= 7,
+      (_stamp, _mc))
 check("A8 the regenerated inventory still matches the merged tree (pins=2)",
       "pins=2" in _doc
       and "pins=2" in _show(repo,
@@ -221,5 +254,25 @@ check("C2 the generic target got exactly the merge commit (no follow-up) "
       "and stays clean",
       _n == 3 and _porcelain(repo) == "", (_n, _porcelain(repo)))
 
+# ---- E: the merge LANDED but the re-stamp cannot run -> clean tree + declared --
+repo = _mk_repo("flaky", generator=FLAKY_GEN)
+_branch(repo, "archflaky", _add_pin)
+_env(repo)
+os.environ["FLAKY_GEN_COUNTER"] = os.path.join(TMP, "flaky-count")
+out = ev.merge("archflaky")
+os.environ.pop("FLAKY_GEN_COUNTER", None)
+check("E1 the merge STILL lands when only the re-stamp fails",
+      bool(out.get("ok")) and bool(out.get("merge_commit")), out)
+check("E2 the failed re-stamp is DECLARED in the verdict, not swallowed",
+      bool(out.get("arch_restamp_error")) and "arch_commit" not in out,
+      out.get("arch_restamp_error"))
+check("E3 the checkout is CLEAN anyway (a failed refresh is reverted, never left dirty)",
+      _porcelain(repo) == "", _porcelain(repo))
+_subj_e = _git(repo, "log", "-1", "--format=%s").stdout.strip()
+check("E4 HEAD is the merge commit, no follow-up minted on a failed refresh",
+      _subj_e.startswith("merge(evo): integrate archflaky"), _subj_e)
+
+import shutil as _shutil  # noqa: E402
+_shutil.rmtree(TMP, ignore_errors=True)
 print("\n%d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
