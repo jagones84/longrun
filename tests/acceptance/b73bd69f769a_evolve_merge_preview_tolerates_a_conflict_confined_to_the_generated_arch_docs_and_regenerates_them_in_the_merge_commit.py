@@ -225,12 +225,16 @@ check("A5 exactly one fresh stamp per doc, no conflict markers anywhere",
       _doc.count("arch-stamp:") == 1 and _html.count("arch-stamp:") == 1
       and not any(m in _doc + _html
                   for m in ("<<<<<<<", ">>>>>>>", "\n=======\n")), _doc[:400])
-_parents = _git(repo, "log", "-1", "--format=%P").stdout.split()
-_subject = _git(repo, "log", "-1", "--format=%s").stdout.strip()
-check("A6 HEAD is a real 2-parent merge commit with the merge message",
+# 2026-12-31 (autodebug 20261231-1705): `merge` now lands the arch re-stamp as a
+# follow-up commit on the target branch, so THE MERGE COMMIT is found by
+# ancestry (`--merges`) rather than assumed to be HEAD.
+_merge_sha = _git(repo, "rev-list", "--merges", "-1", "HEAD").stdout.strip()
+_parents = _git(repo, "log", "-1", "--format=%P", _merge_sha).stdout.split()
+_subject = _git(repo, "log", "-1", "--format=%s", _merge_sha).stdout.strip()
+check("A6 the merge is a real 2-parent merge commit with the merge message",
       len(_parents) == 2
       and _subject.startswith("merge(evo): integrate archclash"), _subject)
-_diff = _git(repo, "diff", "HEAD^1", "HEAD", "--", "docs").stdout
+_diff = _git(repo, "diff", _parents[0], _merge_sha, "--", "docs").stdout
 check("A7 the regenerated docs are IN the merge commit (no follow-up turn)",
       "pins=3" in _diff, _diff[:400])
 check("A8 the branch pin landed, tree clean, no merge left open",
