@@ -4275,21 +4275,39 @@
   /* dense folds line 2 into line 1, so it needs the one-line mode's yield rules too:
      without them the refs wrap to a second line and the meta spills (measured at
      390px: rows 58-75px and overflowing). Same contract as `.git-oneline`. */
-  .gitsc.git-dense .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; min-width: 0;
+  /* the refs keep a FLOOR: measured at 390px the last row's refs collapsed to 1px
+     (an empty 1px chip left beside the meta, reading as a gap) while the subject
+     still held 195px. The subject is the elastic field; a ref yields to 44px and
+     then stops, so a branch name stays readable. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgrefs { flex: 0 1 auto; min-width: 44px;
     flex-wrap: nowrap; overflow: hidden; }
   .gitsc.git-dense .git-graph > .gitgrow .gitref { flex: 0 1 auto; min-width: 0;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
-  .gitsc.git-dense .git-graph > .gitgrow .gitgmeta { flex: 0 1 auto; min-width: 0;
-    margin-left: auto; gap: 5px; overflow: hidden; }
-  .gitsc.git-dense .git-graph > .gitgrow .gitgau { flex: 0 1 auto; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gitsc.git-dense .git-graph > .gitgrow .gitgtime { flex: 0 1 auto; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; }
+  /* 2026-12-31 (operator: *"text is weird in new modality"*): measured at 390px with
+     the meta shrinkable, the AUTHOR and the TIME collapsed to ZERO width (`gitgau`
+     0x13, `gitgtime` 0x13) while the subject still held 180px — the row printed a
+     sha followed by nothing. The identifiers no longer yield: the subject ellipsizes
+     first, then the refs; sha · author · time keep their width. */
+  .gitsc.git-dense .git-graph > .gitgrow .gitgmeta { flex: 0 0 auto;
+    margin-left: auto; gap: 5px; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgau { flex: 0 0 auto;
+    white-space: nowrap; }
+  .gitsc.git-dense .git-graph > .gitgrow .gitgtime { flex: 0 0 auto;
+    white-space: nowrap; }
   .gitsc.git-dense .git-graph > .gitgrow .gitgactor { white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
-  .gitsc.git-dense .gitgday { height: 16px; }
-  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwcbox { flex-wrap: nowrap;
-    min-width: 0; overflow: hidden; }
+  /* 2026-12-31 (operator: *"wip detach lines"*): measured in dense at 390px the day
+     row was 16px tall while its lane svg is 22px (laneTop -3, gapToPrev -3: the line
+     jumped ±3px at every header), the WIP row was 34px (its `.gitwcbox` keeps a 32px
+     min-height) while the cell was pinned to 22px (nodeOff -6, gapToPrev 12: the lane
+     broke 12px under the card), and the WIP label clipped to 19px because the dense
+     `.gitgsub` rule outranked `.gitwc-label`. Dense now keeps ONE 22px pitch for ALL
+     three row kinds: day row 22, the WIP card a single 22px line, the label rigid. */
+  .gitsc.git-dense .gitgday { height: 22px; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwcbox {
+    height: 22px; min-height: 0; flex-wrap: nowrap; min-width: 0; overflow: hidden;
+    padding-top: 0; padding-bottom: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-label { flex: 0 0 auto; }
   .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-owner,
   .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 1 auto;
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
