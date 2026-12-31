@@ -5020,15 +5020,11 @@ class Handler(BaseHTTPRequestHandler):
             # quadrant — task success rate, cost & latency per task, human escalation
             # rate, tool-call accuracy — rolled up from the stores already on disk.
             # Read-only and additive; `?days=` sets the window. The rollup itself is
-            # pure (`harness/checks/metrics_rollup.py`); this handler only resolves
-            # the store anchors (each from its owner module) and passes them in.
+            # pure (`harness/metrics_rollup.py`); the store anchors come from the
+            # ONE resolver (`core/forge.py` `metrics_sources`), so the CLI verb and
+            # this endpoint can never drift onto two different sets of stores.
             from longrun.harness import metrics_rollup as _metrics
-            from longrun.harness import record as _record
-            from longrun.model import costs as _costs
-            from longrun.model import runmetrics as _runmetrics
-            from longrun.orchestrate import jobs as _jobs
-            from longrun.tools import approvals as _approvals
-            from longrun.util import paths as _paths
+            from longrun.core import forge as _forge
             # `days` is a BOUNDED knob: 1..90. A negative/zero value is refused
             # (a 400), a too-large one is clamped — never a whole-store scan
             # (evolve.review 2026-12-31).
@@ -5048,14 +5044,7 @@ class Handler(BaseHTTPRequestHandler):
                         .get("metrics_window_days"))
                 except Exception:  # noqa: BLE001 — a config read must never break the read
                     days = _metrics.DEFAULT_WINDOW_DAYS
-            return self._send(200, _metrics.rollup(
-                runs_dir=_runmetrics.RUNS_DIR,
-                goals_dir=_paths.GOALS_DIR,
-                jobs_file=_jobs.JOBS_FILE,
-                approvals_file=_approvals.PATH,
-                harness_runs_dir=os.path.join(_record.dir_path(), "runs"),
-                costs_dir=_costs.COSTS_DIR,
-                days=days))
+            return self._send(200, _metrics.rollup(days=days, **_forge.metrics_sources()))
         if path.startswith("/api/sessions/") and path.endswith("/reuse"):
             # Round 110 (arXiv:2611.09254): repeated deterministic tool reads in
             # the stored cards — what safe reuse would have saved, and which keys

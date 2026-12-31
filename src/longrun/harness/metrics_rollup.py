@@ -17,8 +17,9 @@ datum: an absent store yields `None`, never a fabricated 0.
 Public surface:
 
   * `rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
-    harness_runs_dir=None, costs_dir=None, days=7, now=None, agent_of=None)` —
-    the dict model (see its docstring for the exact field definitions).
+    harness_runs_dir=None, costs_dir=None, events_db=None, days=7, now=None,
+    agent_of=None)` — the dict model (see its docstring for the field
+    definitions).
   * `render(roll)` — the plain-text card the operator and the CLI print.
 
 Definitions (kept ONE way, consistently across the code paths):
@@ -49,18 +50,22 @@ Definitions (kept ONE way, consistently across the code paths):
     HUMAN faced (every status except `auto_approved`); approved/denied/pending are
     their status counts. `per_completed_task` = raised / completed, `None` when no
     completed task.
-  * tool_calls — the harness step records in the window: `calls` every step,
-    `errors` the steps whose stored `ok` is False (a step with `ok` None is
-    unknown, never an error). `error_rate` = errors / calls, `None` when calls 0.
+  * tool_calls — ONE source, chosen by presence: the events journal
+    (`tool.result`, read-only) when it has rows in the window, else the per-run
+    step records. `calls` counts every call, `errors` the ones whose stored `ok`
+    is False (an `ok` of None is unknown, never an error). `error_rate` =
+    errors / calls, `None` when calls 0. The two sources are NEVER summed.
   * by_agent — the same subset, split per agent/session label. `agent_of` maps a
     record to a label (default: the record's own `key`/`session`/`session_id`/
     `run_id`, WHOLE — a truncated 8-char label collided distinct sessions).
     Empty when no record carries an attributable label.
 
-The harness step records carry `tool`, `ok`, `exit_code` and `ts` but NOT a
-per-step `duration_ms` (grep-proven in `harness/record.py`), so no per-tool
-latency is reported here. The default harness dir `<data>/harness` may be absent:
-its `tool_calls` is then `None`, which is honest, not zero.
+Neither tool-call source carries a per-step duration (the step records have no
+`duration_ms`, grep-proven in `harness/record.py`), so no per-tool latency is
+reported here. A deployment may have NEITHER store — measured 2026-12-31: the
+harness record dir is absent on the live host while the events journal is not,
+which is exactly why the journal is the primary source. With both absent,
+`tool_calls` stays 0 and `error_rate` is `None`, which is honest, not a zero.
 """
 from __future__ import annotations
 
@@ -83,6 +88,9 @@ MAX_WINDOW_DAYS = 90
 MAX_STORE_FILES = 2000
 MAX_STORE_BYTES = 8 * 1024 * 1024
 MAX_STORE_RECORDS = 5000
+#: The events DB is a single growing file: the tool-call read takes the newest N
+#: rows only, so a metrics call can never scan the whole journal.
+MAX_EVENT_ROWS = 20000
 #: Run outcomes that ended without a terminal verdict — the abandoned set.
 ABANDONED_OUTCOMES = ("interrupted", "user_abort", "aborted", "cancelled", "canceled")
 _RUNNING = "running"
@@ -216,6 +224,45 @@ def _read_cost_files(directory):
     return out, True
 
 
+def _read_tool_events(db_path, limit=MAX_EVENT_ROWS):
+    """(rows, found) — the tool-call journal from the events DB, READ-ONLY.
+
+    `tool.result` is the ONE event the harness journals for every tool call's
+    outcome (`ok` false = a failed call), so the events DB is the tool-call
+    source that exists on EVERY deployment; the per-run step records recorded by
+    `harness/record.py` are the alternative, and a deployment may have neither.
+    When this store yields rows in the window they ARE the source and the step
+    records are NOT added on top (one source per number, never summed). Read
+    bounded (`order by ts desc limit`), never writes, never raises.
+    """
+    if not db_path or not os.path.isfile(db_path):
+        return [], False
+    import sqlite3
+    rows = []
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True, timeout=2.0)
+        try:
+            cur = conn.execute(
+                "select ts, data from events where kind = 'tool.result' "
+                "order by ts desc limit ?", (int(limit),))
+            for ts, data in cur:
+                payload = data
+                if not isinstance(payload, dict):
+                    try:
+                        payload = json.loads(data)
+                    except (TypeError, ValueError):
+                        continue
+                if not isinstance(payload, dict):
+                    continue
+                rows.append({"ts": _num(ts), "session": payload.get("session"),
+                             "ok": payload.get("ok")})
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — a metrics read must never raise
+        return [], False
+    return rows, True
+
+
 def _in_window(ts, start, now):
     """True when epoch `ts` is inside [start, now]; a None `ts` is never counted."""
     return ts is not None and start <= ts <= now
@@ -270,7 +317,8 @@ def _norm_status(rec):
     return str(rec.get("status") or "").strip().lower()
 
 
-def _counts(runs, goals, approvals, harness, cost_files, start, now, jobs=None):
+def _counts(runs, goals, approvals, harness, cost_files, start, now, jobs=None,
+            tool_events=None):
     """The metric subset over already-windowed-record lists (one agent or all).
 
     `runs`/`goals`/`approvals`/`harness` are record dicts; `cost_files` is a list
@@ -339,17 +387,27 @@ def _counts(runs, goals, approvals, harness, cost_files, start, now, jobs=None):
         j_status[st] = j_status.get(st, 0) + 1
 
     calls = errors = 0
-    for rec in harness or ():
-        rec_ts = _num(rec.get("ts"))
-        for step in (rec.get("steps") or []):
-            if not isinstance(step, dict):
-                continue
-            step_ts = _num(step.get("ts"))
-            if not _in_window(step_ts if step_ts is not None else rec_ts, start, now):
+    if tool_events is not None:
+        # ONE source per number: the events journal, when it has rows in the
+        # window, IS the tool-call source (the step records are not added on top).
+        for rec in tool_events:
+            if not _in_window(_num(rec.get("ts")), start, now):
                 continue
             calls += 1
-            if step.get("ok") is False:
+            if rec.get("ok") is False:
                 errors += 1
+    else:
+        for rec in harness or ():
+            rec_ts = _num(rec.get("ts"))
+            for step in (rec.get("steps") or []):
+                if not isinstance(step, dict):
+                    continue
+                step_ts = _num(step.get("ts"))
+                if not _in_window(step_ts if step_ts is not None else rec_ts, start, now):
+                    continue
+                calls += 1
+                if step.get("ok") is False:
+                    errors += 1
 
     usd_total = 0.0
     priced = 0
@@ -416,14 +474,16 @@ def _label(rec, agent_of):
 
 
 def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
-           harness_runs_dir=None, costs_dir=None, days=DEFAULT_WINDOW_DAYS, now=None,
-           agent_of=None):
+           harness_runs_dir=None, costs_dir=None, events_db=None,
+           days=DEFAULT_WINDOW_DAYS, now=None, agent_of=None):
     """The key-success-metrics model over the stores passed in (see the module note).
 
     Every store is optional: an absent one is reported `found: false` under
     `sources` and its metrics stay `None`/0 where a None is meaningful — never a
     fabricated 0. `days` is the window; `now` (epoch seconds) makes the window
     deterministic for tests. `agent_of` (callable) names the per-agent split.
+    `events_db` is the events journal: when it yields tool rows in the window it
+    is the tool-call SOURCE and `harness_runs_dir` is not added on top.
     """
     now_val = _num(now)
     now = float(now_val if now_val is not None else time.time())
@@ -436,6 +496,7 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
     approvals, approvals_found = _read_approvals(approvals_file)
     harness, harness_found, harness_trunc = _read_dir_json(harness_runs_dir)
     cost_files, costs_found = _read_cost_files(costs_dir)
+    tool_events, events_found = _read_tool_events(events_db)
 
     def _windowed(records, ts_of):
         return [r for r in records if _in_window(ts_of(r), start, now)]
@@ -447,8 +508,13 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
     w_jobs = _windowed(jobs, lambda j: _num(j.get("created")))
     w_appr = _windowed(approvals, lambda a: _num(a.get("ts")))
     w_harn = _windowed(harness, lambda h: _num(h.get("ts")))
+    w_tool = _windowed(tool_events, lambda e: _num(e.get("ts")))
+    # ONE tool-call source: the journal when it has rows in the window, else the
+    # per-run step records, else nothing (a None rate, never a fabricated 0).
+    _tool_src = w_tool if w_tool else None
 
-    overall = _counts(w_runs, w_goals, w_appr, w_harn, cost_files, start, now, jobs=w_jobs)
+    overall = _counts(w_runs, w_goals, w_appr, w_harn, cost_files, start, now,
+                      jobs=w_jobs, tool_events=_tool_src)
 
     # Per-agent split: partition the WINDOWED records by label, then reuse `_counts`.
     buckets = {}
@@ -462,6 +528,8 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
         buckets.setdefault(_label(rec, agent_of), {}).setdefault("approvals", []).append(rec)
     for rec in w_harn:
         buckets.setdefault(_label(rec, agent_of), {}).setdefault("harness", []).append(rec)
+    for rec in w_tool:
+        buckets.setdefault(_label(rec, agent_of), {}).setdefault("tool_events", []).append(rec)
     for session, rows in cost_files:
         lbl = _label({"session": session}, agent_of)
         buckets.setdefault(lbl, {}).setdefault("cost", []).append((session, rows))
@@ -472,7 +540,9 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
         by_agent[lbl] = _counts(parts.get("runs") or [], parts.get("goals") or [],
                                 parts.get("approvals") or [], parts.get("harness") or [],
                                 parts.get("cost") or [], start, now,
-                                jobs=parts.get("jobs") or [])
+                                jobs=parts.get("jobs") or [],
+                                tool_events=(parts.get("tool_events") or [])
+                                if _tool_src else None)
 
     # `sources` carries NO filesystem path: this dict is served over HTTP and a
     # store path is host layout, not a metric (evolve.review 2026-12-31).
@@ -483,6 +553,7 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
         "approvals": {"found": approvals_found, "records": len(w_appr)},
         "harness_runs": {"found": harness_found, "records": len(w_harn),
                          "truncated": harness_trunc},
+        "tool_events": {"found": events_found, "records": len(w_tool)},
         "costs": {"found": costs_found,
                   "records": sum(len(_windowed(rows, lambda r: _num(r.get("ts"))))
                                  for _s, rows in cost_files)},

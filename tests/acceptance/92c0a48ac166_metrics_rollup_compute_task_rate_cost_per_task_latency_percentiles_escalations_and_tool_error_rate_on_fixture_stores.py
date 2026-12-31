@@ -282,5 +282,61 @@ else:
 finally:
     M.MAX_STORE_FILES = _old_cap
 
+# ── K · the tool-call SOURCE: the events journal outranks the step records ──
+# Measured 2026-12-31: the live host has NO `data/harness/runs` dir, so the step
+# records alone reported `tool-call rate n/a` while the events journal held every
+# `tool.result`. The journal is now the source when it has rows in the window,
+# and the two stores are NEVER summed (one number, one source).
+import sqlite3  # noqa: E402
+
+events_db = os.path.join(tmp, "events.db")
+conn = sqlite3.connect(events_db)
+conn.execute("create table events (id integer primary key, ts real, kind text, data text)")
+conn.executemany("insert into events (ts, kind, data) values (?,?,?)", [
+    (NOW - 100, "tool.result", json.dumps({"session": "aaaa1111", "tool": "shell",
+                                           "ok": True})),
+    (NOW - 200, "tool.result", json.dumps({"session": "aaaa1111", "tool": "fs.read",
+                                           "ok": False})),
+    (NOW - 300, "tool.result", json.dumps({"session": "bbbb2222", "tool": "x",
+                                           "ok": False})),
+    (NOW - 400, "chat.delta", json.dumps({"text": "not a tool call"})),
+    (NOW - 20 * DAY, "tool.result", json.dumps({"session": "old", "ok": False})),
+])
+conn.commit()
+conn.close()
+
+ev_roll = M.rollup(runs_dir=runs_dir, harness_runs_dir=harness_dir, events_db=events_db,
+                   days=7, now=NOW)
+tc = ev_roll["tool_calls"]
+check("K1 the events journal is the tool-call source: 3 calls / 2 errors in window "
+      "(and it is NOT summed with the 3 harness steps)",
+      tc["calls"] == 3 and tc["errors"] == 2, tc)
+check("K2 the event window filter excludes the older call and the non-tool event",
+      ev_roll["sources"]["tool_events"]["found"] is True
+      and ev_roll["sources"]["tool_events"]["records"] == 3,
+      ev_roll["sources"]["tool_events"])
+check("K3 per-agent tool calls follow the journal's session",
+      ev_roll["by_agent"].get("aaaa1111", {}).get("tool_calls", {}).get("calls") == 2
+      and ev_roll["by_agent"].get("bbbb2222", {}).get("tool_calls", {}).get("calls") == 1,
+      ev_roll["by_agent"].get("aaaa1111"))
+
+# no journal -> the step records are the source (the fallback that already existed)
+no_ev = M.rollup(runs_dir=runs_dir, harness_runs_dir=harness_dir, days=7, now=NOW)
+check("K4 with no journal the step records are still used (3 calls / 1 error)",
+      no_ev["tool_calls"]["calls"] == 3 and no_ev["tool_calls"]["errors"] == 1,
+      no_ev["tool_calls"])
+# a journal with rows OUTSIDE the window is not a source -> honest n/a, never 0
+old_db = os.path.join(tmp, "events-old.db")
+conn = sqlite3.connect(old_db)
+conn.execute("create table events (id integer primary key, ts real, kind text, data text)")
+conn.execute("insert into events (ts, kind, data) values (?,?,?)",
+             (NOW - 40 * DAY, "tool.result", json.dumps({"ok": False})))
+conn.commit()
+conn.close()
+old_roll = M.rollup(runs_dir=None, events_db=old_db, days=7, now=NOW)
+check("K5 a journal with no row in the window leaves the rate None, not 0",
+      old_roll["tool_calls"]["calls"] == 0 and old_roll["tool_calls"]["error_rate"] is None,
+      old_roll["tool_calls"])
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)

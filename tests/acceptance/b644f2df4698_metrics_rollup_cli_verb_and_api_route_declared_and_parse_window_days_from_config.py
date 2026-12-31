@@ -76,13 +76,17 @@ check("E1 the forge code default is metrics_window_days: 7",
       forge._METRICS_RUNTIME_DEFAULTS.get("metrics_window_days") == 7,
       forge._METRICS_RUNTIME_DEFAULTS)
 
-# F: the store anchors are resolved from their owner modules (6 keys, no literal path).
-dirs = forge._metrics_dirs()
-check("F1 _metrics_dirs resolves every store anchor",
+# F: the store anchors are resolved from their owner modules (7 keys, no literal
+# path) by ONE public resolver, shared by the CLI verb AND the HTTP endpoint.
+dirs = forge.metrics_sources()
+check("F1 metrics_sources resolves every store anchor, the events journal included",
       set(dirs) == {"runs_dir", "goals_dir", "jobs_file", "approvals_file",
-                    "harness_runs_dir", "costs_dir"}, sorted(dirs))
+                    "harness_runs_dir", "costs_dir", "events_db"}, sorted(dirs))
 check("F2 the harness anchor points at the harness runs subdir",
       os.path.basename(dirs["harness_runs_dir"]) == "runs", dirs["harness_runs_dir"])
+check("F3 the HTTP endpoint reads the SAME resolver (no second anchor dict)",
+      "forge.metrics_sources()" in read("src", "longrun", "core", "httpapi.py")
+      and "runs_dir=_runmetrics.RUNS_DIR" not in read("src", "longrun", "core", "httpapi.py"))
 
 # G: the window is a BOUNDED knob in the adapter too (1..90, negatives refused)
 from longrun.harness import metrics_rollup as _M  # noqa: E402

@@ -1443,12 +1443,15 @@ def _metrics_cfg():
         return dict(_METRICS_RUNTIME_DEFAULTS)
 
 
-def _metrics_dirs():
+def metrics_sources():
     """Every store directory/file the rollup reads, each named by its OWNER module.
 
-    One truth per path: the runs/goals/jobs/approvals/harness/costs anchors are
-    asked of the module that WRITES them, so a rename there moves this read too.
+    One truth per path: the runs/goals/jobs/approvals/harness/costs/events anchors
+    are asked of the module that WRITES them, so a rename there moves this read
+    too. PUBLIC because `core/httpapi.py` (`GET /api/metrics`) must resolve the
+    same anchors — the CLI and the HTTP surface read ONE dict, never two.
     """
+    from longrun.core import events as _events
     from longrun.harness import record as _record
     from longrun.model import costs as _costs
     from longrun.model import runmetrics as _runmetrics
@@ -1462,6 +1465,7 @@ def _metrics_dirs():
         "approvals_file": _approvals.PATH,
         "harness_runs_dir": os.path.join(_record.dir_path(), "runs"),
         "costs_dir": _costs.COSTS_DIR,
+        "events_db": _events.DB_PATH,
     }
 
 
@@ -1489,7 +1493,7 @@ def cmd_metrics(args):
             days = _metrics.window_days(_metrics_cfg().get("metrics_window_days"))
         except (TypeError, ValueError):
             days = _metrics.DEFAULT_WINDOW_DAYS
-    roll = _metrics.rollup(days=days, **_metrics_dirs())
+    roll = _metrics.rollup(days=days, **metrics_sources())
     if getattr(args, "json", False):
         print(json.dumps(roll, indent=2, ensure_ascii=False))
     else:
