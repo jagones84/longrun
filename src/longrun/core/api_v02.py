@@ -1142,6 +1142,45 @@ def batch_action(st, items, on_event, srv, workspace=None, hist=None):
 def gated_call(tool, args, run_id=None, wait=True, by="api", timeout=None, workspace=None,
                obs_max=1600, hist=None, allow=None, scope_name=None, announce=True,
                trace=None, autonomous=False, untrusted_door=False):
+    """Observability wrapper around `_gated_call_impl` (2026-12-31).
+
+    EVERY lane (chat loop, POST /api/tools/call, plan runner, ACP) goes
+    through this one door, so this is where an in-flight call becomes a
+    live object: registered in `core.toolrun` (listed by
+    `/api/tools/running` for the whole execution, however long) and
+    heartbeated with a `tool.progress` event every 30s past the first
+    30s. Before this wrapper a long inline call emitted NOTHING between
+    `tool.call` and `tool.result` — a working turn and a dead turn were
+    indistinguishable on every surface (operator report 2026-12-31).
+    Registration/heartbeat are best-effort and can never fail the call.
+    """
+    _tr_token, _tr_stop = None, None
+    try:
+        from longrun.core import toolrun as _toolrun
+        _tr_token = _toolrun.register(run_id, tool, args)
+        _tr_stop = _toolrun.start_progress(run_id, tool, args)
+    except Exception:  # noqa: BLE001 — observability never blocks a call
+        _tr_token, _tr_stop = None, None
+    try:
+        return _gated_call_impl(
+            tool, args, run_id=run_id, wait=wait, by=by, timeout=timeout,
+            workspace=workspace, obs_max=obs_max, hist=hist, allow=allow,
+            scope_name=scope_name, announce=announce, trace=trace,
+            autonomous=autonomous, untrusted_door=untrusted_door)
+    finally:
+        try:
+            if _tr_stop is not None:
+                _tr_stop()
+            if _tr_token is not None:
+                from longrun.core import toolrun as _toolrun
+                _toolrun.unregister(_tr_token)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _gated_call_impl(tool, args, run_id=None, wait=True, by="api", timeout=None, workspace=None,
+               obs_max=1600, hist=None, allow=None, scope_name=None, announce=True,
+               trace=None, autonomous=False, untrusted_door=False):
     """One-shot gated tool call used by POST /api/tools/call and the chat loop.
 
     `announce` (round 88): whether this call publishes the `tool.result` event.
@@ -3132,7 +3171,16 @@ def handle(handler, method, path, qs, body):
                                      "footprint": registry.footprint(),
                                      "approvals": approvals.stats()})
         if path == "/api/tools/running":
-            return _r(handler, 200, {"running": sandbox.running()})
+            # 2026-12-31: sandbox jobs AND in-flight gated calls on ONE
+            # surface. Before, this listed only sandbox jobs, so a long
+            # inline tool (the common case) was invisible here too.
+            _running = list(sandbox.running())
+            try:
+                from longrun.core import toolrun as _toolrun
+                _running += _toolrun.list_running()
+            except Exception:  # noqa: BLE001 — the sandbox half still answers
+                pass
+            return _r(handler, 200, {"running": _running})
         # ROUND 180: the composer strip lists the SHELL background jobs (the ones a
         # `shell {background:true}` call detaches). Tool jobs and agent runs keep
         # their own endpoints (the RH Feed section) — one list per object kind.

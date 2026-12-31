@@ -828,7 +828,7 @@ function _dispatchTurnEvent(kind, d, id) {
 const _TURN_TERMINAL = new Set(["chat.done", "chat.stream.end", "chat.error"]);
 const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "chat.steer",
   "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading", "model.load_failed",
-  "tool.call", "tool.result", "tool.output", "tool.blocked", "harness.inject",
+  "tool.call", "tool.result", "tool.output", "tool.progress", "tool.blocked", "harness.inject",
   "harness.drop", "cost.usage", "plan.incomplete", "plan.continuing", "hitl.request",
   /* 2026-12-06: a subagent's own frames carry `subagent_id`; they paint NESTED
      under the card that spawned it, never as another top-level row. */

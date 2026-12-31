@@ -384,7 +384,7 @@ def _stale_turn_secs():
 #: a dead turn alive. Used only when the registration carries no `turn_id` to match on.
 _TURN_EVENT_KINDS = frozenset((
     "chat.delta", "chat.phase", "chat.final", "tool.call", "tool.result",
-    "tool.output", "agent.think", "agent.thought", "harness.inject"))
+    "tool.output", "tool.progress", "agent.think", "agent.thought", "harness.inject"))
 
 
 def _belongs_to_turn(rec, event_turn_id, kind):
