@@ -413,20 +413,23 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
         time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
 
 
-def abort(target):
+def abort(target, by="", reason=""):
     """HARD abort the target's live run: chat turn + background runs.
 
     Steer redirects, abort stops — separate flags, separate verbs. The
     permission ran BEFORE this call, in the caller.
+
+    2026-12-31: records a DURABLE stop (`mark_stopped`), not only the in-process
+    flag, so the stop survives a `systemctl restart` (which used to erase the
+    flag and let boot re-fire the turn). `by`/`reason` are the attribution.
     """
     target = str(target or "").strip()
     if not target:
         return {"ok": False, "error": "session required"}
     from longrun.util import steering as _steering
     from longrun.core import api_v02 as _api
-    _steering.push_abort(target, "delegate_stop")
+    _steering.mark_stopped(target, by=by, reason=reason or "delegate_stop")
     aborted = _api.abort_all_runs(only_session=target)
+    _tail = ("%d live run(s) aborted" % len(aborted)) if aborted else "no live background run"
     return {"ok": True, "session": target, "aborted_runs": aborted,
-            "stdout": ("stop[%s]: session abort flag set%s."
-                       % (target, ("; %d live run(s) aborted" % len(aborted))
-                          if aborted else "; no live background run"))}
+            "stdout": "stop[%s]: durable stop recorded; %s" % (target, _tail)}

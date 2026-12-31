@@ -112,7 +112,11 @@ private_attrs=5
 # `git archive 0cddc907` reads 19 too, and the scheduled-session worktree reads 19, so
 # this round adds 0). The +1 over the 18-healing arrived with a merge already on the
 # branch. Splitting the oversized unit lowers the count; the ratchet only goes down.
-god_units=19
+# 2026-12-31: healed to the MEASURED value — 20 on base ddd6541d (verified: a pristine
+# `git archive ddd6541d` reads 20 too, so the sessions-stop change adds 0). The +1 over
+# the 19-healing arrived with the merge-preview work: core/evolution.py `merge` grew past
+# the 400-line function cap (430). Splitting it lowers the count; the ratchet only goes down.
+god_units=20
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.

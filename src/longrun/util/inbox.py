@@ -105,6 +105,17 @@ def deliver(sess_id, text, from_session=None, kind=None, sender=None, payload=No
     _sender = sender
     if _sender is None and _fs:
         _sender = {"type": "session", "id": _fs}
+    # 2026-12-31: an explicit delivery REACTIVATES a stopped session — a stop is
+    # not a permanent brick. Clear the durable marker and say WHO woke it, so a
+    # stop followed by a delegation is a visible, attributable event, never a
+    # silent resurrection. (Boot's own resume skips stopped sessions before it
+    # ever reaches this door — see core/inflight.recover.)
+    try:
+        from longrun.util import steering as _steering
+        if _steering.stopped(sid):
+            _steering.reactivate(sid, by=(_fs or "operator"))
+    except Exception:  # noqa: BLE001 — the wake-up must never block a delivery
+        pass
     if _typed_event(kind):
         return _deliver_typed(sid, body, before, str(kind), _sender, payload)
     _is_busy = _busy(sid)

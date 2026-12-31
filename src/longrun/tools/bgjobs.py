@@ -413,6 +413,30 @@ def stop(job):
             "exit_code": rec.get("exit_code"), "tail": _tail(rec["log"])}
 
 
+def stop_for_session(session):
+    """Terminate every LIVE background job owned by ``session`` (a hard stop).
+
+    Part of stopping a session (2026-12-31): a detached job it started must not
+    outlive the stop, and killing it makes a blocking `job.wait`/poll return so
+    the abort flag can take effect. Returns the ids actually stopped.
+    """
+    session = str(session or "").strip()
+    if not session:
+        return []
+    with _LOCK:
+        jobs = [j for j, rec in _JOBS.items()
+                if str(rec.get("session") or "") == session]
+    out = []
+    for job in jobs:
+        try:
+            res = stop(job)
+            if res.get("ok") and res.get("stopped"):
+                out.append(job)
+        except Exception:  # noqa: BLE001 — one bad job must not stop the rest
+            pass
+    return out
+
+
 def action(verb, job):
     """`status` / `stop`, one door for the shell tool."""
     v = str(verb or "").strip().lower()
