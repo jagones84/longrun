@@ -1979,11 +1979,10 @@ block→subsystem map (any missing module or edge fails it; the spec's per-block
 connections at 2026-12-31).
 
 `scripts/arch_diagram_check.py --refresh` recomputes every block's `detail`
-list from the tree (that property exists in the upstream archify schema from
-3.4.0 ON —
-the 3.2.0 build on this machine predates it and rejects the spec at `validate`.
-Regenerate only with archify >= 3.4.0 (`node <archify>/bin/archify.mjs`); a
-build that cannot express `detail` is the wrong one for this set.
+list from the tree. That property exists in the upstream archify schema from
+3.4.0 ON; the 3.2.0 build on this machine predates it and rejects the spec at
+`validate`, so regenerate only with archify >= 3.4.0 (`node <archify>/bin/archify.mjs`)
+— a build that cannot express `detail` is the wrong one for this set.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
