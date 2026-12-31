@@ -348,7 +348,10 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                     # Operator (2026-12-17): a `recall_id` re-calls the SAME child
                     # (its own thread) via `resume_fn`; otherwise a fresh `spawn_fn`.
                     _recall = str(spec.get("recall_id") or "").strip()
-                    _gm = bool(spec.get("goal_mode"))
+                    # 2026-12-31: pass goal_mode ONLY when the subjob asked for it,
+                    # so a plain batch subjob keeps the exact pre-existing call
+                    # shape (injected spawn_fn/resume_fn stubs take no such kwarg).
+                    _gm_kw = {"goal_mode": True} if spec.get("goal_mode") else {}
                     if _recall:
                         spawned = resume_fn(
                             _recall, aim, parent_run_id=sid,
@@ -358,8 +361,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                             role=spec.get("role"),
                             worktree=spec.get("worktree"),
                             session=sid,
-                            goal_mode=_gm,
-                            on_event=on_event) or {}
+                            on_event=on_event, **_gm_kw) or {}
                     else:
                         spawned = spawn_fn(aim, parent_run_id=sid,
                                            max_steps=spec.get("max_steps") or _steps(None),
@@ -368,8 +370,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                                            role=spec.get("role"),
                                            worktree=spec.get("worktree"),
                                            session=sid,
-                                           goal_mode=_gm,
-                                           on_event=on_event) or {}
+                                           on_event=on_event, **_gm_kw) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ
                     spawned = {"subagent_id": None, "error": "spawn raised: %s" % str(e)[:200]}
                 sub_agent = spawned.get("subagent_id")
