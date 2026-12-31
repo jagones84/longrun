@@ -1502,11 +1502,17 @@ def _ensure_resident_record(sid, title, stateless, undeletable):
         if not seeded.get("ok"):
             # A resident with no seed boots prompt-less: loud, never silent
             # (autodebug 20261231-2311-architect-resident-session-doc-keeper-
-            # ships-with-no-role-seed). The diagnostics surface carries the
-            # same gap as `residents.role_seed_missing`.
+            # ships-with-no-role-seed). Computed ONCE here and scoped to this
+            # sid — never re-read every seed per resident as a log argument.
+            # The diagnostics surface carries the same gap as
+            # `residents.role_seed_missing`.
+            try:
+                _missing = role_seeds.missing_seed_sessions()
+            except Exception:  # noqa: BLE001 — the sid line below still names it
+                _missing = []
             log.error("role seed missing for resident %s: %s "
-                      "(missing_seed_issues: %s)", sid, seeded.get("error"),
-                      role_seeds.missing_seed_issues())
+                      "(missing_seed_sessions: %s)", sid, seeded.get("error"),
+                      _missing)
     except Exception as exc:  # noqa: BLE001 — a seed must never stop the boot, but never silently
         log.error("role seed failed for resident %s: %s", sid, exc)
     return sess

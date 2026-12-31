@@ -101,6 +101,17 @@ def missing_seed_sessions():
     return [sid for sid in wanted if not (seed_for_session(sid) or "").strip()]
 
 
+def orphan_seed_sessions():
+    """Seeded ids in THIS table with no `architect.RESIDENTS` resident.
+
+    The reverse gap of `missing_seed_sessions`: an orphan seed is dead
+    weight that can silently diverge from the resident it was meant for.
+    """
+    from longrun.agent import architect
+    wanted = {r[0] for r in architect.RESIDENTS}
+    return [sid for sid, _f in RESIDENTS if sid not in wanted]
+
+
 def missing_seed_issues():
     """Plain issue dicts for every resident with no seed (diagnostics shape).
 

@@ -2330,18 +2330,25 @@ def resident_seed_issues() -> list[dict]:
     Read-only; an import failure reports the gap as an error, never silence.
     """
     try:
+        # Lazy import, same idiom as governance_issues() above: core must not
+        # import agent at module load (agent imports core), and
+        # architect.RESIDENTS is the source of truth this check compares
+        # against, so there is no cheaper low-level home for the id list.
         from longrun.agent import role_seeds
         missing = role_seeds.missing_seed_sessions()
+        orphans = role_seeds.orphan_seed_sessions()
     except Exception as exc:  # noqa: BLE001 — a broken check must surface, not hide
         return [_issue(
             "residents.role_seed_missing", "error",
             "Resident role-seed check could not run",
             "The resident seed check failed (%s); a resident may be booting "
-            "with an empty ROLE.md unseen." % exc,
+            "with an empty ROLE.md unseen." % _scrub(str(exc))[:200],
             "residents:seeds", action="config", panel="diagnostics")]
-    if not missing:
+    if not missing and not orphans:
         return []
-    return [_issue(
+    issues = []
+    if missing:
+        issues.append(_issue(
         "residents.role_seed_missing", "error",
         "%d resident session(s) boot with no role seed" % len(missing),
         "These residents have no seed body in `role_seeds.RESIDENTS` and boot "
@@ -2350,7 +2357,18 @@ def resident_seed_issues() -> list[dict]:
         "`role_seeds.RESIDENTS` (autodebug "
         "20261231-2311-architect-resident-session-doc-keeper-ships-with-no-role-seed)."
         % ", ".join(missing),
-        "residents:seeds", action="config", panel="diagnostics")]
+        "residents:seeds", action="config", panel="diagnostics"))
+    if orphans:
+        issues.append(_issue(
+            "residents.role_seed_orphan", "error",
+            "%d orphan role seed(s) name no resident" % len(orphans),
+            "These seeds in `role_seeds.RESIDENTS` have no matching "
+            "`architect.RESIDENTS` resident and can never seed anyone: %s. "
+            "Remove the orphan entry or add the resident (autodebug "
+            "20261231-2311-architect-resident-session-doc-keeper-ships-with-no-role-seed)."
+            % ", ".join(orphans),
+            "residents:seeds", action="config", panel="diagnostics"))
+    return issues
 
 
 def collect(session_id: str | None = None, model: str | None = None,
