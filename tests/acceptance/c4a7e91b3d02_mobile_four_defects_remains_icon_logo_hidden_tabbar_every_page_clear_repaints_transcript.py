@@ -161,10 +161,13 @@ check("1e app.css marks the ON state as a solid fill (not a tint), after the sbo
       and "color: var(--bg);" in CSS.split('#topbar #remainsPill[aria-pressed="true"]')[1].split("}")[0]
       and CSS.find('#topbar #remainsPill[aria-pressed="true"] { background: var(--acc);')
           > CSS.find('#topbar .pill.sbox {'))
+# INTENT CHANGE 2027-01-01 (operator, mobil bar with the issue icon ON): the box rules
+# gained `min-width` (a flex child can shrink below its width without it), so the pin
+# matches the shipped form — same 30/28/25 box as every neighbour.
 check("1f every phone tier gives it the same box as its neighbours (30/28/25 px)",
-      "#topbar #remainsPill { width: 30px; height: 30px; min-height: 30px; padding: 0; }" in CSS
-      and "#topbar #remainsPill { width: 28px; height: 28px; min-height: 28px; }" in CSS
-      and "#topbar #remainsPill { width: 25px; height: 25px; min-height: 25px; }" in CSS)
+      "#topbar #remainsPill { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }" in CSS
+      and "#topbar #remainsPill { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }" in CSS
+      and "#topbar #remainsPill { width: 25px; min-width: 25px; height: 25px; min-height: 25px; }" in CSS)
 check("1g the landscape rail keeps it a 30x26 glyph like the approvals chip",
       "#topbar #remainsPill { padding: 0; width: 30px; height: 26px; min-height: 26px; }" in CSS)
 

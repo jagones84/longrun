@@ -183,8 +183,11 @@ check("C12 a ref keeps a 44px floor so it never collapses to an empty 1px chip",
 check("D1 the 480 band is one 30px box for tabs too (strip at bar height)",
       "#topbar .topTabs { height: 30px; gap: 1px; }" in CSS
       and "#topbar #topTabs .ttab { width: 30px; height: 30px; }" in CSS)
-check("D2 the bar gap/padding tightened (3px / 6px) — no horizontal waste",
-      "#topbar { gap: 3px; padding: 8px 6px; }" in CSS)
+# INTENT CHANGE 2027-01-01 (operator: "ristretto spazio tra icone per farlo entrare in
+# mobile senza scroll"): measured with the issue icon ON, the row was 6px over at
+# 360/320 — gap 2px + padding 4px + the zero-width spacer dropped buys it back.
+check("D2 the bar gap/padding tightened (2px / 4px) — no horizontal waste",
+      "#topbar { gap: 2px; padding: 8px 4px; }" in CSS)
 check("D3 ONE 17px glyph for every topbar icon at every tier (no 16px tier)",
       "width: 17px; height: 17px" in CSS
       and "#topbar #changelogBtn svg { width: 16px" not in CSS)

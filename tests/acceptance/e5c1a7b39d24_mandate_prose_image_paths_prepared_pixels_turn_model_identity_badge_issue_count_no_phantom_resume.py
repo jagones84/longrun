@@ -239,9 +239,14 @@ check("D1 renderDiagnostics is in the served SPA", bool(_FN))
 _NODE = shutil.which("node")
 if not _NODE or not _FN:
     print("NOTE node unavailable — the badge is pinned by source rule only")
+    # INTENT CHANGE 2027-01-01 (operator: the top-bar issue pill was too wide on a phone
+    # — "va fatto a icona … sara il numero delle issue che appare e il colore giallo
+    # rosso del numero"): the badge is an ICON carrying the COUNT, not the words
+    # "1 issue". The count MUST still come from the payload's issues list (the point of
+    # this pin), now through the ONE builder `_diagBadgeIcon(issueCount)`.
     check("D2 the badge counts the payload's issues list (source rule)",
           "const issueCount = issues.length;" in _SETTINGS_JS
-          and "badge.textContent = issueCount +" in _SETTINGS_JS
+          and "badge.innerHTML = _diagBadgeIcon(issueCount)" in _SETTINGS_JS
           and "const actionable = " not in _SETTINGS_JS)
 else:
     _SHIM = """
@@ -263,10 +268,15 @@ function itemCopyBtn(){ return _mk(); }
 function openSettings(){}
 """
     def _badge(payload):
-        js = (_SHIM + _FN
+        # 2027-01-01: the badge icon has ONE builder (`_diagBadgeIcon`) — the shim must
+        # carry it beside the renderer, or the badge cannot be exercised at all.
+        _bi = _SETTINGS_JS.find("function _diagBadgeIcon(")
+        _bic = _SETTINGS_JS.find("\n}", _bi)
+        _BICON = _SETTINGS_JS[_bi:_bic + 2] if _bi >= 0 else ""
+        js = (_SHIM + _BICON + _FN
               + "\nrenderDiagnostics(" + json.dumps(payload) + ");"
               + "\nconst b=$('settingsDiagBadge');"
-              + "\nconsole.log(JSON.stringify({text:b.textContent,hidden:!!b.hidden}));")
+              + "\nconsole.log(JSON.stringify({html:String(b.innerHTML),cls:String(b.className),hidden:!!b.hidden}));")
         out = subprocess.run([_NODE, "-e", js], capture_output=True, text=True, timeout=30)
         if out.returncode != 0:
             return {"error": out.stderr.strip()[:300]}
@@ -278,15 +288,16 @@ function openSettings(){}
                         "title": "Doc review overdue", "message": "m",
                         "source": "Docs"}]}
     _r = _badge(_one)
-    check("D2 the REPORTED bug: 1 warning / 1 issue in the list -> the badge says 1",
-          _r.get("text") == "1 issue" and _r.get("hidden") is False, _r)
+    check("D2 the REPORTED bug: 1 warning / 1 issue in the list -> the badge shows the NUMBER 1",
+          '>1<' in (_r.get("html") or "") and "warning" in (_r.get("cls") or "")
+          and _r.get("hidden") is False, _r)
     _two = {"ok": True, "summary": {"errors": 0, "warnings": 0, "info": 0,
                                     "actionable": 0},
             "issues": [{"code": "a", "severity": "info", "title": "a", "message": "m"},
                        {"code": "b", "severity": "warning", "title": "b", "message": "m"}]}
     _r2 = _badge(_two)
-    check("D3 two entries -> two, whatever the counters say",
-          _r2.get("text") == "2 issues" and _r2.get("hidden") is False, _r2)
+    check("D3 two entries -> the number 2, whatever the counters say",
+          '>2<' in (_r2.get("html") or "") and _r2.get("hidden") is False, _r2)
     _r3 = _badge({"ok": True, "summary": {"errors": 0, "warnings": 0, "info": 0},
                   "issues": []})
     check("D4 an empty list hides the badge", _r3.get("hidden") is True, _r3)
