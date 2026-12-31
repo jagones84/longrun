@@ -56,6 +56,13 @@ check("A2 a bare session id the registry knows resolves to its A<n>",
 check("A3 an UNKNOWN trailer string is passed through untouched (never clipped clobbering a name)",
       R._actor_label("A36 Web UI Engineer", MAP) == ("A36 Web UI Engineer", ""),
       R._actor_label("A36 Web UI Engineer", MAP))
+check("A3b a BARE hex id the registry does NOT know keeps the short 8-char form",
+      R._actor_label("deadbeefcafe9999", MAP) == ("deadbeef", ""),
+      R._actor_label("deadbeefcafe9999", MAP))
+orig_map = R._session_agent_ids
+R._session_agent_ids = lambda: dict(MAP)      # stub the ONE registry read
+check("A3c with NO map given the resolver still reads the registry (never a silent fragment)",
+      R._actor_label(SID) == ("A36", SID), R._actor_label(SID))
 check("A4 the actor object carries the session it resolved from",
       R._actor_of("jagones84", "a@b.c", "jagones84", "a@b.c",
                   "evo(x): s\n\nAgent: " + SID, sid2aid=MAP).get("session") == SID,
@@ -80,14 +87,19 @@ check("C1 an already-`A<n> · session` value is not doubled",
 # --- D/E. the renderer keeps the provenance in the tooltip ---------------------
 js = open(os.path.join(REPO, "webui", "assets", "app", "20-git.js"), encoding="utf-8").read()
 _actor = js[js.index("function _gitActorChip"):js.index("/* 2026-12-09 (operator: ", js.index("function _gitActorChip"))] if "function _gitActorChip" in js else ""
-check("D1 the chip tooltip names the session the label dropped",
-      'a.session' in js and "session " in js, _actor[:300])
+check("D1 the CHIP's own tooltip names the session the label dropped",
+      "a.session" in _actor and "session " in _actor, _actor[:300])
 
 # --- E. the evolve tool stamps the SAME shape as the repogit writer -------------
 ev = open(os.path.join(REPO, "src", "longrun", "core", "evolution.py"), encoding="utf-8").read()
 check("E1 `evolution.commit` resolves its agent through the ONE helper",
       ".session_label(" in ev and "from longrun.core import repogit as _rg" in ev
       and "._session_label(" not in ev, "")
+# the SECRETARY of the report: the trailer text the evolve tool actually writes
+# resolves to the A-code, not to the run id (the runtime half of E1).
+check("E2 the resolved trailer the evolve tool stamps is `A<n> · <session>`",
+      R.session_label(SID) == "A36 · " + SID, R.session_label(SID))
+R._session_agent_ids = orig_map   # never leave the stub behind
 
 print("\n---\nc8a1f6d0e3b7: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

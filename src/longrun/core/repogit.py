@@ -3466,11 +3466,13 @@ def _actor_label(val, sid2aid=None):
     m = _AGENT_TRAILER_RE.match(raw)
     if m:
         return "A" + m.group(1), (m.group(2) or "")
-    aid = str((sid2aid or {}).get(raw) or "")
+    aid = str(((sid2aid if sid2aid is not None else _session_agent_ids())
+               or {}).get(raw) or "")
     if aid:
         return aid, raw
-    # An unknown BARE hex session id (the registry has no row for it) keeps the short
-    # 8-char form; anything else is an explicit NAME and is shown whole, never clipped.
+    # A BARE hex id the registry has NO row for keeps its documented short 8-char form
+    # (it is an opaque run id, not a name); anything else is an explicit NAME and is
+    # shown whole, never clipped.
     return (raw[:8] if re.match(r"^[0-9a-f]{8,}$", raw) else raw), ""
 
 
