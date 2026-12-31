@@ -317,6 +317,25 @@ when a session is actually continued, `tracing.mark_resumed()` turns its rows in
 and appends a `restart.resumed` span naming the session (`runs.resumed`); `interrupted` remains
 only for a run the harness could NOT continue. Locked by `53f336afb55e`.
 
+**What boot continues is decided by the journal, PER TURN — and a park is a SUSPENSION, not a
+closure** (2027-01-01). `inflight._journal_verdict` reads that session's durable turn-lifecycle
+events and answers by the RUN LIFECYCLE (`_kind_verdict`): a run is OPEN only while its newest
+lifecycle event is an opening one (`chat.run` / `run.start`); a closure of ANY form ends it —
+`run.end`, `chat.stream.end`, `chat.done`, `chat.error`, `turn.ended`, an `*.abort` — and a session
+the journal says was closed is never resumed (its stale record/checkpoint/stamp is dropped with an
+`inflight.stale_dropped` entry). The verdict is computed PER TURN (the newest lifecycle row names the
+current turn, so a newer turn never re-closes an older one) and it is PARK-AWARE: `chat.parked` —
+`run.end` → `chat.stream.end`, all the SAME `turn_id` — is a park with its own stream bracket, so it
+reads `'parked'`, never `'closed'`; only a genuine closure AFTER the park ends the turn. A parked
+turn is therefore CONTINUED by boot through the existing `_continue_turnstate` path and is never
+stale-dropped (`sweep_terminal` keeps its record). Its WAIT is re-armed too: `util.delivery` mirrors
+the wait registry to `<messages>/sends.json` and `delivery.resume()` re-registers the completion
+watcher at boot, so a `sessions.wait` re-read after the restart resolves the peer's DURABLE state
+(its orbit job / transcript) and returns AT ONCE when the peer is already terminal. Without it the
+continued turn re-read the `message_id` of a registry that died with the process and hung forever
+(measured 2026-12-31 23:26: the `architect` parked on `sessions.wait`, its peer finished at 23:27:55,
+and nobody ever woke it). Locked by `8781b8b3589f` + `c67f811f4858` + `e5c1a7b39d24`.
+
 **The `harness → LLM` chat label is the wire** (2026-11-05). One chip exists per
 message actually appended to the outgoing list, its body is that message verbatim
 (role + `[harness] ` prefix), and a suppressed repeat is only a counter on the
