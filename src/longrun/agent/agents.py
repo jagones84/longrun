@@ -45,7 +45,12 @@ AGENTS_FILE = paths.registry_file("LONGRUN_AGENTS_FILE", "agents.json")
 #: `bfd5e48fdc50` (2026-12-17) is the Janitor (autofix) resident: its `A8` is
 #: pinned so the `autodebug-janitor` routine's `agent: A8` binding survives a
 #: registry reset — a renumbered janitor would orphan the night round.
-PINNED_AGENT_IDS = {"architect": 1, "telegram": "AX", "bfd5e48fdc50": 8}
+#:
+#: `doc-keeper` (2026-12-31) is the Doc Keeper resident, the same idea for the
+#: documentation round: the fixed literal `DK` (no sequence number consumed) so
+#: the `doc-keeper` routine's binding survives a reset.
+PINNED_AGENT_IDS = {"architect": 1, "telegram": "AX", "bfd5e48fdc50": 8,
+                    "doc-keeper": "DK"}
 
 
 def pin_code(pin):

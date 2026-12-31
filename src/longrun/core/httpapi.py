@@ -6368,6 +6368,16 @@ def main():
     except Exception:  # noqa: BLE001 — a resident ensure must never block the boot
         pass
     try:
+        # 2026-12-31 (operator): the Doc Keeper round — the owner of the
+        # documentation revision. Its resident session is ensured with the other
+        # residents just above; the ROUTINE is ensured here: idempotent, cadence
+        # from `config/docs.yaml` (`doc_review.cron`), read back BY NAME so a
+        # restart never duplicates it or re-targets an operator's edit.
+        from longrun.orchestrate import doc_keeper as _doc_keeper_boot
+        _doc_keeper_boot.ensure()
+    except Exception:  # noqa: BLE001 — an optional resident round must never block the boot
+        pass
+    try:
         # 2026-11-28: arm the Telegram channel BEFORE the resume sweep. The channel
         # is the listener that forwards `telegram`'s events back to the chat; if a
         # resumed turn starts first, its output is emitted with nobody attached and

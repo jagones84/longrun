@@ -17,3 +17,70 @@ arch_staleness:
     - docs/diagrams/longrun-architecture-detail.html
     - docs/diagrams/longrun-turn-workflow.html
     - docs/diagrams/longrun-architecture-inventory.html
+
+# Doc review — the REAL revision of the documents, and the honesty of their
+# freshness date. A stamp is a claim ("this document was revised against the
+# code at this commit"): it may advance only with the review entry that backs
+# it. Owner: skill `architecture-docs` §Review and the `doc-keeper` routine; the
+# verdict logic is `longrun.harness.checks.doc_review`, the live half
+# `longrun.core.docreview`, the CLI `scripts/doc_review.py`. THIS section is the
+# one home of the perimeter, the drift threshold, the register path and the
+# round's cadence.
+doc_review:
+  # Commits the code may advance past a document's LAST REVIEWED point before
+  # the review is due. Deliberately lower than arch_staleness.threshold_commits:
+  # prose drifts silently (a renamed tool, a moved store), symbols do not — the
+  # inventory check catches those on the same commit.
+  threshold_commits: 10
+  # When the Doc Keeper round runs (cron, local time — a config leaf, never a
+  # literal in code). It lands after the 04:00 janitor round so the two never
+  # compete for the same window.
+  cron: "30 4 * * *"
+  # The review register: ONE committed file, append-only, one JSON object per
+  # line. It is the evidence that makes an `arch-stamp` date honest, and it
+  # travels with the repository (a clone carries the review history).
+  register: docs/reviews.jsonl
+  # Rewritten from the tree by a generator: no human judgement is involved, so
+  # their stamp advances freely and no register entry is required.
+  generated:
+    - docs/diagrams/longrun-architecture-inventory.html
+  # The reviewed perimeter: every document a reader acts on. Each needs a
+  # register entry, and its stamp may advance only against one.
+  files:
+    - docs/ARCHITECTURE.md
+    - docs/diagrams/architecture.svg
+    - docs/diagrams/longrun-architecture.html
+    - docs/diagrams/longrun-architecture-detail.html
+    - docs/diagrams/longrun-turn-workflow.html
+    - README.md
+    - CHANGELOG.md
+    - GLOSSARY.md
+    - CONTRIBUTING.md
+    - CODING_STANDARDS.md
+    - docs/CLI.md
+    - docs/OPERATIONS.md
+    - docs/UPDATING.md
+    - docs/CONFORMANCE-AGENTIC-MAP.md
+    - docs/TESTING-PLAYBOOK.md
+    - docs/REPORTING.md
+  # Explicitly OUT of the perimeter, each with the reason — never left in limbo.
+  excluded:
+    - path: .agent/
+      why: >-
+        gitignored maintainer working memory; never shipped, so no reader can
+        be misled by its age
+    - path: docs/adr/
+      why: >-
+        decision records are append-only — a decision is dated by its own
+        commit and superseded by a NEW record, never rewritten by a later code
+        change
+    - path: docs/agents/
+      why: >-
+        guides for the .scratch issue workflow, owned by that workflow and
+        checked by its own pins
+    - path: docs/RESEARCH-frontier-harnesses-*.md
+      why: >-
+        dated research reports: a snapshot at their date, never a description
+        of the system as it is now
+    - path: docs/ORCHESTRATION-PARITY-2026-12-05.md
+      why: dated parity audit, a record of that day
