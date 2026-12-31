@@ -111,6 +111,9 @@ check("B2 the refusal names the UNTRACKED path that would be lost",
 check("B3 the refusal carries the dirty paths in a structured field",
       "tests/untracked_deliverable.py" in (out.get("worktree_dirty") or []),
       out.get("worktree_dirty"))
+check("B3b the refusal names the worktree the work lives in",
+      os.path.realpath(str(out.get("worktree") or "")) == os.path.realpath(WT),
+      (out.get("worktree"), WT))
 check("B4 the refusal says the branch has NOTHING to integrate",
       "0 commits" in err or "nothing to integrate" in err, err)
 check("B5 the refusal is NOT a conflict message",
@@ -131,10 +134,10 @@ os.remove(os.path.join(WT, DELIVERABLE))
 check("C0 the experiment worktree is clean again",
       not (git("status", "--porcelain", "--untracked-files=all", cwd=WT).stdout or "").strip())
 clean = evolution.merge(NAME)
-check("C1 a CLEAN 0-ahead branch keeps the old behaviour (merge does not fail on the dirty gate)",
-      not (clean.get("ok") is False and ("dirty" in str(clean.get("error") or "").lower()
-                                         or "nothing to integrate" in str(clean.get("error") or ""))),
-      clean)
+check("C1 a CLEAN 0-ahead branch keeps the OLD behaviour: ok=True (a truthful no-op)",
+      clean.get("ok") is True, clean)
+check("C1b the clean no-op carries no worktree_dirty refusal field",
+      not clean.get("worktree_dirty") and not clean.get("nothing_to_integrate"), clean)
 
 # ---- D: 0 ahead + MODIFIED tracked file → REFUSE -----------------------------
 with open(os.path.join(WT, "a.txt"), "w", encoding="utf-8") as f:

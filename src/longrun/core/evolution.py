@@ -1137,7 +1137,7 @@ def commits_ahead(target, branch):
     """
     r = _git(["rev-list", "--count", "%s..%s" % (target, branch)])
     if not r["ok"]:
-        return None
+        return None   # unreadable: the caller must NOT read this as 0 (see merge)
     try:
         return int((r["out"] or "").strip())
     except ValueError:
@@ -1145,22 +1145,28 @@ def commits_ahead(target, branch):
 
 
 def worktree_dirty_paths(branch, name=""):
-    """Uncommitted/untracked paths in the worktree holding `branch`, or [].
+    """Where `branch`'s worktree is, and the uncommitted paths inside it.
 
-    `--untracked-files=all` so the answer names the FILE and not the parent
-    directory git collapses it into (measured: `?? tests/` instead of the 126-line
-    pin the operator had to be shown). A branch with no worktree answers [] — the
-    caller's own refusal stands; nothing is invented.
+    Returns `{path, dirty, error}`: `dirty` is the list of porcelain paths, [] when
+    the worktree is clean **or does not exist** (nothing to lose), and **None when
+    git could not read it** — the caller must fail CLOSED there instead of reading
+    an unreadable tree as clean. `--untracked-files=all` so the answer names the
+    FILE and not the parent directory git collapses it into (measured: `?? tests/`
+    instead of the 126-line pin the operator had to be shown).
     """
     path = _worktree_map().get(str(branch or ""), "")
     if not path or not os.path.isdir(path):
         path = _worktree_path(name or str(branch or "").replace(EVO_PREFIX, ""))
     if not os.path.isdir(path):
-        return []
+        return {"path": path, "dirty": [], "error": ""}
     r = _git(["status", "--porcelain", "--untracked-files=all"], path)
     if not r["ok"]:
-        return []
-    return [ln[3:].strip() for ln in (r["out"] or "").splitlines() if ln.strip()]
+        return {"path": path, "dirty": None,
+                "error": (r["err"] or "git status failed")[:200]}
+    return {"path": path,
+            "dirty": [ln[3:].strip() for ln in (r["out"] or "").splitlines()
+                      if ln.strip()],
+            "error": ""}
 
 
 def _unmerged(cwd=None):
@@ -2607,16 +2613,30 @@ def merge(name, push=False):
     # branch with real commits is untouched by this gate.
     _ahead = commits_ahead(merge_branch, branch)
     if _ahead == 0:
-        _wt_dirty = worktree_dirty_paths(branch, n)
+        _wt_d = worktree_dirty_paths(branch, n)
+        # FAIL CLOSED: an unreadable worktree is NOT a clean one — the gate that
+        # exists to stop a merge of nothing must not be bypassed by a git error.
+        if _wt_d.get("dirty") is None:
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "nothing_to_integrate": True, "ahead": 0,
+                    "worktree": _wt_d.get("path") or "",
+                    "error": ("merge refused: branch %r has 0 commits ahead of %r and "
+                              "the state of its worktree (%s) could not be read (%s) — "
+                              "refusing rather than merging nothing over unread "
+                              "uncommitted work"
+                              % (branch, merge_branch, _wt_d.get("path") or "?",
+                                 _wt_d.get("error") or "git status failed"))}
+        _wt_dirty = _wt_d.get("dirty") or []
         if _wt_dirty:
+            _wt_p = _wt_d.get("path") or _worktree_path(n)
             return {"ok": False, "name": n, "branch": merge_branch,
                     "nothing_to_integrate": True, "ahead": 0,
                     "worktree_dirty": _wt_dirty,
-                    "worktree": _worktree_path(n),
+                    "worktree": _wt_p,
                     "hint": ("commit the work inside %s with evolve{action:'commit'} "
                              "(the branch carries 0 commits of its own), then merge "
                              "again; or drop it deliberately if it is not wanted"
-                             % _worktree_path(n)),
+                             % _wt_p),
                     "error": ("merge refused: branch %r has 0 commits ahead of %r — "
                               "nothing to integrate — while its worktree still holds "
                               "%d uncommitted path(s) that the merge would NOT carry: "
