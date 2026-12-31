@@ -919,7 +919,27 @@ def publish(kind, **data):
         _rj.append_event(event)
     except Exception:  # noqa: BLE001 — the journal must never break the feed
         pass
+    # 2027-01-01 (mandate): a TERMINAL run event closes the session's inflight
+    # record — not only `chat.done`. `turn_end` already closes it with the turn
+    # TOKEN on every end-of-turn path; this catches a terminal run whose path did
+    # not call `turn_end`, so a stale record cannot survive to be resumed at the
+    # next boot. SAFE by construction: `inflight.sweep_terminal` drops the record
+    # ONLY when no turn is active for the session, so a newer turn's fresh record
+    # is never dropped. Best effort, never breaks the feed.
+    if (data.get("session") and (kind in _TURN_TERMINAL_KINDS
+                                or kind.endswith(".abort"))):
+        try:
+            from longrun.core import inflight as _inflight_t
+            _inflight_t.sweep_terminal(data.get("session"))
+        except Exception:  # noqa: BLE001 — bookkeeping must never break the feed
+            pass
     return event
+
+
+#: The run-terminal kinds that close a session's inflight record (2027-01-01).
+#: Kept beside `publish` — the one place that acts on them.
+_TURN_TERMINAL_KINDS = ("run.end", "chat.stream.end", "chat.done", "chat.error",
+                        "turn.ended")
 
 
 def turn_begin(sid, started_ts=None):

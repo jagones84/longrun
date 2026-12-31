@@ -136,12 +136,33 @@ def _resume_marker_in(messages, n=RESUMED_SEARCH_N):
     return False
 
 
-#: Durable turn-lifecycle events (the journal in `events.db`). `chat.run` OPENS a
-#: turn; the three terminal kinds CLOSE it. The journal is the ONE durable record of
-#: both, so a boot can ask it what the dying process actually left OPEN instead of
-#: trusting a record that may be stale (2027-01-01).
-_TURN_OPEN_KINDS = ("chat.run",)
-_TURN_CLOSED_KINDS = ("chat.done", "chat.error", "turn.ended")
+#: Durable turn-lifecycle events (the journal in `events.db`). A turn OPENS with
+#: `chat.run` and its tracing run with `run.start`; ANY terminal kind CLOSES it —
+#: `run.end`, `chat.stream.end`, `chat.done`, `chat.error`, `turn.ended`, an
+#: `*.abort`. The journal is the ONE durable record of both, so a boot asks it what
+#: the dying process actually left OPEN instead of trusting a record that may be
+#: stale.
+#:
+#: 2027-01-01 (operator, live session 0996e748, run f1791d97deb4): the first fix
+#: keyed the closure on the event TYPE (`chat.done`/`turn.ended`) and missed a turn
+#: that closed with `run.end` + `chat.stream.end` and NEITHER of those — the service
+#: restarted at 20:43 and resumed, as a phantom run, a turn that had ENDED at 20:39
+#: (its `chat.run` even reused the finished turn's `started_ts`). The gate decides
+#: from the RUN LIFECYCLE now: a run is open only while its newest lifecycle event
+#: is an opening one. Every closure form — present and future — is covered.
+_TURN_OPEN_KINDS = ("chat.run", "run.start")
+_TURN_CLOSED_KINDS = ("run.end", "chat.stream.end", "chat.done", "chat.error",
+                      "turn.ended", "abort")
+
+
+def _kind_verdict(kind):
+    """'closed' | 'open' | None — the lifecycle verdict of ONE journal event kind."""
+    k = str(kind or "")
+    if k in _TURN_CLOSED_KINDS or k.endswith(".abort"):
+        return "closed"
+    if k in _TURN_OPEN_KINDS:
+        return "open"
+    return None
 
 
 def _journal_verdict(sid, query=None):
@@ -153,11 +174,14 @@ def _journal_verdict(sid, query=None):
     running…" and started a resume run that burned context — started 19:51:08,
     aborted by hand at 19:54. WHATEVER left the stale liveness record behind, the
     journal knew the turn was closed. So the resume path asks the journal first:
-    the newest turn-lifecycle event decides, and a terminal one means "closed".
+    the newest lifecycle event decides, and a terminal one means "closed".
 
-    `None` means the journal holds no lifecycle event for this session (an old
-    transcript, a fresh events.db): the caller keeps its previous behaviour instead
-    of inventing a verdict. Never raises.
+    The verdict is the RUN LIFECYCLE (`_kind_verdict`), never one closure TYPE: a
+    turn that ends with `run.end`/`chat.stream.end` and no `chat.done` is as
+    CLOSED as one that ends with `turn.ended`. `None` means the journal holds no
+    lifecycle event for this session (an old transcript, a fresh events.db): the
+    caller keeps its previous behaviour instead of inventing a verdict. Never
+    raises.
     """
     try:
         if query is None:
@@ -168,13 +192,14 @@ def _journal_verdict(sid, query=None):
         return None, "", 0.0
     for row in rows:                       # newest first
         kind = str((row or {}).get("kind") or "")
-        if kind not in _TURN_CLOSED_KINDS and kind not in _TURN_OPEN_KINDS:
+        verdict = _kind_verdict(kind)
+        if verdict is None:
             continue
         try:
             ts = float((row or {}).get("ts") or 0)
         except (TypeError, ValueError):
             ts = 0.0
-        return ("closed" if kind in _TURN_CLOSED_KINDS else "open"), kind, ts
+        return verdict, kind, ts
     return None, "", 0.0
 
 
@@ -216,6 +241,48 @@ def _forget_closed(sid):
             _stores.save_session(_sess)
     except Exception:  # noqa: BLE001
         pass
+
+
+def _discard_stale(sid, kind, ts):
+    """Discard a liveness record whose run the journal says is already TERMINAL.
+
+    2027-01-01 (mandate): a record left behind by a run that already emitted a
+    terminal event is stale evidence, not a live turn — it must be dropped on READ
+    (never used for a resume) AND the drop recorded in the session's journal, so the
+    operator can see why a boot resumed nothing. `_forget_closed` does the cleanup
+    (inflight record + turnstate checkpoint + `interrupted` stamp; transcript
+    untouched); the journal entry is the audit line. Best effort, never raises.
+    """
+    _forget_closed(sid)
+    try:
+        from longrun.core import events as _events
+        _events.publish("inflight.stale_dropped", session=str(sid),
+                        verdict_kind=str(kind or ""),
+                        verdict_ts=float(ts or 0.0))
+    except Exception:  # noqa: BLE001 — the audit line must never block recovery
+        pass
+
+
+def sweep_terminal(sid):
+    """Close `sid`'s inflight record when a run reached a terminal event (2027-01-01).
+
+    `turn_end` is the ONE choke point that already closes the record with the turn
+    TOKEN on every end-of-turn path. This is the belt-and-braces for any terminal
+    run event (`run.end`, `chat.stream.end`, …) that fires on a path which did NOT
+    call it. It drops the record ONLY when NO turn is active for the session, so a
+    NEWER turn's fresh record is never dropped (the e1a74c0b9f28 G rule). Best
+    effort: a bookkeeping write must never break the feed.
+    """
+    sid = str(sid or "").strip()
+    if not sid:
+        return
+    try:
+        from longrun.core import events as _events
+        if _events.turn_active(sid):
+            return
+    except Exception:  # noqa: BLE001 — an unreadable registry means "assume live"
+        return
+    end(sid)
 
 
 def _notify_resume(sid):
@@ -576,13 +643,15 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
     (a deliberate stop / an exhausted resume window). When it is, the interrupted
     turn gets exactly that message — never the ambiguous "if nothing follows".
 
-    2027-01-01 (mandate E): the JOURNAL has the last word. Before any candidate is
-    resumed, `_journal_verdict` reads the durable turn-lifecycle events of that
-    session: a turn whose newest lifecycle event is terminal (`chat.done`,
-    `chat.error`, `turn.ended`) is CLOSED — no resume run, no "[Harness restart]"
-    message, and the stale record/stamp/checkpoint is dropped so it cannot re-enter
-    at the next boot either. A genuinely open turn resumes exactly as before.
-    `journal` (a `query_events`-shaped callable) is injectable for tests.
+    2027-01-01 (mandate): the JOURNAL has the last word, and it answers by the RUN
+    LIFECYCLE. Before any candidate is resumed, `_journal_verdict` reads the durable
+    turn-lifecycle events of that session: a run is OPEN only while its newest
+    lifecycle event is an opening one (`chat.run` / `run.start`); ANY terminal kind
+    (`run.end`, `chat.stream.end`, `chat.done`, `chat.error`, `turn.ended`, an
+    `*.abort`) means CLOSED — no resume run, no "[Harness restart]" message, and the
+    stale record/stamp/checkpoint is dropped (with a journal entry) so it cannot
+    re-enter at the next boot either. A genuinely open turn resumes exactly as
+    before. `journal` (a `query_events`-shaped callable) is injectable for tests.
     """
     rec = snapshot()
     stop = _consume_stop()
@@ -696,22 +765,30 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         if limit and len(out["resumed"]) >= limit:
             out["skipped"].append({"session": sid, "why": "cap reached"})
             continue
-        # 2027-01-01 (mandate E): THE JOURNAL'S VERDICT COMES FIRST. A session whose
-        # newest durable turn-lifecycle event is terminal had already ENDED when the
-        # process died — the record/stamp/checkpoint that put it in the work list is
-        # stale evidence, not a live turn. Resume nothing, inject nothing, and drop
-        # the stale evidence so the next boot cannot re-enter it either (live: a
-        # closed turn at 19:48 was resumed as a phantom run after the 19:50 restart).
+        # 2027-01-01 (mandate): THE JOURNAL'S VERDICT COMES FIRST, and it is the
+        # RUN LIFECYCLE (`_kind_verdict`), not one closure type. A session whose
+        # newest lifecycle event is terminal (`run.end`, `chat.stream.end`,
+        # `chat.done`, `chat.error`, `turn.ended`, an `*.abort`) had already ENDED
+        # when the process died — the record/stamp/checkpoint that put it in the
+        # work list is stale evidence, not a live turn. Resume nothing, inject
+        # nothing, and drop the stale evidence (with a journal entry) so the next
+        # boot cannot re-enter it either. Live 2027-01-01 (0996e748, run
+        # f1791d97deb4): a turn that closed with `run.end` + `chat.stream.end` and
+        # no `chat.done` was resumed as a phantom run by the 20:43 restart.
         try:
             _verdict, _vkind, _vts = _journal_verdict(sid, query=journal)
         except Exception:  # noqa: BLE001 — the journal can never block recovery
             _verdict, _vkind, _vts = None, "", 0.0
         if _verdict == "closed":
-            _forget_closed(sid)
+            _discard_stale(sid, _vkind, _vts)
             out["skipped"].append({
                 "session": sid,
                 "why": "turn already closed in the journal (%s)" % (_vkind or "terminal")})
             continue
+        # A genuinely OPEN run on the journal's record cannot be resumed from a
+        # CLOSED turn's clock: the resume keeps the OPEN turn's own origin (timer
+        # continuity, 2026-12-26), and it can never inherit a finished turn's
+        # `started_ts` because a finished turn is not resumed at all (above).
         # 2026-12-31 (operator): a session the operator STOPPED must not be
         # resurrected by the boot resume — a stopped session STAYS stopped. The
         # durable stop (`util.steering.stopped`) outlives the process; only an
