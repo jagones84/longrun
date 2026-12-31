@@ -957,6 +957,23 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(body)
                 return path
+        # 2026-12-31 (autodebug round 2, session bfd5e48fdc50): a slug that was
+        # CLOSED and is now minted AGAIN is a repeat, not a new problem —
+        # autodebug's own protocol says so. The loop above skips a closed entry,
+        # so the crossing used to arrive as a brand-new OPEN file with no link
+        # back to the fix it outlived (live: the 17:27 crossings re-minted the
+        # exact slugs closed at 17:19, and the janitor had to re-triage 7 files
+        # it had already disposed of). Declare the link instead: `repeat_of:` plus
+        # a body that opens with `REGRESSION of <id>`.
+        repeat_of = ""
+        for name in sorted(os.listdir(reg)):
+            if slug in name and ("--FIXED" in name or "--OBSOLETE" in name):
+                try:
+                    with open(os.path.join(reg, name), encoding="utf-8") as fh:
+                        _m = re.search(r"^id:\s*(\S+)", fh.read(), re.M)
+                    repeat_of = (_m.group(1) if _m else name) or name
+                except Exception:  # noqa: BLE001 — a closed entry is only a hint
+                    repeat_of = name
         path = os.path.join(reg, "%s-%s-%s.md" % (stamp, sess_id, slug))
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(
@@ -972,15 +989,19 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                 "failure_mode_source: deterministic\n"
                 "status: open\n"
                 "occurrences: %d\n"
+                "%s"
                 "---\n"
-                "# %s\n"
+                "# %s%s\n"
                 "## Symptom\n%s\n"
                 "## Evidence\n%s\n"
                 "## Impact\n%s\n"
                 "## Suspected cause\n%s\n"
                 "## Fix direction\n%s\n"
                 % (stamp, sess_id, slug, now, now, sess_id, context, mode,
-                   occurrences, headline, symptom, evidence, impact,
+                   occurrences,
+                   ("repeat_of: %s\n" % repeat_of) if repeat_of else "",
+                   ("REGRESSION of %s — " % repeat_of) if repeat_of else "",
+                   headline, symptom, evidence, impact,
                    cause, fix_dir))
         return path
     except Exception:  # noqa: BLE001 — registering must never break a turn
