@@ -123,11 +123,16 @@ across six stores (`data/runs/`, `data/goals/`, `data/jobs.json`,
 the approval store, the harness step records, the priced cost ledger) but never
 rolled up. This page and the rollup below close that gap:
 
-- **Module (pure, CLI-only):** `src/longrun/harness/checks/metrics_rollup.py` —
+- **Module (pure, no app imports):** `src/longrun/harness/metrics_rollup.py` —
   `rollup(...)` returns the model, `render(...)` the plain-text card.
 - **CLI:** `python3 forge.py metrics [--days N] [--json]`.
-- **HTTP:** `GET /api/metrics?days=N` (diagnostics-adjacent, read-only).
+- **HTTP:** `GET /api/metrics?days=N` (diagnostics-adjacent, read-only). Both
+  surfaces resolve their store anchors from ONE resolver
+  (`core/forge.py` `metrics_sources`), so they cannot drift.
 - **Config:** `runtime.metrics_window_days` in `config/tools.yaml` (default 7).
+- **Tool-call accuracy source:** the events journal (`tool.result`, read-only);
+  the harness step records are the fallback. Measured 2026-12-31: the live host
+  has no harness record dir, so the journal is the source that actually exists.
 - **Definitions, kept ONE way:** the task unit is a RUN (goals and jobs are
   reported as their own blocks — mixing units would corrupt the denominator); a
   run is `completed` when its stored failure classification is empty, `failed`
@@ -176,3 +181,9 @@ Discover (use case & ROI) is an operator process, not harness code —
 - **Not checked:** no live end-to-end turn was run for the RAG verdicts (they are
   static-code verdicts); the vendor rows were confirmed as products by name only,
   not audited; no benchmark was run (per standing order).
+- **Measured limits of the metrics surface:** the approval store is capped and
+  keeps the newest rows (observed 2026-12-31: 501 rows), so a window longer than
+  that cap can under-count raised escalations — the rollup reports what the store
+  holds, never an estimate. The events journal read takes the newest
+  `MAX_EVENT_ROWS` rows, so a very wide window with a very busy journal is
+  bounded, not exhaustive.
