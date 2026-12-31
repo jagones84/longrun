@@ -2130,6 +2130,107 @@ def _scheduler_metrics() -> dict:
         return {"enabled": False, "jobs": 0, "runs_total": 0, "last_runs": []}
 
 
+def _doc_review_metrics() -> dict:
+    """The per-file doc-revision verdict, bounded, for the diagnostics card.
+
+    Two readings of the same store per collect (this one and the issue
+    provider) are deliberate: the card must state the SAME numbers the issues
+    name, and a cached copy is exactly the staleness this feature exists to
+    remove.
+    """
+    st = doc_review_state()
+    if not st:
+        return {"verdict": "unavailable", "files": []}
+    return {"verdict": st.get("verdict"), "head": st.get("head"),
+            "threshold": st.get("threshold"), "register": st.get("register"),
+            "defects": st.get("defects"), "overdue": st.get("overdue"),
+            "excluded": st.get("excluded"),
+            "files": [{"path": f.get("path"), "verdict": f.get("verdict"),
+                       "stamp_commit": f.get("stamp_commit"),
+                       "commits_since": f.get("commits_since"),
+                       "last_review": (f.get("last_review") or {}).get("date"),
+                       "last_outcome": (f.get("last_review") or {}).get("outcome")}
+                      for f in (st.get("files") or [])]}
+
+
+def doc_review_state(repo_root: str | None = None) -> dict:
+    """The doc-revision verdict, as a measurement (never raises, may be empty).
+
+    The per-file drift the diagnostics CARD shows: how far the code moved past
+    each document's last REAL review, and when that review happened. A clone
+    with no register reports every file `never-reviewed`, which is the truth.
+    """
+    try:
+        from longrun.core import docreview
+        return docreview.status(repo_root or REPO_ROOT)
+    except Exception:  # noqa: BLE001 — one unreadable store must not blank the surface
+        return {}
+
+
+def doc_review_issues(repo_root: str | None = None) -> list[dict]:
+    """check: documents that claim a freshness nobody checked, and stale docs.
+
+    2026-12-31 (operator): `arch_inventory` used to rewrite the date of every
+    architecture document to today while its content was neither regenerated nor
+    re-read, so a document could be silently obsolete and still look revised.
+    The review register is the evidence, and this is where the lie surfaces:
+
+    * `docs.stamp_unreviewed` (error) — a stamp with no review entry covering it.
+      The ONE actionable defect: the date claims a revision that never happened.
+    * `docs.review_overdue` (warning) — one issue naming the documents whose
+      substance the code has outgrown past `doc_review.threshold_commits`, with
+      the commits since each one's last real review and that review's date.
+    * `docs.never_reviewed` (warning) — in the perimeter, never reviewed at all.
+
+    Read-only; a clone with no register reports the truth instead of silence.
+    """
+    st = doc_review_state(repo_root)
+    if not st:
+        return []
+    issues = []
+    for f in st.get("files") or []:
+        if f.get("verdict") != "unreviewed-stamp":
+            continue
+        rv = f.get("last_review") or {}
+        issues.append(_issue(
+            "docs.stamp_unreviewed", "error",
+            "%s claims a revision that was never made" % f.get("path"),
+            "Its `arch-stamp` says commit=%s (%s), but the newest review entry for this "
+            "file covers %s. The date is a claim with no evidence behind it. Revise the "
+            "document against the code, record the review (`python3 scripts/doc_review.py "
+            "record`), then stamp it — a stamp without its entry is refused by design."
+            % (f.get("stamp_commit") or "?", f.get("stamp_date") or "?",
+               rv.get("to_commit") or "nothing"),
+            "docs:%s" % f.get("path"), action="config", file=f.get("path"),
+            panel="diagnostics"))
+    overdue = [f for f in (st.get("files") or []) if f.get("verdict") == "stale"]
+    if overdue:
+        shown = "; ".join("%s (%s commits since the review of %s)"
+                          % (f.get("path"), f.get("commits_since"),
+                             ((f.get("last_review") or {}).get("date") or "?"))
+                          for f in overdue[:4])
+        issues.append(_issue(
+            "docs.review_overdue", "warning",
+            "Documentation review is overdue (%d file(s))" % len(overdue),
+            "Past the review threshold of %s commits: %s. The Doc Keeper round "
+            "(`doc-keeper`, config/docs.yaml `doc_review`) revises the perimeter against "
+            "the code and records each outcome; run it now with `python3 "
+            "scripts/doc_review.py plan`." % (st.get("threshold"), shown),
+            "docs:review", action="config", panel="diagnostics"))
+    never = [f.get("path") for f in (st.get("files") or [])
+             if f.get("verdict") == "never-reviewed"]
+    if never:
+        issues.append(_issue(
+            "docs.never_reviewed", "warning",
+            "%d document(s) in the perimeter were never reviewed" % len(never),
+            "No review entry covers: %s. Their freshness cannot be dated — a document "
+            "without a reviewed point is exactly the limbo the review register exists to "
+            "end (config/docs.yaml `doc_review.files` owns the perimeter, `excluded` "
+            "states what is deliberately out)." % ", ".join(never[:6]),
+            "docs:review", action="config", panel="diagnostics"))
+    return issues
+
+
 def collect(session_id: str | None = None, model: str | None = None,
             host: str = "127.0.0.1") -> dict:
     """Collect local-only diagnostics; never sends a model or provider request.
@@ -2201,6 +2302,9 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("sandbox", sandbox_issues),
         ("service freshness", service_freshness_issues),
         ("worktrees", worktree_issues),
+        # 2026-12-31: the documentation drift — the freshness verdict of the doc
+        # perimeter (a stamp with no review behind it is the ONE error).
+        ("doc review", doc_review_issues),
     ]
     timings: dict = {}
     issues = _dedupe(run_checks(checks, timings))
@@ -2215,5 +2319,6 @@ def collect(session_id: str | None = None, model: str | None = None,
         # takes minutes says WHICH check held it.
         "metrics": {"compaction": compaction_metrics(),
                     "scheduler": _scheduler_metrics(),
+                    "doc_review": _doc_review_metrics(),
                     "check_ms": timings},
     }

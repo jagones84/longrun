@@ -53,6 +53,13 @@ TELEGRAM_TITLE = "Telegram"
 #: already drives; it keeps its OWN transcript (the round log) and is NOT stateless.
 JANITOR_SESSION_ID = "bfd5e48fdc50"
 JANITOR_TITLE = "Janitor (autofix)"
+#: 2026-12-31 (operator): the Doc Keeper is the second pinned resident of the
+#: same idea — the recurring round that REVISES the documents against the code
+#: and keeps their freshness dates honest. Its session id is the one the
+#: `doc-keeper` routine drives (`orchestrate/doc_keeper.py`); it keeps its own
+#: transcript (the round log) and is NOT stateless.
+DOC_KEEPER_SESSION_ID = "doc-keeper"
+DOC_KEEPER_TITLE = "Doc Keeper"
 #: Titles the janitor carried BEFORE the operator's 2026-12-17 rename: a store
 #: written under one of these is repaired to `JANITOR_TITLE` at boot, the same
 #: one-time rule the Architect's `_LEGACY_TITLE` follows.
@@ -65,6 +72,7 @@ RESIDENTS = (
     (ARCHITECT_SESSION_ID, ARCHITECT_TITLE, True, True),
     (TELEGRAM_SESSION_ID, TELEGRAM_TITLE, False, False),
     (JANITOR_SESSION_ID, JANITOR_TITLE, False, True),
+    (DOC_KEEPER_SESSION_ID, DOC_KEEPER_TITLE, False, True),
 )
 #: The ONE set of resident SYSTEM sessions. Every "is this a system session?"
 #: question (`is_system_session`, the access gates, `coordinator_scope`) reads
