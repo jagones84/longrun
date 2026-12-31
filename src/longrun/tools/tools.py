@@ -1362,20 +1362,27 @@ def _fs_read(args, run_id):
         view["bytes"] = len(content)
         return view
 
-    # 2027-01-01 (mandate fsread-imageview): an IMAGE is NOT a text read. The vision
-    # door (`image.view` -> `agent._vision_delivery`) is the ONE truth for pixels; this
-    # tool must not answer it with a docio/OCR transcription. The observation carries
-    # the path — so the harness attaches the pixels through the SAME door a chat
-    # attachment uses — plus an EXPLICIT redirect, so the model can never mistake a
-    # transcription for the read. docio stays for DOCUMENTS below.
+    # 2027-01-01 (mandate fsread-imageview): an IMAGE is NOT a text read — the vision
+    # door (`image.view` -> `agent._vision_delivery`) is the ONE truth for pixels, so
+    # this tool must never answer it with a docio/OCR transcription. docio stays for
+    # DOCUMENTS below; the image branch mirrors `image.view`'s result shape.
     if start_byte is None and _is_image_read(path):
         _remember_read(path)
+        # The result MIRRORS `image.view` (tools/promoted/image.py): the harness
+        # attaches the pixels to this turn through `agent._vision_delivery`, the ONE
+        # subroutine an attachment, a prose path and the tool all use. The
+        # `observation` carries the absolute path, so the agent loop's observation
+        # door (`agent._inject_vision_blocks`) delivers the pixels exactly as it does
+        # for a chat attachment — no second delivery implementation here.
         return {"ok": True, "path": path, "content": "", "image": True,
                 "recommend_visual": True, "backend": "host", "sandboxed": False,
                 "exit_code": 0,
-                "hint": ("%s is an IMAGE file: fs.read returns NO transcription of an "
-                         "image. Call the `image.view` tool with this path to SEE its "
-                         "pixels." % path)}
+                "observation": ("looking at image %s — fs.read returns NO transcription "
+                                "of an image: the harness attaches its pixels to this "
+                                "turn through the same door as a chat attachment (the "
+                                "`image.view` tool is the explicit door for the same "
+                                "pixels). Base your description on the pixels only."
+                                % path)}
     # JAG-490: a PDF/DOCX attached to the chat is a PATH the model is told to read.
     # Decoding its bytes as UTF-8 returned binary garbage, so binary DOCUMENTS go
     # through the same extractor the knowledge base uses.
