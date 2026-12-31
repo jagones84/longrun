@@ -2763,6 +2763,27 @@ def context_usage(session_id=None, message=None, model=None,
     # REAL prompt_tokens (JAG-86) when it is larger, so we never under-report.
     raw = sysp_tokens + transcript + context_engine.count_tokens(aug_message)
     real = real_prompt_tokens(session_id)
+    if not real:
+        # 2027-01-01 (operator: the two circular context icons disagreed —
+        # 44% in one, 54% in the other — and swapped on entering/leaving the
+        # chat): the in-memory real register is empty after a restart, so the
+        # live meter collapsed to the chars/4 estimate while the rail row
+        # served the turn-end snapshot persisted in `sess["ctx"]` (the
+        # provider's REAL prompt tokens). ONE numerator: when no real value
+        # is in memory, fall back to that same persisted snapshot — unless a
+        # compaction postdates it (the rail's own freshness rule), because a
+        # pre-compaction snapshot describes a transcript that no longer exists.
+        _sessd = sess if isinstance(sess, dict) else {}
+        _snap = _sessd.get("ctx") if isinstance(_sessd.get("ctx"), dict) else {}
+        _cmpd = _sessd.get("compaction") if isinstance(_sessd.get("compaction"), dict) else {}
+        try:
+            _snap_tok = int(_snap.get("tokens_used") or 0)
+            _cmp_ts = float(_cmpd.get("ts") or 0)
+            _snap_at = float(_snap.get("at") or 0)
+        except (TypeError, ValueError, OverflowError):
+            _snap_tok, _cmp_ts, _snap_at = 0, 0.0, 0.0
+        if _snap_tok and not (_cmp_ts and (not _snap_at or _cmp_ts > _snap_at)):
+            real = _snap_tok
     used = max(raw, int(real)) if real else raw
     pct = round(used / budget * 100, 1) if budget else 0.0
     # JAG-273: how much of the last prompt the provider served from its prefix

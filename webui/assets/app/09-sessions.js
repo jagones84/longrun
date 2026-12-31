@@ -1077,13 +1077,21 @@ function _repaintCtx() {
   // runs every ~5 s, so the active row's ring is repainted here, in place, without
   // rebuilding the whole rail (a full loadSessions() per poll would thrash it).
   _setCmpRing(_ctxPct);
-  const _row = document.querySelector('.sess[data-sid="' + CSS.escape(sessionId || "") + '"]');
-  if (_row && _ctxPct != null && isFinite(Number(_ctxPct))) {
-    const _pill = _row.querySelector(".sess-ctx");
+  // 2027-01-01: the active session can have MORE THAN ONE rail copy (the
+  // grouped rail and the flat list both render it); `querySelector` repainted
+  // only the first in document order, so the other copy kept the snapshot
+  // number and the two circular icons disagreed until a full rail render.
+  // Repaint EVERY copy, like `setRunning` does for the busy marker.
+  const _rows = document.querySelectorAll('.sess[data-sid="' + CSS.escape(sessionId || "") + '"]');
+  if (_rows.length && _ctxPct != null && isFinite(Number(_ctxPct))) {
     const _d = _ctxDisplay || {};
-    if (_pill) _pill.outerHTML = _ctxRingHtml({ id: sessionId, ctx_pct: _ctxPct,
-                                                 ctx_tokens: _d.tokens,
-                                                 ctx_budget: _d.budget });
+    const _html = _ctxRingHtml({ id: sessionId, ctx_pct: _ctxPct,
+                                 ctx_tokens: _d.tokens,
+                                 ctx_budget: _d.budget });
+    _rows.forEach(_row => {
+      const _pill = _row.querySelector(".sess-ctx");
+      if (_pill) _pill.outerHTML = _html;
+    });
   }
 }
 /* 2026-11-20 (operator): click the composer context ring → a MINIMAL popover (the numbers
