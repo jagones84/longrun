@@ -5029,12 +5029,23 @@ class Handler(BaseHTTPRequestHandler):
             from longrun.orchestrate import jobs as _jobs
             from longrun.tools import approvals as _approvals
             from longrun.util import paths as _paths
-            days = _int_arg(qs, "days", 0)
+            # `days` is a BOUNDED knob: 1..90. A negative/zero value is refused
+            # (a 400), a too-large one is clamped — never a whole-store scan
+            # (evolve.review 2026-12-31).
+            raw_days = qs.get("days", "") if isinstance(qs, dict) else ""
+            if raw_days not in ("", None):
+                try:
+                    days = _metrics.clamp_days(raw_days)
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+            else:
+                days = 0
             if not days:
                 try:
                     from longrun.tools import registry as _reg_metrics
-                    days = int((_reg_metrics.section_config("runtime", {}) or {})
-                               .get("metrics_window_days") or _metrics.DEFAULT_WINDOW_DAYS)
+                    days = _metrics._window_days(
+                        (_reg_metrics.section_config("runtime", {}) or {})
+                        .get("metrics_window_days"))
                 except Exception:  # noqa: BLE001 — a config read must never break the read
                     days = _metrics.DEFAULT_WINDOW_DAYS
             return self._send(200, _metrics.rollup(

@@ -16,7 +16,10 @@ import sys
 import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_tmp = tempfile.mkdtemp(prefix="metrics-cli-")
+_tmpdir = tempfile.TemporaryDirectory(prefix="metrics-cli-")
+_tmp = _tmpdir.name
+_prev_env = {k: os.environ.get(k)
+             for k in ("LONGRUN_CONFIG_DIR", "LONGRUN_SESSIONS_DIR")}
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(_tmp, "cfg")
 os.environ["LONGRUN_SESSIONS_DIR"] = os.path.join(_tmp, "sessions")
 os.makedirs(os.environ["LONGRUN_CONFIG_DIR"], exist_ok=True)
@@ -80,6 +83,23 @@ check("F1 _metrics_dirs resolves every store anchor",
                     "harness_runs_dir", "costs_dir"}, sorted(dirs))
 check("F2 the harness anchor points at the harness runs subdir",
       os.path.basename(dirs["harness_runs_dir"]) == "runs", dirs["harness_runs_dir"])
+
+# G: the window is a BOUNDED knob in the adapter too (1..90, negatives refused)
+from longrun.harness.checks import metrics_rollup as _M  # noqa: E402
+check("G1 the CLI refuses a negative --days with exit 2",
+      forge.cmd_metrics(argparse.Namespace(days=-3, json=True)) == 2)
+check("G2 the CLI clamps a huge --days to MAX_WINDOW_DAYS (no full-store scan)",
+      _M.clamp_days(10 ** 6) == _M.MAX_WINDOW_DAYS)
+check("G3 httpapi validates+clamps the day window (clamp_days / 400 on negative)",
+      "clamp_days" in read("src", "longrun", "core", "httpapi.py")
+      and "return self._send(400" in read("src", "longrun", "core", "httpapi.py"))
+
+for k, _v in _prev_env.items():
+    if _v is None:
+        os.environ.pop(k, None)
+    else:
+        os.environ[k] = _v
+_tmpdir.cleanup()
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)

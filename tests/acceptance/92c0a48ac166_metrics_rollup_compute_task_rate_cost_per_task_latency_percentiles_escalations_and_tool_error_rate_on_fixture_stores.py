@@ -37,7 +37,10 @@ def write_json(path, obj):
         json.dump(obj, fh)
 
 
-tmp = tempfile.mkdtemp(prefix="metrics-rollup-")
+import atexit  # noqa: E402
+_tmpdir = tempfile.TemporaryDirectory(prefix="metrics-rollup-")
+atexit.register(_tmpdir.cleanup)          # never leaks the fixture dir
+tmp = _tmpdir.name
 runs_dir = os.path.join(tmp, "runs")
 goals_dir = os.path.join(tmp, "goals")
 harness_dir = os.path.join(tmp, "harness", "runs")
@@ -103,29 +106,35 @@ roll = M.rollup(runs_dir=runs_dir, goals_dir=goals_dir, jobs_file=jobs_file,
                 costs_dir=costs_dir, days=7, now=NOW)
 
 t = roll["tasks"]
-check("A1 completed = 1 run (failure_cause None) + 1 goal + the windowed ones",
-      t["completed"] == 2, t)
+check("A1 completed = 1 run (failure_cause None) — runs ONLY, goals are their own block",
+      t["completed"] == 1, t)
 check("A2 failed = 1 run with a classified failure_cause", t["failed"] == 1, t)
-check("A3 abandoned = 1 user_abort run + 1 active goal", t["abandoned"] == 2, t)
-check("A4 success_rate = completed/(completed+failed)", t["success_rate"] == 0.6667, t)
+check("A3 abandoned = 1 user_abort run + 1 still-running run", t["abandoned"] == 2, t)
+check("A4 success_rate = completed/(completed+failed) over RUNS", t["success_rate"] == 0.5, t)
+g = roll["goals"]
+check("A5 the GOALS store is its own block (1 completed, 1 active) — never added to tasks",
+      g["completed"] == 1 and g["abandoned"] == 1 and g["success_rate"] == 0.5, g)
+j = roll["jobs"]
+check("A6 the JOBS store is folded in (read, counted, never merged into a rate)",
+      j["in_window"] == 1 and j["by_status"].get("done") == 1, j)
 
 c = roll["cost_per_task"]
 check("B1 usd_total sums priced calls in the window", c["usd_total"] == 1.75, c)
-check("B2 usd_per_completed = total / completed", c["usd_per_completed"] == 0.875, c)
+check("B2 usd_per_completed = total / completed (runs only)", c["usd_per_completed"] == 1.75, c)
 check("B3 tasks_with_cost = files contributing a priced call in the window",
       c["tasks_with_cost"] == 2, c)
 
 lat = roll["latency_per_task"]
-check("C1 latency mean over the windowed run durations",
-      lat["mean_s"] == 20.0 and lat["n"] == 3, lat)
-check("C2 latency median = p50", lat["median_s"] == 20.0 and lat["p50_s"] == 20.0, lat)
-check("C3 latency p90 (nearest rank)", lat["p90_s"] == 30.0, lat)
+check("C1 latency = TERMINAL runs only (done 10s + failed 20s; the abort and the\n      running run are excluded)", lat["mean_s"] == 15.0 and lat["n"] == 2, lat)
+check("C2 latency median 15.0 (mean of 10,20) and nearest-rank p50 10.0",
+      lat["median_s"] == 15.0 and lat["p50_s"] == 10.0, lat)
+check("C3 latency p90 (nearest rank over 2 terminal runs)", lat["p90_s"] == 20.0, lat)
 
 e = roll["escalations"]
 check("D1 escalations raised = human-facing (auto_approved excluded)",
       e["raised"] == 3 and e["approved"] == 1 and e["denied"] == 1 and e["pending"] == 1, e)
-check("D2 escalations per completed task = raised/completed",
-      e["per_completed_task"] == 1.5, e)
+check("D2 escalations per completed task = raised/completed (runs)",
+      e["per_completed_task"] == 3.0, e)
 
 tc = roll["tool_calls"]
 check("E1 tool calls / errors in the window (ok None is not an error)",
@@ -155,7 +164,10 @@ check("G5 sources name every missing store",
 # (d) the rendered card carries the window and the key numbers.
 card = M.render(roll)
 check("H1 the card names the window", "window 7d" in card, card)
-check("H2 the card names the task rate", "completed 2" in card and "success 0.6667" in card, card)
+check("H2 the card names the task rate (runs only)",
+      "completed 1" in card and "success 0.5000" in card, card)
+check("H2b the card shows goals and jobs as their own lines",
+      "goals (separate unit): completed 1" in card and "jobs: in window 1" in card, card)
 check("H3 the card marks the missing stores on the empty roll",
       "missing stores:" in M.render(empty), M.render(empty))
 
@@ -174,6 +186,99 @@ collapsed = M.rollup(runs_dir=runs_dir, goals_dir=goals_dir, costs_dir=costs_dir
                      days=7, now=NOW, agent_of=lambda r: "ALL")
 check("I4 a custom agent_of collapses the split to one label", set(collapsed["by_agent"]) == {"ALL"},
       sorted(collapsed["by_agent"]))
+
+# ── J · round-2 review items, pinned on the same fixtures ───────────────────
+# (a) a non-numeric / missing `days` falls back to the default, never raises
+for bad in ("abc", None, object()):
+    try:
+        r = M.rollup(runs_dir=runs_dir, days=bad, now=NOW)
+        check("J1 days=%r falls back to the default instead of raising" % (bad,),
+              r["window_days"] == M.DEFAULT_WINDOW_DAYS, r["window_days"])
+    except Exception as exc:  # noqa: BLE001
+        check("J1 days=%r falls back to the default instead of raising" % (bad,), False, exc)
+check("J2 a non-numeric `now` falls back to the wall clock (no raise)",
+      isinstance(M.rollup(runs_dir=runs_dir, days=7, now="nope")["generated_at"], str))
+
+# (b) the window is BOUNDED: 1..90, negatives refused
+try:
+    M.clamp_days(-3)
+    check("J3 a negative window is refused", False, "no ValueError")
+except ValueError:
+    check("J3 a negative window is refused", True)
+check("J4 a huge window is CLAMPED to MAX_WINDOW_DAYS",
+      M.clamp_days(10 ** 6) == M.MAX_WINDOW_DAYS, M.clamp_days(10 ** 6))
+check("J5 the rollup clamps a huge days to the same cap",
+      M.rollup(runs_dir=runs_dir, days=10 ** 6, now=NOW)["window_days"] == M.MAX_WINDOW_DAYS)
+
+# (c) an approval status is normalised (strip + lower) like every other store
+edge = os.path.join(tmp, "approvals-edge.json")
+with open(edge, "w", encoding="utf-8") as fh:
+    json.dump({"approvals": [
+        {"id": "e1", "ts": NOW - 10, "status": "  APPROVED "},
+        {"id": "e2", "ts": NOW - 20, "status": "Auto_Approved"},
+        {"id": "e3", "ts": NOW - 30, "status": " Denied"}]}, fh)
+edge_roll = M.rollup(runs_dir=None, approvals_file=edge, days=7, now=NOW)
+check("J6 an approval status is normalised before counting (approved/denied/auto)",
+      edge_roll["escalations"]["approved"] == 1
+      and edge_roll["escalations"]["denied"] == 1
+      and edge_roll["escalations"]["raised"] == 2, edge_roll["escalations"])
+
+# (d) labels do not collide: two sessions sharing the first 8 chars stay apart
+collide = os.path.join(tmp, "runs-collide")
+os.makedirs(collide, exist_ok=True)
+for key, outcome in (("abc12345-ONE", "done"), ("abc12345-TWO", "error")):
+    with open(os.path.join(collide, "%s.json" % key), "w", encoding="utf-8") as fh:
+        json.dump({"key": key, "started": NOW - 100, "ended": NOW - 50,
+                   "outcome": outcome, "failure_cause": None if outcome == "done" else "x",
+                   "duration_s": 1.0}, fh)
+col_roll = M.rollup(runs_dir=collide, days=7, now=NOW)
+check("J7 two sessions sharing the first 8 chars keep distinct agent labels",
+      len(col_roll["by_agent"]) == 2 and "abc12345-ONE" in col_roll["by_agent"]
+      and "abc12345-TWO" in col_roll["by_agent"], sorted(col_roll["by_agent"]))
+
+# (e) the window filter runs BEFORE bucketing: an out-of-window record creates no bucket
+buck = os.path.join(tmp, "runs-bucket")
+os.makedirs(buck, exist_ok=True)
+with open(os.path.join(buck, "old.json"), "w", encoding="utf-8") as fh:
+    json.dump({"key": "only-outside", "started": NOW - 40 * DAY, "ended": NOW - 39 * DAY,
+               "outcome": "done", "failure_cause": None, "duration_s": 5.0}, fh)
+with open(os.path.join(buck, "new.json"), "w", encoding="utf-8") as fh:
+    json.dump({"key": "inside", "started": NOW - 100, "ended": NOW - 50,
+               "outcome": "done", "failure_cause": None, "duration_s": 5.0}, fh)
+buck_roll = M.rollup(runs_dir=buck, days=7, now=NOW)
+check("J8 an OUT-OF-WINDOW record creates no by_agent bucket",
+      set(buck_roll["by_agent"]) == {"inside"}, sorted(buck_roll["by_agent"]))
+
+# (f) `sources` carries no filesystem path (it is served over HTTP)
+leaks = []
+
+def _walk_sources(obj, trail=""):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "path":
+                leaks.append(trail + "/" + k)
+            _walk_sources(v, trail + "/" + str(k))
+_walk_sources(roll["sources"])
+check("J9 sources carries NO filesystem path", not leaks, leaks)
+check("J10 sources still reports found + records per store",
+      roll["sources"]["runs"]["found"] is True and roll["sources"]["runs"]["records"] == 4
+      and "truncated" in roll["sources"]["runs"], roll["sources"]["runs"])
+
+# (g) the READ is BOUNDED: a directory with more files than the cap says so
+_old_cap = M.MAX_STORE_FILES
+M.MAX_STORE_FILES = 1
+try:
+    cap_roll = M.rollup(runs_dir=collide, days=7, now=NOW)
+except Exception as exc:  # noqa: BLE001
+    cap_roll = None
+    check("J11 a directory larger than MAX_STORE_FILES is capped, never scanned whole",
+          False, exc)
+else:
+    check("J11 a directory larger than MAX_STORE_FILES is capped and says truncated",
+          cap_roll["sources"]["runs"]["records"] <= 1
+          and cap_roll["sources"]["runs"]["truncated"] is True, cap_roll["sources"]["runs"])
+finally:
+    M.MAX_STORE_FILES = _old_cap
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)

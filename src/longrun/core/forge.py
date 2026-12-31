@@ -1476,10 +1476,16 @@ def cmd_metrics(args):
     """
     from longrun.harness.checks import metrics_rollup as _metrics
     days = getattr(args, "days", 0)
-    if not days:
+    if days not in (0, None):
+        # `--days` is a BOUNDED knob: 1..90, a negative refused (evolve.review)
         try:
-            days = int(_metrics_cfg().get("metrics_window_days")
-                       or _metrics.DEFAULT_WINDOW_DAYS)
+            days = _metrics.clamp_days(days)
+        except ValueError as exc:
+            print("metrics: %s" % exc, file=sys.stderr)
+            return 2
+    else:
+        try:
+            days = _metrics._window_days(_metrics_cfg().get("metrics_window_days"))
         except (TypeError, ValueError):
             days = _metrics.DEFAULT_WINDOW_DAYS
     roll = _metrics.rollup(days=days, **_metrics_dirs())

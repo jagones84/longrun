@@ -23,21 +23,26 @@ Public surface:
 
 Definitions (kept ONE way, consistently across the code paths):
 
-  * tasks.completed — a run whose stored `failure_cause` is None, or a goal whose
-    status is `completed`. A run with NO `failure_cause` key is a legacy record:
-    it is counted as UNKNOWN, never re-classified here.
-  * tasks.failed — a run whose stored `failure_cause` is a classified cause.
-  * tasks.abandoned — a run that ended WITHOUT a terminal verdict (its `outcome`
-    is `interrupted`/`user_abort`/…) or a goal still `active`/`paused` in the
-    window. Excluded from `success_rate` (no verdict to count).
-  * success_rate — completed / (completed + failed), or `None` when that
-    denominator is 0. A rate with no attempt is not 0.
+  * tasks.* — RUNS ONLY (one canonical task source, so units never mix).
+    `tasks.completed` is a run whose stored `failure_cause` is None; a run with
+    NO `failure_cause` key is a legacy record, counted as UNKNOWN and never
+    re-classified here. `tasks.failed` is a run with a classified cause, and
+    `tasks.abandoned` a run that ended WITHOUT a terminal verdict (its `outcome`
+    is `interrupted`/`user_abort`/…) or is still running.
+  * goals — the GOALS store, reported as its own block (`completed`,
+    `abandoned` = still `active`/`paused`) so a goal and a run are never added
+    together: they are different units (evolve.review 2026-12-31).
+  * success_rate — run-based: completed / (completed + failed), or `None` when
+    that denominator is 0. A rate with no attempt is not 0.
+  * jobs — the job store folded in as `jobs.in_window` + `jobs.by_status` (a job
+    is neither a run nor a goal; it is counted, never merged into a rate).
   * cost_per_task — from the priced cost ledger (per-call `usd`, windowed by call
     `ts`). The run ledger's own `usd` is a per-run sum of the SAME ledger and is
     deliberately NOT added a second time (one money source). `tasks_with_cost` is
     the number of sessions (cost files) that contributed a priced call in the
     window.
-  * latency_per_task — the run ledger's `duration_s` over the windowed runs.
+  * latency_per_task — the run ledger's `duration_s` over the TERMINAL runs
+    only (completed or failed): a running/abandoned duration is not a task time.
   * escalations — HITL approval records in the window. `raised` counts the ones a
     HUMAN faced (every status except `auto_approved`); approved/denied/pending are
     their status counts. `per_completed_task` = raised / completed, `None` when no
@@ -46,8 +51,9 @@ Definitions (kept ONE way, consistently across the code paths):
     `errors` the steps whose stored `ok` is False (a step with `ok` None is
     unknown, never an error). `error_rate` = errors / calls, `None` when calls 0.
   * by_agent — the same subset, split per agent/session label. `agent_of` maps a
-    record to a label (default: the record's `key`/`session`/`session_id`/`run_id`
-    first 8 chars). Empty when no record carries an attributable label.
+    record to a label (default: the record's own `key`/`session`/`session_id`/
+    `run_id`, WHOLE — a truncated 8-char label collided distinct sessions).
+    Empty when no record carries an attributable label.
 
 The harness step records carry `tool`, `ok`, `exit_code` and `ts` but NOT a
 per-step `duration_ms` (grep-proven in `harness/record.py`), so no per-tool
@@ -63,6 +69,14 @@ import time
 #: The default window (days) — a code fallback only. The live value is
 #: `config/tools.yaml` `runtime.metrics_window_days`, read by the adapters.
 DEFAULT_WINDOW_DAYS = 7
+#: The window is a KNOB, not a free variable: 1..MAX_WINDOW_DAYS. A negative or
+#: zero window would measure the wrong (future/zero-width) slice; an unbounded one
+#: loads every store. (evolve.review 2026-12-31)
+MAX_WINDOW_DAYS = 90
+#: Bounds for the READ: a metrics endpoint must never walk an unbounded store.
+MAX_STORE_FILES = 2000
+MAX_STORE_BYTES = 8 * 1024 * 1024
+MAX_STORE_RECORDS = 5000
 #: Run outcomes that ended without a terminal verdict — the abandoned set.
 ABANDONED_OUTCOMES = ("interrupted", "user_abort", "aborted", "cancelled", "canceled")
 _RUNNING = "running"
@@ -81,9 +95,40 @@ def _num(value):
         return None
 
 
-def _read_json(path):
-    """The parsed JSON at `path`, or None (missing/corrupt — never raises)."""
+def clamp_days(value, default=DEFAULT_WINDOW_DAYS, maximum=MAX_WINDOW_DAYS):
+    """The ONE window validator: an int in 1..`maximum`.
+
+    Empty/None/non-numeric -> `default` (a knob never crashes a read). A NEGATIVE
+    or zero window is REFUSED with ValueError: `-3` days would silently measure the
+    future and `0` would look like "everything". A too-large window is CLAMPED to
+    `maximum` — a metrics endpoint may not be turned into a whole-store scan.
+    """
+    if value in (None, ""):
+        return int(default)
     try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return int(default)
+    if n != n:                      # NaN
+        return int(default)
+    if n <= 0:
+        raise ValueError("days must be >= 1 (got %r)" % (value,))
+    return int(min(float(maximum), n))
+
+
+def _window_days(value, default=DEFAULT_WINDOW_DAYS):
+    """`clamp_days` that NEVER raises — the rollup's own fallback (review item 4)."""
+    try:
+        return clamp_days(value, default)
+    except ValueError:
+        return int(default)
+
+
+def _read_json(path):
+    """The parsed JSON at `path`, or None (missing/corrupt/oversize — never raises)."""
+    try:
+        if os.path.getsize(path) > MAX_STORE_BYTES:
+            return None             # a store file larger than the cap is not a metric
         with open(path, encoding="utf-8", errors="replace") as fh:
             return json.load(fh)
     except (OSError, ValueError):
@@ -91,24 +136,28 @@ def _read_json(path):
 
 
 def _read_dir_json(directory):
-    """(records, found) for every `*.json` FILE in `directory` (dirs skipped)."""
+    """(records, found, truncated) for the `*.json` FILES in `directory`.
+
+    BOUNDED (evolve.review 2026-12-31): at most MAX_STORE_FILES files are read;
+    a directory that had more says `truncated: true` instead of quietly reporting
+    a partial count as the whole.
+    """
     if not directory:
-        return [], False
+        return [], False, False
     try:
-        names = sorted(os.listdir(directory))
+        names = [n for n in sorted(os.listdir(directory)) if n.endswith(".json")]
     except OSError:
-        return [], False
+        return [], False, False
+    truncated = len(names) > MAX_STORE_FILES
     out = []
-    for name in names:
-        if not name.endswith(".json"):
-            continue
+    for name in names[:MAX_STORE_FILES]:
         path = os.path.join(directory, name)
         if not os.path.isfile(path):
             continue
         obj = _read_json(path)
         if isinstance(obj, dict):
             out.append(obj)
-    return out, True
+    return out, True, truncated
 
 
 def _read_approvals(path):
@@ -119,7 +168,8 @@ def _read_approvals(path):
     if not isinstance(data, dict):
         return [], False
     rows = data.get("approvals")
-    return ([r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []), True
+    rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    return rows[-MAX_STORE_RECORDS:], True      # bounded read (newest kept)
 
 
 def _read_jobs(path):
@@ -131,10 +181,12 @@ def _read_jobs(path):
         return [], False
     jobs = data.get("jobs")
     if isinstance(jobs, dict):
-        return [j for j in jobs.values() if isinstance(j, dict)], True
-    if isinstance(jobs, list):
-        return [j for j in jobs if isinstance(j, dict)], True
-    return [], True
+        out = [j for j in jobs.values() if isinstance(j, dict)]
+    elif isinstance(jobs, list):
+        out = [j for j in jobs if isinstance(j, dict)]
+    else:
+        return [], True
+    return out[:MAX_STORE_RECORDS], True        # bounded read
 
 
 def _read_cost_files(directory):
@@ -145,16 +197,16 @@ def _read_cost_files(directory):
         names = sorted(os.listdir(directory))
     except OSError:
         return [], False
+    names = [n for n in names if n.endswith(".json")]
     out = []
-    for name in names:
-        if not name.endswith(".json"):
-            continue
+    for name in names[:MAX_STORE_FILES]:        # bounded read
         path = os.path.join(directory, name)
         if not os.path.isfile(path):
             continue
         rows = _read_json(path)
         if isinstance(rows, list):
-            out.append((name[:-5], [r for r in rows if isinstance(r, dict)]))
+            out.append((name[:-5],
+                        [r for r in rows if isinstance(r, dict)][-MAX_STORE_RECORDS:]))
     return out, True
 
 
@@ -207,14 +259,25 @@ def _latency(durations):
     }
 
 
-def _counts(runs, goals, approvals, harness, cost_files, start, now):
+def _norm_status(rec):
+    """A record's status, normalised ONCE for every store (strip + lower)."""
+    return str(rec.get("status") or "").strip().lower()
+
+
+def _counts(runs, goals, approvals, harness, cost_files, start, now, jobs=None):
     """The metric subset over already-windowed-record lists (one agent or all).
 
     `runs`/`goals`/`approvals`/`harness` are record dicts; `cost_files` is a list
     of `(session, rows)`. The window is applied HERE so the same code serves the
     global rollup and each per-agent split.
+
+    TASKS ARE RUNS ONLY: a goal is a different unit and is reported in its own
+    `goals` block — adding the two mixed units and double-counted the success
+    denominator (evolve.review 2026-12-31). A LATENCY value is taken from a
+    TERMINAL run only (completed or failed): a running/abandoned duration is not
+    a task time.
     """
-    completed = failed = abandoned = 0
+    completed = failed = abandoned = terminal = 0
     durations = []
     for run in runs or ():
         if not _in_window(_run_ts(run), start, now):
@@ -222,29 +285,35 @@ def _counts(runs, goals, approvals, harness, cost_files, start, now):
         outcome = str(run.get("outcome") or "").strip().lower()
         if outcome in ABANDONED_OUTCOMES:
             abandoned += 1
-        elif outcome != _RUNNING and run.get("ended") is not None:
-            if "failure_cause" in run:
-                if run.get("failure_cause") is None:
-                    completed += 1
-                else:
-                    failed += 1
+        elif outcome == _RUNNING or run.get("ended") is None:
+            abandoned += 1          # no terminal verdict yet
+        elif "failure_cause" in run:
+            if run.get("failure_cause") is None:
+                completed += 1
+            else:
+                failed += 1
+            terminal += 1
+        if outcome in ABANDONED_OUTCOMES or outcome == _RUNNING or run.get("ended") is None:
+            continue                # a non-terminal duration is NOT a task latency
         d = _num(run.get("duration_s"))
         if d is not None:
             durations.append(d)
+
+    g_completed = g_abandoned = 0
     for goal in goals or ():
         if not _in_window(_goal_ts(goal), start, now):
             continue
-        st = str(goal.get("status") or "").strip().lower()
+        st = _norm_status(goal)
         if st == _GOAL_COMPLETED:
-            completed += 1
+            g_completed += 1
         elif st in _GOAL_ABANDONED:
-            abandoned += 1
+            g_abandoned += 1
 
     raised = approved = denied = pending = 0
     for rec in approvals or ():
         if not _in_window(_num(rec.get("ts")), start, now):
             continue
-        st = str(rec.get("status") or "")
+        st = _norm_status(rec)
         if st != _AUTO_APPROVED:
             raised += 1
         if st == "approved":
@@ -253,6 +322,15 @@ def _counts(runs, goals, approvals, harness, cost_files, start, now):
             denied += 1
         elif st == "pending":
             pending += 1
+
+    j_in = 0
+    j_status = {}
+    for job in jobs or ():
+        if not _in_window(_num(job.get("created")), start, now):
+            continue
+        j_in += 1
+        st = _norm_status(job) or "unknown"
+        j_status[st] = j_status.get(st, 0) + 1
 
     calls = errors = 0
     for rec in harness or ():
@@ -291,6 +369,10 @@ def _counts(runs, goals, approvals, harness, cost_files, start, now):
             "completed": completed, "failed": failed, "abandoned": abandoned,
             "success_rate": (round(completed / attempted, 4) if attempted else None),
         },
+        "goals": {"completed": g_completed, "abandoned": g_abandoned,
+                  "success_rate": (round(g_completed / (g_completed + g_abandoned), 4)
+                                   if (g_completed + g_abandoned) else None)},
+        "jobs": {"in_window": j_in, "by_status": j_status},
         "cost_per_task": {
             "usd_total": usd_total,
             "usd_per_completed": (round(usd_total / completed, 6)
@@ -322,7 +404,7 @@ def _label(rec, agent_of):
     for key in _LABEL_KEYS:
         val = rec.get(key)
         if val:
-            return str(val)[:8]
+            return str(val)      # WHOLE: an 8-char cut collided distinct sessions
     return ""
 
 
@@ -336,32 +418,42 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
     fabricated 0. `days` is the window; `now` (epoch seconds) makes the window
     deterministic for tests. `agent_of` (callable) names the per-agent split.
     """
-    now = float(now if now is not None else time.time())
-    days = int(days) if days else DEFAULT_WINDOW_DAYS
+    now_val = _num(now)
+    now = float(now_val if now_val is not None else time.time())
+    days = _window_days(days)          # never raises on garbage (review item 4)
     start = now - days * 86400
 
-    runs, runs_found = _read_dir_json(runs_dir)
-    goals, goals_found = _read_dir_json(goals_dir)
+    runs, runs_found, runs_trunc = _read_dir_json(runs_dir)
+    goals, goals_found, goals_trunc = _read_dir_json(goals_dir)
     jobs, jobs_found = _read_jobs(jobs_file)
     approvals, approvals_found = _read_approvals(approvals_file)
-    harness, harness_found = _read_dir_json(harness_runs_dir)
+    harness, harness_found, harness_trunc = _read_dir_json(harness_runs_dir)
     cost_files, costs_found = _read_cost_files(costs_dir)
 
     def _windowed(records, ts_of):
         return [r for r in records if _in_window(ts_of(r), start, now)]
 
-    overall = _counts(runs, goals, approvals, harness, cost_files, start, now)
+    # WINDOW FIRST, then bucket: an out-of-window record must never create a
+    # per-agent bucket (evolve.review 2026-12-31).
+    w_runs = _windowed(runs, _run_ts)
+    w_goals = _windowed(goals, _goal_ts)
+    w_jobs = _windowed(jobs, lambda j: _num(j.get("created")))
+    w_appr = _windowed(approvals, lambda a: _num(a.get("ts")))
+    w_harn = _windowed(harness, lambda h: _num(h.get("ts")))
 
-    # Per-agent split: partition every store by its record's label, then reuse
-    # `_counts` on each partition. A cost file's label comes from its session name.
+    overall = _counts(w_runs, w_goals, w_appr, w_harn, cost_files, start, now, jobs=w_jobs)
+
+    # Per-agent split: partition the WINDOWED records by label, then reuse `_counts`.
     buckets = {}
-    for run in runs:
+    for run in w_runs:
         buckets.setdefault(_label(run, agent_of), {}).setdefault("runs", []).append(run)
-    for goal in goals:
+    for goal in w_goals:
         buckets.setdefault(_label(goal, agent_of), {}).setdefault("goals", []).append(goal)
-    for rec in approvals:
+    for job in w_jobs:
+        buckets.setdefault(_label(job, agent_of), {}).setdefault("jobs", []).append(job)
+    for rec in w_appr:
         buckets.setdefault(_label(rec, agent_of), {}).setdefault("approvals", []).append(rec)
-    for rec in harness:
+    for rec in w_harn:
         buckets.setdefault(_label(rec, agent_of), {}).setdefault("harness", []).append(rec)
     for session, rows in cost_files:
         lbl = _label({"session": session}, agent_of)
@@ -372,17 +464,19 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
             continue
         by_agent[lbl] = _counts(parts.get("runs") or [], parts.get("goals") or [],
                                 parts.get("approvals") or [], parts.get("harness") or [],
-                                parts.get("cost") or [], start, now)
+                                parts.get("cost") or [], start, now,
+                                jobs=parts.get("jobs") or [])
 
+    # `sources` carries NO filesystem path: this dict is served over HTTP and a
+    # store path is host layout, not a metric (evolve.review 2026-12-31).
     sources = {
-        "runs": {"path": runs_dir, "found": runs_found, "records": len(_windowed(runs, _run_ts))},
-        "goals": {"path": goals_dir, "found": goals_found, "records": len(_windowed(goals, _goal_ts))},
-        "jobs": {"path": jobs_file, "found": jobs_found, "records": len(_windowed(jobs, lambda j: _num(j.get("created"))))},
-        "approvals": {"path": approvals_file, "found": approvals_found,
-                      "records": len(_windowed(approvals, lambda a: _num(a.get("ts"))))},
-        "harness_runs": {"path": harness_runs_dir, "found": harness_found,
-                         "records": len(_windowed(harness, lambda h: _num(h.get("ts"))))},
-        "costs": {"path": costs_dir, "found": costs_found,
+        "runs": {"found": runs_found, "records": len(w_runs), "truncated": runs_trunc},
+        "goals": {"found": goals_found, "records": len(w_goals), "truncated": goals_trunc},
+        "jobs": {"found": jobs_found, "records": len(w_jobs)},
+        "approvals": {"found": approvals_found, "records": len(w_appr)},
+        "harness_runs": {"found": harness_found, "records": len(w_harn),
+                         "truncated": harness_trunc},
+        "costs": {"found": costs_found,
                   "records": sum(len(_windowed(rows, lambda r: _num(r.get("ts"))))
                                  for _s, rows in cost_files)},
     }
@@ -390,6 +484,8 @@ def rollup(runs_dir, goals_dir=None, jobs_file=None, approvals_file=None,
         "window_days": days,
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
         "tasks": overall["tasks"],
+        "goals": overall["goals"],
+        "jobs": overall["jobs"],
         "cost_per_task": overall["cost_per_task"],
         "latency_per_task": overall["latency_per_task"],
         "escalations": overall["escalations"],
@@ -415,6 +511,16 @@ def render(roll):
     lines = ["metrics — window %sd | completed %s | failed %s | abandoned %s | success %s"
              % (roll.get("window_days"), tasks.get("completed", 0), tasks.get("failed", 0),
                 tasks.get("abandoned", 0), _fmt(tasks.get("success_rate")))]
+    goals = roll.get("goals") or {}
+    jobs = roll.get("jobs") or {}
+    lines.append("  goals (separate unit): completed %s | abandoned %s | rate %s"
+                 % (goals.get("completed", 0), goals.get("abandoned", 0),
+                    _fmt(goals.get("success_rate"))))
+    lines.append("  jobs: in window %d | %s"
+                 % (jobs.get("in_window", 0),
+                    ", ".join("%s %d" % (k, v)
+                              for k, v in sorted((jobs.get("by_status") or {}).items()))
+                    or "no status"))
     lines.append("  cost/task: total %s usd | per completed %s | tasks with cost %d"
                  % (_fmt(cost.get("usd_total"), "%.6f"), _fmt(cost.get("usd_per_completed"), "%.6f"),
                     cost.get("tasks_with_cost", 0)))
