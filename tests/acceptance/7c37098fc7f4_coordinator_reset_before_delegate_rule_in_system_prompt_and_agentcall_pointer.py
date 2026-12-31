@@ -56,6 +56,16 @@ check("A6 the rule keeps same-topic -> launch as-is",
       "same topic" in rule.lower() and "as-is" in rule, rule[:260])
 check("A7 the rule is ONE concise line (<=420 chars)",
       0 < len(rule) <= 420, "len=%d" % len(rule))
+# 2026-12-31 (operator): the rule is promoted out of the TEAM paragraph to its
+# own IMPORTANT line with the literal tool invocation shapes, so an
+# orchestrator cannot skip it buried in a long paragraph.
+_imp = [ln for ln in TXT.splitlines() if "IMPORTANT" in ln and "REUSE HYGIENE" in ln]
+check("A8 the rule is its own IMPORTANT line (not buried in TEAM)",
+      len(_imp) == 1 and _imp[0].count("RESET BEFORE DELEGATE") == 1, _imp[:1])
+check("A9 the IMPORTANT line gives literal tool shapes",
+      bool(_imp) and 'sessions.reset` {"session":"<A-id>"}' in _imp[0]
+      and 'sessions.compact` {"session":"<A-id>"}' in _imp[0]
+      and 'sessions.peek`' in _imp[0], _imp[:1])
 
 # ---- B) the agentcall.launch description POINTS at the rule ---------------
 desc = ((agentcall.TOOL_SCHEMAS.get("agentcall.launch") or {}).get("description") or "")
