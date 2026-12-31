@@ -448,16 +448,22 @@ function _renderBgPanel() {
       _loadBgJobs();
     };
   });
+  // 2026-12-31 (operator, phone: *"see the batch process hyperlink. they do nothing,
+  // don't open the relevant terminal in mobile"*): `focusInsp` only expands the
+  // section — it never opens the RIGHT DRAWER, and on a phone the inspector IS a
+  // drawer (body.show-right), so the panel opened behind a still-closed rail and the
+  // tap looked dead. `_railOpenInsp` is the ONE door that ALSO surfaces the rail
+  // (drawer on a phone, un-collapse on a desktop column).
   box.querySelectorAll("[data-bgtab]").forEach(a => {
     a.onclick = ev => {
       ev.preventDefault();
       _csReturn();
-      focusInsp("terminal");
+      _railOpenInsp("terminal");
       termTabs().then(() => termSelect("bgjob:" + a.dataset.bgtab));
     };
   });
   const f = box.querySelector("[data-bgfeed]");
-  if (f) f.onclick = () => { _csReturn(); focusInsp("feed"); };
+  if (f) f.onclick = () => { _csReturn(); _railOpenInsp("feed"); };
 }
 /* ROUND 174 removed the copied plan summary; ROUND 180 brings a DIFFERENT line — the
    live status of the selected item (or the most urgent state), owned by `_csLabel`. */
