@@ -168,6 +168,10 @@ check("review: cascading-failure dominates unvalidated-handoff",
       IAS.audit({"handoffs": [{"to": "A25", "failed": True}, SECURE]})["verdict"] == "cascading-failure",
       IAS.audit({"handoffs": [{"to": "A25", "failed": True}, SECURE]}))
 
+
+check("review: explicit turns=0/spend=0 are honoured, not masked by chain length",
+      IAS.audit({"handoffs":[SECURE],"turns":0,"max_turns":0})["verdict"]=="secure"
+      and IAS.audit({"handoffs":[SECURE],"spend":0,"max_spend":0})["verdict"]=="secure")
 print("----")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

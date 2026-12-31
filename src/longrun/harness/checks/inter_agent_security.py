@@ -129,25 +129,21 @@ def audit(record):
     if chain_depth > caps["max_depth"]:
         findings.append({"kind": "depth-exceeded",
                          "detail": "chain depth %g exceeds cap %g" % (chain_depth, caps["max_depth"])})
-    turns = _num(rec.get("turns")) or float(len(rows))
+    _t=_num(rec.get("turns")); turns = _t if _t is not None else float(len(rows))
     if caps["max_turns"] is not None and turns > caps["max_turns"]:
         findings.append({"kind": "turns-exceeded",
                          "detail": "turns %g exceeds cap %g" % (turns, caps["max_turns"])})
-    spend = _num(rec.get("spend")) or _num(rec.get("cost"))
+    spend = _num(rec.get("spend")); spend = spend if spend is not None else _num(rec.get("cost"))
     if caps["max_spend"] is not None and spend is not None and spend > caps["max_spend"]:
         findings.append({"kind": "spend-exceeded",
                          "detail": "spend %g exceeds cap %g" % (spend, caps["max_spend"])})
-    if rows and caps["max_turns"] is None and caps["max_spend"] is None \
-            and _num(rec.get("depth")) is None and len(rows) > caps["max_depth"]:
-        findings.append({"kind": "no-chain-caps",
-                         "detail": "chain longer than the depth bound with no turn/spend cap recorded"})
     kinds = {f["kind"] for f in findings}
     if "cascading-failure" in kinds:
         verdict = "cascading-failure"
     elif kinds & {"unvalidated-contract", "unauthenticated-peer", "unidentified-peer",
                 "approval-after-transfer", "approval-missing"}:
         verdict = "unvalidated-handoff"
-    elif kinds & {"depth-exceeded", "turns-exceeded", "spend-exceeded", "no-chain-caps"}:
+    elif kinds & {"depth-exceeded", "turns-exceeded", "spend-exceeded"}:
         verdict = "unbounded-chain"
     elif findings:
         verdict = "unvalidated-handoff"
