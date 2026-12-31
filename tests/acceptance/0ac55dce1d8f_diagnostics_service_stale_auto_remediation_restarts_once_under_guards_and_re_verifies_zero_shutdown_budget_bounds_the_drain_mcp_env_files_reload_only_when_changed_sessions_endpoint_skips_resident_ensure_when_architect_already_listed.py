@@ -11,7 +11,7 @@ file .env" every few seconds because `status()` re-applied env files on
 every poll.
 
 Contract pinned here:
-  A  stale_remediation.check_once: a stale report schedules ONE restart via
+  A  diagnostics_remediation.check_once: a stale report schedules ONE restart via
      the injected owner; a second pass inside the cooldown does not restart
      again; attempts are capped per window; when the next pass reads clean
      with a pending attempt, the verdict is `verified_clean` and the guards
@@ -49,7 +49,7 @@ def check(name, ok, detail=""):
 
 
 # ---------------------------------------------------------------- A: remediation
-from longrun.core import stale_remediation as SR  # noqa: E402
+from longrun.core import diagnostics_remediation as SR  # noqa: E402
 
 _CFG = {"enabled": 1, "interval_secs": 30, "cooldown_secs": 600,
         "max_attempts": 3, "window_secs": 3600}
@@ -206,7 +206,7 @@ _HTTP = open(os.path.join(REPO, "src/longrun/core/httpapi.py"),
              encoding="utf-8").read()
 check("F4 the sessions route ensures the resident only when missing",
       'any(r.get("id") == "architect" for r in _rows)' in _HTTP
-      and "stale_remediation" in _HTTP)
+      and "diagnostics_remediation" in _HTTP)
 
 # ---------------------------------------------------------------- G: diagnostics bounded
 import threading as _th  # noqa: E402

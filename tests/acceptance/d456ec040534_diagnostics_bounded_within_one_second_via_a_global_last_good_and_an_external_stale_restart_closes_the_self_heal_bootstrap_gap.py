@@ -8,7 +8,7 @@ WHY (measured live, 2026-12-26):
     the whole deadline.
   * A merge landed at 15:12 while the process had started at 15:01, so the
     service served the PRE-merge build for ~20 min. The in-process self-heal
-    (`core/stale_remediation.py`) is imported at process start, so a build that
+    (`core/diagnostics_remediation.py`) is imported at process start, so a build that
     PREDATES it has no trigger: it cannot bootstrap itself, and the watchdog's
     port probe reads a healthy-but-OLD build as fine.
 

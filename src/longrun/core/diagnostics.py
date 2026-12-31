@@ -1074,48 +1074,138 @@ def service_freshness_issues(repo_root: str | None = None,
         "service:freshness", file=rel, panel="diagnostics")]
 
 
+def _worktree_idle_age_days() -> float:
+    """The age (days) past which an UNMERGED worktree counts as IDLE (`runtime.*`).
+
+    Config-bound, never hardcoded: `runtime.worktree_idle_age_days` (default 3). A
+    missing/invalid value falls back to the default so the check never breaks.
+    """
+    raw = _diag_runtime().get("worktree_idle_age_days")
+    if raw is None:
+        return 3.0
+    try:
+        days = float(raw)
+    except (TypeError, ValueError):
+        return 3.0
+    return days if days > 0 else 3.0
+
+
+def _age_label(minutes: int) -> str:
+    """A short human age from minutes (`90` -> `1.5 h`, `4320` -> `3 d`)."""
+    try:
+        minutes = int(minutes)
+    except (TypeError, ValueError):
+        return "?"
+    if minutes >= 2880:
+        return "%d d" % round(minutes / 1440.0)
+    if minutes >= 120:
+        return "%.1f h" % (minutes / 60.0)
+    return "%d min" % minutes
+
+
 def worktree_issues(repo_root: str | None = None) -> list[dict]:
-    """check: an evolution branch whose work is NOT in the trunk and says no WHY.
+    """check: evolution worktrees/branches that break the git-housekeeping invariant.
 
     2026-12-26 (operator, "fixare longrun per sempre come codebase auto-evolutiva"):
     the standing rule is that an evo branch/worktree is CLOSED only when MERGED (or
     explicitly abandoned, with its state on the record) — unmerged branches left in
     silence are a diagnostics issue, not an oversight. Measured the same day: 18
     orphaned worktrees accumulated while nobody was watching, because NOTHING turned
-    that silence into a signal. This is that signal: a branch whose tip is NOT
-    reachable from the checkout's OWN branch (`repogit.unmerged_branches`), that still
-    carries unmerged LINES (`missing > 0`) and that has NO `refs/notes/longrun` note
-    becomes a first-class WARNING. A branch already SUPERSEDED (a rebase/cherry-pick
-    landed every line, `missing == 0`) is silent, and a branch carrying its own note
-    is DECLARED — silent too. Read-only; never raises.
+    that silence into a signal.
+
+    2026-12-31 (operator: the "close-on-merge" rule was only WRITTEN — five worktrees
+    sat open on branches already merged because nothing OBSERVED it). This check now
+    derives that observation. It emits THREE finding classes, all read-only and
+    authoritative:
+
+    * `evo.unmerged_branch` — a branch whose tip is NOT reachable from the checkout's
+      OWN branch (`repogit.unmerged_branches`), still carrying unmerged LINES
+      (`missing > 0`) and with NO `refs/notes/longrun` note. A branch already
+      SUPERSEDED (`missing == 0`) or one carrying a note is silent.
+    * `evo.merged_worktree_open` — a worktree (never the main checkout) whose branch is
+      ALREADY MERGED into the checkout's own branch, is CLEAN and has NO live owner —
+      a dangling merged WIP tree the harness closes itself (via
+      `repogit.sweep_worktrees`).
+    * `evo.worktree_idle_unmerged` — an UNMERGED worktree whose tip has been idle past
+      `runtime.worktree_idle_age_days` (default 3) with no note: actionable, never
+      auto-closed (merge it or abandon it explicitly).
+
+    A clean repo yields none. Read-only; never raises.
     """
+    root = repo_root or REPO_ROOT
+    issues: list[dict] = []
     try:
         from longrun.core import repogit
-        rep = repogit.unmerged_branches(repo_root or REPO_ROOT)
+        rep = repogit.unmerged_branches(root)
     except Exception:  # noqa: BLE001 — a git read must never break diagnostics
-        return []
-    if not rep.get("ok"):
-        return []
+        rep = {}
     base = str(rep.get("base") or "") or "the checkout's branch"
-    issues = []
-    for row in (rep.get("detail") or []):
-        name = str(row.get("name") or "")
-        if not name:
-            continue
-        missing = row.get("missing")
-        if missing == 0:                       # superseded: every line already in base
-            continue
-        if str(row.get("note") or "").strip():  # declared: the WHY travels with it
-            continue
-        _m = "?" if missing is None else str(missing)
+    unmerged_names: set[str] = set()
+    noted: set[str] = set()
+    if rep.get("ok"):
+        for row in (rep.get("detail") or []):
+            name = str(row.get("name") or "")
+            if not name:
+                continue
+            unmerged_names.add(name)
+            if str(row.get("note") or "").strip():  # declared: the WHY travels with it
+                noted.add(name)
+                continue
+            missing = row.get("missing")
+            if missing == 0:                       # superseded: every line already in base
+                continue
+            _m = "?" if missing is None else str(missing)
+            issues.append(_issue(
+                "evo.unmerged_branch", "warning",
+                "Branch %r is not merged and carries no note" % name,
+                "The branch %r is not reachable from %s and still carries %s unmerged "
+                "line(s) with no `refs/notes/longrun` note. Close it: merge it, or declare "
+                "it abandoned with a note (`git note_add`) saying why it stays unmerged."
+                % (name, base, _m),
+                "git:branch:%s" % name, panel="diagnostics"))
+    # (b) a worktree whose branch is ALREADY merged but still open (dangling WIP tree).
+    try:
+        from longrun.core import repogit as _rg
+        merged = _rg.merged_open_worktrees(root)
+    except Exception:  # noqa: BLE001 — never break diagnostics
+        merged = []
+    for row in merged:
+        name = str(row.get("branch") or "")
         issues.append(_issue(
-            "evo.unmerged_branch", "warning",
-            "Branch %r is not merged and carries no note" % name,
-            "The branch %r is not reachable from %s and still carries %s unmerged "
-            "line(s) with no `refs/notes/longrun` note. Close it: merge it, or declare "
-            "it abandoned with a note (`git note_add`) saying why it stays unmerged."
-            % (name, base, _m),
-            "git:branch:%s" % name, panel="diagnostics"))
+            "evo.merged_worktree_open", "warning",
+            "Worktree for %r is merged but still open" % name,
+            "The branch %r is already merged into %s and its worktree is clean with no "
+            "live owner — a dangling merged WIP tree. The harness closes it "
+            "automatically (`git worktree remove` + `git branch -d`, keeping the "
+            "restore tags)." % (name, base),
+            "git:worktree:%s" % name, panel="diagnostics"))
+    # (c) an UNMERGED worktree idle past the config-bound age, with no note.
+    idle_days = _worktree_idle_age_days()
+    if unmerged_names:
+        try:
+            from longrun.core import repogit as _rg2
+            wrep = _rg2.worktrees_report(root)
+        except Exception:  # noqa: BLE001 — never break diagnostics
+            wrep = {}
+        tg = str(wrep.get("target") or "")
+        idle_min = idle_days * 1440.0
+        for row in (wrep.get("worktrees") or []):
+            if row.get("main"):
+                continue
+            name = str(row.get("branch") or "").strip()
+            if not name or name == tg or name not in unmerged_names or name in noted:
+                continue
+            age = row.get("age_min")
+            if not isinstance(age, int) or age < idle_min:
+                continue
+            issues.append(_issue(
+                "evo.worktree_idle_unmerged", "warning",
+                "Worktree for %r is unmerged and idle %s" % (name, _age_label(age)),
+                "The worktree of branch %r is not merged into %s and its tip has not "
+                "moved in %s (over the %g-day idle threshold). Merge it, or abandon it "
+                "explicitly: remove the worktree and declare why with a `refs/notes/longrun` "
+                "note." % (name, base, _age_label(age), idle_days),
+                "git:worktree:%s" % name, panel="diagnostics"))
     return issues
 
 

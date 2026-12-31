@@ -238,18 +238,23 @@ runtime:
   # deadline was the 1800 s idle wait above. Env LONGRUN_SHUTDOWN_BUDGET
   # overrides (tests). Bounds: [0, 60] enforced in core/restart.py.
   shutdown_budget_secs: 10
-  # 2026-12-26: diagnostics SELF-REMEDIATION for `service.stale` only
-  # (core/stale_remediation.py). When the running service is older than the
-  # code on disk, the harness restarts itself onto the current build via the
-  # ONE restart owner and re-verifies diagnostics reads clean. Guards: a
-  # cooldown between attempts and a max attempt count per rolling window,
-  # persisted across the restart. Any other diagnostics issue is reported,
-  # never acted on. enabled 0 = off.
+  # 2026-12-26: diagnostics SELF-REMEDIATION for the mechanically fixable
+  # issues (core/diagnostics_remediation.py): `service.stale` (the running
+  # service is older than the code on disk) is restarted onto the current build
+  # via the ONE restart owner, and a dangling clean+merged `evo.merged_worktree_open`
+  # worktree is swept away (`repogit.sweep_worktrees`); each is re-verified after
+  # the act. Guards: a cooldown between attempts and a max attempt count per
+  # rolling window (per code), persisted across the restart. Any other
+  # diagnostics issue is reported, never acted on. enabled 0 = off.
   stale_remediation_enabled: 1
   stale_remediation_interval_secs: 30
   stale_remediation_cooldown_secs: 600
   stale_remediation_max_attempts: 3
   stale_remediation_window_secs: 3600
+  # 2026-12-31: an UNMERGED worktree idle (tip age) past this many days, with no
+  # note, is a first-class `evo.worktree_idle_unmerged` diagnostics warning
+  # (actionable; never auto-closed). Read by diagnostics.worktree_issues.
+  worktree_idle_age_days: 3
   # 2026-12-26: /api/git/log is time-bounded with a last-good cache
   # (core/api_v02.git_log): a fresh payload is served from cache for
   # `git_log_cache_secs`; a computation that passes the deadline returns the

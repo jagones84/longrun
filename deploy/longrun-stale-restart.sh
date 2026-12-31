@@ -4,7 +4,7 @@
 # WHY (2026-12-26, measured live): `7ee5239d` merged at 15:12 while the service
 # had started at 15:01, so the process kept serving the PRE-merge build
 # (`dd723a9f`) for ~20 minutes until a human restarted it. The harness's own
-# self-heal (`core/stale_remediation.py`, started from `httpapi.main`) WOULD have
+# self-heal (`core/diagnostics_remediation.py`, started from `httpapi.main`) WOULD have
 # detected `service.stale` and restarted — but it is IMPORTED AT PROCESS START, so
 # a process serving a build that PREDATES the self-heal has no trigger at all:
 # the fix cannot bootstrap itself. A watchdog exists, but it deliberately acts

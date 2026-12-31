@@ -1398,6 +1398,46 @@ def sweep_worktrees(repo, dry_run=False):
                                                " (dry run)" if dry_run else "")}
 
 
+def merged_open_worktrees(repo, target=None):
+    """READ-ONLY: the CLEAN, non-main worktrees whose branch is ALREADY MERGED.
+
+    2026-12-31 (operator: the "close-on-merge" rule was only WRITTEN, so five
+    worktrees sat open on branches already merged into the integration branch
+    because NOTHING observed the rule). This is the DERIVED, authoritative answer
+    the diagnostics warning and the sweep preview both read — never a guess: a
+    worktree qualifies when it is NOT the main checkout, holds a real branch
+    different from the checkout's own, is CLEAN (no uncommitted files), has NO
+    live owner, and its branch tip is an ANCESTOR of the target branch. The
+    ancestry test (`merge-base --is-ancestor`) is the authority; `ahead == 0` is a
+    cheap prefilter (an ancestor always rides `ahead 0`), never the verdict. A
+    dirty, detached, live-owned, main or not-yet-merged tree is NEVER returned.
+    Read-only; returns the `worktrees_report` rows so callers share one shape.
+    """
+    rep = worktrees_report(repo, target=target)
+    if not rep.get("ok"):
+        return []
+    tg = str(rep.get("target") or "").strip()
+    if not tg:
+        return []
+    out = []
+    for row in rep.get("worktrees") or []:
+        if row.get("main"):
+            continue
+        b = str(row.get("branch") or "").strip()
+        if not b or b == tg:
+            continue
+        if int(row.get("dirty") or 0) != 0:
+            continue
+        if row.get("alive") is True:
+            continue
+        ahead = row.get("ahead")
+        if isinstance(ahead, int) and ahead > 0:
+            continue
+        if bool(_run(repo, ["merge-base", "--is-ancestor", b, tg]).get("ok")):
+            out.append(row)
+    return out
+
+
 def salvage_worktree(repo, path, reason=None, include_untracked=True):
     """Recover the UNCOMMITTED work left in a NON-RUNNING session's worktree.
 

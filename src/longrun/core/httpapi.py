@@ -350,9 +350,10 @@ def _bad_session_id(sid):
 def _boot_diagnostics_background(host=None):
     """2026-12-26: the diagnostics subsystem's boot work, on daemon threads.
 
-    (a) self-remediation of a `service.stale` build — restarted away and
-        re-verified by the harness itself, under cooldown/attempt guards
-        (core/stale_remediation.py);
+    (a) self-remediation of the mechanically fixable diagnostics issues — a
+        `service.stale` build restarted away (`service.stale`) and a dangling
+        merged worktree swept, each re-verified by the harness itself under
+        cooldown/attempt guards (core/diagnostics_remediation.py);
     (b) a warm compute of the bounded report cache — `/api/diagnostics` serves
         a last-good report behind a deadline, so the FIRST-ever report has no
         last-good to serve and the operator's first open after a restart read
@@ -363,8 +364,8 @@ def _boot_diagnostics_background(host=None):
 
     Never blocks boot: both run on their own daemon threads."""
     try:
-        from longrun.core import stale_remediation
-        stale_remediation.start_async()
+        from longrun.core import diagnostics_remediation
+        diagnostics_remediation.start_async()
     except Exception:  # noqa: BLE001
         pass
     try:
