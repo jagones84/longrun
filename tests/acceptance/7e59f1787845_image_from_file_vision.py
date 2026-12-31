@@ -65,8 +65,13 @@ _obs_text = ("[fs.read] exit=0 ok=True backend=host sandboxed=False\n"
 check("A1 extractor recognizes the observation `path:` line",
       agent._extract_image_paths(_obs_text) == [_img],
       agent._extract_image_paths(_obs_text))
-check("A2 a text file path line is NOT an image candidate",
-      agent._extract_image_paths("path: %s/notes.txt\n" % tmp) == [])
+_txt_path = os.path.join(tmp, "notes.txt")
+with open(_txt_path, "w", encoding="utf-8") as _f:
+    _f.write("hello\n")
+check("A2 an EXISTING text file on a `path:` line is NOT an image candidate",
+      agent._extract_image_paths("[fs.read] x\npath: %s\n" % _txt_path) == [])
+check("A2b a bare `path:` line outside an observation is NOT extracted",
+      agent._extract_image_paths("path: %s\n" % _img) == [])
 
 # ------------------------------------------- B: same owner as attachments --
 _orig_vision = agent.model_supports_vision
@@ -121,11 +126,24 @@ finally:
         pass
 
 # ----------------------------------------------- D: idempotent re-entry --
-_once = agent._inject_vision_blocks(
-    [{"role": "user", "content": "[harness] " + _obs_text}], "text:only")
-_twice = agent._inject_vision_blocks(_once, "text:only")
-check("D1 a second pass does not stack a second vision note",
-      _twice == _once, _twice)
+_orig2 = agent.model_supports_vision
+try:
+    agent.model_supports_vision = lambda _m: False
+    _once = agent._inject_vision_blocks(
+        [{"role": "user", "content": "[harness] " + _obs_text}], "text:only")
+    _twice = agent._inject_vision_blocks(_once, "text:only")
+    check("D1 text-only: a second pass does not stack a second vision note",
+          _twice == _once, _twice)
+    agent.model_supports_vision = lambda _m: True
+    _v1 = agent._inject_vision_blocks(
+        [{"role": "user", "content": "[harness] " + _obs_text}], "vision:model")
+    _v2 = agent._inject_vision_blocks(_v1, "vision:model")
+    _n1 = sum(1 for b in (_v1[-1].get("content") or []) if isinstance(b, dict) and b.get("type") == "image_url")
+    _n2 = sum(1 for b in (_v2[-1].get("content") or []) if isinstance(b, dict) and b.get("type") == "image_url")
+    check("D2 vision: a second pass does not duplicate image_url blocks",
+          _n1 == 1 and _n2 == 1, (_n1, _n2))
+finally:
+    agent.model_supports_vision = _orig2
 
 print("---")
 ok = sum(results)

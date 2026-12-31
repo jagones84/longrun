@@ -1353,7 +1353,18 @@ def _fs_read(args, run_id):
             # that line into image blocks for a vision model through the
             # SAME owner as chat attachments (_inject_vision_blocks). Failing
             # here hid the pixels behind an error before they could be seen.
-            if os.path.splitext(path)[1].lower() in getattr(_docio, "IMAGE_EXT", set()):
+            _is_img = os.path.splitext(path)[1].lower() in getattr(_docio, "IMAGE_EXT", set())
+            if _is_img:
+                try:
+                    with open(path, "rb") as _f:
+                        _head = _f.read(16)
+                    _is_img = (_head.startswith(b"\x89PNG") or _head.startswith(b"\xff\xd8")
+                               or _head.startswith((b"GIF87a", b"GIF89a"))
+                               or _head.startswith(b"BM")
+                               or (_head[:4] == b"RIFF" and _head[8:12] == b"WEBP"))
+                except OSError:
+                    _is_img = False
+            if _is_img:
                 _remember_read(path)
                 return {"ok": True, "path": path, "content": "",
                         "engine": res.get("engine"),
