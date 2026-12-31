@@ -118,21 +118,31 @@ _oneline = fn(GIT, "_gitOneLine")
 _set = fn(GIT, "_gitSetOneLine")
 check("A4 one getter + one setter own the mode (no second truth scattered)",
       bool(_oneline) and bool(_set), (_oneline[:160], _set[:160]))
-check("A5 the click toggles (a click and a re-click flip the same flag)",
-      "_gitSetOneLine(!_gitOneLine())" in GIT or "_gitSetOneLine(!" in fn(GIT, "_gitToggleOneLine"),
+# INTENT CHANGE 2026-12-31 (operator: "now three modes of display decided by subsequent
+# clicks on that icon"): the boolean became a three-state cycle wrap -> one-line ->
+# dense -> wrap. The boolean helpers (`_gitOneLine`/`_gitSetOneLine`/`_gitToggleOneLine`)
+# stay as the cycle's read/write face, so this pin's A/B/F/G sections keep driving the
+# same door; A5/B1/B3 and the node harnesses below are re-pointed at the mode functions
+# they now delegate to. The dense geometry itself is pinned in
+# c7d4e8a1b902_graph_dense_third_mode_and_frameless_toggle.py.
+check("A5 the click cycles the mode (wrap -> one-line -> dense -> wrap)",
+      "_gitCycleMode()" in fn(GIT, "_gitToggleOneLine")
+      and "_GIT_MODES" in GIT and '"dense"' in GIT,
       fn(GIT, "_gitToggleOneLine")[:200])
 check("A6 the bar has ONE wire() entry for it (no hand-rolled second listener)",
       'wire("[data-git-oneline]"' in GIT, "")
 
 # --------------------------------------------------------- B · state is persistent
+_mode_get = fn(GIT, "_gitMode")
+_setmode = fn(GIT, "_gitSetMode")
 check("B1 the choice survives a reload (localStorage, one key)",
-      "localStorage.setItem(" in _set and "localStorage.getItem(" in _oneline,
-      (_oneline[:200], _set[:200]))
+      "localStorage.setItem(" in _setmode and "localStorage.getItem(" in _mode_get,
+      (_mode_get[:200], _setmode[:200]))
 check("B2 the key is namespaced like the panel's others (sf_git_*)",
       re.search(r'_GIT_ONELINE_KEY\s*=\s*"sf_git_[a-z_]+"', GIT) is not None,
       GIT[GIT.find("_GIT_ONELINE_KEY"):GIT.find("_GIT_ONELINE_KEY") + 80])
 check("B3 a corrupt/absent stored value degrades to WRAP (never throws)",
-      "try" in _oneline, _oneline[:200])
+      "try" in _mode_get and 'return "wrap"' in _mode_get, _mode_get[:200])
 
 # ------------------------------------------- C · one line: nothing wraps, nothing hides
 # the MODE's own rules: from the first `.gitsc.git-oneline` SELECTOR to the sentinel the
@@ -231,6 +241,10 @@ _js = (
     # the module's own key const must ride along: without it the getter/setter's try/catch
     # swallows a ReferenceError and the harness silently reads "wrap" for ever.
     + "const _GIT_ONELINE_KEY = \"sf_git_oneline\";\n"
+    + "const _GIT_MODES = [\"wrap\", \"oneline\", \"dense\"];\n"
+    + "function _gitMode() " + fn(GIT, "_gitMode") + "\n"
+    + "function _gitSetMode(mode) " + fn(GIT, "_gitSetMode") + "\n"
+    + "function _gitCycleMode() " + fn(GIT, "_gitCycleMode") + "\n"
     + "function _gitOneLine() " + fn(GIT, "_gitOneLine") + "\n"
     + "function _gitSetOneLine(on) " + fn(GIT, "_gitSetOneLine") + "\n"
     + "function _gitPaintOneLine() " + fn(GIT, "_gitPaintOneLine") + "\n"
@@ -279,6 +293,10 @@ _js2 = (
     "function $(id){ return { classList: { toggle: (c, on) => _cls.push(c + ':' + !!on) } }; }\n"
     "function _gitRender(){ _cls.push('render'); }\n"
     "const _GIT_ONELINE_KEY = 'sf_git_oneline';\n"
+    "const _GIT_MODES = ['wrap', 'oneline', 'dense'];\n"
+    + "function _gitMode() " + fn(GIT, "_gitMode") + "\n"
+    + "function _gitSetMode(mode) " + fn(GIT, "_gitSetMode") + "\n"
+    + "function _gitCycleMode() " + fn(GIT, "_gitCycleMode") + "\n"
     + "function _gitOneLine() " + fn(GIT, "_gitOneLine") + "\n"
     + "function _gitSetOneLine(on) " + fn(GIT, "_gitSetOneLine") + "\n"
     + "function _gitPaintOneLine() " + fn(GIT, "_gitPaintOneLine") + "\n"
@@ -287,7 +305,8 @@ _js2 = (
     "const out = {};\n"
     "out.before = _gitOneLine(); onClick(); out.afterOne = _gitOneLine();\n"
     "out.cls1 = _cls.slice(); out.stored1 = store['sf_git_oneline'];\n"
-    "_cls.length = 0; onClick(); out.afterTwo = _gitOneLine(); out.cls2 = _cls.slice();\n"
+    "_cls.length = 0; onClick(); out.afterTwo = _gitOneLine(); out.modeTwo = _gitMode(); out.cls2 = _cls.slice(); out.stored2 = store['sf_git_oneline'];\n"
+    "_cls.length = 0; onClick(); out.afterThree = _gitOneLine(); out.modeThree = _gitMode(); out.cls3 = _cls.slice();\n"
     "console.log(JSON.stringify(out));\n"
 )
 _r2 = subprocess.run(["node", "-e", _js2], capture_output=True, text=True, timeout=30)
@@ -302,9 +321,14 @@ check("G2 node: one click flips the state ON, paints the class and stores the ke
       bool(_o2) and _o2.get("before") is False and _o2.get("afterOne") is True
       and "git-oneline:true" in str(_o2.get("cls1")) and _o2.get("stored1") == "1"
       and "render" in str(_o2.get("cls1")), _o2)
-check("G3 node: the second click flips it back OFF (the toggle is symmetric)",
-      bool(_o2) and _o2.get("afterTwo") is False
-      and "git-oneline:false" in str(_o2.get("cls2")), _o2)
+# INTENT CHANGE 2026-12-31: the second click no longer flips back OFF — it advances
+# one-line -> DENSE (still compact, `git-oneline` class off, `git-dense` on, stored
+# 'd'); the THIRD click completes the cycle back to wrap.
+check("G3 node: the second click advances to DENSE, the third returns to wrap",
+      bool(_o2) and _o2.get("afterTwo") is True and _o2.get("modeTwo") == "dense"
+      and "git-oneline:false" in str(_o2.get("cls2"))
+      and "git-dense:true" in str(_o2.get("cls2")) and _o2.get("stored2") == "d"
+      and _o2.get("afterThree") is False and _o2.get("modeThree") == "wrap", _o2)
 
 print("\n---\nb7c2e5a91f44: %d/%d PASS" % (sum(R), len(R)))
 sys.exit(0 if all(R) else 1)
