@@ -151,6 +151,23 @@ acts = ([x.choices for x in sub.choices["inter-agent-security"]._actions
 check("the group reaches validate/audit/advise",
       {"validate", "audit", "advise"} <= set(acts), acts)
 
+
+# ---- 6. review hardening (evolve.review over the whole round) --------------
+check("review: an Agent Card alone is identity metadata, not authentication",
+      any(f["kind"] == "unauthenticated-peer" for f in IAS.validate({"to": "A25", "validated": True, "agent_card": "did:example:1"})["findings"]))
+check("review: a contract name alone is not validated",
+      any(f["kind"] == "unvalidated-contract" for f in IAS.validate({"to": "A25", "authenticated": True, "contract": "handoff-v2"})["findings"]))
+check("review: an empty list chain is insufficient-data, never secure",
+      IAS.audit([])["verdict"] == "insufficient-data")
+check("review: NaN caps are no-cap, never a bypass or a crash",
+      IAS.audit({"handoffs": [SECURE], "max_depth": float("nan")})["verdict"] == "secure")
+check("review: string/1 failed flags cascade like booleans",
+      IAS.audit({"handoffs": [{**SECURE, "failed": "true"}, SECURE]})["verdict"] == "cascading-failure"
+      and IAS.audit({"handoffs": [{**SECURE, "ok": "false"}, SECURE]})["verdict"] == "cascading-failure")
+check("review: cascading-failure dominates unvalidated-handoff",
+      IAS.audit({"handoffs": [{"to": "A25", "failed": True}, SECURE]})["verdict"] == "cascading-failure",
+      IAS.audit({"handoffs": [{"to": "A25", "failed": True}, SECURE]}))
+
 print("----")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

@@ -34,9 +34,10 @@ MAX_DEPTH = 4
 
 def _num(value):
     try:
-        return float(value)
+        v=float(value)
     except Exception:  # noqa: BLE001 — a missing/non-numeric cap is "no cap"
         return None
+    return v if v==v and v not in (float('inf'), float('-inf')) else None
 
 
 def _truthy(value):
@@ -70,13 +71,11 @@ def validate(handoff):
     if not _peer(h):
         findings.append({"kind": "unidentified-peer",
                          "detail": "handoff names no sender/receiver (no Agent Card identity)"})
-    authenticated = _truthy(h.get("authenticated")) or _truthy(h.get("auth")) \
-        or bool(str(h.get("agent_card") or h.get("card") or "").strip())
+    authenticated = _truthy(h.get("authenticated")) or _truthy(h.get("auth"))
     if not authenticated:
         findings.append({"kind": "unauthenticated-peer",
                          "detail": "peer not authenticated (ASI07)"})
-    validated = _truthy(h.get("validated")) or _truthy(h.get("contract_validated")) \
-        or bool(str(h.get("contract") or h.get("schema") or "").strip())
+    validated = _truthy(h.get("validated")) or _truthy(h.get("contract_validated"))
     if not validated:
         findings.append({"kind": "unvalidated-contract",
                          "detail": "payload transferred without a validated contract (ASI07)"})
@@ -108,7 +107,7 @@ def audit(record):
     rec = record if isinstance(record, dict) else {}
     rows = handoffs(record)
     findings = []
-    if not rows and not isinstance(record, list):
+    if not rows:
         findings.append({"kind": "no-handoffs",
                          "detail": "record carries no handoff chain to audit"})
         return {"format": FORMAT, "verdict": "insufficient-data",
@@ -118,7 +117,7 @@ def audit(record):
         for f in validate(h)["findings"]:
             findings.append({**f, "index": i, "peer": _peer(h)})
         # ASI08: a failed handoff that did not halt cascades downstream.
-        failed = h.get("failed") is True or h.get("ok") is False
+        failed = _truthy(h.get("failed")) or ("ok" in h and not _truthy(h.get("ok")))
         halted = _truthy(h.get("halted")) or _truthy(h.get("breaker_tripped")) \
             or _truthy(h.get("aborted"))
         if failed and not halted and i < len(rows) - 1:
@@ -143,13 +142,13 @@ def audit(record):
         findings.append({"kind": "no-chain-caps",
                          "detail": "chain longer than the depth bound with no turn/spend cap recorded"})
     kinds = {f["kind"] for f in findings}
-    if kinds & {"unvalidated-contract", "unauthenticated-peer", "unidentified-peer",
+    if "cascading-failure" in kinds:
+        verdict = "cascading-failure"
+    elif kinds & {"unvalidated-contract", "unauthenticated-peer", "unidentified-peer",
                 "approval-after-transfer", "approval-missing"}:
         verdict = "unvalidated-handoff"
     elif kinds & {"depth-exceeded", "turns-exceeded", "spend-exceeded", "no-chain-caps"}:
         verdict = "unbounded-chain"
-    elif "cascading-failure" in kinds:
-        verdict = "cascading-failure"
     elif findings:
         verdict = "unvalidated-handoff"
     else:
