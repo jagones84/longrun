@@ -293,6 +293,10 @@
   table.at td.acell .actx{flex:0 0 auto;font-size:10px;color:var(--dim);
     border:1px solid var(--line);border-radius:6px;padding:0 4px;font-variant-numeric:tabular-nums}
   table.at td.acell .actx.hot{color:var(--warn,var(--acc));border-color:var(--warn,var(--acc))}
+  /* 2026-12-31 (operator, phone screenshot: the "Call X when …" line wrapped to ~8
+     lines and made every agent row 160px tall): the trigger lives in the row's own
+     expanded body, the ONE place it may cost layout. */
+  table.at td.acell .atrig-full{white-space:normal;overflow-wrap:anywhere;margin-top:2px}
   /* 9063761dd8c2: a ⋮ is a GLYPH, not a framed button — the frame cost ~6px on every row. */
   .btn.ghost.mini.dots{border:0;background:transparent;padding:0;width:20px;min-width:20px;height:22px;
     display:inline-flex;align-items:center;justify-content:center;color:var(--dim)}
@@ -622,11 +626,18 @@
   .wpbox .wp{font-size:11px}
   .wpbox .wp-files{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--txt)}
   .wpbox .wp-none{color:var(--dim);font-size:11px;font-style:italic}
-  /* 452bdeda0f29 (IS-2): the jobs BOARD — one column per status, horizontally scrollable.
-     Cards reuse the `.job`/`.job-item` anatomy, so the shared row handlers (select,
-     expand, ⋮ menu, right-click) wire them with no second code path. */
-  .jobboard{display:flex;gap:8px;overflow-x:auto;padding:8px;align-items:flex-start}
-  .jobboard .jcol{flex:0 0 176px;min-width:176px;background:var(--panel2);
+  /* 452bdeda0f29 (IS-2): the jobs BOARD — one column per status. Cards reuse the
+     `.job`/`.job-item` anatomy, so the shared row handlers (select, expand, ⋮ menu,
+     right-click) wire them with no second code path.
+     2026-12-31 (operator, phone screenshot: "the board columns render EMPTY" —
+     measured at 390px: 7 columns × 176px = 1296px of content in a 379px panel, so
+     only the two EMPTY columns (created, blocked) were on screen while all the jobs
+     sat off-screen to the right; the panel read as empty). The columns now WRAP and
+     share the width: they shrink to fit one row when the panel is wide, and stack
+     full-width when it is narrow, so every status and every card is reachable by one
+     vertical scroll — no column and no job is hidden, no horizontal scroll needed. */
+  .jobboard{display:flex;gap:8px;flex-wrap:wrap;overflow-x:visible;padding:8px;align-items:flex-start}
+  .jobboard .jcol{flex:1 1 176px;min-width:0;background:var(--panel2);
     border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .jobboard .jcol-h{display:flex;align-items:center;justify-content:space-between;gap:6px;
     padding:5px 8px;font-size:10px;letter-spacing:.04em;text-transform:uppercase;

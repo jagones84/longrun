@@ -1020,6 +1020,19 @@
   button:active { transform: translateY(1px); }
   button.ghost { background: transparent; border: 1px solid var(--line-2); color: var(--dim); font-weight: 500; padding: 6px 11px; }
   button.ghost:hover { color: var(--txt); border-color: var(--acc); }
+  /* 2026-12-31 (operator, phone screenshots: "icon buttons sit in bordered square
+     frames that waste room — see the Changes row actions and panel toolbars"): an
+     ICON-ONLY control is a GLYPH. It keeps its box, its size and its hit area, but
+     paints NO resting frame; the frame appears on hover/focus — exactly how the
+     Orbit deck's `.btn.ghost` and this app's own topbar icons already read. A
+     `button.ghost` WITH a text label keeps its frame. */
+  button.ghost.ed-ok, button.ghost.ed-no,
+  .gitsc .gitrow .gita, .gitsc .gita.git-ic, .cs-tab { border-color: transparent; }
+  button.ghost.ed-ok:hover, button.ghost.ed-no:hover,
+  .gitsc .gitrow .gita:hover, .gitsc .gita.git-ic:hover, .cs-tab:hover,
+  button.ghost.ed-ok:focus-visible, button.ghost.ed-no:focus-visible,
+  .gitsc .gitrow .gita:focus-visible, .gitsc .gita.git-ic:focus-visible,
+  .cs-tab:focus-visible { border-color: var(--line-2); }
   /* JAG-159: the settings gear gets an accent (copper) border so it stands out. */
   /* 5fe07bb7a727 (operator: "make a bit smaller the setting gear and remove that frame"):
      the gear is a frameless glyph like the other icon controls — 26px, no border, a
