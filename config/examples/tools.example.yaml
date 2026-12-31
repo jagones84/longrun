@@ -65,6 +65,7 @@ runtime:
   stale_remediation_cooldown_secs: 600
   stale_remediation_max_attempts: 3
   stale_remediation_window_secs: 3600
+  worktree_idle_age_days: 3
   git_log_deadline_secs: 10
   git_log_cache_secs: 10
   diagnostics_cache_secs: 5

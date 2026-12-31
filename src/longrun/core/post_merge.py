@@ -7,8 +7,8 @@ same-build restart or a fresh checkout can miss it). This module is the
 durable record `evolution.merge` writes on success: until a process started
 at/after the merge reads diagnostics, the obligation is pending and
 `diagnostics.service_freshness_issues` surfaces it as `service.stale` — the
-code the ONE existing watcher (`core/stale_remediation`) already remediates
-through the ONE restart owner. No second restart path exists here.
+code the self-remediation watcher (`core/diagnostics_remediation`) already
+remediates through the ONE restart owner. No second restart path exists here.
 
 State: `<data>/post_merge_pending.json` (runtime state, never source).
 """
