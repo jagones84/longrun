@@ -254,15 +254,50 @@ def stamp_set(repo, stamp, date):
         if not n:
             # Every file in the set carries a stamp; one a generator dropped (an
             # Archify deliver, measured 2026-12-27) is healed here instead of
-            # being left `missing-stamp`: after `<!DOCTYPE html>` for HTML/SVG,
-            # else at the very top (MD/JSON).
+            # being left `missing-stamp`: after the prolog (`<?xml …?>` or
+            # `<!DOCTYPE html>`), else at the very top (MD/JSON).
             comment = "<!-- %s -->" % line
-            cut = text.find("\n") + 1 if text.startswith("<!DOCTYPE") else 0
+            cut = _prolog_end(text)
             new = text[:cut] + comment + "\n" + text[cut:]
+        else:
+            new = _stamp_after_prolog(new)
         if new != text:
             _write_atomic(path, new)
             stamped.append(rel)
     return {"stamped": stamped, "refused": refused}
+
+
+def _prolog_end(text):
+    """Index just past the declaration a comment must FOLLOW, else 0.
+
+    An XML declaration must be the FIRST thing in the document: a comment put
+    above `<?xml …?>` makes the file unrenderable (Chrome refuses the SVG with
+    "XML declaration allowed only at the start of the document") — measured
+    2026-12-31 on `docs/diagrams/architecture.svg`, autodebug entry
+    20261231-1905. `<!DOCTYPE html>` is the same rule for HTML.
+    """
+    if text.startswith(("<?xml", "<!DOCTYPE")):
+        nl = text.find("\n")
+        return nl + 1 if nl != -1 else 0
+    return 0
+
+
+def _stamp_after_prolog(text):
+    """Move an `arch-stamp` comment that landed ABOVE the declaration.
+
+    A re-stamp rewrites the stamp text IN PLACE, so a file whose comment was
+    written before `<?xml …?>` stayed broken on every later restamp; this heals
+    that placement instead of only guarding new insertions.
+    """
+    lines = text.split("\n")
+    head = range(min(3, len(lines)))
+    stamp_at = next((i for i in head if "arch-stamp" in lines[i]), None)
+    decl_at = next((i for i in head
+                    if lines[i].startswith(("<?xml", "<!DOCTYPE"))), None)
+    if stamp_at is None or decl_at is None or stamp_at > decl_at:
+        return text
+    lines[decl_at], lines[stamp_at] = lines[stamp_at], lines[decl_at]
+    return "\n".join(lines)
 
 
 def _write_atomic(path, text):
