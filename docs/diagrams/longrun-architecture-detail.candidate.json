@@ -1,0 +1,1096 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Longrun - Agentic Harness Architecture, detailed (2026-12-19)",
+  "output": "longrun-architecture-detail.html",
+  "quality_profile": "standard",
+  "repository": {
+   "url": "https://github.com/jagones84/longrun.git",
+   "revision": "a3da9c5617144def2e6a16925e38dae5df0dc1b8"
+  }
+ },
+ "components": [
+  {
+   "id": "clients",
+   "type": "external",
+   "label": "Client",
+   "sublabel": "WebUI \u00b7 CLI",
+   "pos": [
+    1038.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "webui/index.html"
+    },
+    {
+     "path": "webui/console.html"
+    },
+    {
+     "path": "src/longrun/core/forge.py"
+    }
+   ]
+  },
+  {
+   "id": "telegram",
+   "type": "external",
+   "label": "Telegram",
+   "sublabel": "DM \u2192 session",
+   "pos": [
+    62.5,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/core/telegram/channel.py"
+    },
+    {
+     "path": "src/longrun/core/telegram/client.py"
+    },
+    {
+     "path": "src/longrun/core/telegram/binding.py"
+    }
+   ]
+  },
+  {
+   "id": "acp",
+   "type": "external",
+   "label": "Editor (ACP)",
+   "sublabel": "in-editor turns",
+   "pos": [
+    55.0,
+    1296.0
+   ],
+   "size": [
+    135.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/interop/acp.py"
+    }
+   ]
+  },
+  {
+   "id": "gateway",
+   "type": "security",
+   "label": "Gateway",
+   "sublabel": "HTTP + SSE",
+   "pos": [
+    311.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/core/server.py"
+    },
+    {
+     "path": "src/longrun/core/api_v02.py"
+    },
+    {
+     "path": "src/longrun/core/httpapi.py"
+    }
+   ]
+  },
+  {
+   "id": "sourcecontrol",
+   "type": "backend",
+   "label": "Source Control",
+   "sublabel": "diff \u00b7 commit",
+   "pos": [
+    1261.0,
+    1140.0
+   ],
+   "size": [
+    149.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/core/repogit.py"
+    }
+   ]
+  },
+  {
+   "id": "documents",
+   "type": "backend",
+   "label": "Documents",
+   "sublabel": "plan \u00b7 spec",
+   "pos": [
+    62.5,
+    1452.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/plan/docs.py"
+    }
+   ]
+  },
+  {
+   "id": "agentloop",
+   "type": "backend",
+   "label": "Agent Loop",
+   "sublabel": "think \u2192 act",
+   "pos": [
+    545.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/core/server.py"
+    },
+    {
+     "path": "src/longrun/agent/agent.py"
+    },
+    {
+     "path": "src/longrun/agent/subagent.py"
+    }
+   ]
+  },
+  {
+   "id": "orchestrate",
+   "type": "backend",
+   "label": "Orchestration",
+   "sublabel": "teams \u00b7 jobs",
+   "pos": [
+    775.0,
+    1452.0
+   ],
+   "size": [
+    142.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/orchestrate/jobs.py"
+    },
+    {
+     "path": "src/longrun/orchestrate/orchestration.py"
+    },
+    {
+     "path": "src/longrun/orchestrate/teams.py"
+    }
+   ]
+  },
+  {
+   "id": "sessionjobs",
+   "type": "backend",
+   "label": "Session Jobs",
+   "sublabel": "in-chat batch",
+   "pos": [
+    778.5,
+    48.0
+   ],
+   "size": [
+    135.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/agent/session_jobs.py"
+    }
+   ]
+  },
+  {
+   "id": "swarm",
+   "type": "backend",
+   "label": "Subagents",
+   "sublabel": "agency \u00b7 bridge",
+   "pos": [
+    786.0,
+    204.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/agent/swarm.py"
+    },
+    {
+     "path": "src/longrun/agent/agency.py"
+    },
+    {
+     "path": "src/longrun/agent/bridge.py"
+    }
+   ]
+  },
+  {
+   "id": "routines",
+   "type": "backend",
+   "label": "Routines",
+   "sublabel": "scheduled waves",
+   "pos": [
+    1038.0,
+    1452.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/orchestrate/routines.py"
+    }
+   ]
+  },
+  {
+   "id": "control",
+   "type": "backend",
+   "label": "Harness Control",
+   "sublabel": "budget \u00b7 best-N",
+   "pos": [
+    768.0,
+    360.0
+   ],
+   "size": [
+    156.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/plan/keepgoing.py"
+    },
+    {
+     "path": "src/longrun/plan/bestofn.py"
+    },
+    {
+     "path": "src/longrun/plan/verify.py"
+    }
+   ]
+  },
+  {
+   "id": "prompt",
+   "type": "backend",
+   "label": "Prompt",
+   "sublabel": "assembly",
+   "pos": [
+    1948.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/model/prompt.py"
+    },
+    {
+     "path": "src/longrun/agent/agent.py"
+    },
+    {
+     "path": "src/longrun/core/server.py"
+    }
+   ]
+  },
+  {
+   "id": "context",
+   "type": "backend",
+   "label": "Context engine",
+   "sublabel": "compaction",
+   "pos": [
+    2160.0,
+    1140.0
+   ],
+   "size": [
+    149.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/model/context_engine.py"
+    },
+    {
+     "path": "src/longrun/model/compaction_config.py"
+    }
+   ]
+  },
+  {
+   "id": "router",
+   "type": "cloud",
+   "label": "LLM Router",
+   "sublabel": "local + hosted",
+   "pos": [
+    2401.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/model/routing.py"
+    },
+    {
+     "path": "src/longrun/model/providers.py"
+    },
+    {
+     "path": "src/longrun/model/rllm.py"
+    }
+   ]
+  },
+  {
+   "id": "skills",
+   "type": "backend",
+   "label": "Skills & rules",
+   "sublabel": "steering",
+   "pos": [
+    48.0,
+    1608.0
+   ],
+   "size": [
+    149.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/memory/skills.py"
+    },
+    {
+     "path": "src/longrun/memory/rules.py"
+    }
+   ]
+  },
+  {
+   "id": "registry",
+   "type": "security",
+   "label": "Tool Registry",
+   "sublabel": "approval",
+   "pos": [
+    1027.0,
+    1296.0
+   ],
+   "size": [
+    142.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/tools/registry.py"
+    },
+    {
+     "path": "src/longrun/tools/approvals.py"
+    },
+    {
+     "path": "config/tools.yaml"
+    }
+   ]
+  },
+  {
+   "id": "hooks",
+   "type": "security",
+   "label": "Hooks",
+   "sublabel": "Pre/PostToolUse",
+   "pos": [
+    1275.5,
+    1296.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/tools/hooks.py"
+    },
+    {
+     "path": "config/hooks.yaml"
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "type": "backend",
+   "label": "Tool Executor",
+   "sublabel": "fs \u00b7 git \u00b7 web",
+   "pos": [
+    1502.0,
+    1296.0
+   ],
+   "size": [
+    142.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/tools/tools.py"
+    },
+    {
+     "path": "src/longrun/tools/edits.py"
+    },
+    {
+     "path": "src/longrun/tools/term.py"
+    }
+   ]
+  },
+  {
+   "id": "sandbox",
+   "type": "security",
+   "label": "Sandbox",
+   "sublabel": "docker \u00b7 bwrap",
+   "pos": [
+    1736.0,
+    1296.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/tools/sandbox.py"
+    }
+   ]
+  },
+  {
+   "id": "curation",
+   "type": "backend",
+   "label": "Curation",
+   "sublabel": "context \u00b7 bgjobs",
+   "pos": [
+    1736.0,
+    1452.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/tools/curation.py"
+    },
+    {
+     "path": "src/longrun/tools/bgjobs.py"
+    }
+   ]
+  },
+  {
+   "id": "store",
+   "type": "database",
+   "label": "Harness state",
+   "sublabel": "sessions \u00b7 graph",
+   "pos": [
+    775.0,
+    516.0
+   ],
+   "size": [
+    142.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/plan/taskgraph.py"
+    },
+    {
+     "path": "src/longrun/memory/memory.py"
+    },
+    {
+     "path": "src/longrun/memory/stores.py"
+    }
+   ]
+  },
+  {
+   "id": "workspace",
+   "type": "database",
+   "label": "Workspace",
+   "sublabel": "project files",
+   "pos": [
+    1513.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/util/paths.py"
+    },
+    {
+     "path": "src/longrun/memory/rules.py"
+    },
+    {
+     "path": "src/longrun/memory/skills.py"
+    }
+   ]
+  },
+  {
+   "id": "knowledge",
+   "type": "database",
+   "label": "Knowledge",
+   "sublabel": "FTS \u00b7 vectors",
+   "pos": [
+    1736.0,
+    1140.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/memory/knowledge.py"
+    },
+    {
+     "path": "src/longrun/memory/codeindex.py"
+    },
+    {
+     "path": "src/longrun/model/rerank.py"
+    }
+   ]
+  },
+  {
+   "id": "checkpoints",
+   "type": "database",
+   "label": "Checkpoints",
+   "sublabel": "snapshot \u00b7 rewind",
+   "pos": [
+    1034.0,
+    516.0
+   ],
+   "size": [
+    128.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/memory/checkpoints.py"
+    },
+    {
+     "path": "src/longrun/memory/rewind.py"
+    }
+   ]
+  },
+  {
+   "id": "matrix",
+   "type": "backend",
+   "label": "Matrix Runtime",
+   "sublabel": "dynamic code",
+   "pos": [
+    771.5,
+    672.0
+   ],
+   "size": [
+    149.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/core/matrix.py"
+    },
+    {
+     "path": "src/longrun/tools/matrix_guard.py"
+    }
+   ]
+  },
+  {
+   "id": "orbit",
+   "type": "backend",
+   "label": "Orbit deck",
+   "sublabel": "dispatch",
+   "pos": [
+    62.5,
+    1764.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/orbit/api.py"
+    },
+    {
+     "path": "src/longrun/orbit/orchestrator.py"
+    },
+    {
+     "path": "src/longrun/orbit/web/orbit.html"
+    }
+   ]
+  },
+  {
+   "id": "market",
+   "type": "backend",
+   "label": "Marketplace",
+   "sublabel": "catalogue",
+   "pos": [
+    58.5,
+    1920.0
+   ],
+   "size": [
+    128.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/core/market.py"
+    },
+    {
+     "path": "src/longrun/core/market_sync.py"
+    },
+    {
+     "path": "config/market.yaml"
+    }
+   ]
+  },
+  {
+   "id": "registries",
+   "type": "external",
+   "label": "ClawHub \u00b7 MCP",
+   "sublabel": "catalogues",
+   "pos": [
+    300.0,
+    1920.0
+   ],
+   "size": [
+    142.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "config/market.yaml"
+    }
+   ]
+  },
+  {
+   "id": "integrations",
+   "type": "external",
+   "label": "Integrations",
+   "sublabel": "Paperclip",
+   "pos": [
+    55.0,
+    2076.0
+   ],
+   "size": [
+    135.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/integrations/paperclip_adapter.py"
+    },
+    {
+     "path": "src/longrun/integrations/paperclip_bot.py"
+    }
+   ]
+  },
+  {
+   "id": "mcp",
+   "type": "messagebus",
+   "label": "MCP Bridge",
+   "sublabel": "external tools",
+   "pos": [
+    1275.5,
+    1452.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/interop/mcp.py"
+    },
+    {
+     "path": "src/longrun/interop/mcp_client.py"
+    },
+    {
+     "path": "src/longrun/interop/mcp_server.py"
+    }
+   ]
+  },
+  {
+   "id": "research",
+   "type": "backend",
+   "label": "Research",
+   "sublabel": "web-grounded",
+   "pos": [
+    786.0,
+    828.0
+   ],
+   "size": [
+    120.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/research/research.py"
+    },
+    {
+     "path": "src/longrun/research/executor.py"
+    }
+   ]
+  },
+  {
+   "id": "gen",
+   "type": "backend",
+   "label": "Generated surfaces",
+   "sublabel": "generate",
+   "pos": [
+    757.0,
+    984.0
+   ],
+   "size": [
+    178.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/gen/generate.py"
+    },
+    {
+     "path": "src/longrun/gen/surfaces.py"
+    }
+   ]
+  },
+  {
+   "id": "evolve",
+   "type": "backend",
+   "label": "Self-Evolution",
+   "sublabel": "mine \u00b7 promote",
+   "pos": [
+    48.0,
+    2232.0
+   ],
+   "size": [
+    149.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/util/skills_miner.py"
+    },
+    {
+     "path": "src/longrun/evolve/optimizer.py"
+    },
+    {
+     "path": "src/longrun/plan/heldout.py"
+    }
+   ]
+  },
+  {
+   "id": "improve",
+   "type": "backend",
+   "label": "Failure register",
+   "sublabel": "reproduce-or-revert",
+   "pos": [
+    289.0,
+    2232.0
+   ],
+   "size": [
+    164.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/util/improve.py"
+    }
+   ]
+  },
+  {
+   "id": "harness",
+   "type": "backend",
+   "label": "Harness evidence",
+   "sublabel": "checks \u00b7 execution",
+   "pos": [
+    289.0,
+    2388.0
+   ],
+   "size": [
+    164.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/harness/cycle.py"
+    },
+    {
+     "path": "src/longrun/harness/execution/whole.py"
+    },
+    {
+     "path": "src/longrun/harness/execution/snapshot.py"
+    }
+   ]
+  },
+  {
+   "id": "observe",
+   "type": "external",
+   "label": "Observability",
+   "sublabel": "metrics \u00b7 traces",
+   "pos": [
+    775.0,
+    1140.0
+   ],
+   "size": [
+    142.0,
+    60.0
+   ],
+   "sources": [
+    {
+     "path": "src/longrun/model/runmetrics.py"
+    },
+    {
+     "path": "src/longrun/model/otel_tracing.py"
+    },
+    {
+     "path": "src/longrun/util/runtree.py"
+    }
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "from": "clients",
+   "to": "gateway",
+   "label": "request"
+  },
+  {
+   "from": "telegram",
+   "to": "gateway",
+   "label": "DM"
+  },
+  {
+   "from": "acp",
+   "to": "gateway",
+   "label": "turn"
+  },
+  {
+   "from": "orbit",
+   "to": "orchestrate",
+   "label": "dispatch"
+  },
+  {
+   "from": "gateway",
+   "to": "agentloop",
+   "label": "turn"
+  },
+  {
+   "from": "clients",
+   "to": "sourcecontrol",
+   "label": "git"
+  },
+  {
+   "from": "sourcecontrol",
+   "to": "workspace",
+   "label": "repo"
+  },
+  {
+   "from": "integrations",
+   "to": "gateway",
+   "label": "team chat",
+   "labelDx": 40,
+   "labelDy": -20
+  },
+  {
+   "from": "documents",
+   "to": "prompt",
+   "label": "doc block"
+  },
+  {
+   "from": "agentloop",
+   "to": "control",
+   "label": "budget"
+  },
+  {
+   "from": "agentloop",
+   "to": "prompt",
+   "label": "assemble"
+  },
+  {
+   "from": "skills",
+   "to": "prompt",
+   "label": "steer"
+  },
+  {
+   "from": "prompt",
+   "to": "context",
+   "label": "history"
+  },
+  {
+   "from": "context",
+   "to": "router",
+   "label": "prompt"
+  },
+  {
+   "from": "router",
+   "to": "agentloop",
+   "label": "completion"
+  },
+  {
+   "from": "knowledge",
+   "to": "prompt",
+   "label": "chunks"
+  },
+  {
+   "from": "agentloop",
+   "to": "registry",
+   "label": "action"
+  },
+  {
+   "from": "control",
+   "to": "registry",
+   "label": "gated"
+  },
+  {
+   "from": "registry",
+   "to": "tools",
+   "label": "auto"
+  },
+  {
+   "from": "registry",
+   "to": "hooks",
+   "label": "hook"
+  },
+  {
+   "from": "hooks",
+   "to": "tools",
+   "label": "block"
+  },
+  {
+   "from": "tools",
+   "to": "sandbox",
+   "label": "shell"
+  },
+  {
+   "from": "tools",
+   "to": "curation",
+   "label": "curate"
+  },
+  {
+   "from": "tools",
+   "to": "agentloop",
+   "label": "result"
+  },
+  {
+   "from": "agentloop",
+   "to": "orchestrate",
+   "label": "dispatch"
+  },
+  {
+   "from": "agentloop",
+   "to": "sessionjobs",
+   "label": "batch"
+  },
+  {
+   "from": "agentloop",
+   "to": "swarm",
+   "label": "subagent"
+  },
+  {
+   "from": "orchestrate",
+   "to": "routines",
+   "label": "wave"
+  },
+  {
+   "from": "agentloop",
+   "to": "research",
+   "label": "goal"
+  },
+  {
+   "from": "research",
+   "to": "knowledge",
+   "label": "ingest"
+  },
+  {
+   "from": "agentloop",
+   "to": "gen",
+   "label": "generate"
+  },
+  {
+   "from": "gen",
+   "to": "gateway",
+   "label": "surface"
+  },
+  {
+   "from": "agentloop",
+   "to": "store",
+   "label": "state"
+  },
+  {
+   "from": "store",
+   "to": "checkpoints",
+   "label": "snapshot"
+  },
+  {
+   "from": "agentloop",
+   "to": "matrix",
+   "label": "code"
+  },
+  {
+   "from": "workspace",
+   "to": "knowledge",
+   "label": "index"
+  },
+  {
+   "from": "agentloop",
+   "to": "evolve",
+   "label": "runs"
+  },
+  {
+   "from": "evolve",
+   "to": "improve",
+   "label": "repair"
+  },
+  {
+   "from": "evolve",
+   "to": "harness",
+   "label": "cycle"
+  },
+  {
+   "from": "evolve",
+   "to": "agentloop",
+   "label": "promote"
+  },
+  {
+   "from": "registry",
+   "to": "mcp",
+   "label": "tool"
+  },
+  {
+   "from": "market",
+   "to": "registries",
+   "label": "mirror"
+  },
+  {
+   "from": "market",
+   "to": "registry",
+   "label": "install",
+   "labelDx": 40,
+   "labelDy": -20
+  },
+  {
+   "from": "agentloop",
+   "to": "observe",
+   "label": "events"
+  },
+  {
+   "from": "observe",
+   "to": "clients",
+   "label": "feed"
+  }
+ ]
+}
