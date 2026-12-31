@@ -945,7 +945,7 @@ def start_goal_turn(session_id, model=None, automatic=False):
 REMAINS_SENDER = "remains"
 
 
-def continue_remains_after_turn(sess, result=None, failed=False):
+def continue_remains_after_turn(sess, result=None, failed=False, since=None):
     """Continue the OPTIONAL REMAINS loop after this worker released its lock.
 
     2026-12-29 (operator: "iterative error minimization", OPTIONAL modality). A
@@ -994,6 +994,11 @@ def continue_remains_after_turn(sess, result=None, failed=False):
     if not _is_remains_continuation(sess):
         remains_loop.reset(sid)
     decision = remains_loop.decide(sid, text)
+    # 2026-12-31 (mandate): reconcile the turn's harness-OBSERVED failures with
+    # the agent's own closing block — a forgetful close must lose nothing. Any
+    # failure the block omits is appended to the items the loop consumes and
+    # filed in the autodebug register (see `_reconcile_remains_failures`).
+    decision = _reconcile_remains_failures(sid, text, decision, since=since)
     if not decision.get("continue"):
         reason = decision.get("reason")
         if reason == "remains_empty":
@@ -1017,6 +1022,49 @@ def continue_remains_after_turn(sess, result=None, failed=False):
             max_rounds=decision.get("max_rounds"),
             items=decision.get("items") or [])
     return dict(decision, turn=started.get("turn_id"))
+
+
+def _reconcile_remains_failures(sid, text, decision, since=None):
+    """Reconcile the turn's harness-OBSERVED failures with the agent's close.
+
+    2026-12-31 (mandate): the harness journals every tool result, so it KNOWS
+    the turn's failed calls — regardless of whether the model wrote a REMAINS
+    line about them. Any failure the closing block does NOT name is (a) appended
+    to the items the loop consumes, so a forgetful close still continues on it,
+    and (b) filed in the autodebug register (dedup by slug), so no observed
+    failure is lost even when the loop is OFF. A MISSING closing block while
+    failures occurred is filed as the loop's own blind spot. The convergence
+    rules (2026-12-30) and the register FORMAT are untouched. Never raises.
+    """
+    if not sid:
+        return decision
+    try:
+        from longrun.plan import remains_loop, remains_reconcile as _rr
+    except Exception:  # noqa: BLE001 — a missing module is simply no reconcile
+        return decision
+    try:
+        fails = _rr.turn_failures(sid, since=since)
+        rec = _rr.reconcile(text, fails)
+    except Exception:  # noqa: BLE001 — a reconcile hiccup must never break a turn
+        return decision
+    if not rec.get("missing"):
+        return decision
+    try:
+        from longrun.agent import agent as _agent
+        _agent.register_unreported_failures(sid, rec)
+    except Exception:  # noqa: BLE001 — a register write must never break a turn
+        pass
+    try:
+        publish("remains.unreported_failures", session=sid,
+                failures=len(rec["missing"]), blind_spot=rec.get("blind_spot"),
+                closing_block=rec.get("closing_block"),
+                items=rec.get("items") or [])
+    except Exception:  # noqa: BLE001 — the event must never break a turn
+        pass
+    if decision.get("continue") and rec.get("items"):
+        items = list(decision.get("items") or []) + rec["items"]
+        decision = dict(decision, items=items, message=remains_loop.message(items))
+    return decision
 
 
 def _is_remains_continuation(sess):
@@ -1360,6 +1408,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                     _existing["jid"] = jid
                     _existing["subjob"] = subjob
                     taskgraph.save(_existing)
+                _turn_since = time.time()   # window for the failure reconcile (mandate 2026-12-31)
                 goal_result = chat_once(sess, message, target, on_delta, trace=trace,
                                         on_event=_emit, autonomous=autonomous,
                                         plan_only=plan_only, goal_mode=goal_mode,
@@ -1513,7 +1562,8 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                             # headless caller) are excluded, and a goal turn is
                             # owned by the goal supervisor above.
                             try:
-                                continue_remains_after_turn(sess, result=goal_reply)
+                                continue_remains_after_turn(sess, result=goal_reply,
+                                                            since=_turn_since)
                             except Exception:  # noqa: BLE001 — never wedge a turn
                                 pass
                         # 2026-12-09: a steer/notice stranded by this turn must run.
