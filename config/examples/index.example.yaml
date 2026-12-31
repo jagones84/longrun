@@ -24,6 +24,9 @@ knowledge_max_file_kb: 25600
 knowledge_ignore: []
 url_max_kb: 51200
 image_caption_model: ''
+# JAG-490r2: how many tokens the vision model may spend describing ONE image
+# (a screenshot full of text needs room for the transcription, not 400 tokens).
+image_caption_max_tokens: 1200
 image_min_chars: 80
 embed_model: openrouter:openai/text-embedding-3-small
 embed_batch: 32
