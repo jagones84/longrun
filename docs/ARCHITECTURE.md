@@ -1995,10 +1995,14 @@ reverted. With `detail` stripped, `longrun-architecture.html`, its
 2026-12-31 (the workflow page to identical geometry).
 `longrun-architecture-detail.html` was re-rendered on 2026-12-31 too, to the
 SAME geometry as before (2561x2516, 126 text nodes, 90 edges, 0 numbered claim
-lines): its spec was recovered OUT OF the shipped page — the artifact carries
-every node (`data-node-*`) with its rect geometry and every edge
-(`data-edge-*`), so the 37-node candidate was rebuilt from it. All four
-diagrams are `detail`-free and current.
+lines), with its coverage restored to the full 37 source-referenced nodes / 86
+references. Its spec is now COMMITTED —
+`docs/diagrams/longrun-architecture-detail.candidate.json` (37 nodes, 90 edges,
+every node carrying its `sources`), and `.gitignore` carries a narrow exception
+so it ships: it was rebuilt out of the shipped page (`data-node-*` gives the
+geometry, `archify-source-evidence-data` the references) and used to live only
+in the gitignored `.agent/` scratch, which is how it got lost the first time.
+All four diagrams are `detail`-free and current.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
