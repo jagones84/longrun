@@ -1870,7 +1870,7 @@ def queue_active_issue_notes(session):
 
     Operator 2026-12-27: the diagnostics issues reach the agent only as a WebUI
     badge and a tool it must remember to call, so an agent that never calls
-    `harness.self {action:"diagnostics"}` never learns its infrastructure is
+    `self.diagnostics` never learns its infrastructure is
     broken. This turns the SAME last-good report the badge reads into one
     `[harness]` note, queued once at the NEXT turn's context — never mid-run, so
     a live turn is never interrupted. Re-notifies only when the issue SET
@@ -1899,12 +1899,12 @@ def queue_active_issue_notes(session):
             _ISSUE_SIG[session] = sig
         extra = len(codes) - _ISSUE_NOTE_CAP
         text = ("Auto-diagnostics: %d active issue(s) — %s%s. Fix them with "
-                'harness.self {action:"diagnostics"}.' %
+                'self.diagnostics.' %
                 (len(codes), "; ".join(codes[:_ISSUE_NOTE_CAP]),
                  (" (+%d more)" % extra) if extra > 0 else ""))
         _auto_queue(session, "diagnostics.active_issues", text,
                     {"code": "diagnostics.active_issues",
-                     "action": 'harness.self {action:"diagnostics"}'})
+                     "action": 'self.diagnostics'})
         return text
     except Exception:  # noqa: BLE001 — a note is additive, never load-bearing
         return None
