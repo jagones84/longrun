@@ -6579,11 +6579,105 @@ def _image_content_blocks(text, paths):
     return blocks
 
 
-def _inject_vision_blocks(msgs, model):
+def _vision_surrogate(paths):
+    """Machine captions for `paths` from the CONFIGURED vision model, or None.
+
+    A session whose model cannot read pixels must still be USABLE, not merely
+    told it is blind (2027-01-01: the operator's screenshots reached a text-only
+    session and the harness only appended a note TO THE MODEL — the operator saw
+    nothing and the agent answered about images it never saw). The harness asks
+    the `vision` role (config/routing.yaml, else config/index.yaml
+    `image_caption_model`) for a factual description plus a verbatim transcription
+    of the visible text, and hands that TEXT to the turn. No model is hardcoded:
+    with nothing configured this returns None and the caller warns instead.
+    """
+    try:
+        from longrun.model import routing as _routing
+        from longrun.model import vision as _vision
+        ref = _routing.vision_model()
+    except Exception:  # noqa: BLE001 — vision is optional, never a failure
+        return None
+    if not ref:
+        return None
+    out = []
+    for p in paths:
+        try:
+            cap = str(_vision.caption(p, ref) or "").strip()
+        except Exception:  # noqa: BLE001 — a caption is an enhancement
+            cap = ""
+        if cap:
+            out.append((p, cap))
+    return out or None
+
+
+#: (session, image set, reason) already announced — one notice per distinct
+#: degradation, never one per model call of the same turn.
+_VISION_NOTIFIED = set()
+
+
+def _vision_notice(sess, paths, model_ref, why, autodebug=True):
+    """Harness-side, deterministic observability for image attachments.
+
+    The harness OBSERVES an outcome the operator can act on, instead of trusting
+    the model to confess: a user-visible notice (`harness.inject`,
+    inject_kind="vision") so the degradation is SEEN in the chat, and — when the
+    operator's images reached the turn as text with no surrogate — an autodebug
+    entry, so the class is tracked until a vision model is configured.
+    Best-effort by design: observability must never break a turn.
+    """
+    sid = str((sess or {}).get("id") or "")
+    key = (sid, tuple(paths), why)
+    if key in _VISION_NOTIFIED:
+        return
+    _VISION_NOTIFIED.add(key)
+    msg = ("%d image attachment(s) — this session's model '%s' cannot read image "
+           "pixels (%s), so the images reached the turn as TEXT only."
+           % (len(paths), model_ref or "?", why))
+    try:
+        from longrun.core import events as _events
+        _events.publish("harness.inject", session=sid, inject_kind="vision",
+                        text=HARNESS_MARK + msg, role="user")
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    try:
+        if sess:
+            from longrun.memory.stores import persist_inject as _persist
+            _persist(sess, "vision", HARNESS_MARK + msg)
+    except Exception:  # noqa: BLE001 — a notice must never break a turn
+        pass
+    if not autodebug:
+        return
+    try:
+        _register_autodebug_crossing(
+            sid,
+            "vision-attachment-not-delivered-%s"
+            % (re.sub(r"[^a-z0-9]+", "-", str(model_ref or "unknown").lower())
+               .strip("-") or "unknown"),
+            1,
+            "Image attachment reached a session that cannot read its pixels",
+            msg,
+            "model=%s; attachments=%s; reason=%s"
+            % (model_ref or "?", ", ".join(paths)[:300], why),
+            "The agent reasons about images it never saw and the operator learns "
+            "it only from the chat text — a silent degradation.",
+            "The session model is not vision-capable and no vision surrogate is "
+            "configured (`routing.vision_model` empty).",
+            "Pin a `vision` role in config/routing.yaml (or config/index.yaml "
+            "image_caption_model) so the harness can caption attachments instead.",
+            "assemble_turn/_inject_vision_blocks",
+            failure_mode="incomplete_verification")
+    except Exception:  # noqa: BLE001 — registering must never break a turn
+        pass
+
+
+def _inject_vision_blocks(msgs, model, sess=None):
     """Give the CURRENT user message multimodal blocks when the model can see.
 
     Conservative on every axis: no image paths, a text-only model, or any bad
     file leaves `msgs` untouched (the plain-text note still reaches the model).
+    A model that cannot read pixels never degrades SILENTLY: the harness first
+    tries a configured vision SURROGATE (a machine caption per image), and,
+    failing that, shows the operator a notice and files an autodebug entry.
     """
     if not msgs:
         return msgs
@@ -6602,11 +6696,30 @@ def _inject_vision_blocks(msgs, model):
     except Exception:  # noqa: BLE001 — never block a turn on vision detection
         eff_model, can_see = model, False
     if not can_see:
+        sur = _vision_surrogate(paths)
+        out = list(msgs)
+        if sur:
+            body = "\n".join(
+                "--- image %d: %s (machine caption — not pixels) ---\n%s"
+                % (i + 1, p, cap) for i, (p, cap) in enumerate(sur))
+            note = ("\n\n[harness] %d image attachment(s). This session's model (`%s`) "
+                    "cannot read image pixels, so the harness had a vision model "
+                    "describe each one. The MACHINE CAPTIONS below are your ONLY view "
+                    "of the images — text, not the pixels themselves, so they may miss "
+                    "or misread details. Use them, and say plainly that they are "
+                    "captions.\n%s" % (len(paths), eff_model or "?", body))
+            _vision_notice(sess, paths, eff_model,
+                           "described by machine captions (text, not pixels)",
+                           autodebug=False)
+            out[-1] = dict(last, content=text + note)
+            return out
         # JAG-461: when the harness CANNOT deliver the pixels, say so to the model in
         # the turn itself. Otherwise a text-only session guesses (the live answer
         # "non ho capacità vision, mmproj va configurato" invented a cause). The image
         # stays a path the model cannot read; the note makes that explicit and the
         # model stops pretending.
+        _vision_notice(sess, paths, eff_model,
+                       "no vision-capable model and no vision surrogate configured")
         note = ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "
                 "deliver image pixels to this session's model (`%s` is not marked "
                 "vision-capable). You CANNOT see these images — say so plainly and never "
@@ -6614,7 +6727,6 @@ def _inject_vision_blocks(msgs, model):
                 "do NOT run OCR/shell tools on them: the harness does not index images and "
                 "any OCR guess would be a fabrication. To let the agent read them, switch "
                 "this session to a vision-capable model." % (len(paths), eff_model or "?"))
-        out = list(msgs)
         out[-1] = dict(last, content=text + note)
         return out
     blocks = _image_content_blocks(text, paths)
@@ -6624,6 +6736,8 @@ def _inject_vision_blocks(msgs, model):
         # (unreadable file, unsupported type, or over the size cap). Returning the
         # message silently left the model free to invent a description of a picture it
         # never received — the same failure the text-only note below prevents.
+        _vision_notice(sess, paths, eff_model,
+                       "vision-capable model, but every attachment was unusable")
         note = ("\n\n[harness] %d image attachment(s) were detected but could NOT be "
                 "attached (unreadable file, unsupported type, or larger than the %d MiB "
                 "cap). You did NOT receive them — say so plainly and never invent a "
@@ -6878,13 +6992,13 @@ def assemble_turn(sess, message, tool_ctx=None, model=None, autonomous=False):
             sys, transcript, eff_message, budget_tokens=context_budget(model),
             workspace=(sess or {}).get("workspace"),
             manifest=(sess or {}).get("tool_cards"), query=_query)
-        msgs = _inject_vision_blocks(msgs, model)
+        msgs = _inject_vision_blocks(msgs, model, sess=sess)
     except Exception:  # noqa: BLE001 — never block a turn on the context engine
         msgs = [{"role": "system", "content": sys}]
         msgs += [{"role": m["role"], "content": m["content"]}
                  for m in transcript[-20:]]
         msgs.append({"role": "user", "content": eff_message})
-        msgs, ctx_stats = _inject_vision_blocks(msgs, model), None
+        msgs, ctx_stats = _inject_vision_blocks(msgs, model, sess=sess), None
     try:
         from longrun.core import matrix as _mtx
         t_msgs = _mtx.call_hook("agent", "transform_turn", sess, msgs, message, default=msgs)
