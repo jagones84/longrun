@@ -728,6 +728,91 @@ try:
           "Goal verdict:" not in str(_bplain.get("result") or ""),
           str(_bplain.get("result"))[:120])
 
+    # ===== RS: RESUMING a goal_mode child keeps the flag (autodebug 20261231-1212)
+    # A parked child resumed through the chat action used to lose goal_mode (the
+    # caller passed an explicit False), and its pre-restart goal stayed `active`.
+    _STUB["mode"] = "complete"
+    _rs_sess = mk_session("RS-resume")
+    _rs_sp = SA.spawn("resumable goal child", parent_run_id=_rs_sess,
+                      session=_rs_sess, goal_mode=True)
+    _rs_sid = _rs_sp.get("subagent_id")
+    _rs_run1 = _rs_sp.get("run_id")
+    _col_rs1 = SA.collect(_rs_sid, timeout=30) or {}
+    _rec_rs1 = SA.load_record(_rs_sid) or {}
+    check("RS0 the goal_mode child completed its first run with a verified goal",
+          (_col_rs1.get("goal") or {}).get("verified") is True,
+          _col_rs1.get("goal"))
+
+    # RS1: resume THROUGH THE CHAT ACTION with NO goal_mode given — the flag must
+    # be inherited from the child record (this is the reported bug).
+    _rs_act = AG._apply_chat_subagent(
+        {"id": _rs_sess, "messages": []},
+        {"action": "subagent", "subagent_id": _rs_sid,
+         "aim": "continue the goal child"},
+        lambda kind, **kw: None)
+    _rec_rs2 = SA.load_record(_rs_sid) or {}
+    _rs_run2 = _rec_rs2.get("run_id")
+    check("RS1 a resumed goal_mode child (no flag given) runs in goal mode again",
+          _rec_rs2.get("goal_mode") is True
+          and _rec_rs2.get("goal_mode_requested") is True,
+          (_rec_rs2.get("goal_mode"), _rec_rs2.get("goal_mode_requested")))
+    check("RS1b the resumed run has its OWN durable goal record",
+          bool(_rs_run2) and _rs_run2 != _rs_run1
+          and G.load(_rs_run2 or "") is not None, (_rs_run1, _rs_run2))
+    check("RS1c the resumed child's record carries the goal VERDICT",
+          isinstance(_rec_rs2.get("goal_verdict"), dict)
+          and _rec_rs2["goal_verdict"].get("verified") is True,
+          _rec_rs2.get("goal_verdict"))
+    check("RS1d the chat answer names the goal verdict",
+          "Goal verdict:" in str(_rs_act or ""), str(_rs_act)[:140])
+
+    # RS2: the PRE-RESTART attempt's goal must NOT stay `active` for ever.
+    _rs_old = G.load(_rs_run1 or "") or {}
+    check("RS2 the previous attempt's goal is NOT left active after the resume",
+          str(_rs_old.get("status") or "") != "active",
+          _rs_old.get("status"))
+    check("RS2b it was closed honestly (completed if verified, else paused)",
+          _rs_old.get("status") in ("completed", "paused"), _rs_old.get("status"))
+
+    # RS3: the resume path also closes an UNVERIFIED orphan (paused, not active).
+    _rs3_sess = mk_session("RS-orphan")
+    _STUB["mode"] = "truncated"
+    _rs3 = SA.spawn("parked orphan child", parent_run_id=_rs3_sess,
+                    session=_rs3_sess, goal_mode=True)
+    SA.collect(_rs3.get("subagent_id"), timeout=30)
+    _rs3_run1 = _rs3.get("run_id")
+    check("RS3 the truncated attempt left an active (unverified) goal",
+          (G.load(_rs3_run1 or "") or {}).get("status") == "active",
+          (G.load(_rs3_run1 or "") or {}).get("status"))
+    _rs3_res = SA.resume(_rs3.get("subagent_id"), "continue after park") or {}
+    SA.collect(_rs3.get("subagent_id"), timeout=30)
+    _rs3_old = G.load(_rs3_run1 or "") or {}
+    check("RS3b an UNVERIFIED pre-resume goal is PAUSED, never left active",
+          _rs3_old.get("status") == "paused", _rs3_old.get("status"))
+    check("RS3c the resume carries goal_superseded on its result",
+          bool(_rs3_res.get("goal_mode"))
+          and isinstance((SA.load_record(_rs3.get("subagent_id")) or {})
+                         .get("goal_superseded"), dict),
+          (SA.load_record(_rs3.get("subagent_id")) or {}).get("goal_superseded"))
+    _STUB["mode"] = "complete"
+
+    # RS4: WITHOUT goal_mode a resume is unchanged (no goal record, no verdict).
+    _rs4_sess = mk_session("RS-plain")
+    _rs4 = SA.spawn("plain resumable child", parent_run_id=_rs4_sess,
+                    session=_rs4_sess)
+    SA.collect(_rs4.get("subagent_id"), timeout=30)
+    SA.resume(_rs4.get("subagent_id"), "plain follow-up")
+    _rs4_col = SA.collect(_rs4.get("subagent_id"), timeout=30) or {}
+    _rs4_rec = SA.load_record(_rs4.get("subagent_id")) or {}
+    check("RS4 a plain child resumed stays a plain brief (no goal_mode, no record)",
+          _rs4_rec.get("goal_mode") is False
+          and _rs4_col.get("goal") is None
+          and G.load(_rs4_rec.get("run_id") or "") is None,
+          (_rs4_rec.get("goal_mode"), _rs4_col.get("goal")))
+    import inspect as _inspect_rs
+    check("RS4b the card builder still carries the TRI-STATE flag logic",
+          "goal_mode_arg" in _inspect_rs.getsource(AG._apply_chat_subagent))
+
     # SJ4 (round 2, finding 3): the agent.py CARD BUILDER must carry goal_mode for
     # a flagged spec only — SJ.create/SJ.run alone never proved the card lane.
     import inspect as _insp

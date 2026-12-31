@@ -4764,10 +4764,25 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
         # backed GOAL LOOP over the aim as its OBJECTIVE (plan/goal.py, keyed on
         # the child's own run id). Absent: a plain brief, unchanged. STRICT parse
         # (one helper, both paths): the string "false"/"0" must NOT enable it.
-        goal_mode = _sub.goal_mode_flag(_act.get("goal_mode"))
-        if not goal_mode and isinstance(_args, dict):
-            goal_mode = _sub.goal_mode_flag(_args.get("goal_mode"))
+        # 2026-12-31 (autodebug 20261231-1212): TRI-STATE — None means the caller
+        # said nothing about goal_mode, so a RESUME inherits the child record's
+        # flag (a parked goal_mode child used to be resumed as a plain brief
+        # because this path passed an explicit False).
+        _gm_raw = _act.get("goal_mode")
+        _gm_given = "goal_mode" in _act
+        if _gm_raw is None and isinstance(_args, dict) and "goal_mode" in _args:
+            _gm_raw, _gm_given = _args.get("goal_mode"), True
+        goal_mode = _sub.goal_mode_flag(_gm_raw)
+        goal_mode_arg = goal_mode if _gm_given else None
         sid = recall or _sub.new_id()
+        if recall:
+            # A resume with no explicit flag inherits the child's own goal_mode
+            # (the record carries it) — never a silent downgrade to a plain brief.
+            goal_mode = (goal_mode_arg if goal_mode_arg is not None else
+                         _sub.goal_mode_flag((_sub.load_record(sid) or {})
+                                             .get("goal_mode")
+                                             or (_sub.load_record(sid) or {})
+                                             .get("goal_mode_requested")))
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
                        "role": role, "subagent_id": sid, "recalled": bool(recall),
@@ -4779,7 +4794,7 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                                   depth=_sub.depth_of(sess["id"]) + 1,
                                   role=role, session=sess["id"],
                                   on_event=on_event, worktree=worktree,
-                                  goal_mode=goal_mode) or {}
+                                  goal_mode=goal_mode_arg) or {}
         else:
             spawned = _sub.spawn(goal, parent_run_id=sess["id"], max_steps=max_steps,
                                  model=model, depth=_sub.depth_of(sess["id"]) + 1,
