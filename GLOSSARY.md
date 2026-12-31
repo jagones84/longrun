@@ -132,5 +132,5 @@ The isolation a shell call runs under, when a backend is enabled.
 _Avoid_: container.
 
 **Closing report**:
-A turn's final output, in one of exactly two shapes: **RESULT** (the value, plus the inputs actually opened) or **BLOCKED** (the missing input, named). The mechanical part is verified.
+A turn's final output, in one of three shapes, all real answers: **RESULT** (the value, plus the inputs actually opened), **BLOCKED** (the missing input, named) or **DECISION** (the request asks to choose: the trade-offs, then ONE recommendation). The mechanical part is verified.
 _Avoid_: answer, summary, final message.

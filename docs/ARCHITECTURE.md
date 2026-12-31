@@ -54,6 +54,7 @@ the process rather than of a component:
 - Safety model
 - Interfaces
 - Diagrams
+- Doc review
 - Entry points
 - Complete module inventory
 
@@ -548,7 +549,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 172 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 175 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them.
@@ -559,7 +560,7 @@ Layout (2026-11-20), by runtime role:
   the external-harness delegate — a session whose MODEL is a `kind: harness`
   provider runs its chat turn on that installed binary, and Longrun keeps the
   harness's own session id per session to resume it; tests inject a fake runner.
-* `harness/` root — the 42 modules the running app imports (live turn seams,
+* `harness/` root — the 43 modules the running app imports (live turn seams,
   read-only HTTP surfaces and their support, including `harness_evolution`
   (moved up from `checks/` on 2026-12-27: `util/improve.py` and
   `harness/checks/autodebug_register.py` reach its verdicts at runtime),
@@ -1947,7 +1948,6 @@ re-derived from it afterwards.
 | File | Ships | What it is |
 |---|---|---|
 | `architecture.svg` | **yes** | the figure the README embeds; one self-theming file (light and dark from the reader's own preference) |
-| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom |
 | `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, every module named in its block detail; verified 1:1 with the code by `scripts/arch_diagram_check.py` (414 modules, 29 blocks, 43 code edges, 62 connections) |
 | `longrun-architecture-detail.html` | no | the previous code-derived per-subsystem map (18 blocks), kept as the dense zoom view |
 | `longrun-turn-workflow.html` | no | one agent turn end to end: assemble → model → parse → gate → tool → observe → keepgoing |
@@ -1983,6 +1983,24 @@ Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 workflow), passing the profile the candidate declares; then re-export the image
 with `node <archify>/bin/export-svg.mjs docs/diagrams/longrun-architecture.html
 docs/diagrams/architecture.svg auto` (the self-theming variant).
+
+## Doc review
+
+A document in the review perimeter carries an `arch-stamp: commit=<C> date=<D>`
+line, and that stamp is a CLAIM ("revised against the code at this commit"). It
+may advance only with the review entry that backs it: a row of
+`docs/reviews.jsonl`, one JSON object per line, recording the commit range
+really examined plus the outcome (`updated`, `verified`, `deferred` with its
+reason). The perimeter, the drift threshold, the register path and the round's
+cadence are `config/docs.yaml` `doc_review`; the verdict logic is
+`src/longrun/harness/checks/doc_review.py` (pure), the live half
+`src/longrun/core/docreview.py`, the CLI `scripts/doc_review.py`, and the
+recurring owner the `doc-keeper` routine (`src/longrun/orchestrate/doc_keeper.py`).
+Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
+(the defect the checker exists for), `missing-stamp`, `unknown-distance`;
+generated files (the inventory HTML) are exempt. Surfaced as the
+`docs.stamp_unreviewed`, `docs.review_overdue` and `docs.never_reviewed`
+diagnostics. Procedure: skill `architecture-docs` §Review.
 
 ## Entry points
 

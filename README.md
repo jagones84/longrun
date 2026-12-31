@@ -10,11 +10,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
-<<<<<<< HEAD
 [![tests](https://img.shields.io/badge/battery-2112%2F2112%20tests-blue.svg)](#tests)
-=======
-[![tests](https://img.shields.io/badge/battery-2112%2F2112%20tests-blue.svg)](#tests)
->>>>>>> Experimental-Refactor
 
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
@@ -32,7 +28,7 @@ plus PyYAML: no framework to learn, no lock-in to any provider.
 | **Self-evolution** | The Matrix zone lets the harness extend itself live (tools, hooks, skills, rules); proven artifacts graduate into the protected Nucleous through verification gates. |
 | **Memory that lasts** | Session memory, a per-workspace codebase index, a shared Knowledge Base, and one compaction policy for manual and automatic summarization. |
 | **Honest costs** | Per-session model costs as exact provider charges, token-rate estimates, or explicitly unpriced calls — cached input included, attempts included. |
-| **Instruction discipline** | Every closing report is one of two shapes — **RESULT** with the inputs actually opened, or **BLOCKED** naming the missing input — and the harness checks the mechanical part (a cited path that does not exist is reported back). Measured on GAIA level 1 — 12 attachment-free questions, one model for both arms, official scorer, two identical runs — it answered **15/24** against **10/24** for openclaw; the gap was answer format, not reasoning. |
+| **Instruction discipline** | Every closing report is one of three shapes — **RESULT** with the inputs actually opened, **BLOCKED** naming the missing input, or **DECISION** with one recommendation when the request asks to choose — and the harness checks the mechanical part (a cited path that does not exist is reported back). Measured on GAIA level 1 — 12 attachment-free questions, one model for both arms, official scorer, two identical runs — it answered **15/24** against **10/24** for openclaw; the gap was answer format, not reasoning. |
 | **Deterministic quality** | Every behavior above is pinned by an isolated acceptance test (see the badge); the battery runs them all in seconds. |
 
 <p align="center">
@@ -613,11 +609,7 @@ The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
-<<<<<<< HEAD
 scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 2112/2112 tests
-=======
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 2112/2112 tests
->>>>>>> Experimental-Refactor
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
