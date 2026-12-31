@@ -408,16 +408,16 @@ def _continue_turnstate(sid, state):
 
 
 def _unkept_promise(sess):
-    """True when the transcript tail is the orphan sweep's OWN unkept promise.
+    """True when the transcript tail is the sweep's OWN unkept promise.
 
-    `reconcile_orphan_turns` closes a half-done turn with the notice "the
-    harness resumes it automatically when it can" as the LAST message. That
-    notice is a promise this function exists to keep (2026-12-18 incident,
-    pin 85a6a40346a7): a session still carrying it was never continued, so
-    its stamp is not a leftover to expire — whatever the stamp's age. The
-    resurrected sessions of 2026-12-20 did NOT end on the notice (their
-    tails were continuation markers or finished answers), so the staleness
-    bound below still drops those (pin 93c81b7537a6 C/F).
+    2026-12-31: the sweep no longer WRITES that notice (an interrupted turn
+    resumes in place, no banner) — but the transcripts of earlier boots still
+    end on it, so this guard stays for them: a session whose tail is the LEGACY
+    notice "the harness resumes it automatically when it can" was never
+    continued, so its stamp is not a leftover to expire — whatever the stamp's
+    age. The resurrected sessions of 2026-12-20 did NOT end on the notice (their
+    tails were continuation markers or finished answers), so the staleness bound
+    below still drops those (pin 93c81b7537a6 C/F).
     """
     msgs = (sess or {}).get("messages") or []
     if not msgs:
@@ -435,12 +435,38 @@ def _unkept_promise(sess):
     return any((m or {}).get("role") == "user" for m in msgs[:-1])
 
 
+def _write_cannot_resume(sess, reason):
+    """The ONE honest banner: an interrupted turn could NOT be resumed (2026-12-31).
+
+    Written ONLY when a resume is genuinely impossible (a deliberate stop, an
+    exhausted resume window) and it NAMES the exact reason — never for a
+    successful auto-resume, which needs no banner at all.
+    """
+    try:
+        from longrun.memory import stores as _stores
+        text = ("previous turn was interrupted by a service restart and could not "
+                "be resumed automatically (%s). Send a new message to continue."
+                % reason)
+        _stores.append_message(sess, "assistant", _stores.ERROR_PREFIX + text,
+                               meta={"error": True,
+                                     "error_detail": "interrupted-unresumable",
+                                     "interrupted": True})
+    except Exception:  # noqa: BLE001 — a notice must never break recovery
+        pass
+
+
 def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
             deliver=None, clear_after=True):
     """Resume the turns a restart interrupted.
 
     `load` / `active` / `deliver` are injectable so a test needs no server, no
     model and no session store. Returns a report; never raises.
+
+    This is the ONE owner of the honest "could not resume" banner (2026-12-31):
+    `stores.reconcile_orphan_turns` records the interruption but never banners,
+    because only THIS function knows whether a resume is genuinely impossible
+    (a deliberate stop / an exhausted resume window). When it is, the interrupted
+    turn gets exactly that message — never the ambiguous "if nothing follows".
     """
     rec = snapshot()
     stop = _consume_stop()
@@ -504,6 +530,18 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         # not fire on a much-later manual start) — the TRANSCRIPT stays intact,
         # so nothing is lost; the next user message starts a fresh turn.
         out["stopped"] = True
+        # 2026-12-31 (operator): an exhausted resume window is a resume that is
+        # GENUINELY impossible — the ONE case that earns the honest banner, and
+        # it names the real reason. A resumable interruption gets NO banner.
+        for _sid in sorted(rec):
+            try:
+                _sess = (load or _default_load)(_sid)
+            except Exception:  # noqa: BLE001 — an unreadable session is not work
+                _sess = None
+            _msgs = (_sess or {}).get("messages") or []
+            if _sess and _msgs and (_msgs[-1] or {}).get("role") == "user":
+                _write_cannot_resume(_sess,
+                                     "the service was stopped, not restarted")
         if clear_after:
             clear()
             try:
