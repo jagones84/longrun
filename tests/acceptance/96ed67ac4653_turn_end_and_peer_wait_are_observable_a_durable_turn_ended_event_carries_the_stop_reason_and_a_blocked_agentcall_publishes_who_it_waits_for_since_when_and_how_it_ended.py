@@ -120,6 +120,12 @@ try:
           and "J42" in seen[0][1].get("text", "")
           and seen[1][1].get("inject_kind") == "peer-wait-end"
           and "done" in seen[1][1].get("text", ""))
+    # Measured live: the first shipped wording printed the label twice
+    # ("J42 job (job J42)"). The operator reads this line in his chat, so the
+    # subject must be named ONCE.
+    check("B9 the peer-wait notice names its subject exactly once",
+          seen[0][1].get("text", "").count("J42") == 1
+          and seen[1][1].get("text", "").count("J42") == 1)
     seen.clear()
     _delivmod.wait_on = lambda mid, t, caller_session=None: {"state": "done", "ok": True}
     with _Pub():
