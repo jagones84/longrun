@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Pin autodebug 20261230-1445: bgjob handle survives restart via durable log."""
+"""c4d1e8a9b2f3 — pin autodebug 20261230-1445: bgjob handle survives restart via durable log.
+
+2027-01-01: this file was created (by hand) under the id `a1b2c3d4e5f6`, which
+another acceptance file already owned, and the collision guard failed the whole
+battery. It now carries its own id; `scripts/new_test.py` refuses to mint an id
+that is already in use.
+"""
 import os, sys, tempfile, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 from longrun.tools import bgjobs

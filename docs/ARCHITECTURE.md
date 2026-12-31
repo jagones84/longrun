@@ -4115,7 +4115,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/a13b688a0617_egress_allowlist.py`: `check`
 - `tests/acceptance/a1983ec7c099_live_voice_silent_death.py`: `_read_spa`, `_spa_tmp`, `check`, `between`
 - `tests/acceptance/a1b2c3d4e5f6_batch_subjob_carries_worktree_to_coder_spawn.py`: `check`, `fake_spawn`, `fake_collect`
-- `tests/acceptance/a1b2c3d4e5f6_bgjobs_post_restart_durable_log_fallback.py`
 - `tests/acceptance/a1b7590e4dfa_skill_secret_value_screen.py`: `check`, `kinds`
 - `tests/acceptance/a1cec1deb103_the_transcription_model_is_a_settings_key_with_a_live_picker_and_the_voice_overlay_is_its_one_writer.py`: `check`, `_StubWorker`, `_StubWorker.__init__`, `_StubWorker.stop`, `_StubWorker.transcribe`, `_fake_get_worker`
 - `tests/acceptance/a202cea80614_a10_copy_icon_per_chat_item.py`: `_read`, `check`
@@ -4407,6 +4406,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/c4a91e2b7d05_subagent_step_cap_matches_its_fallback.py`: `check`
 - `tests/acceptance/c4a9f21e7b83_402_affordable_metrics.py`: `check`, `_req`, `_402`, `fake_urlopen`, `always402`, `no_afford`
 - `tests/acceptance/c4b1d90e7a52_skill_chip_glyph_follows_the_name.py`: `_read`, `_block`, `check`, `svg`
+- `tests/acceptance/c4d1e8a9b2f3_bgjobs_post_restart_durable_log_fallback.py`
 - `tests/acceptance/c4d26e6d8dea_repair_lifecycle.py`: `check`, `session`
 - `tests/acceptance/c4da2b318a5b_harness_skill_admission.py`: `_read_spa`, `_spa_tmp`, `check`
 - `tests/acceptance/c4f39df00cea_openai_tools_emits_wire_unique_names_and_duplicate_tool_names_classify_fatal.py`: `check`, `fake_catalog`
