@@ -276,10 +276,12 @@ def enrich_categories(cats, attribution, base, rule_tokens=None):
     attribution proves carried — a file read by a relative path (the
     path scan needs a leading slash), a skill whose read output was
     offloaded (only its name survives, in the call). Such an item is
-    synthesized from its attribution key (files: only when the path is
-    a real file; web: only for http(s) keys — a search-query key is not
-    a source), so a tab shows everything its slice carries, not just
-    what the scans happened to see.
+    synthesized from its attribution key (files: every token-bearing
+    attributed path, flagged `exists` so a file deleted/moved after the
+    read is shown non-clickable instead of folded into the remainder;
+    web: only for http(s) keys — a search-query key is not a source),
+    so a tab shows everything its slice carries, not just what the
+    scans happened to see.
     Mutates and returns `cats`.
     """
     base = base or 0
@@ -291,6 +293,8 @@ def enrich_categories(cats, attribution, base, rule_tokens=None):
                 tok = (attribution.get("tools") or {}).get(it.get("label"), 0)
             elif kind == "files":
                 tok = (attribution.get("files") or {}).get(it.get("path"), 0)
+                if it.get("path"):
+                    it["exists"] = os.path.isfile(it["path"])
             elif kind == "skills":
                 tok = (attribution.get("skills") or {}).get(it.get("label"), 0)
             elif kind == "web":
@@ -317,10 +321,13 @@ def enrich_categories(cats, attribution, base, rule_tokens=None):
                 if not tok or key in have:
                     continue
                 if kind == "files":
-                    if not os.path.isfile(key):
-                        continue
+                    # Itemize every token-bearing attributed path, even one
+                    # deleted/moved since the read: its observation still
+                    # carries tokens. `exists` lets the UI render it
+                    # non-clickable instead of a broken data-open.
                     items.append({"label": os.path.basename(key),
-                                  "path": key})
+                                  "path": key,
+                                  "exists": os.path.isfile(key)})
                 elif kind == "web":
                     if not key.startswith(("http://", "https://")):
                         continue
