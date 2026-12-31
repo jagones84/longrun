@@ -5598,6 +5598,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
     # exist yet at this point).
     _say_first_item = None
     _say_sub_pending = [False]
+    # 2026-12-31: the subjob ids whose START frame already carried the narration.
+    # The persisted card of a subjob must carry the SAME narration its start frame
+    # did — never a sibling's (one narration, one card; see `_say_sub_card`).
+    _say_sub_given = {}
 
     def _say_for(it):
         if _say_first_item is not None and it is _say_first_item and say:
@@ -5612,6 +5616,12 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     _say_sub_pending[0] = False
                     return say or None
         return None
+
+    def _say_sub_card(spec):
+        """The narration for a subjob's PERSISTED card: exactly the one its start
+        frame received, `None` for every sibling. Storing the round's `say` on
+        EVERY subjob card painted the same sentence on all of them on reload."""
+        return _say_sub_given.get(str((spec or {}).get("id"))) or None
 
     def _one_tool(it):
         tc = _chat_tool_call(it, av02)
@@ -5826,7 +5836,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
         try:
             persist_tool_card(sess, tool, ok, args=args, result=obs,
                               exit_code=0 if ok else 1, node=node, after=after,
-                              data=sub.get("data"), say=(say or None))
+                              data=sub.get("data"), say=_say_for(it))
         except Exception:  # noqa: BLE001
             pass
         if repeat_guard is not None and ok and _bh:
@@ -5905,11 +5915,14 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                           "subagent_id": spec.get("recall_id") or None,
                           "recalled": bool(spec.get("recall_id"))}
                 if kind == "start":
+                    _s_say = _say_for_sub()
+                    if _s_say:
+                        _say_sub_given[str(spec.get("id"))] = _s_say
                     on_event("tool.call", session=sess["id"], tool="subagent",
                              args=dict(_brief, sj=spec.get("id"),
                                        label=spec.get("label"),
                                        deps=spec.get("deps") or []), inline=True,
-                             say=_say_for_sub())
+                             say=_s_say)
                     return
                 _ok = spec.get("status") == "done"
                 # 2026-12-14 (operator: a batch child killed by the anti-spin guard
@@ -5941,7 +5954,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                                       result=_out, exit_code=0 if _ok else 1,
                                       error=_err,
                                       backend="subagent", node=node, after=after,
-                                      say=(say or None))
+                                      say=_say_sub_card(spec))
                 except Exception:  # noqa: BLE001
                     pass
             # JAG-662: pass THIS turn's emitter down, so a batched child's frames
