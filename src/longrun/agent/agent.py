@@ -6546,6 +6546,14 @@ def _extract_image_paths(text):
             s = s[1:].strip()
         if s.startswith("file:"):
             s = s[len("file:"):].strip()
+        elif s.startswith("path:") and ("Observation for tool" in text or "[fs.read]" in text):
+            # Tool observations render a result path as its own `path: <abs>`
+            # line (tools.observation); an image read that way must reach a
+            # vision model exactly like an attachment, so the same extractor
+            # recognizes that one line shape too (extension+isfile still gate).
+            # Gated to observation text: a bare `path:` line in arbitrary
+            # quoted/user text must not trigger pixel delivery.
+            s = s[len("path:"):].strip()
         cand = s.strip().strip('"').strip("'")
         if not cand:
             continue
@@ -6689,6 +6697,15 @@ def _inject_vision_blocks(msgs, model, sess=None):
         return msgs
     paths = _extract_image_paths(text)
     if not paths:
+        return msgs
+    if any(m in text for m in ("You CANNOT see these images",
+                               "could NOT be attached",
+                               "cannot read image pixels",
+                               "machine caption \u2014 not pixels")):
+        # Already processed (a vision note / surrogate caption is appended):
+        # mid-turn re-entry on every model call must stay idempotent, never
+        # re-caption or stack a second note. The markers are the exact notes
+        # this function appends, never a bare substring of free text.
         return msgs
     try:
         eff_model = model or routing.pick("chat") or default_model()
@@ -10184,6 +10201,31 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
         if kind != "system" and persist:
             persist_inject(sess, kind, wire["content"], node=_cur_node(),
                            after=_after())
+        if kind == "observation":
+            # An image READ by a tool (fs.read path line in the observation)
+            # reaches a vision model exactly like a chat attachment: convert
+            # this live wire message AFTER the text persist above, so the
+            # session store keeps text only (never base64) while every later
+            # model call of THIS turn sends the pixels. Same owner as
+            # attachments — _inject_vision_blocks — never a second path.
+            try:
+                _conv = _inject_vision_blocks([msgs[-1]], model, sess=sess)
+                if _conv and isinstance(_conv[-1], dict):
+                    msgs[-1] = _conv[-1]
+            except Exception:  # noqa: BLE001 — vision must never break a turn
+                # Never degrade silently: if conversion itself fails, the
+                # model still gets an explicit cannot-see note on the wire.
+                try:
+                    _last = msgs[-1] if msgs else {}
+                    if isinstance(_last, dict) and isinstance(_last.get("content"), str) \
+                            and "You CANNOT see these images" not in _last["content"]:
+                        msgs[-1] = dict(_last, content=_last["content"] +
+                            "\n\n[harness] An image was read from disk but could NOT "
+                            "be delivered to this session's model. You CANNOT see "
+                            "these images \u2014 say so plainly and never invent a "
+                            "description.")
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _withdraw(content):
         """The harness dropped a message before the next model call (JAG-465 trim).
