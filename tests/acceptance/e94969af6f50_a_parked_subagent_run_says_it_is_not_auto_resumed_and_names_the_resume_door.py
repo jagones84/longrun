@@ -45,9 +45,9 @@ check("B4 the verdict still names the restart (not 'truncated')",
 
 # ---- C: the auto-resume sweep (2026-12-29) --------------------------------
 check("C1 subagent.py defines resume_parked", "def resume_parked(before=None, max_n=3, background=False" in sub)
-check("C2 it scans for termination == 'parked'", 'rec.get("termination") != "parked"' in sub)
-check("C3 it re-enters through the resume() door", "res = resume(sid, goal" in sub)
-check("C4 it is bounded and fail-open", "max_n" in sub and "never break boot" in sub)
+check("C2 it scans for termination == 'parked'", '_resumable(rec)' in sub and 'rec.get("termination") == "parked"' in sub)
+check("C3 it re-enters through the resume() door", '_box["res"] = resume(' in sub and "_resume_record(rec" in sub)
+check("C4 it is bounded and fail-open", "max_n" in sub and "Never raises" in sub)
 http = open(os.path.join(REPO, "src", "longrun", "core", "httpapi.py"), encoding="utf-8").read()
 check("C5 the boot path calls resume_parked", "_sub.resume_parked(" in http)
 check("C6 the boot path publishes the sweep result", 'publish("subagent.resume_parked"' in http)
