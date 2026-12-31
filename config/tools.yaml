@@ -314,6 +314,16 @@ runtime:
   # tool `observation` still reaches the model. A suppressed repeat still shows on
   # the feed with `repeat: true`. 0 or negative disables the bound.
   inject_identical_cap: 1
+  # 2026-12-31: the SELF-REPAIR loop's own knobs. `autodebug_reverify_enabled` is
+  # the corpus re-verification gate: on a janitor round's CLOSING step,
+  # `forge.py autodebug --reverify --run` re-runs the pins of the `--FIXED`
+  # entries and REOPENS (in place) any whose pin fails; `autodebug_reverify_max_pins`
+  # bounds how many pins one round re-runs. `autodebug_graduation_threshold` is the
+  # recurrence count at which a failure CLASS (same failure_mode + class slug) must
+  # be answered by a DETERMINISTIC guard, not another LLM-handled instance.
+  autodebug_reverify_enabled: 1
+  autodebug_reverify_max_pins: 20
+  autodebug_graduation_threshold: 3
 
 # ---- context limits (2026-11-05) --------------------------------------------
 # EVERY budget that decides how much of the harness's own text reaches the model

@@ -25,6 +25,15 @@ never renames, never deletes) and returns the round model:
     prediction, and each prediction is judged on the rounds after its fix —
     a repeat refutes it, a later quiet round verifies it, no later round
     leaves it `pending`.
+  * `failure_mode_distribution(rep)` — the FIXED failure-mode enum, counted:
+    the dominant modes triage follows (MAST-inspired; the free-text `category`
+    could not be counted).
+  * `graduations(entries, threshold)` — per-CLUSTER recurrence: a class seen N
+    times must graduate to a DETERMINISTIC guard, not another LLM instance.
+  * `maintenance_metrics(entries)` — opened/closed, mean-time-to-close,
+    reopenings, the maintenance share of activity.
+  * `reverify_plan`/`judge_pins`/`reopen_text` — the corpus re-verification: run
+    each FIXED entry's pin and REOPEN the ones that regressed.
   * `render(report)` — the plain-text card the janitor's round and the operator read.
 
 Pure: register text in, findings out. The CLI adapter (`core/forge.py`) owns the
@@ -53,6 +62,50 @@ TREND_MIN_DAYS = 3
 # grandfathered; a fix closed on/after it must carry a falsifiable prediction
 # (`prediction_fixes:`/`prediction_risks:`) or a concrete `prediction_exempt:`.
 PREDICTION_GATE_DAY = "20261225"
+
+# The failure-mode taxonomy — a FIXED, small enum (MAST-inspired multi-agent
+# failure modes, arXiv:2503.13657). Every entry carries one `failure_mode:` so the
+# register can be COUNTED by failure mode (the distribution below), not only by a
+# free-text `category`. The harness stamps a deterministic best-effort value when
+# it files a mechanically-observed entry (`failure_mode_source: deterministic`);
+# the janitor may refine it (`failure_mode_source: janitor`). A value outside this
+# enum is a register-check finding, never silently kept.
+FAILURE_MODES = (
+    "step_repetition",
+    "reasoning_action_mismatch",
+    "unaware_of_termination",
+    "premature_verification",
+    "incomplete_verification",
+    "incorrect_verification",
+    "tool_error",
+    "environment",
+    "other",
+    "unknown",
+)
+#: `failure_mode_source` values — who decided the mode (the enum's second axis).
+MODE_SOURCE_DETERMINISTIC = "deterministic"
+MODE_SOURCE_JANITOR = "janitor"
+FAILURE_MODE_SOURCES = (MODE_SOURCE_DETERMINISTIC, MODE_SOURCE_JANITOR)
+#: The `<mode> <normalised-slug>` recurrence count at which a CLUSTER graduates:
+#: the same failure CLASS seen this many times must be answered by a DETERMINISTIC
+#: guard, not another LLM-handled instance. A code DEFAULT only — the live value is
+#: `config/tools.yaml` `runtime.autodebug_graduation_threshold` (no literal in the
+#: app path; the CLI adapter passes it in).
+DEFAULT_GRADUATION_THRESHOLD = 3
+#: Deterministic keyword map from a mechanically filed entry's slug/symptom to a
+#: failure mode (best effort; first match wins). The janitor refines a miss.
+_MODE_HINTS = (
+    ("failed-repeat", "tool_error"),
+    ("read-loop", "step_repetition"),
+    ("successful-repeat", "step_repetition"),
+    ("unreported", "incomplete_verification"),
+    ("timeout", "environment"),
+    ("permission", "environment"),
+    ("repeat", "step_repetition"),
+)
+#: A pin that names a minted test (`<12hex>_<slug>.py`) is VERIFIABLE: the read can
+#: prove the file exists. A prose pin (no minted id) is not machine-checkable here.
+_PIN_ID = re.compile(r"^[0-9a-f]{12}")
 
 _WORD = re.compile(r"[a-z0-9_]+")
 _STOP = frozenset((
@@ -154,6 +207,124 @@ def _int(value, default=1):
         return default
 
 
+def classify_failure_mode(*parts):
+    """Deterministic best-effort failure_mode for a mechanically filed entry.
+
+    The harness KNOWS the crossing kind when it writes the file, so it passes the
+    mode explicitly; this is the fallback for an entry that carries no
+    `failure_mode:` (a legacy file) — keyed on the slug/symptom text. It never
+    guesses: a text with no hint is `unknown`, the enum's honest floor.
+    """
+    text = " ".join(str(p or "") for p in parts).lower()
+    for needle, mode in _MODE_HINTS:
+        if needle in text:
+            return mode
+    return "unknown"
+
+
+def normalise_slug(name):
+    """The stable CLASS token of an entry id — the date/session/hash stripped.
+
+    `20261226-1224-architect-read-loop-successful-repeat` -> `read-loop-successful-repeat`
+    (the `YYYYMMDD-HHMM`, the `<session>` token and any hex hash dropped). Two
+    entries of the same class share this token, so they CLUSTER irrespective of
+    who filed them or when.
+    """
+    base = os.path.splitext(str(name or ""))[0]
+    for suffix in (_FIXED, _OBSOLETE):
+        if suffix in base:
+            base = base.split(suffix, 1)[0]
+    out = []
+    for tok in re.split(r"[^a-z0-9]+", base.lower()):
+        if not tok:
+            continue
+        if re.fullmatch(r"\d{5,}", tok):      # a date/clock stamp (20261226, 1224)
+            continue
+        if re.fullmatch(r"[0-9a-f]{8,}", tok):  # a session id / md5 short hash
+            continue
+        out.append(tok)
+    return "-".join(out)
+
+
+def cluster_key(entry):
+    """The recurrence cluster an entry belongs to: `<failure_mode> <class slug>`.
+
+    The determinism-graduation key (D4): the SAME failure mode recurring on the
+    SAME class slug is one class, and a class seen N times must graduate to a
+    deterministic guard instead of a fresh LLM-handled fix.
+    """
+    mode = str(entry.get("failure_mode") or "unknown")
+    return "%s %s" % (mode, normalise_slug(entry.get("name") or entry.get("id")))
+
+
+def _pin_tokens(pin):
+    """The individual pin spellings of a `pin:` field (split on `+`, `,`, newline)."""
+    return [t.strip() for t in re.split(r"[+,\n]", str(pin or "")) if t.strip()]
+
+
+def pin_tests(pin):
+    """The minted test-id stems a `pin:` names — the VERIFIABLE part of a pin.
+
+    Only a `<12hex>_<slug>[.py]` (or a bare `<12hex>`) token is machine-checkable:
+    it is the content-hash test id `scripts/new_test.py` mints. A prose pin (a
+    path with no minted id) is NOT returned — the read cannot run it.
+    """
+    out = []
+    for tok in _pin_tokens(pin):
+        base = os.path.basename(tok)
+        if base.endswith(".py"):
+            base = base[:-3]
+        if _PIN_ID.match(base.lower()):
+            out.append(base)
+    return out
+
+
+def pin_missing(entry, pin_root):
+    """True when a `--FIXED` pin names a minted test id that resolves to NO file.
+
+    Resolved against `pin_root` (the repo root): a stale pin whose slug drifted
+    still resolves when a file with the SAME 12-hex id exists, so only a genuinely
+    absent test is flagged. A pin with no minted id is not checkable -> False.
+    """
+    if not pin_root:
+        return False
+    root = str(pin_root)
+    for tok in _pin_tokens(entry.get("pin")):
+        base = os.path.basename(tok)
+        if base.endswith(".py"):
+            base = base[:-3]
+        if not _PIN_ID.match(base.lower()):
+            continue
+        test_id = base[:12]
+        direct = tok if os.path.isabs(tok) else os.path.join(root, tok)
+        if os.path.exists(direct) or os.path.exists(direct + ".py"):
+            continue
+        tests_dir = os.path.join(root, "tests", "acceptance")
+        try:
+            names = os.listdir(tests_dir)
+        except OSError:
+            names = []
+        if any(n.startswith(test_id) and n.endswith(".py") for n in names):
+            continue
+        return True
+    return False
+
+
+def _epoch(stamp):
+    """`YYYY-MM-DD HH:MM[:SS]` / `YYYY-MM-DD` -> epoch seconds (None when absent)."""
+    s = str(stamp or "").strip()
+    if not s:
+        return None
+    import time as _time
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M",
+                "%Y-%m-%d"):
+        try:
+            return _time.mktime(_time.strptime(s, fmt))
+        except ValueError:
+            continue
+    return None
+
+
 def parse(text, name=""):
     """ONE register entry from its file text. Never raises.
 
@@ -191,6 +362,24 @@ def parse(text, name=""):
     if state not in STATES:
         state = "open"
     symptom = title or str(fm.get("id") or name)
+    # A corpus re-verify (`reverify`) REOPENS a --FIXED entry whose pin failed: it
+    # writes `reopened_at:` in place and flips `status:` back to open. The FILE
+    # name stays `--FIXED-…` (the data home is never renamed: `coding-workflow`
+    # §NEVER), so the read must let the reopen mark outrank the name suffix.
+    reopened_at = str(fm.get("reopened_at") or "").strip()
+    if reopened_at and state in ("fixed", "obsolete"):
+        state, closed_day = "open", ""
+    # failure_mode: the FIXED enum's value. An entry that carries the key keeps its
+    # value (validated below); a legacy entry with no key falls back to the
+    # deterministic classifier so the distribution never has a hole.
+    mode_explicit = "failure_mode" in fm
+    mode_raw = str(fm.get("failure_mode") or "").strip().lower()
+    if mode_explicit and mode_raw:
+        failure_mode = mode_raw
+    else:
+        failure_mode = classify_failure_mode(name, symptom, sec.get("suspected cause", ""))
+    mode_source = str(fm.get("failure_mode_source") or "").strip().lower() \
+        or MODE_SOURCE_DETERMINISTIC
     return {
         "name": str(name),
         "path": "",
@@ -205,14 +394,21 @@ def parse(text, name=""):
         "last_seen": str(fm.get("last_seen") or ""),
         "fixed_at": str(fm.get("fixed_at") or ""),
         "repeat_of": str(fm.get("repeat_of") or ""),
+        "reopened_at": reopened_at,
+        "reopen_reason": str(fm.get("reopen_reason") or ""),
         "closed_day": closed_day,
         "symptom": symptom,
+        "failure_mode": failure_mode,
+        "failure_mode_source": mode_source,
+        "failure_mode_explicit": mode_explicit,
+        "failure_mode_valid": failure_mode in FAILURE_MODES,
         "pin": pin.group(1).strip() if pin else "",
         "pin_exempt": exempt.group(1).strip() if exempt else "",
         "prediction_fixes": pred_fixes,
         "prediction_risks": pred_risks,
         "prediction_exempt": pred_exempt.group(1).strip() if pred_exempt else "",
         "prediction_outcome": str(fm.get("prediction_outcome") or ""),
+        "prediction_outcome_present": bool(str(fm.get("prediction_outcome") or "").strip()),
         "words": _words(symptom, sec.get("suspected cause", ""), fm.get("category") or ""),
     }
 
@@ -259,7 +455,13 @@ def similarity(a, b):
 
 
 def _closed_day(entry):
-    """When a CLOSED entry stopped being open: the rename's date, else its own stamps."""
+    """When a CLOSED entry stopped being open: the rename's date, else its own stamps.
+
+    An OPEN entry has no close day — a REOPENED fix keeps `fixed_at` as history but
+    is open again, so it must not count as closed (rounds/MTTC would double-count).
+    """
+    if entry.get("state") not in ("fixed", "obsolete"):
+        return ""
     return entry.get("closed_day") or _day(entry.get("fixed_at")) or _day(entry.get("last_seen"))
 
 
@@ -360,14 +562,188 @@ def _row(entry):
             "occurrences": entry.get("occurrences"), "found_at": entry.get("found_at"),
             "symptom": entry.get("symptom"), "pin": entry.get("pin"),
             "pin_exempt": entry.get("pin_exempt"), "session": entry.get("session"),
+            "failure_mode": entry.get("failure_mode") or "unknown",
+            "failure_mode_source": entry.get("failure_mode_source") or "",
+            "reopened_at": entry.get("reopened_at") or "",
             "prediction_outcome": entry.get("prediction_outcome") or "",
+            "prediction_outcome_present": bool(entry.get("prediction_outcome_present")),
+            "graduation": entry.get("graduation") or "",
             "has_prediction": bool(entry.get("prediction_fixes")
                                    or entry.get("prediction_risks")
                                    or entry.get("prediction_exempt"))}
 
 
-def report(entries, trend_min_days=TREND_MIN_DAYS):
-    """The round model: the open queue, the closed history, the repeats, the trend."""
+def failure_mode_distribution(rep):
+    """The failure modes a register CARRIES, counted — over the whole register.
+
+    Counts every entry (open + closed) by `failure_mode`, plus the OPEN queue's own
+    share, and names the DOMINANT modes (highest first, capped): triage priority
+    follows the dominant modes, so a class repeating across entries is visible
+    before its instances are worked one by one.
+    """
+    rows = (rep.get("open") or []) + (rep.get("closed") or [])
+    counts, open_counts = {}, {}
+    for r in rows:
+        m = str(r.get("failure_mode") or "unknown")
+        counts[m] = counts.get(m, 0) + 1
+    for r in rep.get("open") or []:
+        m = str(r.get("failure_mode") or "unknown")
+        open_counts[m] = open_counts.get(m, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {"counts": counts, "open": open_counts,
+            "dominant": [{"mode": m, "n": n} for m, n in ordered[:3] if n]}
+
+
+def clusters(entries):
+    """Recurrence per CLUSTER (`<failure_mode> <class slug>`): count + entry ids."""
+    out = {}
+    for e in entries or ():
+        key = cluster_key(e)
+        row = out.setdefault(key, {"cluster": key,
+                                   "failure_mode": e.get("failure_mode") or "unknown",
+                                   "slug": normalise_slug(e.get("name") or e.get("id")),
+                                   "ids": [], "n": 0})
+        row["ids"].append(e.get("id"))
+        row["n"] += 1
+    return out
+
+
+def graduations(entries, threshold=DEFAULT_GRADUATION_THRESHOLD, graduated=None):
+    """The clusters that reached the graduation threshold — a DETERMINISTIC-guard duty.
+
+    A cluster at/over `threshold` recurs: the same failure mode on the same class
+    slug has been "fixed" (or seen) this many times, so another LLM-handed instance
+    is the wrong answer — the class needs a deterministic guard/fix. `graduated` is
+    the durable record (a set/list of cluster keys already graduated); a key present
+    there stays flagged but is marked `graduated: true`.
+    """
+    known = set(str(k) for k in (graduated or ()))
+    out = []
+    for key, row in sorted(clusters(entries).items()):
+        if int(row["n"]) >= int(threshold or 0):
+            out.append({"cluster": key, "failure_mode": row["failure_mode"],
+                        "slug": row["slug"], "n": row["n"], "ids": list(row["ids"]),
+                        "graduated": key in known})
+    return out
+
+
+def maintenance_metrics(entries, active_sessions=None, maintenance_sessions=None):
+    """How the loop maintains itself over the period the register spans.
+
+    Definition (explicit): the PERIOD is the whole register — every entry it holds,
+    found or closed on any day. `opened` counts entries with a `found_at`, `closed`
+    counts the fixed+obsolete ones, `mttc_secs` is the MEAN of (`fixed_at` -
+    `found_at`) in seconds over the fixed entries that carry both stamps, and
+    `reopenings` counts entries carrying a `reopened_at` (a fix that came back and
+    was reopened by corpus re-verification). `share` is the MAINTENANCE SHARE of
+    activity: `maintenance_sessions / active_sessions` when both are supplied by
+    the caller (the janitor/autodebug round sessions over the total sessions active
+    in the period, read from the routine run ledger / events), else None — the read
+    owns the register, never the event log.
+    """
+    fixed = [e for e in entries or () if e.get("state") == "fixed"]
+    opened = sum(1 for e in entries or () if _day(e.get("found_at")))
+    closed = sum(1 for e in entries or () if e.get("state") in ("fixed", "obsolete"))
+    reopenings = sum(1 for e in entries or () if e.get("reopened_at"))
+    spans = []
+    for e in fixed:
+        a, b = _epoch(e.get("found_at")), _epoch(e.get("fixed_at"))
+        if a is not None and b is not None and b >= a:
+            spans.append(b - a)
+    mttc = round(sum(spans) / len(spans), 1) if spans else None
+    share = None
+    try:
+        if active_sessions and maintenance_sessions is not None:
+            share = round(int(maintenance_sessions) / int(active_sessions), 3)
+    except (TypeError, ValueError):
+        share = None
+    return {"opened": opened, "closed": closed, "mttc_secs": mttc,
+            "mttc_n": len(spans), "reopenings": reopenings,
+            "active_sessions": active_sessions, "maintenance_sessions": maintenance_sessions,
+            "share": share}
+
+
+def reverify_plan(entries, limit=0):
+    """The FIXED entries carrying a VERIFIABLE pin — the corpus re-verification list.
+
+    Only an entry whose `pin:` names a minted test (`pin_tests`) is re-run: a prose
+    pin cannot be executed. Capped at `limit` (0 = no cap) so one round is bounded.
+    """
+    rows = []
+    for e in entries or ():
+        if e.get("state") != "fixed" or not e.get("pin"):
+            continue
+        tests = pin_tests(e.get("pin"))
+        if not tests:
+            continue
+        rows.append({"id": e.get("id"), "name": e.get("name"), "path": e.get("path") or "",
+                     "pin": e.get("pin"), "tests": tests})
+    rows.sort(key=lambda r: str(r.get("id")))
+    if limit and int(limit) > 0:
+        rows = rows[:int(limit)]
+    return rows
+
+
+def judge_pins(rows, verdicts):
+    """Split re-verified entries by their pin's outcome (True = every pin passed).
+
+    `verdicts` maps a test stem to a pass/fail boolean. A row with any failing or
+    unresolvable stem is REOPENED; a row whose every pin passed stays closed.
+    """
+    passed, reopened = [], []
+    for r in rows:
+        ok = bool(r.get("tests")) and all(bool((verdicts or {}).get(s)) for s in r["tests"])
+        (passed if ok else reopened).append(r.get("id"))
+    return {"checked": len(rows), "passed": passed, "reopened": reopened}
+
+
+def reopen_text(text, when, reason, bump=1):
+    """The in-place REOPEN of a closed entry: `status: open` + the reopen marks.
+
+    Pure text transform (no I/O, no rename): bumps `occurrences` by `bump`, sets
+    `status: open`, appends `reopened_at:`/`reopen_reason:` to the frontmatter and
+    keeps the whole history (the entry body is untouched). Applied by the CLI
+    adapter, which writes the returned text back to the SAME file — the data home
+    is never moved/renamed (`coding-workflow` §NEVER), so `parse()` lets the
+    reopen mark outrank the `--FIXED-` name suffix.
+    """
+    text = str(text or "")
+    reason = re.sub(r"[\r\n]+", " ", str(reason or "")).strip()
+    m = _fm_match(text)
+    if not m:
+        head = ("---\nstatus: open\noccurrences: %d\nreopened_at: %s\n"
+                "reopen_reason: %s\n---\n" % (max(1, int(bump)), str(when), reason))
+        return head + text
+    body_start, block_end = m[1], m[2]
+    lines = text[body_start:block_end].splitlines(keepends=True)
+    delim = lines.pop() if lines else ""          # the closing `---` line
+    inner = "".join(lines)
+    occ = re.search(r"(?m)^occurrences:[ \t]*(\d+)[ \t]*$", inner)
+    new_occ = max(1, (int(occ.group(1)) if occ else 1) + int(bump))
+    if occ:
+        inner = re.sub(r"(?m)^occurrences:[ \t]*\d+[ \t]*$",
+                       "occurrences: %d" % new_occ, inner, count=1)
+    else:
+        inner = inner + "occurrences: %d\n" % new_occ
+    if re.search(r"(?m)^status:", inner):
+        inner = re.sub(r"(?m)^status:.*$", "status: open", inner, count=1)
+    else:
+        inner = inner + "status: open\n"
+    inner = inner + "reopened_at: %s\nreopen_reason: %s\n" % (str(when), reason)
+    return text[:body_start] + inner + delim + text[block_end:]
+
+
+def report(entries, trend_min_days=TREND_MIN_DAYS, cluster_threshold=DEFAULT_GRADUATION_THRESHOLD,
+           pin_root=None, graduated=None, active_sessions=None, maintenance_sessions=None):
+    """The round model: the open queue, the closed history, the repeats, the trend.
+
+    Extra read axes (all read-only): the failure-mode DISTRIBUTION, the
+    determinism-GRADUATION clusters, the maintenance metrics, and the closure
+    checks the `--strict` gate consumes (a `--FIXED` entry whose pin names no
+    existing test, or whose recorded prediction is not verified, or whose
+    `failure_mode` is outside the enum). `pin_root` enables the pin-existence
+    check; the pure callers that pass none skip it.
+    """
     entries = list(entries or ())
     open_entries = sorted([e for e in entries if e.get("state") == "open"], key=priority)
     closed = [e for e in entries if e.get("state") in ("fixed", "obsolete")]
@@ -389,6 +765,28 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
     unverified = [o for o in outcomes
                   if o.get("outcome") in ("verified", "refuted")
                   and o.get("recorded") != o.get("outcome")]
+    # Evidence-gated closure (item 2 gap): a `--FIXED` entry must name a test that
+    # EXISTS, and its recorded prediction must be VERIFIED. A missing test file, or
+    # a recorded `prediction_outcome:` that is not `verified` (pending/refuted),
+    # means the close was admitted without the evidence — a `--strict` failure.
+    pin_missing_entries = [e for e in closed
+                           if e.get("state") == "fixed" and pin_missing(e, pin_root)]
+    prediction_unclosed = [e for e in closed
+                           if e.get("state") == "fixed"
+                           and e.get("prediction_outcome_present")
+                           and str(e.get("prediction_outcome")).strip().lower() != "verified"]
+    # A failure_mode outside the FIXED enum is a finding, never silently kept.
+    bad_mode = [e for e in entries
+                if e.get("failure_mode_explicit") and not e.get("failure_mode_valid")]
+
+    # Determinism graduation (item 4): clusters at/over the threshold get
+    # `graduation: required` on each of their entries — the class needs a
+    # deterministic guard, not another LLM instance.
+    grad = graduations(entries, cluster_threshold, graduated)
+    grad_ids = {i for g in grad for i in g["ids"]}
+    for e in entries:
+        if e.get("id") in grad_ids:
+            e["graduation"] = "required"
 
     # A round is every day with activity: an entry FOUND that day or an entry it
     # CLOSED (a close-only day is a round too, and the trend's halves must see it).
@@ -431,6 +829,27 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
                          "why": "a fix closed on/after the prediction gate day with no "
                                 "prediction_fixes:/prediction_risks: (or prediction_exempt:) — "
                                 "a self-edit with no falsifiable prediction is not admitted"})
+    if pin_missing_entries:
+        findings.append({"kind": "pin-missing", "n": len(pin_missing_entries),
+                         "ids": [e.get("id") for e in pin_missing_entries],
+                         "why": "a --FIXED entry pins a test id that resolves to NO file on "
+                                "disk — a guard against a test that does not exist is not a "
+                                "guard (corpus re-verify cannot run it)"})
+    if prediction_unclosed:
+        findings.append({"kind": "prediction-unclosed", "n": len(prediction_unclosed),
+                         "ids": [e.get("id") for e in prediction_unclosed],
+                         "why": "a --FIXED entry records a prediction_outcome that is not "
+                                "verified (pending/refuted) — the close is not evidence-gated"})
+    if bad_mode:
+        findings.append({"kind": "bad-failure-mode", "n": len(bad_mode),
+                         "ids": [e.get("id") for e in bad_mode],
+                         "why": "failure_mode is outside the register's FIXED enum — the value "
+                                "must be one of FAILURE_MODES"})
+    if grad:
+        findings.append({"kind": "graduation-required", "n": len(grad),
+                         "clusters": [g.get("cluster") for g in grad],
+                         "why": "a failure CLASS recurred past the graduation threshold — answer "
+                                "it with a DETERMINISTIC guard, not another LLM-handled instance"})
     for o in unverified:
         findings.append({"kind": "prediction-unverified", "id": o.get("id"),
                          "outcome": o.get("outcome"), "recorded": o.get("recorded"),
@@ -445,13 +864,21 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
         findings.append({"kind": "suspected-repeat", "n": len(suspected),
                          "why": "class keys overlap a closed entry — judge before fixing"})
 
-    return {
+    open_rows = [_row(e) for e in open_entries]
+    closed_rows = [_row(e) for e in closed]
+    rep = {
         "format": FORMAT,
         "counts": {"total": len(entries), "open": len(open_entries),
                    "fixed": sum(1 for e in closed if e.get("state") == "fixed"),
                    "obsolete": sum(1 for e in closed if e.get("state") == "obsolete"),
                    "unguarded": len(unguarded), "unpredicted": len(unpredicted)},
-        "open": [_row(e) for e in open_entries],
+        # The `--strict` gate's full failure set (kept OUT of `counts` so the
+        # shipped counts contract is unchanged).
+        "strict": {"unguarded": len(unguarded), "unpredicted": len(unpredicted),
+                   "pin_missing": len(pin_missing_entries),
+                   "prediction_unclosed": len(prediction_unclosed),
+                   "bad_failure_mode": len(bad_mode)},
+        "open": open_rows,
         # Categories of the OPEN queue, counted: an `effectiveness`/`timing`
         # entry is an inefficiency, not a failure — parsed since day one but
         # never surfaced, so the janitor's read could not tell the two apart
@@ -459,7 +886,7 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
         "open_by_category": {c: sum(1 for e in open_entries if e.get("category") == c)
                              for c in sorted({e.get("category") or "other"
                                               for e in open_entries})},
-        "closed": [_row(e) for e in closed],
+        "closed": closed_rows,
         "predictions": outcomes,
         "repeats": {"declared": [{"id": r["entry"].get("id"), "repeat_of": r["repeat_of"].get("id"),
                                   "closed_on": r["closed_on"], "seen_on": r["seen_on"]}
@@ -467,10 +894,14 @@ def report(entries, trend_min_days=TREND_MIN_DAYS):
                     "suspected": [{"id": r["entry"].get("id"), "repeat_of": r["repeat_of"].get("id"),
                                    "similarity": r.get("similarity"), "closed_on": r["closed_on"],
                                    "seen_on": r["seen_on"]} for r in suspected]},
+        "failure_modes": failure_mode_distribution({"open": open_rows, "closed": closed_rows}),
+        "graduations": grad,
+        "maintenance": maintenance_metrics(entries, active_sessions, maintenance_sessions),
         "rounds": rounds,
         "trend": trend,
         "findings": findings,
     }
+    return rep
 
 
 def render(rep):
@@ -490,6 +921,15 @@ def render(rep):
     if cats:
         lines.append("open by category: " + " | ".join(
             "%s %d" % (c, cats[c]) for c in sorted(cats)))
+    modes = rep.get("failure_modes") or {}
+    mode_counts = modes.get("counts") or {}
+    if mode_counts:
+        lines.append("failure modes: " + " | ".join(
+            "%s %d" % (m, mode_counts[m]) for m in sorted(mode_counts)))
+    dom = modes.get("dominant") or []
+    if dom:
+        lines.append("dominant failure modes: " + " | ".join(
+            "%s (%d)" % (d.get("mode"), d.get("n")) for d in dom))
     rep_ = rep.get("repeats") or {}
     declared, suspected = rep_.get("declared") or [], rep_.get("suspected") or []
     lines.append("repeats: %d declared | %d suspected" % (len(declared), len(suspected)))
@@ -524,4 +964,30 @@ def render(rep):
         lines.append("trend: %s — repeats %s (first half) vs %s (second half) over %d day(s), "
                      "tiny sample" % (trend.get("verdict"), trend.get("repeats_first_half"),
                                       trend.get("repeats_second_half"), trend.get("days", 0)))
+    maint = rep.get("maintenance") or {}
+    mttc = maint.get("mttc_secs")
+    share = maint.get("share")
+    lines.append("maintenance: opened %d | closed %d | reopenings %d | mean-time-to-close %s"
+                 % (maint.get("opened", 0), maint.get("closed", 0),
+                    maint.get("reopenings", 0),
+                    ("%.1fs (%d)" % (mttc, maint.get("mttc_n", 0)) if mttc is not None else "n/a")))
+    if share is not None:
+        lines.append("maintenance share of activity: %s (%s of %s active session(s))"
+                     % (share, maint.get("maintenance_sessions"), maint.get("active_sessions")))
+    grad = rep.get("graduations") or []
+    if grad:
+        lines.append("graduation required (%d cluster(s)): " % len(grad) + " | ".join(
+            "%s x%d%s" % (g.get("cluster"), g.get("n"),
+                          " (graduated)" if g.get("graduated") else "") for g in grad))
+    strict = rep.get("strict") or {}
+    kind_of = {"pin_missing": "pin-missing", "prediction_unclosed": "prediction-unclosed",
+               "bad_failure_mode": "bad-failure-mode"}
+    for field, label in (("pin_missing", "pins a test that does not exist"),
+                         ("prediction_unclosed", "records an unverified prediction"),
+                         ("bad_failure_mode", "failure_mode outside the enum")):
+        if strict.get(field):
+            ids = next((f.get("ids") for f in rep.get("findings") or []
+                        if f.get("kind") == kind_of[field]), []) or []
+            lines.append("closure: %d entry(ies) %s [%s]"
+                         % (strict.get(field), label, ", ".join(str(i) for i in ids)))
     return "\n".join(lines)
