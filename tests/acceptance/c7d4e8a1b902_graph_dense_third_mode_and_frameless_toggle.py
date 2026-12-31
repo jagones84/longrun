@@ -147,10 +147,29 @@ check("C3 the avatar/merge glyph goes in dense (chrome, not data)",
 check("C4 the subject ellipsizes on the one line (never wraps, never cuts)",
       re.search(r"\.gitgsub \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis", _dense, re.S) is not None,
       _dense[:300])
-check("C5 the meta parks right and the day header tightens to 16px",
-      "margin-left: auto" in _dense and ".gitgday { height: 16px; }" in _dense)
+# INTENT CHANGE 2026-12-31 (operator: *"wip detach lines"*): the day header stays at
+# the lane's 22px. Measured: at 16px the row was shorter than its own 22px lane svg
+# (laneTop -3, gapToPrev -3 — the line jumped at every header). Dense keeps ONE
+# 22px pitch for all three row kinds.
+check("C5 the meta parks right and the day header keeps the 22px lane pitch",
+      "margin-left: auto" in _dense and ".gitgday { height: 22px; }" in _dense)
 check("C6 dense hides NOTHING else (the only display:none is the glyph + spacer)",
       _dense.count("display: none") == 2, _dense[:300])
+# 2026-12-31 (operator: *"wip detach lines. and text is weird in new modality"*):
+# measured in dense at 390px before this fix — the day row was 16px against its 22px
+# lane svg (laneTop -3, gapToPrev -3), the WIP row was 34px against a 22px cell
+# (nodeOff -6, gapToPrev 12 — the lane broke 12px under the card), the WIP label
+# clipped to 19px, and the AUTHOR/TIME collapsed to ZERO width (gitgau 0x13) while
+# the subject held 180px. AFTER: every row 22px, gapToPrev 0, nodeOff 0, meta 130px.
+check("C10 dense keeps ONE 22px pitch for the WIP card too (box height 22, label rigid)",
+      ".gitgrow.gitwc .gitwcbox {\n    height: 22px; min-height: 0;" in _dense
+      and ".gitwc-label { flex: 0 0 auto; }" in _dense, _dense[:400])
+check("C11 dense identifiers keep a FLOOR (meta 0 1 auto, author >= 40px, time rigid)",
+      ".gitgmeta { flex: 0 1 auto;" in _dense
+      and ".gitgau { flex: 0 1 auto; min-width: 40px;" in _dense
+      and ".gitgtime { flex: 0 0 auto;" in _dense, _dense[:400])
+check("C12 a ref keeps a 44px floor so it never collapses to an empty 1px chip",
+      ".gitgrefs { flex: 0 1 auto; min-width: 44px;" in _dense, _dense[:400])
 
 # -------------------------------------------------- D · the normalized topbar
 check("D1 the 480 band is one 30px box for tabs too (strip at bar height)",
