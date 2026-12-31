@@ -14009,6 +14009,19 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                     items=[str(n.get("label", "")) for n in _open][:12])
     except Exception:  # noqa: BLE001
         pass
+    # 2027-01-01 (operator mandate, Case 3 — "Architect ferma senza messaggio di
+    # fine"): a session must never look "stopped like that" with no state. From the
+    # operator's surface, a session WAITING for a live worker and a DEAD session were
+    # indistinguishable. Every turn now closes with this DURABLE event carrying WHY,
+    # the same reason the persisted turn summary records, so the UI (and a later
+    # reader, after a reload) can always answer "did it finish, and if not, why".
+    try:
+        _end_reason = _turn_stop or ("final_message" if _finished_cleanly else "unknown")
+        publish("turn.ended", session=sess["id"], reason=str(_end_reason),
+                final=bool(_finished_cleanly), has_answer=bool((content or "").strip()),
+                duration_s=(_turn_stats or {}).get("duration_s"))
+    except Exception:  # noqa: BLE001 — an end marker must never break a turn
+        pass
     try:  # JAG-69: deterministic Stop hooks at the end of the turn
         from longrun.tools import hooks
         hooks.run("Stop", run_id=sess["id"], observation=content)
