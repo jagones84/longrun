@@ -1374,7 +1374,7 @@ def _fs_read(args, run_id):
         # `observation` carries the absolute path, so the agent loop's observation
         # door (`agent._inject_vision_blocks`) delivers the pixels exactly as it does
         # for a chat attachment — no second delivery implementation here.
-        return {"ok": True, "path": path, "content": "", "image": True,
+        return {"ok": True, "path": path, "image": True,
                 "recommend_visual": True, "backend": "host", "sandboxed": False,
                 "exit_code": 0,
                 "observation": ("looking at image %s — fs.read returns NO transcription "
