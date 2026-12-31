@@ -386,6 +386,82 @@ check("E9 the UI renders the post-restart resume as a NOTICE, not a normal turn"
       '"restart-resume"' in _TRANSCRIPT and '"restart-resume"' in _read(
           os.path.join(REPO, "src", "longrun", "core", "inflight.py")))
 
+# ========= F: A+ — ONE vision subroutine, THREE doors (attachment, text, tool) ==
+from longrun.tools import registry as _R  # noqa: E402
+from longrun.tools import tools as _T  # noqa: E402
+
+check("F1 the vision TOOL is registered and resolves to one canonical name",
+      agent.VISION_TOOL == "image.view"
+      and bool(_R.resolved_schema("image.view")[0])
+      and _R.canonical_name("image.view") == "image.view", agent.VISION_TOOL)
+
+_res = _T.execute("image.view", {"path": SHOT})
+check("F2 the tool on a REAL image file hands the path back (ok, absolute)",
+      bool(_res.get("ok")) and _res.get("path") == SHOT and not _res.get("error"), _res)
+_res_missing = _T.execute("image.view", {"path": os.path.join(TMP, "ghost.png")})
+check("F3 a MISSING path is an honest error, never a description",
+      _res_missing.get("ok") is False and "no such file" in str(_res_missing.get("error")),
+      _res_missing)
+_res_nonimg = _T.execute("image.view", {"path": OTHER})
+check("F4 a NON-IMAGE file is refused with the reason (nothing invented)",
+      _res_nonimg.get("ok") is False and "not a viewable image" in str(_res_nonimg.get("error")),
+      _res_nonimg)
+_res_rel = _T.execute("image.view", {"path": "shot.png"})
+check("F5 a RELATIVE path is refused (the tool cannot resolve the operator's cwd)",
+      _res_rel.get("ok") is False and "ABSOLUTE" in str(_res_rel.get("error")), _res_rel)
+
+# ONE subroutine: the prose/attachment door and the tool door both call
+# `_vision_delivery`, and neither builds an image block of its own.
+_ib = _AGENT_SRC[_AGENT_SRC.find("def _inject_vision_blocks("):
+                 _AGENT_SRC.find("VISION_TOOL = ")]
+_av = _AGENT_SRC[_AGENT_SRC.find("def _attach_tool_vision("):
+                 _AGENT_SRC.find("def _last_user_text(")]
+check("F6 BOTH doors call the SAME `_vision_delivery` (no second implementation)",
+      "_vision_delivery(paths, model, sess)" in _ib
+      and "_vision_delivery([path], model, sess)" in _av
+      and "image_url" not in _ib and "image_url" not in _av)
+check("F7 the loop wires the tool door into the observation it just appended",
+      "_attach_tool_vision(msgs, tool, sub, model, sess)" in _AGENT_SRC
+      and "def _is_vision_tool_item(" in _AGENT_SRC)
+
+# Behavioural: the tool door really hands THIS turn the pixels — or the honest text.
+_orig_vision2 = agent.model_supports_vision
+try:
+    agent.model_supports_vision = lambda _m: True
+    _msgs = [{"role": "user", "content": "[harness] Observation for tool image.view:\n"
+                                         "looking at image %s" % SHOT}]
+    _out = agent._attach_tool_vision(_msgs, agent.VISION_TOOL,
+                                     {"ok": True, "path": SHOT},
+                                     "deepseek:deepseek-flash")
+    _c = _out[-1].get("content")
+    check("F8 door 3 delivers PIXELS through the same subroutine "
+          "(prepared image_url block in the conversation)",
+          isinstance(_c, list) and any(
+              b.get("type") == "image_url"
+              and str(b.get("image_url", {}).get("url", "")).startswith("data:image/")
+              for b in _c),
+          [b.get("type") for b in _c] if isinstance(_c, list) else _c)
+
+    agent.model_supports_vision = lambda _m: False
+    _orig_sur = agent._vision_surrogate
+    agent._vision_surrogate = lambda _p: None       # no surrogate configured
+    _msgs2 = [{"role": "user", "content": "looking at image %s" % SHOT}]
+    _out2 = agent._attach_tool_vision(_msgs2, agent.VISION_TOOL,
+                                      {"ok": True, "path": SHOT}, "text:only")
+    _c2 = _out2[-1].get("content")
+    agent._vision_surrogate = _orig_sur
+    check("F9 a BLIND turn model is told plainly it cannot see (no invented pixels)",
+          isinstance(_c2, str) and "You CANNOT see these images" in _c2, _c2)
+finally:
+    agent.model_supports_vision = _orig_vision2
+
+_msgs3 = [{"role": "user", "content": "unchanged"}]
+_out3 = agent._attach_tool_vision(_msgs3, agent.VISION_TOOL,
+                                  {"ok": False, "error": "no such file: /nope.png"},
+                                  "deepseek:deepseek-flash")
+check("F10 a REFUSED tool result changes nothing (no delivery, no invention)",
+      _out3[-1].get("content") == "unchanged", _out3[-1])
+
 if not all(RESULTS):
     print("\nFAILED:")
     for _n, _ok in zip(range(len(RESULTS)), RESULTS):

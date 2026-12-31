@@ -57,6 +57,13 @@ DEFAULTS = {
     "timeout_secs": 20,
 }
 
+#: The extensions that make a file an IMAGE, in ONE place (2027-01-01, addendum
+#: A+): the user-text scanner in `agent.py`, the attachment path and the
+#: `image.view` tool all ask here, so a path the scanner delivers and a path the
+#: tool accepts can never be two different sets.
+IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"})
+
+
 _cache = {"cfg": None, "sig": None}
 _lock = threading.Lock()
 
@@ -139,6 +146,21 @@ def max_bytes(c=None):
 def max_bytes_mib(c=None):
     """The attach cap in MiB, for the human-readable note in the turn."""
     return max_bytes(c) // (1024 * 1024)
+
+
+def is_image(path):
+    """True when `path` names an EXISTING file with a known image extension.
+
+    The ONE usability rule shared by every door that delivers pixels — a message
+    attachment, a path written in prose, the `image.view` tool. Nothing is ever
+    invented: a path with no file behind it, or a non-image extension, is False.
+    """
+    try:
+        if not path or not os.path.isfile(path):
+            return False
+    except (TypeError, ValueError, OSError):
+        return False
+    return os.path.splitext(path)[1].lower() in IMAGE_EXTS
 
 
 def _qscale(quality):
