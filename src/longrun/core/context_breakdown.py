@@ -168,7 +168,14 @@ def attribute_items(msgs, ws=None, repo=None):
     """
     from longrun.model import context_engine
     tools, files, skills, web = {}, {}, {}, {}
-    pending = {}   # tool name -> the salient arg of its latest call
+    # tool name -> FIFO queue of salient args of calls not yet observed.
+    # A batch emits several calls to the SAME tool before any observation
+    # (e.g. two fs.read in one batch); a single slot per tool overwrote the
+    # first call, so every observation credited the LAST file and the
+    # earlier files vanished from the Files tab while their tokens stayed
+    # in the slice (remainder). Observations arrive in call order, so
+    # pop(0) pairs each observation with its own call.
+    pending = {}   # tool name -> [salient arg, ...] in call order
 
     def _add(bucket, key, n):
         if key and n:
@@ -194,7 +201,8 @@ def attribute_items(msgs, ws=None, repo=None):
             tool = mo.group(1)
             n = context_engine.count_tokens(c)
             _add(tools, tool, n)
-            arg = pending.get(tool)
+            _q = pending.get(tool) or []
+            arg = _q.pop(0) if _q else None
             if tool in _FS_TOOLS and arg:
                 _add(files, _canon(arg), n)
             elif tool == "skills" or tool.startswith("skills."):
@@ -236,7 +244,7 @@ def attribute_items(msgs, ws=None, repo=None):
         for call in _CALL.finditer(c):
             am = _ARG.search(c, call.end(), call.end() + 600)
             if am:
-                pending[call.group(1)] = am.group(1)
+                pending.setdefault(call.group(1), []).append(am.group(1))
         for line in c.splitlines():
             if _CALL.search(line):
                 continue   # a tool-call line is not web content (see

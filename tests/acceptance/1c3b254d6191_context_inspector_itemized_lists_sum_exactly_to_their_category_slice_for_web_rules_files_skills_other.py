@@ -102,6 +102,16 @@ OBS_SKILL_LIST = ("Observation for tool skills:\n2 skill(s):\n"
                   "  gitevolve :: Git evolve workflow\n")
 OBS_SHELL = "Observation for tool shell.exec:\n" + "S" * 3600
 OBS_PY_ORPHAN = "Observation for tool python.run:\n" + "R" * 1600
+# batch: two fs.read calls in ONE message, observations in call order.
+# A single pending slot per tool overwrote the first arg, so both
+# observations credited the LAST file and the first vanished from Files.
+BATCHA = os.path.join(WS, "batch_a.md")
+BATCHB = os.path.join(WS, "batch_b.md")
+for _p in (BATCHA, BATCHB):
+    with open(_p, "w", encoding="utf-8") as f:
+        f.write("batch note\n")
+OBS_BATCH_A = "Observation for tool fs.read:\n" + "H" * 4000
+OBS_BATCH_B = "Observation for tool fs.read:\n" + "I" * 2000
 PROSE_URL = "Done. The local UI is at\nhttp://127.0.0.1:8790/ — open it\n" + "D" * 800
 
 sid = "ctxitemsum1"
@@ -134,6 +144,13 @@ S.save_session({"id": sid, "title": sid, "workspace": WS, "messages": [
      "content": '{"tool":"shell.exec","args":{"command":"ls"}}'},
     {"role": "user", "content": OBS_SHELL},
     {"role": "user", "content": OBS_PY_ORPHAN},
+    {"role": "assistant",
+     "content": ('{"action":"batch","calls":['
+                 '{"tool":"fs.read","args":{"path":"%s"}},'
+                 '{"tool":"fs.read","args":{"path":"%s"}}]}'
+                 % (BATCHA, BATCHB))},
+    {"role": "user", "content": OBS_BATCH_A},
+    {"role": "user", "content": OBS_BATCH_B},
     {"role": "assistant", "content": PROSE_URL},
     {"role": "user", "content": "thanks"},
 ]})
@@ -199,6 +216,12 @@ check("files: RELATIVE read arg canonicalized to the resolved item path",
       str(files))
 check("files: attachment itemized from its preamble line",
       (files.get(ATT) or {}).get("tokens", 0) > 0, str(files))
+check("files: batch first fs.read itemized with its own observation",
+      (files.get(BATCHA) or {}).get("tokens") == CE.count_tokens(OBS_BATCH_A),
+      str(files))
+check("files: batch second fs.read itemized with its own observation",
+      (files.get(BATCHB) or {}).get("tokens") == CE.count_tokens(OBS_BATCH_B),
+      str(files))
 
 # ---- skills: arg-paired read + list lines, section in the remainder ---------
 skills = {it.get("label"): it for it in cats["skills"] if it.get("label")}
