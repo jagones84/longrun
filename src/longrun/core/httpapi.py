@@ -69,7 +69,7 @@ from longrun.core import events  # design decoupling: the runtime registry's pub
 from longrun.memory.stores import (DELETED_SESSIONS, deleted_lock, ensure_dirs,
                                    forget_session_state, persist_tombstones,
                                    purge_session_artifacts, remember_ctx, session_stamp,
-                                   set_session_model, valid_sid)
+                                   set_session_model, set_session_trust, valid_sid)
 from longrun.orbit.api import WEB as ORBIT_WEB
 from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
@@ -5843,6 +5843,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "session not found"})
             ref = set_session_model(sid, body.get("model"))
             return self._send(200, {"ok": True, "session": sid, "model": ref})
+        if path.startswith("/api/sessions/") and path.endswith("/trust"):
+            # 2026-12-31: the OPERATOR door for per-session FULL APPROVAL. This is
+            # the ONLY route that sets a session trust to `full`, and it is
+            # operator-only (the bearer proves the operator) — no TOOL sets it, so
+            # the agent can never widen its own fs boundary. A `full` session's fs
+            # tools reach the whole host without touching the global
+            # `approvals.mode` (registry.approvals_full / resolve_path).
+            sid = unquote(path[len("/api/sessions/"):-len("/trust")]).strip("/")
+            if not sid or "/" in sid or ".." in sid:
+                return self._send(404, {"error": "session not found"})
+            if not load_session(sid):
+                return self._send(404, {"error": "session not found"})
+            try:
+                set_session_trust(sid, str(body.get("trust") or "").strip().lower())
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"ok": True, "session": sid,
+                                    "trust": str(body.get("trust") or "").strip().lower()})
         # JAG-431r4: DEAD — api_v02.handle() (POST) already owns POST /api/checkpoints
         # (and accepts idempotency_key); this unreachable copy silently dropped it.
         if path == "/api/checkpoints/restore":
