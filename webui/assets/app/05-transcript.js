@@ -380,6 +380,21 @@ function harnessInject(d) {
     scroll();
     return;
   }
+  // 2027-01-01 (mandate Case 3): the PEER-WAIT notice. A session blocked on a
+  // worker used to look identical to a DEAD one — the operator could not tell
+  // "waiting for A44 (job J9) since 18:44" from "stopped". These two kinds are the
+  // live, readable state of that wait, so they take the same notice line.
+  if (kind === "peer-wait" || kind === "peer-wait-end") {
+    const n = document.createElement("div");
+    n.className = "hnote peerwait";
+    n.setAttribute("role", "status");
+    const mark = kind === "peer-wait" ? "\u23f3 " : "\u2713 ";
+    n.textContent = mark + text;
+    n.appendChild(itemCopyBtn(() => mark + text, "copy this harness message"));
+    _logAppend(n);
+    scroll();
+    return;
+  }
   // 2026-12-13 (operator: "why after final answers appear a sticking and blocking
   // harness Report.audit? what is that?"): the WORK-REPORT audit is NOT the goal
   // verifier — it checks the answer's OWN claims against the turn's tool record and

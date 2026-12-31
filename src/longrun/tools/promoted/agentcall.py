@@ -26,6 +26,45 @@ must print nothing. The only module allowed to call another tool is
 """
 
 import threading
+import time
+
+
+def _peer_wait_event(phase, caller, job, workers, timeout=None, state=None,
+                     t0=None):
+    """Durable, VISIBLE peer-wait state for the caller's session (2027-01-01).
+
+    Mandate Case 3: a session blocked on a worker and a DEAD session looked
+    identical on the operator's surface — the operator could not tell "waiting for
+    A44 since 18:44" from "stopped". This publishes the wait as a harness notice on
+    the CALLER's session (`harness.inject`, so the chat renders it live and it is
+    persisted for a reload), naming the workers, the job, since when and the
+    outcome. Purely observational: it never changes the call.
+    """
+    try:
+        who = ", ".join([str(w) for w in (workers or [])][:8]) or str(job or "worker")
+        if phase == "start":
+            text = ("waiting for %s (job %s) since %s — up to %.0fs. The worker runs "
+                    "independently; this session stays blocked on it."
+                    % (who, job or "?", time.strftime("%H:%M:%S"), float(timeout or 0)))
+            kind = "peer-wait"
+        else:
+            waited = max(0.0, time.time() - float(t0 or time.time()))
+            text = ("worker %s (job %s) ended after %.0fs — state: %s."
+                    % (who, job or "?", waited, state or "unknown"))
+            kind = "peer-wait-end"
+        from longrun.core.events import publish
+        publish("harness.inject", session=str(caller or ""), inject_kind=kind,
+                text="[harness] " + text, role="user")
+        try:
+            from longrun.core import server
+            from longrun.memory.stores import persist_inject
+            _sess = server.load_session(str(caller or ""))
+            if _sess:
+                persist_inject(_sess, kind, "[harness] " + text)
+        except Exception:  # noqa: BLE001 — a record must never break a call
+            pass
+    except Exception:  # noqa: BLE001 — observability must never break a call
+        pass
 
 
 def _reject(reason):
@@ -284,9 +323,21 @@ def _launch(args, run_id=None):
                _inbox_mod.report("detached", job=jid), workers[0]))
     tail = ("call job.get {\"job\":\"%s\"}. Open the job thread: %s." % (jid, jid))
     if wait and ran:
-        w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout,
-                                       "_peer_call": True},
-                          run_id=run_id)
+        # 2027-01-01 (mandate Case 3): while this call blocks, the CALLER's chat
+        # must say so — "waiting for <worker> (job <j>) since HH:MM:SS" — and must
+        # say how it ended. Without it, a session waiting on a live worker was
+        # indistinguishable from a dead one.
+        _pw_t0 = time.time()
+        _peer_wait_event("start", run_id, jid, workers, timeout=timeout)
+        try:
+            w = _arch.execute("job.wait", {"job": jid, "timeout_secs": timeout,
+                                           "_peer_call": True},
+                              run_id=run_id)
+        except Exception:
+            _peer_wait_event("end", run_id, jid, workers, state="error", t0=_pw_t0)
+            raise
+        _peer_wait_event("end", run_id, jid, workers, t0=_pw_t0,
+                         state=str((w or {}).get("status") or (w or {}).get("state") or ""))
         state = str((w or {}).get("status") or "")
         if (w or {}).get("state") == "waiting":
             return {"ok": True, "job": jid, "workers": workers, "deps": deps,
