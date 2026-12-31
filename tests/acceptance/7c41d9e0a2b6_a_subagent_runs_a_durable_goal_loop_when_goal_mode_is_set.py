@@ -637,6 +637,61 @@ try:
           and "config boom" in str(_loop_res.get("goal_loop_error") or ""),
           _loop_res.get("goal_loop_error") if isinstance(_loop_res, dict) else _loop_res)
 
+    # ============ SJ: a BATCHED subagent keeps goal_mode (autodebug 20261231-1118)
+    # The batch lane builds its own subjob spec (session_jobs.create) and the SJ
+    # scheduler spawns from it: the flag used to be dropped there, a SILENT
+    # downgrade to a plain brief (child record goal_mode:false, ok:True).
+    from longrun.agent import session_jobs as SJ
+    _bsess = mk_session("SJ-batch")
+    _bcre = SJ.create(_bsess, "batch of two children", [
+        {"label": "s1", "aim": "batched goal child", "goal_mode": True},
+        {"label": "s2", "aim": "batched plain child"},
+    ])
+    _bspec = [v for v in (_bcre.get("subjobs") or [])]
+    check("SJ1 session_jobs.create KEEPS goal_mode per subjob",
+          _bcre.get("ok") and bool(_bspec), _bcre)
+    _bdoc = SJ._load(_bsess)
+    _s1 = _bdoc["subjobs"].get((_bcre.get("subjobs") or ["", ""])[0]) or {}
+    _s2 = _bdoc["subjobs"].get((_bcre.get("subjobs") or ["", ""])[1]) or {}
+    check("SJ1b the spec carries goal_mode:true for the flagged subjob only",
+          _s1.get("goal_mode") is True and _s2.get("goal_mode") is False,
+          (_s1.get("goal_mode"), _s2.get("goal_mode")))
+
+    _STUB["mode"] = "complete"
+    _bran = SJ.run(_bsess, _bcre.get("job"), timeout=30)
+    check("SJ2 the batched goal_mode child ran", _bran.get("ok") is True,
+          _bran.get("error"))
+    _bsubs = _bran.get("subjobs") or []
+    _bgoal = next((s for s in _bsubs if (s.get("label") or "") == "s1"), {})
+    _bplain = next((s for s in _bsubs if (s.get("label") or "") == "s2"), {})
+    _bkid = _bgoal.get("subagent_id")
+    _brun = (SA.load_record(_bkid) or {}).get("run_id") if _bkid else None
+    check("SJ2b the batched goal_mode child has a DURABLE GOAL RECORD at its run id",
+          bool(_brun) and G.load(_brun) is not None, (_bkid, _brun, G.load(_brun or "")))
+    _brec = SA.load_record(_bkid) or {}
+    check("SJ2c the batched child's record carries goal_mode + goal_mode_requested",
+          _brec.get("goal_mode") is True
+          and _brec.get("goal_mode_requested") is True, _brec.get("goal_mode"))
+    check("SJ2d the batched child's record carries the goal VERDICT",
+          isinstance(_brec.get("goal_verdict"), dict)
+          and _brec["goal_verdict"].get("verified") is True,
+          _brec.get("goal_verdict"))
+    check("SJ2e the batch OBSERVATION carries the goal verdict line",
+          "Goal verdict:" in str(_bgoal.get("result") or ""),
+          str(_bgoal.get("result"))[:120])
+    # WITHOUT the flag the batch path is unchanged: no goal record, no verdict.
+    _bplain_rec = SA.load_record(_bplain.get("subagent_id")) or {}
+    check("SJ3 a batched child WITHOUT goal_mode creates NO goal record",
+          G.load(_bplain_rec.get("run_id") or "") is None,
+          _bplain_rec.get("run_id"))
+    check("SJ3b and its record says goal_mode false with no verdict",
+          _bplain_rec.get("goal_mode") is False
+          and _bplain_rec.get("goal_verdict") is None,
+          (_bplain_rec.get("goal_mode"), _bplain_rec.get("goal_verdict")))
+    check("SJ3c and its observation carries no Goal verdict line",
+          "Goal verdict:" not in str(_bplain.get("result") or ""),
+          str(_bplain.get("result"))[:120])
+
     # ============================================ F: the documented opt-in
     _src_p = os.path.join(REPO, "src", "longrun", "agent", "prompts.py")
     _src_a = os.path.join(REPO, "src", "longrun", "agent", "architect.py")

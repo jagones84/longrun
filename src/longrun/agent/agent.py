@@ -5909,6 +5909,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                           "role": spec.get("role") or None,
                           "model": spec.get("model") or None,
                           "max_steps": spec.get("max_steps"),
+                          # 2026-12-31 (autodebug 20261231-1118): the durable-goal
+                          # opt-in rides the card too, exactly like the single
+                          # `subagent` path — a batched child keeps goal_mode.
+                          "goal_mode": bool(spec.get("goal_mode")),
                           # Operator (2026-12-17): a batched child may RECALL an
                           # existing one; surface the id + the marker so the card
                           # shows a recall, not a fresh spawn.

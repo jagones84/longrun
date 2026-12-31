@@ -156,6 +156,10 @@ def create(sid, aim, subjobs, mode="parallel"):
                 "worktree": (str(s.get("worktree")).strip() or None) if s.get("worktree") else None,
                 "model": s.get("model") or None,
                 "max_steps": _steps(s.get("max_steps")),
+                # 2026-12-31 (autodebug 20261231-1118): a batched subagent carries
+                # the durable-goal opt-in too — dropping it here silently turned a
+                # goal_mode child into a plain brief.
+                "goal_mode": bool(s.get("goal_mode")),
                 "deps": [ids[str(d)] for d in (s.get("deps") or [])],
                 "input_from": (str(s.get("input_from")).strip()
                                if s.get("input_from") else None),
@@ -344,6 +348,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                     # Operator (2026-12-17): a `recall_id` re-calls the SAME child
                     # (its own thread) via `resume_fn`; otherwise a fresh `spawn_fn`.
                     _recall = str(spec.get("recall_id") or "").strip()
+                    _gm = bool(spec.get("goal_mode"))
                     if _recall:
                         spawned = resume_fn(
                             _recall, aim, parent_run_id=sid,
@@ -353,6 +358,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                             role=spec.get("role"),
                             worktree=spec.get("worktree"),
                             session=sid,
+                            goal_mode=_gm,
                             on_event=on_event) or {}
                     else:
                         spawned = spawn_fn(aim, parent_run_id=sid,
@@ -362,6 +368,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                                            role=spec.get("role"),
                                            worktree=spec.get("worktree"),
                                            session=sid,
+                                           goal_mode=_gm,
                                            on_event=on_event) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ
                     spawned = {"subagent_id": None, "error": "spawn raised: %s" % str(e)[:200]}
@@ -409,6 +416,17 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
         ok = bool(res.get("ok"))
         out = (str(res.get("summary") or "").strip()
                or str(res.get("error") or "no summary"))
+        # 2026-12-31 (autodebug 20261231-1118): a goal_mode child's VERDICT rides
+        # the batch observation too — the parent must not have to poll a goal it
+        # asked for in a batch (the single path already appends this line).
+        _gv = res.get("goal") if isinstance(res.get("goal"), dict) else None
+        if _gv is not None:
+            _gm = _gv.get("missing")
+            _gm = ([str(m) for m in _gm[:6]] if isinstance(_gm, list)
+                   else ([str(_gm)] if _gm else []))
+            out += ("\nGoal verdict: %s%s"
+                    % ("VERIFIED" if _gv.get("verified") else "INCOMPLETE (not verified)",
+                       (" — %s" % "; ".join(_gm)[:300]) if _gm else ""))
         # A child that SPUN produced nothing, so it cannot be a dependency. The
         # api_v02 no-progress guard ends such a run with status "done" +
         # termination "no_progress", which used to mark the subjob `done` and hand
@@ -435,6 +453,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
             spec = doc["subjobs"][sub_id]
             spec["status"] = "done" if ok else "error"
             spec["result"] = out[:8000]
+            spec["goal_verdict"] = _gv
             spec["error"] = None if ok else str(res.get("error") or "failed")[:500]
             spec["ended"] = round(time.time(), 3)
             _save(sid, doc)
