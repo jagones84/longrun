@@ -25,7 +25,29 @@ Pure: dicts/lists in, a verdict out; the journal read is the ONE thin file seam
 """
 from __future__ import annotations
 
+import logging
+import re
+
 from longrun.util import runjournal
+
+_log = logging.getLogger(__name__)
+
+#: Characters git allows INSIDE a branch name. The reflection boundary must
+#: exclude the WHOLE class, not only [\w/-]: `evo/foo.bar` or `evo/foo+1` would
+#: otherwise read as naming `evo/foo` (evolve.review 2027-01-01).
+_BRANCH_CHARS = r"A-Za-z0-9._/+@-"
+_TOKEN_RE_CACHE: dict = {}
+
+
+def _branch_token_re(name):
+    """The compiled token-boundary pattern for `name` (cached, precompiled)."""
+    pat = _TOKEN_RE_CACHE.get(name)
+    if pat is None:
+        pat = re.compile(r"(?<![%s])%s(?![%s])"
+                         % (_BRANCH_CHARS, re.escape(name), _BRANCH_CHARS))
+        if len(_TOKEN_RE_CACHE) < 256:
+            _TOKEN_RE_CACHE[name] = pat
+    return pat
 
 FORMAT = "longrun-remains-reconcile/1"
 
@@ -130,7 +152,88 @@ def _reflected(fail, answer_low):
     return False
 
 
-def reconcile(answer_text, failures, has_closing_block=None):
+def _names_branch(answer_text, name):
+    """True when the closing words NAME this branch as a whole token.
+
+    A plain substring test let `evo/foo-bar` cover `evo/foo` (and any mention in
+    the DONE narrative cover a branch the REMAINS never reported), so the
+    reflection is matched on token boundaries over the WHOLE git branch-name
+    character class — `.`, `+`, `@` included (evolve.review 2027-01-01).
+    """
+    n = str(name or "").lower()
+    if not n:
+        return False
+    return _branch_token_re(n).search(str(answer_text or "").lower()) is not None
+
+
+def _note_scan_failure(exc):
+    """A diagnostics scan that failed is a SIGNAL, never a silent 'nothing'.
+
+    Returning [] on an exception used to make `REMAINS: nothing` legal again
+    exactly when the check was broken (evolve.review). The close must not break,
+    so the failure is logged (and counted) instead of swallowed.
+    """
+    global _SCAN_FAILURES
+    _SCAN_FAILURES += 1
+    _log.warning("remains_reconcile: diagnostics.worktree_issues failed (%s: %s) — "
+                 "the unmerged-branch check could NOT run this close",
+                 type(exc).__name__, exc)
+
+
+#: How many times the close-time diagnostics scan failed in this process.
+_SCAN_FAILURES = 0
+
+
+def scan_failures():
+    """Count of failed close-time diagnostics scans (a surfaced, not silent, gap)."""
+    return _SCAN_FAILURES
+
+
+def unmerged_branch_items(answer_text=None, issues=None):
+    """REMAINS items for local branches with NO disposition (autodebug 20261231-2140).
+
+    2026-12-31 (operator, screenshot of the Git Inspector): a turn closed with
+    ``REMAINS: nothing`` while three branches sat outside Experimental-Refactor.
+    The rule was already right (`gitevolve`: an unmerged branch without a
+    disposition is a defect) — what was missing is a surface at the CLOSE.
+
+    The predicate is NOT re-implemented here: `diagnostics.worktree_issues()`
+    already decides which branches are undisposed (`evo.unmerged_branch`: not an
+    ancestor of the base, still carrying unmerged lines, and no
+    `refs/notes/longrun` note). This turns those findings into REMAINS items, so
+    a close that names none of them cannot read 'nothing'. A branch the closing
+    words DO name counts as reflected, not as a missing item.
+
+    `issues` is the diagnostics finding list the CALLER already read: the close
+    hot path must not pay a second git scan per iteration (evolve.review).
+    None means read it here; a scan failure is logged, never silently ignored.
+    """
+    if issues is None:
+        try:
+            from longrun.core import diagnostics
+            issues = diagnostics.worktree_issues()
+        except Exception as exc:  # noqa: BLE001 — a broken scan must not break a close
+            _note_scan_failure(exc)
+            return []
+    items = []
+    for iss in issues or ():
+        if not isinstance(iss, dict):
+            continue                     # a malformed finding never breaks a close
+        if str(iss.get("code") or "") != "evo.unmerged_branch":
+            continue
+        source = str(iss.get("source") or "")
+        name = source.split("git:branch:", 1)[1].strip() if "git:branch:" in source else ""
+        if not name:
+            continue
+        if _names_branch(answer_text, name):
+            continue                     # the close NAMED this branch
+        items.append(
+            "an unmerged local branch with NO disposition: %s — merge it, retire it "
+            "(tag + delete) or record WHY it stays (`git.note_add`)" % name)
+    return items
+
+
+def reconcile(answer_text, failures, has_closing_block=None, unmerged=None):
     """Split the turn's failures against the agent's closing words.
 
     Returns ``{format, failures, reflected, missing, items, closing_block,
@@ -161,8 +264,31 @@ def reconcile(answer_text, failures, has_closing_block=None):
         detail = str(f.get("error") or ("exit=%s" % f.get("exit_code")))[:160]
         items.append("a harness-observed tool failure the close did not report: "
                      "%s — %s" % (tool, detail))
+    # autodebug 20261231-2140: an undisposed unmerged branch is ALSO a REMAINS
+    # item, so a close cannot say `nothing` while one sits outside the trunk.
+    # `unmerged` is the diagnostics FINDING list the caller already read (no
+    # second git scan); a malformed value is rejected, never str()-ed into an
+    # item, and the reflection filter applies to it exactly as to our own read.
+    if unmerged is None:
+        branch_items = unmerged_branch_items(text)
+    elif isinstance(unmerged, (list, tuple)):
+        branch_items = unmerged_branch_items(text, issues=unmerged)
+    elif isinstance(unmerged, (str, bytes, dict, bool, int, float)):
+        _note_scan_failure(TypeError(
+            "reconcile(unmerged=%s) — expected the diagnostics finding list or None"
+            % type(unmerged).__name__))
+        branch_items = []
+    else:
+        # a generator/iterator is still a sequence of findings: consume it ONCE
+        try:
+            branch_items = unmerged_branch_items(text, issues=list(unmerged))
+        except Exception as exc:  # noqa: BLE001 — a broken caller value is data
+            _note_scan_failure(exc)
+            branch_items = []
+    items.extend(branch_items)
     return {"format": FORMAT, "failures": len(fails), "reflected": reflected,
             "missing": missing, "items": items, "closing_block": block,
+            "unmerged_branches": branch_items,
             "blind_spot": bool(fails and missing and not block)}
 
 
