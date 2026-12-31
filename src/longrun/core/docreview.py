@@ -35,6 +35,9 @@ STAMP_RE = re.compile(r"arch-stamp:\s*commit=([0-9a-fA-F]+)\s+date=(\d{4}-\d{2}-
 #: Rewrites whatever stamp line is there, so a stale one is replaced, not doubled.
 STAMP_ANY_RE = re.compile(r"arch-stamp:\s*commit=[0-9a-fA-F]+\s+date=\d{4}-\d{2}-\d{2}")
 _ENTRY_KEYS = ("ts", "date", "file", "from_commit", "to_commit", "outcome", "note", "by")
+#: The outcomes a register entry may carry — the checker's OWN list, re-exported
+#: so the CLI's `--outcome` choices can never drift from what the audit accepts.
+OUTCOMES = _check.OUTCOMES
 
 
 # ------------------------------------------------------------------ config --

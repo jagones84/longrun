@@ -166,11 +166,16 @@ def main(argv):
     p.add_argument("--repo", default=REPO)
     p.add_argument("--json", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("status")
-    sub.add_parser("plan")
+    # `--json` is accepted BOTH ways (`status --json`, `--json status`): the
+    # subcommand spelling is what a reader types, so it must work; SUPPRESS keeps
+    # the top-level value when the subcommand did not set it.
+    _st = sub.add_parser("status")
+    _st.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    _pl = sub.add_parser("plan")
+    _pl.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     r = sub.add_parser("record")
     r.add_argument("--file", required=True)
-    r.add_argument("--outcome", required=True, choices=list(docreview._check.OUTCOMES))
+    r.add_argument("--outcome", required=True, choices=list(docreview.OUTCOMES))
     r.add_argument("--from", dest="from_commit", default="")
     r.add_argument("--to", dest="to_commit", default="")
     r.add_argument("--note", default="")
