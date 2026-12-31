@@ -154,6 +154,7 @@ limits:
   offload_keep_days: 30.0
   fs_edit_max_edits: 50
   fs_edit_stale_guard: true
+  shell_rewrite_reads: false
   artifacts_list_limit: 5000
   skill_max_zip_bytes: 20971520
   skill_max_unzip_bytes: 62914560

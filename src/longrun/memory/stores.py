@@ -1643,6 +1643,33 @@ def set_session_trust(sid, trust):
     return True
 
 
+def set_session_worktree(sid, path):
+    """Record the ACTIVE worktree of a session (2026-12-31, tool-efficiency).
+
+    When a session creates a linked git worktree, that tree is where its work
+    happens; recording it lets `registry.resolve_path` and `api_v02._inject_workspace`
+    use it as the base for RELATIVE paths, so an agent no longer has to prefix every
+    command with `cd <worktree> &&`. An empty `path` clears the field (back to the
+    session workspace). `registry.invalidate_session_worktree` drops the fs hot-path
+    cache so the change is seen at once. Never raises; returns True on success.
+    """
+    s = load_session(sid)
+    if not s:
+        return False
+    p = str(path or "").strip()
+    if p:
+        s["worktree"] = os.path.realpath(os.path.expanduser(p))
+    else:
+        s.pop("worktree", None)
+    save_session(s)
+    try:
+        from longrun.tools import registry as _reg
+        _reg.invalidate_session_worktree(sid)
+    except Exception:  # noqa: BLE001 — the write already landed; a cache drop
+        pass           # must never fail it
+    return True
+
+
 def set_plan_mode(sid, on):
     """Lock/unlock a session into Cline-style plan mode.
 
