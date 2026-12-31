@@ -1066,7 +1066,15 @@ class OrbitApp {
     const fTree = tree ? Object.assign({}, tree,
       {agents: designated.filter(a => inTeam(a) && keepStatus(a)).concat(extras.filter(a => inTeam(a) && keepStatus(a)))}) : null;
     const ids = new Set(designated.filter(inTeam).map(a => a.id));
-    const fJobs = jobs ? {jobs: (jobs.jobs || []).filter(j => (j.agents || []).some(x => ids.has(x)))} : null;
+    /* 2026-12-31 (operator, phone screenshot: "the Jobs board lists nothing" while its
+       header read 62 jobs against the API's 88): with NO team chosen the deck scoped
+       the list to the DESIGNATED agents' ids, so every job with `agents: []` (24 live)
+       or naming a non-designated agent (2 live) silently vanished from the board AND
+       from its count. The team filter applies ONLY to a real team choice; "ALL"/unset
+       shows exactly the rows `GET /api/jobs` returned, so the panel count reconciles. */
+    const teamScope = team && team !== "ALL";
+    const fJobs = jobs ? {jobs: (jobs.jobs || []).filter(j =>
+      !teamScope || (j.agents || []).some(x => ids.has(x)))} : null;
     const fRoutines = routines ? {routines: allRoutines.filter(r => !team || team === "ALL" || ids.has(r.agent))} : null;
     // 76f64a41f747: the SAME model printed as `deepseek/...` here and as
     // `openrouter:deepseek/...` in Settings ▸ Models — two shapes for one object
