@@ -63,9 +63,9 @@ Same-file branches do NOT merge in any order.
 
 ## Product-only commits · WebUI
 
-**Deliveries are scratch, never root files.** Report docs go ONLY to `<workspace>/.longrun/scratch/`, never the shared-checkout root or a tracked path. Every agent runs `git status --short` at START and END and moves/deletes any untracked root file before finishing; a turn ending with new untracked root files is a defect. `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; end-of-turn `git status` sweep mandatory. Scratch deliveries are proven by the write-record/read-back, never by git status.
+**Deliveries are scratch, never root files.** Report docs go ONLY to `<workspace>/.longrun/scratch/`, never the shared-checkout root or a tracked path. Every agent runs `git status --short` at START and END and moves/deletes any untracked root file it created before finishing; a turn ending with new untracked root files is a defect. `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; end-of-turn `git status` sweep mandatory. Scratch deliveries are proven by the write-record/read-back, never by git status.
 
-**Commit only what the PRODUCT ships.** A path ships only if the codebase NEEDS it to build, run or be tested: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
+**Commit only what the PRODUCT ships.** Ask of every path whether the standard codebase NEEDS it to build, run or be tested: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
 
 After `webui/**` lands, CALL `webui.reload` (or `harness.reload`) so every tab reloads ITSELF — never leave the operator a "click to reload" chip, never ask F5. `browser` text-only → PROOF is Chrome DevTools MCP, or `not verified`.
 
@@ -90,7 +90,7 @@ The battery needs NO restart (imports disk); restart LIVE only via `harness.rest
 Live in prompt `## Change discipline`/`## Git workflow`; git-specific: a dependent moves in the SAME commit (code+pin+spec, why), an unupdated consumer is a defect, unrelated breakage is reported never fixed in the same diff.
 
 - **No land with a diagnostic error standing.** An `error`/`warning` from `harness.self {action:"diagnostics"}`, or a red `check.sh` design ratchet (coupling / encapsulation / cohesion), BLOCKS the land until remediated and re-read clean — 
-- **Diagnostic cause-first.** Fix WHY the gate missed it BEFORE the instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. A checker you have PROVEN faulty is repaired first and does NOT block the land; the block above applies to a sound checker.
+- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance, then the instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land meanwhile; the block above applies to a diagnostic whose checker is sound.
 
 ## Liveness
 
