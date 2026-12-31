@@ -25,8 +25,13 @@ Criteria (declared, one home — here):
   approximation for those two languages).
 
 Usage:
-  python3 scripts/arch_inventory.py [--stamp <sha>]   # regenerate + restamp set
+  python3 scripts/arch_inventory.py [--stamp <sha>]   # regenerate; stamp HONESTLY
   python3 scripts/arch_inventory.py --check           # exit 1 if docs != tree
+
+Stamps: the stamp of a document this script does not rewrite advances only
+against a review entry for that commit (`config/docs.yaml` `doc_review`,
+`longrun.core.docreview.stamp_set`) — an unreviewed document is refused BY
+NAME, so its date keeps meaning "really revised then" (operator, 2026-12-31).
 """
 import ast
 import datetime
@@ -42,7 +47,6 @@ MD_PATH = os.path.join("docs", "ARCHITECTURE.md")
 BEGIN, END = "<!-- arch-inventory:begin -->", "<!-- arch-inventory:end -->"
 EXTS = {".py", ".js", ".html", ".css", ".sh", ".yaml", ".yml"}
 EXCLUDE = re.compile(r"(^|/)(vendor|node_modules|third[-_]?party|dist|__pycache__)/")
-STAMP_RE = re.compile(r"arch-stamp:\s*commit=[0-9a-fA-F]+\s+date=\d{4}-\d{2}-\d{2}")
 
 
 def collect_files(repo):
@@ -358,29 +362,28 @@ def heal_conflicts(repo):
 
 
 def restamp_set(repo, stamp, date):
-    for rel in _stamped_files(repo):
-        path = os.path.join(repo, rel)
-        if not os.path.exists(path):
-            continue
-        # Heal first: a conflicted stamp pair must collapse to one stamp
-        # before the single substitution below, or the markers survive.
-        text = _collapse_conflicts(
-            open(path, encoding="utf-8", errors="replace").read())
-        new, n = STAMP_RE.subn(f"arch-stamp: commit={stamp} date={date}", text, count=1)
-        if not n:
-            # The set requires a stamp on every file; a generator that drops it
-            # (an Archify `deliver` of the high-level HTML, measured 2026-12-27)
-            # must be healed, not left `missing-stamp`. Insert one comment line:
-            # after `<!DOCTYPE html>` for HTML/SVG, else at the very top (MD).
-            line = f"<!-- arch-stamp: commit={stamp} date={date} -->"
-            if text.startswith("<!DOCTYPE"):
-                cut = text.find("\n") + 1
-                new = text[:cut] + line + "\n" + text[cut:]
-            else:
-                new = line + "\n" + text
-            n = 1
-        if n:
-            _write_atomic(path, new)
+    """Advance the stamps HONESTLY — the rule lives in ONE place.
+
+    `longrun.core.docreview.stamp_set` decides it: THIS script's own output (a
+    file rewritten from the tree) advances freely, and every other document
+    advances only against a review entry covering `stamp` — otherwise it is
+    refused BY NAME. Until 2026-12-31 this function rewrote the whole set with
+    today's date on a run where the content was neither regenerated nor re-read:
+    a freshness claim nobody had checked (operator order, 2026-12-31).
+
+    Fail-closed: when the package is not importable (a bare copied tree) NO
+    stamp advances and the reason is printed — never a silent blind restamp.
+    """
+    sys.path.insert(0, os.path.join(repo, "src"))
+    try:
+        from longrun.core import docreview
+    except Exception as e:  # noqa: BLE001 — a missing package is not a licence to fake a date
+        print("arch_inventory: honest-stamp gate unavailable (%s) — no stamp advanced" % e)
+        return {"stamped": [], "refused": [{"path": "*", "reason": str(e)}]}
+    res = docreview.stamp_set(repo, stamp, date)
+    for r in res["refused"]:
+        print("arch_inventory: stamp REFUSED for %s — %s" % (r["path"], r["reason"]))
+    return res
 
 
 def main(argv):
