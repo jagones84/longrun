@@ -833,6 +833,25 @@ function _subStatus(st, kind, text) {
   st.chip.className = "tc-substat " + (kind || "");
   st.chip.textContent = text || kind || "";
 }
+/* 2026-12-31 (operator screenshot, session bfd5e48fdc50): the failure REASON is the
+   one line the operator needs, and it used to live only in a hover `title` on a
+   nowrap chip. Paint it as its own WRAPPING row in the card body — one row per
+   card (the verdict can be replayed by `_subBind` on every rebuild), never a
+   second copy (`_subBind` replays `st.verdict` through `_subDone`). */
+function _subFailLine(st, why) {
+  if (!st || !st.card) return;
+  const body = st.card.querySelector(".toolcard-body");
+  if (!body) return;
+  let row = body.querySelector(":scope > .sub-fail");
+  if (!why) { if (row) row.remove(); return; }
+  if (!row) {
+    row = document.createElement("div");
+    row.className = "sub-fail";
+    body.insertBefore(row, body.firstChild);
+  }
+  row.textContent = "failed: " + why;
+  row.title = why;
+}
 function _subDone(st, ok, steps, reason) {
   if (!st || st.done) return;
   st.done = true;
@@ -856,11 +875,16 @@ function _subDone(st, ok, steps, reason) {
   if (ok) {
     _subStatus(st, "done", "done" + (steps ? " · " + steps + " steps" : ""));
     if (st.chip) st.chip.title = "subagent finished";
+    _subFailLine(st, "");   // a replayed/retried card never keeps a stale fail row
   } else {
-    _subStatus(st, "err", why
-      ? "failed: " + (why.length > 140 ? why.slice(0, 140) + "\u2026" : why)
-      : "failed");
+    // 2026-12-31 (operator screenshot, session bfd5e48fdc50): the chip clipped the
+    // reason to `FAILED: SUBAGENT INTERRUPTED BY HAF…` (nowrap, 9.5px) and kept the
+    // full text ONLY in `title` — unreachable on a phone (no hover). The chip stays
+    // the short status word; the WHOLE reason now rides a wrapping line in the card
+    // body, open and readable without hovering.
+    _subStatus(st, "err", "failed");
     if (st.chip) st.chip.title = why || "subagent failed (no reason reported)";
+    _subFailLine(st, why);
   }
   if (st.kids) {
     Array.from(st.kids.querySelectorAll("details.subgroup")).forEach(d => { d.open = false; });
