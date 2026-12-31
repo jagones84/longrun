@@ -158,14 +158,17 @@ const steerRow = row("steer-user");
 _turnGroupAppend(steerRow, {});
 out.steerInHead = inside(steerRow, head);
 out.steerAtRootOrTurn = !out.steerInHead;
-// B: an assistant row while the head is active must NOT nest in the head
+// B: post-boundary rows after the marker close. An assistant row while the
+// head is STILL active is the retained answer (JAG-486) and belongs inside;
+// after _headGroupClose() (the compact marker in replay) nothing may nest.
+_headGroup(""); const headB = _turnGroup;
+_headGroupClose();
 const aiRow = row("assistant-after");
 _logAppend(aiRow);
-out.aiInHead = inside(aiRow, head);
-// seq work row must not nest in the head either
+out.aiInHead = inside(aiRow, headB);
 const seqRow = row("seq-after", true);
 _logAppend(seqRow);
-out.seqInHead = inside(seqRow, head);
+out.seqInHead = inside(seqRow, headB);
 // D: a normal turn group still collects its rows
 _turnGroupClose();
 const turnKids = _turnGroupNew({});
