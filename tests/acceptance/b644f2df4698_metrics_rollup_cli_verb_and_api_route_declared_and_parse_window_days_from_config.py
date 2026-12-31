@@ -85,7 +85,7 @@ check("F2 the harness anchor points at the harness runs subdir",
       os.path.basename(dirs["harness_runs_dir"]) == "runs", dirs["harness_runs_dir"])
 
 # G: the window is a BOUNDED knob in the adapter too (1..90, negatives refused)
-from longrun.harness.checks import metrics_rollup as _M  # noqa: E402
+from longrun.harness import metrics_rollup as _M  # noqa: E402
 check("G1 the CLI refuses a negative --days with exit 2",
       forge.cmd_metrics(argparse.Namespace(days=-3, json=True)) == 2)
 check("G2 the CLI clamps a huge --days to MAX_WINDOW_DAYS (no full-store scan)",

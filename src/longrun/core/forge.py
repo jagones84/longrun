@@ -41,6 +41,7 @@ Usage:
   python3 forge.py dreaming [extract|reflect|consolidate|run] [FILE.json]  # observer/reflector over transcripts
   python3 forge.py promptaudit [FILE.json]         # prompt anti-pattern audit (report-only)
   python3 forge.py autodebug [PATH] [--json]       # the autodebug register (read-only, local)
+  python3 forge.py metrics [--days N] [--json]      # key success metrics rollup (read-only)
   python3 forge.py evals-baseline check|update FILE.json   # the eval-baseline doc
   python3 forge.py golden-answers load | golden-answers evaluate FILE.json   # the golden-answer set
   python3 forge.py approvals audit [FILE.json]   # no FILE: the live approval store
@@ -1474,7 +1475,7 @@ def cmd_metrics(args):
     rollup card (or `--json`), over the last `--days` window (default
     `runtime.metrics_window_days`). READ-ONLY: it never writes a store.
     """
-    from longrun.harness.checks import metrics_rollup as _metrics
+    from longrun.harness import metrics_rollup as _metrics
     days = getattr(args, "days", 0)
     if days not in (0, None):
         # `--days` is a BOUNDED knob: 1..90, a negative refused (evolve.review)

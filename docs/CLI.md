@@ -1530,6 +1530,7 @@ are aliases of the same verbs.
 | POST | `/api/edits/approve` | `edits approve` |
 | POST | `/api/edits/reject` | `edits reject` |
 | GET | `/api/diagnostics` | `diagnostics` |
+| GET | `/api/metrics` | `metrics` |
 | GET | `/api/health` | `health` |
 | GET | `/api/threads` | `threads` |
 | GET | `/api/architect/status` | `architect status` |

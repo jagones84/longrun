@@ -1,6 +1,6 @@
 # Longrun Architecture
 
-<!-- arch-stamp: commit=eb976b76 date=2026-12-31 -->
+<!-- arch-stamp: commit=2910a405 date=2026-12-31 -->
 
 *Living map. The code is the source of truth; this is the map. Update it in the
 same commit as any structural change (freshness rule, 2026-10-25). This file is
@@ -2318,6 +2318,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/manifest.py`: `_yaml`, `build`
 - `src/longrun/harness/memory_authority.py`: `_num`, `_origin`, `item`, `from_memory`, `derive`, `corroborate`, `authorize`, `gate`, `weakening`, `separation`, `model_check`, `audit_record`, `advise`
 - `src/longrun/harness/memory_channel.py`: `_num`, `channels`, `vulnerabilities`, `classify`, `taxonomy`, `exposure`, `coverage`, `cost`, `audit_record`, `advise`
+- `src/longrun/harness/metrics_rollup.py`: `_num`, `clamp_days`, `window_days`, `_read_json`, `_read_dir_json`, `_read_approvals`, `_read_jobs`, `_read_cost_files`, `_in_window`, `_goal_ts`, `_run_ts`, `_pct`, `_median`, `_latency`, `_norm_status`, `_counts`, `_label`, `rollup`, `rollup._windowed`, `_fmt`, `render`
 - `src/longrun/harness/model_cascade.py`: `merge`, `_read`, `_overlay_path`, `load`, `save`, `_role_refs`, `plan`, `decide`, `summary`
 - `src/longrun/harness/modelcf.py`: `_messages`, `_intervenable`, `_resolve`, `window`, `plan`, `_norm`, `compare`, `action_kind`, `one_line`
 - `src/longrun/harness/observation.py`: `decisive`, `decisive_block`, `preview`, `fidelity`
@@ -2426,7 +2427,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `src/longrun/harness/checks/memory_commune.py`: `_num`, `entry`, `scope_ok`, `proposals`, `transfer`, `selection`, `citation`, `audit`, `alignment`, `gap`, `activity`, `audit_record`, `advise`
 - `src/longrun/harness/checks/memory_credit.py`: `_tokens`, `_novelty`, `credit`, `arbitrate`, `sparsity`
 - `src/longrun/harness/checks/memory_poison.py`: `_positive`, `trace`, `descendants`
-- `src/longrun/harness/checks/metrics_rollup.py`: `_num`, `clamp_days`, `window_days`, `_read_json`, `_read_dir_json`, `_read_approvals`, `_read_jobs`, `_read_cost_files`, `_in_window`, `_goal_ts`, `_run_ts`, `_pct`, `_median`, `_latency`, `_norm_status`, `_counts`, `_label`, `rollup`, `rollup._windowed`, `_fmt`, `render`
 - `src/longrun/harness/checks/model_budget.py`: `_stamp`, `classify`, `delegation_gain`, `worthwhile`, `osc`, `plan`, `certified`, `oracle_gap`, `capture`, `efficiency`, `record_from_arms`, `audit`, `audit.add`, `advise`
 - `src/longrun/harness/checks/model_handoff.py`: `_num`, `gate`, `signals`, `calibration`, `budget`, `pareto`, `handoff`, `recovery`, `saturate`, `audit`, `advise`
 - `src/longrun/harness/checks/multiagent_formation.py`: `_num`, `formations`, `outcome`, `participation`, `fairness`, `interference`, `mitigation`, `failure`, `audit_record`, `advise`

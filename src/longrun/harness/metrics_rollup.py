@@ -27,8 +27,10 @@ Definitions (kept ONE way, consistently across the code paths):
     `tasks.completed` is a run whose stored `failure_cause` is None; a run with
     NO `failure_cause` key is a legacy record, counted as UNKNOWN and never
     re-classified here. `tasks.failed` is a run with a classified cause, and
-    `tasks.abandoned` a run that ended WITHOUT a terminal verdict (its `outcome`
-    is `interrupted`/`user_abort`/…) or is still running.
+    `tasks.abandoned` a run that ENDED without a terminal verdict (its `outcome`
+    is `interrupted`/`user_abort`/…). A run STILL in flight is `tasks.running`,
+    never `abandoned`: a turn started minutes ago has not been given up on, and
+    calling it abandoned would print a false number to the operator.
   * goals — the GOALS store, reported as its own block (`completed`,
     `abandoned` = still `active`/`paused`) so a goal and a run are never added
     together: they are different units (evolve.review 2026-12-31).
@@ -65,6 +67,10 @@ from __future__ import annotations
 import json
 import os
 import time
+
+#: The result format the CLI emits with (the checker contract, aicb): a plain
+#: TEXT card — `render()` — and the JSON model is available with `--json`.
+FORMAT = "text"
 
 #: The default window (days) — a code fallback only. The live value is
 #: `config/tools.yaml` `runtime.metrics_window_days`, read by the adapters.
@@ -277,23 +283,23 @@ def _counts(runs, goals, approvals, harness, cost_files, start, now, jobs=None):
     TERMINAL run only (completed or failed): a running/abandoned duration is not
     a task time.
     """
-    completed = failed = abandoned = terminal = 0
+    completed = failed = abandoned = running = 0
     durations = []
     for run in runs or ():
         if not _in_window(_run_ts(run), start, now):
             continue
         outcome = str(run.get("outcome") or "").strip().lower()
+        in_flight = outcome == _RUNNING or run.get("ended") is None
         if outcome in ABANDONED_OUTCOMES:
             abandoned += 1
-        elif outcome == _RUNNING or run.get("ended") is None:
-            abandoned += 1          # no terminal verdict yet
+        elif in_flight:
+            running += 1            # no terminal verdict YET — not abandoned
         elif "failure_cause" in run:
             if run.get("failure_cause") is None:
                 completed += 1
             else:
                 failed += 1
-            terminal += 1
-        if outcome in ABANDONED_OUTCOMES or outcome == _RUNNING or run.get("ended") is None:
+        if in_flight or outcome in ABANDONED_OUTCOMES:
             continue                # a non-terminal duration is NOT a task latency
         d = _num(run.get("duration_s"))
         if d is not None:
@@ -367,6 +373,7 @@ def _counts(runs, goals, approvals, harness, cost_files, start, now, jobs=None):
     return {
         "tasks": {
             "completed": completed, "failed": failed, "abandoned": abandoned,
+            "running": running,
             "success_rate": (round(completed / attempted, 4) if attempted else None),
         },
         "goals": {"completed": g_completed, "abandoned": g_abandoned,
@@ -508,9 +515,10 @@ def render(roll):
     lat = roll.get("latency_per_task") or {}
     esc = roll.get("escalations") or {}
     tc = roll.get("tool_calls") or {}
-    lines = ["metrics — window %sd | completed %s | failed %s | abandoned %s | success %s"
+    lines = ["metrics — window %sd | completed %s | failed %s | abandoned %s | running %s | success %s"
              % (roll.get("window_days"), tasks.get("completed", 0), tasks.get("failed", 0),
-                tasks.get("abandoned", 0), _fmt(tasks.get("success_rate")))]
+                tasks.get("abandoned", 0), tasks.get("running", 0),
+                _fmt(tasks.get("success_rate")))]
     goals = roll.get("goals") or {}
     jobs = roll.get("jobs") or {}
     lines.append("  goals (separate unit): completed %s | abandoned %s | rate %s"

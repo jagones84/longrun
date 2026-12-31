@@ -5022,7 +5022,7 @@ class Handler(BaseHTTPRequestHandler):
             # Read-only and additive; `?days=` sets the window. The rollup itself is
             # pure (`harness/checks/metrics_rollup.py`); this handler only resolves
             # the store anchors (each from its owner module) and passes them in.
-            from longrun.harness.checks import metrics_rollup as _metrics
+            from longrun.harness import metrics_rollup as _metrics
             from longrun.harness import record as _record
             from longrun.model import costs as _costs
             from longrun.model import runmetrics as _runmetrics

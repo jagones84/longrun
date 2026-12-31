@@ -19,7 +19,7 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "src"))
-from longrun.harness.checks import metrics_rollup as M  # noqa: E402
+from longrun.harness import metrics_rollup as M  # noqa: E402
 
 RESULTS = []
 NOW = 1_800_000_000.0          # a fixed clock so the window is deterministic
@@ -109,7 +109,9 @@ t = roll["tasks"]
 check("A1 completed = 1 run (failure_cause None) — runs ONLY, goals are their own block",
       t["completed"] == 1, t)
 check("A2 failed = 1 run with a classified failure_cause", t["failed"] == 1, t)
-check("A3 abandoned = 1 user_abort run + 1 still-running run", t["abandoned"] == 2, t)
+check("A3 abandoned = the 1 ended-without-verdict run; the in-flight one is `running`, "
+      "never abandoned (a live turn is not given up on)",
+      t["abandoned"] == 1 and t["running"] == 1, t)
 check("A4 success_rate = completed/(completed+failed) over RUNS", t["success_rate"] == 0.5, t)
 g = roll["goals"]
 check("A5 the GOALS store is its own block (1 completed, 1 active) — never added to tasks",
