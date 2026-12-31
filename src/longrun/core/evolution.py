@@ -1127,6 +1127,48 @@ def is_ancestor(rev, of="HEAD"):
     return bool(_git(["merge-base", "--is-ancestor", str(rev), str(of)])["ok"])
 
 
+def commits_ahead(target, branch):
+    """How many commits `branch` carries that `target` does not (None if unreadable).
+
+    The ONE reader of "this branch has NOTHING to integrate": `merge` refuses a
+    0-ahead branch whose worktree still holds uncommitted work (autodebug
+    20261231-2330 — a merge of NOTHING that read as delivered, while the round's
+    only deliverable sat untracked in a worktree one prune from deletion).
+    """
+    r = _git(["rev-list", "--count", "%s..%s" % (target, branch)])
+    if not r["ok"]:
+        return None   # unreadable: the caller must NOT read this as 0 (see merge)
+    try:
+        return int((r["out"] or "").strip())
+    except ValueError:
+        return None
+
+
+def worktree_dirty_paths(branch, name=""):
+    """Where `branch`'s worktree is, and the uncommitted paths inside it.
+
+    Returns `{path, dirty, error}`: `dirty` is the list of porcelain paths, [] when
+    the worktree is clean **or does not exist** (nothing to lose), and **None when
+    git could not read it** — the caller must fail CLOSED there instead of reading
+    an unreadable tree as clean. `--untracked-files=all` so the answer names the
+    FILE and not the parent directory git collapses it into (measured: `?? tests/`
+    instead of the 126-line pin the operator had to be shown).
+    """
+    path = _worktree_map().get(str(branch or ""), "")
+    if not path or not os.path.isdir(path):
+        path = _worktree_path(name or str(branch or "").replace(EVO_PREFIX, ""))
+    if not os.path.isdir(path):
+        return {"path": path, "dirty": [], "error": ""}
+    r = _git(["status", "--porcelain", "--untracked-files=all"], path)
+    if not r["ok"]:
+        return {"path": path, "dirty": None,
+                "error": (r["err"] or "git status failed")[:200]}
+    return {"path": path,
+            "dirty": [ln[3:].strip() for ln in (r["out"] or "").splitlines()
+                      if ln.strip()],
+            "error": ""}
+
+
 def _unmerged(cwd=None):
     """The files git left UNMERGED (a conflict), in the given tree."""
     r = _git(["diff", "--name-only", "--diff-filter=U"], cwd)
@@ -2559,6 +2601,50 @@ def merge(name, push=False):
                           "inside a worktree or run evolve{action:'restore_trunk'} to drop "
                           "byte-identical leftovers, then merge again"
                           % (merge_branch, len(dirty), ", ".join(dirty[:5])))}
+    # 2026-12-31 (autodebug 20261231-2330 — the hole that LOST a round's
+    # deliverable): a branch with NOTHING to integrate (0 commits ahead of the
+    # target) whose worktree is still DIRTY is neither 'merged' nor 'open'
+    # experiment — the merge of nothing reported `integrated … restore point`
+    # and returned ok, the shared checkout stayed clean, no unmerged branch
+    # existed, and the round's ONLY work (an untracked RED pin) sat in a
+    # worktree one prune away from deletion. A merge that lands NOTHING must
+    # never read as delivered: refuse by name, before the restore point.
+    # A CLEAN 0-ahead branch keeps the old behaviour (a truthful no-op), and a
+    # branch with real commits is untouched by this gate.
+    _ahead = commits_ahead(merge_branch, branch)
+    if _ahead == 0:
+        _wt_d = worktree_dirty_paths(branch, n)
+        # FAIL CLOSED: an unreadable worktree is NOT a clean one — the gate that
+        # exists to stop a merge of nothing must not be bypassed by a git error.
+        if _wt_d.get("dirty") is None:
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "nothing_to_integrate": True, "ahead": 0,
+                    "worktree": _wt_d.get("path") or "",
+                    "error": ("merge refused: branch %r has 0 commits ahead of %r and "
+                              "the state of its worktree (%s) could not be read (%s) — "
+                              "refusing rather than merging nothing over unread "
+                              "uncommitted work"
+                              % (branch, merge_branch, _wt_d.get("path") or "?",
+                                 _wt_d.get("error") or "git status failed"))}
+        _wt_dirty = _wt_d.get("dirty") or []
+        if _wt_dirty:
+            _wt_p = _wt_d.get("path") or _worktree_path(n)
+            return {"ok": False, "name": n, "branch": merge_branch,
+                    "nothing_to_integrate": True, "ahead": 0,
+                    "worktree_dirty": _wt_dirty,
+                    "worktree": _wt_p,
+                    "hint": ("commit the work inside %s with evolve{action:'commit'} "
+                             "(the branch carries 0 commits of its own), then merge "
+                             "again; or drop it deliberately if it is not wanted"
+                             % _wt_p),
+                    "error": ("merge refused: branch %r has 0 commits ahead of %r — "
+                              "nothing to integrate — while its worktree still holds "
+                              "%d uncommitted path(s) that the merge would NOT carry: "
+                              "%s. Nothing merged, no restore point torn. Commit that "
+                              "work inside the worktree (evolve{action:'commit'}) and "
+                              "merge again"
+                              % (branch, merge_branch, len(_wt_dirty),
+                                 ", ".join(_wt_dirty[:10])))}
     # 2026-12-13: PRE-MERGE GATES — a clean merge is NOT proof the intent
     # survived (same-line edits conflict loudly; different-line edits and
     # delete-vs-fix merge CLEAN and drop work silently). Both gates run
