@@ -5281,19 +5281,65 @@ def _is_system(path):
     return any(path == r or path.startswith(r + "/") for r in _SYSTEM_ROOTS)
 
 
-def approvals_full():
-    """JAG-516: True when the operator chose `approvals.mode=full` (or the
-    `auto`/`yolo` aliases) — the explicit "let the agent work" opt-out.
+# Per-session FULL APPROVAL (2026-12-31): the operator may mark ONE session
+# (`stores.set_session_trust(sid, "full")`) so its fs tools reach the whole host
+# WITHOUT changing the global `approvals.mode`. `approvals_full` sits on the fs
+# HOT PATH (every fs.read/write/edit/glob/grep resolves a path), so a per-call
+# session-file read would tax every call. This small in-process cache answers
+# from a dict AFTER the FIRST read for a given session; `stores.set_session_trust`
+# calls `invalidate_session_trust` so a change is seen at once. The global config
+# still answers FIRST, so a global `full`/`auto`/`yolo` never touches a session.
+_SESSION_TRUST_CACHE: dict[str, str] = {}
 
-    In that mode the filesystem tools (fs.read / fs.write / fs.edit / diff /
-    glob) are UNRESTRICTED, exactly like `shell.exec`, which never had a root
+
+def invalidate_session_trust(sid):
+    """Drop the cached trust of `sid` (called by `stores.set_session_trust`)."""
+    try:
+        _SESSION_TRUST_CACHE.pop(str(sid), None)
+    except Exception:  # noqa: BLE001 — invalidation must never raise
+        pass
+
+
+def _session_full(session):
+    """True when `session`'s stored trust is `full`. Cached — one read, then a
+    dict lookup; an unreadable record degrades to `standard` (never `full`)."""
+    if not session:
+        return False
+    sid = str(session)
+    trust = _SESSION_TRUST_CACHE.get(sid)
+    if trust is None:
+        try:
+            from longrun.memory import stores as _st
+            trust = str((_st.load_session(sid) or {}).get("trust")
+                        or "standard").strip().lower()
+        except Exception:  # noqa: BLE001 — trust must never break a resolve
+            trust = "standard"
+        _SESSION_TRUST_CACHE[sid] = trust
+    return trust == "full"
+
+
+def approvals_full(session=None):
+    """JAG-516: True when the operator chose `approvals.mode=full` (or the
+    `auto`/`yolo` aliases) — the explicit "let the agent work" opt-out — OR when
+    the named SESSION carries the per-session `full` trust (2026-12-31).
+
+    In `full` the filesystem tools (fs.read / fs.write / fs.edit / diff / glob)
+    are UNRESTRICTED, exactly like `shell.exec`, which never had a root
     allow-list. Any other mode keeps the per-tool roots from config/tools.yaml.
+
+    The cheap global config is read FIRST: a global `full`/`auto`/`yolo` answers
+    True without ever consulting the session, so the normal case adds no per-call
+    session read (a dict lookup after the first, cached lookup).
     """
+    global_full = False
     try:
         ap = load_config().get("approvals") or {}
-        return str(ap.get("mode", "normal")).lower() in ("full", "auto", "yolo")
+        global_full = str(ap.get("mode", "normal")).lower() in ("full", "auto", "yolo")
     except Exception:  # noqa: BLE001
-        return False
+        global_full = False
+    if global_full:
+        return True
+    return _session_full(session)
 
 
 def _resolve_any(raw, base):
@@ -5669,6 +5715,13 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     ap = load_config().get("approvals") or {}
     if str(ap.get("mode", "normal")).lower() in ("full", "auto", "yolo"):
         return "auto", "approvals.mode=full — never ask"
+    # 2026-12-31: a per-session `full` trust relaxes the boundary exactly like the
+    # global mode — but ONLY for its own session. Placed HERE, AFTER hard-deny,
+    # disabled, role-scope, exclusive, delegation, plan-lock and always-ask (all
+    # of which still win) and reusing the `_sess` resolved above. The hard-deny
+    # list stays ABSOLUTE: a session-full never lifts it (same as global full).
+    if _sess and _session_full(_sess):
+        return "auto", "session trust=full — never ask"
     # M11: a destructive SUBTOOL overrides the per-tool policy. `improve` is
     # `approval: auto`, but `improve.evolve` archives a live skill — ask.
     # Checked AFTER the global mode (full/auto/yolo still bypasses) and BEFORE
@@ -5730,7 +5783,7 @@ def classify(tool, args, workspace=None, hist=None, allow=None, scope_name=None,
     return "required", "mutating action requires approval"
 
 
-def resolve_path(path, roots=None, base=None):
+def resolve_path(path, roots=None, base=None, session=None):
     """Resolve `path` against a base dir (default: the repo) + check allowed roots.
 
     JAG-191: when a session workspace is open, a RELATIVE path resolves against
@@ -5745,6 +5798,9 @@ def resolve_path(path, roots=None, base=None):
     tool already runs with that folder as its cwd, so this only makes the fs
     doors as capable as the shell; the configured roots still cover everything
     else and the `deny` patterns (`.env`, the data stores) still apply.
+
+    `session` (2026-12-31): the session whose per-session `full` trust lifts the
+    allow-list exactly like a global `approvals.mode=full` (see `approvals_full`).
     """
     if roots is None:
         roots = ["."]
@@ -5756,10 +5812,11 @@ def resolve_path(path, roots=None, base=None):
     base_dir = explicit_base or REPO
     p = path if os.path.isabs(path) else os.path.join(base_dir, path)
     p = os.path.realpath(p)
-    # JAG-516: `approvals.mode=full` is the explicit opt-out; with it the fs
-    # tools see the WHOLE filesystem (shell.exec already could), so the
-    # allow-list below is the boundary for every OTHER mode.
-    if approvals_full():
+    # JAG-516: `approvals.mode=full` (or a session whose trust is `full`) is the
+    # explicit opt-out; with it the fs tools see the WHOLE filesystem
+    # (shell.exec already could), so the allow-list below is the boundary for
+    # every OTHER mode.
+    if approvals_full(session):
         return p, None
     allowed = [explicit_base] if explicit_base else []
     for r in roots:

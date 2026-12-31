@@ -85,7 +85,8 @@ def execute(args, run_id=None, subtool=None):
     # back to the harness checkout, so a session whose workspace is another
     # repository answered "path does not exist" for a directory that is right
     # there — measured 2026-11-06 on the SWE slice (two search rounds lost).
-    target, err = registry.resolve_path(str(raw_target), roots, base=ws)
+    target, err = registry.resolve_path(str(raw_target), roots, base=ws,
+                                        session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     if not os.path.exists(target):
