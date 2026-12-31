@@ -370,9 +370,11 @@ def _lock_path(cwd=None):
     return os.path.join(d, _LOCK_NAME) if d else None
 
 
-def _flock_exclusive(path, timeout):
-    """Exclusive flock on `path` for at most `timeout`s -> (file handle, acquired).
+def _flock_exclusive(path, timeout, deadline=None):
+    """Exclusive flock on `path` until `deadline` (or at most `timeout`s).
 
+    `deadline` lets the caller share ONE budget with the rest of its work — a
+    lock plus a later wait must not total twice the timeout (evolve.review r3).
     `(None, False)` means the lock could not even be OPENED (no `fcntl` or an
     exotic filesystem): callers degrade to a no-op, as they always have.
     """
@@ -388,7 +390,8 @@ def _flock_exclusive(path, timeout):
             fh = None
     if fh is None:
         return None, False
-    deadline = time.time() + max(0.0, float(timeout))
+    if deadline is None:
+        deadline = time.time() + max(0.0, float(timeout))
     while True:
         try:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -399,6 +402,9 @@ def _flock_exclusive(path, timeout):
             # Retrying on ANY OSError spun a whole timeout on EBADF/EINVAL and
             # masked a broken descriptor as "busy" (evolve.review round 2).
             if exc.errno == errno.EINTR:
+                # a signal storm must not spin past the deadline (round 3)
+                if time.time() >= deadline:
+                    return fh, False
                 continue
             if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
                 try:
@@ -531,7 +537,11 @@ def _proc_writer_scan(path=None, gitdir=None):
         for i, a in enumerate(argv):
             if not a:
                 continue
-            if a in ("-C", "--git-dir", "--work-tree") and i + 1 < len(argv):
+            if (a in ("-C", "--git-dir", "--work-tree") and i + 1 < len(argv)
+                    and not argv[i + 1].startswith("-")):
+                # a following TOKEN that is itself a flag is not a path: the s6
+                # init daemon runs `-C -B`, and reading `-B` as a relative git
+                # path marked the whole scan unproven on this host (2026-12-31)
                 cands.append(argv[i + 1])
             elif a.startswith("-C") and len(a) > 2:
                 cands.append(a[2:])
@@ -551,7 +561,17 @@ def _proc_writer_scan(path=None, gitdir=None):
         for cand in cands:
             if not cand:
                 continue
-            p = cand if os.path.isabs(cand) else os.path.join(cwd, cand)
+            if os.path.isabs(cand):
+                p = cand
+            elif cwd:
+                p = os.path.join(cwd, cand)     # relative to THAT process's cwd
+            else:
+                # cwd UNKNOWN: a relative candidate cannot be resolved, and
+                # realpath() would resolve it against the SCANNER's cwd — a
+                # false match or a miss. Fail SAFE: unprove the scan instead of
+                # letting a stale lock be declared dead (evolve.review r3).
+                complete = False
+                continue
             if (os.path.realpath(p) == real or p.rstrip(os.sep) == want
                     or (gdir_real and os.path.realpath(p) == gdir_real)):
                 writers.append(int(pid))
@@ -706,14 +726,23 @@ def _wt_serialised(fn):
         raw = _wt_name_from_call(args, kw, fn)
         n = _valid_name(raw)
         path = _worktree_path(n) if n else ""
-        if not n or not path:
-            # FAIL CLOSED: no resolvable worktree = no lock to take. Refuse
-            # instead of running the verb unprotected.
-            return {"ok": False, "busy": False,
-                    "error": ("%s: refusing to run evolve.%s without a resolved "
-                              "experiment name (name=%r) — the single-writer lock "
-                              "cannot be taken, so nothing was done"
-                              % (WORKTREE_LOCK_UNRESOLVED, fn.__name__, raw))}
+        # The SAME resolution the verb itself performs. When the NAME does not
+        # resolve (invalid, or no worktree on disk) the verb must answer with its
+        # OWN error ('invalid experiment name' / 'unknown experiment') — it then
+        # cannot write anything, so nothing is masked and nothing is unprotected
+        # (evolve.review round 3).
+        if not n or not os.path.isdir(path):
+            return fn(*args, **kw)
+        # The name AND the tree resolved but no lock path can be derived from it:
+        # this is the ONLY case that fails closed, because here the write WOULD
+        # happen with the one-writer guarantee silently gone.
+        if not _lock_path(path):
+            return {"ok": False, "busy": False, "name": n, "worktree": path,
+                    "error": ("%s: refusing to run evolve.%s on experiment %r — the "
+                              "worktree %s has no derivable lock path, so the "
+                              "single-writer lock cannot be taken and nothing was "
+                              "done" % (WORKTREE_LOCK_UNRESOLVED, fn.__name__, n,
+                                        path))}
         try:
             with worktree_write_lock(path):
                 res = fn(*args, **kw)
@@ -758,10 +787,17 @@ def worktree_write_lock(worktree=None, timeout=None):
                 held.pop(lock, None)
         return
     timeout = _wt_wait_seconds() if timeout is None else float(timeout)
-    fh, got = _flock_exclusive(lock, timeout)
+    # ONE deadline for the WHOLE call: the flock wait and the index.lock wait
+    # share ONE budget, and the refusal reports the REAL elapsed wait — the old
+    # code started a fresh deadline for the second wait (up to 2x timeout) while
+    # claiming it had waited only `timeout` (evolve.review round 3).
+    started = time.time()
+    deadline = started + timeout
+    fh, got = _flock_exclusive(lock, timeout, deadline=deadline)
     if fh is not None and not got:
         _flock_release(fh, got)
-        raise WorktreeWriterBusy(_wt_busy_message(worktree, lock, timeout))
+        raise WorktreeWriterBusy(_wt_busy_message(worktree, lock,
+                                                  time.time() - started))
     # `fh is None` = no fcntl / unopenable lock file: no cross-process mutex is
     # available here, so the git index.lock wait below PLUS `_explain_index_lock`
     # on the verb's own git error stay the (weaker) safety net. A single writer
@@ -772,7 +808,6 @@ def worktree_write_lock(worktree=None, timeout=None):
     index_lock = os.path.join(gitdir, "index.lock") if gitdir else ""
     attempt = 0
     try:
-        deadline = time.time() + timeout
         while index_lock and os.path.exists(index_lock):
             # ONE /proc pass per attempt (it used to spawn git and walk /proc
             # twice every 0.25-4s) with the git dir already resolved above.
@@ -780,7 +815,8 @@ def worktree_write_lock(worktree=None, timeout=None):
             if _stale_index_lock(worktree, gitdir=gitdir, seen=seen):
                 break
             if time.time() >= deadline:
-                raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock, timeout))
+                raise WorktreeWriterBusy(_wt_busy_message(worktree, index_lock,
+                                                         time.time() - started))
             # back OFF: a full /proc scan every 0.25s starves the writer waited for
             time.sleep(min(4.0, 0.25 * (2 ** attempt)))
             attempt += 1

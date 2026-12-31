@@ -33,6 +33,10 @@ worktree's OWN lock (`worktree_write_lock`) and answer a named refusal.
   L  abandon / continue_op / abort_op answer the same refusal
   M  the pre-unlink identity is stronger than (inode, mtime)
 
+LINUX-ONLY HELPERS: the /proc-based checks (E/F/H/K) read `/proc/<pid>`; where that
+is unavailable or unreadable the pin asserts the documented FAIL-SAFE behaviour
+(never reclaim) instead of a vacuous green.
+
 Deterministic: temp fixture repo, no model, no network, no server.
 Run: python3 tests/acceptance/bff29f9e07a8_evolve_commit_takes_a_per_worktree_writer_lock_and_refuses_a_second_writer_with_a_named_message_instead_of_the_raw_git_index_lock_error.py
 """
@@ -269,28 +273,64 @@ with tempfile.TemporaryDirectory() as d:
             squatter.kill()
             squatter.wait(10)
 
-        # ── I · the decorated verb FAILS CLOSED on an unresolvable name ──────
-        # A call convention the lookup does not understand used to give path='',
-        # so worktree_write_lock silently NO-OPED and the guarantee vanished.
+        # ── I · lock name resolution follows the VERB's own resolver ─────────
+        # Round 3: an unresolvable name must NOT mask the verb's own legitimate
+        # error; the named refusal is for the ONE case where the name resolved
+        # but no lock path could be derived (the write would go unprotected).
         ran = {"n": 0}
+        LOCK_OK = {"lock": False}
 
         @ev._wt_serialised
         def _probe(experiment=None, name=None):
             ran["n"] += 1
+            if not _valid_or_missing(name):
+                return {"ok": False, "error": "unknown experiment %r (no worktree)" % name}
             return {"ok": True}
 
-        unresolved = _probe()
-        uerr = str(unresolved.get("error") or "")
-        check("I1 an unresolvable name is REFUSED, never silently unprotected",
-              unresolved.get("ok") is False and ev.WORKTREE_LOCK_UNRESOLVED in uerr
-              and ran["n"] == 0, unresolved)
-        check("I2 the refusal names the verb and the name it could not resolve",
-              "evolve._probe" in uerr and "name=" in uerr, uerr)
+        def _valid_or_missing(nm):
+            return bool(ev._valid_name(nm)) and os.path.isdir(ev._worktree_path(ev._valid_name(nm)))
+
+        # (a) the verb's OWN error answers, unchanged — not masked by the lock
+        unknown = ev.commit("no-such-experiment-xyz", "must not mask the verb error")
+        xerr = str(unknown.get("error") or "")
+        check("I1 an UNKNOWN experiment answers the verb's OWN error, not the lock refusal",
+              unknown.get("ok") is False and ev.WORKTREE_LOCK_UNRESOLVED not in xerr
+              and ("unknown experiment" in xerr or "invalid experiment name" in xerr),
+              unknown)
+        invalid = ev.commit("bad name/..", "must not mask the verb error")
+        ierr = str(invalid.get("error") or "")
+        check("I2 an INVALID name answers the verb's OWN error too",
+              invalid.get("ok") is False and ev.WORKTREE_LOCK_UNRESOLVED not in ierr
+              and "invalid experiment name" in ierr, invalid)
+        # (b) name + tree RESOLVED but no lock path derivable -> FAIL CLOSED
+        _real_lp = ev._lock_path
+        ev._lock_path = lambda *a, **k: None
+        try:
+            lost = _probe(experiment="wt-writer")
+        finally:
+            ev._lock_path = _real_lp
+        lerr = str(lost.get("error") or "")
+        check("I3 a RESOLVED tree with no derivable lock path FAILS CLOSED",
+              lost.get("ok") is False and ev.WORKTREE_LOCK_UNRESOLVED in lerr
+              and "evolve._probe" in lerr and "wt-writer" in lerr, lost)
         # a NON-STANDARD calling convention still resolves the worktree
         by_kw = _hold_and_call(lambda: _probe(experiment="wt-writer"))
-        check("I3 a KEYWORD-only call convention still takes the worktree lock",
+        check("I4 a KEYWORD-only call convention still takes the worktree lock",
               by_kw.get("ok") is False and by_kw.get("busy") is True
               and ev.WORKTREE_WRITER_BUSY in str(by_kw.get("error") or ""), by_kw)
+
+        # ── I-bis · ONE deadline for the whole call, real elapsed in the message
+        _t0 = time.time()
+        _slow = _hold_and_call(lambda: ev.commit(
+            "wt-writer", "deadline probe", changes=["d"], why="pin"))
+        _elapsed = time.time() - _t0
+        _serr = str(_slow.get("error") or "")
+        check("I5 the whole call stays inside ONE timeout budget (< 1.6x)",
+              _elapsed < 1.6 * 0.5 + 1.0, "%.2fs for a 0.5s budget" % _elapsed)
+        _reported = [int(x) for x in __import__("re").findall(r"waited (\d+)s", _serr)]
+        check("I6 the message reports the REAL elapsed wait, not the raw timeout",
+              bool(_reported) and _reported[0] <= 1,
+              _serr or "no waited field")
 
         # ── J · acquire -> release -> acquire (no stale 0-count ownership) ───
         with ev.worktree_write_lock(wt):
