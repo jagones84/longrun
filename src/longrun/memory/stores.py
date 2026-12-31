@@ -1618,10 +1618,13 @@ def chat_workspace(sess):
 
 
 def set_session_trust(sid, trust):
-    """Persist a session trust profile (`locked`/`standard`/`open`).
+    """Persist a session trust profile (`locked`/`standard`/`open`/`full`).
 
     Validated through `sandbox.trust_profile` (unknown names raise, JAG-2.7);
-    the rejection leaves the old trust untouched. Returns True on success.
+    the rejection leaves the old trust untouched. `full` (2026-12-31) is the
+    per-session FULL APPROVAL bundle read by `registry.approvals_full`, and this
+    writer drops the registry's trust cache so the change is seen at once.
+    Returns True on success.
     """
     from longrun.tools import sandbox as _sb
     _sb.trust_profile(trust)  # raises ValueError on unknown names
@@ -1630,6 +1633,13 @@ def set_session_trust(sid, trust):
         raise ValueError("unknown session %r" % (sid,))
     s["trust"] = str(trust).strip().lower()
     save_session(s)
+    # 2026-12-31: the fs hot path caches a session's trust to avoid a per-call
+    # session read; drop the cached value so the new trust is seen at once.
+    try:
+        from longrun.tools import registry as _reg
+        _reg.invalidate_session_trust(sid)
+    except Exception:  # noqa: BLE001 — the write already landed; a cache drop
+        pass           # must never fail it
     return True
 
 

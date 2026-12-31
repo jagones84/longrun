@@ -784,7 +784,8 @@ def _glob(args, run_id):
     except Exception:  # noqa: BLE001
         roots = ["."]
     root, err = registry.resolve_path(str((args or {}).get("root") or "."), roots,
-                                      base=(args or {}).get("workspace"))
+                                      base=(args or {}).get("workspace"),
+                                      session=((args or {}).get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     if os.path.isfile(root):
@@ -1086,7 +1087,8 @@ def _byte_continuation(path, content, start_byte=0):
 def _fs_read(args, run_id):
     roots = registry.tool_spec("fs.read")["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
-                                      base=args.get("workspace"))
+                                      base=args.get("workspace"),
+                                      session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     if not os.path.isfile(path):
@@ -1316,7 +1318,8 @@ def _fs_write(args, run_id):
     spec = registry.tool_spec("fs.write")
     roots = spec["roots"]
     path, err = registry.resolve_path(str(args.get("path", "")), roots,
-                                      base=args.get("workspace"))
+                                      base=args.get("workspace"),
+                                      session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     from longrun.tools import matrix_guard
@@ -1371,7 +1374,8 @@ def _fs_edit(args, run_id):
     """Surgical edit: replace exact search text with replacement text."""
     spec = registry.tool_spec("fs.edit")
     path, err = registry.resolve_path(str(args.get("path", "")), spec["roots"],
-                                      base=args.get("workspace"))
+                                      base=args.get("workspace"),
+                                      session=(args.get("_session") or run_id))
     if err:
         return {"ok": False, "error": err}
     from longrun.tools import matrix_guard
@@ -3714,11 +3718,13 @@ def _diff(args, run_id):
         # against its workspace exactly as `fs.read` does — without `base` a diff
         # compared the harness checkout's files instead (same defect as grep).
         pa, err = registry.resolve_path(str(args.get("a", "")), roots,
-                                        base=args.get("workspace"))
+                                        base=args.get("workspace"),
+                                        session=(args.get("_session") or run_id))
         if err:
             return {"ok": False, "error": err, "backend": "host", "sandboxed": False}
         pb, err = registry.resolve_path(str(args.get("b", "")), roots,
-                                        base=args.get("workspace"))
+                                        base=args.get("workspace"),
+                                        session=(args.get("_session") or run_id))
         if err:
             return {"ok": False, "error": err, "backend": "host", "sandboxed": False}
         if not os.path.isfile(pa):
