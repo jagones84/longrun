@@ -43,6 +43,30 @@ def _head(text, n=200):
     return (line[0] if line else "")[:n]
 
 
+def _excerpt(text, n=200):
+    """A short clue for a failed tool row: the CAUSE, not the output's first line.
+
+    A tool failure's `output` commonly OPENS with a normal-looking preamble (a
+    todo list that was saved, a PASS line, a clean banner) while the reason sits
+    deeper in `ERROR:` / `stderr:` / a traceback. Quoting the head alone put a
+    success-looking fragment into the register entry (2026-12-31, autodebug
+    20261231-0914-0996e7480d3f: a REFUSED todo.update documented with the text of
+    the todo list it had just written). Prefer the first real cause line; fall
+    back to the head when the text holds none (the existing pins' 'boom: nope'
+    has no cause marker and keeps its head).
+    """
+    raw = str(text or "")
+    for line in raw.splitlines():
+        low = line.strip().lower()
+        if not low:
+            continue
+        if ("error:" in low or "traceback" in low or "refus" in low
+                or "stderr:" in low or "exit=" in low or "exception" in low
+                or low.startswith("fail")):
+            return line.strip()[:n]
+    return _head(raw, n)
+
+
 def observed_failures(records, since=None):
     """The failed tool rows of a journal slice, deduped, oldest first.
 
@@ -71,7 +95,8 @@ def observed_failures(records, since=None):
         tool = str(d.get("tool") or "?")
         err = str(d.get("error") or d.get("blocked") or "").strip()
         if not err:
-            err = _head(d.get("output")) or d.get("summary") or ""
+            err = (_excerpt(d.get("output")) or _head(d.get("stderr"))
+                   or d.get("summary") or "")
         if not err:
             ec = d.get("exit_code")
             err = "exit=%s" % (ec if ec is not None else "?")
