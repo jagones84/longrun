@@ -126,6 +126,23 @@ try:
 finally:
     VV._vision_ref = _orig
 
+# --------------------------------------------- E: the machine-generated exception ----
+# Measured while landing this gate: scripts/check.sh step 9 rewrites the architecture
+# INVENTORY page from the tree on every release — a look on it would block every
+# commit forever. Derived files are declared in config/docs.yaml, never here.
+DERIVED = "docs/diagrams/longrun-architecture-inventory.html"
+check("E1 the machine-generated list is CONFIG (config/docs.yaml doc_review.generated)",
+      DERIVED in VG.derived_artifacts())
+okd, whyd, artd = VG.gate([DERIVED], data_dir=os.path.join(REPO, ".nosuchstore"))
+check("E2 a machine-generated artifact needs NO look (else every commit is blocked)",
+      okd is True and "machine-generated" in whyd and artd == [])
+okm, whym, artm = VG.gate([DERIVED, HTML], data_dir=os.path.join(REPO, ".nosuchstore"))
+check("E3 a hand-authored page BESIDE it still needs the look (no blanket skip)",
+      okm is False and artm == [HTML])
+check("E4 the skip list is not hardcoded in the gate module",
+      '"' + DERIVED + '"' not in _read("src", "longrun", "harness", "checks",
+                                       "visual_gate.py"))
+
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))

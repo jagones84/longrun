@@ -126,14 +126,44 @@ def verdict(paths, data_dir=None, now=None, ttl_secs=DEFAULT_TTL_SECS):
                      ", ".join(sorted(want))))
 
 
+def derived_artifacts():
+    """Paths declared MACHINE-GENERATED in `config/docs.yaml` (`doc_review.generated`).
+
+    Measured 2027-01-01 while landing this gate: `scripts/check.sh` step 9
+    auto-regenerates `docs/diagrams/longrun-architecture-inventory.html` on every
+    release, so requiring a LOOK on it would block every commit forever. A derived
+    file's content is a pure function of the verified source — no judgement is
+    involved and a look adds nothing. The list is CONFIG (one home, same key the
+    doc-review machinery already uses), never a literal in this module; hand-authored
+    or tool-rendered pages (the Archify diagrams) are deliberately NOT in it.
+    """
+    try:
+        import yaml
+        from longrun.util import paths as _p
+        cfg_path = os.path.join(str(_p.REPO_ROOT), "config", "docs.yaml")
+        with open(cfg_path, encoding="utf-8") as fh:
+            cfg = yaml.safe_load(fh) or {}
+        gen = ((cfg.get("doc_review") or {}).get("generated")) or []
+        return [str(x).strip() for x in gen if str(x).strip()]
+    except Exception:  # noqa: BLE001 — no declared list means nothing is skipped
+        return []
+
+
 def gate(paths, data_dir=None, now=None, ttl_secs=DEFAULT_TTL_SECS):
     """`(ok, reason, artifacts)` for a commit whose change set is `paths`.
 
     THE one entry point every commit door calls, so `evolve.commit` and the
-    source-control `commit` share a single rule instead of two copies.
+    source-control `commit` share a single rule instead of two copies. Visual
+    artifacts declared MACHINE-GENERATED are skipped: their content cannot be wrong
+    in a way a look would catch, because it is rewritten from the verified source.
     """
     art = visual_artifacts(paths)
     if not art:
         return True, "no visual artifact in this change", []
-    ok, why = verdict(art, data_dir=data_dir, now=now, ttl_secs=ttl_secs)
-    return ok, why, art
+    derived = {os.path.basename(_clean(d)) for d in derived_artifacts()}
+    need = [a for a in art if os.path.basename(_clean(a)) not in derived]
+    if not need:
+        return True, ("only machine-generated visual artifact(s): %s"
+                      % ", ".join(sorted({os.path.basename(a) for a in art}))), []
+    ok, why = verdict(need, data_dir=data_dir, now=now, ttl_secs=ttl_secs)
+    return ok, why, need
