@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- arch-stamp: commit=3804df03 date=2026-12-31 -->
+<!-- arch-stamp: commit=d207e0f0 date=2026-12-31 -->
 <html lang="it"><head><meta charset="utf-8">
 <title>Longrun — Inventario completo file &amp; funzioni (Archify)</title>
 <style>body{font-family:system-ui,sans-serif;margin:1rem 2rem;background:#0d1117;color:#e6edf3}details{margin-left:1.1rem;border-left:1px solid #30363d;padding-left:.6rem}summary{cursor:pointer;padding:.15rem 0}.file>summary{font-family:ui-monospace,monospace;color:#7ee787}.syms{font-family:ui-monospace,monospace;font-size:.85em;color:#a5d6ff}input{width:32rem;max-width:90%;padding:.4rem;font-size:1rem}button{padding:.4rem .8rem;margin-left:.4rem}.cnt{color:#8b949e}</style></head><body>
 <h1>Longrun — inventario completo: file &amp; funzioni</h1>
-<p>Generato da <code>scripts/arch_inventory.py</code> — non modificare a mano. <b>2839 file</b>, <b>17066 simboli</b> (classi/funzioni), stamp commit=3804df03 date=2026-12-31. Struttura: macro-area &rarr; sotto-area &rarr; file &rarr; simboli. Tutto espandibile e ricercabile.</p>
+<p>Generato da <code>scripts/arch_inventory.py</code> — non modificare a mano. <b>2840 file</b>, <b>17075 simboli</b> (classi/funzioni), stamp commit=d207e0f0 date=2026-12-31. Struttura: macro-area &rarr; sotto-area &rarr; file &rarr; simboli. Tutto espandibile e ricercabile.</p>
 <input id="q" type="search" placeholder="Cerca file o funzione..."><button id="ea">Espandi tutto</button><button id="ca">Comprimi tutto</button> <span id="n" class="cnt"></span>
 <details class="area" open><summary><b>(repo root)</b> <span class="cnt">5 file · 0 simboli</span></summary>
 <details class="sub"><summary>. <span class="cnt">5 file · 0 simboli</span></summary>
@@ -575,8 +575,8 @@
 </details>
 </details>
 </details>
-<details class="area" open><summary><b>src/longrun/core</b> <span class="cnt">50 file · 1764 simboli</span></summary>
-<details class="sub"><summary>src/longrun/core <span class="cnt">44 file · 1543 simboli</span></summary>
+<details class="area" open><summary><b>src/longrun/core</b> <span class="cnt">50 file · 1769 simboli</span></summary>
+<details class="sub"><summary>src/longrun/core <span class="cnt">44 file · 1548 simboli</span></summary>
 <details class="file" data-path="src/longrun/core/__init__.py" data-search="src/longrun/core/__init__.py "><summary>src/longrun/core/__init__.py <span class="cnt">0 simboli</span></summary>
 <p class="cnt">nessun simbolo (file non codice o vuoto)</p>
 </details>
@@ -613,8 +613,8 @@
 <details class="file" data-path="src/longrun/core/diagnostics_remediation.py" data-search="src/longrun/core/diagnostics_remediation.py _cfg _state_path _read_state _write_state _ledger _publish _collect _entry _attempts_in_window annotate _act_restart _act_sweep _verify_immediate _pick check_once _env_disabled _watch_loop start_async stop_diagnostics_remediation"><summary>src/longrun/core/diagnostics_remediation.py <span class="cnt">19 simboli</span></summary>
 <ul class="syms"><li>_cfg</li><li>_state_path</li><li>_read_state</li><li>_write_state</li><li>_ledger</li><li>_publish</li><li>_collect</li><li>_entry</li><li>_attempts_in_window</li><li>annotate</li><li>_act_restart</li><li>_act_sweep</li><li>_verify_immediate</li><li>_pick</li><li>check_once</li><li>_env_disabled</li><li>_watch_loop</li><li>start_async</li><li>stop_diagnostics_remediation</li></ul>
 </details>
-<details class="file" data-path="src/longrun/core/docreview.py" data-search="src/longrun/core/docreview.py _yaml_cfg load_config register_path read_register make_entry append_entry git head_commit commits_map stamp_of read_text collect status stamp_set _write_atomic"><summary>src/longrun/core/docreview.py <span class="cnt">15 simboli</span></summary>
-<ul class="syms"><li>_yaml_cfg</li><li>load_config</li><li>register_path</li><li>read_register</li><li>make_entry</li><li>append_entry</li><li>git</li><li>head_commit</li><li>commits_map</li><li>stamp_of</li><li>read_text</li><li>collect</li><li>status</li><li>stamp_set</li><li>_write_atomic</li></ul>
+<details class="file" data-path="src/longrun/core/docreview.py" data-search="src/longrun/core/docreview.py _yaml_cfg load_config register_path read_register make_entry append_entry git head_commit commits_map stamp_of read_text collect status stamp_set _decl_end_at _scan_decl _prolog_end _find_decl _stamp_after_prolog _write_atomic"><summary>src/longrun/core/docreview.py <span class="cnt">20 simboli</span></summary>
+<ul class="syms"><li>_yaml_cfg</li><li>load_config</li><li>register_path</li><li>read_register</li><li>make_entry</li><li>append_entry</li><li>git</li><li>head_commit</li><li>commits_map</li><li>stamp_of</li><li>read_text</li><li>collect</li><li>status</li><li>stamp_set</li><li>_decl_end_at</li><li>_scan_decl</li><li>_prolog_end</li><li>_find_decl</li><li>_stamp_after_prolog</li><li>_write_atomic</li></ul>
 </details>
 <details class="file" data-path="src/longrun/core/events.py" data-search="src/longrun/core/events.py _connect_events db prune_events retention_floor truncate start_event_pruning start_event_pruning.loop stop_event_pruning _cfg_watch_files start_config_watch start_config_watch.loop stop_config_watch _stale_turn_secs _belongs_to_turn _sweep_stale_locked _emit_stalled _sweep_stale feed_seq _turn_lock turn_active session_active _pid_alive active_sessions owns_turn turn_lock forget_session_runtime register_active active_info active_snapshot add_sse_queue discard_sse_queue bind_run run_session set_turn_event_context add_listener remove_listener publish turn_begin turn_end _release_doing_todos set_turn_sink turn_sink events_since events_page replay_page query_events _as_pos_int event_by_id lineage"><summary>src/longrun/core/events.py <span class="cnt">49 simboli</span></summary>
 <ul class="syms"><li>_connect_events</li><li>db</li><li>prune_events</li><li>retention_floor</li><li>truncate</li><li>start_event_pruning</li><li>start_event_pruning.loop</li><li>stop_event_pruning</li><li>_cfg_watch_files</li><li>start_config_watch</li><li>start_config_watch.loop</li><li>stop_config_watch</li><li>_stale_turn_secs</li><li>_belongs_to_turn</li><li>_sweep_stale_locked</li><li>_emit_stalled</li><li>_sweep_stale</li><li>feed_seq</li><li>_turn_lock</li><li>turn_active</li><li>session_active</li><li>_pid_alive</li><li>active_sessions</li><li>owns_turn</li><li>turn_lock</li><li>forget_session_runtime</li><li>register_active</li><li>active_info</li><li>active_snapshot</li><li>add_sse_queue</li><li>discard_sse_queue</li><li>bind_run</li><li>run_session</li><li>set_turn_event_context</li><li>add_listener</li><li>remove_listener</li><li>publish</li><li>turn_begin</li><li>turn_end</li><li>_release_doing_todos</li><li>set_turn_sink</li><li>turn_sink</li><li>events_since</li><li>events_page</li><li>replay_page</li><li>query_events</li><li>_as_pos_int</li><li>event_by_id</li><li>lineage</li></ul>
@@ -2049,7 +2049,7 @@
 </details>
 </details>
 </details>
-<details class="area" open><summary><b>tests</b> <span class="cnt">2156 file · 6880 simboli</span></summary>
+<details class="area" open><summary><b>tests</b> <span class="cnt">2157 file · 6884 simboli</span></summary>
 <details class="sub"><summary>tests <span class="cnt">5 file · 12 simboli</span></summary>
 <details class="file" data-path="tests/badge_sync.py" data-search="tests/badge_sync.py _sh_list count_tests sync main"><summary>tests/badge_sync.py <span class="cnt">4 simboli</span></summary>
 <ul class="syms"><li>_sh_list</li><li>count_tests</li><li>sync</li><li>main</li></ul>
@@ -2067,7 +2067,7 @@
 <p class="cnt">nessun simbolo (file non codice o vuoto)</p>
 </details>
 </details>
-<details class="sub"><summary>tests/acceptance <span class="cnt">2143 file · 6845 simboli</span></summary>
+<details class="sub"><summary>tests/acceptance <span class="cnt">2144 file · 6849 simboli</span></summary>
 <details class="file" data-path="tests/acceptance/000af65f041a_mobile_theme_goal.py" data-search="tests/acceptance/000af65f041a_mobile_theme_goal.py _read_spa _spa_tmp _read check"><summary>tests/acceptance/000af65f041a_mobile_theme_goal.py <span class="cnt">4 simboli</span></summary>
 <ul class="syms"><li>_read_spa</li><li>_spa_tmp</li><li>_read</li><li>check</li></ul>
 </details>
@@ -5526,6 +5526,9 @@
 </details>
 <details class="file" data-path="tests/acceptance/8c4f1a92d7be_graph_tools_are_exclusive.py" data-search="tests/acceptance/8c4f1a92d7be_graph_tools_are_exclusive.py check"><summary>tests/acceptance/8c4f1a92d7be_graph_tools_are_exclusive.py <span class="cnt">1 simboli</span></summary>
 <ul class="syms"><li>check</li></ul>
+</details>
+<details class="file" data-path="tests/acceptance/8c4f2b71d9ae_the_arch_stamp_comment_never_precedes_the_xml_declaration.py" data-search="tests/acceptance/8c4f2b71d9ae_the_arch_stamp_comment_never_precedes_the_xml_declaration.py check _write _read _git"><summary>tests/acceptance/8c4f2b71d9ae_the_arch_stamp_comment_never_precedes_the_xml_declaration.py <span class="cnt">4 simboli</span></summary>
+<ul class="syms"><li>check</li><li>_write</li><li>_read</li><li>_git</li></ul>
 </details>
 <details class="file" data-path="tests/acceptance/8c585378513f_recovery.py" data-search="tests/acceptance/8c585378513f_recovery.py check write"><summary>tests/acceptance/8c585378513f_recovery.py <span class="cnt">2 simboli</span></summary>
 <ul class="syms"><li>check</li><li>write</li></ul>

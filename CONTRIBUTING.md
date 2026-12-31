@@ -45,7 +45,10 @@ bash tests/battery.sh          # FAST gate; reports the current pass count
    never hardcode an absolute checkout path, so a fresh clone runs anywhere.
 4. **Run the gate.** `bash tests/battery.sh` must be **GREEN** before you open a PR.
 5. **Commit** atomically with a typed message (`feat:`, `fix:`, `refactor:`, `test:`,
-   `docs:`, `chore:`) explaining the *why*.
+   `docs:`, `chore:`) explaining the *why*. A changed VISUAL artifact
+   (`.html`/`.svg`/`.png`/…) is refused until a look is recorded in the window
+   (`python3 -m longrun.harness.execution.visual_verify --artifact <p> --image <render.png>`):
+   a schema gate cannot see a render.
 6. **Open a PR** using the template.
 
 ## Tests
