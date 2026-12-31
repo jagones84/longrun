@@ -21,6 +21,9 @@ import { _csLabel, _inspSecOf } from './18-inspector.js';
 import { _modelShort, currentModel, loadModels, openModelMenu, closeModelMenuHost } from './14-models-approvals.js';
 import { _art, _openCtx, _placeMenu, _pv, _pvCopy, _pvIsPdf, _pvToggleSize, _uiZoom, closePreview, closePvMenu, esc, loadArtifacts, openFile, openFileCtx, openPvMenu, renderArtifacts } from './19-knowledge-docs.js';
 import { approveEdits, rejectEdits } from './21-diff-markdown.js';
+// 2026-12-31: the commit box grows with its message like the composer field — ONE
+// grower for every auto-sizing textarea (`_growField`), never a second copy.
+import { _growField } from './23-layout-boot.js';
 
 function _sessOfAgentLabel(ref) {
   const raw = String(ref == null ? "" : (ref.name || ref.id || ref)).trim();
@@ -2843,8 +2846,16 @@ function _gitGroupHtml(g, multi) {
     // the flex spacer follows it, keeping the row full width.
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
     + '<span class="gitspark"></span><span class="u-f1"></span></div>'
-    + '<textarea data-git-msg="' + _attr(repo) + '" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
-    + _attr(branch) + '&quot;)"></textarea>'
+    // 2026-12-31 (operator, phone screenshot: the commit box opened as a 3-line
+    // paragraph): the placeholder repeated the Ctrl+Enter shortcut AND the branch, so
+    // in a narrow rail it wrapped three lines inside a 44px box. The shortcut already
+    // rides on the Commit button (`.git-kbd`) and the branch on the panel's top bar,
+    // so the field says only what it is.
+    // `rows="1"`: a textarea's intrinsic height is TWO rows, so `min-height: 34px`
+    // alone left the box 50px tall (measured, 390px viewport). The `input` handler
+    // below grows it with the message (the composer's own `_growField`).
+    + '<textarea rows="1" data-git-msg="' + _attr(repo) + '" aria-label="'
+    + _attr("commit message on " + branch) + '" placeholder="Commit message"></textarea>'
     + '<div class="git-commitrow">'
     + '<button class="git-commitbtn" data-git-commit="1" data-repo="' + _attr(repo) + '"'
     + (n ? "" : " disabled") + '><span class="git-commitic" aria-hidden="true">✓</span> Commit'
@@ -3086,7 +3097,11 @@ function _gitRender() {
   Array.from(p.querySelectorAll("[data-git-msg]")).forEach(ta => {
     const repo = ta.dataset.gitMsg;
     ta.value = _gitDraft(repo);
-    ta.oninput = () => { try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {} };
+    _growField(ta, 160);   // 2026-12-31: a RESTORED multi-line draft must not sit in a one-row box
+    ta.oninput = () => {
+      try { localStorage.setItem(_gitMsgKey(repo), ta.value); } catch (e) {}
+      _growField(ta, 160);
+    };
     ta.onkeydown = ev => {
       if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); gitCommit(repo); }
     };
@@ -3728,8 +3743,8 @@ function _gitToSyncHtml(st, repo) {
   html += outg.map(c => _gitCommitRow(c, "↑", repo)).join("");
   html += inc.map(c => _gitCommitRow(c, "↓", repo)).join("");
   if (!outg.length && !inc.length) {
-    html += '<div class="remaining">this branch is not on the remote — Publish sends it '
-      + "and sets its upstream</div>";
+    html += '<div class="remaining githint" title="' + _attr("this branch is not on the remote — Publish sends it and sets its upstream")
+      + '">this branch is not on the remote — Publish sends it and sets its upstream</div>';
   }
   return html;
 }

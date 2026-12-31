@@ -157,6 +157,17 @@ if [ "$FAIL" = 0 ]; then
     echo "[9/9] badge    : FAIL (README count is stale — run: python3 tests/badge_sync.py)"
     FAIL=1
   fi
+  # 2026-12-31: the arch inventory is the OTHER derived artefact a new file moves.
+  # Adding one acceptance file used to break d7138ea39e81 only inside the 5-minute
+  # battery (measured: a full battery cycle waited on the host lock to learn a
+  # 2-second fact). `--check` exits 1 naming the missing file, so the cheapest gate
+  # is the complete one.
+  if python3 scripts/arch_inventory.py --check >/dev/null 2>&1; then
+    echo "[9/9] arch     : OK (inventory matches the tree)"
+  else
+    echo "[9/9] arch     : FAIL (docs out of date — run: python3 scripts/arch_inventory.py)"
+    FAIL=1
+  fi
 fi
 
 echo "---------------------------------------------------------------"
