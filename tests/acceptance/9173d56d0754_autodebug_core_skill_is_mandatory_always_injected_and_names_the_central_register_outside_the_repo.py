@@ -5,8 +5,8 @@ WHY: before this change only `gitevolve` was `always: true`, so no procedure
 told an agent to record the STRUCTURAL problems it hits mid-task (tool errors,
 retries, harness lies): they vanished with the session and the next agent hit
 them again. This pin locks the mechanism: the `autodebug` core skill exists,
-is injected always-on into every system prompt via `mandatory_bodies()`
-(up to the skill's `<!-- always-end -->` marker; the rest loads on demand),
+is referenced always-on in every system prompt via `mandatory_bodies()`
+(compact reference only since 2026-12-29; full body loads via skills.read),
 names
 the ONE central register OUTSIDE the repo (`~/.longrun/autodebug/`), and
 carries the dedup + fix/rename protocol. Deterministic: no model, no server.
@@ -61,8 +61,11 @@ try:
     bodies = skills.mandatory_bodies()
 except Exception as e:  # noqa: BLE001
     check("B0 mandatory_bodies() runs", False, e)
-check("B1 mandatory_bodies() injects the autodebug always-on head (register + fix protocol)",
-      "~/.longrun/autodebug/" in bodies and "Fix protocol" in bodies)
+# 2026-12-29: mandatory_bodies() is a compact REFERENCE, not the embedded
+# head (see 01e1125f766f). It names the register + the skills.read door;
+# the Fix protocol body itself lives only in SKILL.md (A7 above).
+check("B1 mandatory_bodies() references autodebug (register + skills.read, body not embedded)",
+      "~/.longrun/autodebug/" in bodies and "skills.read" in bodies and "Fix protocol" not in bodies)
 check("B2 mandatory_bodies() still injects gitevolve too",
       "gitevolve" in bodies.lower() or "git/evolve" in bodies)
 
@@ -71,7 +74,7 @@ with open(os.path.join(REPO, "src", "longrun", "agent", "prompts.py"),
           encoding="utf-8") as f:
     prompts = f.read()
 check("C1 the system prompt names autodebug as mandatory",
-      "TWO skills are mandatory" in prompts and "`autodebug`" in prompts)
+      "THREE core skills are mandatory" in prompts and "`autodebug`" in prompts)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) and RESULTS else 1)

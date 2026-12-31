@@ -60,9 +60,12 @@ if P is not None:
           and ENG.count("REMAINS") == 1)
     _ALL = "\n".join(getattr(P, n) for n in dir(P) if n.isupper()
                       and isinstance(getattr(P, n), str))
+    # 2026-12-29: mandatory skills are references, not embedded bodies
+    # (see 01e1125f766f). The canonical text lives ONCE, in SYSTEM_PROMPT.
     check("B1 mandatory-skills text lives ONCE (SYSTEM_PROMPT identity)",
-          _ALL.count("TWO skills are mandatory and loaded IN FULL every turn") == 1
-          and P.SYSTEM_PROMPT.count("TWO skills are mandatory") == 1)
+          _ALL.count("THREE core skills are mandatory but not embedded") == 1
+          and P.SYSTEM_PROMPT.count("THREE core skills are mandatory") == 1
+          and "loaded IN FULL every turn" not in _ALL)
     check("B2 task-list canonical body lives ONCE on the TASK_POLICY side",
           P.TASK_POLICY.count("## Your task list") == 1
           and "Work ONE step at a time" in P.TASK_POLICY)

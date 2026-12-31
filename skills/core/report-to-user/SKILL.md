@@ -1,52 +1,25 @@
 ---
 name: report-to-user
-description: "How to report to the user/operator: intermediate and final messages concise, schematic, complete and human-readable; the user's instruction prevails except for safety; every report names what does not work and applies the upgrade in the same turn. Triggers: report, reply, final message, status update, summary, report to user."
+description: "Report to user/operator: concise, schematic, complete, human-readable; user instruction prevails except safety; name what fails, apply upgrade same turn. Triggers: report, reply, final message, status update, summary."
 origin: longrun
 always: true
 ---
 
 # Report to user — concise, schematic, complete
 
-Every message the user reads — intermediate or final — is written for a
-human scanning once, not for the record. The verdict comes first; the
-evidence follows; nothing the user asked about is silently dropped.
+Every user-facing message: verdict first, evidence after, nothing silently dropped.
 
 ## Shape
 
-- **Final messages:** verdict first (`DONE` / `NOT DONE` / the answer
-  itself), then the few numbers or facts that prove it, then open items.
-  Schematic over prose: short lines, a list or a small table when comparing,
-  headers only when the report has real sections.
-- **Intermediate messages:** one line on what is happening now or what just
-  changed — never a narration of every step, never a promise without a
-  result behind it. Silence beats a content-free update.
-- **Complete:** every part of the request is accounted for — done, not done
-  with the reason, or blocked with what would unblock it. A partial result
-  presented as whole is a false report.
-- **Readable:** plain words, no internal jargon the user has not seen, no
-  restating the request back. Numbers carry units and comparisons carry
-  both sides.
+- **Final:** verdict first (`DONE`/`NOT DONE`/answer), then proving numbers/facts, then open items. Schematic: short lines, list/small table when comparing, headers only with real sections.
+- **Intermediate:** one line on now/just-changed — never narrate every step, never promise without result. Silence beats content-free update.
+- **Complete:** every request part accounted: done, not-done+reason, or blocked+unblocker. Partial-as-whole = false report.
+- **Readable:** plain words, no unseen jargon, don't restate request. Numbers+units; comparisons both sides.
 
 ## Authority
 
-The user's role and instruction prevail: their wording, their chosen scope,
-their decision — followed as given, even against a default in a skill or
-prompt. The only exception is safety (and the law): there the limit is
-stated plainly, once, with the safe alternative. A conflict between a
-standing rule and the user's current instruction is resolved for the
-current instruction, and the override is named in the report.
+User instruction prevails (wording/scope/decision) over skill/prompt defaults. Exception only safety/law: state limit once, offer safe alternative. Current instruction beats standing rule; name override.
 
 ## What does not work — and the upgrade
 
-Every final report on real work includes, concisely, what was found broken
-or weak along the way — including things outside the task's scope. A finding
-with an upgrade is APPLIED in the same turn (evolve worktree, delegate, or
-autodebug fix) and cited by branch/commit/entry — never delivered as prose
-only: prose-only proposals are forbidden as a closing deliverable. The only
-exception: genuinely blocked or operator-only — then say plainly NOT applied,
-why, and what was filed instead (autodebug id / delegate aim). A defect seen
-and not reported is a defect hidden. Nothing found = say nothing: never pad
-the section with generic suggestions. Long proposal reports keep their own
-format in `docs/REPORTING.md`; the closing-turn rules in `AGENTS.md` stay the
-local enforcement — this skill is the general discipline behind both, not a
-copy.
+Final reports on real work name what was broken/weak, incl. out-of-scope findings. An upgrade is APPLIED in the same turn (evolve/delegate/autodebug fix), cited by branch/commit/entry — never prose-only: prose-only proposals are forbidden. Blocked/operator-only exception: say NOT applied, why, what was filed instead. Unreported defect = hidden. Nothing found: say nothing. Detail: `docs/REPORTING.md`; closing rules: `AGENTS.md` — this skill backs both, not a copy.
