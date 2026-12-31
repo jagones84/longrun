@@ -1054,7 +1054,21 @@ def _reconcile_remains_failures(sid, text, decision, since=None):
         return decision
     try:
         fails = _rr.turn_failures(sid, since=since)
-        rec = _rr.reconcile(text, fails)
+        # 2027-01-01 (evolve.review): the diagnostics scan is read ONCE here and
+        # passed in, so the close hot path never pays a second git scan per loop
+        # iteration; a broken scan is logged by the module, never silently []
+        # (that used to make `REMAINS: nothing` legal exactly when the check broke).
+        try:
+            from longrun.core import diagnostics as _diag
+            _issues = _diag.worktree_issues()
+        except Exception as _exc:  # noqa: BLE001 — a scan failure is surfaced, not fatal
+            try:
+                from longrun.plan import remains_reconcile as _rr2
+                _rr2._note_scan_failure(_exc)
+            except Exception:  # noqa: BLE001
+                pass
+            _issues = None
+        rec = _rr.reconcile(text, fails, unmerged=_issues)
     except Exception:  # noqa: BLE001 — a reconcile hiccup must never break a turn
         return decision
     # 2026-12-31 (autodebug 20261231-2140): an UNMERGED branch with no

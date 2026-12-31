@@ -109,48 +109,90 @@ try:
 finally:
     D.worktree_issues = _orig
 
-# ---- C: the caller can pass its own list; the old contract still holds -----
+# ---- C: the caller passes the diagnostics FINDINGS list (no second scan) ---
+FAKE_C = [{"code": "evo.unmerged_branch", "severity": "warning",
+           "source": "git:branch:evo/foo-bar", "message": "not merged"}]
 check("C1 `unmerged=[]` (clean) appends nothing",
       RR.reconcile("**REMAINS**\nnothing\n", [],
                    unmerged=[])['items'] == [])
-rec_c = RR.reconcile("**REMAINS**\nnothing\n", [], unmerged=["an unmerged local branch X"])
-check("C2 a caller-supplied branch list is carried into the items",
-      rec_c['items'] == ["an unmerged local branch X"]
-      and rec_c['unmerged_branches'] == ["an unmerged local branch X"], rec_c)
+rec_c = RR.reconcile("**REMAINS**\nnothing\n", [], unmerged=list(FAKE_C))
+check("C2 a caller-supplied FINDING list yields the same branch item",
+      len(rec_c['items']) == 1 and "evo/foo-bar" in rec_c['items'][0]
+      and rec_c['unmerged_branches'] == rec_c['items'], rec_c)
+check("C2b the reflection filter applies to a caller-supplied list too",
+      RR.reconcile("**REMAINS**\nevo/foo-bar stays unmerged\n", [],
+                   unmerged=list(FAKE_C))['items'] == [])
 check("C3 the signature accepts the new kwarg without breaking the old callers",
       "unmerged" in inspect.signature(RR.reconcile).parameters)
 check("C4 a tool-failure item and a branch item coexist (order preserved)",
       len(RR.reconcile("DONE\n\n**REMAINS**\nnothing\n",
                        [{"tool": "shell.exec", "error": "boom"}],
-                       unmerged=["an unmerged local branch Y"])["items"]) == 2)
+                       unmerged=list(FAKE_C))["items"]) == 2)
+# ---- C5: malformed caller values are REJECTED, never str()-ed --------------
+_before = RR.scan_failures()
+for _bad in ("a string", b"bytes", {"code": "x"}, True, 7):
+    _rec = RR.reconcile("**REMAINS**\nnothing\n", [], unmerged=_bad)
+    check("C5 unmerged=%s yields NO item and is counted as a rejected value"
+          % type(_bad).__name__, _rec['items'] == [], _rec)
+check("C5b the rejected caller values were surfaced (scan_failures rose by 5)",
+      RR.scan_failures() == _before + 5, (RR.scan_failures(), _before))
+_gen = (x for x in FAKE_C)
+check("C6 a generator of findings is consumed once (not str()-ed)",
+      len(RR.reconcile("**REMAINS**\nnothing\n", [], unmerged=_gen)['items']) == 1)
+check("C7 a None ELEMENT inside the list never becomes an item",
+      RR.reconcile("**REMAINS**\nnothing\n", [],
+                   unmerged=[None, 7, "x", dict(FAKE_C[0])])['items'][0].count("evo/foo-bar") == 1)
 
-# ---- F: the hook is wired — branch items alone must not be dropped --------
+# ---- C8: the boundary covers the WHOLE git branch-name char class ---------
+for _longer in ("evo/foo.bar", "evo/foo+1", "evo/foo@x", "evo/foo_bar", "evo/foo-2"):
+    check("C8 %r does NOT cover branch evo/foo" % _longer,
+          RR._names_branch("**REMAINS**\n%s stays open\n" % _longer, "evo/foo") is False)
+check("C9 the exact name IS a reflection",
+      RR._names_branch("**REMAINS**\nevo/foo stays open\n", "evo/foo") is True)
+check("C10 the match is case-insensitive on the ANSWER side too",
+      RR._names_branch("**REMAINS**\nEVO/FOO stays open\n", "evo/foo") is True)
+
+# ---- F: the hook is wired — BEHAVIOUR, never a source-string check --------
 from longrun.core import httpapi  # noqa: E402
-_hook = inspect.getsource(httpapi._reconcile_remains_failures)
-check("F1 the hook no longer returns early when only branches are missing",
-      "if not rec.get(\"missing\") and not rec.get(\"unmerged_branches\")" in _hook,
-      _hook[:300])
-check("F2 the hook appends rec['items'] (tool AND branch) to the loop decision",
-      'rec["items"]' in _hook or "rec.get('items')" in _hook, _hook[-400:])
-check("F3 the register filing stays gated on the tool failures only",
-      'if rec.get("missing")' in _hook, _hook[:400])
-
-# the end-to-end seam: a NO-FAILURE turn that left a branch undisposed
-# must produce a decision the loop continues on.
 FAKE2 = [{"code": "evo.unmerged_branch", "severity": "warning",
           "source": "git:branch:evo/never-merged", "message": "not merged"}]
 _orig2 = D.worktree_issues
 D.worktree_issues = lambda *a, **k: list(FAKE2)
 try:
     dec = {"continue": True, "items": [], "message": ""}
-    out_dec = httpapi._reconcile_remains_failures("probe-session",
-                                                 "DONE\n\n**REMAINS**\nnothing\n",
-                                                 dec)
+    out_dec = httpapi._reconcile_remains_failures(
+        "probe-session", "DONE\n\n**REMAINS**\nnothing\n", dec)
     items = list(out_dec.get("items") or [])
-    check("F4 a no-failure close with an undisposed branch is RE-OPENED with its item",
+    check("F1 a no-failure close with an undisposed branch is RE-OPENED with its item",
           any("evo/never-merged" in i for i in items), out_dec)
+    D.worktree_issues = lambda *a, **k: []      # a CLEAN repo: no finding
+    check("F2 the hook leaves a CLEAN close untouched (no item, no re-open)",
+          httpapi._reconcile_remains_failures(
+              "probe-session", "DONE\n\n**REMAINS**\nnothing\n",
+              {"continue": True, "items": [], "message": ""}) ==
+          {"continue": True, "items": [], "message": ""})
+    D.worktree_issues = lambda *a, **k: list(FAKE2)   # back to the finding
+    # the close NAMING the branch is reflected, so nothing is appended
+    out_named = httpapi._reconcile_remains_failures(
+        "probe-session", "DONE\n\n**REMAINS**\nevo/never-merged is left open\n",
+        {"continue": True, "items": [], "message": ""})
+    check("F3 a close that NAMES the branch appends no item",
+          (out_named.get("items") or []) == [], out_named)
 finally:
     D.worktree_issues = _orig2
+
+# ---- G: a diagnostics scan that RAISES is surfaced, never silently [] -----
+_orig3 = D.worktree_issues
+_before_g = RR.scan_failures()
+D.worktree_issues = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("git gone"))
+try:
+    _out = RR.unmerged_branch_items("REMAINS\nnothing\n")
+    check("G1 a raising scan yields no item (the close still works)", _out == [])
+    check("G2 but the failure is COUNTED, not swallowed silently",
+          RR.scan_failures() == _before_g + 1,
+          (RR.scan_failures(), _before_g))
+finally:
+    D.worktree_issues = _orig3
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
