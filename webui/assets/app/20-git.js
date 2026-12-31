@@ -2843,8 +2843,16 @@ function _gitGroupHtml(g, multi) {
     // the flex spacer follows it, keeping the row full width.
     + '<div class="git-msghd"><span class="git-cap">commit message</span>'
     + '<span class="gitspark"></span><span class="u-f1"></span></div>'
-    + '<textarea data-git-msg="' + _attr(repo) + '" aria-label="commit message" placeholder="Commit message (Ctrl+Enter to commit on &quot;'
-    + _attr(branch) + '&quot;)"></textarea>'
+    // 2026-12-31 (operator, phone screenshot: the commit box opened as a 3-line
+    // paragraph): the placeholder repeated the Ctrl+Enter shortcut AND the branch, so
+    // in a narrow rail it wrapped three lines inside a 44px box. The shortcut already
+    // rides on the Commit button (`.git-kbd`) and the branch on the panel's top bar,
+    // so the field says only what it is.
+    // `rows="1"`: a textarea's intrinsic height is TWO rows, so `min-height: 34px`
+    // alone left the box 50px tall (measured, 390px viewport). It grows with the
+    // message (resize: vertical + the box's own scroll), like the composer field.
+    + '<textarea rows="1" data-git-msg="' + _attr(repo) + '" aria-label="commit message"'
+    + ' placeholder="Commit message"></textarea>'
     + '<div class="git-commitrow">'
     + '<button class="git-commitbtn" data-git-commit="1" data-repo="' + _attr(repo) + '"'
     + (n ? "" : " disabled") + '><span class="git-commitic" aria-hidden="true">✓</span> Commit'
@@ -3728,8 +3736,8 @@ function _gitToSyncHtml(st, repo) {
   html += outg.map(c => _gitCommitRow(c, "↑", repo)).join("");
   html += inc.map(c => _gitCommitRow(c, "↓", repo)).join("");
   if (!outg.length && !inc.length) {
-    html += '<div class="remaining">this branch is not on the remote — Publish sends it '
-      + "and sets its upstream</div>";
+    html += '<div class="remaining githint" title="' + _attr("this branch is not on the remote — Publish sends it and sets its upstream")
+      + '">this branch is not on the remote — Publish sends it and sets its upstream</div>';
   }
   return html;
 }

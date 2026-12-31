@@ -3171,7 +3171,7 @@
     flex: 0 0 auto; }
   .gitsc .git-tag-acts button { padding: 0 4px; line-height: 1.4; }
   .gitsc .git-cbox { display: flex; flex-direction: column; gap: 6px; }
-  .gitsc .git-cbox textarea { width: 100%; min-height: 44px; resize: vertical; font: inherit;
+  .gitsc .git-cbox textarea { width: 100%; min-height: 34px; resize: vertical; font: inherit;
     font-size: 12px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line);
     background: var(--bg2); color: var(--txt); }
   .gitsc .git-cbox textarea:focus { outline: none; border-color: var(--acc); }
@@ -3197,7 +3197,10 @@
   .gitsc .gfld-h { display: flex; align-items: center; gap: 6px; padding: 3px 2px;
     cursor: pointer; list-style: none; user-select: none; }
   .gitsc .gfld-t { font-size: 11.5px; font-weight: 600; color: var(--txt); }
-  .gitsc .gfld-b { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 18px; }
+  /* 2026-12-31 (operator: stop wasting space): the nested list kept an 18px gutter
+     on a ~360px rail — 5% of the row's width spent on air. 10px still reads as one
+     level of nesting and gives every file name + path 8px back. */
+  .gitsc .gfld-b { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 10px; }
   /* 2026-11-28: the panel is THREE collapsible sections (the Trae/GitLens
      anatomy): Repositories → Changes → Graph. `<details>` is the disclosure, so
      the open state is native and keyboard-reachable; tokens only. */
@@ -3542,7 +3545,9 @@
   .gitsc .gitrv-files { display: flex; flex-direction: column; min-width: 0; }
   .gitsc .gitrv-f { display: flex; align-items: center; gap: 5px; padding: 3px 6px;
     min-height: 24px; border-radius: 5px; cursor: pointer; min-width: 0;
-    box-sizing: border-box; flex-wrap: wrap; row-gap: 1px; }
+    box-sizing: border-box; /* 2026-12-31: no wrap — the review file row is the
+       changed-file row's twin (name · dir · stat · exclude), and stacking it cost the
+       checklist a second line per file. The dir ellipsizes instead. */ }
   .gitsc .gitrv-f:hover { background: var(--hover); }
   .gitsc .gitrv-f.viewed { opacity: .6; }
   .gitsc .gitrv-f.viewed .gitrv-name { text-decoration: line-through; }
@@ -3606,9 +3611,12 @@
     .gitsc .gitrv-next { order: 2; }   /* icon only: never a full-width empty bar */
     .gitsc .gitrv-read-p { flex: 1 1 100%; order: 3; padding-left: 2px; }
     .gitsc .gitrv-meta { display: none; }
-    .gitsc .gitrv-ch { flex-wrap: wrap; row-gap: 1px; }
-    .gitsc .gitrv-subj { flex: 1 1 100%; order: 2; white-space: normal; }
-    .gitsc .gitrv-dir { flex: 1 1 100%; order: 3; padding-left: 42px; }
+    /* 2026-12-31: the review checklist header is the SAME row anatomy as a changed
+       file — it no longer stacks the subject over the directory. One line, the
+       directory yields first (flex-shrink 2) and ellipsizes. */
+    .gitsc .gitrv-ch { gap: 4px; padding: 3px 6px; }
+    .gitsc .gitrv-subj { flex: 0 1 auto; white-space: nowrap; }
+    .gitsc .gitrv-dir { flex: 0 2 auto; padding-left: 0; }
     .gitsc .gitrv-note { padding-left: 28px; }
   }
   /* A commit row opens its files NESTED under it (one level of indentation).
@@ -3646,8 +3654,13 @@
   .gitsc .gen-bar .gen-spark:hover { background: var(--hover); }
   .gitsc .git-cap { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px;
     color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  /* 2026-12-31 (same phone screenshot): 'this branch is not on the remote — Publish
+     sends it and sets its upstream' wrapped into a paragraph under a list that was
+     itself the whole panel. ONE clamped line; the full sentence lives in `title`. */
+  .gitsc .remaining.githint { white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
   .gitsc .gitrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px;
-    border-radius: 6px; min-height: 24px; }
+    border-radius: 6px; min-height: 24px; flex-wrap: nowrap; }
   .gitsc .gitrow:hover { background: var(--hover); }
   /* 2026-12-18 (operator, phone screenshot: the TO SYNC list eats the panel):
      sync rows are ONE compact line — subject truncated with ellipsis, sha right. */
@@ -3661,7 +3674,7 @@
   .gitsc .gitchip.g-A, .gitsc .gitchip.g-U { color: var(--ok); }
   .gitsc .gitchip.g-D, .gitsc .gitchip.g-X { color: var(--err); }
   .gitsc .gitname { cursor: pointer; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; }
+    white-space: nowrap; min-width: 0; }
   .gitsc .gitname:hover { text-decoration: underline; }
   .gitsc .gitdir { color: var(--muted); font-size: 11px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
@@ -3671,6 +3684,14 @@
   .gitsc .gitstat .d { color: var(--err); }
   .gitsc .gita { height: 22px; min-width: 22px; padding: 0 4px; font-size: 11px; opacity: .75; }
   .gitsc .gitrow:hover .gita { opacity: 1; }
+  /* 2026-12-31 (operator, phone screenshot: each changed file cost three lines with two
+     oversized square buttons): the row's stage/discard verbs are GLYPHS — a 24x24 box
+     (the 39b4919681df a11y floor) with the padding dropped, instead of inheriting
+     `#inspector button.ghost`'s 28px / 10px-padding button. Same anatomy as the
+     panel's `.git-ic` icons, so the row reads as one dense line of files. */
+  .gitsc .gitrow .gita, #inspector .gitsc .gitrow .gita { width: 24px; height: 24px;
+    min-width: 24px; min-height: 24px; padding: 0; flex: 0 0 auto; display: inline-flex;
+    align-items: center; justify-content: center; }
   .gitsc.wide { gap: 10px; }
   .gitsc .gitgrow { display: flex; align-items: center; gap: 8px; padding: 1px 4px;
     /* 2026-12-05 (operator, phone screenshot: *"guarda come sbordano tutti i tag …
@@ -4020,7 +4041,7 @@
      makes possible without growing the row past a thumb's target. */
   .gitsc .gitgrow .gitname { min-width: 0; }
   @media (max-width: 640px) {
-    .gitsc .gitrow { min-height: 0; padding: 4px 6px; align-items: flex-start; }
+    .gitsc .gitrow { min-height: 0; padding: 2px 4px; align-items: center; }
     .gitsc .gitgrow { padding: 4px; align-items: flex-start; }
     /* 2026-12-09 (operator, phone screenshot: *"disc lines only in mobile"*): the rule
        above turns EVERY graph row to `align-items: flex-start` — right for a commit
@@ -4355,15 +4376,25 @@
       max-height: 100vh; border-radius: 0; }
   }
   /* 2026-12-10 (operator: the Source Control view is terrible in mobile mode):
-     at low width stack what was side-by-side, one below the other. The top bar
-     wraps with the branch picker on its own line; file rows wrap their meta
-     under the name; the compare diff collapses to one column. Desktop untouched. */
+     at low width stack what was side-by-side, one below the other — the top bar
+     with its branch picker and the compare diff (one column).
+     2026-12-31 (operator, phone screenshot: the Changes list ate the panel): a FILE
+     ROW is NOT stacked any more. Stacking it cost three lines per file (name, the
+     directory alone on line 2, then the stat + the two verbs), so a 9-file change
+     filled the whole rail. The row stays ONE line at every width: the name keeps its
+     width, the directory ellipsizes inline after it, and the verbs stay put. */
   @media (max-width: 700px) {
     .gitsc { gap: 6px; font-size: 11.5px; }
     .gitsc .git-top { flex-wrap: wrap; row-gap: 4px; }
     .gitsc .git-branch { flex: 1 1 100%; max-width: 100%; }
-    .gitsc .gitrow { flex-wrap: wrap; row-gap: 1px; }
-    .gitsc .gitdir { flex: 1 1 100%; }
+    .gitsc .gitrow { gap: 4px; padding: 2px 4px; }
+    /* 2026-12-31 (measured at 390px): the row's spacer kept 87-127px of EMPTY middle
+       while the directory was squeezed to ~87px. The spacer exists to park the stat
+       at the right edge; the directory does that better — it absorbs the free width
+       and ellipsizes. Name hugs its text, the path takes what is left. */
+    .gitsc .gitrow .u-f1 { display: none; }
+    .gitsc .gitname { flex: 0 1 auto; }
+    .gitsc .gitdir { flex: 1 2 auto; }
     .diffhead, .diffrow { grid-template-columns: 1fr; }
   }
   /* JAG-127e: in-app image preview — clicking an image URL in a reply opens it
