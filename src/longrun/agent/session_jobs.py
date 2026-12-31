@@ -190,6 +190,12 @@ def create(sid, aim, subjobs, mode="parallel"):
 
 def _gm_flag(v):
     """The ONE strict parser of the `goal_mode` opt-in (subagent.goal_mode_flag)."""
+    return goal_mode_flag(v)
+
+
+def goal_mode_flag(v):
+    """PUBLIC seam for the strict `goal_mode` parse (agent.py must not reach into
+    a private name across modules — guardrail 706ef75d1914 C1)."""
     try:
         from longrun.agent import subagent as _sub
         return _sub.goal_mode_flag(v)

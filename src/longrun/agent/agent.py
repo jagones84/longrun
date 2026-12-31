@@ -5916,7 +5916,7 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                           # opt-in rides the card too, exactly like the single
                           # `subagent` path — a batched child keeps goal_mode.
                           # STRICT parse (one helper): "false"/"0" is NOT set.
-                          "goal_mode": _sj._gm_flag(spec.get("goal_mode")),
+                          "goal_mode": _sj.goal_mode_flag(spec.get("goal_mode")),
                           # Operator (2026-12-17): a batched child may RECALL an
                           # existing one; surface the id + the marker so the card
                           # shows a recall, not a fresh spawn.

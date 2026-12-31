@@ -733,10 +733,11 @@ try:
     import inspect as _insp
     _src_batch = _insp.getsource(AG._apply_chat_batch)
     check("SJ4 the batch card brief carries goal_mode from the spec (strict parse)",
-          "\"goal_mode\": _sj._gm_flag(spec.get(\"goal_mode\"))" in _src_batch,
+          "\"goal_mode\": _sj.goal_mode_flag(spec.get(\"goal_mode\"))" in _src_batch,
           "card brief does not carry goal_mode")
-    check("SJ4b the batch card builder uses the ONE strict parser",
-          "_sj._gm_flag(" in _src_batch, _src_batch[:0])
+    check("SJ4b the batch card builder uses the ONE PUBLIC strict parser",
+          "_sj.goal_mode_flag(" in _src_batch and "_sj._gm_flag(" not in _src_batch,
+          _src_batch[:0])
 
     # ============================================ F: the documented opt-in
     _src_p = os.path.join(REPO, "src", "longrun", "agent", "prompts.py")
