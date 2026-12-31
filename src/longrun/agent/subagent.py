@@ -911,6 +911,24 @@ def _history_slice(hist):
     return out
 
 
+def goal_mode_flag(v):
+    """STRICT parse of the `goal_mode` opt-in (one helper, every path).
+
+    2026-12-31 (review): `bool(v)` turned the STRING "false"/"0" — which a model
+    can send as tool input — into True, silently ENABLING the goal loop. Only the
+    real boolean True, the integer 1 and the strings "true"/"1" count as set.
+    """
+    if v is True:
+        return True
+    if v is False or v is None:
+        return False
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1")
+    if isinstance(v, int):
+        return v == 1
+    return False
+
+
 def _goal_verdict(run_id):
     """The durable goal VERDICT of one child run (None when it has none).
 

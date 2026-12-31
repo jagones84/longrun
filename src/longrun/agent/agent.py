@@ -4762,8 +4762,11 @@ def _apply_chat_subagent(sess, act, on_event, node=None, after=None, state=None,
                      or _act.get("recall") or _args.get("recall") or "").strip()
         # 2026-12-30: the ONE documented opt-in — this child runs the evidence-
         # backed GOAL LOOP over the aim as its OBJECTIVE (plan/goal.py, keyed on
-        # the child's own run id). Absent: a plain brief, unchanged.
-        goal_mode = bool(_act.get("goal_mode") or _args.get("goal_mode"))
+        # the child's own run id). Absent: a plain brief, unchanged. STRICT parse
+        # (one helper, both paths): the string "false"/"0" must NOT enable it.
+        goal_mode = _sub.goal_mode_flag(_act.get("goal_mode"))
+        if not goal_mode and isinstance(_args, dict):
+            goal_mode = _sub.goal_mode_flag(_args.get("goal_mode"))
         sid = recall or _sub.new_id()
         on_event("tool.call", session=sess["id"], tool="subagent",
                  args={"aim": goal, "max_steps": max_steps, "model": model,
@@ -5909,6 +5912,11 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                           "role": spec.get("role") or None,
                           "model": spec.get("model") or None,
                           "max_steps": spec.get("max_steps"),
+                          # 2026-12-31 (autodebug 20261231-1118): the durable-goal
+                          # opt-in rides the card too, exactly like the single
+                          # `subagent` path — a batched child keeps goal_mode.
+                          # STRICT parse (one helper): "false"/"0" is NOT set.
+                          "goal_mode": _sj.goal_mode_flag(spec.get("goal_mode")),
                           # Operator (2026-12-17): a batched child may RECALL an
                           # existing one; surface the id + the marker so the card
                           # shows a recall, not a fresh spawn.
