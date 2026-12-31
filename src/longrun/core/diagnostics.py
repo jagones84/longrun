@@ -1355,6 +1355,81 @@ def summarize(issues: list[dict]) -> dict:
             "actionable": counts["error"] + counts["warning"]}
 
 
+#: First-sighting stamp per issue CODE, so the badge can answer "since WHEN".
+#: 2027-01-01 (operator, three screenshots): a bare COUNT that never says which
+#: issue, since when and who is acting on it IS the bug. A code that disappears
+#: is PRUNED, so the stamp measures the CURRENT streak, not the oldest sighting.
+_SEEN_NAME = "diagnostics_seen.json"
+
+
+def first_seen(issues, data_dir=None, now=None) -> dict:
+    """{code: first-seen epoch} for the codes present in `issues`.
+
+    Durable across restarts and bounded to the live codes. Best-effort: an
+    unreadable store degrades to "first seen now", never to an exception.
+    """
+    base = str(data_dir) if data_dir else DATA_DIR
+    path = os.path.join(base, _SEEN_NAME)
+    prev: dict = {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            prev = {str(k): float(v) for k, v in data.items()
+                    if isinstance(v, (int, float))}
+    except Exception:  # noqa: BLE001 — a missing stamp is a fresh stamp
+        prev = {}
+    now = float(now if now is not None else time.time())
+    cur: dict = {}
+    for issue in issues or []:
+        if not isinstance(issue, dict):
+            continue
+        code = str(issue.get("code") or "")
+        if not code:
+            continue
+        ts = issue.get("occurred_at")
+        cur[code] = prev.get(code) or (float(ts) if isinstance(ts, (int, float)) else now)
+    if cur != prev:
+        try:
+            from longrun.util import fswrite
+            os.makedirs(base, exist_ok=True)
+            fswrite.write_json(path, cur)
+        except Exception:  # noqa: BLE001 — bookkeeping must never break diagnostics
+            pass
+    return cur
+
+
+def _explain(issues, data_dir=None, now=None) -> list:
+    """Attach an AGE and a REMEDIATION verdict to every issue (the badge's detail).
+
+    The badge used to show a mute count. Each issue now carries `since`/`age_secs`
+    (first sighting of the CURRENT streak) and `remediation` (auto_in_progress /
+    exhausted / manual / disabled, with the attempt count and, for auto codes, the
+    next attempt time) — so opening it always answers WHO is handling it.
+    """
+    now = float(now if now is not None else time.time())
+    seen = first_seen(issues, data_dir=data_dir, now=now)
+    try:
+        from longrun.core import diagnostics_remediation as _rem
+        issues = _rem.annotate(issues, data_dir=data_dir, now=now)
+    except Exception:  # noqa: BLE001 — an explanation is an addition, never a failure
+        pass
+    out = []
+    for issue in issues or []:
+        if not isinstance(issue, dict):
+            out.append(issue)
+            continue
+        first = seen.get(str(issue.get("code") or ""))
+        if first is not None:
+            issue = dict(issue,
+                         since=time.strftime("%Y-%m-%dT%H:%M:%S",
+                                             time.localtime(first)),
+                         since_ts=first,
+                         age_secs=max(0.0, now - first))
+        out.append(issue)
+    return out
+
+
 def compaction_metrics(sessions_dir: str | None = None) -> dict:
     """Aggregate compaction quality from the durable stores (NOT an issue list).
 
@@ -2320,7 +2395,7 @@ def collect(session_id: str | None = None, model: str | None = None,
         ("doc review", doc_review_issues),
     ]
     timings: dict = {}
-    issues = _dedupe(run_checks(checks, timings))
+    issues = _explain(_dedupe(run_checks(checks, timings)))
     return {
         "ok": True,
         "generated_at": time.time(),

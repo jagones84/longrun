@@ -366,12 +366,31 @@ function harnessInject(d) {
   // model answered. Render it as a visible notice line, never as the `harness → LLM`
   // chip (that label promises the exact wire bytes). Same renderer for the live
   // event and the reloaded record, so the two can never disagree.
-  if (kind === "model-fallback") {
+  // 2027-01-01: the VISION notice is the same kind of thing — it reports that the
+  // operator's images could NOT reach this session's model as pixels (no surrogate
+  // configured), or that they were delivered as machine captions. It is harness
+  // observability about the turn, not a wire message, so it takes the same line.
+  if (kind === "model-fallback" || kind === "vision") {
     const n = document.createElement("div");
     n.className = "hnote";
     n.setAttribute("role", "status");
     n.textContent = "⚠ " + text;
     n.appendChild(itemCopyBtn(() => "⚠ " + text, "copy this harness message"));
+    _logAppend(n);
+    scroll();
+    return;
+  }
+  // 2027-01-01 (mandate Case 3): the PEER-WAIT notice. A session blocked on a
+  // worker used to look identical to a DEAD one — the operator could not tell
+  // "waiting for A44 (job J9) since 18:44" from "stopped". These two kinds are the
+  // live, readable state of that wait, so they take the same notice line.
+  if (kind === "peer-wait" || kind === "peer-wait-end") {
+    const n = document.createElement("div");
+    n.className = "hnote peerwait";
+    n.setAttribute("role", "status");
+    const mark = kind === "peer-wait" ? "\u23f3 " : "\u2713 ";
+    n.textContent = mark + text;
+    n.appendChild(itemCopyBtn(() => mark + text, "copy this harness message"));
     _logAppend(n);
     scroll();
     return;

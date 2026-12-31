@@ -25,6 +25,15 @@ if os.environ.get("LONGRUN_HOME_TRIPWIRE") == "1":
         os.environ.get("LONGRUN_HOME_TRIPWIRE_ROOT")
         or os.path.join(os.path.expanduser("~"), ".longrun")))
     _PREFIX = _ROOT + os.sep
+    # The checkout this tripwire itself lives in. It is EXCLUDED from the guard
+    # because an evolve worktree is created UNDER the live data home by design
+    # (`~/.longrun/data/evo-worktrees/<hash>/<branch>`) — so every scratch path a
+    # test makes inside its own worktree shares the protected prefix. Measured
+    # 2026-12-31 (worktree battery, 233 phantom failures): `shutil.rmtree(TMP)`
+    # inside such a worktree was blocked on its own temp tree.
+    _SELF = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))))
+    _SELF_PREFIX = _SELF + os.sep
 
     # Rename/delete/creating events that can damage the live home. `os.replace`
     # raises the `os.rename` event; `shutil.rmtree`/`copy*` raise their own.
@@ -40,12 +49,27 @@ if os.environ.get("LONGRUN_HOME_TRIPWIRE") == "1":
                     | os.O_APPEND)
 
     def _under_live_home(path):
-        """True when `path` names the live home root or something under it."""
+        """True when `path` names the live home root or something under it.
+
+        ABSOLUTE paths only. A RELATIVE path (a bare `entry.name`, or any
+        `dir_fd=`-relative call — exactly what `shutil.rmtree` does internally)
+        carries no anchor the audit hook can resolve: guessing the CWD turned the
+        guard into the source of 233 false failures on 2026-12-31. The real leak
+        this net exists for is always reached through an absolute store path.
+        """
         if not isinstance(path, (str, bytes, os.PathLike)):
             return False
         try:
-            p = os.path.abspath(os.fspath(path))
+            raw = os.fspath(path)
         except (TypeError, ValueError):
+            return False
+        if not os.path.isabs(raw):
+            return False
+        try:
+            p = os.path.abspath(raw)
+        except (TypeError, ValueError):
+            return False
+        if p == _SELF or p.startswith(_SELF_PREFIX):
             return False
         return p == _ROOT or p.startswith(_PREFIX)
 

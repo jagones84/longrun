@@ -153,6 +153,61 @@ def _attempts_in_window(entry, now, window_secs):
             if isinstance(t, (int, float)) and now - float(t) < window_secs]
 
 
+#: ONE wording per remediation status, shipped WITH the status so the badge, the
+#: panel and a log line can never describe the same state in three ways.
+_REM_REASON = {
+    "in_progress": "self-remediation is applying a remedy now",
+    "exhausted": "self-remediation used its attempt budget — the operator must act",
+    "cooldown": "a remedy just ran; the next attempt is inside the cooldown",
+    "scheduled": "a registered remedy will act automatically",
+    "disabled": "self-remediation is switched off in the runtime config",
+    "manual": "no automatic remedy is registered for this class — the operator owns it",
+}
+
+
+def annotate(issues, data_dir=None, now=None):
+    """Attach a `remediation` verdict to every issue, so the badge can EXPLAIN it.
+
+    2027-01-01 (operator, three screenshots): the badge showed a mute COUNT with
+    no way to know WHICH issue, since WHEN and what the self-heal is doing — the
+    count alone was the bug. Read-only and best-effort: an unreadable state file
+    degrades to `manual`, never raises, and never blocks the report.
+    """
+    now = float(now if now is not None else time.time())
+    cfg = _cfg()
+    state = _read_state(data_dir)
+    out = []
+    for issue in issues or []:
+        if not isinstance(issue, dict):
+            out.append(issue)
+            continue
+        code = str(issue.get("code") or "")
+        spec = _REGISTRY.get(code)
+        entry = _entry(state, code)
+        used = _attempts_in_window(entry, now, cfg["window_secs"]) if spec else []
+        if spec is None:
+            status = "manual"
+        elif not cfg["enabled"]:
+            status = "disabled"
+        elif entry.get("pending"):
+            status = "in_progress"
+        elif len(used) >= cfg["max_attempts"]:
+            status = "exhausted"
+        elif used and now - used[-1] < cfg["cooldown_secs"]:
+            status = "cooldown"
+        else:
+            status = "scheduled"
+        rem = {"status": status, "auto": spec is not None,
+               "auto_reason": _REM_REASON.get(status, ""),
+               "attempts": len(used), "max_attempts": cfg["max_attempts"]}
+        if spec is not None and used and status in ("cooldown", "scheduled"):
+            rem["next_at"] = used[-1] + cfg["cooldown_secs"]
+        if entry.get("verified_at"):
+            rem["verified_at"] = entry["verified_at"]
+        out.append(dict(issue, remediation=rem))
+    return out
+
+
 def _act_restart(issue, entry, now, data_dir, seams):
     """`service.stale` remedy: one graceful restart via the ONE restart owner."""
     restart_fn = seams.get("restart_fn")
@@ -245,8 +300,11 @@ def check_once(now=None, data_dir=None, collect_fn=None, restart_fn=None,
     for code, spec in _REGISTRY.items():
         entry = _entry(state, code)
         if code not in codes_present:
-            # A code that WAS pending and is now gone: the remedy worked.
-            if entry.get("pending"):
+            # A code that WAS pending (or had escalated) and is now gone: the
+            # remedy worked / the operator acted. Clear the record, escalation
+            # included, so a LATER relapse escalates afresh instead of silently
+            # inheriting a stale "already told them" flag.
+            if entry.get("pending") or entry.get("escalated"):
                 state[code] = {"attempts": [], "pending": None, "verified_at": now}
                 _write_state(state, data_dir)
                 _ledger("diagnostics.remediated_verified", code=code)
@@ -258,6 +316,17 @@ def check_once(now=None, data_dir=None, collect_fn=None, restart_fn=None,
             continue
         attempts = _attempts_in_window(entry, now, cfg["window_secs"])
         if len(attempts) >= cfg["max_attempts"]:
+            # 2027-01-01: a self-heal that CANNOT act must SAY so, once, instead of
+            # staying silent — the operator only learned of it by noticing the
+            # badge. `escalated` makes the notice fire on the transition, not on
+            # every watch pass.
+            if not entry.get("escalated"):
+                entry = dict(entry, escalated=True)
+                state[code] = entry
+                _write_state(state, data_dir)
+                _ledger("diagnostics.escalation", code=code, attempts=len(attempts))
+                _publish("diagnostics.escalation", code=code,
+                         attempts=len(attempts), reason=_REM_REASON["exhausted"])
             results.append({"ok": False, "action": "attempts_exhausted",
                             "attempts": len(attempts), "code": code})
             continue

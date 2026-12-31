@@ -1560,6 +1560,30 @@ def commit(name, summary, changes=None, why="", agent=""):
             pass
         lines.append("Agent: %s" % ag)
     msg = "\n".join(lines).rstrip() + "\n"
+    # 2027-01-01 (operator mandate, Case 2 — "committed three re-rendered pages
+    # without ever looking at the result, and my only proof was a schema gate"): a
+    # VISUAL artifact needs a visual look before it can be committed. The gate is
+    # checked BEFORE staging so a refusal leaves the index untouched. It fails OPEN
+    # on its own error only (an infrastructure fault is not a silent bypass: it is
+    # a crash, and the rule lives in `harness/checks/visual_gate.py`).
+    try:
+        from longrun.harness.checks import visual_gate as _vg
+        _porcelain = _git(["status", "--porcelain"], path)["out"] or ""
+        _changed = []
+        for _ln in _porcelain.splitlines():
+            _p = _ln[3:].strip() if len(_ln) > 3 else ""
+            if " -> " in _p:            # a rename: the DESTINATION is what changed
+                _p = _p.split(" -> ", 1)[1]
+            _p = _p.strip().strip('"')
+            if _p:
+                _changed.append(_p)
+        _visual = _vg.visual_artifacts(_changed)
+        if _visual:
+            _ok, _why, _art = _vg.gate(_changed)
+            if not _ok:
+                return {"ok": False, "error": _why, "visual_artifacts": _art}
+    except Exception:  # noqa: BLE001 — the gate must never break the commit machinery
+        pass
     _git(["add", "-A"], path)
     # Guard (2026-12-17): a gitignored path must never reach the index via
     # `add -A` — that is how trash/, reports/, .patch_*.py and .agent-*.py
