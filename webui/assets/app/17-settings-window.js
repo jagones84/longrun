@@ -98,6 +98,16 @@ function scheduleDiagnosticsRefresh() {
   clearTimeout(_diagRefreshTimer);
   _diagRefreshTimer = setTimeout(loadDiagnostics, 180);
 }
+/* 2027-01-01: how long an issue has been standing, in the shortest honest form.
+   Used by the diagnostics card's `Since:` line — "2d 4h" reads at a glance where
+   "178320 s" does not. */
+function _ageLabel(secs) {
+  const s = Math.max(0, Number(secs) || 0);
+  if (s < 60) return Math.round(s) + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m";
+  return Math.floor(s / 86400) + "d " + Math.floor((s % 86400) / 3600) + "h";
+}
 function renderDiagnostics(report) {
   // A FIRST-ever report is still being computed (`diagnostics.collect_bounded`
   // returns `computing: true`): that is transient, never a fault. Show it
@@ -131,8 +141,23 @@ function renderDiagnostics(report) {
     badge.hidden = actionable <= 0;
     badge.textContent = actionable + (actionable === 1 ? " issue" : " issues");
     badge.className = "ghost diag-badge" + (errors ? " error" : " warning");
+    // 2027-01-01 (operator: the badge was a mute count): the tooltip must NAME the
+    // first issue, say SINCE WHEN it has been standing and WHO is acting on it —
+    // the self-heal's own verdict rides on the issue (`remediation`).
+    const _first = issues[0];
+    let _why = "";
+    if (_first) {
+      _why = " — " + (_first.title || _first.code || "issue");
+      if (_first.since) _why += ", since " + new Date(_first.since).toLocaleString();
+      const _r = _first.remediation;
+      if (_r && typeof _r === "object") {
+        _why += " [" + (_r.auto ? "self-heal" : "needs you")
+          + (Number(_r.attempts) ? ", " + _r.attempts + " attempt(s)" : "")
+          + (_r.auto_reason ? ": " + _r.auto_reason : "") + "]";
+      }
+    }
     badge.title = countLabel(errors, "error") + " · " + countLabel(warnings, "warning")
-      + " — open Settings diagnostics";
+      + _why + " — open Settings diagnostics";
   }
   const summary = $("diagSummary"), box = $("diagIssues");
   if (!summary || !box) return;
@@ -220,6 +245,32 @@ function renderDiagnostics(report) {
       time.className = "remaining u-mt4";
       time.textContent = "Observed: " + new Date(issue.occurred_at * 1000).toLocaleString();
       card.appendChild(time);
+    }
+    // 2027-01-01 (operator: a mute "1 issue" badge): every card must answer WHEN
+    // this has been standing and WHO is acting on it. `since`/`age_secs` and
+    // `remediation` come from the backend and are optional — an absent one prints
+    // nothing rather than an invented value.
+    const _since = issue.since
+      || (issue.occurred_at ? new Date(issue.occurred_at * 1000).toISOString().slice(0, 19) : "");
+    if (_since) {
+      const sin = document.createElement("div");
+      sin.className = "remaining u-mt4";
+      const _age = Number(issue.age_secs);
+      sin.textContent = "Since: " + new Date(_since).toLocaleString()
+        + (Number.isFinite(_age) ? " (" + _ageLabel(_age) + ")" : "");
+      card.appendChild(sin);
+    }
+    const _rem = issue.remediation;
+    if (_rem && typeof _rem === "object") {
+      const r = document.createElement("div");
+      r.className = "remaining u-mt4";
+      r.textContent = "Handling: " + (_rem.auto ? "self-heal" : "needs you")
+        + (Number(_rem.attempts) ? " · " + _rem.attempts + "/"
+           + (Number(_rem.max_attempts) || "?") + " attempt(s)" : "")
+        + (_rem.auto_reason ? " — " + _rem.auto_reason : "")
+        + (_rem.next_at && _rem.next_at * 1000 > Date.now()
+           ? " · next at " + new Date(_rem.next_at * 1000).toLocaleTimeString() : "");
+      card.appendChild(r);
     }
     const panelCat = issue.panel && SETTINGS_CATS.some(([k]) => k === issue.panel)
       ? issue.panel : null;
