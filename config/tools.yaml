@@ -324,6 +324,12 @@ runtime:
   autodebug_reverify_enabled: 1
   autodebug_reverify_max_pins: 20
   autodebug_graduation_threshold: 3
+  # 2026-12-31: the key-success-metrics rollup's window (`forge.py metrics` /
+  # `GET /api/metrics`): how many days back the task rate, cost/latency per task,
+  # escalation rate and tool error rate are counted. One home — the code fallback
+  # is `core/forge.py` `_METRICS_RUNTIME_DEFAULTS` and the module default
+  # `harness/checks/metrics_rollup.py` `DEFAULT_WINDOW_DAYS`.
+  metrics_window_days: 7
 
 # ---- context limits (2026-11-05) --------------------------------------------
 # EVERY budget that decides how much of the harness's own text reaches the model

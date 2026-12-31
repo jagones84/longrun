@@ -461,6 +461,38 @@ python3 forge.py autodebug --reverify       # list the --FIXED pins (dry plan)
 python3 forge.py autodebug --reverify --run # re-run the pins; reopen the ones that fail
 ```
 
+### The key-success-metrics rollup (`forge metrics`, `GET /api/metrics`)
+
+One local, read-only verb (no server, no token), added 2026-12-31. The agentic-AI
+map's metrics quadrant — task success rate, cost & latency per task, human escalation
+rate and tool-call accuracy — was fully recorded on disk but nothing ROLLED IT UP:
+the operator read the run ledger, goals, the HITL approval queue, the harness step
+records and the priced cost ledger by hand. `forge metrics` (and `GET /api/metrics`)
+turns them into one model over the last `--days` window (default
+`runtime.metrics_window_days`):
+
+- TASKS — `completed` (a run whose stored `failure_cause` is None, or a `completed`
+  goal), `failed` (a classified `failure_cause`), `abandoned` (a run that ended with
+  `interrupted`/`user_abort`, or a goal still `active`/`paused` in the window) and the
+  `success_rate` = completed / (completed + failed);
+- COST per task — the priced cost ledger's calls in the window (`usd_total`,
+  `usd_per_completed`, `tasks_with_cost`);
+- LATENCY per task — the run ledger's `duration_s` (mean, median, p50, p90, n);
+- ESCALATIONS — the HITL approval records in the window (raised = every status except
+  `auto_approved`, plus approved/denied/pending and `per_completed_task`);
+- TOOL CALLS — the harness step records in the window (`calls`, `errors`, `error_rate`;
+  a step with `ok` null is unknown, never an error);
+- BY AGENT — the same subset split per agent/session label.
+
+Every store is optional: an absent one is named under `sources` and its derived
+numbers stay `n/a` (never a fabricated 0). `--json` prints the raw rollup dict.
+
+```bash
+python3 forge.py metrics              # the rollup card (last 7 days)
+python3 forge.py metrics --days 30    # a wider window
+python3 forge.py metrics --json       # {"window_days":7,"tasks":{...},"sources":{...},...}
+```
+
 ### Operator audit docs (`harness-audit`, `evals-baseline`, `golden-answers`)
 
 Three local, report-only operator docs (no server, no token): `harness-audit` (the per-paper
@@ -1007,6 +1039,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `intent` | `forge intent [-h] {check,audit} [file]` | {check, audit}; file? — check: {declaration, effects}; audit: {entries} |
 | `intentc` | `forge intentc [-h] {validate,coverage,mcnemar,outcomes,bundling,targets,properties,audit,advise} [file]` | {validate, coverage, mcnemar, outcomes, bundling, targets, properties, audit, advise}; file? — JSON: {record}, {rows}, {b,c}, or {profile} |
 | `intentgraph` | `forge intentgraph [-h] {graph,scope,classify,audit,metrics,coupling,audit_record,advise} [file]` | {graph, scope, classify, audit, metrics, coupling, audit_record, advise}; file? — JSON: {record}, {call,graph,state}, {rows}, or {profile} |
+| `inter-agent-security` | `forge inter-agent-security [-h] {validate,audit,advise} [file]` | {validate, audit, advise}; file? — JSON: {handoffs:[{from?, to?, authenticated?, validated?, contract?, approval_recorded_before_transfer?, failed?, halted?}], max_depth?, max_turns?, max_spend?} or {handoff} or {profile} |
 | `invariants` | `forge invariants [-h]` |  |
 | `invocation` | `forge invocation [-h] {rates,wiring,severity,recovery,scoring,terminal,discrimination,advise} [file]` | {rates, wiring, severity, recovery, scoring, terminal, discrimination, advise}; file? — JSON: {rows, depth} or {profile} |
 | `jobs` | `forge jobs [-h] [--to TO] [--blocked-by BLOCKED_BY] [--agents AGENTS] [--coordinator COORDINATOR] [--mode MODE] [--deps DEPS] [--labels LABELS] [--priority PRIORITY] [--aim AIM] [--text TEXT] [--author AUTHOR] {ls,new,run,wake,get,set,comment} [value]` | {ls, new, run, wake, get, set, comment}; value?; --to TO; --blocked-by BLOCKED_BY; --agents AGENTS; --coordinator COORDINATOR; --mode MODE; --deps DEPS — worker DAG as JSON, e.g. '{"A69": ["A68"]}'; --labels LABELS — comma-separated tags (55e40a9f2961), e.g. 'security,ui'; --priority PRIORITY — 0-4 issue priority (55e40a9f2961), 0 = none; --aim AIM — new aim (jobs set, 55e40a9f2961); --text TEXT — comment text (jobs comment, e5e95e78dede); --author AUTHOR — comment author (jobs comment, e5e95e78dede; default operator) |
@@ -1026,12 +1059,14 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `memcredit` | `forge memcredit [-h] {credit,arbitrate,sparsity} [file]` | {credit, arbitrate, sparsity}; file? — JSON: {candidate, reference}, {candidates, budget}, or {rows} |
 | `memory` | `forge memory [-h] [--kind KIND] [--semantic] [--budget BUDGET] [--limit LIMIT] {store,search,forget,purge,surface,boundary,conflicts,ledger} [value] [value2]` | {store, search, forget, purge, surface, boundary, conflicts, ledger}; value?; value2?; --kind KIND; --semantic; --budget BUDGET — surface: token budget (rules are never dropped); --limit LIMIT |
 | `meta` | `forge meta [-h] [--n-candidates N_CANDIDATES] {run,status,best}` | {run, status, best}; --n-candidates N_CANDIDATES |
+| `metrics` | `forge metrics [-h] [--days DAYS] [--json]` | --days DAYS — window in days (default: runtime.metrics_window_days); --json — the raw rollup instead of the card |
 | `modelbudget` | `forge modelbudget [-h] [{report,audit,claim}] [file]` | {report, audit, claim}; file? — JSON: a claim record (audit), arms (claim) or a profile (report) |
 | `modelhandoff` | `forge modelhandoff [-h] {gate,signals,calibration,budget,pareto,handoff,recovery,saturate,audit,advise} [file]` | {gate, signals, calibration, budget, pareto, handoff, recovery, saturate, audit, advise}; file? — JSON: {features}, {rows}, {packet}, {record}, or {profile} |
 | `models` | `forge models [-h] [{ls,ensure}] [value]` | {ls, ensure}; value? |
 | `museprincipals` | `forge museprincipals [-h] {principals,precedence,access,selection,privacy_utility,meeting,conflict_effect,audit,advise} [file]` | {principals, precedence, access, selection, privacy_utility, meeting, conflict_effect, audit, advise}; file? — JSON: {record} or {profile} |
 | `mustsay` | `forge mustsay [-h] [file]` | file? — JSON: {baseline, conditioned, must_say?:[...]} |
 | `nums` | `forge nums [-h] [file]` | file? — JSON: {text, sources:[...]} |
+| `observation-continuity` | `forge observation-continuity [-h] {append-only,continuity,audit,advise} [file]` | {append-only, continuity, audit, advise}; file? — JSON: {observation_log:[{id?, date?, ts?, observed_at?}], observer_ok?, buffer_ok?, reflector_ok?, summarizer_ok?, failed_steps?, aborted?} or {record} or {profile} |
 | `opspolicy` | `forge opspolicy [-h] {realize,ground,affinity,route} [file]` | {realize, ground, affinity, route}; file? — JSON: {output, tools, guidance}, {claim, observations}, {rows}, or {models, learned} |
 | `optimizer` | `forge optimizer [-h] {runs} [n]` | {runs}; n? — how many runs (newest last) |
 | `optmemory` | `forge optmemory [-h] {record,continuity,advantage} [file]` | {record, continuity, advantage}; file? — JSON: {memory, edit}, {memory, target}, or {pairs} |
@@ -1232,6 +1267,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `api_meta` | `GET` | `/api/meta` |
 | `api_meta_get` | `GET` | `/api/meta?action=best` |
 | `api_meta_post` | `POST` | `/api/meta` |
+| `api_metrics` | `GET` | `/api/metrics` |
 | `api_model_ensure` | `POST` | `/api/model/ensure` |
 | `api_models` | `GET` | `/api/models` |
 | `api_orbit_sessions` | `POST` | `/api/orbit/sessions` |

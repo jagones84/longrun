@@ -79,6 +79,7 @@ runtime:
   autodebug_reverify_enabled: 1
   autodebug_reverify_max_pins: 20
   autodebug_graduation_threshold: 3
+  metrics_window_days: 7
 context:
   tool_obs_limit: 16000
   render_max: 200000

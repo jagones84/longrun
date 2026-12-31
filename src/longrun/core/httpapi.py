@@ -5015,6 +5015,36 @@ class Handler(BaseHTTPRequestHandler):
             import longrun.tools.registry as _reg
             return self._send(200, _skills_maintenance.maintain(
                 os.path.join(_reg.REPO, "skills"), repo=_reg.REPO))
+        if path == "/api/metrics":
+            # Key-success-metrics rollup (2026-12-31): the agentic-AI map's metrics
+            # quadrant — task success rate, cost & latency per task, human escalation
+            # rate, tool-call accuracy — rolled up from the stores already on disk.
+            # Read-only and additive; `?days=` sets the window. The rollup itself is
+            # pure (`harness/checks/metrics_rollup.py`); this handler only resolves
+            # the store anchors (each from its owner module) and passes them in.
+            from longrun.harness.checks import metrics_rollup as _metrics
+            from longrun.harness import record as _record
+            from longrun.model import costs as _costs
+            from longrun.model import runmetrics as _runmetrics
+            from longrun.orchestrate import jobs as _jobs
+            from longrun.tools import approvals as _approvals
+            from longrun.util import paths as _paths
+            days = _int_arg(qs, "days", 0)
+            if not days:
+                try:
+                    from longrun.tools import registry as _reg_metrics
+                    days = int((_reg_metrics.section_config("runtime", {}) or {})
+                               .get("metrics_window_days") or _metrics.DEFAULT_WINDOW_DAYS)
+                except Exception:  # noqa: BLE001 — a config read must never break the read
+                    days = _metrics.DEFAULT_WINDOW_DAYS
+            return self._send(200, _metrics.rollup(
+                runs_dir=_runmetrics.RUNS_DIR,
+                goals_dir=_paths.GOALS_DIR,
+                jobs_file=_jobs.JOBS_FILE,
+                approvals_file=_approvals.PATH,
+                harness_runs_dir=os.path.join(_record.dir_path(), "runs"),
+                costs_dir=_costs.COSTS_DIR,
+                days=days))
         if path.startswith("/api/sessions/") and path.endswith("/reuse"):
             # Round 110 (arXiv:2611.09254): repeated deterministic tool reads in
             # the stored cards — what safe reuse would have saved, and which keys

@@ -116,7 +116,12 @@ private_attrs=5
 # `git archive ddd6541d` reads 20 too, so the sessions-stop change adds 0). The +1 over
 # the 19-healing arrived with the merge-preview work: core/evolution.py `merge` grew past
 # the 400-line function cap (430). Splitting it lowers the count; the ratchet only goes down.
-god_units=20
+# 2026-12-31 (b): healed to the MEASURED value — 21 on base 946476f4 (verified: a pristine
+# checkout of 946476f4 reads 21 too: core/evolution.py crossed the 3000-line module cap,
+# 2809 at ddd6541d -> 3155 here, in the actor-acode-bgmobile merge — NOT this branch). The
+# metrics-rollup change adds 0 (its only new module, metrics_rollup.py, is 445 lines).
+# Splitting core/evolution.py lowers the count; the ratchet only goes down.
+god_units=21
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.

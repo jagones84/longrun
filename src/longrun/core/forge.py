@@ -555,6 +555,7 @@ ROUTES = {
     "api_meta":                     ("GET", "/api/meta"),
     "api_meta_get":                 ("GET", "/api/meta?action=best"),
     "api_meta_post":                ("POST", "/api/meta"),
+    "api_metrics":                  ("GET", "/api/metrics"),
     "api_model_ensure":             ("POST", "/api/model/ensure"),
     "api_models":                   ("GET", "/api/models"),
     "api_orbit_sessions":           ("POST", "/api/orbit/sessions"),
@@ -1424,6 +1425,68 @@ def cmd_autodebug(args):
             print("strict: %d entry(ies) carry a failure_mode outside the register's FIXED "
                   "enum — use one of FAILURE_MODES" % bad_mode, file=sys.stderr)
         sys.exit(1)
+    return 0
+
+
+#: The `runtime.*` knob the metrics rollup reads (config/tools.yaml). A code
+#: fallback only — the live value is the config block (`registry.section_config`).
+_METRICS_RUNTIME_DEFAULTS = {"metrics_window_days": 7}
+
+
+def _metrics_cfg():
+    """The metrics rollup's `runtime.*` config, merged over the code defaults."""
+    from longrun.tools import registry as _registry
+    try:
+        return _registry.section_config("runtime", dict(_METRICS_RUNTIME_DEFAULTS))
+    except Exception:  # noqa: BLE001 — a config read must never break the read
+        return dict(_METRICS_RUNTIME_DEFAULTS)
+
+
+def _metrics_dirs():
+    """Every store directory/file the rollup reads, each named by its OWNER module.
+
+    One truth per path: the runs/goals/jobs/approvals/harness/costs anchors are
+    asked of the module that WRITES them, so a rename there moves this read too.
+    """
+    from longrun.harness import record as _record
+    from longrun.model import costs as _costs
+    from longrun.model import runmetrics as _runmetrics
+    from longrun.orchestrate import jobs as _jobs
+    from longrun.tools import approvals as _approvals
+    from longrun.util import paths as _paths
+    return {
+        "runs_dir": _runmetrics.RUNS_DIR,
+        "goals_dir": _paths.GOALS_DIR,
+        "jobs_file": _jobs.JOBS_FILE,
+        "approvals_file": _approvals.PATH,
+        "harness_runs_dir": os.path.join(_record.dir_path(), "runs"),
+        "costs_dir": _costs.COSTS_DIR,
+    }
+
+
+def cmd_metrics(args):
+    """Key-success-metrics rollup (2026-12-31): the map's metrics quadrant, in ONE read.
+
+    Task success rate, cost & latency per task, human escalation rate and tool-call
+    accuracy are ALL already recorded on disk (the run ledger, goals, the HITL
+    approval queue, the harness step records, the priced cost ledger) but nothing
+    rolled them up — the operator read six stores by hand. This verb prints the
+    rollup card (or `--json`), over the last `--days` window (default
+    `runtime.metrics_window_days`). READ-ONLY: it never writes a store.
+    """
+    from longrun.harness.checks import metrics_rollup as _metrics
+    days = getattr(args, "days", 0)
+    if not days:
+        try:
+            days = int(_metrics_cfg().get("metrics_window_days")
+                       or _metrics.DEFAULT_WINDOW_DAYS)
+        except (TypeError, ValueError):
+            days = _metrics.DEFAULT_WINDOW_DAYS
+    roll = _metrics.rollup(days=days, **_metrics_dirs())
+    if getattr(args, "json", False):
+        print(json.dumps(roll, indent=2, ensure_ascii=False))
+    else:
+        print(_metrics.render(roll))
     return 0
 
 
@@ -8224,6 +8287,13 @@ def _build_parser():
     p.add_argument("--run", action="store_true",
                    help="with --reverify: actually run the pins through the isolated battery")
     p.set_defaults(fn=cmd_autodebug)
+    p = sub.add_parser("metrics",
+                       help="key success metrics: task rate, cost/latency per task, escalations, "
+                            "tool error rate — rolled up from the stores on disk (read-only, local)")
+    p.add_argument("--days", type=int, default=0,
+                   help="window in days (default: runtime.metrics_window_days)")
+    p.add_argument("--json", action="store_true", help="the raw rollup instead of the card")
+    p.set_defaults(fn=cmd_metrics)
     p = sub.add_parser("regret",
                        help="directional regret: a newly-broken criterion vs a still-unsolved one")
     p.add_argument("file", nargs="?", help="JSON: {baseline:{...}, candidate:{...}}")
