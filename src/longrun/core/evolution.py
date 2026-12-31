@@ -2361,16 +2361,20 @@ def _run_arch_sync():
         " | staged: " + ", ".join(staged) if staged else "")
 
 
-def _arch_staged_of(detail):
-    """The staged paths `_run_arch_sync` reported ([] when it staged nothing).
+def _arch_staged_now():
+    """The derived paths the INDEX really holds, read from git — never from text.
 
-    The count is what decides the re-stamp follow-up: a run that staged nothing
-    changed nothing, so committing would be an empty commit and a refusal.
+    `_run_arch_sync` stages what the generator rewrote, so the staged set is a
+    git fact (`diff --cached --name-only`), not something to parse back out of a
+    human-readable detail string (evolve.review 2026-12-31: a comma or an extra
+    space in that string would silently corrupt the re-stamp decision).
     """
-    tail = str(detail or "")
-    if "staged:" not in tail:
+    gen = set(_arch_generated_paths())
+    if not gen:
         return []
-    return [p.strip() for p in tail.split("staged:", 1)[1].split(",") if p.strip()]
+    r = _git(["diff", "--cached", "--name-only", "--"] + sorted(gen))
+    return [ln.strip() for ln in (r["out"] or "").splitlines()
+            if ln.strip() in gen]
 
 
 def _drop_arch_refresh():
@@ -2378,14 +2382,20 @@ def _drop_arch_refresh():
 
     `git checkout --` alone leaves the refresh STAGED (index vs HEAD dirty), so
     a refused follow-up would still hand back a dirty shared checkout — the exact
-    defect this change removes. Restore index AND worktree; fall back to the
-    plain checkout when an ancient git lacks `restore`.
+    defect this change removes. Handled ONE path at a time: a generated file the
+    merge's HEAD does not track (a generator that ADDS a doc) would fail a whole
+    combined pathspec and leave every other path dirty; it is deleted instead.
     """
-    paths = list(_arch_generated_paths())
-    if not paths:
-        return
-    if not _git(["restore", "--staged", "--worktree", "--"] + paths)["ok"]:
-        _git(["checkout", "--"] + paths)
+    for rel in _arch_generated_paths():
+        if _git(["cat-file", "-e", "HEAD:%s" % rel])["ok"]:
+            if not _git(["restore", "--staged", "--worktree", "--", rel])["ok"]:
+                _git(["checkout", "--", rel])
+                _git(["reset", "-q", "HEAD", "--", rel])
+        else:
+            try:
+                os.remove(os.path.join(repo_root(), rel))
+            except OSError:
+                pass
 
 
 def _run_badge_sync():
@@ -2760,25 +2770,28 @@ def merge(name, push=False):
     # as a follow-up on the target branch — the same shape the branch re-stamp
     # commits use — so the checkout ends CLEAN and `docs/ARCHITECTURE.md` names the
     # merge commit.
-    # Only when the first sync actually rewrote something: a sync that staged
-    # nothing changed nothing, so a second generator run would buy only cost.
-    # The follow-up names the merge commit, so the stamp lags THAT commit by one —
-    # the tolerated lag (config/docs.yaml threshold 20) moves one commit forward;
-    # what it removes is the DIRTY shared checkout.
-    if (_arch and _arch_files_tracked() and sha and sha != _pre_merge_head
-            and _arch_staged_of(_arch_out)):
+    # Runs on EVERY landed merge, even when the first sync staged nothing: in that
+    # case the committed doc still carries the PRE-merge stamp, and only a run AT
+    # the merge commit names it. A run that stages nothing costs one generator call
+    # and mints no commit. The follow-up itself names the merge commit, so the
+    # stamp lags THAT commit by one — the tolerated lag (config/docs.yaml
+    # threshold 20) moves one commit forward; what it removes is the DIRTY
+    # shared checkout.
+    if _arch and _arch_files_tracked() and sha and sha != _pre_merge_head:
         _rs_msg = ("merge(evo): re-stamp the generated arch docs at the merge commit %s"
                    "\n\nExperiment: %s\nChange: arch inventory regenerated at %s (its"
                    " arch-stamp names the commit it describes)\nRestore: %s"
-                   % (sha[:8], branch, sha[:8], rp.get("tag")))
+                   % (sha[:8], branch, sha[:8], rp.get("tag") or "none"))
         _rs_ok, _rs_detail = _run_arch_sync()
-        _rs_staged = _arch_staged_of(_rs_detail) if _rs_ok else []
+        _rs_staged = _arch_staged_now() if _rs_ok else []
         if not _rs_ok:
             # a failing re-stamp must not leave the tree dirty or hide the merge
             _drop_arch_refresh()
             out["arch_restamp_error"] = _rs_detail
         elif _rs_staged:
-            _rs = _git(["commit", "-m", _rs_msg])
+            # an explicit pathspec: the follow-up commits the re-stamped docs and
+            # NEVER sweeps something else a caller happened to have staged.
+            _rs = _git(["commit", "-m", _rs_msg, "--"] + _rs_staged)
             if _rs["ok"]:
                 out["arch_commit"] = _head_sha()[:12]
             else:
