@@ -81,6 +81,19 @@ try:
     both = RR.unmerged_branch_items(
         "**REMAINS**\nevo/foo-bar and evo/second are both unmerged\n")
     check("B2 naming ALL of them yields no branch item", both == [], both)
+    # ---- B3: reflection is on TOKEN boundaries (evolve.review) ----------
+    FAKE_SUB = [{"code": "evo.unmerged_branch", "severity": "warning",
+                 "source": "git:branch:evo/foo", "message": "not merged"}]
+    D.worktree_issues = lambda *a, **k: list(FAKE_SUB)
+    sub = RR.unmerged_branch_items("**REMAINS**\nevo/foo-bar was left open\n")
+    check("B3 a LONGER branch name does not cover the shorter one",
+          len(sub) == 1 and "evo/foo " in sub[0] + " ", sub)
+    D.worktree_issues = lambda *a, **k: list(FAKE)
+    # ---- B4: a malformed finding never breaks the close ---------------
+    D.worktree_issues = lambda *a, **k: [None, 7, "x", {"code": "evo.unmerged_branch"}]
+    check("B4 malformed findings are skipped, never raised",
+          RR.unmerged_branch_items("REMAINS\nnothing\n") == [])
+    D.worktree_issues = lambda *a, **k: list(FAKE)   # restore for D
     # ---- D: reconcile consumes the branch items -------------------------
     rec = RR.reconcile("DONE: done.\n\n**REMAINS**\nnothing\n", [])
     check("D1 a 'nothing' close with two unmerged branches is NOT nothing",

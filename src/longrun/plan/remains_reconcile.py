@@ -130,6 +130,22 @@ def _reflected(fail, answer_low):
     return False
 
 
+def _names_branch(answer_low, name):
+    """True when the closing words NAME this branch as a whole token.
+
+    A plain substring test let `evo/foo-bar` cover `evo/foo` (and any mention in
+    the DONE narrative cover a branch the REMAINS never reported), so the
+    reflection is matched on token boundaries: the characters around the name
+    must not be branch-name characters.
+    """
+    import re
+    n = str(name or "").lower()
+    if not n:
+        return False
+    return re.search(r"(?<![\w/-])" + re.escape(n) + r"(?![\w/-])",
+                     str(answer_low or "")) is not None
+
+
 def unmerged_branch_items(answer_text=None):
     """REMAINS items for local branches with NO disposition (autodebug 20261231-2140).
 
@@ -153,13 +169,15 @@ def unmerged_branch_items(answer_text=None):
     low = str(answer_text or "").lower()
     items = []
     for iss in issues or ():
+        if not isinstance(iss, dict):
+            continue                     # a malformed finding never breaks a close
         if str(iss.get("code") or "") != "evo.unmerged_branch":
             continue
         source = str(iss.get("source") or "")
         name = source.split("git:branch:", 1)[1].strip() if "git:branch:" in source else ""
         if not name:
             continue
-        if name.lower() in low:
+        if _names_branch(low, name):
             continue                     # the close NAMED this branch
         items.append(
             "an unmerged local branch with NO disposition: %s — merge it, retire it "
@@ -200,8 +218,13 @@ def reconcile(answer_text, failures, has_closing_block=None, unmerged=None):
                      "%s — %s" % (tool, detail))
     # autodebug 20261231-2140: an undisposed unmerged branch is ALSO a REMAINS
     # item, so a close cannot say `nothing` while one sits outside the trunk.
-    branch_items = list(unmerged) if unmerged else (
-        [] if unmerged == [] else unmerged_branch_items(text))
+    if unmerged is None:
+        branch_items = unmerged_branch_items(text)
+    elif isinstance(unmerged, (list, tuple)):
+        branch_items = [str(i) for i in unmerged if str(i).strip()]
+    else:
+        # a malformed caller value must never become one item PER CHARACTER
+        branch_items = [str(unmerged)] if str(unmerged).strip() else []
     items.extend(branch_items)
     return {"format": FORMAT, "failures": len(fails), "reflected": reflected,
             "missing": missing, "items": items, "closing_block": block,
