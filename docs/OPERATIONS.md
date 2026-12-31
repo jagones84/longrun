@@ -35,6 +35,13 @@ mandatory for every agent working in this repository.
    exits at once and its ticket resumes it. Before this, a parallel session's restart `os._exit(0)`d the
    whole process and killed the architect's in-flight turn three times (ledger 2026-12-04 23:15/23:22/23:27);
    `0ee3238aad64_restart_idle_safety` pins the new behaviour.
+   **The unit never kills a detached job (2026-12-31).** `deploy/longrun.service` sets
+   `KillMode=process`, so `systemctl --user restart` signals ONLY the main process — the
+   DETACHED background jobs the harness runs for long tools (`tools/bgjobs.py`,
+   `start_new_session=True`) stay in the cgroup but are no longer signalled, so they survive
+   the restart and the resumed turn re-attaches instead of re-running. The systemd default
+   (`control-group`) killed them mid-run. Invariant: **a service restart never silently
+   destroys in-flight work.**
 2. Never `kill`, `pkill`, `kill -9` or `systemctl stop` the service to make a change land.
    `systemctl --user restart longrun` is the only supported form, and only under rule 1.
 3. Announce it in the same message: what changed, why the restart, and that a turn was or was

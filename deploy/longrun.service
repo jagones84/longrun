@@ -12,9 +12,20 @@ WorkingDirectory=@REPO@
 ExecStart=/usr/bin/python3 @REPO@/server.py --host 0.0.0.0 --port 8790
 # One source for provider keys and the server token; WebUI changes survive restarts.
 EnvironmentFile=-@REPO@/.env
+# A service restart must NEVER destroy in-flight work (2026-12-31). The systemd
+# default KillMode=control-group SIGTERMs the main process and THEN SIGKILLs
+# every other process left in the cgroup — including the DETACHED background jobs
+# the harness runs for long tools (`tools/bgjobs.py` spawns them with
+# start_new_session=True, which escapes the SESSION but NOT the cgroup). So a
+# long shell.exec or a 280 s battery was killed mid-run on every landing restart,
+# and the resumed turn, told its result was UNKNOWN, re-ran the whole tool.
+# KillMode=process makes systemd signal ONLY the main process; the detached job
+# survives the restart and the resumed turn re-attaches to it.
+KillMode=process
 # 2026-12-26: a graceful stop is budgeted in the app (runtime.shutdown_budget_secs,
-# default 10 s); this is the outer wall — past it systemd kills the cgroup,
-# children/MCP clients included, so a wedged child can never stretch a restart.
+# default 10 s); this is the outer wall for the MAIN process — past it systemd
+# SIGKILLs it so a wedged stop can never stretch a restart. Detached children
+# survive by design (KillMode=process above) and their checkpoints resume on boot.
 TimeoutStopSec=25
 Restart=always
 RestartSec=3
