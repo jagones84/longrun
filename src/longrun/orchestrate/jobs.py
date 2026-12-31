@@ -48,6 +48,75 @@ JOBS_FILE = paths.registry_file("LONGRUN_JOBS_FILE", "jobs.json")
 # 2026-11-09: J25 <- J24 and J35 <- J34, both blockers later done).
 INTERRUPTED_BY_RESTART = "interrupted by restart"
 
+# 2026-12-31: ONE delivery per subjob unit. Live incident (session 0503fade9ec5,
+# subjob J91.1): the drain boundary was honoured by the agent loop (a draining
+# turn PARKS) and by `reconcile` (boot re-arms a running job), but NOT by the
+# dispatch RETRY loop — after the turn parked at the drain it re-dispatched the
+# subjob ("Resume subjob J91.1 …"), which parked again at 0 iterations while boot
+# delivered the real work. Two rules, both below: a draining process starts NO new
+# turn (it hands the continuation to boot's `reconcile`), and a delivery is claimed
+# ONCE by (job, subjob, attempt) so a genuine double dispatch is a no-op with a
+# `job.subjob.duplicate` receipt — never a second run.
+DISPATCH_RECEIPT = paths.registry_file("LONGRUN_JOB_DISPATCH_FILE",
+                                       "job_dispatch.json")
+#: Bound on the receipt map so it cannot grow without limit.
+DISPATCH_KEEP = 2000
+
+
+def _drain_requested():
+    """True while the service is draining for a restart/stop (new turns refused)."""
+    try:
+        from longrun.core import shutdown as _shutdown
+        return bool(_shutdown.requested())
+    except Exception:  # noqa: BLE001 — an unreadable flag is "not draining"
+        return False
+
+
+def _pid_alive(pid):
+    """True when process `pid` still exists (an unknown pid keeps its receipt)."""
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except Exception:  # noqa: BLE001 — permission/again: assume alive, never reap a live claim
+        return True
+    return True
+
+
+def _claim_delivery(jid, sub_id, attempt):
+    """Claim the ONE delivery of ``(jid, sub_id, attempt)``; ``(owned, receipt)``.
+
+    A receipt whose owning process is GONE is stale and REAPED, so a restart's boot
+    re-arm is always a fresh delivery — never blocked by a dead process's claim, and
+    never a second run for the SAME live claim (2026-12-31). Never raises.
+    """
+    key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
+    me = os.getpid()
+    with _LOCK:
+        d = read_registry(DISPATCH_RECEIPT)
+        try:
+            for k, v in list(d.items()):
+                _owner = (v or {}).get("pid")
+                if _owner != me and not _pid_alive(_owner):
+                    d.pop(k, None)
+        except Exception:  # noqa: BLE001 — a reap failure must not block a delivery
+            pass
+        rec = d.get(key)
+        if isinstance(rec, dict) and rec.get("pid") == me:
+            return False, dict(rec)
+        rec = {"pid": me, "ts": round(time.time(), 3), "jid": str(jid),
+               "subjob": sub_id, "attempt": int(attempt or 1)}
+        d[key] = rec
+        if len(d) > DISPATCH_KEEP:
+            for k in sorted(d, key=lambda k: (d.get(k) or {}).get("ts") or 0)[:-DISPATCH_KEEP]:
+                d.pop(k, None)
+        try:
+            write_json(DISPATCH_RECEIPT, d)
+        except Exception:  # noqa: BLE001 — a receipt write must never break a dispatch
+            pass
+        return True, dict(rec)
+
+
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
 # defaults, so an old checkout keeps working untouched.
 JOBS_YAML = os.path.join(REPO, "config", "jobs.yaml")
@@ -2144,6 +2213,14 @@ class JobRegistry:
             self._schedule(jid, job, deps, sessions, subs, plan, coord,
                            _skip_coord_work, sender_label, roster)
 
+            # 2026-12-31: a drain owns the continuation. The workers above DEFERRED
+            # (no turn started while draining) and the job is still `running` — the
+            # exact state `reconcile()` re-arms on boot. Closing it now (and running
+            # the coordinator's synthesis turn) would drop re-armable work and would
+            # itself be a doomed turn. Leave it running and let boot deliver it once.
+            if _drain_requested():
+                return
+
             # 12ba3fa81bc0: the failed list is the JOB's verdict, not the coordinator's.
             # It used to be computed INSIDE the coordinator branch, so a
             # `mode=run` job (a detached dispatch) whose only worker ended in an
@@ -2815,7 +2892,31 @@ class JobRegistry:
         # when it names no session or the worker's OWN session — a self-link is
         # meaningless.
         _sender_sid = _psid if (_psid and _psid != sid) else ""
+        # 2026-12-31: a drain (systemctl restart / stop) OWNS the continuation —
+        # `reconcile()` re-arms the job on boot. Starting a turn now would only park
+        # at the boundary (0 iterations) and show up as a spurious `TURN.0.0s` beside
+        # the boot delivery (the live J91.1 double-dispatch). Defer SILENTLY: the run
+        # and subjob stay `running`, exactly the state `reconcile()` revives.
+        if _drain_requested():
+            return
+        deferred = False
         for attempt in range(1, attempts + 1):
+            if _drain_requested():
+                deferred = True
+                break
+            if sub_id:
+                _owned, _receipt = _claim_delivery(jid, sub_id, attempt)
+                if not _owned:
+                    # A second lane already owns THIS unit (job, subjob, attempt): a
+                    # no-op with a receipt, never a second run.
+                    deferred = True
+                    try:
+                        from longrun.core.events import publish as _publish
+                        _publish("job.subjob.duplicate", job=jid, subjob=sub_id,
+                                 attempt=attempt, receipt=_receipt)
+                    except Exception:  # noqa: BLE001 — a receipt is observability, not control
+                        pass
+                    break
             try:
                 out = self._run_agent(sid, cur, model=model, jid=jid,
                                       sender=sender, subjob=sub_id,
@@ -2838,6 +2939,11 @@ class JobRegistry:
                             reason = "%d open step(s): %s" % (len(steps), "; ".join(steps[:5]))
             if status == "DONE":
                 break
+            if _drain_requested():
+                # The turn parked at the shutdown boundary (a drain began while it
+                # ran): boot continues it — never a doomed retry that doubles the lane.
+                deferred = True
+                break
             # 2026-12-08: a PERMANENT refusal ends the attempts HERE. Only transient
             # classes (5xx / timeout / reset) reach the retry branch below; a fatal
             # one would fail identically and is already classified.
@@ -2857,6 +2963,10 @@ class JobRegistry:
                        "Finish the work now with your tools and end with a line "
                        "`STATUS: DONE`, or `STATUS: BLOCKED: <why>` if it is truly impossible."
                        % (sub_id or "-", reason or "incomplete"))
+        if deferred:
+            # The drain owns this turn: leave run/subjob `running` (NOT failed) so
+            # `reconcile()` re-arms exactly this state on boot and delivers it ONCE.
+            return
         if status == "DONE":
             self._update(jid, lambda j: j["runs"].__setitem__(
                 aid, {"state": "done", "result": out, "ended": round(time.time(), 3)}))
