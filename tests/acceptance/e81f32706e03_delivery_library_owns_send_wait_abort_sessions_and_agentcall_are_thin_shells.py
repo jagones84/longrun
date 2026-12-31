@@ -59,8 +59,12 @@ G = src("src/longrun/tools/promoted/graph.py")
 
 # --- A: static — one engine ------------------------------------------------------
 check("A1 delivery owns send/wait_on/abort + registry + idempotency",
+      # 2026-12-31: the old `_SENDS = {}` substring went stale when the map gained
+      # its annotation (`_SENDS: dict[str, dict] = {}`); the pin was RED on the base
+      # commit too. The intent — delivery owns its own send-registry map (exposed as
+      # the public `SENDS` alias A2 reads) — is unchanged.
       "def send(" in D and "def wait_on(" in D and "def abort(" in D
-      and "_SENDS = {}" in D and "def idem_lookup(" in D
+      and "SENDS = _SENDS" in D and "def idem_lookup(" in D
       and "def idem_store(" in D)
 check("A2 tools.py holds aliases to the SAME objects (public seam), no second map",
       # 2026-12-12: the aliases read delivery's PUBLIC names; the private ones

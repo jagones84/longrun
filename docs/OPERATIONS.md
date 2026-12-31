@@ -57,6 +57,14 @@ mandatory for every agent working in this repository.
 7. Never report "the agent stopped / the work was lost" until you have quoted, for that session:
    the session id, the last message index, and whether a `[Harness restart]` message follows.
 
+A **durable stop** is not undone by a restart (2026-12-31). `sessions.stop` and the UI Stop
+record a durable marker (`util/steering.mark_stopped`) that rides the turn's abort guard
+(`is_aborted`) AND makes boot's `inflight.recover` SKIP the session, so a stopped session STAYS
+stopped; the marker clears only on an explicit new turn (`session.reactivated` names who woke it).
+`sessions.stop` also RESOLVES its target to the CURRENT live session and READS BACK the measured
+post-state (`stopped` / `running` / `was_running` / `killed`) — an ack is not a result, so never
+narrate a stop the tool did not measure.
+
 ## Diagnosing "an agent stopped"
 
 8. There are exactly three causes. Name the one you measured; do not guess:

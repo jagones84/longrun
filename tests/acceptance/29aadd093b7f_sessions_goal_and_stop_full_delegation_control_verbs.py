@@ -162,7 +162,10 @@ check("S3 granted stop sets the abort flag on the report",
       r.get("ok") is True and seen.get("abort_flag") == REPORT,
       (r.get("error"), seen.get("abort_flag")))
 check("S3b the abort carries its CAUSE (never a blank that blames the operator)",
-      seen.get("abort_reason") == "delegate_stop", seen.get("abort_reason"))
+      # 2026-12-31 (INTENT CHANGE): the delegated stop now names its OWN verb, not
+      # the generic `delegate_stop`, so the post-mortem reads `sessions.stop`. The
+      # contract is unchanged: the cause is NAMED, never a blank that accuses the human.
+      seen.get("abort_reason") == "sessions.stop", seen.get("abort_reason"))
 check("S4 stop aborts the target's OWN live runs and reports the ids",
       r.get("aborted_runs") == ["run-simulated-1"]
       and seen.get("abort_runs") == REPORT, r.get("aborted_runs"))

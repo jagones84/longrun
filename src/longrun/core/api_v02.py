@@ -44,6 +44,7 @@ from longrun.util.dataio import as_int as _int
 from longrun.util.fswrite import write_text  # 383b95642f8b: atomic editor Save
 from longrun.util.textkit import action_args  # 2026-12-08: a malformed `args` is {}
 from longrun.util.steering import clear_stale_abort  # the abort inbox's public clear
+from longrun.util.steering import reactivate as _reactivate_stop  # the wake-up on an explicit turn
 from longrun.tools import approvals
 from longrun.interop import mcp
 from longrun.tools import registry
@@ -2844,6 +2845,11 @@ class LocalApi:
         # that ran after the planner, wiping a Stop pressed in between); a Stop
         # pressed DURING this turn is KEPT (same rule as the HTTP doors).
         clear_stale_abort(sess["id"], time.time())
+        # 2026-12-31: an explicit turn WAKES a stopped session (attributable).
+        try:
+            _reactivate_stop(sess["id"], by="operator")
+        except Exception:  # noqa: BLE001 — never block a turn on the wake-up
+            pass
         try:
             reply, mdl = srv.chat_once(sess, message, model)
         except Exception as e:  # noqa: BLE001

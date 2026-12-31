@@ -4854,22 +4854,77 @@ def _sessions(args, run_id):
     if action in ("stop", "abort", "kill", "cancel", "terminate"):
         # Full control: a coordinator (any level) hard-stops an agent it dispatched
         # below it. Permission = the reporting line (same `_may_manage` a reset
-        # uses), so it can never be aimed upward or sideways. Thin shell: the
-        # abort itself lives in `util.delivery.abort`.
+        # uses), so it can never be aimed upward or sideways.
+        # 2026-12-31 (operator, measured): a stop reported ok=True yet the target
+        # kept running. The stop is now (a) resolved to the CURRENT live session,
+        # (b) actually delivered — a DURABLE stop flag (survives a restart) + the
+        # live runs + the session's own processes and detached jobs — and (c) READ
+        # BACK, so the result is the MEASURED post-state, never a bare ack. An
+        # unresolvable target is refused, not silently flagged.
+        from longrun.core import events as _ev
         _stop_target = _session_id(args.get("session") or args.get("to") or "")
         _stop_ok, _stop_why = _may_manage(run_id, _stop_target)
         if not _stop_ok:
             return {"ok": False, "exit_code": 1, "session": _stop_target, "stdout": "",
                     "stderr": "", "error": "stop refused: %s" % _stop_why,
                     "backend": "host", "sandboxed": False}
-        _ares = _delivery.abort(_stop_target)
+        # A target that PASSED the reporting-line gate but names no live session is
+        # refused LOUDLY (an unresolvable address must never be a silent no-op ack).
+        _known = {str((_r or {}).get("id") or "") for _r in (server.list_sessions() or [])}
+        if _stop_target not in _known:
+            return {"ok": False, "exit_code": 1, "code": "not_found",
+                    "session": _stop_target, "stdout": "", "stderr": "",
+                    "error": ("stop refused: no such session %r — resolve the agent "
+                              "first (an `A<n>` id resolves to its current live "
+                              "session via sessions.list)" % _stop_target),
+                    "backend": "host", "sandboxed": False}
+        _was = bool(_ev.session_active(_stop_target))
+        _ares = _delivery.abort(_stop_target, by=run_id, reason="sessions.stop")
         if not _ares.get("ok"):
             return {"ok": False, "exit_code": 1, "session": _stop_target, "stdout": "",
                     "stderr": "", "error": _ares.get("error") or "abort failed",
                     "backend": "host", "sandboxed": False}
-        return {"ok": True, "exit_code": 0, "session": _stop_target,
+        # Interrupt what the session is RUNNING so the flag can take effect NOW: its
+        # terminal child / sandbox job (the operator Stop's own door) and its
+        # detached background jobs.
+        try:
+            from longrun.core import httpapi as _httpapi
+            _procs = _httpapi.abort_session_processes(_stop_target)
+        except Exception:  # noqa: BLE001 — a kill hiccup must not hide the read-back
+            _procs = {}
+        try:
+            from longrun.tools import bgjobs as _bg
+            _jobs = _bg.stop_for_session(_stop_target)
+        except Exception:  # noqa: BLE001
+            _jobs = []
+        # READ BACK the MEASURED post-state (bounded). An unverified ack is not a
+        # result: the caller's narration must be groundable in what this returns.
+        _deadline = time.monotonic() + 5.0
+        while time.monotonic() < _deadline and _ev.session_active(_stop_target):
+            time.sleep(0.25)
+        _running = bool(_ev.session_active(_stop_target))
+        _inflight = None
+        try:
+            from longrun.core import turnstate as _ts
+            _inflight = (_ts.load(_stop_target) or {}).get("pending_tool") or None
+        except Exception:  # noqa: BLE001
+            pass
+        _stopped = not _running
+        if _stopped:
+            _reason = ("stopped — read back running=false" if _was
+                       else "not running (nothing to stop)")
+        else:
+            _reason = ("turn still running (in-flight tool %r) — it aborts at its "
+                       "next loop boundary" % ((_inflight or {}).get("tool") or "?"))
+        return {"ok": _stopped, "exit_code": 0 if _stopped else 1,
+                "session": _stop_target, "stopped": _stopped,
+                "was_running": _was, "running": _running,
+                "in_flight": _inflight,
+                "killed": {"processes": _procs, "jobs": _jobs},
                 "aborted_runs": _ares.get("aborted_runs") or [],
-                "stdout": _ares.get("stdout") or "",
+                "reason": _reason,
+                "stdout": ("stop[%s]: %s (durable stop; survives a restart)"
+                           % (_stop_target, _reason)),
                 "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("goal", "assign", "set_objective"):
         # Durable objective: deliver `/goal <objective>` to the target so its next

@@ -542,6 +542,21 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         if limit and len(out["resumed"]) >= limit:
             out["skipped"].append({"session": sid, "why": "cap reached"})
             continue
+        # 2026-12-31 (operator): a session the operator STOPPED must not be
+        # resurrected by the boot resume — a stopped session STAYS stopped. The
+        # durable stop (`util.steering.stopped`) outlives the process; only an
+        # explicit, attributable reactivation clears it. Without this, a stop
+        # followed by a restart re-fired the turn (the measured "it never
+        # stopped").
+        try:
+            from longrun.util import steering as _steering
+            if _steering.stopped(sid):
+                out["skipped"].append({
+                    "session": sid,
+                    "why": "stopped by the operator (durable stop)"})
+                continue
+        except Exception:  # noqa: BLE001 — an unreadable flag is "not stopped"
+            pass
         # 2026-12-13: this exact interruption (its record `ts`) was already resumed by
         # a PREVIOUS `recover()` — do not deliver the SAME continuation again.
         if info.get("ts") is not None and resumed.get(str(sid)) == info.get("ts"):

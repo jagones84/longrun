@@ -75,6 +75,7 @@ from longrun.model.keys import set_key as _set_key
 # JAG-796: the durable side of a mid-run steer (the real user message that must
 # reach the transcript even while the running turn is blocked).
 from longrun.util.steering import (clear_abort, clear_stale_abort, is_aborted,
+                                   mark_stopped,
                                    new_steer_id as _new_steer_id,
                                    push_abort, push_steer)
 
@@ -1232,6 +1233,14 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     # wiped here and the whole turn ran anyway: "Stop does nothing"). Only an abort
     # stamped BEFORE `_turn_started` is stale.
     clear_stale_abort(sess["id"], time.time())
+    # 2026-12-31: an explicit operator turn WAKES a stopped session — the durable
+    # stop is cleared and the wake-up is an attributable event, never a silent
+    # resurrection (a stop is not a permanent brick).
+    try:
+        from longrun.util import steering as _steering_react
+        _steering_react.reactivate(sess["id"], by="operator")
+    except Exception:  # noqa: BLE001 — never block a turn on the wake-up notice
+        pass
 
     def _delta(channel, text):
         # 2026-11-01: publish FIRST (it returns the durable event) and announce it
@@ -5328,6 +5337,13 @@ class Handler(BaseHTTPRequestHandler):
                 # very start of this turn — but KEEP a Stop pressed during THIS turn
                 # (the planner/compaction/answer window; see the stream path).
                 clear_stale_abort(sess["id"], time.time())
+                # 2026-12-31: an explicit operator turn WAKES a stopped session
+                # (attributable wake-up; a stop is not a permanent brick).
+                try:
+                    from longrun.util import steering as _steering_react2
+                    _steering_react2.reactivate(sess["id"], by="operator")
+                except Exception:  # noqa: BLE001
+                    pass
                 # JAG-157: explicit model wins, else the session's own model.
                 sess = prepare_session_for_turn(sess, body.get("model") or sess.get("model"))  # JAG-70: auto-compact at the policy trigger
                 mark = session_mark(sess)  # JAG-51: boundary of this request
@@ -5518,7 +5534,11 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("all") or qs.get("all"):
                 sids = list(events.active_sessions())
                 for _s in sids:
-                    push_abort(_s, "stop_all")
+                    # 2026-12-31: the operator Stop is DURABLE — it survives a
+                    # restart and blocks the boot resume, so a stop that a landing
+                    # interrupted is not silently undone (same class as
+                    # `sessions.stop`). Cleared by an explicit new turn.
+                    mark_stopped(_s, by="operator", reason="stop_all")
                     abort_session_processes(_s)
                 runs = api_v02.abort_all_runs()
                 publish("chat.abort", session=None, all=len(sids), runs=runs)
@@ -5526,7 +5546,9 @@ class Handler(BaseHTTPRequestHandler):
             sid = body.get("session") or qs.get("session")
             if not sid:
                 return self._send(400, {"error": "session required"})
-            push_abort(sid, "stop")
+            # 2026-12-31: DURABLE operator Stop (survives a restart; blocks the
+            # boot resume) — same class as `sessions.stop`.
+            mark_stopped(sid, by="operator", reason="stop")
             stopped = abort_session_processes(sid)
             runs = api_v02.abort_all_runs(only_session=sid)
             publish("chat.abort", session=sid, stopped=stopped, runs=runs)
