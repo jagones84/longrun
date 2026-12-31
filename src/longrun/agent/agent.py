@@ -711,8 +711,9 @@ def repeat_probe_progress(cfg=None):
 #: is code because a wrong entry here only weakens a steer, never a write.
 REPEAT_READONLY_TOOLS = frozenset({
     "fs.read", "agent.list", "agent.get", "sessions.list", "sessions.peek",
-    "job.list", "job.get", "memory.search", "memory.read", "skills.list",
-    "skills.read", "self.status",
+    "sessions.read", "sessions.lifecycle", "job.list", "job.get",
+    "memory.search", "memory.read", "skills.list", "skills.read",
+    "self.status", "self.tools",
 })
 
 
@@ -752,7 +753,7 @@ def repeat_readonly_tools(cfg=None):
 #: announced the merge it could not emit natively; the turn died
 #: `same_call_repeat` having never merged.
 REPEAT_RECEIPT_TOOLS = frozenset({
-    "evolve.commit",
+    "evolve.commit", "sessions.send",
 })
 
 

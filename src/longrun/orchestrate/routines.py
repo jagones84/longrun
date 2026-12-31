@@ -501,11 +501,36 @@ class RoutineRegistry:
                 _report(False, "routine %s: no aim" % rid)
                 return
             run_sid = "routine-%s" % rid
+            # 2026-12-31 (autodebug 20261231-0430-bfd5e48fdc50): a bulk
+            # `delete-sessions` over the No-team bucket tombstoned `routine-*`,
+            # and `get_or_create_session` answers a TOMBSTONED id with a fresh
+            # random session instead of the documented `routine-<rid>` — so
+            # every fire orphaned a brand-new teamless session. Re-admit the
+            # per-routine id here, the same way the residents do
+            # (`architect._ensure_resident_record`).
+            try:
+                from longrun.memory import stores as _stores
+                with _stores.deleted_lock:
+                    if run_sid in _stores.DELETED_SESSIONS:
+                        _stores.DELETED_SESSIONS.discard(run_sid)
+                        _stores.persist_tombstones()
+            except Exception:  # noqa: BLE001 — a store probe must never kill a fire
+                pass
             reply = run_agent(run_sid, aim, model=r.get("model")) or ""
+            if not reply.strip():
+                # A fire that produced NOTHING — a drain-parked turn (the loop
+                # returns the park stub, agent.py `parked_by_shutdown`) or a
+                # budget refusal — must never wake the origin session with a
+                # content-free handoff turn: the session
+                # re-does work the round already finished (2026-12-31, autodebug
+                # 20261231-0409-bfd5e48fdc50). Give the cycle back instead.
+                self._reschedule(rid, time.time())
+                _report(False, "routine %s produced no reply — cycle rescheduled"
+                        % rid)
+                return
             if origin:
                 from longrun.util import inbox as inbox_mod
-                body = ("[routine %s] %s" % (rid, reply.strip())
-                        if reply.strip() else "[routine %s] (no reply)" % rid)
+                body = "[routine %s] %s" % (rid, reply.strip())
                 _res = inbox_mod.deliver(
                     origin, body, kind="handoff",
                     sender={"type": "routine", "id": rid},
