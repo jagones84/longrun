@@ -502,10 +502,20 @@ class RoutineRegistry:
                 return
             run_sid = "routine-%s" % rid
             reply = run_agent(run_sid, aim, model=r.get("model")) or ""
+            if not reply.strip():
+                # A fire that produced NOTHING — a drain-parked turn (the loop
+                # returns the park stub, agent.py `parked_by_shutdown`) or a
+                # budget refusal — must never wake the origin session with a
+                # content-free handoff turn: the session
+                # re-does work the round already finished (2026-12-31, autodebug
+                # 20261231-0409-bfd5e48fdc50). Give the cycle back instead.
+                self._reschedule(rid, time.time())
+                _report(False, "routine %s produced no reply — cycle rescheduled"
+                        % rid)
+                return
             if origin:
                 from longrun.util import inbox as inbox_mod
-                body = ("[routine %s] %s" % (rid, reply.strip())
-                        if reply.strip() else "[routine %s] (no reply)" % rid)
+                body = "[routine %s] %s" % (rid, reply.strip())
                 _res = inbox_mod.deliver(
                     origin, body, kind="handoff",
                     sender={"type": "routine", "id": rid},
