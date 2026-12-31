@@ -1377,10 +1377,10 @@ def cmd_autodebug(args):
                         if cfg.get("autodebug_graduation_threshold") is not None else 3)
     except (TypeError, ValueError):
         threshold = 3
-    active, maint = _autodebug_session_counts()
 
     if getattr(args, "reverify", False):
         sys.exit(_autodebug_reverify(directory, out["entries"], args, str(paths.REPO_ROOT)))
+    active, maint = _autodebug_session_counts()
 
     rep = _reg.report(out["entries"], cluster_threshold=threshold,
                       pin_root=str(paths.REPO_ROOT),
