@@ -166,7 +166,7 @@ def _names_branch(answer_text, name):
     return _branch_token_re(n).search(str(answer_text or "").lower()) is not None
 
 
-def _note_scan_failure(exc):
+def note_scan_failure(exc):
     """A diagnostics scan that failed is a SIGNAL, never a silent 'nothing'.
 
     Returning [] on an exception used to make `REMAINS: nothing` legal again
@@ -218,7 +218,7 @@ def unmerged_branch_items(answer_text=None, issues=None):
             from longrun.core import diagnostics
             issues = diagnostics.worktree_issues()
         except Exception as exc:  # noqa: BLE001 — a broken scan must not break a close
-            _note_scan_failure(exc)
+            note_scan_failure(exc)
             return []
     items = []
     for iss in issues or ():
@@ -279,7 +279,7 @@ def reconcile(answer_text, failures, has_closing_block=None, unmerged=None):
     elif isinstance(unmerged, (list, tuple)):
         branch_items = unmerged_branch_items(text, issues=unmerged)
     elif isinstance(unmerged, (str, bytes, dict, bool, int, float)):
-        _note_scan_failure(TypeError(
+        note_scan_failure(TypeError(
             "reconcile(unmerged=%s) — expected the diagnostics finding list or None"
             % type(unmerged).__name__))
         branch_items = []
@@ -288,7 +288,7 @@ def reconcile(answer_text, failures, has_closing_block=None, unmerged=None):
         try:
             branch_items = unmerged_branch_items(text, issues=list(unmerged))
         except Exception as exc:  # noqa: BLE001 — a broken caller value is data
-            _note_scan_failure(exc)
+            note_scan_failure(exc)
             branch_items = []
     items.extend(branch_items)
     return {"format": FORMAT, "failures": len(fails), "reflected": reflected,

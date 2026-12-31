@@ -75,8 +75,11 @@ check("A5 any `*.abort` closes a run",
 check("A6 chat.run and run.start OPEN a run",
       _KV("chat.run") == "open" and _KV("run.start") == "open")
 check("A7 a non-lifecycle event is neither (never invents a verdict)",
-      _KV("chat.delta") is None and _KV("harness.inject") is None
-      and _KV("chat.parked") is None)
+      _KV("chat.delta") is None and _KV("harness.inject") is None)
+# 2027-01-01 (park mandate): `chat.parked` IS a lifecycle state of its own — a
+# SUSPENSION, not a closure. Locked by 8781b8b3589f.
+check("A8 chat.parked is a lifecycle state: SUSPENDED, never 'closed'",
+      _KV("chat.parked") == "parked")
 
 
 def _reset():

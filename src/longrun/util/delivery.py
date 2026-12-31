@@ -119,7 +119,93 @@ def _register(rec):
                     if len(_SENDS) <= _SENDS_KEEP:
                         break
                     _SENDS.pop(old_id, None)
+    _sends_write()
     return message_id
+
+
+#: The wait registry on disk. `_SENDS` lived ONLY in the process, so after a
+#: restart `sessions.wait` on an existing `message_id` answered "no pending session
+#: message" and a turn parked on that wait could never be woken — measured
+#: 2026-12-31 23:26, the `architect` parked on `sessions.wait` at 23:25:57, its peer
+#: finished at 23:27:55, and nobody ever woke it: hung forever. The token now
+#: survives the restart, so the resumed turn's wait resolves the peer's DURABLE
+#: state (its orbit job / transcript) and returns at once when the peer is terminal.
+_SENDS_PATH = os.path.join(_paths.MESSAGES_DIR, "sends.json")
+#: A wait token older than this is not re-armed: it is a leftover, not a live wait.
+_SENDS_TTL = 12 * 3600.0
+
+
+def _sends_write():
+    """Persist the wait registry (bounded, atomic, best effort — the `idem_store` pattern)."""
+    now = time.time()
+    try:
+        with _LOCK:
+            live = {mid: dict(rec) for mid, rec in _SENDS.items()
+                    if now - float(rec.get("created") or 0) <= _SENDS_TTL}
+        if len(live) > _SENDS_KEEP:
+            oldest = sorted(live, key=lambda mid: live[mid].get("created", 0))
+            for mid in oldest[:len(live) - _SENDS_KEEP]:
+                live.pop(mid, None)
+        os.makedirs(os.path.dirname(_SENDS_PATH), exist_ok=True)
+        tmp = _SENDS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(live, f)
+        os.replace(tmp, _SENDS_PATH)
+    except Exception:  # noqa: BLE001 — bookkeeping must never break a send
+        pass
+
+
+def _sends_load():
+    """Merge the durable wait registry into memory (cheap; a no-op once loaded)."""
+    try:
+        with open(_SENDS_PATH, "r", encoding="utf-8") as f:
+            disk = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(disk, dict):
+        return
+    now = time.time()
+    with _LOCK:
+        for mid, rec in disk.items():
+            if not isinstance(rec, dict) or mid in _SENDS:
+                continue
+            try:
+                if now - float(rec.get("created") or 0) > _SENDS_TTL:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            _SENDS[mid] = rec
+
+
+def _remember(mid, rec):
+    """Update one wait record in memory AND on disk (the restart-surviving registry)."""
+    with _LOCK:
+        _SENDS[mid] = rec
+    _sends_write()
+
+
+def resume():
+    """Re-arm every LIVE wait after a restart (2027-01-01).
+
+    The per-send watcher (`_watch_send`) is process memory too: after a restart
+    nobody pushed the peer's completion to a sender that had stopped polling — the
+    exact hole the watcher was written to close. One call at boot, same registry,
+    same reader, no second implementation. Best effort, never raises.
+    """
+    try:
+        _sends_load()
+        with _LOCK:
+            live = {mid: dict(rec) for mid, rec in _SENDS.items()}
+        for mid, rec in live.items():
+            if str(rec.get("state") or "") in ("done", "error"):
+                continue
+            sender = str(rec.get("from_session") or "").strip()
+            peer = str(rec.get("session") or "").strip()
+            if not sender or sender == "unknown" or not peer or sender == peer:
+                continue
+            start_watcher(mid)          # the public knob: one arming policy, overridable
+    except Exception:  # noqa: BLE001 — re-arming must never block startup
+        pass
 
 
 def _watch_send(message_id):
@@ -186,6 +272,15 @@ def _start_watcher(message_id):
         with _LOCK:
             _WATCHING.discard(message_id)
         return False
+
+
+# 2027-01-01 (park mandate): the durable wait registry and its boot re-arm are read
+# by the boot path (`httpapi` -> `resume`) and locked by the park pin, so they get
+# the same public boundary as the names above — no caller reaches a private
+# attribute (the module docstring says why). Here: all three exist by now.
+sends_path = _SENDS_PATH
+register = _register
+start_watcher = _start_watcher
 
 
 def send(target, text, from_session=None, idempotency_key="", via=""):
@@ -299,6 +394,14 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
     with _LOCK:
         rec = dict(_SENDS.get(message_id) or {})
     if not rec:
+        # 2027-01-01 (park mandate): the wait token OUTLIVES the process. A turn
+        # parked on this wait is continued after a restart and re-reads its
+        # message_id here; without the durable registry it got "no pending session
+        # message" and the parked turn could never be woken.
+        _sends_load()
+        with _LOCK:
+            rec = dict(_SENDS.get(message_id) or {})
+    if not rec:
         return {"ok": False, "state": "unknown", "message_id": message_id,
                 "error": "no pending session message: %s" % message_id}
     if rec.get("state") == "error":
@@ -333,8 +436,7 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
                 rec["state"] = "error"
                 rec["ended"] = job_info.get("ended")
                 rec["error"] = job_info.get("error") or "peer job failed"
-                with _LOCK:
-                    _SENDS[message_id] = rec
+                _remember(message_id, rec)
                 return {"ok": False, "state": "error",
                         "message_id": message_id, "session": rec["session"],
                         "job": rec.get("job"), "ended": rec.get("ended"),
@@ -345,8 +447,7 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
                 rec["state"] = "error"
                 rec["ended"] = job_info.get("ended")
                 rec["error"] = job_info.get("error") or "peer is busy"
-                with _LOCK:
-                    _SENDS[message_id] = rec
+                _remember(message_id, rec)
                 return {"ok": False, "state": "error",
                         "message_id": message_id, "session": rec["session"],
                         "job": rec.get("job"), "ended": rec.get("ended"),
@@ -380,8 +481,7 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
             from longrun.memory.stores import turn_reply
             reply = turn_reply(tail)
             rec["reply"] = reply
-            with _LOCK:
-                _SENDS[message_id] = rec
+            _remember(message_id, rec)
             return {"ok": True, "state": "done",
                     "message_id": message_id, "session": rec["session"],
                     "job": rec.get("job"), "ended": rec.get("ended"),
