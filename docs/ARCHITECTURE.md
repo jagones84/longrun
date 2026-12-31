@@ -1948,7 +1948,7 @@ re-derived from it afterwards.
 | File | Ships | What it is |
 |---|---|---|
 | `architecture.svg` | **yes** | the figure the README embeds; one self-theming file (light and dark from the reader's own preference) |
-| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, module coverage lives in the generated INVENTORY, never in the spec; verified 1:1 by `scripts/arch_diagram_check.py` (459 modules, 29 blocks, 50 code edges, 68 connections) and re-rendered 2026-12-31 with archify 3.4.0 from the `detail`-free spec |
+| `longrun-architecture.html` | no | the interactive build: five focus views (request path, test-time control, security and the marketplace's digest gate, state and evidence, orchestration), route probe, zoom — the 2026-11-30 base layout, style, grouping and labelled arrows, EXTENDED incrementally with the code delta since then: + Watchdog block, +16 coverage connections, the module list lives in the generated INVENTORY (never in the spec — archify paints a `detail` into the page); the diagram gate passes at 459 modules, 29 blocks, 50 code edges, 68 connections; re-rendered 2026-12-31 with archify 3.4.0 from the `detail`-free spec |
 | `longrun-architecture-detail.html` | no | the previous code-derived per-subsystem map (18 blocks), kept as the dense zoom view |
 | `longrun-turn-workflow.html` | no | one agent turn end to end: assemble → model → parse → gate → tool → observe → keepgoing |
 
@@ -1982,16 +1982,21 @@ numbered 13px line per block (28 lines / 3926 chars on the pre-2026-12-31
 SVG), so a module list in the spec is a rendering defect. A spec that carries
 `detail` fails the gate by name.
 
-`scripts/arch_diagram_check.py --refresh` STRIPS every component `detail` from
-the spec (a spec that keeps one fails the gate). Render with **archify >= 3.4.0**:
+`scripts/arch_diagram_check.py --refresh` does ONE thing: it STRIPS every
+component `detail` from the spec (a spec that keeps one fails the gate). The
+module lists are never authored — the checker derives them from the tree and
+reads them out of the generated inventory. Render with **archify >= 3.4.0**:
 the 3.2.0 build on this machine predates the `detail` property and rejects the
 spec at `validate`. Re-render and LOOK at the page before committing it: on
 2026-12-31 a 3.4.0 regeneration that still carried `detail` was committed,
 rejected on sight (the module lists were painted into the diagram) and
-reverted. `longrun-architecture-detail.html` and `longrun-turn-workflow.html`
-are still at their pre-2026-12-31 revision: the detail spec puts all 18 blocks
-on ONE row, and 3.4.0 honours `pos` literally (2561x2516 -> 4860x488), so that
-page needs its 47 edges re-routed before it can be re-rendered.
+reverted. With `detail` stripped, `longrun-architecture.html`, its
+`architecture.svg` and `longrun-turn-workflow.html` were re-rendered on
+2026-12-31 (the workflow page to identical geometry).
+`longrun-architecture-detail.html` is still at its pre-2026-12-31 revision and
+stays deferred: it was rendered from an older 37-node spec that is no longer in
+the repo (the current candidate has 18 blocks), and 3.4.0 lays those 18 out in
+one 4860x488 strip, so it cannot be re-rendered from what is checked in.
 
 Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 .agent/docs/diagrams/<name>.candidate.json docs/diagrams/<name>.html --repo-root .
