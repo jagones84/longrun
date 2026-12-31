@@ -2332,7 +2332,9 @@ def _run_arch_sync():
 
     Note: the generator stamps with the CURRENT HEAD, which is still the
     pre-merge tip here; the content (file/symbol inventory) is what the pins
-    check, and `arch_staleness.py` tolerates the one-commit lag (threshold 20).
+    check. `merge` re-runs this once at the MERGE commit and lands that refresh
+    as a follow-up commit (`merge`'s "re-stamp" step), so the stamp names the
+    commit it describes instead of lagging one behind.
     """
     import subprocess
     try:
@@ -2722,6 +2724,36 @@ def merge(name, push=False):
            "restore": rp.get("tag"), "preview_tree": _preview,
            "stdout": "integrated %r into %s @ %s (restore point %s)"
                      % (n, merge_branch, sha[:12], rp.get("tag"))}
+    # 2026-12-31 (autodebug 20261231-1705): the arch sync above stamps with the
+    # PRE-merge tip — HEAD is still that tip while the merge is staged — so the
+    # merge commit's docs named a commit BEHIND them, and the only way to refresh
+    # the stamp was regenerating by hand in the shared checkout, which left it
+    # DIRTY (6 modified generated files, `1.3.4+<sha>.dirty`). The merge now lands
+    # that refresh itself: regenerate at HEAD (now the merge commit) and COMMIT it
+    # as a follow-up on the target branch — the same shape the branch re-stamp
+    # commits use — so the checkout ends CLEAN and `docs/ARCHITECTURE.md` names the
+    # merge commit.
+    if (_arch and _arch_files_tracked() and sha
+            and sha != _pre_merge_head):
+        _rs_msg = ("merge(evo): re-stamp the generated arch docs at the merge commit %s"
+                   "\n\nExperiment: %s\nChange: arch inventory regenerated at %s (its"
+                   " arch-stamp names the commit it describes)\nRestore: %s"
+                   % (sha[:8], branch, sha[:8], rp.get("tag")))
+        _rs_ok, _rs_detail = _run_arch_sync()
+        if not _rs_ok:
+            # a failing re-stamp must not leave the tree dirty or hide the merge
+            _git(["checkout", "--"] + list(_arch_generated_paths()))
+            out["arch_restamp_error"] = _rs_detail
+        elif "staged:" in (_rs_detail or ""):
+            _rs = _git(["commit", "-m", _rs_msg])
+            if _rs["ok"]:
+                out["arch_commit"] = _head_sha()[:12]
+            else:
+                # a refused follow-up must never leave the docs dirty: drop the
+                # refresh and keep the merge's own (lagging) stamp, saying why
+                _git(["checkout", "--"] + list(_arch_generated_paths()))
+                out["arch_restamp_error"] = ((_rs["err"] or _rs["out"]
+                                              or "git commit failed").strip()[-300:])
     if _acked:
         out["deletion_ack"] = sorted(_acked)
     if _badge_out:
