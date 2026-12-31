@@ -14,6 +14,11 @@ image lands in the conversation exactly like an attachment.
 
 Honest on every failure: a missing file, a relative path or a non-image file is
 refused with the reason, and nothing is ever invented about the image.
+
+2027-01-01 (mandate fsread-imageview): `fs.read` on an IMAGE lands here too — it
+returns NO docio/OCR transcription, mirrors THIS tool's result shape (path +
+observation) and redirects to `image.view`, so the two doors can never disagree
+about the same need and the model's choice gives the same pixels either way.
 """
 import os
 
