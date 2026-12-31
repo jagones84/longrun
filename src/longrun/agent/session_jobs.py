@@ -156,6 +156,11 @@ def create(sid, aim, subjobs, mode="parallel"):
                 "worktree": (str(s.get("worktree")).strip() or None) if s.get("worktree") else None,
                 "model": s.get("model") or None,
                 "max_steps": _steps(s.get("max_steps")),
+                # 2026-12-31 (autodebug 20261231-1118): a batched subagent carries
+                # the durable-goal opt-in too — dropping it here silently turned a
+                # goal_mode child into a plain brief. STRICT parse (one helper):
+                # the string "false"/"0" must NOT enable the goal loop.
+                "goal_mode": _gm_flag(s.get("goal_mode")),
                 "deps": [ids[str(d)] for d in (s.get("deps") or [])],
                 "input_from": (str(s.get("input_from")).strip()
                                if s.get("input_from") else None),
@@ -181,6 +186,21 @@ def create(sid, aim, subjobs, mode="parallel"):
     return {"ok": True, "kind": "session", "job": jid, "session": sid,
             "subjobs": order,
             "labels": {v: k for k, v in ids.items()}, "record": job}
+
+
+def _gm_flag(v):
+    """The ONE strict parser of the `goal_mode` opt-in (subagent.goal_mode_flag)."""
+    return goal_mode_flag(v)
+
+
+def goal_mode_flag(v):
+    """PUBLIC seam for the strict `goal_mode` parse (agent.py must not reach into
+    a private name across modules — guardrail 706ef75d1914 C1)."""
+    try:
+        from longrun.agent import subagent as _sub
+        return _sub.goal_mode_flag(v)
+    except Exception:  # noqa: BLE001 — an import hiccup must not flip the flag
+        return v is True
 
 
 def _steps(raw):
@@ -344,6 +364,11 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                     # Operator (2026-12-17): a `recall_id` re-calls the SAME child
                     # (its own thread) via `resume_fn`; otherwise a fresh `spawn_fn`.
                     _recall = str(spec.get("recall_id") or "").strip()
+                    # 2026-12-31: pass goal_mode ONLY when the subjob asked for it,
+                    # so a plain batch subjob keeps the exact pre-existing call
+                    # shape (injected spawn_fn/resume_fn stubs take no such kwarg).
+                    _gm_kw = ({"goal_mode": True} if _gm_flag(spec.get("goal_mode"))
+                              else {})
                     if _recall:
                         spawned = resume_fn(
                             _recall, aim, parent_run_id=sid,
@@ -353,7 +378,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                             role=spec.get("role"),
                             worktree=spec.get("worktree"),
                             session=sid,
-                            on_event=on_event) or {}
+                            on_event=on_event, **_gm_kw) or {}
                     else:
                         spawned = spawn_fn(aim, parent_run_id=sid,
                                            max_steps=spec.get("max_steps") or _steps(None),
@@ -362,7 +387,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
                                            role=spec.get("role"),
                                            worktree=spec.get("worktree"),
                                            session=sid,
-                                           on_event=on_event) or {}
+                                           on_event=on_event, **_gm_kw) or {}
                 except Exception as e:  # noqa: BLE001 — one item must not sink the SJ
                     spawned = {"subagent_id": None, "error": "spawn raised: %s" % str(e)[:200]}
                 sub_agent = spawned.get("subagent_id")
@@ -409,6 +434,17 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
         ok = bool(res.get("ok"))
         out = (str(res.get("summary") or "").strip()
                or str(res.get("error") or "no summary"))
+        # 2026-12-31 (autodebug 20261231-1118): a goal_mode child's VERDICT rides
+        # the batch observation too — the parent must not have to poll a goal it
+        # asked for in a batch (the single path already appends this line).
+        _gv = res.get("goal") if isinstance(res.get("goal"), dict) else None
+        if _gv is not None:
+            _gm = _gv.get("missing")
+            _gm = ([str(m) for m in _gm[:6]] if isinstance(_gm, list)
+                   else ([str(_gm)] if _gm else []))
+            out += ("\nGoal verdict: %s%s"
+                    % ("VERIFIED" if _gv.get("verified") else "INCOMPLETE (not verified)",
+                       (" — %s" % "; ".join(_gm)[:300]) if _gm else ""))
         # A child that SPUN produced nothing, so it cannot be a dependency. The
         # api_v02 no-progress guard ends such a run with status "done" +
         # termination "no_progress", which used to mark the subjob `done` and hand
@@ -435,6 +471,7 @@ def run(sid, job_id=None, hook=None, spawn_fn=None, collect_fn=None,
             spec = doc["subjobs"][sub_id]
             spec["status"] = "done" if ok else "error"
             spec["result"] = out[:8000]
+            spec["goal_verdict"] = _gv
             spec["error"] = None if ok else str(res.get("error") or "failed")[:500]
             spec["ended"] = round(time.time(), 3)
             _save(sid, doc)
