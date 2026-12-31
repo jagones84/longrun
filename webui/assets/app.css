@@ -1419,6 +1419,13 @@
   .toolcard .tc-substat.starting { color: var(--warn); border-color: var(--warn); }
   .toolcard .tc-substat.done { color: var(--ok); border-color: var(--ok); }
   .toolcard .tc-substat.err { color: var(--err); border-color: var(--err); }
+  /* 2026-12-31 (operator screenshot, session bfd5e48fdc50): the failure reason
+     WRAPS inside the card — the chip above stays the short status word, this row
+     is what a phone (no hover) can actually read. */
+  .toolcard .sub-fail { margin: 4px 0 6px; padding: 5px 7px; border-left: 2px solid var(--err);
+    border-radius: 3px; background: rgba(248, 81, 73, .08); color: var(--txt);
+    font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .toolcard .sub-fail:empty { display: none; }
   /* 2026-12-11 (operator: *"devo poter collassare anche gli output degli agenti"*):
      the override used to REMOVE the scroll container (`max-height: none`), so N
      children grew an unbounded wall. The card still gets more room than a normal
