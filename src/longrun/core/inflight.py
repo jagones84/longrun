@@ -153,11 +153,24 @@ def _resume_marker_in(messages, n=RESUMED_SEARCH_N):
 _TURN_OPEN_KINDS = ("chat.run", "run.start")
 _TURN_CLOSED_KINDS = ("run.end", "chat.stream.end", "chat.done", "chat.error",
                       "turn.ended", "abort")
+#: 2027-01-01 (park mandate): a PARK is a SUSPENSION, not a closure. `chat.parked`
+#: records that the turn gave the floor back (a `sessions.wait` on a peer, a drain)
+#: and the bracket that closes the STREAM around it (`run.end` / `chat.stream.end`,
+#: SAME `turn_id`) is NOT the end of the TURN. Only a genuine closure AFTER the park
+#: — `chat.done` / `turn.ended` / `chat.error` / an `*.abort` — ends it. Measured
+#: (2026-12-31 23:26): `architect` parked on `sessions.wait` at 23:25:57 and was
+#: stale-dropped at boot because the gate read the park's own `chat.stream.end` as a
+#: closure; its peer finished at 23:27:55 and nobody ever woke it — hung forever.
+_PARK_KIND = "chat.parked"
+#: The kinds that bracket a PARKED turn's stream: never a closure while it sits parked.
+_PARK_BRACKET_KINDS = ("run.end", "chat.stream.end")
 
 
 def _kind_verdict(kind):
-    """'closed' | 'open' | None — the lifecycle verdict of ONE journal event kind."""
+    """'closed' | 'open' | 'parked' | None — the lifecycle verdict of ONE event kind."""
     k = str(kind or "")
+    if k == _PARK_KIND:
+        return "parked"
     if k in _TURN_CLOSED_KINDS or k.endswith(".abort"):
         return "closed"
     if k in _TURN_OPEN_KINDS:
@@ -165,8 +178,18 @@ def _kind_verdict(kind):
     return None
 
 
+def _row_turn(row):
+    """The `turn_id` of one journal row (`query_events` nests it, a test flattens it)."""
+    try:
+        if (row or {}).get("turn_id"):
+            return str(row["turn_id"])
+        return str(((row or {}).get("data") or {}).get("turn_id") or "") or None
+    except Exception:  # noqa: BLE001 — a malformed row has no turn
+        return None
+
+
 def _journal_verdict(sid, query=None):
-    """('closed' | 'open' | None, kind, ts) — the journal's last turn verdict.
+    """('closed' | 'parked' | 'open' | None, kind, ts) — the journal's last TURN verdict.
 
     2027-01-01 (operator, live session 65a627): a turn had ENDED normally
     (`chat.done` + `turn.ended` at 19:48:11) and the restart at 19:50:33 still
@@ -182,6 +205,15 @@ def _journal_verdict(sid, query=None):
     lifecycle event for this session (an old transcript, a fresh events.db): the
     caller keeps its previous behaviour instead of inventing a verdict. Never
     raises.
+
+    2027-01-01 (park mandate): the verdict is computed PER TURN and is PARK-AWARE.
+    The newest lifecycle row names the CURRENT turn; only that turn's own rows are
+    walked (oldest first), so a NEWER turn can never re-open or re-close it. Inside
+    the turn a `chat.parked` makes the state a SUSPENSION, and the park's own stream
+    bracket (`run.end` / `chat.stream.end`) does not close it — only a genuine
+    closure AFTER the park does. `'parked'` therefore means "continue this turn"
+    (the boot resumes it through the existing `_continue_turnstate` path), never
+    "stale".
     """
     try:
         if query is None:
@@ -190,17 +222,30 @@ def _journal_verdict(sid, query=None):
         rows = query(session=sid, limit=200) or []
     except Exception:  # noqa: BLE001 — an unreadable journal is "no verdict"
         return None, "", 0.0
+    turn, selected = None, []
     for row in rows:                       # newest first
         kind = str((row or {}).get("kind") or "")
-        verdict = _kind_verdict(kind)
-        if verdict is None:
+        if _kind_verdict(kind) is None:
             continue
+        if turn is None:
+            turn = _row_turn(row)
+        if _row_turn(row) == turn:
+            selected.append(row)
+    if not selected:
+        return None, "", 0.0
+    selected.reverse()                     # the turn's own lifecycle, oldest first
+    state, kind, ts = None, "", 0.0
+    for row in selected:
+        k = str(row.get("kind") or "")
         try:
-            ts = float((row or {}).get("ts") or 0)
+            _t = float(row.get("ts") or 0)
         except (TypeError, ValueError):
-            ts = 0.0
-        return verdict, kind, ts
-    return None, "", 0.0
+            _t = 0.0
+        v = _kind_verdict(k)
+        if state == "parked" and k in _PARK_BRACKET_KINDS:
+            continue                       # the park's stream bracket is not a closure
+        state, kind, ts = v, k, _t
+    return state, kind, ts
 
 
 def _forget_closed(sid):
@@ -272,6 +317,11 @@ def sweep_terminal(sid):
     call it. It drops the record ONLY when NO turn is active for the session, so a
     NEWER turn's fresh record is never dropped (the e1a74c0b9f28 G rule). Best
     effort: a bookkeeping write must never break the feed.
+
+    2027-01-01 (park mandate): a PARKED turn is a SUSPENSION, not a closure — the
+    `run.end`/`chat.stream.end` bracket that closes a parked turn's STREAM must not
+    take its liveness record away, or the boot has nothing to continue. The journal
+    is asked first and a parked turn is kept.
     """
     sid = str(sid or "").strip()
     if not sid:
@@ -282,6 +332,12 @@ def sweep_terminal(sid):
             return
     except Exception:  # noqa: BLE001 — an unreadable registry means "assume live"
         return
+    try:
+        _verdict, _k, _t = _journal_verdict(sid)
+        if _verdict == "parked":
+            return                     # a suspension keeps its record for the boot
+    except Exception:  # noqa: BLE001 — an unreadable journal is "not parked"
+        pass
     end(sid)
 
 
