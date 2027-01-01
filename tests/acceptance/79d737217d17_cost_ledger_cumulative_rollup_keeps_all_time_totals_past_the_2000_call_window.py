@@ -206,5 +206,44 @@ check("L2 cost_per_success on an unpriced-only ledger is None, never 0.0",
       costs.cost_per_success(UNP, end="goal_reached").get("cost_per_success_usd") is None,
       costs.cost_per_success(UNP, end="goal_reached"))
 
+# ---- M: a PARTIAL stored rollup is not trusted as the whole truth ------------
+PART = "partial-1"
+with open(costs.path(PART), "w", encoding="utf-8") as f:
+    json.dump({"entries": [_good, _good], "rollup": {"calls": 999}}, f)
+_ps = costs.summary(PART)
+check("M1 a rollup missing its counters degrades to the derived read",
+      _ps.get("calls") == 2 and _ps.get("rollup_basis") == "derived",
+      (_ps.get("calls"), _ps.get("rollup_basis")))
+
+# ---- N: corrupt INNER fields degrade too (no bool/str trusted) ---------------
+INNER = "inner-1"
+_full = dict(costs._empty_rollup())
+_full.update({"calls": 5, "usd": 0.005, "by_model": {"m": {"calls": "x"}}})
+with open(costs.path(INNER), "w", encoding="utf-8") as f:
+    json.dump({"entries": [_good], "rollup": _full}, f)
+_ns = costs.summary(INNER)
+check("N1 a by_model bucket with a string `calls` is rejected (derived, 1 row)",
+      _ns.get("calls") == 1 and _ns.get("rollup_basis") == "derived",
+      (_ns.get("calls"), _ns.get("rollup_basis")))
+
+# ---- O: the daily money stop answers a whole day even with NO by_day --------
+NOB = "nobyday-1"
+_roll0 = costs._empty_rollup()
+_roll0.update({"calls": 900, "priced_calls": 900, "usd": 0.9, "by_day": {}})
+with open(costs.path(NOB), "w", encoding="utf-8") as f:
+    json.dump({"entries": [dict(_good, usd=0.002)], "rollup": _roll0}, f)
+check("O1 a missing by_day bucket never DROPS the retained row it should cover",
+      abs(costs.spent_today(NOB) - 0.002) < 1e-9, costs.spent_today(NOB))
+
+# ---- P: a rollup rebuilt after corruption SAYS it is derived ----------------
+REC = "recovered-1"
+with open(costs.path(REC), "w", encoding="utf-8") as f:
+    json.dump({"entries": [_good], "rollup": {"calls": "broken"}}, f)
+costs.record(REC, "m", USAGE)
+_rs = costs.summary(REC)
+check("P1 after a corrupt rollup the rebuild is reported as DERIVED, not complete",
+      _rs.get("rollup_basis") == "derived" and _rs.get("calls") == 2,
+      (_rs.get("rollup_basis"), _rs.get("calls")))
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

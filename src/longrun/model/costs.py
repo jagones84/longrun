@@ -453,6 +453,18 @@ def path(session):
     return os.path.join(COSTS_DIR, safe_id(session) + ".json")
 
 
+def _rollup_recovered(roll):
+    """Mark a rollup rebuilt from RETAINED rows after a corrupt one was found.
+
+    It is a real cumulative counter from here on, but the rows that fell out of
+    the window before the corruption are gone — so the reader must still report
+    the number as DERIVED, never as the complete original total.
+    """
+    if isinstance(roll, dict):
+        roll["recovered"] = True
+    return roll
+
+
 def _empty_rollup():
     """The CUMULATIVE all-time counters carried beside the rolling `entries`.
 
@@ -504,30 +516,40 @@ def _rint(v):
     return int(_rnum(v))
 
 
+def _rnum_ok(v):
+    """A stored numeric a reader may trust: a real number, never a bool/string."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def _rollup_ok(roll):
     """True when a STORED rollup has the shape the readers assume.
 
     A truncated or hand-mangled file must degrade to the derived read (and SAY
     so), never crash `summarise` / `all_summary` on a missing key or a string
-    where a dict belongs.
+    where a dict belongs. EVERY counter is REQUIRED: a partial rollup labelled
+    `stored` would silently report 0 for the counters it never held.
     """
     if not isinstance(roll, dict):
         return False
-    for k in ("calls", "tokens_in", "tokens_out", "cached", "cache_write",
-              "priced_calls", "unknown_calls", "provider_calls",
-              "estimated_calls", "failed", "missing_usage"):
-        if k in roll and not isinstance(roll[k], (int, float)):
+    for k in _ROLLUP_SUMS + ("usd",):
+        if not _rnum_ok(roll.get(k)):
             return False
-    if "usd" in roll and not isinstance(roll["usd"], (int, float)):
-        return False
     for k in ("by_model", "by_role", "by_day"):
         blk = roll.get(k)
-        if blk is None:
-            continue
         if not isinstance(blk, dict):
             return False
-        if not all(isinstance(v, dict) for v in blk.values()):
-            return False
+        for v in blk.values():
+            if not isinstance(v, dict):
+                return False
+            for ik in ("calls", "usd", "unknown", "failed", "tokens_in",
+                       "tokens_out"):
+                if ik in v and not _rnum_ok(v[ik]):
+                    return False
+            if "models" in v:
+                if not isinstance(v["models"], dict):
+                    return False
+                if not all(_rnum_ok(n) for n in v["models"].values()):
+                    return False
     return True
 
 
@@ -648,6 +670,21 @@ def _rollup_merge(dst, src):
     return dst
 
 
+def _discarded_rollup(session):
+    """True when the FILE carries a rollup this module had to REJECT.
+
+    `record()` rebuilds a rollup from the retained rows in that case; knowing the
+    file's own counter was discarded is what lets the rebuild be marked `recovered`
+    instead of being presented as the complete original total.
+    """
+    try:
+        with open(path(session), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(d, dict) and "rollup" in d and not _rollup_ok(d.get("rollup"))
+
+
 def _read_store(session):
     """``(entries, rollup_or_None)`` for one session ledger, retention-windowed.
 
@@ -700,7 +737,9 @@ def _save(session, led, roll=None):
     window are ALREADY counted in `roll` (folded on append), so dropping them
     from `entries` cannot lose their spend. A caller that passes no `roll` (a
     direct `_save` of a bare row list) gets one derived from those rows, so the
-    file on disk is always complete.
+    file on disk is always complete — and when the file already knew MORE, that
+    stored rollup wins, so a window-only write can never shrink an all-time
+    total. To CLEAR a ledger drop the file (`reset(session)`), never shrink it.
     """
     if roll is None:
         # A caller that hands us only rows must not SHRINK what the file already
@@ -726,6 +765,8 @@ def _session_view(session, since=None, until=None):
         return _window_rows(raw, since, until), None, "window"
     if stored is None:
         return raw, _rollup_from_rows(raw), "derived"
+    if stored.get("recovered"):
+        return raw, stored, "derived"      # rebuilt after corruption: not the whole truth
     return raw, stored, "stored"
 
 
@@ -932,12 +973,15 @@ def record(session, model, usage, run=None, status="completed", error=None,
             # ONCE, then this row — so the cumulative counters stay monotonic from
             # here on instead of restarting at the newest MAX_CALLS rows.
             roll = _rollup_from_rows(led)
+            if _discarded_rollup(session):
+                _rollup_recovered(roll)
         led.append(rec)
         _rollup_add(roll, rec)      # BEFORE the slice: a dropped row is not a lost row
         _save(session, led, roll)
         # The row-shaped percentiles describe the persisted window, so the caller
         # reads the same numbers the NEXT `summary()` will report.
-        s = summarise(led[-MAX_CALLS:], roll, "stored")
+        s = summarise(led[-MAX_CALLS:], roll,
+                      "derived" if roll.get("recovered") else "stored")
     rec.update({key: s[key] for key in (
         "total_usd", "calls", "tokens_in", "tokens_out", "priced_calls", "unknown_calls",
         "provider_calls", "estimated_calls", "attempts", "failed", "missing_usage",
@@ -1293,6 +1337,10 @@ def spent_since(session, since_ts):
     retained rows, so it undercounts once that day has more than MAX_CALLS rows.
     """
     raw, roll = _read_store(session)
+    if roll is not None and roll.get("recovered"):
+        # A rollup rebuilt after corruption: its by_day buckets ARE cumulative
+        # from the rebuild on, so they still answer; nothing to strip.
+        pass
     since = float(since_ts)
     # A whole day at/after the bound is answered by its cumulative bucket (the rows
     # of a day past MAX_CALLS are gone, their spend is not). Track WHICH days were
