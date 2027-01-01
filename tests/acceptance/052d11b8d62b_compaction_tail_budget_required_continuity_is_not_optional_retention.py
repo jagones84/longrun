@@ -115,12 +115,39 @@ check("no tail is insufficient-data", CTB.audit({})["verdict"] == "insufficient-
 check("no budget is insufficient-data",
       CTB.audit({"messages": [msg("user", 100)]})["verdict"] == "insufficient-data")
 check("non-dict is insufficient-data", CTB.audit(None)["verdict"] == "insufficient-data")
-check("bare list is the tail",
-      CTB.audit([msg("user", 100)])["verdict"] == "insufficient-data")
+# Finding 6: a bare list carries no budget, so insufficient-data alone does
+# NOT prove list-as-tail parsing. Prove it structurally: rows counted and
+# the finding is no-tail-budget, not no-tail.
+bare_list = CTB.audit([msg("user", 100)])
+check("bare list is the tail (rows counted, budget missing)",
+      bare_list["verdict"] == "insufficient-data"
+      and bare_list.get("tail_tokens") == 100
+      and any(f["kind"] == "no-tail-budget" for f in bare_list["findings"])
+      and not any(f["kind"] == "no-tail" for f in bare_list["findings"]))
 
 bare = CTB.audit({"tail_budget_tokens": 10000,
                   "messages": [msg("user", 100)]})
 check("bare list with budget audits", bare["verdict"] == "bounded")
+
+# Finding 2: every audit path returns the same schema keys.
+_schema = {"format", "verdict", "tail_budget_tokens", "optional_ceiling_tokens",
+           "required_tokens", "optional_tokens", "tail_tokens", "findings"}
+for _label, _rec in (("no-tail", {}), ("no-budget", {"messages": [msg("user", 100)]}),
+                     ("bounded", rec([msg("user", 100)]))):
+    check("schema keys on %s path" % _label, _schema <= set(CTB.audit(_rec)))
+
+# Finding 3: anonymous tool rows are flagged, never silently ignored.
+anon = CTB.audit(rec([{"role": "tool_call", "tokens": 100}, msg("user", 100)]))
+check("anonymous tool call is broken-continuity",
+      anon["verdict"] == "broken-continuity"
+      and any(f["kind"] == "broken-tool-pair" for f in anon["findings"]))
+anon_res = CTB.audit(rec([{"role": "tool", "tokens": 100}, msg("user", 100)]))
+check("anonymous tool result is broken-continuity",
+      anon_res["verdict"] == "broken-continuity")
+id_pair = CTB.audit(rec([{"role": "tool_call", "tokens": 100, "id": "c3"},
+                         {"role": "tool", "tokens": 100, "id": "c3"},
+                         msg("user", 100)]))
+check("tool pair via id field is bounded", id_pair["verdict"] == "bounded")
 
 adv = CTB.advise({})
 check("advise flags empty profile", adv["verdict"] == "missing-protections"
@@ -132,17 +159,35 @@ full = CTB.advise({"separates_required_from_optional": True,
                    "reports_continuity_exceptions": True})
 check("advise passes full profile", full["verdict"] == "bounded" and not full["gaps"])
 check("advise non-dict flags gaps", CTB.advise(None)["verdict"] == "missing-protections")
+# Finding 5: findings and gaps are separate list objects.
+_adv = CTB.advise({})
+check("advise findings/gaps do not alias", _adv["findings"] is not _adv["gaps"]
+      and _adv["findings"] == _adv["gaps"])
 
 import subprocess  # noqa: E402
 import json  # noqa: E402
-with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
-    json.dump(rec([msg("assistant", 28000), msg("user", 3000)]), fh)
-    fn = fh.name
-r = subprocess.run([sys.executable, os.path.join(REPO, "forge.py"),
-                    "compaction-tail-budget", "audit", fn],
-                   capture_output=True, text=True, cwd=REPO)
-check("cli audit exits 0", r.returncode == 0)
-check("cli audit reports unbounded-optional", "unbounded-optional" in r.stdout)
+# Finding 7: bounded subprocess (timeout) and no leaked temp file (finally).
+fn = None
+try:
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        json.dump(rec([msg("assistant", 28000), msg("user", 3000)]), fh)
+        fn = fh.name
+    r = subprocess.run([sys.executable, os.path.join(REPO, "forge.py"),
+                        "compaction-tail-budget", "audit", fn],
+                       capture_output=True, text=True, cwd=REPO, timeout=120)
+    check("cli audit exits 0", r.returncode == 0)
+    check("cli audit reports unbounded-optional", "unbounded-optional" in r.stdout)
+    # Finding 4: a bare JSON list through the CLI must not raise AttributeError.
+    with open(fn, "w") as fh:
+        json.dump([msg("user", 100)], fh)
+    r2 = subprocess.run([sys.executable, os.path.join(REPO, "forge.py"),
+                         "compaction-tail-budget", "audit", fn],
+                        capture_output=True, text=True, cwd=REPO, timeout=120)
+    check("cli bare-list doc does not raise", r2.returncode == 0
+          and "insufficient-data" in r2.stdout)
+finally:
+    if fn and os.path.exists(fn):
+        os.unlink(fn)
 
 with open(os.path.join(REPO, "src/longrun/core/forge.py")) as fh:
     forge_src = fh.read()

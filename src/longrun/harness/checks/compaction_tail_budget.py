@@ -78,10 +78,17 @@ def _rows(record):
     return [m for m in rows if isinstance(m, dict)]
 
 
-def _is_required(msg, is_last_user):
-    if _truthy(msg.get("required")):
-        return True
-    return bool(is_last_user and str(msg.get("role") or "").strip().lower() == "user")
+def _is_required(index, last_user_idx, is_tool_row):
+    """Structural requiredness: the last-user anchor and its tool group.
+
+    A caller's own ``required=True`` flag is deliberately NOT trusted:
+    trusting it would let any optional history launder itself into a
+    continuity exception (pinned: 'caller required flag cannot launder
+    optional history'). Only position in the tail counts.
+    """
+    if last_user_idx is None:
+        return False
+    return index == last_user_idx or (index > last_user_idx and is_tool_row)
 
 
 def audit(record):
@@ -92,15 +99,22 @@ def audit(record):
     if not rows:
         findings.append({"kind": "no-tail",
                          "detail": "record carries no kept tail to audit"})
+        # Same schema as the final return on every path (review finding 2):
+        # consumers must not see keys appear/disappear by verdict.
         return {"format": FORMAT, "verdict": "insufficient-data",
-                "findings": findings}
+                "tail_budget_tokens": None, "optional_ceiling_tokens": None,
+                "required_tokens": 0.0, "optional_tokens": 0.0,
+                "tail_tokens": 0.0, "findings": findings}
     budget = _num(rec.get("tail_budget_tokens") or rec.get("budget_tokens")
                   or rec.get("protected_tail_tokens"))
     if budget is None or budget <= 0:
         findings.append({"kind": "no-tail-budget",
                          "detail": "no positive tail budget declared; the tail is unbounded by construction"})
+        _tail = sum(_tokens(m) for m in rows)
         return {"format": FORMAT, "verdict": "insufficient-data",
-                "tail_tokens": sum(_tokens(m) for m in rows),
+                "tail_budget_tokens": None, "optional_ceiling_tokens": None,
+                "required_tokens": 0.0, "optional_tokens": _tail,
+                "tail_tokens": _tail,
                 "findings": findings}
     factor = _num(rec.get("optional_ceiling_factor")) or DEFAULT_OPTIONAL_FACTOR
     if factor <= 0:
@@ -127,16 +141,23 @@ def audit(record):
             if cid:
                 seen_calls.add(cid)
                 call_rows.append((i, cid))
+            else:
+                # Anonymous tool rows cannot be paired: flag, never ignore
+                # (review finding 3 — a split anonymous pair was invisible).
+                findings.append({"kind": "broken-tool-pair", "index": i,
+                                 "detail": "tool call without call_id/id: atomic pairing cannot be verified"})
         elif kind in ("tool_result", "tool_response") or role == "tool":
-            cid = str(m.get("call_id") or m.get("tool_call_id") or "")
+            cid = str(m.get("call_id") or m.get("tool_call_id") or m.get("id") or "")
             if cid:
                 seen_results.add(cid)
-            if cid and cid not in seen_calls:
+                if cid not in seen_calls:
+                    findings.append({"kind": "broken-tool-pair", "index": i,
+                                     "detail": "tool result kept without its call: the tail cut an atomic tool group"})
+            else:
                 findings.append({"kind": "broken-tool-pair", "index": i,
-                                 "detail": "tool result kept without its call: the tail cut an atomic tool group"})
-        _tk = kind in ("tool_call","tool_use","tool_result","tool_response") or role in ("tool","tool_call")
-        _grp = last_user_idx is not None and i > last_user_idx and _tk
-        if i == last_user_idx or _grp:
+                                 "detail": "tool result without call_id/id: atomic pairing cannot be verified"})
+        _tk = kind in ("tool_call", "tool_use", "tool_result", "tool_response") or role in ("tool", "tool_call")
+        if _is_required(i, last_user_idx, _tk):
             required += _tokens(m)
         else:
             optional += _tokens(m)
@@ -184,6 +205,7 @@ def advise(profile):
         if not _truthy(p.get(key)):
             gaps.append({"kind": "missing-protection", "protection": key,
                          "detail": "no %s" % label})
+    # Separate copies: findings/gaps must not alias one list (finding 5).
     return {"format": FORMAT,
             "verdict": "bounded" if not gaps else "missing-protections",
-            "findings": gaps, "gaps": gaps}
+            "findings": list(gaps), "gaps": list(gaps)}

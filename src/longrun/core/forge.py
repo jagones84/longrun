@@ -3183,7 +3183,15 @@ def cmd_inter_agent_security(args):
 def cmd_compaction_tail_budget(args):
     """Round 196 (UHP compaction tail budgets, 2026-12): required continuity is not optional retention."""
     from longrun.harness.checks import compaction_tail_budget
-    doc = _load_doc(args, "compaction-tail-budget audit|advise FILE.json")
+    doc = _load_doc(args, "compaction-tail-budget audit|advise FILE.json", allow_list=True)
+    # _load_doc may return a list/scalar for a bare JSON document; the
+    # checker handles non-dicts (insufficient-data), so pass them through
+    # instead of raising AttributeError on .get (review finding 4).
+    if not isinstance(doc, dict):
+        out = (compaction_tail_budget.audit(doc) if args.action == "audit"
+               else compaction_tail_budget.advise(doc))
+        _emit(compaction_tail_budget, out)
+        return
     if args.action == "audit":
         out = compaction_tail_budget.audit(doc.get("record") if "record" in doc else doc)
     else:
