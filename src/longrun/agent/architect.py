@@ -3643,6 +3643,72 @@ def _delegate_status(args, caller=None):
         backlog = int(_steering.pending_count(sid)) if sid else 0
     except Exception:
         backlog = 0
+    # 2027-01-01 (restart-proof dispatch, mandate pt 3): the parent reads the child
+    # as ONE durable fact — working (and the tool in flight, since when), waiting
+    # (and on what), parked, done, failed — never from process memory. `units` is
+    # the per-subjob view (the owning module `orchestrate.jobs` reads its own store),
+    # so the same answer holds before and after a restart and a live child can never
+    # be mistaken for a dead one.
+    units = []
+    try:
+        units = jobs_mod.subjob_units(aid)
+    except Exception:
+        units = []
+    _ts = {}
+    if sid:
+        try:
+            from longrun.core import turnstate as _turnstate
+            _ts = _turnstate.load(sid) or {}
+        except Exception:
+            _ts = {}
+    child_state, child_since, child_on = "idle", None, ""
+    _tst = str(_ts.get("state") or "")
+    if _tst == "parked":
+        child_state = "parked"
+        child_since = _ts.get("started_ts")
+        child_on = "suspended — resumed by boot, not lost"
+    elif _tst == "running":
+        child_state = "working"
+        child_since = _ts.get("started_ts")
+        _pt = _ts.get("pending_tool") or {}
+        if isinstance(_pt, dict) and _pt.get("tool"):
+            child_on = "tool %s" % _pt.get("tool")
+            child_since = _pt.get("dispatched_ts") or child_since
+    if child_state == "idle":
+        _open = [u for u in units if u.get("status") in ("pending", "running", "retrying")]
+        if _open:
+            _u = _open[0]
+            child_state = "working"
+            child_since = _u.get("since")
+            child_on = "%s %s" % (_u.get("job"), _u.get("subjob"))
+            if _u.get("on"):
+                child_on += " (%s)" % _u.get("on")
+        elif running:
+            child_state = "working"
+            child_on = "turn in flight"
+    if child_state == "idle":
+        _done = [u for u in units if u.get("status") in ("done", "failed")]
+        if _done and len(_done) == len(units):
+            child_state = "done" if all(u.get("status") == "done" for u in _done) else "failed"
+            child_since = _done[0].get("ended")
+    if child_state == "idle":
+        # A child parked on a peer hand-off is WAITING, and it says on which peer:
+        # the durable wait registry is the ONE home of that fact.
+        try:
+            from longrun.util import delivery as _delivery
+            _load = getattr(_delivery, "sends_load", None)
+            if callable(_load):
+                _load()
+            with _delivery.LOCK:
+                for _rec in list(_delivery.SENDS.values()):
+                    if (str(_rec.get("from_session") or "") == str(sid or "")
+                            and str(_rec.get("state") or "") == "running"):
+                        child_state = "waiting"
+                        child_since = _rec.get("created")
+                        child_on = "peer session %s" % _rec.get("session")
+                        break
+        except Exception:  # noqa: BLE001 — an unreadable registry is "not waiting"
+            pass
     mine = []
     try:
         for j in (jobs_mod.JOBS.list().get("jobs") or []):
@@ -3672,12 +3738,17 @@ def _delegate_status(args, caller=None):
             for m in mine)
     else:
         jobs_txt = "no jobs"
+    _state_txt = "%s%s%s" % (child_state.upper(),
+                             (" on %s" % child_on) if child_on else "",
+                             (" since %s" % child_since) if child_since else "")
     return {"ok": True, "agent": aid, "session": sid or "",
             "running": running, "steer_backlog": backlog,
+            "state": child_state, "state_since": child_since, "state_on": child_on,
+            "units": units,
             "jobs": mine, "transcript_tail": tail,
-            "stdout": ("%s · session %s · %s · steer backlog %d · jobs: %s"
+            "stdout": ("%s · session %s · %s · %s · steer backlog %d · jobs: %s"
                        % (aid, sid or "-", "TURN RUNNING" if running else "idle",
-                          backlog, jobs_txt)),
+                          _state_txt, backlog, jobs_txt)),
             "backend": "host", "sandboxed": False}
 
 

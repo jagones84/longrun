@@ -160,6 +160,48 @@ def subjob_is_open(jid, sub_id):
     return str(sub.get("status") or "") in ("pending", "running", "retrying")
 
 
+def subjob_units(aid):
+    """Durable state of every subjob UNIT assigned to agent ``aid``.
+
+    The parent's ONE read of what its child is doing (mandate pt 3): read from the
+    job store, never process memory, so the answer is the same before and after a
+    restart. ``status`` is the durable lifecycle (`pending`/`running`/`retrying`
+    are in flight, `done`/`failed` terminal); ``on`` names the tool in flight when
+    the worker's own turn checkpoint says so. Never raises.
+    """
+    out = []
+    try:
+        for j in (JOBS.list().get("jobs") or []):
+            jid = str(j.get("id") or "")
+            try:
+                live = JOBS._live_sessions(j) or {}
+            except Exception:  # noqa: BLE001 — an unreadable map is "no session"
+                live = {}
+            for sub_id, sub in (j.get("subjobs") or {}).items():
+                if not isinstance(sub, dict):
+                    continue
+                if str(sub.get("agent") or "") != str(aid or ""):
+                    continue
+                sid = str(live.get(str(sub.get("agent") or "")) or "")
+                on = ""
+                if sid and str(sub.get("status") or "") == "running":
+                    try:
+                        from longrun.core import turnstate as _ts
+                        _pt = (_ts.load(sid) or {}).get("pending_tool") or {}
+                        if isinstance(_pt, dict) and _pt.get("tool"):
+                            on = "tool %s" % _pt.get("tool")
+                    except Exception:  # noqa: BLE001 — no checkpoint is "on nothing"
+                        on = ""
+                out.append({"job": jid, "subjob": sub_id,
+                            "status": str(sub.get("status") or ""),
+                            "attempt": sub.get("attempt"),
+                            "session": sid, "since": sub.get("started"),
+                            "ended": sub.get("ended"), "on": on})
+    except Exception:  # noqa: BLE001 — a status read must never raise
+        return []
+    return out
+
+
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
 # defaults, so an old checkout keeps working untouched.
 JOBS_YAML = os.path.join(REPO, "config", "jobs.yaml")

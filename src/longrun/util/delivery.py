@@ -281,6 +281,9 @@ def _start_watcher(message_id):
 sends_path = _SENDS_PATH
 register = _register
 start_watcher = _start_watcher
+# `delegate.status` reads the wait registry to answer "waiting, on which peer" — the
+# same public boundary, so no caller reaches a private attribute.
+sends_load = _sends_load
 
 
 def _send_for_subjob(job, subjob):
