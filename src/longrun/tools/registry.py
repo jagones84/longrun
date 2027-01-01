@@ -5305,6 +5305,23 @@ def match_patterns(patterns, text, on_broken="restrict", field=None):
 #: spaces so the string hard-deny patterns still see the command.
 _LIST_SEP = re.compile(r"['\",\[\]()]")
 
+#: 20270101-1945 (round 3): harmless redirects that must not pair a `>` with a
+#: protected path in a later segment. The broad deny arms walk the whole line
+#: (`[^\\n]*`), which is what makes them strong against `$(...)`/quote tricks;
+#: stripping ONLY these tokens (fd-numbered or `&>` to /dev/null, fd-dup to a
+#: digit/`-`) before matching removes the false positive without narrowing
+#: the arm. A redirect INTO a protected path is never stripped: its target
+#: is neither /dev/null nor a bare fd digit.
+_HARMLESS_REDIRECT = re.compile(
+    r"(?:\d+|&)?>>?\s*(?:/dev/null(?![\w/-])|&\d+|&-)")
+
+
+def _neutralise_harmless_redirects(subject):
+    """Strip harmless fd redirects (`2>/dev/null`, `2>&1`, `&>/dev/null`, …)
+    from a shell subject before hard-deny matching. Round 3: fix the false
+    positive in code so the broad `[^^\\n]*` arms stay broad."""
+    return _HARMLESS_REDIRECT.sub(" ", subject)
+
 
 def _deny_match(tool, patterns, subject):
     """The hard-deny pattern `subject` matches, or None.
@@ -5316,6 +5333,8 @@ def _deny_match(tool, patterns, subject):
     subject is already a command string, so it is judged as-is; `_host_exec` is the
     same ONE classifier the guard itself uses, so a new `*.run` tool inherits this.
     """
+    if tool in ("shell", "shell.exec"):
+        subject = _neutralise_harmless_redirects(subject)
     hit = match_patterns(patterns, subject, field="deny")
     if not hit and _host_exec(tool) and tool not in ("shell", "shell.exec"):
         flat = _LIST_SEP.sub(" ", subject)

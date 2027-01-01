@@ -1093,19 +1093,19 @@ tools:
       # 0986d82a856c: the mined-SEQUENCE history (`data/sequences.json`, `util/skills_miner.py`
       # `_history_path`) — the harness's own record of run tool sequences, the input the
       # RSI mining reads to propose skills; a write would poison it. App-written.
-      # 2027-01-01 (autodebug 20270101-1945): a redirect writes only its OWN target
-      # token, so the redirect arm is bounded to that token before `data/` --
-      # `2>/dev/null`, `2>&1`, `>/dev/null` and `&>/dev/null` can no longer pair
-      # with a protected path in a later segment. Operators covered: `>`, `>>`,
-      # `>|`, `<>`, `2>`, `2>|`, `3<>`, `&>`, `>&file`, process substitution
-      # `>(...)`, and quoted or `$(...)`/backtick substitution targets -- inside
-      # a substitution `;|&` and newlines are allowed, so
-      # `> $(echo hi; echo data/sessions/evil)` still matches. The tee and
-      # rm/mv/cp arms are segment-bounded (never across `;`/`|`/`&&`) but
-      # likewise scan inside `$(...)`/backticks.
-      - pattern: "(?:(?:<>|>>?&?\\|?)\\s*(?:[^\\s;|&]*?|\\$\\([^)]*?|`[^`]*?|\\\"[^\\\"]*?|'[^']*?|\\>\\([^)]*?)|\\btee\\b(?:[^\\n;|&]*?|\\s+(?:\\$\\([^)]*?|`[^`]*?)))data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
+      # 2027-01-01 (autodebug 20270101-1945, round 3): the broad redirect arm
+      # `(?:>>?|\btee\b)[^\n]*data/...` is STRONG -- it walks the whole line,
+      # so `$(...)`/quotes/`;`/`|` tricks cannot hide a protected target.
+      # Its only defect was a FALSE POSITIVE: a pure READ carrying a harmless
+      # stderr redirect (`2>/dev/null`, `2>&1`, `>/dev/null`, `&>/dev/null`,
+      # `1>/dev/null`) matched `>` then walked to a protected path in a later
+      # segment. Fix the class in CODE, not by narrowing this arm (two review
+      # rounds of narrowing each opened new bypasses): `registry._deny_match`
+      # neutralises those harmless redirects in the shell subject BEFORE
+      # matching (`_HARMLESS_REDIRECT`), so the stripped text has no stray `>`.
+      - pattern: "(?:>>?|\\btee\\b)[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
         proof: 1a639b83fc13_harness_state_write_guard
-      - pattern: "\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b(?:[^\\n;|&]*?|[^\\n;|&]*?(?:\\$\\([^)]*?|`[^`]*?))data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
+      - pattern: "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n]*data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
         proof: 1a639b83fc13_harness_state_write_guard
       # 2026-11-18 round 6 — the FOURTH spelling. `python.run` is guarded in code
       # (`matrix_guard.check_python_write`), and the redirect/delete spellings are
@@ -1143,7 +1143,7 @@ tools:
       # stderr redirect (`wc -c …/config/Global_rules.md 2>/dev/null`) was REFUSED —
       # a false block that derailed a turn. A `>` preceded by a DIGIT is a file
       # DESCRIPTOR redirect, never a write to the path that follows it.
-      - pattern: "(?:(?:<>|>>?&?\\|?)\\s*(?:[^\\s;|&]*?|\\$\\([^)]*?|`[^`]*?|\\\"[^\\\"]*?|'[^']*?|\\>\\([^)]*?)|\\btee\\b(?:[^\\n;|&]*?|\\s+(?:\\$\\([^)]*?|`[^`]*?))|\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b(?:[^\\n;|&]*?|[^\\n;|&]*?(?:\\$\\([^)]*?|`[^`]*?)))\\.longrun/config/"
+      - pattern: "(?:(?<![0-9])>>?|\\btee\\b|\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b)[^\\n]*\\.longrun/config/"
         proof: e33aea0c8463_agent_config_dir_is_not_writable
         why: "the app config dir holds the global rules and the model/routing configs — propose a rule change (improve), never write them from a tool call"
       # 2026-12-03 (RSI requirement 1): the self-evolution WATCHDOG is the immutable
