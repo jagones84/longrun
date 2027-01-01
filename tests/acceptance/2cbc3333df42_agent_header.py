@@ -63,15 +63,18 @@ check("A1 the assistant label helper is gone (no dead header builder)",
 check("A2 no hardcoded assistant header survives",
       '>LONGRUN</div>' not in HTML and "· LONGRUN</div>" not in HTML)
 check("A3 an answer's who line carries ONLY the copy control",
-      'const _label = sender ? (sender + (subjob ? " · " + subjob : ""))' in HTML
-      and ': (role === "user" ? "YOU" : "");' in HTML
+      # 2026-01-01 (operator: a message he did NOT type must never read YOU): the
+      # label is decided from the recorded source and fails closed — the delegated
+      # branch is unchanged, the user branch is now op/unattributed.
+      'const _label = _aff ? (_aff + (subjob ? " · " + subjob : ""))' in HTML
+      and '(_op ? "YOU" : (_unatt ? "unattributed" : ""))' in HTML
       and 'class="who${_label ? "" : " who-bare"}' in HTML)
 check("A4 a user turn keeps YOU and BOTH messages carry the date on the LEFT",
-      '(role === "user" ? "YOU" : "")' in HTML and "_dateSpan(ts)" in HTML
+      '(_op ? "YOU"' in HTML and "_dateSpan(ts)" in HTML
       and "_dateSpan(ts) +" in HTML)
 check("A5 a delegated turn keeps its sender + subjob attribution",
       "DELEGATED turn keeps its sender + subjob attribution" in HTML
-      and 'sender + (subjob ? " · " + subjob : "")' in HTML)
+      and '(_aff + (subjob ? " · " + subjob : ""))' in HTML)
 check("A6 the copy control is hover-revealed on an answer, not a permanent row",
       ".msg.ai .who .copy { opacity: 0; transition: opacity .12s; }" in HTML
       and ".msg.ai:hover .who .copy, .msg.ai:focus-within .who .copy { opacity: 1; }" in HTML)
