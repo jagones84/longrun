@@ -24,7 +24,6 @@ This pin locks the mechanism, drift-proof, against the real tests/battery.sh:
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 
