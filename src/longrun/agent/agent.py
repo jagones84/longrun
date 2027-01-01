@@ -8261,7 +8261,11 @@ def _readback_since(sess, message, goal_mode=False, resume_ts=None):
         # A restored/compacted transcript may have lost the sender tag; the
         # harness's own continuation mark is the content prefix (ONE home in
         # remains_loop), so recognise it there too.
-        return bool(_rl and _rl.is_continuation_message(str(m.get("content") or "")))
+        try:
+            return bool(_rl and isinstance(m.get("content"), str)
+                        and _rl.is_continuation_message(m.get("content") or ""))
+        except Exception:  # noqa: BLE001 — degrade to the sender check
+            return False
     try:
         # Internal rows (tool observations, closure checks) are user-role rows
         # with no ts/sender; counting them as chain links collapsed the anchor
