@@ -49,6 +49,17 @@ ROUTER_IDLE_TIMEOUT = ctx_limits.limitf("router_idle_timeout_secs")
 # ---------------------------------------------------------------- router ----
 
 
+def _offline():
+    """`LONGRUN_OFFLINE=1` (exported by `tests/battery.sh`): NO socket at all.
+
+    ONE predicate for every live probe in this module: a deterministic test
+    promises no model, network or server, and a probe that ignores it makes the
+    suite reach the machine's real router (Round 90, re-hit 2027-01-01).
+    """
+    return str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
+        in ("1", "true", "yes", "on")
+
+
 def _parse_roster(data):
     """Normalise a router ``/v1/models`` payload into roster entries.
 
@@ -109,8 +120,7 @@ def router_models():
     battery then made a real `connect` to the local router from a process that
     promises "no live model, network, or server" (b935d6ac529a's guard caught it).
     """
-    if str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
-            in ("1", "true", "yes", "on"):
+    if _offline():
         return []
     try:
         with urllib.request.urlopen(ROUTER_BASE + "/v1/models", timeout=6) as r:
@@ -391,6 +401,14 @@ def model_supports_vision(alias):
     if provider is not None and not provider.get("local"):
         if provider.get("kind") == "openrouter":
             return providers.openrouter_vision(mid)
+        return False
+    # Round 90 / 2027-01-01: `LONGRUN_OFFLINE=1` (exported by `tests/battery.sh`)
+    # forbids EVERY socket. This probe is reached from the PROMPT render path
+    # (`model/prompt._vision_capability`), so an unguarded urlopen below made a
+    # deterministic test connect to the local router on every turn — the guard
+    # `b935d6ac529a` caught it. A catalogue `vision: true` already returned True
+    # above; offline, the live roster is simply unavailable, so stay text-only.
+    if _offline():
         return False
     try:
         if provider is not None and provider.get("base_url"):
