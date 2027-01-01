@@ -242,6 +242,13 @@ def worktree_paths(repo):
 #: `agent` worktree could only answer "someone outside the session ledger" and its
 #: `alive`/`orphan` stayed `null`, undecidable (operator, 2026-12-07).
 OWNERS_FILE = "worktree_owners.json"
+#: The row value for a tree the harness API CREATED but could not attribute to a
+#: session: the creator existed, its id was not reachable at creation time. Written
+#: as a real row instead of nothing, because `""`/`None` are what `_owners_read`
+#: DISCARDS — a silent skip left the tree reading `unregistered worktree`, the false
+#: alarm that invited any passing agent to salvage work a live owner was writing
+#: (autodebug 20270101-0534). Never a session id, so it claims no live turn.
+CREATOR_UNRESOLVED = "(creator)"
 
 
 def _owners_file():
@@ -476,17 +483,23 @@ def _recover_owners(paths):
     return out
 
 
-def owner_register(path, session):
+def owner_register(path, session, created=False):
     """Record `path -> session` for a worktree just created. Never fatal, never raises.
 
-    `False` means "not recorded" (no session given, or DATA_DIR unwritable) — the
-    table then falls back to the path, exactly as before this registry existed.
+    `created=True` is the harness API's promise that THIS call created the tree: with no
+    session to record it still writes `CREATOR_UNRESOLVED`, so a created tree can never
+    read `unregistered worktree` (autodebug 20270101-0534). Without it an empty session
+    records NOTHING — that is what keeps a `git worktree add` nobody opened through the
+    API flaggable as `unowned-wip`.
+
+    `False` means "not recorded" (an empty path, no session without `created`, or
+    DATA_DIR unwritable) — the table then falls back to the path.
     """
     text = str(path or "").strip()
     if not text:
         return False           # an EMPTY path is not the current directory: never register it
     real = os.path.realpath(os.path.expanduser(text))
-    sid = str(session or "").strip()
+    sid = str(session or "").strip() or (CREATOR_UNRESOLVED if created else "")
     if not sid:
         return False
     with _owners_lock():
@@ -531,6 +544,11 @@ def _owner_of(path, owners=None, recovered=None):
     """
     real = os.path.realpath(str(path or ""))
     sid = str((owners or {}).get(real) or "").strip()
+    if sid == CREATOR_UNRESOLVED:
+        # Created THROUGH the harness API, its creator unreachable: a different fact
+        # from "nobody ever recorded this tree", and the one that must NOT read as
+        # `unregistered worktree` (autodebug 20270101-0534).
+        return {"kind": "created", "session": "", "source": "registry"}
     if sid:
         return {"kind": "session", "session": sid, "source": "registry"}
     rec = [s for s in ((recovered or {}).get(real) or []) if s]
@@ -570,6 +588,10 @@ def _owner_label(kind, session, agent_id, alive, branch, path):
     Trae agent's isolation area), `unregistered worktree` (any other linked tree with no
     recorded session).
     """
+    if kind == "created":
+        # A created tree is nobody's unknown: the harness opened it, the session id was
+        # not reachable at that instant. Never the "unregistered" alarm, never a guess.
+        return "created by the harness · creator not recorded"
     if kind == "session":
         who = (str(agent_id or "") + " · " if agent_id else "") + str(session or "")[:8]
         if alive is True:
