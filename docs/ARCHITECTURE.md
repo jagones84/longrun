@@ -545,6 +545,19 @@ budgets, `memory.CORE_MAX`, `taskgraph.GRAPH_ORPHAN_DAYS`), so a Settings save r
 waiting for a restart. The cost-ledger retention is ONE key (`limits.cost_retention_days`) for both
 `model/costs.py` and `memory/costlog.py`, which each carried the same `RETENTION_DAYS = 30` before.
 
+**The cost ledger keeps a CUMULATIVE rollup beside its rolling window** (2027-01-01). A
+session ledger stores `entries` (the ROLLING window, bounded by `MAX_CALLS` and
+`cost_retention_days`) AND `rollup` — all-time counters folded on EVERY append BEFORE the
+slice — so an all-time total no longer stops at the 2000-call cap; `rollup_basis` says
+whether the headline came from `stored`, `derived` or `window` (`model/costs.py`, pin
+`79d737217d17`). A corrupt or partial rollup is not trusted blindly: every counter must be
+present, corrupt inner fields are rejected, and a rollup rebuilt from retained rows is
+marked as recovered, so a damaged file can neither crash nor poison a total. The cost view
+lives in the **`cost` namespace**: `cost.status` (one session or the total, `timeframe`,
+`tail`, `approval: auto`) and `cost.reset` (one session or `total`, destructive,
+`approval: required`); a bare `cost` resolves to `cost.status` — never the alphabetically
+first `cost.reset` — and `reset` + `timeframe` is refused (exit 64).
+
 **`fs.edit` is a patch tool, not a rewrite** (2026-11-06). It replaces EXACT text and
 refuses a missing or ambiguous match; `edits: [{search, replace}]` applies a batch
 all-or-nothing, `start_line`/`end_line` confine the match to a line window of the
@@ -2183,6 +2196,16 @@ Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 workflow), passing the profile the candidate declares; then re-export the image
 with `node <archify>/bin/export-svg.mjs docs/diagrams/longrun-architecture.html
 docs/diagrams/architecture.svg auto` (the self-theming variant).
+
+**`skills.audit` reports link health** (2027-01-01). Alongside the duplicate/description/
+oversize census it answers `broken` symlinks and `loops` in the skill library
+(`memory/skills._skill_link_health`, called by `audit_skills`): a broken link is a symlink
+whose target does not exist,
+a loop is a cycle or a jump to an ancestor of the library itself, `ELOOP`/`ENOENT` are
+classified per entry with a scan budget and an ancestor-aware descent, and only `ENOENT`
+counts as broken — so a self-referential skill directory can neither inflate the count nor
+hang the scan (pin `a01a68c12cc7`; measured: one self-referential link inflated a glob from
+460 to 508 entries).
 
 ## Doc review
 
