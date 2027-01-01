@@ -40,6 +40,13 @@ QUOTED_LABEL_NOTE = (
 #: doors record this token explicitly, and every door that is NOT the operator
 #: names its real sender.
 OPERATOR_SRC = "operator"
+#: The CONTENT/meta identity of a turn an IN-PROCESS caller dispatched without
+#: declaring who it is (2026-01-01). Fail CLOSED: an undeclared caller is NOT the
+#: operator — inheriting `OPERATOR_SRC` painted a harness continuation as the
+#: operator's own bubble, which is the exact defect the WebUI's fail-closed label
+#: exists to prevent. The operator default stays reachable ONLY for a door that is
+#: genuinely the operator's own HTTP call.
+INTERNAL_SRC = "internal"
 #: Content envelope naming a NON-operator sender: the MODEL reads who wrote the
 #: message, not only the transcript meta.
 SENDER_ENVELOPE = "[from %s] "
@@ -93,6 +100,22 @@ def sender_id(sender):
 def is_operator(sender):
     """True when `sender` is the operator's own door (or nothing at all)."""
     return sender_name(sender) in ("", OPERATOR_SRC)
+
+
+def resolve_sender(sender=None, sender_session=None, message="",
+                   operator_default=False):
+    """The RAW sender a persistence door records, ONE derivation for every door.
+
+    Declared identity wins (a label, a per-session dispatch, or an envelope the
+    text already carries). Otherwise the caller must SAY it is the operator's own
+    door (`operator_default=True`, the HTTP doors the operator's browser/CLI hits);
+    an undeclared in-process caller fails CLOSED to `INTERNAL_SRC` instead of
+    silently inheriting the only trusted token.
+    """
+    raw = sender or sender_session or sender_from_text(message)
+    if raw:
+        return raw
+    return OPERATOR_SRC if operator_default else INTERNAL_SRC
 
 
 def stamp_sender(text, sender, harness=False):

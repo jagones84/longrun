@@ -127,7 +127,11 @@ def deliver(sess_id, text, from_session=None, kind=None, sender=None, payload=No
             # this if that turn already ended — schedule the deferred wake.
             _schedule_deferred_wake(sid)
         return res
-    res = _turn(sid, body, before, _fs)
+    # the declared identity (a label the caller passed) rides the idle turn too —
+    # `_turn` takes the sender, not only the originating session, so a door that
+    # says who it is is never silently re-attributed.
+    _snd_arg = _fs or (_sender if isinstance(_sender, str) else "")
+    res = _turn(sid, body, before, _fs, _snd_arg)
     if res.get("mode") == "busy":
         # Lost the race between the probe and the dispatch: queue instead of
         # dropping the message.
@@ -312,7 +316,14 @@ def _wake_parts(drained):
 
 
 def _wake_sender(senders):
-    """The row-level identity of a wake turn: the first FOREIGN sender."""
+    """The row-level identity of a wake turn: the first FOREIGN sender.
+
+    2026-01-01 (operator order follow-up): the chat door now FAILS CLOSED on an
+    undeclared caller, so a join with no foreign sender must SAY it is the
+    operator's own (the steer store only receives `push_steer`'s operator default
+    or a foreign sender that carries its own id) instead of leaving the door to
+    guess.
+    """
     try:
         from longrun.util import provenance as _prov
     except Exception:  # noqa: BLE001
@@ -320,7 +331,7 @@ def _wake_sender(senders):
     for s in senders or []:
         if not _prov.is_operator(s):
             return _prov.sender_id(s) or _prov.sender_name(s)
-    return ""
+    return _prov.OPERATOR_SRC
 
 
 def wake_pending(sid, kinds=None):
@@ -438,14 +449,17 @@ def _goal_payload(body):
         return str(body or "").lstrip().lower().startswith("/goal")
 
 
-def _turn(sid, body, before, sender_session=""):
+def _turn(sid, body, before, sender_session="", sender=None):
     try:
         from longrun.orbit import api as orbit_api
         _mode = "goal" if _goal_payload(body) else "chat"
         # `sender` (label) + `sender_session` (origin chat) ride the turn so the
         # target transcript attributes the message instead of showing "YOU".
+        # 2026-01-01 (operator order follow-up): the label is what the chat door
+        # reads FIRST (`resolve_sender`), so an operator-owned delivery declares
+        # `operator` here instead of leaving the door to fall to `internal`.
         res = orbit_api.dispatch_message(sid, body, mode=_mode,
-                                         sender=sender_session,
+                                         sender=(sender or sender_session or ""),
                                          sender_session=sender_session) or {}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "mode": "", "session": sid, "messages": before,

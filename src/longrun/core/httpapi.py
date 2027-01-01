@@ -31,7 +31,8 @@ from typing import BinaryIO
 from longrun.core import api_v02
 from longrun.util.dataio import as_int
 from longrun.util.provenance import (QUOTED_LABEL_NOTE, escape_role_labels,
-                                     OPERATOR_SRC, sender_from_text, sender_meta,
+                                     INTERNAL_SRC, OPERATOR_SRC, resolve_sender,
+                                     sender_from_text, sender_meta,
                                      sender_name, stamp_sender)
 from longrun.tools import approvals
 from longrun.tools import registry
@@ -777,7 +778,11 @@ def _redeliver_stranded_steers(sess):
             # ONE owner: idle+pending -> one turn, busy -> no-op.
             _inbox.wake_pending(sid, kinds=("user_msg",))
             return
-        res = _inbox.deliver(sid, "\n\n".join(_parts))
+        # the re-delivered turn carries the SAME identity the queue carried: the
+        # first foreign sender, else the operator's own door (never a blank).
+        res = _inbox.deliver(sid, "\n\n".join(_parts),
+                             sender=_inbox._wake_sender(
+                                 [e.get("sender") for e in (_evs or [])]))
         if not res.get("ok"):
             # loss-safe: never swallow the operator's words, and never lose WHO
             # wrote a foreign one (the re-queued steer must stay attributable).
@@ -1275,10 +1280,17 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     # re-open, the restart continuation) is read back, never re-stamped.
     # the RAW value feeds the meta (a dict keeps the bare-id convention the
     # transcript already stores); the LABEL feeds the content envelope.
-    _snd_raw = sender or sender_session or sender_from_text(message) or OPERATOR_SRC
-    _snd = sender_name(_snd_raw) or OPERATOR_SRC
-    message = stamp_sender(message, _snd,
-                           harness=message.lstrip().startswith(HARNESS_MARK))
+    # 2026-01-01 (operator order follow-up): an undeclared IN-PROCESS caller must
+    # NOT inherit the operator token — it fails CLOSED to `internal` (its own
+    # label, harness-marked in the content). The operator default is reachable
+    # only from the doors that ARE the operator's own HTTP call, and those now
+    # declare `sender=OPERATOR_SRC` at the call site.
+    _snd_raw = resolve_sender(sender, sender_session, message)
+    _snd = sender_name(_snd_raw) or INTERNAL_SRC
+    message = stamp_sender(
+        message, _snd,
+        harness=(message.lstrip().startswith(HARNESS_MARK)
+                 or _snd == INTERNAL_SRC))
     q = _DiscardTurnFrames() if detached else queue.Queue()
     done = {"flag": False}
     since = mark if mark is not None else max(0, session_mark(sess) - 1)
@@ -1730,7 +1742,13 @@ def start_session_turn(sid, message, mode="", model=None, max_steps=None,
     _start_chat_worker(
         sess, message, model, autonomous=requested, goal_mode=goal_mode,
         goal_started=time.time() if goal_mode else None, max_steps=max_steps,
-        headless=bool(headless), sender=sender, subjob=subjob,
+        headless=bool(headless),
+        # 2026-01-01 (operator order follow-up): THIS starter is the operator's own
+        # streaming door (the WebUI composer, the CLI). The worker now fails CLOSED
+        # on an undeclared caller, so the operator default is opted in HERE and
+        # only here; a caller with a real identity (Telegram, agent-model) declares
+        # it instead.
+        sender=(sender or OPERATOR_SRC), subjob=subjob,
         sender_session=sender_session, detached=True, turn_id=turn_id,
         on_finish=on_finish)
     return {"ok": True, "session": sess["id"], "turn_id": turn_id,
@@ -5039,8 +5057,10 @@ class Handler(BaseHTTPRequestHandler):
                 sess, message, qs.get("model"), None, autonomous=_goal_requested,
                 goal_mode=_goal_mode,
                 goal_started=(time.time() if _goal_mode else None),
-                max_steps=qs.get("max_steps"),
-                headless=bool(qs.get("headless"))))   # JAG-526
+                max_steps=qs.get("max_steps"), headless=bool(qs.get("headless")),
+                # the operator's own browser door: it DECLARES him, so the chat
+                # door's fail-closed default never has to guess.
+                sender=OPERATOR_SRC))   # JAG-526
         # JAG-431r4: the old GET /api/agent/run block was DEAD — api_v02.handle()
         # (dispatched at the top of do_GET) already owns this path and drives the v2
         # loop (agent_stream_gen_v2). The unreachable copy called the OLD agent_run
@@ -5467,7 +5487,9 @@ class Handler(BaseHTTPRequestHandler):
             # (a benchmark says `headless`, an MCP/thin client declares itself in
             # `sender`). The identity is recorded in the CONTENT (the MODEL reads
             # who wrote it) and in the META (the WebUI labels the bubble instead
-            # of painting YOU). An undeclared interactive call is the operator's.
+            # of painting YOU). An undeclared interactive call is the operator's
+            # — this IS his own HTTP door, so and only here `OPERATOR_SRC` is the
+            # default; every other door fails closed (`resolve_sender`).
             _snd = (sender_name(body.get("sender"))
                     or ("headless" if _headless else "") or OPERATOR_SRC)
             message = stamp_sender(message, _snd,
@@ -5650,7 +5672,9 @@ class Handler(BaseHTTPRequestHandler):
             # steer to an idle session is now an ordinary message that actually runs.
             if not events.turn_active(sid):
                 from longrun.util import inbox as _inbox
-                res = _inbox.deliver(sid, text)
+                # the operator's own steer door DECLARES him: the turn it starts
+                # must not fall to the chat door's fail-closed `internal` label.
+                res = _inbox.deliver(sid, text, sender=OPERATOR_SRC)
                 if res.get("ok"):
                     _tid = _new_steer_id()
                     publish("chat.user", session=sid, text=text, id=_tid,
@@ -5799,6 +5823,8 @@ class Handler(BaseHTTPRequestHandler):
                         sess, message, body.get("model"), autonomous=requested,
                         goal_mode=goal_mode, goal_started=time.time() if goal_mode else None,
                         max_steps=body.get("max_steps"), headless=bool(body.get("headless")),
+                        # the WebUI's own start door: the operator DECLARES himself
+                        sender=(OPERATOR_SRC if not body.get("headless") else "headless"),
                         detached=True, turn_id=turn_id,
                         on_finish=lambda status: chat_starts.finish(key, turn_id, status))
                 except Exception:
@@ -5831,7 +5857,8 @@ class Handler(BaseHTTPRequestHandler):
                 autonomous=_goal_requested, goal_mode=_goal_mode,
                 goal_started=(time.time() if _goal_mode else None),
                 max_steps=body.get("max_steps") or qs.get("max_steps"),
-                headless=_headless))
+                headless=_headless,
+                sender="operator" if _headless is False else "headless"))
         if path == "/api/model/ensure":
             alias = body.get("model") or qs.get("model") or \
                 routing.pick("chat") or default_model()
