@@ -199,8 +199,15 @@ check("W3 turn does not stop same_call_repeat",
 ev, ex = run_turn("b58f-D1", lambda n: SEND)
 check("D1 no-progress delegation loop does NOT stop same_call_repeat (abolished 2026-12-26)",
       stop_reason("b58f-D1") != "same_call_repeat", "stop=%s" % stop_reason("b58f-D1"))
-check("D1 delegation executed at most cap+1 times",
-      ex.count("sessions.send") == CAP + 1, "exec=%d" % ex.count("sessions.send"))
+# 2027-01-01: `sessions.send` joined REPEAT_RECEIPT_TOOLS (commit 51f930f5, pin
+# c3d4e5f6a7b8) — like `evolve.commit` in W1 it re-issues ONCE to prove it, and
+# every later verbatim call is answered from the RECORDED RECEIPT, never executed.
+# The generic CAP+1 count is the lookup lane's contract, not the receipt lane's.
+check("D1 delegation executed exactly twice (original + one proving re-issue)",
+      ex.count("sessions.send") == 2, "exec=%d" % ex.count("sessions.send"))
+check("D1 repeats answered from the RECORDED RECEIPT",
+      len(injects(ev, "RECORDED RECEIPT")) >= 1,
+      "receipts=%d" % len(injects(ev, "RECORDED RECEIPT")))
 
 
 def script_d2(n):
