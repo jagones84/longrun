@@ -424,6 +424,47 @@ def _adopt_disk_tail(sess, field):
         return
 
 
+def _drop_ctx_older_than_transcript(sess):
+    """Drop a `ctx` snapshot that PREDATES the transcript it is being saved with.
+
+    2027-01-01 (arm 3, measured): a turn that RESUMED ACROSS a restart holds its
+    session dict in memory, and that dict still carries the snapshot of a transcript
+    a wipe already deleted (`at` 18:34 while messages[0].ts is 21:03). Every save of
+    that turn wrote the dead number back over a repaired file, so the meter kept
+    serving 111840 tokens for a transcript that no longer existed. A snapshot older
+    than the newest message of the document being saved is by definition not a
+    measurement of it: it dies here, in the ONE write path.
+    """
+    try:
+        ctx = sess.get("ctx")
+        if not isinstance(ctx, dict):
+            return
+        at = float(ctx.get("at") or 0.0)
+        if not at:
+            return
+        newest = 0.0
+        seen = 0
+        for m in (sess.get("messages") or []):
+            if not isinstance(m, dict):
+                continue          # a malformed record must not abort the scan
+            seen += 1
+            try:
+                ts = float(m.get("ts") or 0.0)
+            except (TypeError, ValueError):
+                ts = 0.0
+            if ts > newest:
+                newest = ts
+        # No transcript at all (or one with no timestamp): a snapshot cannot describe
+        # what is not there — this is the "empty chat reading >100k" shape itself.
+        if not seen:
+            sess.pop("ctx", None)
+            return
+        if newest and at < newest:
+            sess.pop("ctx", None)
+    except Exception:  # noqa: BLE001 — a meter guard must never block a save
+        pass
+
+
 def save_session(sess, truncate=False):
     """Persist one session, merging records another writer appended (09ca5f8f0c75).
 
@@ -462,6 +503,9 @@ def save_session(sess, truncate=False):
         # stale copy) must not come back: re-apply the live value the owner endpoint
         # recorded. No-op for a session nobody changed live.
         adopt_live_choices(sess)
+        # 2027-01-01 (arm 3): the in-memory snapshot of a long-lived turn must not be
+        # able to write a pre-wipe context number over the transcript it is saving.
+        _drop_ctx_older_than_transcript(sess)
         if not truncate:
             if stale:
                 sess["messages"] = []
