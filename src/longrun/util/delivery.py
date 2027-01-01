@@ -338,15 +338,17 @@ def send(target, text, from_session=None, idempotency_key="", via="",
     key = str(idempotency_key or "").strip()
     _subjob = str(subjob or "").strip()
     _jobid = str(job or "").strip()
+    _claimed = False
     if _subjob:
         from longrun.orchestrate import jobs as _jobs_mod
-        if _jobs_mod.subjob_is_open(_jobid, _subjob):
+        _owned, _receipt = _jobs_mod.claim_delivery_once(_jobid, _subjob, attempt)
+        if not _owned:
             prior = _send_for_subjob(_jobid, _subjob)
             try:
                 from longrun.core.events import publish as _publish
                 _publish("job.subjob.duplicate", job=_jobid, subjob=_subjob,
                          attempt=int(attempt or 1), session=target,
-                         receipt=_jobs_mod.delivery_receipt(_jobid, _subjob, attempt))
+                         receipt=_receipt)
             except Exception:  # noqa: BLE001 — a receipt is observability, not control
                 pass
             _mid = str((prior or {}).get("message_id") or "")
@@ -361,6 +363,7 @@ def send(target, text, from_session=None, idempotency_key="", via="",
                                   ("Wait on message_id=%s for its conclusion."
                                    % _mid) if _mid else
                                   "Read the state with delegate.status / job.get."))}
+        _claimed = True
     if key:
         seen = idem_lookup(sender, key, target)
         if seen:
@@ -387,6 +390,13 @@ def send(target, text, from_session=None, idempotency_key="", via="",
     from longrun.util import inbox as inbox_mod
     res = inbox_mod.deliver(target, payload, from_session=from_session)
     if not res.get("ok"):
+        if _claimed:
+            # The delivery did NOT happen: free the unit so the sender's retry is a
+            # real delivery again, never a false duplicate.
+            try:
+                _jobs_mod.release_delivery(_jobid, _subjob, attempt)
+            except Exception:  # noqa: BLE001 — a failed release must not mask the error
+                pass
         err = str(res.get("error") or "delivery failed")
         if "no such session" in err:
             err += " (use action=list to find it, action=read to check the reply)"

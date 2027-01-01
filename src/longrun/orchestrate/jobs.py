@@ -160,6 +160,40 @@ def subjob_is_open(jid, sub_id):
     return str(sub.get("status") or "") in ("pending", "running", "retrying")
 
 
+def receipt_is_live(rec):
+    """True when a receipt's owning process still exists (an unknown pid = alive)."""
+    return bool(rec) and _pid_alive((rec or {}).get("pid"))
+
+
+def claim_delivery_once(jid, sub_id, attempt=1):
+    """The ONE gate every door runs BEFORE delivering a subjob unit; ``(owned, receipt)``.
+
+    ``owned=False`` means the unit was ALREADY delivered and is still OPEN — the
+    caller must deliver NOTHING and publish a `job.subjob.duplicate`. A terminal or
+    unknown subjob is always claimable, so an attempt after a real ending is a NEW
+    unit, never a false duplicate; that distinguishes "open" from "already handed
+    over", which a bare status read cannot. Never raises.
+    """
+    if not sub_id:
+        return True, {}
+    if subjob_is_open(jid, sub_id):
+        return _claim_delivery(jid, sub_id, attempt)
+    return True, delivery_receipt(jid, sub_id, attempt)
+
+
+def release_delivery(jid, sub_id, attempt=1):
+    """Drop a claim whose delivery FAILED, so the sender's retry is free again."""
+    key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
+    try:
+        with _LOCK:
+            d = read_registry(DISPATCH_RECEIPT)
+            if isinstance(d.get(key), dict):
+                d.pop(key, None)
+                write_json(DISPATCH_RECEIPT, d)
+    except Exception:  # noqa: BLE001 — releasing a claim must never raise
+        pass
+
+
 def subjob_units(aid):
     """Durable state of every subjob UNIT assigned to agent ``aid``.
 
