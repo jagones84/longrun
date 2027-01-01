@@ -44,6 +44,28 @@ OUTCOMES = _check.OUTCOMES
 
 
 # ------------------------------------------------------------------ config --
+def docs_overlay_path(repo):
+    """The sparse `docs.local.yaml` beside the SHIPPED config — ONE expression.
+
+    2027-01-01: the settings form writes this file and THIS module reads it, so
+    the path is derived here once (settings.DOCS_OVERLAY uses the same call) —
+    two derivations would let a save land where the checker never looks.
+    """
+    from longrun.util import paths as _paths
+    return _paths.config_overlay_path(os.path.join(repo, "config"),
+                                      "docs.local.yaml")
+
+
+def raw_config(repo):
+    """The RAW merged `doc_review` block — the shape the settings form edits.
+
+    `load_config` is the CHECKER's normalised view (threshold/register/cron/...);
+    the form's field paths are the FILE's own (`doc_review.threshold_commits`), so
+    it must read the document, never the flattened verdict.
+    """
+    return (_docs_doc(repo) or {}).get("doc_review") or {}
+
+
 def _docs_doc(repo):
     """Shipped `config/docs.yaml`, overlaid by the WebUI's sparse `docs.local.yaml`.
 
@@ -55,14 +77,12 @@ def _docs_doc(repo):
     """
     import yaml
     try:
-        from longrun.util import paths as _paths
         with open(os.path.join(repo, "config", "docs.yaml"), encoding="utf-8") as f:
             base = yaml.safe_load(f) or {}
-    except Exception:  # noqa: BLE001 — an unreadable config never widens the perimeter
-        return {}
+    except Exception:  # noqa: BLE001 — an unreadable base must NOT discard the overlay
+        base = {}
     try:
-        over_path = _paths.config_overlay_path(
-            os.path.join(repo, "config"), "docs.local.yaml")
+        over_path = docs_overlay_path(repo)
         with open(over_path, encoding="utf-8") as f:
             over = yaml.safe_load(f) or {}
     except Exception:  # noqa: BLE001 — no overlay yet is the shipped document

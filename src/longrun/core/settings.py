@@ -54,7 +54,9 @@ DEVICES_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "devices.local.yaml")
 EDITOR_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "editor_context.local.yaml")
 MARKET_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "market.local.yaml")
 IMAGE_OVERLAY = os.path.join(paths.DATA_DIR, "images.overlay.yaml")
-DOCS_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "docs.local.yaml")
+# ONE derivation, in docreview (the reader): a second expression here would
+# let a save land where the checker never looks.
+DOCS_OVERLAY = None  # resolved lazily via docreview.docs_overlay_path
 TAXONOMY_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "market_taxonomy.local.yaml")
 
 
@@ -1411,7 +1413,10 @@ def effective(name):
         # the doc-review contract as the checker reads it (overlay merged over the
         # shipped file), so the form shows the LIVE values, never the file only.
         from longrun.core import docreview
-        return {"doc_review": docreview.load_config(paths.REPO_ROOT)}
+        # the RAW block: the field paths are doc_review.* of the FILE, so the
+        # form must read the document, not the checker's flattened verdict.
+        docs = docreview.raw_config(paths.REPO_ROOT)
+        return {"doc_review": docs}
     if name == "index.yaml":
         from longrun.memory import indexcfg
         return indexcfg.load_config()
@@ -1677,10 +1682,12 @@ def _save(name, clean):
         from longrun.core import market
         market.reload()
     elif name == "images.yaml":
-        # Sparse overlay beside the shipped file (its comments stay), merged so a
-        # save never drops a key; imageprep.cfg is mtime-cached, so the NEXT turn
-        # already prepares with the new values.
+        # Sparse overlay in the DATA home (`images.overlay.yaml`, unlike the
+        # config/ sidecars) — imageprep.cfg reads base <- overlay and is
+        # mtime-cached, so the NEXT turn already prepares with the new values.
         prev = dataio.read_yaml(IMAGE_OVERLAY) or {}
+        if not isinstance(prev, dict):  # a corrupt overlay must not break a save
+            prev = {}
         merged = dict(prev)
         merged.update(clean)
         _write_overlay(IMAGE_OVERLAY, merged)
@@ -1691,7 +1698,11 @@ def _save(name, clean):
         # overlay document with set_path and merge it over the previous one — the
         # shipped file keeps its comments, and docreview.load_config reads the
         # overlay merged over config/docs.yaml on every call.
-        prev = dataio.read_yaml(DOCS_OVERLAY) or {}
+        from longrun.core import docreview
+        _ov = docreview.docs_overlay_path(paths.REPO_ROOT)
+        prev = dataio.read_yaml(_ov) or {}
+        if not isinstance(prev, dict):  # a corrupt overlay must not break a save
+            prev = {}
         merged = dict(prev)
         doc = {}
         for path, val in clean.items():
@@ -1701,7 +1712,7 @@ def _save(name, clean):
                 merged[k] = dict(merged[k], **v)
             else:
                 merged[k] = v
-        _write_overlay(DOCS_OVERLAY, merged)
+        _write_overlay(_ov, merged)
     elif name == "market_taxonomy.yaml":
         prev = dataio.read_yaml(TAXONOMY_OVERLAY) or {}
         merged = dict(prev)
