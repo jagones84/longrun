@@ -6108,6 +6108,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "id required"})
             r = _ck.rollback(cid)
             return self._send(200 if r.get("ok") else 400, r)
+        if path == "/api/thread_hide":
+            # 2027-01-01 (operator: "Reset, delete thread, graphical, but not your
+            # context"): the WebUI control behind `/thread hide`. A DISPLAY cutoff —
+            # `ui_from` — hides the chat up to now while `messages` (the model's
+            # context) is untouched. Same rule as the tool: a running turn's own save
+            # re-applies the operator's choice (`LIVE_OPERATOR_FIELDS`).
+            sid = (body or {}).get("session") or (qs.get("session") or "")
+            sess = load_session(sid) if sid else None
+            if not sess:
+                return self._send(404, {"error": "session not found"})
+            if (body or {}).get("undo"):
+                sess.pop("ui_from", None)
+                _ui = 0
+            else:
+                _ui = len(sess.get("messages") or [])
+                sess["ui_from"] = _ui
+            try:
+                from longrun.memory import stores as _stores
+                _stores.live_fields_changed(sid, ui_from=_ui)
+            except Exception as _exc:  # noqa: BLE001 — say it, never fail silently
+                return self._send(500, {"error": "could not record the choice: %s" % _exc})
+            save_session(sess)
+            publish("session.updated", session=sid, ui_from=_ui)
+            return self._send(200, {"ok": True, "session": sid, "ui_from": _ui,
+                                     "messages": len(sess.get("messages") or [])})
         if path == "/api/rewind":
             # JAG-426: restore a session to the state before user message `msg_index`.
             # JAG-431d: OR before a specific todo `node` (this node and everything after

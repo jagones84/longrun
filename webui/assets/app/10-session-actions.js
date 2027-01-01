@@ -256,6 +256,40 @@ async function newChat(sid) {
    transcript, tool cards, harness injections, plan and threads are wiped; the
    id, workspace and model stay). The old "start a fresh chat" behaviour is
    `/new` — one verb, one meaning, the defect the operator reported twice. */
+/* 2027-01-01 (operator: "Reset, delete thread, graphical, but not your context"):
+   HIDE the chat up to now WITHOUT touching the transcript, so the model keeps its
+   whole context. The backend owns the cutoff (`POST /api/thread_hide` -> `ui_from`);
+   this is only the control: it empties the log and re-reads the window it serves. */
+async function hideThread(sid) {
+  const S = _commandTarget(sid, "thread");
+  if (!S) return;
+  let r = {};
+  try { r = await api("POST", "/api/thread_hide", { session: S }); }
+  catch (e) { r = { error: String(e) }; }
+  if (r.error || r.ok === false) { toast("could not hide the thread: " + (r.error || "?"), "err"); return; }
+  if (S === sessionId) {
+    $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
+    loadHistory(); loadThreadTitles();
+  }
+  loadSessions();
+  toast("chat thread hidden from " + r.ui_from + " — the model keeps all "
+        + r.messages + " message(s) of context", "ok");
+}
+
+async function showThread(sid) {
+  const S = _commandTarget(sid, "thread");
+  let r = {};
+  try { r = await api("POST", "/api/thread_hide", { session: S || sessionId, undo: true }); }
+  catch (e) { r = { error: String(e) }; }
+  if (r.error || r.ok === false) { toast("could not show the thread: " + (r.error || "?"), "err"); return; }
+  if ((S || sessionId) === sessionId) {
+    $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
+    loadHistory(); loadThreadTitles();
+  }
+  loadSessions();
+  toast("chat thread visible again", "ok");
+}
+
 async function resetChat(sid) {
   const S = _commandTarget(sid, "reset");
   if (!S) return;
@@ -778,9 +812,9 @@ async function loadHistory() {
 }
 
 // M3: module exports
-export { newSession, newSessionIn, closeNewSess, openRewindDlg, closeRewindDlg, _rwSid, loadCheckpoints, cpCreate, cpRollback, cpDelete, cpPrune, doRewind, rewindToTodo, createSession, createNewSession, newChat, resetChat, _dirState, _dirTarget, _dirOpts, _dirCtl, _bindDirSearch, _browserRow, openDirPicker, closeDirPicker, loadDirs, dirUp, dirNewToggle, createDir, pickCurrentDir, reloadChat, _paintHistoryStart, loadHistory };
+export { newSession, newSessionIn, closeNewSess, openRewindDlg, closeRewindDlg, _rwSid, loadCheckpoints, cpCreate, cpRollback, cpDelete, cpPrune, doRewind, rewindToTodo, createSession, createNewSession, newChat, hideThread, showThread, resetChat, _dirState, _dirTarget, _dirOpts, _dirCtl, _bindDirSearch, _browserRow, openDirPicker, closeDirPicker, loadDirs, dirUp, dirNewToggle, createDir, pickCurrentDir, reloadChat, _paintHistoryStart, loadHistory };
 
 // M3: window exposure (dispatcher/inline targets) — the delegated dispatcher
 // (_bindInlineActions: data-call/data-change/data-key-fn) and the remaining inline
 // on* handlers resolve on window; classic-script top-level functions used to be globals.
-Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, newSession, newSessionIn, openDirPicker, pickCurrentDir, resetChat });
+Object.assign(window, { closeDirPicker, closeNewSess, closeRewindDlg, cpCreate, cpPrune, createDir, createNewSession, dirNewToggle, dirUp, hideThread, showThread, newSession, newSessionIn, openDirPicker, pickCurrentDir, resetChat });

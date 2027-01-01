@@ -10,7 +10,7 @@ import { _draftClear, _historySeq, _isChildFrame, _markSayWork, _subBind, _subCa
 import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _pendingDrop, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
 import { _abortDictation, _sendEpoch, _speakLastAnswer, _bumpSendEpoch} from './07-voice.js';
-import { loadHistory, newChat, resetChat } from './10-session-actions.js';
+import { hideThread, loadHistory, newChat, resetChat, showThread } from './10-session-actions.js';
 import { _renderPendingCtxItems, costLive, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
 import { _commandTarget, _runDocCommand, applyGraphEvent, docUnlock, goalRec, goalVisible, graph, loadDocBar, loadGraph, loadPlan, setRun } from './13-plan-goal.js';
@@ -106,6 +106,9 @@ let SLASH_COMMANDS = [
   { id: "new", aliases: [], icon: "＋", kind: "ui", insert: "",
     hint: "start a fresh chat (a new session in THIS session's workspace) — nothing is deleted",
     run: (sid) => newChat(sid) },
+  { id: "thread", aliases: ["hide"], icon: "◫", kind: "ui", insert: "",
+    hint: "hide the chat thread up to now — the model keeps its whole context (the transcript is untouched; `/thread show` brings it back)",
+    run: (sid, arg) => ((arg || "").trim().toLowerCase() === "show" ? showThread(sid) : hideThread(sid)) },
   { id: "unlock", aliases: [], icon: "⏏", kind: "ui", insert: "",
     hint: "leave /plan or /spec mode: release the gate and forget that document",
     run: (sid) => docUnlock(sid) },
@@ -185,6 +188,7 @@ const _SLASH_RUN = {
   status: (sid) => openSessionStatus(sid),
   reset: (sid) => resetChat(sid),
   new: (sid) => newChat(sid),
+  thread: (sid, arg) => ((arg || "").trim().toLowerCase() === "show" ? showThread(sid) : hideThread(sid)),
   unlock: (sid) => docUnlock(sid),
   context: (sid) => openContextDetails(sid),   // 2026-11-22: `/context` runs the RH card
   models: () => openModelMenu(),               // 2026-11-28: `/models` opens the model picker
