@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=b8a318ff956573155b1c72ac2020a61aeaa2dcbaec975f3bacbdccb4884ce13c checks=36 justification: the ledger file now carries the rolling entries window beside the cumulative rollup (costs._save); the pin reads the rows from entries, same expectation, no check removed
 """ee219e3925f1 — the cost ledger names the CALLER (subagent role) beside the model.
 
 Operator request (2026-12-10, verbatim): *"nella scheda su budget vorrei vedere che
@@ -153,7 +154,10 @@ check("D1 a long role is truncated, never written raw",
 _path = costs.path(SID)
 check("E0 the ledger file exists", os.path.isfile(_path), _path)
 with open(_path, encoding="utf-8") as f:
-    _disk = json.load(f)
+    _doc = json.load(f)
+# The ledger file carries the rolling window beside the cumulative rollup
+# (`costs._save`), so the rows are `entries`; a bare list is the pre-rollup shape.
+_disk = _doc.get("entries") if isinstance(_doc, dict) else _doc
 check("E1 the role is PERSISTED on disk, not only in memory",
       any(c.get("role") == "researcher" for c in _disk), _disk[-1])
 

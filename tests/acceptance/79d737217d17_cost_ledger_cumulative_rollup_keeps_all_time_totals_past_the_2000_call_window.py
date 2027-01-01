@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""79d737217d17 — cost ledger cumulative rollup keeps all time totals past the 2000 call window
+
+WHY: `costs._save` wrote `led[-MAX_CALLS:]` (MAX_CALLS = 2000), so the ledger
+DROPPED every older row and `summarise` / `all_summary` summed only the surviving
+window. Measured on the operator's data home (2027-01-01): 6 session ledgers sat
+at exactly 2000 entries and `harness.cost{view:'telegram'}` answered
+"2000 call(s)" — the CAP, not the truth — so the 30-session total ($49.60 /
+19345 calls) was a sum of already-truncated files, and the same undercount
+reached `spent_today` (the daily money hard stop), `by_model` and
+`cost_per_success`.
+
+The fix: the same per-session JSON carries a CUMULATIVE rollup beside the rolling
+`entries` window; every append folds the row into the rollup BEFORE the slice, so
+nothing is lost. All-time numbers come from the rollup; a `timeframe` window still
+reads the retained entries and says so.
+
+  A  after 2500 appends the all-time total is ALL 2500 calls, not the 2000 cap
+  B  the retained window still honours MAX_CALLS (the file stays bounded)
+  C  a timeframe window still reads the retained entries, and says so
+  D  the file on disk carries the rollup beside the entries
+  E  a legacy ledger (bare list, no rollup) still reads and SAYS its all-time
+     numbers were derived from the retained rows
+  F  the cross-session total uses the rollup
+  G  spent_today (the daily money hard stop) is exact past the cap
+  H  the per-model breakdown and cost_per_success use the rollup
+  I  the whole-session `for_run` path reports the all-time truth
+
+Deterministic: temp dirs, $1/1M token prices, no model, no network, no server.
+Run: python3 tests/acceptance/79d737217d17_cost_ledger_cumulative_rollup_keeps_all_time_totals_past_the_2000_call_window.py
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="sf-roll-")
+os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(TMP, "cfg")
+os.environ["LONGRUN_DATA_DIR"] = os.path.join(TMP, "data")
+os.environ["LONGRUN_COSTS_DIR"] = os.path.join(TMP, "costs")
+os.environ["LONGRUN_DB"] = os.path.join(TMP, "events.db")
+# 1 USD / 1M tokens each way, so 1000 prompt tokens == $0.001 (a priced row).
+os.environ["LONGRUN_PRICES"] = '{"m": [1, 1]}'
+os.makedirs(os.environ["LONGRUN_COSTS_DIR"], exist_ok=True)
+sys.path.insert(0, os.path.join(REPO, "src"))
+
+from longrun.memory import lifecycle  # noqa: E402
+from longrun.model import costs  # noqa: E402
+
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
+
+
+N = 2500                      # well past MAX_CALLS (2000)
+PER = 0.001                   # 1000 prompt tokens at $1/1M
+SID = "roll-1"
+USAGE = {"prompt_tokens": 1000, "completion_tokens": 0}
+
+for _i in range(N):
+    costs.record(SID, "m", USAGE)
+
+s = costs.summary(SID, tail=5)
+check("A1 all-time calls sum ALL %d appends (not the %d cap)" % (N, costs.MAX_CALLS),
+      s.get("calls") == N, s.get("calls"))
+check("A2 all-time total_usd sums all %d calls" % N,
+      abs(float(s.get("total_usd") or 0) - N * PER) < 1e-6, s.get("total_usd"))
+check("A3 all-time tokens_in sum all %d calls" % N,
+      s.get("tokens_in") == N * 1000, s.get("tokens_in"))
+check("A4 the all-time read says the rollup was STORED, not derived",
+      s.get("rollup_basis") == "stored", s.get("rollup_basis"))
+
+check("B1 the retained window is still bounded by MAX_CALLS",
+      len(costs._load(SID)) == costs.MAX_CALLS, len(costs._load(SID)))
+_rec = s.get("recent") or []
+check("B2 `recent` comes from the retained window, newest first",
+      len(_rec) == 5
+      and float(_rec[0].get("ts") or 0) >= float(_rec[-1].get("ts") or 0),
+      len(_rec))
+
+win = costs.summary(SID, since=time.time() - 3600)
+check("C1 a timeframe window still reads the retained entries (the cap)",
+      win.get("calls") == costs.MAX_CALLS, win.get("calls"))
+check("C2 the window's usd is the retained rows' usd",
+      abs(float(win.get("total_usd") or 0) - costs.MAX_CALLS * PER) < 1e-6,
+      win.get("total_usd"))
+check("C3 a windowed read never claims to be the all-time rollup",
+      win.get("rollup_basis") == "window", win.get("rollup_basis"))
+
+with open(costs.path(SID), encoding="utf-8") as f:
+    disk = json.load(f)
+check("D1 the ledger file is an object carrying `entries` + `rollup`",
+      isinstance(disk, dict) and isinstance(disk.get("entries"), list)
+      and isinstance(disk.get("rollup"), dict), type(disk).__name__)
+check("D2 `entries` is the bounded window",
+      len(disk.get("entries") or []) == costs.MAX_CALLS,
+      len(disk.get("entries") or []))
+check("D3 the stored rollup counts every call",
+      int((disk.get("rollup") or {}).get("calls") or 0) == N,
+      (disk.get("rollup") or {}).get("calls"))
+check("D4 the stored rollup carries the usd",
+      abs(float((disk.get("rollup") or {}).get("usd") or 0) - N * PER) < 1e-6,
+      (disk.get("rollup") or {}).get("usd"))
+
+# ---- E: a ledger written BEFORE the rollup (a bare list) still reads ---------
+LEG = "legacy-1"
+_lrow = {"ts": time.time(), "model": "m", "prompt": 1000, "completion": 0,
+         "cached": 0, "cache_write": 0, "usd": PER, "src": "estimate",
+         "run": None, "status": "completed", "usage_basis": "reported"}
+with open(costs.path(LEG), "w", encoding="utf-8") as f:
+    json.dump([dict(_lrow) for _ in range(3)], f)
+ls = costs.summary(LEG)
+check("E1 a legacy bare-list ledger still reads (3 calls, $0.003)",
+      ls.get("calls") == 3 and abs(float(ls.get("total_usd") or 0) - 3 * PER) < 1e-6,
+      (ls.get("calls"), ls.get("total_usd")))
+check("E2 it SAYS the all-time numbers were DERIVED from the retained rows",
+      ls.get("rollup_basis") == "derived", ls.get("rollup_basis"))
+costs.record(LEG, "m", USAGE)
+ls2 = costs.summary(LEG)
+check("E3 the next append keeps the old rows AND stores a rollup",
+      ls2.get("calls") == 4 and ls2.get("rollup_basis") == "stored",
+      (ls2.get("calls"), ls2.get("rollup_basis")))
+with open(costs.path(LEG), encoding="utf-8") as f:
+    _ldisk = json.load(f)
+check("E4 the upgraded file holds the rollup beside the entries",
+      isinstance(_ldisk, dict) and len(_ldisk.get("entries") or []) == 4
+      and int((_ldisk.get("rollup") or {}).get("calls") or 0) == 4,
+      (_ldisk if not isinstance(_ldisk, dict) else
+       (len(_ldisk.get("entries") or []), (_ldisk.get("rollup") or {}).get("calls"))))
+
+# ---- F: the cross-session total ---------------------------------------------
+agg = costs.all_summary()
+check("F1 the cross-session total counts every stored call",
+      agg.get("calls") == N + 4, agg.get("calls"))
+check("F2 and its usd includes them all",
+      abs(float(agg.get("total_usd") or 0) - (N + 4) * PER) < 1e-6,
+      agg.get("total_usd"))
+
+# ---- G: the daily money hard stop reads the same truth ----------------------
+check("G1 spent_today counts every call made today, past the cap",
+      abs(costs.spent_today(SID) - N * PER) < 1e-6, costs.spent_today(SID))
+
+# ---- H: the per-model breakdown and cost_per_success ------------------------
+check("H1 by_model counts every call of the model",
+      ((s.get("by_model") or {}).get("m") or {}).get("calls") == N,
+      (s.get("by_model") or {}).get("m"))
+cps = costs.cost_per_success(SID, end=lifecycle.END_GOAL_REACHED)
+check("H2 cost_per_success's all-time spend is the rollup total",
+      abs(float(cps.get("total_usd") or 0) - N * PER) < 1e-6, cps.get("total_usd"))
+check("H3 and it counts every call", cps.get("calls") == N, cps.get("calls"))
+
+# ---- I: the whole-session run-cost path -------------------------------------
+fr = costs.for_run(SID, None)
+check("I1 the whole-session for_run path reports the all-time truth",
+      fr.get("calls") == N and abs(float(fr.get("usd") or 0) - N * PER) < 1e-6, fr)
+
+print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
+sys.exit(0 if all(RESULTS) else 1)
