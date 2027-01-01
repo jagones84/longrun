@@ -186,8 +186,12 @@ import inspect                                     # noqa: E402
 
 from longrun.core import api_v02                   # noqa: E402
 
+# 2027-01-01: `gated_call` is now a thin observability wrapper over
+# `_gated_call_impl` (a0587f9c), so the second door's injection lives in the
+# impl. The invariant — BOTH doors go through the ONE guarded helper — is the
+# sum over the body of each door, not over the wrapper's source text.
 sites = (inspect.getsource(api_v02.tool_action)
-         + inspect.getsource(api_v02.gated_call))
+         + inspect.getsource(api_v02._gated_call_impl))
 check("G1 both doors inject through the one guarded helper",
       sites.count("_inject_workspace(tool, args, workspace") == 2)
 check("G1 the helper skips object-field tools",

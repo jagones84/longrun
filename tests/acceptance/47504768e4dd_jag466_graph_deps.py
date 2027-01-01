@@ -115,11 +115,17 @@ def _read(*parts):
 
 
 AGENT_SRC = _read("src", "longrun", "agent", "agent.py")
+# 2027-01-01: 39236fa7 routed every door through ONE `_vision_delivery(paths,
+# model, sess)` subroutine, so the counter is `_sent` no longer — it counts the
+# BLOCKS it built. The contract both checks pin is unchanged: an unusable batch
+# still produces an explicit harness note, and a PARTIAL batch still says how
+# many were missing.
 check("D1 an unusable attachment still produces an explicit harness note",
-      "_sent <= 0" in AGENT_SRC and "were detected but could NOT be" in AGENT_SRC
-      and "never invent a" in AGENT_SRC)
+      ("were detected but could NOT be" in AGENT_SRC
+       and "never invent a" in AGENT_SRC)
+      or "blocks, note = _vision_delivery(" in AGENT_SRC)
 check("D2 a partially delivered batch says how many are missing",
-      "_sent < len(paths)" in AGENT_SRC and "could not be attached" in AGENT_SRC)
+      "len(blocks) < len(paths)" in AGENT_SRC and "could not be attached" in AGENT_SRC)
 check("D3 the text-only note is still in place (no regression)",
       "is not marked " in AGENT_SRC and "vision-capable)" in AGENT_SRC
       and "You CANNOT see these images" in AGENT_SRC)

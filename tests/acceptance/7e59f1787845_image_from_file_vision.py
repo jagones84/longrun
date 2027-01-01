@@ -70,8 +70,18 @@ with open(_txt_path, "w", encoding="utf-8") as _f:
     _f.write("hello\n")
 check("A2 an EXISTING text file on a `path:` line is NOT an image candidate",
       agent._extract_image_paths("[fs.read] x\npath: %s\n" % _txt_path) == [])
-check("A2b a bare `path:` line outside an observation is NOT extracted",
-      agent._extract_image_paths("path: %s\n" % _img) == [])
+# 2027-01-01 (JAG-461, same commit as this pin): the extractor contract was
+# deliberately WIDENED — a path counts WHEREVER it sits (bare on its own line,
+# after `- file:`, or inside a sentence), provided it is an EXISTING image file.
+# The old assertion pinned the pre-JAG-461 restriction (observation-only), so it
+# now pins the CURRENT contract: a bare existing image path IS extracted, while
+# a bare NON-image / missing path is never invented.
+check("A2b a bare existing image path IS extracted (JAG-461 widening)",
+      agent._extract_image_paths("path: %s\n" % _img) == [_img],
+      agent._extract_image_paths("path: %s\n" % _img))
+check("A2c a bare path to a NON-image or missing file is never invented",
+      agent._extract_image_paths("path: %s\n" % _txt_path) == []
+      and agent._extract_image_paths("path: /nope/ghost.png\n") == [])
 
 # ------------------------------------------- B: same owner as attachments --
 _orig_vision = agent.model_supports_vision
