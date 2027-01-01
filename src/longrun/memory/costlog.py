@@ -123,8 +123,12 @@ def list_all(scope=None, scope_id=None, model=None, since_ts=None,
         return [dict(r) for r in rows]
 
 
-def aggregate(scope=None, scope_id=None):
-    """Roll-up: total tokens, total cost (est or real per row), by_model, by_day."""
+def aggregate(scope=None, scope_id=None, since_ts=None, until_ts=None):
+    """Roll-up: total tokens, total cost (est or real per row), by_model, by_day.
+
+    `since_ts`/`until_ts` optionally bound the window (epoch seconds,
+    inclusive) — the cost tool reads both ledgers through the same window.
+    """
     with LOCK:
         c = _conn()
         where = []
@@ -135,6 +139,12 @@ def aggregate(scope=None, scope_id=None):
         if scope_id:
             where.append("scope_id=?")
             args.append(scope_id)
+        if since_ts is not None:
+            where.append("ts>=?")
+            args.append(float(since_ts))
+        if until_ts is not None:
+            where.append("ts<=?")
+            args.append(float(until_ts))
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         rows = c.execute(
             "SELECT model, SUM(tokens) AS tokens, "

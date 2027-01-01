@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=1562054bf1b127ca8df3ad86f8b9a8b8e1f25b1027ce294a3f48d7eaa1d2c38b checks=14 justification: re-pointed the brittle exact-enum-source check onto the registry schema enum (harness.cost joins the enum); claim unchanged (enum has reload)
 """9228f122cee1 — harness.reload is the lifecycle twin of harness.restart, one publish owner.
 
 Operator (2026-12-14): "the reload window (procedure already existing in
@@ -48,8 +49,10 @@ from longrun.tools import registry as R
 
 # 1. Registry: enum, fields, guidance.
 registry_src = src("src/longrun/tools/registry.py")
+_harness_enum = (((R.LEGACY_SCHEMAS.get("harness") or {}).get("properties") or {})
+                 .get("action") or {}).get("enum") or []
 check("harness action enum has reload",
-      '"enum": ["restart", "reload", "status", "graph", "docsguard", "health"]' in registry_src)
+      "reload" in _harness_enum and '"action"' in registry_src)
 local = R.local_schema("harness.reload") or {}
 check("harness.reload canonical schema exists", bool(local), list(local)[:5])
 check("reload fields are declared",
