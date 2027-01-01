@@ -427,6 +427,13 @@ def handle(handler, method, path, qs, body):
                 labels=data.get("labels"), priority=data.get("priority", 0)))
         if path == "/api/jobs/wake":   # JAG-292: sweep blocked jobs on demand
             return _json(handler, 200, jobs_mod.JOBS.wake())
+        if path == "/api/jobs/prune":
+            # 2027-01-01 (operator: "when are they supposed to be deleted as
+            # objects?"): the retention sweep on demand — the store's only bulk
+            # deletion door. `days` overrides `config/jobs.yaml →
+            # jobs.retention_days` for THIS call only; absent = the config.
+            from longrun.orchestrate import job_retention as _job_retention
+            return _json(handler, 200, _job_retention.prune(days=data.get("days")))
         if path.startswith("/api/jobs/") and path.endswith("/dispatch"):
             jid = path[len("/api/jobs/"):-len("/dispatch")]
             return _json(handler, 200, jobs_mod.JOBS.dispatch(jid))

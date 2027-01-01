@@ -812,6 +812,10 @@ python3 forge.py jobs run J12
 # the workers run in dependency order (the end of JX starts JY automatically)
 python3 forge.py jobs new "two dependent steps" --agents A54,A50,A52 --coordinator A54 \
   --deps '{"A52": ["A50"]}' --mode run
+# retention: reap FINISHED jobs (done/partial/error) — the config window, or --days N.
+# Work in flight is never touched; a job whose whole crew was released goes at any age.
+python3 forge.py jobs prune
+python3 forge.py jobs prune --days 7
 python3 forge.py routines new "check the feed" --agent A25 --every 3600
 python3 forge.py roles set --session A25 --text "You are the docs lead."
 ```
