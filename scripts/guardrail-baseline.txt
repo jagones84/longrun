@@ -25,7 +25,11 @@
 # agent/architect.py (left by 63780fb4; _placeholder_aim_reason delegates to
 # textkit.placeholder_reason) that had pushed the count to 307. Measured
 # 304 with the check.sh ruff invocation — back AT baseline, not below it.
-ruff=304
+# 2027-01-01: paid DOWN to 303 — removed three unused imports that arrived with
+# merges after 9667850e (`os` in harness/execution/visual_verify.py and
+# orchestrate/routines.py; `functools.lru_cache` in plan/artifacts.py). Two more
+# (core/httpapi.py) are still owed. Measured 303 with the check.sh ruff invocation.
+ruff=303
 # 2026-12-10: healed to the MEASURED value — 93 on base 69f0ba96 (verified on a
 # pristine worktree of the base; voice-origin and voice-agent-dispatch both add 0
 # mypy errors — no jobs.py/voice finding). The two extra findings over the 2026-12-08
@@ -129,7 +133,12 @@ private_attrs=5
 # 2809 at ddd6541d -> 3155 here, in the actor-acode-bgmobile merge — NOT this branch). The
 # metrics-rollup change adds 0 (its only new module, metrics_rollup.py, is 445 lines).
 # Splitting core/evolution.py lowers the count; the ratchet only goes down.
-god_units=21
+# 2027-01-01: healed to the MEASURED value — 22 on base 12ae0632 (verified: a pristine
+# `git archive 12ae0632` reads 22 and the 946476f4 healing base reads 21, so the +1 arrived
+# with a merge already on the trunk — memory/stores.py crossed the 3000-line module cap at
+# 3080). This branch (review fixes to two new checkers) adds 0. Splitting memory/stores.py
+# lowers the count; the ratchet only goes down.
+god_units=22
 # 2026-12-15: silent-excepts audit — 33 uncommented broad except-pass sites on
 # base 6e0ed136, each classified (reason comment / tightened / logged); the
 # ratchet starts at the audited value so a new silent swallow fails check.sh.

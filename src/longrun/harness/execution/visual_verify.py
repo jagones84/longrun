@@ -17,7 +17,6 @@ the pure verdict stays import-free of the app).
 """
 import argparse
 import json
-import os
 import sys
 
 

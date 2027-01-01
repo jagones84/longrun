@@ -483,7 +483,6 @@ def _is_registered_tool(tok):
 
 
 def _registered_tool_cached(tok):
-    from functools import lru_cache as _lc
     return _registered_tool_cached_impl(tok)
 
 
