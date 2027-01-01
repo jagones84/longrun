@@ -145,6 +145,20 @@ html = _read("docs/diagrams/page.html")
 check("C1 the HTML doctype is restored to the top, stamp right after it",
       html.startswith("<!DOCTYPE html>\n<!-- arch-stamp:"), html[:160])
 
+# ---- D) the gate itself: extension kinds + decl-at-offset-0 ----------------
+check("D1 .md/.txt/extensionless never carry a hoistable declaration",
+      not docreview._may_carry_decl("a/b.md", MD)
+      and not docreview._may_carry_decl("a/b.txt", MD)
+      and not docreview._may_carry_decl("a/b", MD))
+check("D2 .SVG/.HTML/.xhtml/.xml (any case) may carry one",
+      docreview._may_carry_decl("a/b.SVG", MD)
+      and docreview._may_carry_decl("a/b.HTML", MD)
+      and docreview._may_carry_decl("a/b.xhtml", MD)
+      and docreview._may_carry_decl("a/b.xml", MD))
+check("D3 text opening with a declaration at offset 0 may carry one",
+      docreview._may_carry_decl("a/b", '<!DOCTYPE html>\n<html/>\n')
+      and docreview._may_carry_decl("", '\ufeff<?xml version="1.0"?>\n<svg/>\n'))
+
 print("---")
 print("docreview-md-guard-pin: %d/%d PASS" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

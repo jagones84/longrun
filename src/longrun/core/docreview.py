@@ -359,7 +359,8 @@ def _may_carry_decl(rel, text):
     declaration in prose (autodebug 20270101-0205: docs/ARCHITECTURE.md)
     must never lose that literal to the top of the file.
     """
-    if rel and rel.rsplit(".", 1)[-1].lower() in ("svg", "html", "htm", "xml"):
+    ext = os.path.splitext(os.path.basename(rel or ""))[1].lower().lstrip(".")
+    if ext in ("svg", "html", "htm", "xhtml", "xml"):
         return True
     start = 1 if text[:1] == "\ufeff" else 0
     return _decl_end_at(text, start) != -1
