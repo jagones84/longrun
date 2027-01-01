@@ -48,7 +48,12 @@ def check(name, ok, detail=""):
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
 
-work = tempfile.mkdtemp(prefix=".tmp-e1eecf-", dir=REPO)
+# janitor 2027-01-01 (autodebug 20270101-0507): mint the fixture under the
+# gitignored scratch home, never the checkout root (a killed process used to
+# leave untracked `.tmp-e1eecf-*` debris in the shared tree).
+_SCRATCH = os.path.join(REPO, ".longrun", "scratch")
+os.makedirs(_SCRATCH, exist_ok=True)
+work = tempfile.mkdtemp(prefix=".tmp-e1eecf-", dir=_SCRATCH)
 
 
 def edit(text, search, replace, **extra):

@@ -22,6 +22,10 @@ import tempfile
 import threading
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# janitor 2027-01-01 (autodebug 20270101-0507): the scratch home for fixtures
+# that must live under the repo root (gitignored — never dirty the checkout).
+_SCRATCH = os.path.join(REPO, ".longrun", "scratch")
+os.makedirs(_SCRATCH, exist_ok=True)
 tmp = tempfile.mkdtemp(prefix="sf-195-")
 atexit.register(lambda: shutil.rmtree(tmp, ignore_errors=True))
 os.environ["LONGRUN_CONFIG_DIR"] = os.path.join(tmp, "cfg")
@@ -56,7 +60,10 @@ def wsdir(name):
     """A workspace under an allowed root, OUTSIDE the checkout (JAG-534)."""
     # 2026-12-05: inside the checkout — beside-the-repo fixtures fail in a
     # worktree/clean clone, whose parent is not an allow-list root (d53b00829962's note).
-    p = tempfile.mkdtemp(prefix="sf-v195-%s-" % name, dir=REPO)
+    # janitor 2027-01-01 (autodebug 20270101-0507): under `.longrun/scratch`
+    # (gitignored), never the checkout root — atexit cleanup cannot run when the
+    # battery kills the process, and the debris blocked merges on the shared tree.
+    p = tempfile.mkdtemp(prefix="sf-v195-%s-" % name, dir=_SCRATCH)
     atexit.register(lambda: shutil.rmtree(p, ignore_errors=True))
     return p
 

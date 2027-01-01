@@ -265,7 +265,12 @@ from longrun.tools import tools as _tools  # noqa: E402
 # the checkout — `<repo>/data` no longer exists and must not be recreated.
 # 2026-12-05: inside the checkout — the only guaranteed allow-list root is `.`;
 # beside-the-repo fixtures fail in a worktree/clean clone (see d53b00829962's note).
-_ws = tempfile.mkdtemp(prefix="sf-v183ws-", dir=REPO)
+# janitor 2027-01-01 (autodebug 20270101-0507): under `.longrun/scratch`
+# (gitignored), never the checkout root — atexit cleanup cannot run when the
+# battery kills the process, and the debris blocked merges on the shared tree.
+_SCRATCH = os.path.join(REPO, ".longrun", "scratch")
+os.makedirs(_SCRATCH, exist_ok=True)
+_ws = tempfile.mkdtemp(prefix="sf-v183ws-", dir=_SCRATCH)
 atexit.register(lambda: shutil.rmtree(_ws, ignore_errors=True))
 _rp, _rerr = _reg.resolve_path("HELLO.txt", _reg.tool_spec("fs.write")["roots"],
                                base=_ws)
