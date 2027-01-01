@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=0354f9c0696d642dbec93297c84e9cd61ee73b6eb7bef6d363c27ffa27793c5f checks=9 justification: prompts.py doctrine (pin-design mandate): tool trust now requires a BEHAVIOURAL pin; the frozen phrase follows the deliberate prompt change
 """9ed81e7c03e3 — the prompt hardcodes the autogoal sweep + the tool-trust rule
 
 WHY: operator spec Prompt-AI §4 (autogoal sweep: fix clarity/hygiene/
@@ -53,7 +54,7 @@ check("A4 the sweep is scoped OFF user-visible behaviour changes",
 check("B1 ENGINEERING_POLICY says a tool is trusted only after a session exercises it",
       "SESSION exercises it" in ENG)
 check("B2 it also requires a deterministic pin",
-      "AND a deterministic pin covers it" in ENG)
+      "AND a deterministic BEHAVIOURAL pin covers it" in ENG)
 
 # the two rules REACH the assembled prompt (not only the constant)
 try:

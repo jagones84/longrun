@@ -195,6 +195,16 @@ if [ "$FAIL" = 0 ]; then
   fi
 fi
 
+# 10) pin warnings (2027-01-01, pin-design mandate) — NEVER a gate: an
+#     unrecorded re-pin in the working tree and a NEW pin in the
+#     text-freeze shape are flagged here so they are VISIBLE at the one
+#     moment they can still be cheaply corrected, but drift adjudication
+#     is a batch act (forge.py pins), not a check.sh fire. The verdict
+#     below is unchanged by anything this section prints.
+echo "-- pin warnings (non-blocking) --------------------------------"
+python3 scripts/pin_lanes.py --worktree-flags 2>/dev/null || true
+python3 scripts/pin_authoring_lint.py 2>/dev/null || true
+
 echo "---------------------------------------------------------------"
 if [ "$FAIL" = 0 ]; then echo "guardrail: PASS"; else echo "guardrail: FAIL"; fi
 exit "$FAIL"

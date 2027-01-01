@@ -24,6 +24,13 @@ def main(argv):
     if "--quarantine-stems" in argv:
         print(" ".join(pin_lib.quarantine_stems(accdir)))
         return 0
+    if "--worktree-flags" in argv:
+        # check.sh's fast half of the re-pin audit: expectation changes in
+        # the working tree that no REPIN-LOG record covers.
+        for rel, h in pin_lib.worktree_pin_changes(REPO):
+            print("pin-audit: WARN unrecorded re-pin in %s (diff %s...) — "
+                  "bless it via forge.py pins repin --accept" % (rel, h[:12]))
+        return 0
     if "--counts" in argv:
         q = sum(1 for v in table.values() if v[0] == pin_lib.LANE_QUARANTINE)
         print("gate=%d quarantine=%d total=%d" % (len(table) - q, q, len(table)))
