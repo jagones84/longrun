@@ -93,11 +93,18 @@ try:
     _real = rllm.urllib.request.urlopen
     try:
         rllm.urllib.request.urlopen = lambda *a, **k: None
-        check("A0a offline: a STUBBED opener still reaches the probe (no socket involved)",
-              rllm._offline() is False, rllm._offline())
+        # NOT opted in: swapping the opener is NOT enough to lift the guard —
+        # inferring it from the installed object would let a wrapper open a
+        # real socket under LONGRUN_OFFLINE=1 (review finding).
+        check("A0a offline: a bare opener swap does NOT lift the guard",
+              rllm._offline() is True, rllm._offline())
+        with rllm.stubbed_network():
+            check("A0b offline: an EXPLICIT stubbed_network() lifts it",
+                  rllm._offline() is False, rllm._offline())
+        check("A0c the opt-in is scoped (guard is back outside the block)",
+              rllm._offline() is True)
     finally:
         rllm.urllib.request.urlopen = _real
-    check("A0b offline: the REAL opener is still refused", rllm._offline() is True)
 
     out, hits = _no_network(lambda: rllm.model_supports_vision("local:some-local-model"))
     check("A1 offline: a local model's vision probe opens NO socket",
