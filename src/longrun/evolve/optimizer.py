@@ -1186,8 +1186,49 @@ def _log_run(sid, proposal):
                "proposal": proposal}
         with open(OPTIMIZER_LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps(row, sort_keys=True) + "\n")
+        _trim_log()
     except OSError:
         pass
+
+
+def _trim_log(keep=None):
+    """Bound the optimizer log to its newest `optimizer_log_keep` rows.
+
+    2027-01-01 (operator: *"review lifecycle of all informatic objects that can be
+    created in the app"*): the log had NO bound — one row per optimizer run, i.e.
+    per turn, and the live home carried 966 of them. Every other store in the app
+    is capped (`events_keep`, `cost_retention_days`, `memory_max_records`,
+    `TRASH_KEEP`); this one, and `memory_attribution.json`, were the two that only
+    grew. `keep=None` reads the config; an unreadable OR non-positive value falls
+    back to the shipped 2000 (never to "keep nothing"). Rewritten only when it is
+    over the bound, through the same atomic temp+replace every writer uses. Never
+    raises; returns the number of rows dropped.
+    """
+    limit = keep
+    if limit is None:
+        try:
+            from longrun.model import context_limits as _ctx
+            limit = _ctx.limit("optimizer_log_keep")
+        except Exception:  # noqa: BLE001 — an unreadable policy keeps the default
+            limit = 0
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 0
+    if limit <= 0:
+        limit = 2000
+    try:
+        with open(OPTIMIZER_LOG, encoding="utf-8") as f:
+            rows = f.readlines()
+        if len(rows) <= limit:
+            return 0
+        tmp = OPTIMIZER_LOG + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.writelines(rows[-limit:])
+        os.replace(tmp, OPTIMIZER_LOG)
+        return len(rows) - limit
+    except OSError:
+        return 0
 
 
 def read_runs(limit=20):

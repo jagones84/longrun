@@ -64,6 +64,38 @@ def _save(data):
         pass
 
 
+def _keep():
+    """The ledger's bound (`config/tools.yaml → limits.attribution_keep`)."""
+    try:
+        from longrun.model import context_limits as _ctx
+        n = int(_ctx.limit("attribution_keep"))
+        return n if n > 0 else 5000
+    except Exception:  # noqa: BLE001 — an unreadable policy keeps the shipped bound
+        return 5000
+
+
+def _prune(data):
+    """Keep the newest `attribution_keep` records by last use (2027-01-01).
+
+    Operator: *"review lifecycle of all informatic objects that can be created in
+    the app"*. This ledger had NO bound at all — one record per memory id ever
+    RETRIEVED, and a memory that was invalidated or purged never left it: 891
+    records on the live home, growing with every turn, for a store whose live
+    memory set is itself bounded (`memory_max_records`). The weakest evidence (the
+    least recently used) goes first; the running `_total` counter survives. Below
+    the bound the dict is returned UNTOUCHED, so nothing is reshuffled needlessly.
+    """
+    limit = _keep()
+    rows = [(k, v) for k, v in data.items() if k != "_total" and isinstance(v, dict)]
+    if len(rows) <= limit:
+        return data
+    rows.sort(key=lambda kv: float(kv[1].get("last_used") or 0.0), reverse=True)
+    out = {k: v for k, v in rows[:limit]}
+    if "_total" in data:
+        out["_total"] = data["_total"]
+    return out
+
+
 def note(injected, used, ts=None):
     """Record one turn's evidence: `injected` ids, and the subset `used`.
 
@@ -84,11 +116,15 @@ def note(injected, used, ts=None):
             if not isinstance(rec, dict):
                 rec = {"uses": 0, "helped": 0}
             rec["uses"] = int(rec.get("uses") or 0) + 1
+            # stamped on EVERY note (not only on a help): the retention rule
+            # ("keep the most recently used") needs a clock on every record.
+            rec["last_used"] = round(now, 3)
             if mid in hit:
                 rec["helped"] = int(rec.get("helped") or 0) + 1
                 rec["last_helped"] = round(now, 3)
             data[mid] = rec
         data["_total"] = int(data.get("_total") or 0) + len(ids)
+        data = _prune(data)
         _save(data)
     return {mid: data.get(mid) for mid in ids}
 

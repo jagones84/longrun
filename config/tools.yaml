@@ -519,6 +519,14 @@ limits:
   # (model/costs.py) and the embedding ledger (memory/costlog.py) each carried the
   # same `RETENTION_DAYS = 30`; both read this key live now.
   cost_retention_days: 30         # days of per-session / embedding cost history kept
+  # 2027-01-01 (operator: "review lifecycle of all informatic objects that can be
+  # created in the app"): the two self-improvement ledgers were the only stores with
+  # NO bound at all. Both are written on a turn and read by an improvement pass —
+  # `evolve/optimizer.py` keeps the newest N runs, `memory/attribution.py` the
+  # newest N records by last use. Live before the fix: 966 optimizer rows, 891
+  # attribution records, both growing with every turn.
+  optimizer_log_keep: 2000        # optimizer run rows kept (`optimizer_runs.jsonl`)
+  attribution_keep: 5000          # attribution records kept (`memory_attribution.json`)
   feed_events_max: 800            # events one /api/feed response may carry
   prune_batch: 50000              # rows deleted per prune transaction
   # Max CHARS of ONE tool-card body (the `output`/`result` a card shows). Above it

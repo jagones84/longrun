@@ -777,6 +777,10 @@ SECTIONS = [
             # 2026-12-18: ONE home for both cost ledgers' retention
             # (`model/costs.py`, `memory/costlog.py`), read live via context_limits.
             _i("limits.cost_retention_days", "cost history kept (days)", 1, 3650),
+            # 2027-01-01: the two self-improvement ledgers got their bound (they were
+            # the only stores that grew with every turn and never shed a row).
+            _i("limits.optimizer_log_keep", "optimizer runs kept", 10, 1000000),
+            _i("limits.attribution_keep", "memory attribution records kept", 10, 1000000),
             _i("limits.fs_edit_max_edits", "edits per call", 1, 10000),
             _b("limits.fs_edit_stale_guard", "refuse a stale edit"),
             # 2026-12-31 (tool-efficiency): serve a plain read-only `shell`

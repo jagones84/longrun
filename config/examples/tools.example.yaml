@@ -146,6 +146,8 @@ limits:
   events_keep: 200000
   events_prune_secs: 900.0
   cost_retention_days: 30
+  optimizer_log_keep: 2000
+  attribution_keep: 5000
   feed_events_max: 800
   prune_batch: 50000
   tool_event_max: 4000
