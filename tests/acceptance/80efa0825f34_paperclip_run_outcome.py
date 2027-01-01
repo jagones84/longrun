@@ -56,8 +56,13 @@ check("test_step_limit_is_not_completed",
       res.get("termination") == "max_steps", res.get("termination"))
 
 # --- repeated-action guard ---------------------------------------------------
+# 2027-01-01: the guard NUDGES on the first verbatim repeat and only stops on the
+# post-nudge repeat (commit 1b067dbc, pin 6352140d9b35) — a refusal is feedback,
+# not spin. Two identical actions therefore END the script after the nudge
+# (`completed`); the no_progress stop needs the THIRD one.
 res = API.agent_run_v2("goal C", max_steps=4,
                        script=[{"action": "note", "detail": "same"},
+                               {"action": "note", "detail": "same"},
                                {"action": "note", "detail": "same"}])
 check("test_repeated_action_is_no_progress",
       res.get("termination") == "no_progress", res.get("termination"))
@@ -114,7 +119,10 @@ try:
           "obs:a" in str(((res.get("trace") or [{}])[0]).get("observation"))
           and "obs:b" in str(((res.get("trace") or [{}])[0]).get("observation")))
     _calls.clear()
-    res = API.agent_run_v2("goal H", max_steps=4, script=[_BATCH_AB, _BATCH_AB])
+    # same nudge-then-stop contract as the single-action lane: the second
+    # identical batch is ANSWERED BY A NUDGE (never re-executed), the third stops.
+    res = API.agent_run_v2("goal H", max_steps=5,
+                           script=[_BATCH_AB, _BATCH_AB, _BATCH_AB])
     check("the SAME batch twice is still `no_progress` (guard kept)",
           res.get("termination") == "no_progress" and len(_calls) == 2,
           (res.get("termination"), len(_calls)))
