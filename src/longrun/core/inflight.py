@@ -733,14 +733,16 @@ def _continue_turnstate(sid, state):
                 # reads THIS turn's journal rows. Without it the resumed path
                 # re-scanned the last 600 journal rows as if they were today's
                 # failures — the recurring-voice generator (one-entity-one-state).
-                _since = None
+                _call_kw = {}
                 try:
                     _since = float((state or {}).get("started_ts")
-                                   or (state or {}).get("ts") or 0) or None
+                                   or (state or {}).get("ts") or 0)
+                    if _since > 0:
+                        _call_kw["since"] = _since
                 except (TypeError, ValueError):
-                    _since = None
+                    pass
                 _httpapi.continue_remains_after_turn(
-                    _resumed_sess, result=_resumed_result, since=_since)
+                    _resumed_sess, result=_resumed_result, **_call_kw)
             except Exception:  # noqa: BLE001
                 pass
 

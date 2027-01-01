@@ -646,6 +646,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/RESEARCH-frontier-harnesses-2026-12-29.md](docs/RESEARCH-frontier-harnesses-2026-12-29.md) | the 2026-12-29 frontier survey |
 | [docs/RESEARCH-frontier-harnesses-2027-01-01.md](docs/RESEARCH-frontier-harnesses-2027-01-01.md) | the 2027-01-01 frontier survey (governed memory writes, prefix-cache stability) |
 | [docs/ORCHESTRATION-PARITY-2026-12-05.md](docs/ORCHESTRATION-PARITY-2026-12-05.md) | plan-first, parallel fan-out and the honest close (spec + evidence) |
+| [docs/ONE-ENTITY-ONE-STATE-AUDIT-2027-01-01.md](docs/ONE-ENTITY-ONE-STATE-AUDIT-2027-01-01.md) | the class audit behind the one-entity-one-truth state-machine invariant |
 | [GLOSSARY.md](GLOSSARY.md) | the domain vocabulary — the shared names |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | the judgement-call standards the reviewer enforces |
 | [docs/adr/](docs/adr/) | the decisions that are hard to reverse, with the alternative rejected |

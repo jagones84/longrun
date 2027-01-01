@@ -143,7 +143,7 @@ def subjob_transition(jid, sub_id, state, event="", **fields):
             if not isinstance(s, dict):
                 return
             out["state"] = apply_transition(s, state, event, **fields)
-        _jobs.JOBS.update_row(jid, _fn)
+        _jobs.JOBS._update(jid, _fn)
         if out["state"]:
             try:
                 from longrun.core.events import publish as _publish
@@ -293,13 +293,36 @@ def turn_parked(sid):
 def _parked_reply(sid, subjob):
     """The resumed parked turn's reply, anchored on its own subjob message."""
     try:
-        from longrun.orchestrate import job_overlay as _jo
+        from longrun.orchestrate import jobs as _jobs
         from longrun.core import server as _srv
         msgs = (_srv.load_session(sid) or {}).get("messages") or []
-        tail = _jo.turn_tail(msgs, 0, "", subjob)
-        return _jo.best_reply(tail) or ""
+        return _jobs.JOBS._best_reply(_jobs.JOBS._turn_tail(msgs, 0, "", subjob)) or ""
     except Exception:  # noqa: BLE001 — an unreadable session is "no reply"
         return ""
+
+
+def boot_parked_subjobs(job, sessions):
+    """Mark every PARKED subjob of a boot-reconcile job; return its parked agents.
+
+    A parked child turn is a SUSPENSION, not a closure (mandate 2027-01-01): the row
+    records `parked`, the receipt stays, no redelivery is made — boot's
+    `inflight.recover` continues the same turn and `watch_parked_subjob` concludes
+    it ONCE. Pure over the caller's loaded job record (the reconcile saves it).
+    """
+    parked = set()
+    for sub in (job.get("subjobs") or {}).values():
+        if not isinstance(sub, dict):
+            continue
+        aid = str(sub.get("agent") or "")
+        st = str(sub.get("status") or "")
+        sid = (sessions or {}).get(aid) or ""
+        if st == "parked" or (
+                st in ("running", "retrying", "delivered", "pending")
+                and turn_parked(sid)):
+            apply_transition(sub, "parked",
+                             "boot: parked child continues (no redelivery)")
+            parked.add(aid)
+    return parked
 
 
 def watch_parked_subjob(jid, aid, sid, sub_id):
@@ -344,20 +367,20 @@ def watch_parked_subjob(jid, aid, sid, sub_id):
                 if steps:
                     reason = "%d open step(s): %s" % (len(steps), "; ".join(steps[:5]))
             if turn_status == "DONE":
-                _JOBS.update_row(jid, lambda j: j.setdefault("runs", {}).__setitem__(
+                _JOBS._update(jid, lambda j: j.setdefault("runs", {}).__setitem__(
                     aid, {"state": "done", "result": out,
                           "ended": round(time.time(), 3)}))
                 subjob_transition(jid, sub_id, "done",
                                   "parked turn resumed and finished", result=out)
             else:
                 err = reason or "worker did not finish"
-                _JOBS.update_row(jid, lambda j, _err=err: j.setdefault(
+                _JOBS._update(jid, lambda j, _err=err: j.setdefault(
                     "runs", {}).__setitem__(
                     aid, {"state": "failed", "error": _err, "result": out,
                           "ended": round(time.time(), 3)}))
                 subjob_transition(jid, sub_id, "failed",
                                   "parked turn resumed and failed", error=err, result=out)
-                _JOBS.log_escalation(jid, aid, sid, sub_id, turn_status, err, retry=False)
+                _JOBS._log_escalation(jid, aid, sid, sub_id, turn_status, err, retry=False)
             return
     except Exception:  # noqa: BLE001 — a watcher must never kill the job thread
         return

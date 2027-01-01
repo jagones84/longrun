@@ -31,11 +31,11 @@ from longrun.util.dag import validate as _dag_validate    # G3: pre-schedule top
 from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was local, JAG-533)
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
-from longrun.orchestrate import job_overlay
 from longrun.orchestrate.job_overlay import live_overlay
 from longrun.orchestrate import receipts
 from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
+from longrun.util.provenance import strip_sender as _strip_sender
 
 _LOCK = threading.RLock()
 #: Jobs this PROCESS already re-armed after a restart. Boot reconcile idempotence:
@@ -71,10 +71,7 @@ def _drain_requested():
         return False
 
 
-def drain_requested():
-    """Public boundary of the drain flag (receipts' parked watcher reads it)."""
-    return _drain_requested()
-
+drain_requested = _drain_requested      # public boundary (receipts' parked watcher)
 
 
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
@@ -1594,25 +1591,9 @@ class JobRegistry:
                 job["resumed_after_restart"] = {"at": now,
                                                 "reason": INTERRUPTED_BY_RESTART}
                 revived = set()
-                # A subjob whose child turn PARKED is a SUSPENSION, not a closure
-                # (mandate 2027-01-01): the state stays `parked`, its receipt stays,
-                # no new delivery is ever made — the parked turn is continued by
-                # boot's `inflight.recover` and `watch_parked_subjob` concludes it ONCE.
+                # A PARKED child keeps its receipt and checkpoint; boot continues it.
                 _sessions = self._live_sessions(job) or {}
-                parked_agents = set()
-                for _sub_id, sub in (job.get("subjobs") or {}).items():
-                    if not isinstance(sub, dict):
-                        continue
-                    _aid = str(sub.get("agent") or "")
-                    _st = str(sub.get("status") or "")
-                    _sid_sub = _sessions.get(_aid) or ""
-                    if _st == "parked" or (
-                            _st in ("running", "retrying", "delivered", "pending")
-                            and receipts.turn_parked(_sid_sub)):
-                        receipts.apply_transition(
-                            sub, "parked",
-                            "boot: parked child continues (no redelivery)")
-                        parked_agents.add(_aid)
+                parked_agents = receipts.boot_parked_subjobs(job, _sessions)
                 for aid, run in (job.get("runs") or {}).items():
                     if not isinstance(run, dict):
                         continue
@@ -1795,6 +1776,19 @@ class JobRegistry:
         return best or text
 
     @staticmethod
+    def _best_reply(messages):
+        """The most substantial assistant reply of a TURN (JAG-303).
+
+        A turn can END with a short harness-prompted summary ("report the RESULT
+        you already have") AFTER the real deliverable. Returning the LAST message
+        therefore lost the work — a job aim asking for content got back a one-line
+        description of it. The longest assistant message is the one carrying the
+        deliverable. Shared with the `dispatch` path via `stores.turn_reply`.
+        """
+        from longrun.memory import stores
+        return stores.turn_reply(messages, longest=True)
+
+    @staticmethod
     def _close_open_todos(sid):
         """JAG-303: mark the current plan's open steps DONE once the team has run.
 
@@ -1914,8 +1908,8 @@ class JobRegistry:
         # teammate may be in the middle of an operator turn when the job starts,
         # so that count landed BEFORE the other turn's reply and the job would
         # report someone else's work as its own.
-        reply = job_overlay.best_reply(job_overlay.turn_tail(
-            s.get("messages") or [], before, sender, subjob, sent=message))
+        reply = self._best_reply(self._turn_tail(s.get("messages") or [], before,
+                                                 sender, subjob, sent=message))
         return self._note_cost(jid, sid, reply)
 
     @staticmethod
@@ -2014,6 +2008,32 @@ class JobRegistry:
                                      "output_excerpt": out[:200]})
         except Exception:  # noqa: BLE001 — feedback is additive, never fails a job
             pass
+
+    @staticmethod
+    def _turn_tail(messages, before, sender, subjob, sent=None):
+        """This turn's messages: from ITS OWN user message, else from `before`.
+
+        5146ea684a88: the coordinator's plan and synthesis turns carry NO `sender` /
+        `subjob` (they are not a delegation to a teammate), so they used to fall
+        back to `messages[before:]` — and `before` is captured BEFORE the worker
+        takes the turn lock. With an operator turn in flight on that session the
+        slice started inside the operator's turn, and the length-based reply pick
+        could record the operator's answer as the job's plan or deliverable.
+        The turn's own user message carries the EXACT text this call sent, so that
+        text is the anchor when nothing else identifies the turn.
+        """
+        for i in range(len(messages) - 1, -1, -1):
+            m = messages[i] or {}
+            if m.get("role") != "user":
+                continue
+            meta = m.get("meta") or {}
+            if subjob and meta.get("subjob") == subjob:
+                return messages[i:]
+            if not subjob and sender and meta.get("sender") == sender:
+                return messages[i:]
+            if sent and _strip_sender(m.get("content") or "") == _strip_sender(sent):
+                return messages[i:]
+        return messages[before:]
 
     def _run(self, jid):
         from longrun.agent import agents as agents_mod
@@ -2499,9 +2519,7 @@ class JobRegistry:
                 if len(running) >= cap:
                     break
                 sub = _sub_of(aid)
-                # A PARKED subjob is a suspension, not a closure: no new delivery,
-                # no retry — a watcher reads the child's durable state and concludes
-                # the subjob ONCE when the continued turn ends.
+                # PARKED: no delivery, no retry — watcher concludes ONCE.
                 _row = (((self.get(jid) or {}).get("subjobs") or {})
                         .get(str((sub or {}).get("id") or "")) or {})
                 if str(_row.get("status") or "") == "parked":
@@ -2740,14 +2758,6 @@ class JobRegistry:
         except Exception:  # noqa: BLE001
             return None
 
-    def log_escalation(self, jid, aid, sid, sub_id, status, reason, retry=False):
-        """Public boundary of the escalation record (receipts concludes a parked unit)."""
-        return self._log_escalation(jid, aid, sid, sub_id, status, reason, retry)
-
-    def update_row(self, jid, fn):
-        """Public boundary of the durable job-row patch (the state-machine home writes)."""
-        return self._update(jid, fn)
-
     def _log_escalation(self, jid, aid, sid, sub_id, status, reason, retry):
         """JAG-337: record in BOTH chats that a subjob could not be finished.
 
@@ -2939,10 +2949,7 @@ class JobRegistry:
             if status == "DONE":
                 break
             if _drain_requested() or turn_parked:
-                # The turn PARKED (the shutdown boundary, or a wait that suspended
-                # at the boundary): a park is a STATE of the subjob, never a
-                # closure — record it and do NOT retry (a retry would double the
-                # lane; boot continues the parked turn and concludes it ONCE).
+                # PARKED is a STATE, never a closure: record it, never retry.
                 deferred = True
                 break
             # 2026-12-08: a PERMANENT refusal ends the attempts HERE. Only transient
@@ -2965,10 +2972,7 @@ class JobRegistry:
                        "`STATUS: DONE`, or `STATUS: BLOCKED: <why>` if it is truly impossible."
                        % (sub_id or "-", reason or "incomplete"))
         if deferred:
-            # The drain/park owns this turn: the subjob is PARKED (open, the receipt
-            # stays), so boot continues the same turn — zero redelivery and one
-            # conclusion. A drain requested BEFORE any turn parked leaves `running`
-            # untouched for `reconcile()` to revive.
+            # Parked is open (receipt stays): boot continues the same turn, once.
             if sub_id and (turn_parked or _drain_requested()):
                 receipts.subjob_transition(jid, sub_id, "parked",
                                            "turn parked at shutdown boundary")

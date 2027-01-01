@@ -100,10 +100,10 @@ check("B2 without since the old failure leaked in — the bug the fix closes",
 with open(os.path.join(REPO, "src", "longrun", "core", "inflight.py"),
           encoding="utf-8") as f:
     _src = f.read()
-_idx = _src.index("continue_remains_after_turn(")
-_tail = _src[_idx:_idx + 400]
+_idx = _src.rindex("continue_remains_after_turn(")
+_tail = _src[_idx:_idx + 300]
 check("B3 the restart-resumed close passes the turn's real since",
-      "since=_since" in _tail and "_since = float(" in _src, _tail[:200])
+      '**_call_kw' in _tail and '["since"] = _since' in _src, _tail[:200])
 
 print("\n08d6414aaeed: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
