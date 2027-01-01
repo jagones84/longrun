@@ -14,7 +14,7 @@ throwaway git repo:
   (c) untracked file on top of the paused merge -> merge() REFUSES and
       leaves the paused merge untouched.
 
-Run: python3 tests/acceptance/paused_merge_resume_real_repo.py
+Run: python3 tests/acceptance/76c6a5d3892e_paused_merge_resume_real_repo.py
 """
 import os
 import shutil

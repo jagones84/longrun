@@ -25,7 +25,7 @@ bypass. The door opened here is narrow:
     abort_op's ancestor check (a shell abort names no experiment) — the
     ancestor-checked path is the `evolve` tool.
 
-Run: python3 tests/acceptance/guard_paused_merge_abort_door.py
+Run: python3 tests/acceptance/37c6099829b3_guard_paused_merge_abort_door.py
 """
 import contextlib
 import io

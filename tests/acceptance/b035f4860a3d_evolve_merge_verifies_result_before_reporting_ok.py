@@ -17,7 +17,7 @@ Covers:
   F re-merging an already-integrated branch is a truthful no-op ok
 
 Deterministic offline: throwaway repos under temp dir.
-Run: python3 tests/acceptance/evolve_merge_verifies_result_before_reporting_ok.py
+Run: python3 tests/acceptance/b035f4860a3d_evolve_merge_verifies_result_before_reporting_ok.py
 """
 import os, shutil, subprocess, sys, tempfile
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
