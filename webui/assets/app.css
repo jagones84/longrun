@@ -6616,6 +6616,37 @@
   contain-intrinsic-size: auto 320px;
 }
 
+/* 2027-01-01 (operator, phone: "continuously flickering while a session runs;
+   expanding a turn group flashes black and the scroll resets a bit"): the
+   containment above stopped at the TOP level of #log, but ONE turn group can
+   hold nearly the whole transcript — measured live: a single .tgroup 45,939 px
+   tall, 11,766 DOM nodes, 386 direct children, ZERO containment inside it.
+   Every streamed append then paid a forced layout of the whole group (the
+   scroll path reads geometry per item): 30 appends + geometry reads measured
+   651 ms at 6x CPU throttle, vs 139 ms with the rows contained below; a
+   seqgroup toggle inside the group went 23 ms -> ~0 ms. On the phone the same
+   full-group repaint is the flicker, and expanding the group re-rasterises
+   the giant layer (black flash + scroll jump). The rule: containment applies
+   at EVERY level of the transcript tree, not only at its root — the children
+   of .tg-kids / .seq-kids / .tc-kids skip off-screen layout+paint exactly
+   like the top-level groups do. The intrinsic sizes are the MEASURED medians
+   of each row kind on that same transcript (tg-kids rows ~100 px: messages
+   med 80 / seqgroups med 114; seq-kids and tc-kids rows are folded one-line
+   headers, med 28 px), and `auto` remembers each row's real size after its
+   first render, so the estimate only prices never-yet-seen rows. Measured
+   scroll-height error with these sizes: +5.8% before first render, shrinking
+   as rows are seen — well inside what the bottom-pin settle loop already
+   absorbs for the 320 px top-level estimate. */
+#log .tg-kids > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 100px;
+}
+#log .seq-kids > *,
+#log .tc-kids > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30px;
+}
+
 /* ---- 3D codebase map (24-graph3d.js) ----
    The panel is a canvas plus a thin bar and a detail sidebar. Everything here is
    layout and colour only: the drawing itself is in the module, so a theme change
