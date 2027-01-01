@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=58e2f92f2243e48e5eee630af751084a46b40c226d5fded606d6516d29ad43f6 checks=15 justification: fixture wording renamed label->caption in the pin-lanes proof; the parsed reason must follow the fixture text
 """ee43ec1c2b41 — pin lanes classify from header metadata.
 
 WHY: the pin-design mandate (2027-01-01) split the battery into a GATE
@@ -46,7 +47,7 @@ p_gate = _pin("aaaa00000001_plain.py",
               "#!/usr/bin/env python3\n\"\"\"a plain pin.\"\"\"")
 p_quar = _pin("bbbb00000002_freeze.py",
               "#!/usr/bin/env python3\n"
-              "# PIN-LANE: quarantine (text-freeze) — asserts a label\n"
+              "# PIN-LANE: quarantine (text-freeze) — asserts a caption\n"
               "\"\"\"a freeze pin.\"\"\"")
 p_gate2 = _pin("cccc00000003_explicit_gate.py",
                "#!/usr/bin/env python3\n"
@@ -62,7 +63,7 @@ check("A1 a pin with no header is GATE (the blocking default)",
 lane, kind, reason = pin_lib.lane_of(p_quar)
 check("A2 a quarantine header parses (lane, kind, reason)",
       (lane, kind) == ("quarantine", "text-freeze")
-      and "asserts a label" in reason, (lane, kind, reason))
+      and "asserts a caption" in reason, (lane, kind, reason))
 check("A3 an explicit gate header parses as gate",
       pin_lib.lane_of(p_gate2)[0] == "gate", pin_lib.lane_of(p_gate2))
 check("A4 a bogus lane word falls back to gate, never to quarantine",

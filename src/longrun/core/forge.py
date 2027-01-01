@@ -1451,6 +1451,211 @@ def cmd_autodebug(args):
 _METRICS_RUNTIME_DEFAULTS = {"metrics_window_days": 7}
 
 
+def _pin_resolve(repo, stem):
+    """(stem, path) for a pin id/stem, or (None, None) when not unique."""
+    accdir = os.path.join(repo, "tests", "acceptance")
+    try:
+        names = [n for n in os.listdir(accdir) if n.endswith(".py")]
+    except OSError:
+        return None, None
+    exact = [n for n in names if n[:-3] == stem]
+    if len(exact) == 1:
+        return exact[0][:-3], os.path.join(accdir, exact[0])
+    by_id = [n for n in names if n.split("_", 1)[0] == stem]
+    if len(by_id) == 1:
+        return by_id[0][:-3], os.path.join(accdir, by_id[0])
+    return None, None
+
+
+def _pin_run(repo, stem):
+    """Run one pin isolated; return (passed, failure_log_text).
+
+    (None, "") when the battery run did not complete — the caller aborts
+    rather than mistaking a non-run for a verdict.
+    """
+    res = _autodebug_run_pins([stem], repo)
+    if res is None:
+        return None, ""
+    log = ""
+    try:
+        with open(os.path.join(repo, ".agent", "logs",
+                               "battery-last-results-dir.txt"),
+                  encoding="utf-8") as fh:
+            rdir = fh.read().strip()
+        with open(os.path.join(rdir, "failures", stem + ".log"),
+                  encoding="utf-8") as fh:
+            log = fh.read()
+    except OSError:
+        log = ""
+    return res.get(stem, False), log
+
+
+def _cmd_pins(args):
+    """forge.py pins — the sanctioned re-pin path and the pin audits.
+
+    WHY (2027-01-01, pin-design mandate): a re-pin (editing a pin's
+    expectations until it is green again) used to be a hand edit with no
+    diff review and no recorded justification — formally identical to
+    blessing a regression in silence. This command is the ONLY sanctioned
+    path: `repin` first SHOWS the expected-vs-actual diff (the pin's
+    failing checks against its current expectation lines); `repin
+    --accept` refuses without a justification, prints the exact diff it
+    blesses, requires the pin green after the edit with no fewer checks
+    than before, and records the justification + the diff's hash in the
+    pin's own header (REPIN-LOG). `audit` flags expectation changes no
+    record covers. `lanes` prints the lane classification.
+    """
+    import datetime as _dt
+    from longrun.harness import pin_lib as _pins
+    repo = os.getcwd()
+    accdir = os.path.join(repo, "tests", "acceptance")
+
+    if args.action == "lanes":
+        table = _pins.classify_dir(accdir)
+        quar = {s: v for s, v in table.items()
+                if v[0] == _pins.LANE_QUARANTINE}
+        print("pins: %d gate, %d quarantine" % (len(table) - len(quar),
+                                                len(quar)))
+        for stem in sorted(quar):
+            print("  QUARANTINE %s (%s) — %s" % (stem, quar[stem][1],
+                                                 quar[stem][2]))
+        return 0
+
+    if args.action == "audit":
+        flags = []
+        for rel, h in _pins.worktree_pin_changes(repo):
+            flags.append("UNRECORDED working-tree re-pin: %s (diff %s...)"
+                         % (rel, h[:12]))
+        for stem, commit, h in _pins.audit_history(
+                repo, since=args.since or _pins.REPIN_ERA_START):
+            flags.append("UNRECORDED committed re-pin: %s in %s (diff %s...)"
+                         % (stem, commit, h[:12]))
+        if args.json:
+            print(json.dumps({"flags": flags}, indent=1))
+        elif flags:
+            print("pins audit: %d unrecorded re-pin(s)" % len(flags))
+            for f in flags:
+                print("  " + f)
+        else:
+            print("pins audit: clean — every expectation change in the "
+                  "window carries a REPIN-LOG record")
+        return 1 if flags else 0
+
+    # --- repin -------------------------------------------------------------
+    stem, path = _pin_resolve(repo, args.stem or "")
+    if not stem:
+        print("pins repin: no unique pin matches %r" % (args.stem,))
+        return 2
+    rel = os.path.relpath(path, repo)
+    lane, kind, _reason = _pins.lane_of(path)
+
+    if not args.accept:
+        passed, log = _pin_run(repo, stem)
+        if passed is None:
+            print("pins repin: the isolated run did not complete — aborting")
+            return 2
+        if passed:
+            print("pins repin: %s is GREEN — nothing to re-pin." % stem)
+            return 0
+        print("=== pins repin (prepare): %s [%s%s] ===" % (
+            stem, lane, (" / " + kind) if kind else ""))
+        print("--- ACTUAL (the pin's failing checks, isolated run) ---")
+        fails = [ln for ln in log.splitlines() if ln.startswith("FAIL")]
+        for ln in fails:
+            print("  " + ln)
+        print("--- EXPECTED (the expectation lines now in the pin) ---")
+        names = [ln[5:].split(" ::")[0].strip() for ln in fails]
+        try:
+            srclines = open(path, encoding="utf-8").read().splitlines()
+        except OSError:
+            srclines = []
+        shown = 0
+        for i, ln in enumerate(srclines):
+            if any(n and ('"%s"' % n) in ln for n in names):
+                print("  %4d: %s" % (i + 1, ln.strip()))
+                shown += 1
+        if not shown:
+            print("  (no expectation line matched a failing check name — "
+                  "read the pin and the log)")
+        print("Adjudicate: if the code change was DELIBERATE, edit the "
+              "expectations; then run")
+        print("  python3 forge.py pins repin %s --justification \"<why>\" "
+              "--accept" % stem)
+        print("If the failure is a REGRESSION, fix the code instead — a "
+              "re-pin records that you judged it drift.")
+        return 0
+
+    # --- repin --accept ------------------------------------------------------
+    justification = (args.justification or "").strip()
+    if not justification:
+        print("pins repin --accept: REFUSED — a re-pin without a recorded "
+              "justification is a blind re-pin. Pass --justification.")
+        return 2
+    diff = _pins.run_git(repo, "diff", "HEAD", "--", rel) or ""
+    if not diff or _pins.diff_is_bookkeeping_only(diff):
+        print("pins repin --accept: REFUSED — no expectation change in "
+              "the working tree to bless (edit the pin first).")
+        return 2
+    if any(ln[1:].lstrip().startswith("# PIN-LANE:")
+           for ln in diff.splitlines() if ln[:1] in ("+", "-")):
+        print("pins repin --accept: REFUSED — the diff changes the pin's "
+              "PIN-LANE classification; that is a separate adjudication, "
+              "not a re-pin.")
+        return 2
+    head_text = _pins.run_git(repo, "show", "HEAD:" + rel) or ""
+    try:
+        new_text = open(path, encoding="utf-8").read()
+    except OSError:
+        new_text = ""
+    if _pins.check_call_count(new_text) < _pins.check_call_count(head_text):
+        print("pins repin --accept: REFUSED — the edit REMOVES checks "
+              "(%d -> %d). A re-pin may change expectations, never shrink "
+              "coverage." % (_pins.check_call_count(head_text),
+                             _pins.check_call_count(new_text)))
+        return 2
+    print("=== the diff being blessed ===")
+    print(diff)
+    passed, _log = _pin_run(repo, stem)
+    if passed is None:
+        print("pins repin --accept: the isolated run did not complete — "
+              "aborting, nothing recorded")
+        return 2
+    if not passed:
+        print("pins repin --accept: REFUSED — the pin is still RED after "
+              "the edit; there is nothing green to record.")
+        return 2
+    h = _pins.diff_hash(diff)
+    checks = _pins.check_call_count(new_text)
+    record = ("# REPIN-LOG %s sha256=%s checks=%d justification: %s"
+              % (_dt.date.today().isoformat(), h, checks, justification))
+    lines = new_text.splitlines(keepends=True)
+    # The record joins the pin's leading COMMENT block (after the shebang
+    # and any PIN-LANE/REPIN-LOG lines) — never inside the docstring: a
+    # first proof put it mid-WHY because the docstring itself mentions
+    # PIN-LANE in prose.
+    at = 1 if lines and lines[0].startswith("#!") else 0
+    while at < len(lines) and lines[at].startswith("#"):
+        at += 1
+    lines.insert(at, record + "\n")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("".join(lines))
+    # The record must hash-match the diff it will be committed with.
+    diff2 = _pins.run_git(repo, "diff", "HEAD", "--", rel) or ""
+    assert _pins.diff_hash(diff2) == h, "repin record hash drifted"
+    print("recorded in the pin header:")
+    print("  " + record)
+    print("Commit the pin with this justification in the message. The "
+          "audit (forge.py pins audit) recomputes this hash.")
+    return 0
+
+
+def cmd_pins(args):
+    """Dispatch wrapper: forge's main() discards the fn return value, so
+    the pins verdict travels as the process exit code (the house style —
+    a refusal that exits 0 would be a silent pass)."""
+    sys.exit(_cmd_pins(args))
+
+
 def _metrics_cfg():
     """The metrics rollup's `runtime.*` config, merged over the code defaults."""
     from longrun.tools import registry as _registry
@@ -8355,6 +8560,19 @@ def _build_parser():
     p.add_argument("--run", action="store_true",
                    help="with --reverify: actually run the pins through the isolated battery")
     p.set_defaults(fn=cmd_autodebug)
+    p = sub.add_parser("pins",
+                       help="pins: the sanctioned re-pin path (diff + recorded "
+                            "justification), the unrecorded-repin audit, the lane table")
+    p.add_argument("action", choices=["repin", "audit", "lanes"])
+    p.add_argument("stem", nargs="?", help="pin id or stem (repin)")
+    p.add_argument("--justification",
+                   help="repin --accept: WHY this red is drift, not a regression "
+                        "(recorded in the pin header; required)")
+    p.add_argument("--accept", action="store_true",
+                   help="repin: bless the working-tree expectation change and record it")
+    p.add_argument("--since", help="audit: window start (default: the REPIN-LOG era)")
+    p.add_argument("--json", action="store_true", help="audit: machine output")
+    p.set_defaults(fn=cmd_pins)
     p = sub.add_parser("metrics",
                        help="key success metrics: task rate, cost/latency per task, escalations, "
                             "tool error rate — rolled up from the stores on disk (read-only, local)")
