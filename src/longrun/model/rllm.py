@@ -20,6 +20,11 @@ import time
 import urllib.error
 import urllib.request
 
+#: The REAL opener as imported. `_offline()` compares identity against it so a
+#: test double (`rllm.urllib.request.urlopen = fake`) still exercises the probe:
+#: what LONGRUN_OFFLINE forbids is a SOCKET, and a stub opens none.
+_REAL_URLOPEN = urllib.request.urlopen
+
 from longrun.model import routing
 from longrun.model import context_limits as ctx_limits
 from longrun.core.events import publish
@@ -49,15 +54,33 @@ ROUTER_IDLE_TIMEOUT = ctx_limits.limitf("router_idle_timeout_secs")
 # ---------------------------------------------------------------- router ----
 
 
-def _offline():
-    """`LONGRUN_OFFLINE=1` (exported by `tests/battery.sh`): NO socket at all.
-
-    ONE predicate for every live probe in this module: a deterministic test
-    promises no model, network or server, and a probe that ignores it makes the
-    suite reach the machine's real router (Round 90, re-hit 2027-01-01).
-    """
+def _env_offline():
+    """`LONGRUN_OFFLINE=1` (exported by `tests/battery.sh`): no model, network or server."""
     return str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
         in ("1", "true", "yes", "on")
+
+
+def _offline():
+    """Offline: a REAL socket would be opened — not "a probe was attempted".
+
+    ONE predicate the live PROBES share. A deterministic test promises no model,
+    network or server, and a probe that ignores it reaches the machine's real
+    router (Round 90; re-hit 2027-01-01, when the prompt render path called
+    `model_supports_vision`, so EVERY turn probed).
+
+    A test that STUBS the opener (`urllib.request.urlopen = fake`) is asking the
+    probe a question with the socket already out of the picture: the pins that
+    exercise the vision roster (d5a89d5d80d2, 6280a54b4d02) do exactly that and
+    must not be short-circuited by the battery's LONGRUN_OFFLINE=1. So the guard
+    fires only while the REAL opener is installed; a stub opens nothing.
+    """
+    if not _env_offline():
+        return False
+    try:
+        current = urllib.request.urlopen
+    except Exception:  # noqa: BLE001 — a missing attribute cannot open a socket
+        return True
+    return current is _REAL_URLOPEN
 
 
 def _parse_roster(data):
