@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=9211d418488b3344d5713f56e6f52e8ef7957caaa0fd3dc917a0e308759c2358 checks=9 justification: A2 froze the XDG_RUNTIME_DIR lock-home derivation verbatim; that derivation was the 2027-01-01 two-batteries defect (operator order: one lock home + checkable --status flag). A2 now pins the fixed home; all behavioural checks unchanged.
 """aca5e3401371 — at most ONE battery may run per host, and a second must say so.
 
 THE CASE (2026-12-27). Seven worktrees each ran a full 12-worker battery with no
@@ -14,6 +15,14 @@ This pins the behaviour: while one process holds the lock a battery run does NOT
 start; once released it does. It holds the lock itself with the SAME primitive the
 battery uses (flock(2), via python `fcntl.flock`), so the test proves the real lock,
 not a mock of it.
+
+2027-01-01 (operator order, repin justified in the REPIN-LOG): the original A2
+froze the XDG_RUNTIME_DIR derivation verbatim — and that derivation WAS a
+defect: shells with XDG set locked /run/user/<uid>, shells without it locked
+~/.longrun, so two batteries ran "independently" on one host. The home is now
+fixed ($HOME/.longrun, explicit LONGRUN_BATTERY_LOCK_DIR override only) and
+`battery.sh --status` is the checkable flag. A2 pins the new invariant; every
+behavioural check (A1/A3/B/C) is unchanged.
 
 Run: python3 tests/acceptance/aca5e3401371_two_concurrent_batteries_serialize_on_one_host_lock.py
 """
@@ -54,8 +63,8 @@ src = open(BATTERY, encoding="utf-8").read() if os.path.isfile(BATTERY) else ""
 
 # ---- A. the lock is taken, host-scoped, and DERIVED (never a hard-coded path) -----
 check("A1 the battery takes an flock", "flock -n 9" in src or "flock -w " in src)
-check("A2 the lock path is derived from the environment, not hard-coded",
-      'LOCK_BASE="${LONGRUN_BATTERY_LOCK_DIR:-${XDG_RUNTIME_DIR:-$HOME/.longrun}}"' in src)
+check("A2 the lock path is ONE fixed home for every caller, never environment-split",
+      'LOCK_BASE="${LONGRUN_BATTERY_LOCK_DIR:-$HOME/.longrun}"' in src)
 _lock_block = src[src.find("host lock"):src.find("Per-run RESULTS dir")]
 check("A3 no machine-specific absolute home path in the lock block",
       re.search(r"/home/[a-z]+/", _lock_block) is None)
