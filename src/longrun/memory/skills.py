@@ -1236,30 +1236,27 @@ def _skill_link_health(root=None):
     """Symlink health of the skill library: (broken, loops), library-relative.
 
     A broken link is a symlink whose target does not exist. A loop is a
-    symlink whose resolved target is the link's own parent directory or an
-    ancestor of it (or the link itself) — following it makes `find -L` /
-    recursive globs spin and invent phantom skills at growing depths
-    (2027-01-01: one self-referential link inflated a glob 460 -> 508).
-    Read-only and fail-open: an unreadable tree yields empty lists, never an
-    exception. Symlinked category/skill dirs ARE descended (that is how this
-    library is laid out), but each real directory is visited once, so a loop
-    can neither hang the scan nor duplicate its findings.
+    symlink whose resolved target lies on the current traversal chain (its
+    parent, an ancestor, itself, or an indirect A->B->A cycle) — following
+    it makes `find -L` / recursive globs spin and invent phantom skills at
+    growing depths (2027-01-01: one self-referential link inflated a glob
+    460 -> 508). Read-only and fail-open: an unreadable tree yields empty
+    lists, never an exception. Symlinked category/skill dirs ARE descended
+    (that is how this library is laid out), but descent is bounded in depth
+    and a directory already on the chain is never re-entered, so a loop can
+    neither hang the scan nor walk the whole filesystem.
     """
     broken, loops = [], []
     base = os.path.abspath(root or SKILLS_DIR)
     if not os.path.isdir(base):
         return broken, loops
-    visited = set()
-    stack = [base]
+    max_depth = 12
+    # stack entries: (logical dirpath, real dirs on the chain incl. this dir)
+    stack = [(base, (os.path.realpath(base),))]
     while stack:
-        dirpath = stack.pop()
-        try:
-            real_dir = os.path.realpath(dirpath)
-        except OSError:
-            continue
-        if real_dir in visited:
-            continue
-        visited.add(real_dir)
+        dirpath, chain = stack.pop()
+        real_dir = chain[-1]
+        depth = len(os.path.relpath(dirpath, base).split(os.sep)) if dirpath != base else 0
         try:
             entries = sorted(os.listdir(dirpath))
         except OSError:
@@ -1273,19 +1270,19 @@ def _skill_link_health(root=None):
                 except OSError:
                     broken.append(rel)
                     continue
-                parent_real = os.path.realpath(dirpath)
-                if (resolved == parent_real
-                        or parent_real.startswith(resolved + os.sep)
-                        or resolved == os.path.join(parent_real, name)):
+                if resolved in chain or resolved == os.path.join(real_dir, name):
                     loops.append(rel)
                     continue
                 if not os.path.exists(p):
                     broken.append(rel)
                     continue
-                if os.path.isdir(p):
-                    stack.append(p)
-            elif os.path.isdir(p):
-                stack.append(p)
+                if os.path.isdir(p) and depth < max_depth:
+                    stack.append((p, chain + (resolved,)))
+            elif os.path.isdir(p) and depth < max_depth:
+                try:
+                    stack.append((p, chain + (os.path.realpath(p),)))
+                except OSError:
+                    continue
     return sorted(broken), sorted(loops)
 
 

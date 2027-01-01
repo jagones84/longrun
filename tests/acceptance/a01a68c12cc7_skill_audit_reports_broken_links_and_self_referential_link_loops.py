@@ -145,6 +145,22 @@ except OSError as e:
     check("B2 healthy library: link_loops is empty", False, "skipped")
     check("B3 healthy library: count counts both selectable skills", False, "skipped")
 
+# ---- D: an indirect A->B->A loop is reported -------------------------------
+lib3 = os.path.join(_TMP, "lib-indirect", "skills")
+os.makedirs(os.path.join(lib3, "core"))
+a_dir = _write_skill(lib3, os.path.join("core", "aa"), "aa")
+b_dir = _write_skill(lib3, os.path.join("core", "bb"), "bb")
+try:
+    _link(b_dir, os.path.join(a_dir, "to-b"))
+    _link(a_dir, os.path.join(b_dir, "to-a"))
+    rep4 = _audit(lib3)
+    check("D1 indirect loop link is reported",
+          any(p.endswith("/to-a") or p.endswith("/to-b")
+              for p in _norm(rep4.get("link_loops"))),
+          repr(rep4.get("link_loops")))
+except OSError as e:
+    check("D1 indirect loop link is reported", False, e)
+
 # ---- C: fail-open on a missing library --------------------------------------
 rep3 = _audit(os.path.join(_TMP, "does-not-exist"))
 check("C1 missing library fails open with empty link lists",
