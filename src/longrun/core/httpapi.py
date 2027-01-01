@@ -1273,8 +1273,10 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     # bubble instead of painting YOU (it now fails CLOSED on an absent source).
     # A harness-authored text that already carries its envelope (the REMAINS
     # re-open, the restart continuation) is read back, never re-stamped.
-    _snd = (sender_name(sender) or sender_name(sender_session)
-            or sender_from_text(message)) or OPERATOR_SRC
+    # the RAW value feeds the meta (a dict keeps the bare-id convention the
+    # transcript already stores); the LABEL feeds the content envelope.
+    _snd_raw = sender or sender_session or sender_from_text(message) or OPERATOR_SRC
+    _snd = sender_name(_snd_raw) or OPERATOR_SRC
     message = stamp_sender(message, _snd,
                            harness=message.lstrip().startswith(HARNESS_MARK))
     q = _DiscardTurnFrames() if detached else queue.Queue()
@@ -1426,7 +1428,7 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                 and str(_tail.get("sender") or "") == str(sender or "")
                 and str(_tail.get("sender_session") or "")
                 == str(sender_session or ""))
-            _meta = sender_meta(_snd, subjob=subjob,
+            _meta = sender_meta(_snd_raw, subjob=subjob,
                                 sender_session=sender_session)
             if _dup_user:
                 since = len(_msgs) - 1
