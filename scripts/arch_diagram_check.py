@@ -152,6 +152,14 @@ for sub, ml in sorted(bysub.items()):
         if name not in inventory:
             fail.append("module %s missing from the generated inventory" % name)
 
+# 1b. `detail` is forbidden on EVERY block, not only a PRIMARY one: archify paints
+# it into the page whoever the block is (measured with `clients` — a non-primary
+# block carrying `detail` used to pass this gate).
+for _bid, _c in comps.items():
+    if "detail" in _c:
+        fail.append("block %s carries a `detail` field — archify PAINTS it into the "
+                    "page; the module list belongs to the inventory" % _bid)
+
 # 2. edge coverage: every code edge has a block-level connection
 sub_of = {}
 for m in mods:
