@@ -4250,6 +4250,13 @@
   .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitwc-life {
     flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
+  /* 2027-01-01: the WIP card's meta (`N changed` / `no changes`) takes the
+     same one-line treatment — the phone wrap block's `white-space: normal`
+     on `.gitgmeta` is the WRAP mode's contract, not this mode's, and left
+     unrestated it wrapped the meta inside the card (see the dense block). */
+  .gitsc.git-oneline .git-graph > .gitgrow.gitwc .gitgmeta {
+    flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
   /* ── end of the graph ONE-LINE mode rules (pins slice on this marker) ── */
   /* 2026-12-31 (operator: "i want that icon image to be better done … and non-frame. I want
      a third mode on click on that icon that makes much more compact: one line per text
@@ -4337,8 +4344,25 @@
      (`repogit` `owner_label`) — is HIDDEN in dense too, kept in the DOM and shown in every
      non-dense mode, so a dense WIP row carries data, not the code that ate the line. */
   .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-owner { display: none; }
-  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 1 auto;
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitwc-life { flex: 0 0 auto;
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 2027-01-01 (operator, phone screenshot: the dense WIP row's meta text —
+     `3 changed`, `no changes` — WRAPPED mid-word and clipped across rows, and
+     the lifecycle chip was squeezed to a fragment): the phone wrap block sets
+     `.gitgmeta { white-space: normal }` (the WRAP mode's contract), and the
+     dense block never restated `nowrap` for the WIP card's meta, so at phone
+     width the meta inherited `normal` — flex shrank it and the prose wrapped
+     inside the 22px-clamped box (measured live at 390px: the meta box was
+     30px tall in a 22px row, its second line spilling 8px into the next row),
+     while shrink-by-basis starved the lifecycle chip (27px of the 40px its
+     text needed). In the one-line modes the card is ONE line: the branch
+     name is the ONLY elastic field — shrink weight 100 and NO 44px floor
+     (that floor is the COMMIT rows' rule; inside the card the name yields
+     first and ellipsizes, its `title` keeps it whole) — and the meta +
+     lifecycle NEVER wrap and NEVER shrink: short text, and the very data
+     the card exists to show. */
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitgrefs { flex: 0 100 auto; min-width: 0; }
+  .gitsc.git-dense .git-graph > .gitgrow.gitwc .gitgmeta { flex: 0 0 auto; white-space: nowrap; }
   /* ── end of the graph DENSE mode rules (pins slice on this marker) ── */
   .br-0 { --brc: var(--br0); }
   .br-1 { --brc: var(--br1); }
