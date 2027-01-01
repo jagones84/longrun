@@ -33,7 +33,7 @@ from __future__ import annotations
 FORMAT = "longrun-compaction-tail-budget/1"
 
 VERDICTS = ("bounded", "continuity-exception", "unbounded-optional",
-            "broken-continuity", "insufficient-data")
+            "broken-continuity", "insufficient-data", "missing-protections")
 
 #: Default optional ceiling multiplier over the tail budget (UHP: 1.5x).
 DEFAULT_OPTIONAL_FACTOR = 1.5
@@ -61,6 +61,10 @@ def _tokens(msg):
     content = msg.get("content")
     if isinstance(content, str):
         return float(len(content) // 4)
+    if content is not None:
+        # Non-string content (content parts, tool payloads) still occupies
+        # the window; estimate from its serialized length, never 0.
+        return float(len(repr(content)) // 4)
     return 0.0
 
 
@@ -113,6 +117,8 @@ def audit(record):
 
     required = optional = 0.0
     seen_calls = set()
+    seen_results = set()
+    call_rows = []
     for i, m in enumerate(rows):
         kind = str(m.get("kind") or m.get("type") or "").strip().lower()
         role = str(m.get("role") or "").strip().lower()
@@ -120,16 +126,24 @@ def audit(record):
             cid = str(m.get("call_id") or m.get("id") or "")
             if cid:
                 seen_calls.add(cid)
+                call_rows.append((i, cid))
         elif kind in ("tool_result", "tool_response") or role == "tool":
             cid = str(m.get("call_id") or m.get("tool_call_id") or "")
+            if cid:
+                seen_results.add(cid)
             if cid and cid not in seen_calls:
                 findings.append({"kind": "broken-tool-pair", "index": i,
                                  "detail": "tool result kept without its call: the tail cut an atomic tool group"})
-        if _is_required(m, i == last_user_idx):
+        _tk = kind in ("tool_call","tool_use","tool_result","tool_response") or role in ("tool","tool_call")
+        _grp = last_user_idx is not None and i > last_user_idx and _tk
+        if i == last_user_idx or _grp:
             required += _tokens(m)
         else:
             optional += _tokens(m)
 
+    for i, cid in call_rows:
+        if cid not in seen_results:
+            findings.append({"kind": "broken-tool-pair", "index": i, "detail": "tool call kept without its result: the tail cut an atomic tool group"})
     if optional > ceiling:
         findings.append({"kind": "optional-over-ceiling",
                          "detail": "optional retained history %g tokens exceeds the %gx ceiling %g"
@@ -171,5 +185,5 @@ def advise(profile):
             gaps.append({"kind": "missing-protection", "protection": key,
                          "detail": "no %s" % label})
     return {"format": FORMAT,
-            "verdict": "bounded" if not gaps else "unbounded-optional",
+            "verdict": "bounded" if not gaps else "missing-protections",
             "findings": gaps, "gaps": gaps}

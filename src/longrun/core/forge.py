@@ -3185,9 +3185,9 @@ def cmd_compaction_tail_budget(args):
     from longrun.harness.checks import compaction_tail_budget
     doc = _load_doc(args, "compaction-tail-budget audit|advise FILE.json")
     if args.action == "audit":
-        out = compaction_tail_budget.audit(doc.get("record") or doc)
+        out = compaction_tail_budget.audit(doc.get("record") if "record" in doc else doc)
     else:
-        out = compaction_tail_budget.advise(doc.get("profile") or doc)
+        out = compaction_tail_budget.advise(doc.get("profile") if "profile" in doc else doc)
     _emit(compaction_tail_budget, out)
 
 

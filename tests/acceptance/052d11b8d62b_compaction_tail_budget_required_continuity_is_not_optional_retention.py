@@ -102,8 +102,14 @@ paired = CTB.audit(rec([{"role": "tool_call", "tokens": 100, "call_id": "c1"},
 check("intact tool pair is bounded", paired["verdict"] == "bounded")
 
 explicit = CTB.audit(rec([msg("assistant", 28000, required=True), msg("user", 1000)]))
-check("explicit required block is continuity, not optional",
-      explicit["verdict"] == "continuity-exception")
+check("caller required flag cannot launder optional history",
+      explicit["verdict"] == "unbounded-optional")
+orphan_call = CTB.audit(rec([{"role": "tool_call", "tokens": 100, "call_id": "c9"}, msg("user", 100)]))
+check("orphan tool call is broken-continuity", orphan_call["verdict"] == "broken-continuity")
+group = CTB.audit(rec([msg("user", 1000), {"role": "tool_call", "tokens": 20000, "call_id": "c2"}, {"role": "tool", "tokens": 100, "call_id": "c2"}]))
+check("anchor tool group over budget is continuity-exception", group["verdict"] == "continuity-exception")
+nonstring = CTB.audit(rec([{"role": "user", "content": ["x" * 4000]}]))
+check("non-string content counts tokens", nonstring["required_tokens"] > 0)
 
 check("no tail is insufficient-data", CTB.audit({})["verdict"] == "insufficient-data")
 check("no budget is insufficient-data",
@@ -117,7 +123,7 @@ bare = CTB.audit({"tail_budget_tokens": 10000,
 check("bare list with budget audits", bare["verdict"] == "bounded")
 
 adv = CTB.advise({})
-check("advise flags empty profile", adv["verdict"] == "unbounded-optional"
+check("advise flags empty profile", adv["verdict"] == "missing-protections"
       and len(adv["gaps"]) == 5)
 full = CTB.advise({"separates_required_from_optional": True,
                    "has_optional_ceiling": True,
@@ -125,7 +131,7 @@ full = CTB.advise({"separates_required_from_optional": True,
                    "keeps_tool_pairs_atomic": True,
                    "reports_continuity_exceptions": True})
 check("advise passes full profile", full["verdict"] == "bounded" and not full["gaps"])
-check("advise non-dict flags gaps", CTB.advise(None)["verdict"] == "unbounded-optional")
+check("advise non-dict flags gaps", CTB.advise(None)["verdict"] == "missing-protections")
 
 import subprocess  # noqa: E402
 import json  # noqa: E402
