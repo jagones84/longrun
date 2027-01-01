@@ -12,10 +12,18 @@ check("A abandon refuses before -D", "abandon refused" in evo and evo.index("aba
 check("B rev-list count guard", "rev-list" in evo and "--count" in evo)
 sh=(root/"scripts/check.sh").read_text()
 check("C check.sh restores docs", "clean paths restored" in sh and "git checkout --" in sh and "pre-existing local edits" in sh)
-import yaml
-cfg=yaml.safe_load((root/"config/routing.yaml").read_text())
-vis=(cfg.get("roles") or {}).get("vision") or {}
-check("D vision role pinned", bool(vis.get("model")))
-check("E vision model gemini", "gemini" in str(vis.get("model","")))
+# 2027-01-01 janitor (autodebug 20270101-0521): this pin used to read the SHIPPED
+# example `config/routing.yaml` with yaml.safe_load. That file is INERT once a
+# live `config/routing.local.yaml` exists (routing.load_config: DEFAULT_CONFIG <- the
+# local file, the example is read ONLY on a fresh install), so the pin stayed green
+# while the RUNNING config had no `vision` role at all and every image attachment
+# fell through to 'no vision surrogate configured'. It also hardcoded one vendor
+# string. Ask the RESOLVER instead: skill="the effective config carries a vision role".
+sys.path.insert(0, os.path.join(str(root), "src"))
+from longrun.model import routing as _routing
+_eff = _routing.load_config()
+_vis = (((_eff.get("roles") or {}).get("vision")) or {}).get("model") or ""
+check("D the EFFECTIVE routing config carries a vision role pin", bool(_vis))
+check("E the resolver answers a vision model ref", bool(_routing.vision_model()))
 print("FAILURES %s"%fails if fails else "5/5 PASS")
 sys.exit(1 if fails else 0)
