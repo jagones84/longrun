@@ -1345,17 +1345,34 @@
   .msg .who { display: flex; align-items: center; gap: 6px; }
   /* 2026-11-01: WCAG 2.2 AA wants a 24x24 pointer target. The copy affordance was
      28x21 because its box came from the 10px label + 1px padding, so a near miss on
-     the glyph did nothing. The box is explicit now; the label still decides the look. */
-  .msg .copy { margin-left: auto; background: transparent; border: 1px solid var(--line); color: var(--dim); font-size: 10px;
+     the glyph did nothing. The box is explicit now; the label still decides the look.
+     2027-01-01 (operator: "uniforma" — the copy buttons did not match): the resting
+     border is TRANSPARENT — an icon-only copy is a glyph at rest and paints its
+     frame only on hover/focus, exactly like `.itemcopy` below. ONE copy box for
+     every chat surface; the contract lives with `.itemcopy`. */
+  .msg .copy { margin-left: auto; background: transparent; border: 1px solid transparent; color: var(--dim); font-size: 10px;
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 28px; min-height: 24px; padding: 0 7px; border-radius: 6px; cursor: pointer; }
-  .msg .copy:hover { color: var(--txt); border-color: var(--acc); }
+  .msg .copy:hover, .msg .copy:focus-visible { color: var(--txt); border-color: var(--acc); }
   /* 2026-12-28 (operator TURN.3): the per-item copy icon at the RIGHT end of every
      chat-thread item (tool call, thought fold, harness chip/note, verdict row).
-     Same affordance box as `.msg .copy`; `margin-left: auto` pins it to the end of
-     the flex summary/head row it sits in. Quiet until the row is hovered/focused. */
-  .itemcopy { margin-left: auto; flex: 0 0 auto; opacity: 0; transition: opacity .12s; }
-  .itemcopy:hover { color: var(--txt); border-color: var(--acc); }
+     `margin-left: auto` pins it to the end of the flex summary/head row it sits
+     in. Quiet until the row is hovered/focused.
+     2027-01-01 (operator, Evolve Engineer 2 screenshot: "perche tasto copia cosi
+     grande ed ha il frame e non e uguale a quello del thought? Uniforma"): this
+     rule used to carry NO box of its own, so the button's size and frame were an
+     accident of ancestry — inside `.msg` it inherited the `.msg .copy` box
+     (28x24, small), everywhere else (harness chip, tool card) it fell back to
+     the global `button` rule (39x34, framed panel). THE BOX IS DEFINED HERE, in
+     full, so a copy button renders identically in every host: 28x24, transparent
+     background, NO resting frame (border transparent), frame + full colour on
+     hover/focus only — the one copy contract, shared with `.msg .copy`. Never
+     let a host rule size or frame an `.itemcopy` again. */
+  .itemcopy { margin-left: auto; flex: 0 0 auto; opacity: 0; transition: opacity .12s;
+    background: transparent; border: 1px solid transparent; color: var(--dim); font-size: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 28px; min-height: 24px; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+  .itemcopy:hover, .itemcopy:focus-visible { color: var(--txt); border-color: var(--acc); }
   .toolcard:hover .itemcopy, .toolcard:focus-within .itemcopy,
   details.think:hover .itemcopy, details.think:focus-within .itemcopy,
   .hinj:hover .itemcopy, .hinj:focus-within .itemcopy,
