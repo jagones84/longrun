@@ -3616,6 +3616,73 @@ def _job_wait(args, caller=None):
             "backend": "host", "sandboxed": False}
 
 
+def _child_durable_state(sid, aid, running):
+    """``(state, since, on, units)`` for a delegate, read from DURABLE sources.
+
+    2027-01-01 (restart-proof dispatch, mandate pt 3): the parent reads the child as
+    ONE fact — working (and the tool in flight, since when), waiting (and on what),
+    parked, done, failed — never from process memory, so the answer holds before and
+    after a restart. `units` is the per-subjob view (owned by `orchestrate.receipts`,
+    which reads the job store); the wait registry is the ONE home of "waiting on a
+    peer". Never raises.
+    """
+    try:
+        from longrun.orchestrate import receipts as _receipts
+        units = _receipts.subjob_units(aid)
+    except Exception:  # noqa: BLE001 — an unreadable store reports no unit
+        units = []
+    _ts = {}
+    if sid:
+        try:
+            from longrun.core import turnstate as _turnstate
+            _ts = _turnstate.load(sid) or {}
+        except Exception:  # noqa: BLE001 — no checkpoint is "no state"
+            _ts = {}
+    state, since, on = "idle", None, ""
+    _tst = str(_ts.get("state") or "")
+    if _tst == "parked":
+        state, since = "parked", _ts.get("started_ts")
+        on = "suspended — resumed by boot, not lost"
+    elif _tst == "running":
+        state, since = "working", _ts.get("started_ts")
+        _pt = _ts.get("pending_tool") or {}
+        if isinstance(_pt, dict) and _pt.get("tool"):
+            on = "tool %s" % _pt.get("tool")
+            since = _pt.get("dispatched_ts") or since
+    if state == "idle":
+        _open = [u for u in units
+                 if u.get("status") in ("pending", "running", "retrying")]
+        if _open:
+            _u = _open[0]
+            state, since = "working", _u.get("since")
+            on = "%s %s" % (_u.get("job"), _u.get("subjob"))
+            if _u.get("on"):
+                on += " (%s)" % _u.get("on")
+        elif running:
+            state, on = "working", "turn in flight"
+    if state == "idle":
+        _ended = [u for u in units if u.get("status") in ("done", "failed")]
+        if _ended and len(_ended) == len(units):
+            state = "done" if all(u.get("status") == "done" for u in _ended) else "failed"
+            since = _ended[0].get("ended")
+    if state == "idle":
+        try:
+            from longrun.util import delivery as _delivery
+            _load = getattr(_delivery, "sends_load", None)
+            if callable(_load):
+                _load()
+            with _delivery.LOCK:
+                for _rec in list(_delivery.SENDS.values()):
+                    if (str(_rec.get("from_session") or "") == str(sid or "")
+                            and str(_rec.get("state") or "") == "running"):
+                        state, since = "waiting", _rec.get("created")
+                        on = "peer session %s" % _rec.get("session")
+                        break
+        except Exception:  # noqa: BLE001 — an unreadable registry is "not waiting"
+            pass
+    return state, since, on, units
+
+
 def _delegate_status(args, caller=None):
     """ONE read for a delegate: turn state, steer backlog, jobs, tail."""
     from longrun.orchestrate import jobs as jobs_mod
@@ -3643,6 +3710,9 @@ def _delegate_status(args, caller=None):
         backlog = int(_steering.pending_count(sid)) if sid else 0
     except Exception:
         backlog = 0
+    # 2027-01-01 (restart-proof dispatch, mandate pt 3): the parent reads the child
+    # as ONE durable fact — the deriva lives in `_child_durable_state` (ONE home).
+    child_state, child_since, child_on, units = _child_durable_state(sid, aid, running)
     mine = []
     try:
         for j in (jobs_mod.JOBS.list().get("jobs") or []):
@@ -3672,12 +3742,17 @@ def _delegate_status(args, caller=None):
             for m in mine)
     else:
         jobs_txt = "no jobs"
+    _state_txt = "%s%s%s" % (child_state.upper(),
+                             (" on %s" % child_on) if child_on else "",
+                             (" since %s" % child_since) if child_since else "")
     return {"ok": True, "agent": aid, "session": sid or "",
             "running": running, "steer_backlog": backlog,
+            "state": child_state, "state_since": child_since, "state_on": child_on,
+            "units": units,
             "jobs": mine, "transcript_tail": tail,
-            "stdout": ("%s · session %s · %s · steer backlog %d · jobs: %s"
+            "stdout": ("%s · session %s · %s · %s · steer backlog %d · jobs: %s"
                        % (aid, sid or "-", "TURN RUNNING" if running else "idle",
-                          backlog, jobs_txt)),
+                          _state_txt, backlog, jobs_txt)),
             "backend": "host", "sandboxed": False}
 
 

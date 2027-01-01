@@ -32,6 +32,7 @@ from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was loca
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
 from longrun.orchestrate.job_overlay import live_overlay
+from longrun.orchestrate import receipts
 from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
 from longrun.util.provenance import strip_sender as _strip_sender
@@ -54,14 +55,11 @@ INTERRUPTED_BY_RESTART = "interrupted by restart"
 # turn PARKS) and by `reconcile` (boot re-arms a running job), but NOT by the
 # dispatch RETRY loop — after the turn parked at the drain it re-dispatched the
 # subjob ("Resume subjob J91.1 …"), which parked again at 0 iterations while boot
-# delivered the real work. Two rules, both below: a draining process starts NO new
-# turn (it hands the continuation to boot's `reconcile`), and a delivery is claimed
-# ONCE by (job, subjob, attempt) so a genuine double dispatch is a no-op with a
-# `job.subjob.duplicate` receipt — never a second run.
-DISPATCH_RECEIPT = paths.registry_file("LONGRUN_JOB_DISPATCH_FILE",
-                                       "job_dispatch.json")
-#: Bound on the receipt map so it cannot grow without limit.
-DISPATCH_KEEP = 2000
+# delivered the real work. A draining process therefore starts NO new turn (it hands
+# the continuation to boot's `reconcile`), and a delivery is claimed ONCE by
+# (job, subjob, attempt) so a genuine double dispatch is a no-op with a
+# `job.subjob.duplicate` receipt — never a second run. The receipt itself lives in
+# `longrun.orchestrate.receipts` (2027-01-01), the ONE home every delivery door reads.
 
 
 def _drain_requested():
@@ -71,51 +69,6 @@ def _drain_requested():
         return bool(_shutdown.requested())
     except Exception:  # noqa: BLE001 — an unreadable flag is "not draining"
         return False
-
-
-def _pid_alive(pid):
-    """True when process `pid` still exists (an unknown pid keeps its receipt)."""
-    try:
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return False
-    except Exception:  # noqa: BLE001 — permission/again: assume alive, never reap a live claim
-        return True
-    return True
-
-
-def _claim_delivery(jid, sub_id, attempt):
-    """Claim the ONE delivery of ``(jid, sub_id, attempt)``; ``(owned, receipt)``.
-
-    A receipt whose owning process is GONE is stale and REAPED, so a restart's boot
-    re-arm is always a fresh delivery — never blocked by a dead process's claim, and
-    never a second run for the SAME live claim (2026-12-31). Never raises.
-    """
-    key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
-    me = os.getpid()
-    with _LOCK:
-        d = read_registry(DISPATCH_RECEIPT)
-        try:
-            for k, v in list(d.items()):
-                _owner = (v or {}).get("pid")
-                if _owner != me and not _pid_alive(_owner):
-                    d.pop(k, None)
-        except Exception:  # noqa: BLE001 — a reap failure must not block a delivery
-            pass
-        rec = d.get(key)
-        if isinstance(rec, dict) and rec.get("pid") == me:
-            return False, dict(rec)
-        rec = {"pid": me, "ts": round(time.time(), 3), "jid": str(jid),
-               "subjob": sub_id, "attempt": int(attempt or 1)}
-        d[key] = rec
-        if len(d) > DISPATCH_KEEP:
-            for k in sorted(d, key=lambda k: (d.get(k) or {}).get("ts") or 0)[:-DISPATCH_KEEP]:
-                d.pop(k, None)
-        try:
-            write_json(DISPATCH_RECEIPT, d)
-        except Exception:  # noqa: BLE001 — a receipt write must never break a dispatch
-            pass
-        return True, dict(rec)
 
 
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
@@ -2938,7 +2891,7 @@ class JobRegistry:
                 deferred = True
                 break
             if sub_id:
-                _owned, _receipt = _claim_delivery(jid, sub_id, attempt)
+                _owned, _receipt = receipts.claim_delivery(jid, sub_id, attempt)
                 if not _owned:
                     # A second lane already owns THIS unit (job, subjob, attempt): a
                     # no-op with a receipt, never a second run.

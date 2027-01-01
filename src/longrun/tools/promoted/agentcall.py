@@ -421,7 +421,10 @@ def _steer(args, run_id=None):
         return _reject(err)
     res = _delivery.send(dest[0], text, from_session=run_id,
                          idempotency_key=str(args.get("idempotency_key") or ""),
-                         via="agentcall.steer")
+                         via="agentcall.steer",
+                         job=str(args.get("job") or ""),
+                         subjob=str(args.get("subjob") or ""),
+                         attempt=args.get("attempt") or 1)
     if not isinstance(res, dict):
         return _reject("delivery gave no result")
     out = dict(res)
@@ -575,6 +578,12 @@ TOOL_SCHEMAS = {
             "text": {"type": "string", "description": "Alias of message."},
             "idempotency_key": {"type": "string",
                                 "description": "Same key returns the delivered message, never a duplicate."},
+            "job": {"type": "string",
+                    "description": "Job whose subjob this hand-off carries, when it IS a subjob dispatch. Idempotency key of the unit."},
+            "subjob": {"type": "string",
+                       "description": "Subjob id this hand-off delivers. With `job`, a redelivery of a subjob already OPEN is a no-op (job.subjob.duplicate) and never preempts its running turn."},
+            "attempt": {"type": "integer",
+                        "description": "Attempt number of the subjob unit (default 1). A new attempt is a new unit."},
         },
         "required": ["agent", "message"],
         "approval": "auto",

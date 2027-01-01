@@ -94,6 +94,14 @@ private_imports=0
 # (`httpapi.continue_remains_after_turn`) and inflight reaches the public name.
 # Measured 5 with scripts/count_private_attrs.py on this tree. The ratchet only
 # goes down.
+# 2027-01-01: the count read 6 again against this 5 baseline on the CLEAN trunk
+# (004828f1 reads 6, the two hit lists byte-IDENTICAL to the worktree's — verified
+# on a pristine `git archive`), so the +1 arrived with merge 111b37fd
+# (evo continue-turn-sender): core/httpapi.py reached `_inbox._wake_sender`, a
+# genuinely cross-module contract (httpapi composes the wake turn's row identity),
+# so the function is now PUBLIC (`inbox.wake_sender`) and httpapi reaches the
+# public name. Measured 5 with scripts/count_private_attrs.py. The ratchet only
+# goes down.
 private_attrs=5
 # 2026-12-28: healed to the MEASURED value — 16 on base 7b3280aa (count_god_units.py
 # on a pristine `git archive` of the base reads 16; the working branch gained a large

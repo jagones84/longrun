@@ -794,6 +794,19 @@ LEGACY_SCHEMAS = {
                                 "message_id with idempotent=true instead of delivering the "
                                 "text twice."),
             },
+            "job": {"type": "string",
+                    "description": ("action=send only: the job whose subjob `subjob` names, "
+                                    "when this hand-off IS a subjob dispatch. With `subjob`, "
+                                    "a redelivery of an OPEN subjob is a no-op "
+                                    "(job.subjob.duplicate) that never preempts its running "
+                                    "turn — the sender waits on the original message_id.")},
+            "subjob": {"type": "string",
+                       "description": ("action=send only: the subjob id this message "
+                                       "delivers. The unit (job, subjob, attempt) is the "
+                                       "delivery idempotency key, independent of the text.")},
+            "attempt": {"type": "integer",
+                        "description": ("action=send only: attempt number of the subjob unit "
+                                        "(default 1); a new attempt is a new unit.")},
             "message_id": {"type": "string",
                            "description": "message_id returned by action=send (action=wait)"},
             "handle": {"type": "string",
@@ -1607,7 +1620,8 @@ _SUBTOOL_FIELDS = {
         # J16.1: the interview door — lifecycle status, goal verdict, todo counts and
         # the last turn's correct-end identifier, from the session object.
         "lifecycle": ["session"],
-        "send": ["session", "to", "message", "text", "idempotency_key"],
+        "send": ["session", "to", "message", "text", "idempotency_key",
+                 "job", "subjob", "attempt"],
         "goal": ["session", "to", "objective", "message", "text"],
         "stop": ["session", "to"],
         "wait": ["message_id", "timeout_secs"],
