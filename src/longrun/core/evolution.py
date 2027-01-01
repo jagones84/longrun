@@ -1853,6 +1853,75 @@ def _evo_review_prompt(rng, commits, files, added, removed, signals, truncated=F
     return "\n".join(lines)
 
 
+#: Severity gate (2027-01-01, operator order — cut the bureaucracy): every
+#: work item used to receive the SAME machinery (branch, battery, AI review,
+#: merge) whatever its gravity — three merges in a day for one UI chip's
+#: width, while a token-burning livelock queued beside them. The docs:
+#: `files/severity-gate-design.md` in the goal workspace; the literature is
+#: triage (arXiv:2511.08607) + selective verification (arXiv:2610.30284).
+#: ONE classifier, computed from the diff review() already builds; any
+#: doubt classifies UP, never down.
+_SEVERE_PREFIXES = ("src/longrun/core/", "src/longrun/orchestrate/",
+                    "src/longrun/model/", "src/longrun/harness/", "config/")
+_SEVERE_WORDS = ("token", "secret", "credential", "passwd", "password",
+                ".pem", ".key")
+#: Presentation suffixes that are NOT visual artifacts. The visual ones
+#: (.html/.svg/.png/…) have ONE home — `harness/visual_gate.VISUAL_EXTS`,
+#: the same list the commit doors consult (pin 36b97d4180f2) — and are
+#: read from there at call time, never re-spelled here.
+_TRIVIAL_TEXT_SUFFIXES = (".css", ".md", ".ico")
+
+
+def classify_severity(files, signals):
+    """(severity, reasons) for a branch diff — pure, deterministic.
+
+    `files` is review()'s list ({path, add, del, binary?}); `signals` its
+    deterministic risk signals. severe: a machinery-critical path, a
+    credential-shaped path, a deleted acceptance test, a binary touch,
+    >12 files, or any signal already firing. trivial: EVERY path is
+    presentation/docs, the diff is <=120 lines, no signal. Anything else —
+    and any unreadable input — is standard or severe, never trivial.
+    """
+    reasons = []
+    try:
+        paths = [str(f.get("path") or "") for f in (files or [])]
+        total = sum(int(f.get("add") or 0) + int(f.get("del") or 0)
+                    for f in (files or []))
+    except Exception:  # noqa: BLE001 — an unreadable diff is severe, declared
+        return "severe", ["the diff could not be read — classified severe"]
+    if not paths:
+        return "severe", ["no files in the diff — classified severe"]
+    for p in paths:
+        low = p.lower()
+        if p.startswith(_SEVERE_PREFIXES):
+            reasons.append("machinery-critical path: %s" % p)
+        if any(w in low for w in _SEVERE_WORDS):
+            reasons.append("credential-shaped path: %s" % p)
+        if p.startswith("tests/acceptance/") and p.endswith(".py"):
+            for f in files:
+                if str(f.get("path")) == p and int(f.get("add") or 0) == 0 \
+                        and int(f.get("del") or 0) > 0:
+                    reasons.append("an acceptance test is deleted or emptied: %s" % p)
+        if any(f.get("binary") for f in files if str(f.get("path")) == p):
+            reasons.append("binary file touched: %s" % p)
+    if len(paths) > 12:
+        reasons.append("large surface: %d files" % len(paths))
+    if signals:
+        reasons.append("deterministic review signal(s) already firing")
+    if reasons:
+        return "severe", reasons
+    try:
+        from longrun.harness import visual_gate as _vg
+        _suffixes = _TRIVIAL_TEXT_SUFFIXES + tuple(_vg.VISUAL_EXTS)
+    except Exception:  # noqa: BLE001 — no visual list: .html & co. classify UP
+        _suffixes = _TRIVIAL_TEXT_SUFFIXES
+    if total <= 120 and all(p.startswith(("webui/", "docs/"))
+                            or p.endswith(_suffixes) for p in paths):
+        return "trivial", ["presentation/docs only, %d lines" % total]
+    return "standard", ["ordinary diff: %d file(s), %d lines"
+                        % (len(paths), total)]
+
+
 @_targeted
 def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=180,
            instructions=None):
@@ -1978,7 +2047,17 @@ def review(name, limit=200, branch_override=None, ai=True, model=None, timeout=1
            "impact": impact, "regression": regression,
            "verdict": "attention" if signals else "ok",
            "stdout": "%d file(s), +%d/-%d, %d signal(s)" % (len(files), add_t, del_t, len(signals))}
+    _sev, _sev_reasons = classify_severity(files, signals)
+    out["severity"] = _sev
+    out["severity_reasons"] = _sev_reasons
     if not ai:
+        return out
+    if _sev == "trivial":
+        # The gate's teeth: a cosmetic diff gets the deterministic review
+        # only — no reviewer-model call, no findings rounds. Declared on
+        # the verdict, never silent.
+        out["ai_skipped"] = ("trivial diff — the deterministic review "
+                             "suffices (severity gate)")
         return out
     # The AI pass: ONE `reviewer`-role call (the WebUI-selected model) over the
     # same range. A model miss is DATA (`ai_error`), never a failed review —
