@@ -551,7 +551,10 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   const d = document.createElement("div");
   // 2026-01-01: THREE attribution states, and only one of them is the operator.
   const _snd = sender ? String(sender) : "";
-  const _op = _snd === OPERATOR_SRC;             // this door proved it was the operator
+  // A DELEGATED turn (subjob) is someone else's work whatever its label says, so the
+  // operator token alone never claims it — the operator token is the ONE value the
+  // server side can also record on a manual operator turn once it stamps one.
+  const _op = _snd === OPERATOR_SRC && !subjob;  // this door proved it was the operator
   const _aff = _snd && !_op ? _snd : "";        // a recorded FOREIGN sender
   const _unatt = role === "user" && !_snd;       // nobody recorded a source: fail closed
   d.className = "msg " + (role === "user" ? "user" : "ai")

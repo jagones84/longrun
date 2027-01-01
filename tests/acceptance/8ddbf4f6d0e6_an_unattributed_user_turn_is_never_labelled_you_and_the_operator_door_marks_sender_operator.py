@@ -73,6 +73,8 @@ check("A3 YOU needs POSITIVE identification from the operator door",
 check("A4 the constant is defined and exported by 03-pwa.js",
       'const OPERATOR_SRC = "operator";' in _app("03-pwa.js")
       and "OPERATOR_SRC}" in _app("03-pwa.js").split("// M3: module exports")[1][:2000])
+check("A6 a delegated turn (subjob) never claims the operator token",
+      "_snd === OPERATOR_SRC && !subjob" in _who(), _who()[:200])
 check("A5 an unattributed turn is NOT dressed as a delegated bubble",
       '(_aff ? " deleg" : "")' in _who() and '(_unatt ? " unatt" : "")' in _who(), _who()[:200])
 
@@ -182,6 +184,7 @@ const out = {};
 out.unattributed = label(who("user", "text another agent wrote", 1));
 out.operator = label(who("user", "text I typed", 1, OPERATOR_SRC));
 out.delegated = label(who("user", "aim", 1, "A8 (Master)", "J6.1", null, "s-8"));
+out.spoof = label(who("user", "aim", 1, OPERATOR_SRC, "J6.1"));
 out.plainAi = label(who("ai", "answer", 1));
 const note = who("user", "[harness] [tasks] job J1 FINISHED", 1);
 out.harness = { cls: (note && note.__sets && note.__sets.className) || "",
@@ -211,6 +214,10 @@ if shutil.which("node"):
     check("D3 the operator's own turn keeps the YOU label and no .deleg/.unatt",
           op.get("lbl") == "YOU" and "deleg" not in str(op.get("cls"))
           and "unatt" not in str(op.get("cls")), json.dumps(op)[:160])
+    sp = J.get("spoof") or {}
+    check("D7 a delegated turn carrying the operator token still reads as delegated",
+          sp.get("lbl") == "operator · J6.1" and "deleg" in str(sp.get("cls"))
+          and sp.get("lbl") != "YOU", json.dumps(sp)[:160])
     de = J.get("delegated") or {}
     check("D4 a delegated turn keeps `sender · subjob` and .deleg",
           de.get("lbl") == "A8 (Master) · J6.1" and "deleg" in str(de.get("cls")),
