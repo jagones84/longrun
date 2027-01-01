@@ -2922,11 +2922,18 @@ def _skills(args, run_id):
         rep = skills_mod.audit_skills()
         lines = ["%d skills | %d duplicate-description group(s) | %d near-duplicate "
                  "name pair(s) | %d missing description | %d oversized (SKILL.md>20KB) "
-                 "| %d suspicious (content screen) | %d no trigger cue"
+                 "| %d suspicious (content screen) | %d no trigger cue "
+                 "| %d broken link(s) | %d link loop(s)"
                  % (rep["count"], len(rep["duplicate_descriptions"]),
                     len(rep["near_duplicate_names"]), len(rep["missing_description"]),
                     len(rep["oversized"]), len(rep.get("suspicious") or []),
-                    len(rep.get("no_trigger") or []))]
+                    len(rep.get("no_trigger") or []),
+                    len(rep.get("broken_links") or []),
+                    len(rep.get("link_loops") or []))]
+        for _bl in (rep.get("broken_links") or [])[:6]:
+            lines.append("  broken link: %s" % _bl)
+        for _ll in (rep.get("link_loops") or [])[:6]:
+            lines.append("  link loop: %s" % _ll)
         for _d, _ns in list(rep["duplicate_descriptions"].items())[:6]:
             lines.append("  same description: %s" % ", ".join(_ns))
         for _pair in rep["near_duplicate_names"][:6]:

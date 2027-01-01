@@ -19,6 +19,7 @@ API:
   skills_context()         -> compact block for the agent system prompt
 """
 
+import errno
 import hashlib
 import io
 import math
@@ -1232,6 +1233,82 @@ def _name_tokens(name):
     return {t for t in re.split(r"[^a-z0-9]+", str(name or "").lower()) if t}
 
 
+def _skill_link_health(root=None):
+    """Symlink health of the skill library: (broken, loops), library-relative.
+
+    A broken link is a symlink whose target does not exist. A loop is a
+    symlink that cannot be followed without revisiting a directory already
+    on the traversal chain (direct ancestor/self, indirect A->B->A, an
+    ELOOP cycle, or a jump to an ancestor of the library itself) — following
+    it makes `find -L` / recursive globs spin and invent phantom skills at
+    growing depths (2027-01-01: one self-referential link inflated a glob
+    460 -> 508). Read-only and fail-open: an unreadable tree yields empty
+    lists, never an exception. Symlinked category/skill dirs ARE descended
+    (that is how this library is laid out: targets live in an external
+    store), but descent is depth-bounded, chain-checked, and capped by a
+    total scan budget, so a loop can neither hang the scan nor walk the
+    whole filesystem. Findings are deduplicated.
+    """
+    broken, loops = [], []
+    base = os.path.abspath(root or SKILLS_DIR)
+    if not os.path.isdir(base):
+        return broken, loops
+    base_real = os.path.realpath(base)
+    max_depth = 12
+    budget = [20000]
+    visited_regular = {base_real}
+    # stack entries: (logical dirpath, real dirs on the chain, depth)
+    stack = [(base, (base_real,), 0)]
+    while stack:
+        if budget[0] <= 0:
+            break
+        dirpath, chain, depth = stack.pop()
+        real_dir = chain[-1]
+        try:
+            entries = sorted(os.listdir(dirpath))
+        except OSError:
+            continue
+        for name in entries:
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
+            p = os.path.join(dirpath, name)
+            rel = os.path.relpath(p, base).replace(os.sep, "/")
+            if os.path.islink(p):
+                try:
+                    os.stat(p)
+                except OSError as e:
+                    # ELOOP: a pure symlink cycle stat cannot resolve.
+                    # ENOENT: target missing -> broken. Other errors
+                    # (permissions etc.) are not link defects: skip.
+                    if e.errno == errno.ELOOP:
+                        loops.append(rel)
+                    elif e.errno == errno.ENOENT:
+                        broken.append(rel)
+                    continue
+                try:
+                    resolved = os.path.realpath(p)
+                except OSError:
+                    continue
+                if (resolved in chain or resolved == os.path.join(real_dir, name)
+                        or base_real == resolved
+                        or base_real.startswith(resolved.rstrip(os.sep) + os.sep)):
+                    loops.append(rel)
+                    continue
+                if os.path.isdir(p) and depth < max_depth:
+                    stack.append((p, chain + (resolved,), depth + 1))
+            elif os.path.isdir(p) and depth < max_depth:
+                try:
+                    rp = os.path.realpath(p)
+                except OSError:
+                    continue
+                if rp in chain or rp in visited_regular:
+                    continue
+                visited_regular.add(rp)
+                stack.append((p, chain + (rp,), depth + 1))
+    return sorted(set(broken)), sorted(set(loops))
+
+
 def audit_skills():
     """Non-destructive health report of the skill library (JAG-203).
 
@@ -1293,7 +1370,15 @@ def audit_skills():
             suspicious.append({"name": s["name"], "findings": hits})
         if not trigger_cue(text):
             no_trigger.append(s["name"])
+    # Link health (2027-01-01): broken symlinks and self-referential loops in
+    # the library tree — invisible to the 2-level list_skills() above, fatal
+    # to anything that follows links. Report-only, fail-open.
+    try:
+        broken_links, link_loops = _skill_link_health()
+    except Exception:  # noqa: BLE001 — audit stays read-only and total
+        broken_links, link_loops = [], []
     return {"count": len(sk), "duplicate_descriptions": dup_desc,
             "near_duplicate_names": near[:20], "missing_description": no_desc,
             "oversized": oversized[:20], "changed": changed,
-            "suspicious": suspicious[:20], "no_trigger": no_trigger[:50]}
+            "suspicious": suspicious[:20], "no_trigger": no_trigger[:50],
+            "broken_links": broken_links, "link_loops": link_loops}
