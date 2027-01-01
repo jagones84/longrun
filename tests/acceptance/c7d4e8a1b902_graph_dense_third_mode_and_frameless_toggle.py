@@ -178,6 +178,20 @@ check("C11 dense identifiers keep a FLOOR (meta 0 1 auto, author >= 40px, time r
       and ".gitgtime { flex: 0 0 auto;" in _dense, _dense[:400])
 check("C12 a ref keeps a 44px floor so it never collapses to an empty 1px chip",
       ".gitgrefs { flex: 0 1 auto; min-width: 44px;" in _dense, _dense[:400])
+# 2027-01-01 (operator, phone screenshot: the dense WIP row's meta — `3 changed`,
+# `no changes` — wrapped mid-word and clipped across rows): the phone wrap block
+# sets `.gitgmeta { white-space: normal }` (the WRAP mode's contract) and the
+# dense block never restated `nowrap` for the WIP card's meta, so at phone width
+# it wrapped inside the 22px box (measured live: meta 30px tall, second line
+# spilling 8px into the next row) while the lifecycle chip shrank to a fragment.
+# The dense WIP contract is now: the branch name is the ONLY elastic field and
+# the meta + lifecycle never wrap, never shrink.
+check("C13 the dense WIP meta never wraps and never shrinks (nowrap, flex none)",
+      ".gitgrow.gitwc .gitgmeta { flex: 0 0 auto; white-space: nowrap; }" in _dense,
+      _dense[:400])
+check("C14 inside the dense WIP card the branch name yields FIRST (shrink 100, no floor) and the lifecycle is rigid",
+      ".gitgrow.gitwc .gitgrefs { flex: 0 100 auto; min-width: 0; }" in _dense
+      and ".gitwc-life { flex: 0 0 auto;" in _dense, _dense[:400])
 
 # -------------------------------------------------- D · the normalized topbar
 check("D1 the 480 band is one 30px box for tabs too (strip at bar height)",

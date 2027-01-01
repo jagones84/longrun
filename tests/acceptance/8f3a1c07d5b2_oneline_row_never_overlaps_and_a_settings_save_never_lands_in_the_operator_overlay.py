@@ -85,6 +85,13 @@ check("A5 nothing in the meta column is unshrinkable except the sha, and the tim
       and ".gitgtime { flex: 0 1 auto" in _mode
       and "text-overflow: ellipsis" in _mode, _mode[:400])
 # the measured geometry itself (the probe wrote these numbers on the fixed CSS)
+# 2027-01-01: the WIP card's meta (`N changed`) takes the mode's one-line
+# treatment too — the phone wrap block's `white-space: normal` on `.gitgmeta`
+# is the wrap mode's contract and wrapped the meta inside the card (the dense
+# half of this defect is pinned in c7d4e8a1b902 C13/C14).
+check("A7 the one-line WIP card meta never wraps (nowrap + ellipsis, like owner/life)",
+      re.search(r"\.gitgrow\.gitwc \.gitgmeta \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis", _mode, re.S)
+      is not None, _mode[:400])
 check("A6 the mode's own comment records the 390px measurement it was tuned to",
       "subject 304px" in CSS and "refs 135px" in CSS
       and "zero overlapping" in CSS and "44px" in CSS,
