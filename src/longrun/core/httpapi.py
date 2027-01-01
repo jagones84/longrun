@@ -6499,7 +6499,8 @@ def main():
         _rt = (registry.load_config() or {}).get("runtime") or {}
         _rep = _inflight.recover(
             window_secs=float(_rt.get("restart_resume_window_secs", 60) or 0),
-            max_sessions=int(_rt.get("restart_resume_max", 10) or 0))
+            max_sessions=int(_rt.get("restart_resume_max", 10) or 0),
+            zero_progress_max=int(_rt.get("restart_resume_zero_progress_max", 3) or 3))
         if _rep.get("running"):
             publish("service.resume", running=_rep.get("running"),
                     resumed=_rep.get("resumed"), skipped=_rep.get("skipped"),
