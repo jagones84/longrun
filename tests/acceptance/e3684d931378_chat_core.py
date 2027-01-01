@@ -145,7 +145,10 @@ def _fake_spawn(goal, **kw):
     _spawns["n"] += 1
     return {"subagent_id": "sub_test", "run_id": "sub_test", "goal": goal}
 
-def _fake_collect(sid, timeout=None):
+# 2027-01-01: `subagent.collect` now also passes `parent_session_id`; the fake
+# must accept it (or any future keyword) or it raises TypeError and the result
+# never reaches the model — that is what turned C2 red.
+def _fake_collect(sid, timeout=None, **kw):
     return {"ok": True, "status": "done", "steps": 2, "subagent_id": sid,
             "summary": "server.py = HTTP+SSE loop", "trace": []}
 
