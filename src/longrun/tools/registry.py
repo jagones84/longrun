@@ -2303,6 +2303,11 @@ _SUBTOOL_GUIDANCE = {
         "counting it. Refused for an archived (installed) draft: retire the skill "
         "in the skills tree instead."
     ),
+    "improve.backlog": (
+        "List the PENDING self-improvement backlog — every open proposal, "
+        "distilled lesson and repair awaiting a decision — newest first. A read: "
+        "it takes no argument and changes nothing; use improve.review to audit the "
+        "backlog with an LLM, or improve.propose to add to it."),
     "improve.review": (
         "LLM-audit the whole backlog (proposals + distilled lessons) against the "
         "current code: keep / implemented / obsolete / update / conflict. "
