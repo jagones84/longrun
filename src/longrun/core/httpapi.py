@@ -5550,7 +5550,15 @@ class Handler(BaseHTTPRequestHandler):
                                             "stored_error": True})
                 finally:
                     _stop_watch.set()                  # 85a43eb0a89b: the watcher dies with the turn
-                    turn_end(sess["id"], _turn_tok)   # JAG-325: clear the running signal
+                    # 2027-01-01: a PARKED turn (restart drain) is a SUSPENSION,
+                    # not a completion — `chat.done` here would close the turn
+                    # in the journal, and the boot verdict would discard the
+                    # parked turn as already closed (measured live 2027-01-01:
+                    # a 20-step turn parked at step 5, published chat.done +
+                    # run.end done, and was never resumed).
+                    _parked = isinstance(_goal_reply, dict) and bool(
+                        ((_goal_reply.get("meta") or {}).get("parked_by_shutdown")))
+                    turn_end(sess["id"], _turn_tok, publish_done=not _parked)   # JAG-325: clear the running signal
                     _goal_end(sess, _goal_mode)       # G-1: complete only on real evidence
                     # 2026-12-13: a PARKED turn is not a failure and must not
                     # spawn a goal continuation (the goal continues on boot).
@@ -5570,7 +5578,7 @@ class Handler(BaseHTTPRequestHandler):
                 # exactly the JAG-63 bug the streaming path forbids (see the comment at
                 # the top of chat_stream_gen). Nodes close only with real evidence.
                 trace.model = model
-                trace.finish("done")
+                trace.finish("parked" if _parked else "done")
                 return self._send(200, {"session": sess["id"], "model": model, "run_id": trace.id,
                                         "reply": reply["content"], "reasoning": reply.get("reasoning"),
                                         "messages": len(sess["messages"]),

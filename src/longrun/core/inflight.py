@@ -224,7 +224,17 @@ _TURN_CLOSED_KINDS = ("run.end", "chat.stream.end", "chat.done", "chat.error",
 #: closure; its peer finished at 23:27:55 and nobody ever woke it — hung forever.
 _PARK_KIND = "chat.parked"
 #: The kinds that bracket a PARKED turn's stream: never a closure while it sits parked.
-_PARK_BRACKET_KINDS = ("run.end", "chat.stream.end")
+# 2027-01-01: `chat.done` joined the bracket — the SYNC worker's `turn_end`
+# publishes it for a parked turn (its `publish_done` default), where the
+# stream path ships `chat.stream.end` instead. A `chat.done` that arrives
+# while the turn state is parked, with no re-opening `chat.run` after the
+# park, is the suspension's own closing frame, never a completion: measured
+# live 2027-01-01, a 20-step turn parked at step 5, published
+# chat.parked → chat.done → run.end(done), and the boot discarded it as
+# already closed. A genuine completion after a resume always passes through
+# the continuation's `chat.run` first (state flips back to open), so it is
+# never swallowed by this rule.
+_PARK_BRACKET_KINDS = ("run.end", "chat.stream.end", "chat.done")
 
 
 def _kind_verdict(kind):
@@ -679,7 +689,15 @@ def _continue_turnstate(sid, state):
                 # `publish_done=False` on a FAILED turn: `chat.error` is already
                 # the terminal frame, and a second `chat.done` would close the
                 # turn as if it had finished (the silent death this fixes).
-                _events.turn_end(sid, tok, publish_done=not failed)
+                # 2027-01-01: the same suppression for a PARKED turn — the
+                # continuation parked again on a drain (a restart inside a
+                # resumed turn), and a `chat.done` here would close the
+                # suspension in the journal exactly like the sync path's did.
+                _parked = (isinstance(_resumed_result, dict)
+                           and bool(((_resumed_result.get("meta") or {})
+                                     .get("parked_by_shutdown"))))
+                _events.turn_end(sid, tok,
+                                 publish_done=not failed and not _parked)
         except Exception:  # noqa: BLE001
             pass
         try:
