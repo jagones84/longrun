@@ -4885,11 +4885,21 @@ def _sessions(args, run_id):
         # a string "false" is NOT a true (a JSON caller may send one)
         _undo = _undo if isinstance(_undo, bool) else str(_undo or "").strip().lower() in ("1", "true", "yes")
         if _undo:
+            _new_ui = 0
             sess.pop("ui_from", None)
             kept = 0
         else:
+            _new_ui = n
             sess["ui_from"] = n
             kept = n
+        # 2027-01-01: a RUNNING turn loaded this session before the cutoff was armed and
+        # saves its whole in-memory dict at its end (measured: `ui_from` was gone one save
+        # later), so the cutoff joins the live-operator fields — its OWN endpoint records
+        # it and every later writer re-applies it.
+        try:
+            stores.live_fields_changed(target, ui_from=_new_ui)
+        except Exception:  # noqa: BLE001 — record the choice, never fail the call
+            pass
         # `save_session` adopts the disk tail for `messages`, so a message appended
         # between this load and save is kept; only the cutoff is ours to set.
         stores.save_session(sess)

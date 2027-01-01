@@ -1550,7 +1550,7 @@ def set_session_harness_session(sid, value):
 # external harness's own resume id) is ENGINE-written by the delegated turn's own
 # seam, which saves the id mid-turn; the turn's final save would then write its
 # older copy back — the same race, so it joins this set for the same reason.
-LIVE_OPERATOR_FIELDS = ("model", "workspace", "title", "harness_session")
+LIVE_OPERATOR_FIELDS = ("model", "workspace", "title", "harness_session", "ui_from")
 # The DOCUMENT state has the same race as the operator fields: the `docs` tool can
 # write `plan`/`plan_mode` from INSIDE a running turn, whose final save would
 # otherwise drop the record (or an old copy would resurrect a cleared one). The

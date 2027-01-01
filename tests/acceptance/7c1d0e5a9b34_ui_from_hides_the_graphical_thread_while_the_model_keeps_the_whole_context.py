@@ -129,6 +129,30 @@ again = httpapi._history_window(stores.load_session(SID), 0)
 check("E1 removing the cutoff shows the whole thread again",
       len(again["messages"]) == 4, len(again.get("messages", [])))
 
+# ---- G: a RUNNING turn must not revert the operator's cutoff -----------------
+# 2027-01-01 (measured live): the `sessions.thread_hide` call returned
+# `ui_from: 500, messages: 500`, and ONE save later the session file had
+# `ui_from: None` again — the turn already running had loaded the session BEFORE the
+# cutoff was armed and wrote its whole in-memory dict at its end. `ui_from` joins the
+# live-operator fields so its own endpoint records the choice and every writer
+# re-applies it.
+cut = stores.load_session(SID)
+cut.pop("ui_from", None)
+stores.save_session(cut)
+stores.live_fields_changed(SID, ui_from=3)      # the endpoint records the choice
+live_turn = dict(cut)                            # a turn that loaded BEFORE the cutoff
+live_turn["messages"] = list(cut.get("messages") or [])
+stores.save_session(live_turn)                   # ...and saves at its end
+back_live = stores.load_session(SID)
+check("G1 a running turn cannot revert the operator's display cutoff",
+      back_live.get("ui_from") == 3, back_live.get("ui_from"))
+check("G2 the transcript is still whole after that live save",
+      len(back_live.get("messages") or []) == 4, len(back_live.get("messages") or []))
+stores.live_fields_changed(SID, ui_from=0)       # undo the choice
+check("G3 removing the cutoff is a live choice too (undo survives a save)",
+      (stores.adopt_live_choices(dict(back_live)) or {}).get("ui_from") == 0,
+      (stores.adopt_live_choices(dict(back_live)) or {}).get("ui_from"))
+
 print("---")
 print("7c1d0e5a9b34: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
