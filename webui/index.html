@@ -369,6 +369,14 @@
       <div id="runsPanel" class="runs-panel" hidden role="dialog" tabindex="-1"
            aria-label="agents in flight and unread sessions">
         <div class="rp-head"><b>Agents &amp; unread</b>
+          <!-- 2026-12-03 (operator: "i see no visible mark all as read for the left side
+               panel run/finished panel if too many sessions are there … put on top the mark
+               all as read"): the reset lived at the BOTTOM of the list, so with 23 unread
+               rows it sat below the panel's 60vh fold and could not be reached. It is a
+               HEAD control now — the head is outside the scrolling body, so it is visible
+               at every count. One control, no second copy in the body. -->
+          <button type="button" class="rp-mark" id="runsMarkAll" hidden
+                  aria-label="mark all finished sessions as read">mark all read</button>
           <button type="button" class="rp-x" id="runsPanelClose" aria-label="close panel">×</button>
         </div>
         <div class="rp-body" id="runsPanelBody"></div>

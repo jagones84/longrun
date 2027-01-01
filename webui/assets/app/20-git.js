@@ -1126,9 +1126,16 @@ function _gitGraphBar(repo, hiddenN) {
         + '" aria-label="show the refs hidden from this graph" title="show the refs hidden from this graph">'
         + hiddenN + " hidden · show</button>"
       : "")
-    + '<button class="ghost gita gitghiderem" data-git-hide-remotes="1" data-repo="' + _attr(repo)
+    // 2026-12-03 (operator: "in source control panel hide remotes shall be a frameless icon
+    // as other icons in the webui"): the verb is an ICON-ONLY control now — the same
+    // `.git-ic` glyph box the network/rewrite verbs in the group head use (no resting
+    // frame, hover surface, accent on focus). The name it no longer prints lives in
+    // `aria-label`, and `title` is the visible copy of it.
+    + '<button class="ghost gita git-ic gitghiderem" data-git-hide-remotes="1" data-repo="'
+    + _attr(repo)
     + '" aria-label="hide every remote-tracking ref from this graph"'
-    + ' title="hide every remote-tracking ref (fetched tips) from this graph">hide remotes</button>'
+    + ' title="hide every remote-tracking ref (fetched tips) from this graph">'
+    + _gitIcon("remotes") + "</button>"
     // 2026-12-30 (operator: *"a mode … to put comments on branch trees in one line (not
     // wrapped). Clicking and re-clicking would toggle"*): ONE control, the glyph = the
     // STATE (the apprPill pattern), aria-pressed = the machine-readable half, the
@@ -2507,6 +2514,11 @@ function _gitIcon(name) {
     oneline: '<path d="M3 8h13"/><path d="M3 12h15"/><path d="M3 16h9"/><circle cx="19" cy="8" r=".9"/>',
     wrap: '<path d="M3 8h14"/><path d="M3 16h9"/><path d="M18.5 16h3.5"/><path d="m19.6 14.4-1.6 1.6 1.6 1.6"/>',
     dense: '<path d="M3 5h15"/><path d="M3 9.5h17"/><path d="M3 14h13"/><path d="M3 18.5h16"/><circle cx="20" cy="9.5" r=".9"/><circle cx="18" cy="14" r=".9"/>',
+    /* 2026-12-03: the graph bar's "hide remotes" verb — a fetched tip with a slash
+       across it, so the glyph reads as the act, not as a second filter icon. */
+    remotes: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/>'
+      + '<path d="M12 3.8c2.6 2.6 2.6 13.8 0 16.4M12 3.8c-2.6 2.6-2.6 13.8 0 16.4"/>'
+      + '<path d="M4.6 19.4 19.4 4.6"/>',
   };
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"'
     + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
