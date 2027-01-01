@@ -467,6 +467,45 @@ def _cite_text(path, limit=MAX_TEXT_CHARS):
     return deliverable_text(path, limit)
 
 
+def _is_registered_tool(tok):
+    """True when `tok` is a registered tool name (`git.log`), not a path.
+
+    Lazy import: `plan.artifacts` is imported by the agent loop before the
+    tool registry is necessarily loaded, and a registry failure must never
+    break the audit — it only means the token is judged as a path."""
+    try:
+        from longrun.tools import registry as _reg
+        return bool(_reg.tool_spec(tok))
+    except Exception:  # noqa: BLE001 — an audit may slow a turn, never break it
+        return False
+
+
+def _exists_under_data_dir(tok):
+    """True when a relative citation exists under the DATA dir.
+
+    Config/comments cite stores data-relative (`data/embedding/costs.db`,
+    `worktree_owners.json`); the DATA dir is `paths.DATA_DIR` (honouring
+    `LONGRUN_DATA_DIR`). A `data/`-prefixed token is tried both as
+    `DATA_DIR/<tok>` and, for the `data/<store>` spelling, as
+    `DATA_DIR/<rest>` — the store lives at `DATA_DIR/embedding/costs.db`.
+    """
+    # Env first: `paths.DATA_DIR` freezes at import, but the battery/test
+    # harness points `LONGRUN_DATA_DIR` at a throwaway dir before spawning.
+    data_dir = os.environ.get("LONGRUN_DATA_DIR") or ""
+    if not data_dir:
+        try:
+            from longrun.util import paths as _paths
+            data_dir = _paths.DATA_DIR
+        except Exception:  # noqa: BLE001
+            return False
+    if not data_dir:
+        return False
+    cands = [os.path.join(data_dir, tok)]
+    if tok.startswith("data/"):
+        cands.append(os.path.join(data_dir, tok[len("data/"):]))
+    return any(os.path.exists(c) for c in cands)
+
+
 def dangling_citations(workspace, since=0.0, limit=MAX_FILES, exclude=(),
                        own_paths=None, opaque=True):
     """Sources a file written this turn cites that do NOT exist (never raises).
@@ -535,8 +574,17 @@ def dangling_citations(workspace, since=0.0, limit=MAX_FILES, exclude=(),
             window = text[line_start:match.start()][-SOURCE_WINDOW:]
             if not _SOURCE_MARK.search(window):
                 continue
+            # 20270101-2010: a dotted token that resolves in the TOOL REGISTRY
+            # (`git.log`) is a registered tool, not a missing file; and a
+            # data-relative store path (`data/embedding/costs.db`,
+            # `worktree_owners.json`) resolves against the DATA dir as well
+            # as the workspace before it may be called missing.
+            if _is_registered_tool(tok):
+                continue
             cand = tok if os.path.isabs(tok) else os.path.join(root, tok)
             if os.path.exists(cand) or os.path.basename(tok) in present:
+                continue
+            if not os.path.isabs(tok) and _exists_under_data_dir(tok):
                 continue
             item = {"artifact": rel, "cited": tok}
             if item not in found:

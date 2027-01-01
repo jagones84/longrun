@@ -174,5 +174,26 @@ _state2 = {"paths": None, "opaque": True, "cite_left": 1}
 check("E4 the gate is silent when every cited source exists",
       agent._citation_gate_text(_sess, since, _state2) is None)
 
+# ---- F: registered tool names and DATA-dir stores are not missing files ---
+# 20270101-2010: `git.log` is a registered tool (registry.py:1768), not a path;
+# `data/embedding/costs.db` / `worktree_owners.json` are cited data-relative
+# and exist under the DATA dir, not the workspace. All three were falsely
+# flagged after a merge. A genuinely missing path must still be flagged.
+_data_tmp = tempfile.mkdtemp(prefix="v832-data-")
+os.environ["LONGRUN_DATA_DIR"] = _data_tmp
+os.makedirs(os.path.join(_data_tmp, "embedding"), exist_ok=True)
+with open(os.path.join(_data_tmp, "embedding", "costs.db"), "wb") as _f:
+    _f.write(b"x")
+with open(os.path.join(_data_tmp, "worktree_owners.json"), "w", encoding="utf-8") as _f:
+    _f.write("{}")
+_write("out/result.json",
+       '{"source": "git.log"}\n{"source": "data/embedding/costs.db"}\n'
+       '{"source": "worktree_owners.json"}\n'
+       '{"source": "data/definitely_missing_ledger.csv"}')
+_hits = artifacts.dangling_citations(ws, since=since)
+check("F1 registered tool + data-dir stores pass, genuine missing flagged",
+      [h["cited"] for h in _hits] == ["data/definitely_missing_ledger.csv"],
+      repr(_hits))
+
 print("\n%d/%d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
