@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — stop/verdict LABEL text in the footer and the persisted summary; wording changes redden it with behaviour intact (run 2027-01-01_030636Z)
 """5f745bd581e1 — a goal turn that ends NOT verified starts the NEXT goal turn automatically
 
 WHY (operator, 2026-12-13): "promise me by design that when the turn ends and the

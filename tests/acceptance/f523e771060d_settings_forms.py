@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — config-leaf coverage + WebUI wiring text; new leaves/panels redden it until registered (run 2027-01-01_030636Z)
 """f523e771060d — every config knob is a WebUI object, not hand-typed YAML (JAG-491).
 
 JAG-488 made ``config/*.yaml`` editable as raw text. The operator asked for

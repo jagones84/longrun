@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — prompt structure: asserts the identity section opens with a heading; prompt restructures redden it (run 2027-01-01_030636Z)
 import os
 import sys
 

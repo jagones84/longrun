@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — model-cascade ordering vs prompt-assembly text; assembly restructures redden it (run 2027-01-01_030636Z)
 """82a13e125b00 — cheap first, escalate on evidence (round 166).
 
 Source: S-2026-11-22-009, Zhou et al., *Reducing Inference Cost of Coding Agents

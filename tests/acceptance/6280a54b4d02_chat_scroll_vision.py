@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — vision provider roster text; deliberate roster changes redden it (run 2027-01-01_030636Z)
 """6280a54b4d02 — per-session chat scroll and provider-specific vision detection."""
 import base64
 import json

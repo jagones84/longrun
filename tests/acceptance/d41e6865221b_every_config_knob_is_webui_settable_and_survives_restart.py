@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — config-leaf coverage: every new config leaf reddens it until registered in the settings metadata (run 2027-01-01_030636Z)
 """d41e6865221b — every config knob is settable from the WebUI, and a save survives
 a reload/restart (the "1:1" contract).
 

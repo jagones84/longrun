@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — stop/verdict label text; wording drift class (run 2027-01-01_030636Z)
 """954843545b99 — every turn prints how long it took, and the line STAYS in the history.
 
 Operator: *"after a work of the session i need to know how much time that turn took

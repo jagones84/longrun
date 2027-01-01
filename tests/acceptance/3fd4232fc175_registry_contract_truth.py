@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — registry guidance: a new action reddens it until its guidance is registered (run 2027-01-01_030636Z)
 """3fd4232fc175 — registry contract truth + guidance + risk gates (R1/R2/R3/R4).
 
 The residual-worth audit (2026-11-15) measured eight contract lies (C1–C8), 43

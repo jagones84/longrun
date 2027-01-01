@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — store-dir classification registry: a new *_DIR reddens it until classified (run 2027-01-01_030636Z)
 """0dc02b97af8a — the store-coverage RATCHET: a new store dir cannot appear unclassified.
 
 The store deny (9735e7aaa98b→5318167158cb) is a hand-maintained enumeration, and by the time it

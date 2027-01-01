@@ -1272,7 +1272,6 @@ def _autodebug_run_pins(stems, repo):
     home tripwire. A run that did not complete (host lock, crash) returns None so
     the caller ABORTS instead of mistaking "no FAIL line" for "all green".
     """
-    import re as _re
     import subprocess
     env = dict(os.environ)
     env["LONGRUN_BATTERY_TESTS"] = " ".join(stems)
@@ -1282,7 +1281,25 @@ def _autodebug_run_pins(stems, repo):
     out = (proc.stdout or "") + "\n" + (proc.stderr or "")
     if "=== battery:" not in out:
         return None
-    failed = set(_re.findall(r"FAIL:\s*(\S+)", out))
+    # Pass/fail comes from the run's RESULTS DIR (a failures/<stem>.log
+    # exists iff the pin failed), never from the printed summary list: since
+    # the pin lanes landed (2027-01-01) that list is GATE-only and truncated
+    # at 20, so a quarantined pin's red would read as a pass here and its
+    # autodebug entry would never reopen. The stdout parse survives only as
+    # a fallback for a results dir that cannot be read.
+    failed = None
+    try:
+        with open(os.path.join(repo, ".agent", "logs",
+                               "battery-last-results-dir.txt"),
+                  encoding="utf-8") as fh:
+            _rdir = fh.read().strip()
+        _fdir = os.path.join(_rdir, "failures")
+        failed = {n[:-4] for n in os.listdir(_fdir) if n.endswith(".log")}
+    except OSError:
+        failed = None
+    if failed is None:
+        import re as _re
+        failed = set(_re.findall(r"FAIL:\s*(\S+)", out))
     return {s: (s not in failed) for s in stems}
 
 

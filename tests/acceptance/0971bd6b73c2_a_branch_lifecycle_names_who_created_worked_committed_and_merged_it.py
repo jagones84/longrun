@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — actor-label semantics wording; a deliberate semantics change reddens it and the drift/regression call needs a human (run 2027-01-01_030636Z)
 """0971bd6b73c2 — a branch lifecycle names who created worked committed and merged it
 
 WHY (measured 2026-12-09): the operator asked for the branch's TRACK HISTORY —
