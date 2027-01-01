@@ -1600,7 +1600,11 @@ function liveToolOutput(data, root) {
    `tool.progress` is state; `tool.output` is stream. */
 function toolBeat(data) {
   const tool = (data && data.tool) || "tool";
-  const cards = Array.from($("log").querySelectorAll(".toolcard.pending"));
+  const log = $("log");
+  if (!log) return;                      // a beat is decoration: never throw
+  const cards = Array.from(log.querySelectorAll(".toolcard.pending"));
+  // A concurrent call of the SAME tool: the beat belongs to the NEWEST pending
+  // card of that tool (the older one is another call, not this heartbeat).
   const card = cards.reverse().find(c => c.dataset.tool === tool);
   if (!card) return;
   const body = card.querySelector(".toolcard-body") || card;
@@ -1608,7 +1612,8 @@ function toolBeat(data) {
   if (!el) {
     el = document.createElement("div");
     el.className = "tc-beat";
-    el.setAttribute("role", "status");
+    // decorative: rewritten every 30s, so never an assertive live region.
+    el.setAttribute("aria-hidden", "true");
     body.insertBefore(el, body.firstChild);
   }
   // REPLACE, never append: N heartbeats => exactly ONE line.

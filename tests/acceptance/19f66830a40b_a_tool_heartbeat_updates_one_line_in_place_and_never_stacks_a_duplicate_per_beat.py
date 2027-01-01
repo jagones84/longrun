@@ -21,8 +21,10 @@ The contract pinned here, for every future beat:
   D) `tool.output` stays a stream (the accumulate path is untouched) — the fix
      must not silence real streaming output.
 
-Deterministic: source + a small jsdom-free behavioural harness (the DOM calls
-`toolBeat` makes are satisfied by a minimal stub), no browser, no server.
+The checks are TWO halves: source (the wiring) AND BEHAVIOUR — the real
+`toolBeat` function is extracted from 04-toolcards.js and RUN in node over a
+minimal stub DOM, 5 beats, asserting exactly ONE line whose text is the LAST
+beat. Deterministic: no browser, no server, no network.
 """
 import os
 import re
@@ -67,8 +69,11 @@ check("A4 the beat names the elapsed seconds and the summary",
 # contain the call being pinned.
 _at = send_js.find('addEventListener("tool.progress"')
 _nxt = send_js.find("es.addEventListener(", _at + 1)
-lbody = send_js[_at:_nxt if _nxt > 0 else _at + 1200] if _at >= 0 else ""
-check("B0 the tool.progress listener exists", _at >= 0)
+# Both ends must be FOUND: an arbitrary window would silently truncate or
+# over-include and make B1/B2 pass or fail for the wrong reason.
+check("B0 the tool.progress listener exists and its end is locatable",
+      _at >= 0 and _nxt > _at)
+lbody = send_js[_at:_nxt] if (_at >= 0 and _nxt > _at) else ""
 check("B1 it calls toolBeat", "toolBeat(" in lbody)
 check("B2 it does NOT push the beat into the streaming output path",
       "liveToolOutput(" not in lbody,
@@ -86,11 +91,76 @@ check("C1 the result path clears the beat line",
 # ---- D: real output still streams (the fix must not silence it) --------------
 check("D1 liveToolOutput still accumulates streamed output",
       "outEl.textContent += text" in cards_js)
+_oat = send_js.find('addEventListener("tool.output"')
+_onxt = send_js.find("es.addEventListener(", _oat + 1)
+obody = send_js[_oat:_onxt if _onxt > 0 else _oat + 800] if _oat >= 0 else ""
 check("D2 the tool.output listener still feeds liveToolOutput",
-      bool(re.search(r'addEventListener\("tool\.output".*?liveToolOutput\(d\)', send_js, re.S)))
+      "liveToolOutput(d)" in obody, len(obody))
 
 # ---- E: the beat line is styled (visible, not a bare unstyled div) -----------
 check("E1 .tc-beat is styled in the stylesheet", ".tc-beat" in css)
+
+
+# ---- F: BEHAVIOUR — run the REAL toolBeat over 5 beats in a stub DOM --------
+import json  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+_node = shutil.which("node") or shutil.which("nodejs")
+check("F0 a JS runtime is available to execute the handler", bool(_node))
+
+if _node and body:
+    _harness = """
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const HEAD = 'function toolBeat(data) {';
+const at = src.indexOf(HEAD);
+if (at < 0) { console.log(JSON.stringify({error: 'toolBeat not found'})); process.exit(0); }
+let depth = 0, end = -1;
+for (let i = at + HEAD.length - 1; i < src.length; i++) {
+  if (src[i] === '{') depth++;
+  else if (src[i] === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
+}
+const fnSrc = src.slice(at, end);
+let created = 0, beats = null;
+const bodyEl = { children: [], insertBefore(n){ this.children.unshift(n); beats = n; } };
+const card = { dataset: { tool: 'shell.exec' },
+  querySelector(sel){
+    if (sel === '.toolcard-body') return bodyEl;
+    if (sel === '.tc-beat') return this._beat || null;
+    return null; } };
+const document = {
+  createElement(){ created += 1;
+    const el = { className: '', attrs: {}, textContent: '',
+      setAttribute(k, v){ this.attrs[k] = v; } };
+    card._beat = el; return el; },
+  querySelectorAll(){ return [card]; } };
+const $ = (id) => id === 'log' ? { querySelectorAll: document.querySelectorAll } : null;
+const toolBeat = new Function('document', '$', fnSrc + '; return toolBeat;')(document, $);
+for (let i = 1; i <= 5; i++)
+  toolBeat({ tool: 'shell.exec', elapsed_s: i * 30, summary: 'sleep 42' });
+console.log(JSON.stringify({ created, lines: bodyEl.children.length,
+  text: (beats || {}).textContent || '' }));
+"""
+    _hp = os.path.join(REPO, ".agent", "toolbeat-harness.js")
+    os.makedirs(os.path.dirname(_hp), exist_ok=True)
+    with open(_hp, "w", encoding="utf-8") as fh:
+        fh.write(_harness)
+    _cards = os.path.join(REPO, "webui", "assets", "app", "04-toolcards.js")
+    _r = subprocess.run([_node, _hp, _cards], capture_output=True, text=True, timeout=30)
+    try:
+        _res = json.loads((_r.stdout or "{}").strip().splitlines()[-1])
+    except Exception:
+        _res = {"error": ((_r.stdout or "") + (_r.stderr or ""))[:300]}
+    check("F1 the REAL toolBeat ran (no error)", "error" not in _res, _res.get("error"))
+    check("F2 5 heartbeats left ONE line, never five (the operator bug)",
+          _res.get("created") == 1 and _res.get("lines") == 1,
+          "created=%s lines=%s" % (_res.get("created"), _res.get("lines")))
+    check("F3 the line shows the LAST beat (150s), replaced in place",
+          "150s" in str(_res.get("text") or "")
+          and "30s" not in str(_res.get("text") or ""), _res.get("text"))
+    check("F4 the beat line is not an assertive live region (aria-hidden)",
+          'aria-hidden' in cards_js and 'role="status"' not in body)
 
 print("---")
 ok = sum(results)
