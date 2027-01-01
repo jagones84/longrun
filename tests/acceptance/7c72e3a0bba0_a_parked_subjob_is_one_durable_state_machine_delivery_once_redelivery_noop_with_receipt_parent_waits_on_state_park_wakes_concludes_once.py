@@ -155,5 +155,17 @@ check("D3 the waiting sender now reads DONE with the result, from the state",
 check("D4 a terminal subjob is no longer open (its unit may be re-run)",
       R.subjob_is_open(JID, SUB) is False)
 
+# --- F: a re-dispatch mints fresh pending rows; an OPEN entity keeps its state --
+_fake_job = {"subjobs": {"J9.1": {"id": "J9.1", "status": "parked", "agent": "A9"}}}
+R.merge_plan_subjobs(_fake_job, {"J9.1": {"id": "J9.1", "status": "pending",
+                                          "agent": "A9"}})
+check("F1 merge_plan_subjobs preserves an OPEN (parked) row on re-dispatch",
+      _fake_job["subjobs"]["J9.1"]["status"] == "parked", _fake_job)
+_fake_done = {"subjobs": {"J9.1": {"id": "J9.1", "status": "done", "agent": "A9"}}}
+R.merge_plan_subjobs(_fake_done, {"J9.1": {"id": "J9.1", "status": "pending",
+                                           "agent": "A9"}})
+check("F2 a TERMINAL row is replaced (a genuine re-run still runs)",
+      _fake_done["subjobs"]["J9.1"]["status"] == "pending", _fake_done)
+
 print("\n7c72e3a0bba0: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

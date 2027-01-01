@@ -325,6 +325,25 @@ def boot_parked_subjobs(job, sessions):
     return parked
 
 
+def merge_plan_subjobs(job, subs):
+    """Merge freshly minted plan subjobs into a job row, preserving an OPEN entity.
+
+    A re-dispatch mints fresh `pending` rows for the same subjob ids. An existing
+    row that is still in a non-terminal state IS the entity (delivered/working/
+    parked/waiting) and keeps its durable state — replacing it with `pending`
+    would erase a park and re-open a delivered unit (mandate 2027-01-01). A
+    terminal row is replaced, so a genuine re-run of a finished job still runs.
+    """
+    cur = job.setdefault("subjobs", {})
+    for sub_id, row in (subs or {}).items():
+        old = cur.get(sub_id)
+        if isinstance(old, dict):
+            st = _RAW_TO_STATE.get(str(old.get("status") or ""), "")
+            if st in STATE_OPEN:
+                continue
+        cur[sub_id] = row
+
+
 def watch_parked_subjob(jid, aid, sid, sub_id):
     """Wait on a PARKED child's durable state and conclude its subjob ONCE.
 

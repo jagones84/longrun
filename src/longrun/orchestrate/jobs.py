@@ -2169,7 +2169,7 @@ class JobRegistry:
             # under ids that already exist (J8.1.1), and a re-dispatch must not
             # drop the subjobs a previous pass recorded.
             def _merge_subs(j, _subs=subs, _decl=declared):
-                j.setdefault("subjobs", {}).update(_subs)
+                receipts.merge_plan_subjobs(j, _subs)
                 j["declared_deps"] = _decl
             self._update(jid, _merge_subs)
             self._announce_delegation(sessions.get(coord) if _coord_mode else None, jid, roster, subs)
