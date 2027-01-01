@@ -49,8 +49,12 @@ SUB_SRC = open(os.path.join(REPO, "src", "longrun", "agent", "subagent.py"),
                encoding="utf-8").read()
 
 # ---- A: the frame is built from `_verdict` (static) ------------------------
+# 2027-01-01: `_verdict` gained a SECOND argument (`worktree`), so the exact
+# one-argument text no longer matched while the contract — the done frame's
+# verdict is COMPUTED from the run result (never the raw run status) — held.
+# Assert the call with its result argument, tolerating the extra one.
 check("A1 spawn computes the verdict from the run result",
-      re.search(r"_v_ok, _v_err = _verdict\(entry\.get\(\"result\"\)\)", SUB_SRC)
+      re.search(r"_v_ok, _v_err = _verdict\(entry\.get\(\"result\"\)", SUB_SRC)
       is not None)
 check("A2 the done frame carries the verdict `ok` and `error`",
       re.search(r'_tagged\("subagent\.done",[^)]*ok=_v_ok, error=_v_err', SUB_SRC, re.S)
