@@ -466,8 +466,8 @@ SECTIONS = [
             _f("retention_days", "finished jobs kept (days)", "int", min=0, max=3650,
                help="How many DAYS a FINISHED job is kept before the sweep reaps it "
                     "(done / partial / error only — work in flight is never touched; a "
-                    "job whose whole crew has been released is reaped at any age). "
-                    "0 = keep the store for ever. On demand: `forge.py jobs prune`."),
+                    "job whose whole crew has been released is reaped at any age, even "
+                    "at 0). 0 = no age rule. On demand: `forge.py jobs prune`."),
             _f("handoff.max_hops", "handoff hop cap", "int", min=0, max=100000,
                help="Hard cap on handoff hops per trail (jobs.handoff.max_hops). "
                     "0 = no cap — the shipped default, so nothing is refused "

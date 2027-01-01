@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=c5d65163d290e4ea042d1469beef3e55de293a8f86bf13c0c18b0ab1e3d9c4d0 checks=40 justification: same pin, extended with F5-F8: a non-empty reap must ANNOUNCE jobs.pruned and an empty sweep must stay silent — the boot reap of 23 crew-less records was invisible before
 """3d2fcfc7d613 — a FINISHED job has a lifetime; work in flight never does.
 
 Measured 2027-01-01 on the live home (`~/.longrun/data/jobs.json`) after the
@@ -157,6 +158,30 @@ check("F3 the released dependent is no longer `blocked`",
       j16.get("status") == "created", str(j16.get("status")))
 check("F4 a second sweep deletes nothing (idempotent)",
       ret.prune(days=30)["count"] == 0, str(ret.prune(days=30)))
+
+# ── F5/F6/F7 · a reap is ANNOUNCED, an empty sweep is silent ────────────────
+# The first boot of this rule reaped 23 records on the live home (123 → 100);
+# a bookkeeping sweep that deletes without saying so is not auditable.
+from longrun.core import events as events_mod  # noqa: E402
+
+_seen = []
+_real_publish = events_mod.publish
+events_mod.publish = lambda kind, **kw: _seen.append((kind, kw))
+_seed("J19", "done", [GONE], ended_days=0.01)
+_announced = ret.prune(days=30)
+events_mod.publish = _real_publish
+check("F5 a non-empty reap is announced as `jobs.pruned`",
+      [k for k, _ in _seen] == ["jobs.pruned"], str(_seen))
+check("F6 the announcement names the count and the ids",
+      bool(_seen) and _seen[0][1].get("count") == 1
+      and _seen[0][1].get("ids") == ["J19"], str(_seen))
+_seen.clear()
+events_mod.publish = lambda kind, **kw: _seen.append((kind, kw))
+ret.prune(days=30)
+events_mod.publish = _real_publish
+check("F7 an empty sweep announces nothing", _seen == [], str(_seen))
+check("F8 the reaped ids come back to the caller",
+      _announced.get("deleted") == ["J19"], str(_announced.get("deleted")))
 
 # ── G · an unreadable roster keeps everything ───────────────────────────────
 _seed("J17", "done", [GONE], ended_days=0.01)

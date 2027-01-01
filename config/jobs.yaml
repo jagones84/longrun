@@ -38,7 +38,9 @@ jobs:
   #     `blocked`, `queued` and `running` are never touched.
   #   - a terminal job whose whole crew has been RELEASED (nobody it names
   #     exists any more) is reaped at any age: it is unreachable.
-  #   - 0 = keep the store for ever (the retention is off).
+  #   - 0 disables the AGE rule only — an ABANDONED job still goes, because
+  #     nothing it names exists and no surface can reach it. A non-empty reap
+  #     is announced as a `jobs.pruned` event (never a silent deletion).
   retention_days: 30
 
   # Handoff admission policy — read by `orchestrate/jobs.py::handoff_policy_config()`

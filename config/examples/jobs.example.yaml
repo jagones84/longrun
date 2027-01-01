@@ -7,7 +7,8 @@ jobs:
   subjob_depth: 3
   max_subjobs: 64
   max_parallel_subjobs: 4
-  retention_days: 30        # days a FINISHED job is kept (0 = for ever)
+  retention_days: 30        # days a FINISHED job is kept (0 = no age rule; an
+                            # abandoned job is still reaped at any age)
   handoff:
     max_hops: 0
     topology: {}
