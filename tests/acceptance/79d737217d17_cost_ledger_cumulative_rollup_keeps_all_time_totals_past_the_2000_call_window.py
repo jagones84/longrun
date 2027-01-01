@@ -160,5 +160,51 @@ fr = costs.for_run(SID, None)
 check("I1 the whole-session for_run path reports the all-time truth",
       fr.get("calls") == N and abs(float(fr.get("usd") or 0) - N * PER) < 1e-6, fr)
 
+# ---- J: a CORRUPT / partial stored rollup degrades, never crashes -----------
+BAD = "corrupt-1"
+_good = {"ts": time.time(), "model": "m", "prompt": 1000, "completion": 0,
+         "cached": 0, "cache_write": 0, "usd": PER, "src": "estimate",
+         "run": None, "status": "completed", "usage_basis": "reported"}
+with open(costs.path(BAD), "w", encoding="utf-8") as f:
+    json.dump({"entries": [_good, _good],
+               "rollup": {"calls": "not-a-number", "by_model": [1, 2, 3]}}, f)
+try:
+    _bs = costs.summary(BAD)
+    check("J1 a mangled rollup degrades to the derived read (2 calls, $0.002)",
+          _bs.get("calls") == 2 and abs(float(_bs.get("total_usd") or 0) - 2 * PER) < 1e-6
+          and _bs.get("rollup_basis") == "derived",
+          (_bs.get("calls"), _bs.get("total_usd"), _bs.get("rollup_basis")))
+    check("J2 the cross-session total survives it",
+          isinstance(costs.all_summary().get("calls"), int))
+except Exception as _exc:  # noqa: BLE001
+    check("J1 a mangled rollup degrades to the derived read (2 calls, $0.002)",
+          False, "raised %s: %s" % (type(_exc).__name__, _exc))
+    check("J2 the cross-session total survives it", False, "raised")
+
+# ---- K: a direct _save without a rollup must NOT shrink what is stored ------
+SHR = "shrink-1"
+for _i in range(costs.MAX_CALLS + 5):
+    costs.record(SHR, "m", USAGE)
+_before = int(costs.all_summary().get("calls") or 0)
+costs._save(SHR, costs._load(SHR))          # a bare-list caller, no rollup
+check("K1 a bare _save overwrites nothing the file already knew",
+      int((json.load(open(costs.path(SHR), encoding="utf-8")).get("rollup") or {})
+          .get("calls") or 0) == costs.MAX_CALLS + 5,
+      (json.load(open(costs.path(SHR), encoding="utf-8")).get("rollup") or {}).get("calls"))
+check("K2 the cross-session total did not shrink",
+      int(costs.all_summary().get("calls") or 0) == _before, costs.all_summary().get("calls"))
+
+# ---- L: unpriced / failed / missing-usage rows are counted, NEVER faked -----
+UNP = "unpriced-1"
+for _i in range(costs.MAX_CALLS + 3):
+    costs.record(UNP, "m", {"note": "counterless"})    # opaque: no price, no tokens
+_us = costs.summary(UNP)
+check("L1 an unpriced ledger sums all its calls and reports usd 0.0 (never a fake price)",
+      _us.get("calls") == costs.MAX_CALLS + 3 and _us.get("unknown_calls") == costs.MAX_CALLS + 3
+      and _us.get("total_usd") == 0.0, (_us.get("calls"), _us.get("unknown_calls"), _us.get("total_usd")))
+check("L2 cost_per_success on an unpriced-only ledger is None, never 0.0",
+      costs.cost_per_success(UNP, end="goal_reached").get("cost_per_success_usd") is None,
+      costs.cost_per_success(UNP, end="goal_reached"))
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

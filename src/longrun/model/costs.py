@@ -487,6 +487,50 @@ def _day_bounds(key):
             time.mktime((nxt.year, nxt.month, nxt.day, 0, 0, 0, 0, 0, -1)))
 
 
+def _rnum(v):
+    """A rollup's numeric field, coerced. A corrupt ledger must never raise:
+    `record()` folds a row on EVERY LLM call, so a mangled row degrades to 0."""
+    if isinstance(v, bool):
+        return 0
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _rint(v):
+    return int(_rnum(v))
+
+
+def _rollup_ok(roll):
+    """True when a STORED rollup has the shape the readers assume.
+
+    A truncated or hand-mangled file must degrade to the derived read (and SAY
+    so), never crash `summarise` / `all_summary` on a missing key or a string
+    where a dict belongs.
+    """
+    if not isinstance(roll, dict):
+        return False
+    for k in ("calls", "tokens_in", "tokens_out", "cached", "cache_write",
+              "priced_calls", "unknown_calls", "provider_calls",
+              "estimated_calls", "failed", "missing_usage"):
+        if k in roll and not isinstance(roll[k], (int, float)):
+            return False
+    if "usd" in roll and not isinstance(roll["usd"], (int, float)):
+        return False
+    for k in ("by_model", "by_role", "by_day"):
+        blk = roll.get(k)
+        if blk is None:
+            continue
+        if not isinstance(blk, dict):
+            return False
+        if not all(isinstance(v, dict) for v in blk.values()):
+            return False
+    return True
+
+
 def _rollup_add(roll, row):
     """Fold ONE ledger row into the cumulative rollup (in place).
 
@@ -496,51 +540,50 @@ def _rollup_add(roll, row):
     """
     usd = row.get("usd")
     failed = row.get("status") == "failed"
-    roll["calls"] = int(roll.get("calls") or 0) + 1
-    roll["tokens_in"] = int(roll.get("tokens_in") or 0) + (row.get("prompt") or 0)
-    roll["tokens_out"] = (int(roll.get("tokens_out") or 0)
-                          + (row.get("completion") or 0))
-    roll["cached"] = int(roll.get("cached") or 0) + (row.get("cached") or 0)
-    roll["cache_write"] = (int(roll.get("cache_write") or 0)
-                           + (row.get("cache_write") or 0))
+    roll["calls"] = _rint(roll.get("calls")) + 1
+    roll["tokens_in"] = _rint(roll.get("tokens_in")) + _rint(row.get("prompt"))
+    roll["tokens_out"] = _rint(roll.get("tokens_out")) + _rint(row.get("completion"))
+    roll["cached"] = _rint(roll.get("cached")) + _rint(row.get("cached"))
+    roll["cache_write"] = (_rint(roll.get("cache_write"))
+                           + _rint(row.get("cache_write")))
     if usd is None:
-        roll["unknown_calls"] = int(roll.get("unknown_calls") or 0) + 1
+        roll["unknown_calls"] = _rint(roll.get("unknown_calls")) + 1
     else:
-        roll["priced_calls"] = int(roll.get("priced_calls") or 0) + 1
-        roll["usd"] = round(float(roll.get("usd") or 0.0) + float(usd), 6)
+        roll["priced_calls"] = _rint(roll.get("priced_calls")) + 1
+        roll["usd"] = round(_rnum(roll.get("usd")) + _rnum(usd), 6)
     if row.get("src") == "provider":
-        roll["provider_calls"] = int(roll.get("provider_calls") or 0) + 1
+        roll["provider_calls"] = _rint(roll.get("provider_calls")) + 1
     elif row.get("src") == "estimate":
-        roll["estimated_calls"] = int(roll.get("estimated_calls") or 0) + 1
+        roll["estimated_calls"] = _rint(roll.get("estimated_calls")) + 1
     if failed:
-        roll["failed"] = int(roll.get("failed") or 0) + 1
+        roll["failed"] = _rint(roll.get("failed")) + 1
     if row.get("usage_basis") == "missing":
-        roll["missing_usage"] = int(roll.get("missing_usage") or 0) + 1
+        roll["missing_usage"] = _rint(roll.get("missing_usage")) + 1
     m = row.get("model") or "?"
     b = roll.setdefault("by_model", {}).setdefault(
         m, {"calls": 0, "usd": 0.0, "unknown": 0, "failed": 0})
-    b["calls"] = int(b.get("calls") or 0) + 1
+    b["calls"] = _rint(b.get("calls")) + 1
     if failed:
-        b["failed"] = int(b.get("failed") or 0) + 1
+        b["failed"] = _rint(b.get("failed")) + 1
     if usd is None:
-        b["unknown"] = int(b.get("unknown") or 0) + 1
+        b["unknown"] = _rint(b.get("unknown")) + 1
     else:
-        b["usd"] = round(float(b.get("usd") or 0.0) + float(usd), 6)
+        b["usd"] = round(_rnum(b.get("usd")) + _rnum(usd), 6)
     _role = str(row.get("role") or "").strip() or "main"
     r = roll.setdefault("by_role", {}).setdefault(
         _role, {"calls": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0,
                 "unknown": 0, "failed": 0, "models": {}})
-    r["calls"] = int(r.get("calls") or 0) + 1
-    r["tokens_in"] = int(r.get("tokens_in") or 0) + (row.get("prompt") or 0)
-    r["tokens_out"] = int(r.get("tokens_out") or 0) + (row.get("completion") or 0)
+    r["calls"] = _rint(r.get("calls")) + 1
+    r["tokens_in"] = _rint(r.get("tokens_in")) + _rint(row.get("prompt"))
+    r["tokens_out"] = _rint(r.get("tokens_out")) + _rint(row.get("completion"))
     if failed:
-        r["failed"] = int(r.get("failed") or 0) + 1
+        r["failed"] = _rint(r.get("failed")) + 1
     if usd is None:
-        r["unknown"] = int(r.get("unknown") or 0) + 1
+        r["unknown"] = _rint(r.get("unknown")) + 1
     else:
-        r["usd"] = round(float(r.get("usd") or 0.0) + float(usd), 6)
+        r["usd"] = round(_rnum(r.get("usd")) + _rnum(usd), 6)
     _models = r.setdefault("models", {})
-    _models[m] = int(_models.get(m) or 0) + 1
+    _models[m] = _rint(_models.get(m)) + 1
     day = _day_key(row.get("ts"))
     _days = roll.setdefault("by_day", {})
     if day not in _days:
@@ -551,9 +594,9 @@ def _rollup_add(roll, row):
         for _k in [k for k in _days if k < _cut]:
             _days.pop(_k, None)
     d = _days.setdefault(day, {"calls": 0, "usd": 0.0})
-    d["calls"] = int(d.get("calls") or 0) + 1
+    d["calls"] = _rint(d.get("calls")) + 1
     if usd is not None:
-        d["usd"] = round(float(d.get("usd") or 0.0) + float(usd), 6)
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(usd), 6)
     return roll
 
 
@@ -567,33 +610,41 @@ def _rollup_from_rows(rows):
 
 
 def _rollup_merge(dst, src):
-    """Add one session's rollup into another (the cross-session total)."""
-    src = src or {}
+    """Add one session's rollup into another (the cross-session total).
+
+    Every container is created on demand (`setdefault`): a PARTIAL stored rollup
+    — a key the writer of an older version never emitted — must merge, never
+    raise a KeyError out of `all_summary`.
+    """
+    src = src if isinstance(src, dict) else {}
     for k in _ROLLUP_SUMS:
-        dst[k] = int(dst.get(k) or 0) + int(src.get(k) or 0)
-    dst["usd"] = round(float(dst.get("usd") or 0.0) + float(src.get("usd") or 0.0), 6)
+        dst[k] = _rint(dst.get(k)) + _rint(src.get(k))
+    dst["usd"] = round(_rnum(dst.get("usd")) + _rnum(src.get("usd")), 6)
+    bm = dst.setdefault("by_model", {})
     for m, b in (src.get("by_model") or {}).items():
-        d = dst["by_model"].setdefault(
-            m, {"calls": 0, "usd": 0.0, "unknown": 0, "failed": 0})
+        b = b if isinstance(b, dict) else {}
+        d = bm.setdefault(m, {"calls": 0, "usd": 0.0, "unknown": 0, "failed": 0})
         for k in ("calls", "unknown", "failed"):
-            d[k] = int(d.get(k) or 0) + int((b or {}).get(k) or 0)
-        d["usd"] = round(float(d.get("usd") or 0.0)
-                         + float((b or {}).get("usd") or 0.0), 6)
+            d[k] = _rint(d.get(k)) + _rint(b.get(k))
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(b.get("usd")), 6)
+    br = dst.setdefault("by_role", {})
     for role, r in (src.get("by_role") or {}).items():
-        d = dst["by_role"].setdefault(
+        r = r if isinstance(r, dict) else {}
+        d = br.setdefault(
             role, {"calls": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0,
                    "unknown": 0, "failed": 0, "models": {}})
         for k in ("calls", "tokens_in", "tokens_out", "unknown", "failed"):
-            d[k] = int(d.get(k) or 0) + int((r or {}).get(k) or 0)
-        d["usd"] = round(float(d.get("usd") or 0.0)
-                         + float((r or {}).get("usd") or 0.0), 6)
-        for mk, n in ((r or {}).get("models") or {}).items():
-            d["models"][mk] = int(d["models"].get(mk) or 0) + int(n)
+            d[k] = _rint(d.get(k)) + _rint(r.get(k))
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(r.get("usd")), 6)
+        dm = d.setdefault("models", {})
+        for mk, n in (r.get("models") or {}).items():
+            dm[mk] = _rint(dm.get(mk)) + _rint(n)
+    bd = dst.setdefault("by_day", {})
     for day, b in (src.get("by_day") or {}).items():
-        d = dst["by_day"].setdefault(day, {"calls": 0, "usd": 0.0})
-        d["calls"] = int(d.get("calls") or 0) + int((b or {}).get("calls") or 0)
-        d["usd"] = round(float(d.get("usd") or 0.0)
-                         + float((b or {}).get("usd") or 0.0), 6)
+        b = b if isinstance(b, dict) else {}
+        d = bd.setdefault(day, {"calls": 0, "usd": 0.0})
+        d["calls"] = _rint(d.get("calls")) + _rint(b.get("calls"))
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(b.get("usd")), 6)
     return dst
 
 
@@ -613,7 +664,7 @@ def _read_store(session):
         return [], None
     roll = None
     if isinstance(d, dict):
-        if isinstance(d.get("rollup"), dict):
+        if isinstance(d.get("rollup"), dict) and _rollup_ok(d["rollup"]):
             roll = d["rollup"]
         rows = d.get("entries")
     else:
@@ -652,7 +703,13 @@ def _save(session, led, roll=None):
     file on disk is always complete.
     """
     if roll is None:
+        # A caller that hands us only rows must not SHRINK what the file already
+        # knows: the rows it passed may be a window, while the stored rollup is
+        # cumulative. Adopt it when it counts more calls than these rows do.
+        _stored = _read_store(session)[1]
         roll = _rollup_from_rows(led)
+        if _stored and _rint(_stored.get("calls")) > _rint(roll.get("calls")):
+            roll = _stored
     write_json(path(session), {"entries": list(led)[-MAX_CALLS:], "rollup": roll},
                indent=None)
 
@@ -878,7 +935,9 @@ def record(session, model, usage, run=None, status="completed", error=None,
         led.append(rec)
         _rollup_add(roll, rec)      # BEFORE the slice: a dropped row is not a lost row
         _save(session, led, roll)
-        s = summarise(led, roll, "stored")
+        # The row-shaped percentiles describe the persisted window, so the caller
+        # reads the same numbers the NEXT `summary()` will report.
+        s = summarise(led[-MAX_CALLS:], roll, "stored")
     rec.update({key: s[key] for key in (
         "total_usd", "calls", "tokens_in", "tokens_out", "priced_calls", "unknown_calls",
         "provider_calls", "estimated_calls", "attempts", "failed", "missing_usage",
@@ -1235,9 +1294,12 @@ def spent_since(session, since_ts):
     """
     raw, roll = _read_store(session)
     since = float(since_ts)
-    # The all-time spend is exact from the cumulative rollup (rows that fell out of
-    # the rolling window are still counted); per-day buckets carry the rest.
+    # A whole day at/after the bound is answered by its cumulative bucket (the rows
+    # of a day past MAX_CALLS are gone, their spend is not). Track WHICH days were
+    # counted: a raw row is skipped ONLY when its bucket really answered for it, so
+    # a pruned or missing bucket can never silently drop the row it should cover.
     total = 0.0
+    counted = set()
     for _day, b in ((roll or {}).get("by_day") or {}).items():
         try:
             _start, _end = _day_bounds(_day)
@@ -1245,7 +1307,8 @@ def spent_since(session, since_ts):
             continue
         if _start < since:
             continue                       # a day that began before the bound
-        total += float((b or {}).get("usd") or 0.0)
+        total += _rnum((b or {}).get("usd"))
+        counted.add(_day)
     for c in raw:
         if c.get("usd") is None:
             continue
@@ -1255,14 +1318,9 @@ def spent_since(session, since_ts):
             continue
         if ts < since:
             continue
-        if roll is not None:
-            try:
-                _start, _end = _day_bounds(_day_key(ts))
-            except (TypeError, ValueError):
-                _start = None
-            if _start is not None and _start >= since:
-                continue                   # already counted by its day bucket
-        total += float(c["usd"])
+        if _day_key(ts) in counted:
+            continue                       # that day's bucket already answered
+        total += _rnum(c["usd"])
     return round(total, 6)
 
 
