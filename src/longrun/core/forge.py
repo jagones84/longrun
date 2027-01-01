@@ -1490,7 +1490,7 @@ def _pin_run(repo, stem):
     return res.get(stem, False), log
 
 
-def cmd_pins(args):
+def _cmd_pins(args):
     """forge.py pins — the sanctioned re-pin path and the pin audits.
 
     WHY (2027-01-01, pin-design mandate): a re-pin (editing a pin's
@@ -1591,18 +1591,18 @@ def cmd_pins(args):
         print("pins repin --accept: REFUSED — a re-pin without a recorded "
               "justification is a blind re-pin. Pass --justification.")
         return 2
-    diff = _pins._git(repo, "diff", "HEAD", "--", rel) or ""
+    diff = _pins.run_git(repo, "diff", "HEAD", "--", rel) or ""
     if not diff or _pins.diff_is_bookkeeping_only(diff):
         print("pins repin --accept: REFUSED — no expectation change in "
               "the working tree to bless (edit the pin first).")
         return 2
-    if any("PIN-LANE:" in ln for ln in diff.splitlines()
-           if ln[:1] in ("+", "-")):
+    if any(ln[1:].lstrip().startswith("# PIN-LANE:")
+           for ln in diff.splitlines() if ln[:1] in ("+", "-")):
         print("pins repin --accept: REFUSED — the diff changes the pin's "
               "PIN-LANE classification; that is a separate adjudication, "
               "not a re-pin.")
         return 2
-    head_text = _pins._git(repo, "show", "HEAD:" + rel) or ""
+    head_text = _pins.run_git(repo, "show", "HEAD:" + rel) or ""
     try:
         new_text = open(path, encoding="utf-8").read()
     except OSError:
@@ -1629,22 +1629,31 @@ def cmd_pins(args):
     record = ("# REPIN-LOG %s sha256=%s checks=%d justification: %s"
               % (_dt.date.today().isoformat(), h, checks, justification))
     lines = new_text.splitlines(keepends=True)
+    # The record joins the pin's leading COMMENT block (after the shebang
+    # and any PIN-LANE/REPIN-LOG lines) — never inside the docstring: a
+    # first proof put it mid-WHY because the docstring itself mentions
+    # PIN-LANE in prose.
     at = 1 if lines and lines[0].startswith("#!") else 0
-    for i, ln in enumerate(lines[:8]):
-        if "PIN-LANE:" in ln:
-            at = i + 1
-            break
+    while at < len(lines) and lines[at].startswith("#"):
+        at += 1
     lines.insert(at, record + "\n")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("".join(lines))
     # The record must hash-match the diff it will be committed with.
-    diff2 = _pins._git(repo, "diff", "HEAD", "--", rel) or ""
+    diff2 = _pins.run_git(repo, "diff", "HEAD", "--", rel) or ""
     assert _pins.diff_hash(diff2) == h, "repin record hash drifted"
     print("recorded in the pin header:")
     print("  " + record)
     print("Commit the pin with this justification in the message. The "
           "audit (forge.py pins audit) recomputes this hash.")
     return 0
+
+
+def cmd_pins(args):
+    """Dispatch wrapper: forge's main() discards the fn return value, so
+    the pins verdict travels as the process exit code (the house style —
+    a refusal that exits 0 would be a silent pass)."""
+    sys.exit(_cmd_pins(args))
 
 
 def _metrics_cfg():

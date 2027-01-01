@@ -137,7 +137,7 @@ def diff_is_bookkeeping_only(diff_text):
                    for line in _diff_content_lines(diff_text))
 
 
-def _git(repo, *argv):
+def run_git(repo, *argv):
     proc = subprocess.run(["git", "-C", repo] + list(argv),
                           capture_output=True, text=True)
     if proc.returncode != 0:
@@ -156,14 +156,14 @@ def worktree_pin_changes(repo, accdir_rel="tests/acceptance"):
     differently from every record in the file.
     """
     out = []
-    names = _git(repo, "status", "--porcelain", "--", accdir_rel)
+    names = run_git(repo, "status", "--porcelain", "--", accdir_rel)
     if names is None:
         return out
     for line in names.splitlines():
         rel = line[3:].strip()
         if not rel.endswith(".py") or " -> " in rel:
             continue
-        diff = _git(repo, "diff", "HEAD", "--", rel) or ""
+        diff = run_git(repo, "diff", "HEAD", "--", rel) or ""
         if not diff or diff_is_bookkeeping_only(diff):
             continue
         h = diff_hash(diff)
@@ -188,18 +188,18 @@ def audit_history(repo, since=REPIN_ERA_START, accdir_rel="tests/acceptance"):
     proof that no silent re-pin ever happened.
     """
     out = []
-    log = _git(repo, "log", "--since", since, "--format=%H", "--", accdir_rel)
+    log = run_git(repo, "log", "--since", since, "--format=%H", "--", accdir_rel)
     if log is None:
         return out
     seen = set()
     for commit in log.split():
-        diff = _git(repo, "show", "--format=", commit, "--", accdir_rel)
+        diff = run_git(repo, "show", "--format=", commit, "--", accdir_rel)
         if not diff:
             continue
         for rel in re.findall(r"(?m)^\+\+\+ b/(tests/acceptance/\S+\.py)$", diff):
             if rel in seen:
                 continue
-            part = _git(repo, "show", "--format=", commit, "--", rel) or ""
+            part = run_git(repo, "show", "--format=", commit, "--", rel) or ""
             if diff_is_bookkeeping_only(part):
                 continue
             seen.add(rel)
@@ -246,7 +246,7 @@ def authoring_lint(path):
 def new_pin_files(repo, accdir_rel="tests/acceptance"):
     """Pin files that are NEW relative to HEAD (untracked or added)."""
     out = []
-    names = _git(repo, "status", "--porcelain", "--", accdir_rel)
+    names = run_git(repo, "status", "--porcelain", "--", accdir_rel)
     if names is None:
         return out
     for line in names.splitlines():
