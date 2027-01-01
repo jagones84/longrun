@@ -76,43 +76,65 @@ def _attributed(msg):
 from longrun.util import provenance as PV          # noqa: E402
 from longrun.core import server as SRV            # noqa: E402
 
+
+def _g(name):
+    """The helper `name` of `util.provenance`, or a sentinel that never matches.
+
+    A checkout that predates the fix lacks these symbols entirely: the pin must
+    then FAIL on the BEHAVIOUR it measures (the bare `role:"user"` rows), not
+    die on an import, so the red is a real red and not a traceback.
+    """
+    fn = getattr(PV, name, None)
+    if callable(fn):
+        return fn
+    return lambda *a, **k: "<missing:%s>" % name
+
+
+_OP = getattr(PV, "OPERATOR_SRC", "<missing:OPERATOR_SRC>")
+
+
+def _meta(*a, **k):
+    """`sender_meta` or an empty dict: a missing helper fails the checks, not the run."""
+    fn = getattr(PV, "sender_meta", None)
+    return fn(*a, **k) if callable(fn) else {}
+
 # ── A · ONE derivation: operator token, sender names, envelopes ─────────────
 check("A1 the operator token is the literal the WebUI exports",
-      PV.OPERATOR_SRC == "operator", PV.OPERATOR_SRC)
+      _OP == "operator", _OP)
 _src_pwa = open(os.path.join(REPO, "webui", "assets", "app", "03-pwa.js"),
                 encoding="utf-8").read() if os.path.exists(
     os.path.join(REPO, "webui", "assets", "app", "03-pwa.js")) else ""
 check("A2 a sender dict collapses to type:id (the recall-log codec)",
-      PV.sender_name({"type": "session", "id": "abc"}) == "session:abc",
-      PV.sender_name({"type": "session", "id": "abc"}))
+      _g("sender_name")({"type": "session", "id": "abc"}) == "session:abc",
+      _g("sender_name")({"type": "session", "id": "abc"}))
 check("A3 the operator's own text stays UNTAGGED",
-      PV.stamp_sender("my own words", "operator") == "my own words"
-      and PV.stamp_sender("my own words", None) == "my own words")
+      _g("stamp_sender")("my own words", "operator") == "my own words"
+      and _g("stamp_sender")("my own words", None) == "my own words")
 check("A4 a foreign sender names itself in the CONTENT",
-      PV.stamp_sender("do X", "session:abc") == "[from session:abc] do X",
-      PV.stamp_sender("do X", "session:abc"))
+      _g("stamp_sender")("do X", "session:abc") == "[from session:abc] do X",
+      _g("stamp_sender")("do X", "session:abc"))
 check("A5 a harness-authored text gets the ONE harness mark",
-      PV.stamp_sender("auto notice", "remains", harness=True)
+      _g("stamp_sender")("auto notice", "remains", harness=True)
       == "[harness] from remains: auto notice",
-      PV.stamp_sender("auto notice", "remains", harness=True))
+      _g("stamp_sender")("auto notice", "remains", harness=True))
 check("A6 stamping is IDEMPOTENT (no doubled envelope)",
-      PV.stamp_sender(PV.stamp_sender("do X", "session:abc"), "session:abc")
+      _g("stamp_sender")(_g("stamp_sender")("do X", "session:abc"), "session:abc")
       == "[from session:abc] do X")
 check("A7 a text that already names its author is not stamped twice",
-      PV.stamp_sender("[message from session s1] hi", "session:s1")
+      _g("stamp_sender")("[message from session s1] hi", "session:s1")
       == "[message from session s1] hi")
 check("A8 sender_meta: the operator's own door records the PROVING token",
-      PV.sender_meta(None).get("sender") == "operator"
-      and PV.sender_meta("operator").get("sender") == "operator",
-      PV.sender_meta(None))
+      _meta(None).get("sender") == "operator"
+      and _meta("operator").get("sender") == "operator",
+      _meta(None))
 check("A9 sender_meta: a foreign delivery keeps the bare-id convention",
-      PV.sender_meta({"type": "session", "id": "s1"})
+      _meta({"type": "session", "id": "s1"})
       == {"sender": "s1", "sender_session": "s1"},
-      PV.sender_meta({"type": "session", "id": "s1"}))
+      _meta({"type": "session", "id": "s1"}))
 check("A10 sender_meta: a labelled foreign row carries its label and no session",
-      PV.sender_meta("A23 (Research Lead)")
+      _meta("A23 (Research Lead)")
       == {"sender": "A23 (Research Lead)"},
-      PV.sender_meta("A23 (Research Lead)"))
+      _meta("A23 (Research Lead)"))
 
 # ── B · door 1: util.inbox.wake_pending keeps each event's SENDER ───────────
 from longrun.util import inbox as IB                # noqa: E402
@@ -185,7 +207,7 @@ from longrun.core import inflight as INF             # noqa: E402
 
 _rt = INF.RESUME_TEXT % "2027-01-01 10:00:00"
 check("E1 RESUME_TEXT opens with the harness mark and the restart sender",
-      _rt.startswith("[harness] from ") and INF.RESUME_SENDER in _rt, _rt[:90])
+      _rt.startswith("[harness] from harness-restart: "), _rt[:90])
 check("E2 is_resume_text still recognises it (which the pivot rule depends on)",
       INF.is_resume_text(_rt) is True
       and INF.is_resume_text(INF.RESUME_MARK + " something") is True
@@ -237,7 +259,7 @@ def _wait_user(sid, n=40):
 
 _u1, _all1 = _wait_user("g1-op")
 check("G1 an OPERATOR-typed turn is stamped sender=='operator'",
-      bool(_u1) and _u1[0].get("sender") == PV.OPERATOR_SRC, _u1[:1])
+      bool(_u1) and _u1[0].get("sender") == _OP, _u1[:1])
 check("G2 ... and its content is NOT wrapped in a sender envelope",
       bool(_u1) and str(_u1[0].get("content") or "").startswith("typed by the operator"),
       str(_u1[:1])[:200])
@@ -295,7 +317,7 @@ check("H2 ... and in the META (never a bare role:user row)",
 _om = (SRV.load_session("h2-op") or {}).get("messages") or []
 _ou = [m for m in _om if m.get("role") == "user"]
 check("H3 an operator POST /api/chat is stamped sender=='operator'",
-      bool(_ou) and _ou[0].get("sender") == PV.OPERATOR_SRC, _ou[:1])
+      bool(_ou) and _ou[0].get("sender") == _OP, _ou[:1])
 check("H4 ... and its content stays verbatim",
       bool(_ou) and str(_ou[0].get("content") or "").startswith("operator typed this"),
       _ou[:1])
