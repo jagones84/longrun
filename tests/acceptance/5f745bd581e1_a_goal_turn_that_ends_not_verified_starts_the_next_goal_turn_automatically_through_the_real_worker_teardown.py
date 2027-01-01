@@ -156,15 +156,17 @@ check("C2 a VERIFIED goal appends its verdict to the footer",
       "_goalVerdictFoot(true)" in _handler_body("goal.verified"))
 check("C3 a goal that did NOT verify appends THAT verdict to the footer",
       "_goalVerdictFoot(false)" in _handler_body("goal.unverified"))
-_transcript = open(
-    os.path.join(REPO, "webui", "assets", "app", "05-transcript.js"),
-    encoding="utf-8").read()
-# 2027-01-01: the call gained a second argument (`stopLabel(stop, goalTurn)`)
-# so a goal turn can name its verdict; the CONTRACT is that the footer renders
-# the stop/verdict label through that ONE helper, not the exact argument list.
+# 2027-01-01: the footer renders the label through the ONE helper and now passes
+# the goal-turn flag too (`stopLabel(stop, goalTurn)`) so a goal turn can name
+# its verdict. Pin the EXACT call, not a prefix: `stopLabel(stop...` would also
+# pass on a comment or on a dropped/renamed second argument.
+with open(os.path.join(REPO, "webui", "assets", "app", "05-transcript.js"),
+          encoding="utf-8") as _fh:
+    _transcript = _fh.read()
+import re as _re  # noqa: E402
+
 check("C4 the footer really renders a stop/verdict label",
-      "stopLabel(stop" in _transcript and "stopLabel(" in _transcript
-      and "if (stop)" in _transcript)
+      bool(_re.search(r"stopLabel\(\s*stop\s*,\s*goalTurn\s*\)", _transcript)))
 
 # ---- D. it MUST SURVIVE a session switch / reload, and be GREEN ----------------
 # 2026-12-13 (operator: "the goal verified disappears changing session and returning …
