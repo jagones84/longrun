@@ -41,7 +41,7 @@ import { esc, loadIndexCfg } from './19-knowledge-docs.js';
 import { _artIfOpen, loadEdits, refreshEdits, _gitMergeRefresh } from './20-git.js';
 import { linkifyAll } from './21-diff-markdown.js';
 import { loadMemories } from './22-terminal-memory.js';
-import { _closeSessionsChrome, _settleHandles, revealActiveSession, showSessions } from './23-layout-boot.js';
+import { _closeSessionsChrome, _dpZoom, _settleHandles, revealActiveSession, showSessions } from './23-layout-boot.js';
 
 let turnSSE = {};                // sessionId -> EventSource of a running chat turn
 let _streamedDone = {};          // JAG-500: sessionId -> true once THIS tab streamed its turn to the end
@@ -412,9 +412,17 @@ function _placeRunsPanel() {
     return;
   }
   const r = bar.getBoundingClientRect();
-  p.style.left = Math.max(8, r.left) + "px";
-  p.style.top = (r.bottom + 6) + "px";
-  p.style.width = Math.max(250, Math.min(420, r.width)) + "px";
+  // 2027-01-01: the rect is in VISUAL px while `left`/`top` are layout px
+  // inside the zoomed tree — divide by the page zoom (the `645eef0` trap that
+  // `dragify` and `_winRestore` already guard) and clamp into the layout
+  // viewport, so the panel — and its close button — can never land off the
+  // edge at any zoom.
+  let z = 1; try { z = _dpZoom(); } catch (_) { z = 1; }
+  const w = Math.max(250, Math.min(420, r.width / z));
+  const vw = window.innerWidth / z, vh = window.innerHeight / z;
+  p.style.width = Math.round(w) + "px";
+  p.style.left = Math.max(8, Math.min(r.left / z, Math.max(8, vw - w - 8))) + "px";
+  p.style.top = Math.max(8, Math.min((r.bottom + 6) / z, Math.max(8, vh - 80))) + "px";
 }
 function openRunsPanel() {
   const p = $("runsPanel"), bar = $("runsBar");
