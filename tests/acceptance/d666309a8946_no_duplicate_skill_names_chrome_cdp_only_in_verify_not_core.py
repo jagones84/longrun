@@ -10,21 +10,35 @@ verify copy is the canonical live home. No other duplicate names.
 
 Run: python3 tests/acceptance/d666309a8946_no_duplicate_skill_names_chrome_cdp_only_in_verify_not_core.py
 """
-import os, collections
+import os, collections, subprocess
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULTS = []
 def check(name, ok, detail=""):
     RESULTS.append(bool(ok))
     print(("PASS " if ok else "FAIL ") + name + ((" :: " + str(detail)) if detail and not ok else ""))
 
+# 2027-01-01 (pin-design mandate, item 5): the tree this pin judges is
+# the GIT INDEX, never the working tree. The os.walk/listdir version read
+# host dirt: a local gitignored skill dir (the archify-1to1 case) changed
+# the verdict on machines that had it and not on machines that did not —
+# the pin measured the host, not the repo. `git ls-files` is the one
+# derivation every checkout agrees on; if git cannot answer, the pin
+# fails LOUDLY (A0) instead of falling back to the walk.
+_ls = subprocess.run(["git", "-C", REPO, "ls-files", "skills"],
+                     capture_output=True, text=True)
+TRACKED = [ln for ln in _ls.stdout.splitlines() if ln]
+check("A0 the skill tree comes from the git index",
+      _ls.returncode == 0 and len(TRACKED) > 0,
+      _ls.stderr.strip()[:200] if _ls.returncode else "empty index")
+SKILL_DIRS = sorted({os.path.dirname(p) for p in TRACKED
+                     if os.path.basename(p) == "SKILL.md"})
 names = collections.defaultdict(list)
-for root, dirs, files in os.walk(os.path.join(REPO, "skills")):
-    if "SKILL.md" in files:
-        names[os.path.basename(root)].append(os.path.relpath(root, REPO))
+for d in SKILL_DIRS:
+    names[os.path.basename(d)].append(d)
 dups = {k: v for k, v in names.items() if len(v) > 1}
 check("A1 no duplicate skill names in tracked skills/core", not dups, dups)
 check("A2 chrome-cdp-auth-testing absent from skills/core",
-      not os.path.exists(os.path.join(REPO, "skills/core/chrome-cdp-auth-testing/SKILL.md")))
+      "skills/core/chrome-cdp-auth-testing/SKILL.md" not in TRACKED)
 # 2027-01-01: the count was a moving target — `graph-engineering` joined core on
 # 2026-12-29 (a fundamental skill the operator asked for), so 8 became 9 and the
 # check went red on a LEGITIMATE addition. What the pin is for is the SET: every
@@ -36,7 +50,8 @@ FUNDAMENTAL = {
     "archify-1to1", "architecture-docs", "autodebug", "debug", "gitevolve",
     "graph-engineering", "preship", "repo-orientation", "report-to-user",
 }
-core = sorted(os.listdir(os.path.join(REPO, "skills/core")))
+core = sorted({os.path.basename(d) for d in SKILL_DIRS
+               if d.startswith("skills/core/")})
 _intruders = sorted(set(core) - FUNDAMENTAL)
 _missing = sorted(FUNDAMENTAL - set(core))
 check("A3 core holds only fundamental skills (no topical one crept in)",

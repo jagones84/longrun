@@ -1112,6 +1112,54 @@ DEDICATED = {
     },
 }
 
+# Server-only config files and the section-wrap map — the SINGLE home
+# for the config-coverage enumeration (2027-01-01, ratchet de-coupling).
+# The settings-forms pins used to each carry a hand copy of these lists,
+# so every new config leaf reddened two pins until a human re-typed the
+# lists into them. A config file that is server-only BY DESIGN (never
+# settable from the WebUI) is declared HERE, beside the settings
+# machinery that owns the concept; the pins verify that this declaration
+# stays coherent with the readers and the WebUI wiring.
+SERVER_ONLY = {
+    # a13b688a0617: the egress DESTINATION allowlist is documented IN the
+    # config file it ships in (the comment block above `egress:`) and read
+    # by the effect-state gate. Each record names the file where the
+    # leaves ARE documented (doc + anchor proving it is really there)
+    # and the module that reads them.
+    "tools.yaml": {
+        "doc": "config/tools.yaml",
+        "anchor": "allow_hosts: []           -> OFF",
+        "reader": "src/longrun/harness/effect_state.py",
+    },
+    "market.yaml": {
+        "doc": "config/market.yaml",
+        "anchor": "# How many `featured: true` items",
+        "reader": "src/longrun/core/market.py",
+    },
+    # 2026-12-19 (spec points 4/3): file-only configs, one writer = the file.
+    "docs.yaml": {
+        "doc": "config/docs.yaml",
+        "anchor": "# Documentation freshness",
+        "reader": "scripts/arch_staleness.py",
+    },
+    "preship.yaml": {
+        "doc": "config/preship.yaml",
+        "anchor": "# Pre-ship gate config",
+        "reader": "scripts/preship_gate.py",
+    },
+    "market_taxonomy.yaml": {
+        "doc": "docs/ARCHITECTURE.md",
+        "anchor": "config/market_taxonomy.yaml",
+        "reader": "src/longrun/core/market_taxonomy.py",
+    },
+}
+# Config files whose sections surface under a dotted prefix in the flat
+# settings view: file -> prefix.
+CONFIG_WRAP = {
+    "compaction.yaml": "compaction.",
+    "jobs.yaml": "jobs.",
+}
+
 # The PROOF behind every `Settings ▸ <panel>` promise in DEDICATED (2026-12-05).
 # Either the schema above carries a field under the prefix (the panel renders it, nothing
 # to declare here) or the pair below names the CONTROL, as a literal that MUST exist in

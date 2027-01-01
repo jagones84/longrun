@@ -262,6 +262,34 @@ JOBSEQ_FILE = os.path.join(SESSIONS_DIR, ".jobseq")
 # Both are overridable so tests run against a scratch dir.
 CODEBASE_DIR = os.environ.get("LONGRUN_CODEBASE_DIR") or os.path.join(DATA_DIR, "codebase")
 KNOWLEDGE_DIR = os.environ.get("LONGRUN_KNOWLEDGE_DIR") or os.path.join(DATA_DIR, "knowledge")
+
+# Store dirs the persistence matrix intentionally does NOT guard: each
+# with the reason its content is not matrix state. This dict is the
+# SINGLE home for that classification (2027-01-01, ratchet de-coupling):
+# it used to live inside the store-coverage pin, so adding a directory
+# reddened the pin until a human re-typed the list. A new *_DIR now
+# surfaces in the pin as UNCLASSIFIED until it is either matrix-guarded
+# or declared open HERE with a reason.
+STORE_OPEN = {
+    "HOME_DIR": "the container home; its record children are guarded individually",
+    "DATA_DIR": "the container data home; its record children are guarded individually",
+    "TARGET_DATA_DIR": "the resolved data home (same as DATA_DIR)",
+    "WORKSPACES_DIR": "the agent's own workspaces (its legitimate output)",
+    "MATRIX_SRC_DIR": "the Matrix zone (agent-owned by design, its own repo)",
+    "MATRIX_DOT_DIR": "the Matrix runtime dir (agent-owned by design)",
+    "MEMORY_DIR": "the agent's own memory content (its screen is report-only)",
+    "MESSAGES_DIR": "the inbox idempotency map (no authority record)",
+    "PROJECTS_DIR": "the rules-state MIRROR (the prompt reads the workspace copy)",
+    "CODEBASE_DIR": "the regenerable per-workspace code index",
+    "EMBEDDING_DIR": "holds only costs.db, which is denied (5318167158cb)",
+    "ROLES_DIR": "the per-session role prompt (app-written in-process)",
+    # 2027-01-01: the REMAINS-loop round counter (plan/remains_loop.py:177
+    # writes <sid>.json; stores.py:290 declares it in the store table). A
+    # per-session COUNTER, no authority record and no prompt text — the loop
+    # reads it to bound re-entering the goal; an agent writing it can only
+    # shorten its own loop, never widen an authority.
+    "REMAINS_DIR": "the REMAINS-loop round counter (per-session integer)",
+}
 # JAG-403: per-batch embedding cost log (separate small DB, append-only).
 EMBEDDING_DIR = os.environ.get("LONGRUN_EMBEDDING_DIR") or os.path.join(DATA_DIR, "embedding")
 # JAG-431j: the per-session THREAD ledger (durable chat outline, compaction-proof).

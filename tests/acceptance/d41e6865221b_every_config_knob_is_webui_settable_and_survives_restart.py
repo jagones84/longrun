@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# PIN-LANE: quarantine (enumeration-ratchet) — config-leaf coverage: every new config leaf reddens it until registered in the settings metadata (run 2027-01-01_030636Z)
+# Graduated from quarantine to GATE 2027-01-01 (ratchet de-coupling): the
+# SERVER_ONLY/WRAP enumeration no longer lives in this pin — it is derived
+# from core.settings, so a red here is a real coverage gap again.
 """d41e6865221b — every config knob is settable from the WebUI, and a save survives
 a reload/restart (the "1:1" contract).
 
@@ -73,19 +75,12 @@ def _leaves(doc, pre=""):
 # ---- A: coverage, no silent gap ----------------------------------------------
 # A value that is genuinely server-side must say where it is documented AND that
 # the module reading it names the leaf (same rule as f523e771060d).
-SERVER_ONLY = {
-    "market.yaml": {"doc": "config/market.yaml",
-                    "anchor": "# How many `featured: true` items",
-                    "reader": "src/longrun/core/market.py"},
-    # 2026-12-19 (spec points 4/3): file-only configs, one writer = the file.
-    "docs.yaml": {"doc": "config/docs.yaml",
-                  "anchor": "# Documentation freshness",
-                  "reader": "scripts/arch_staleness.py"},
-    "preship.yaml": {"doc": "config/preship.yaml",
-                     "anchor": "# Pre-ship gate config",
-                     "reader": "scripts/preship_gate.py"},
-}
-WRAP = {"compaction.yaml": "compaction.", "jobs.yaml": "jobs."}
+# 2027-01-01 (ratchet de-coupling): the enumeration lives in ONE home —
+# core.settings.SERVER_ONLY / CONFIG_WRAP, beside the machinery that owns
+# the concept. This pin keeps its verification rule (the reader module
+# must name the leaf's TOP key); it no longer carries the list.
+SERVER_ONLY = settings.SERVER_ONLY
+WRAP = settings.CONFIG_WRAP
 missing, walked = [], 0
 for name in sorted(os.listdir(os.path.join(REPO, "config"))):
     if not name.endswith((".yaml", ".yml")) or ".local." in name:
