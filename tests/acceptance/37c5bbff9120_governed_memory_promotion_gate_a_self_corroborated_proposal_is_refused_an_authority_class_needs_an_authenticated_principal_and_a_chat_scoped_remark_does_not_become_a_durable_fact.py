@@ -6,10 +6,11 @@ WHY: Longrun keeps the storage side of memory (`origin`, `expires_ts`,
 corroboration, so a remark the agent stated to itself in one chat could become a
 durable profile fact. `harness/checks/memory_promotion.py` is that gate. This pin
 locks its contract: a proposal corroborated only by its own session is refused; an
-authority class (authorization/policy) from an unauthenticated proposer is refused;
-a chat-turn source with a global scope is scope inflation; a durable class with no
-validity window is refused; an independent witness admits the write, and a
-superseding write to a missing record is refused as dangling.
+authority class (authorization/policy) from an unauthenticated proposer is refused,
+and must NAME that authenticated principal; a chat-turn source with a global scope is
+scope inflation; a durable class with no validity window is refused; an independent
+witness admits the write, and a superseding write to a missing record is refused as
+dangling. A witness reusing the proposer's own (shaped) principal never corroborates.
 
 Run: python3 tests/acceptance/37c5bbff9120_governed_memory_promotion_gate_a_self_corroborated_proposal_is_refused_an_authority_class_needs_an_authenticated_principal_and_a_chat_scoped_remark_does_not_become_a_durable_fact.py
 """
@@ -119,6 +120,20 @@ same = mp.promote(props(key="k14", supersedes="e10"),
                   {"entries": [{"id": "e10", "key": "ky", "scope": "project:longrun"}]},
                   witnesses=[{"session": "s-9", "principal": "operator"}])
 check("same-scope supersede applies", same["action"] == "supersede", same)
+
+# 16. review-hardening: a witness whose SHAPED principal is the proposer's own is
+#     still self-corroboration (the principal is resolved, not stringified).
+v = mp.validate(props(key="k15"),
+                witnesses=[{"session": "s-2",
+                            "principal": {"principal": "agent:A", "authenticated": False}}])
+check("shaped-principal witness is self-corroboration",
+      v["admit"] is False and v["code"] == "self_corroboration", v)
+
+# 17. an authority class must NAME the authenticated principal, not just flag auth.
+v = mp.validate(props(memory_class="policy", key="p2", scope="org",
+                      originating_principal={"authenticated": True}))
+check("unnamed authority refused",
+      v["admit"] is False and v["code"] == "unnamed_authority", v)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

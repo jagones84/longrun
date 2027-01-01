@@ -50,10 +50,12 @@ check("identical prefix is stable", d["action"] == "stable" and d["cache_safe"] 
 check("nothing re-read", d["reread_chars"] == 0 and d["first_divergence"] is None, d)
 
 # 2. growth purely at the tail -> appended, still cache-safe.
-d = ps.divergence(turn(("RULES", "DOC")), turn(("RULES", "DOC", )))
-d2 = ps.divergence(turn(("RULES", "")), turn(("RULES", "DOC")))
-check("tail growth is appended", d["action"] == "stable" and d2["action"] == "appended", (d, d2))
-check("tail growth stays cache-safe", d2["cache_safe"] is True and d2["warm_chars"] == 5, d2)
+base = {"segments": [seg("rules", "stable", "RULES"), seg("retrieved", "stable", "DOC")]}
+grown = {"segments": [seg("rules", "stable", "RULES"), seg("retrieved", "stable", "DOC"),
+                      seg("extra", "stable", "MORE")]}
+d2 = ps.divergence(base, grown)
+check("tail growth is appended", d2["action"] == "appended", d2)
+check("tail growth stays cache-safe", d2["cache_safe"] is True and d2["warm_chars"] == 8, d2)
 
 # 3. a byte changed inside the stable half -> moved, a cache bust.
 d = ps.divergence(turn(("RULES", "DOC")), turn(("RULEZ", "DOC")))
@@ -97,6 +99,30 @@ d = ps.divergence(bad, bad)
 check("volatile before stable is moved", d["action"] == "moved" and d["cache_safe"] is False, d)
 check("the misorder names the segment", d["first_changed_segment"] == "early"
       and d["misordered_segment"] == "early", d)
+
+# 10. review-hardening: a SHRINKING stable prefix is a bust, not a cache-safe append.
+shrink = ps.divergence(grown, base)
+check("shrink is moved", shrink["action"] == "moved" and shrink["cache_safe"] is False, shrink)
+
+# 11. a segment RENAME with identical text keeps the prefix byte-stable: the verdict
+#     is stable and NO bust is named (there is nothing to re-read).
+renamed = {"segments": [seg("rules2", "stable", "RULES"), seg("retrieved", "stable", "DOC")]}
+rn = ps.divergence(base, renamed)
+check("rename-only stays stable with no bust named",
+      rn["action"] == "stable" and rn["first_changed_segment"] is None, rn)
+
+# 12. kind tags are case-insensitive: 'STABLE'/'Stable' still form the stable prefix.
+upper = {"segments": [seg("rules", "STABLE", "RULES"), seg("retrieved", "Stable", "DOC")]}
+check("kind tags are case-insensitive", ps.divergence(upper, base)["action"] == "stable",
+      ps.divergence(upper, base))
+
+# 13. a segment tagged neither stable nor volatile is SURFACED, not silently dropped
+#     (a change to it would otherwise read as a false `stable`).
+odd = {"segments": [seg("rules", "stable", "RULES"), seg("sys", "system", "SYS")]}
+check("unknown segment kinds are surfaced", ps.divergence(base, odd)["unknown_kinds"] == ["system"],
+      ps.divergence(base, odd))
+check("track surfaces unknown kinds too",
+      ps.track([base, odd])["unknown_kinds"] == ["system"], ps.track([base, odd]))
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

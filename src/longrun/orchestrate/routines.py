@@ -12,7 +12,6 @@ fired routine respects the agent's daily budget (`agents.AgentRegistry.charge`).
 Storage: ``LONGRUN_ROUTINES_FILE`` (default ``data/routines.json``).
 """
 import datetime
-import os
 import threading
 import time
 
