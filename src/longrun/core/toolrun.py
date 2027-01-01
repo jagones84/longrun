@@ -37,10 +37,15 @@ _SEQ: list = [0]
 
 def summary_of(tool, args):
     """One-line, bounded description of a call: the command for shell
-    tools, otherwise the tool name plus its most identifying argument."""
+    tools, otherwise the tool name plus its most identifying argument.
+    A WAIT's identity is part of the summary: `job`/`job_id` name the job
+    a `job.wait` is blocked on and `session` the peer a send/wait targets
+    (2027-01-01: the running entry for a 9-minute `job.wait` read bare
+    "job.wait" — WHAT it was waiting for was nowhere on any surface)."""
     try:
         if isinstance(args, dict):
-            for key in ("command", "path", "query", "url", "name", "action"):
+            for key in ("command", "path", "query", "url", "name", "action",
+                        "job", "job_id", "session"):
                 val = args.get(key)
                 if isinstance(val, str) and val.strip():
                     return "%s: %s" % (tool, " ".join(val.split())[:200])
@@ -81,6 +86,7 @@ def list_running(now=None):
             "pid": None,
             "command": e["summary"],
             "seconds": round(now - e["started"], 2),
+            "started": e["started"],
             "session": e["session"],
             "tool": e["tool"],
             "inline": True,
