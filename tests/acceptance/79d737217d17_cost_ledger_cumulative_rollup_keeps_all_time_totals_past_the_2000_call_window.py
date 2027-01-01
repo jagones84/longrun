@@ -245,5 +245,103 @@ check("P1 after a corrupt rollup the rebuild is reported as DERIVED, not complet
       _rs.get("rollup_basis") == "derived" and _rs.get("calls") == 2,
       (_rs.get("rollup_basis"), _rs.get("calls")))
 
+# ---- Q: review round 3 — a corrupt ledger must NEVER crash or poison a total --
+
+# Q1 (fix 1): a non-numeric `ts` in a caller-supplied row must not raise out of
+# `_rollup_add` / `_rollup_from_rows` — the by_day bucket is simply skipped.
+try:
+    _r = costs._rollup_from_rows([{"ts": "not-a-number", "model": "m",
+                                   "prompt": 10, "usd": 0.001}])
+    check("Q1 a non-numeric ts folds into the counters and skips only by_day",
+          _r.get("calls") == 1 and abs(float(_r.get("usd") or 0) - 0.001) < 1e-9
+          and _r.get("by_day") == {}, (_r.get("calls"), _r.get("by_day")))
+except Exception as _exc:  # noqa: BLE001
+    check("Q1 a non-numeric ts folds into the counters and skips only by_day",
+          False, "raised %s: %s" % (type(_exc).__name__, _exc))
+try:
+    _r2 = costs._rollup_from_rows([{"ts": float("inf"), "model": "m", "prompt": 1}])
+    check("Q1b an out-of-range ts (inf) does not raise either",
+          _r2.get("calls") == 1, _r2.get("calls"))
+except Exception as _exc:  # noqa: BLE001
+    check("Q1b an out-of-range ts (inf) does not raise either", False, str(_exc))
+
+# Q2 (fix 2): NaN / Infinity / a negative count is NOT a trusted stored number.
+for _bad_name, _bad_val in (("nan", float("nan")), ("inf", float("inf")),
+                            ("neg", -5)):
+    _b = costs._empty_rollup()
+    _b.update({"calls": 7, "priced_calls": 7, "usd": 0.007})
+    _b["calls" if _bad_name != "nan" else "usd"] = _bad_val
+    _p = "poison-" + _bad_name
+    with open(costs.path(_p), "w", encoding="utf-8") as f:
+        json.dump({"entries": [_good], "rollup": _b}, f)
+    _ps2 = costs.summary(_p)
+    check("Q2 a stored rollup with %s is rejected (derived, 1 row)" % _bad_name,
+          _ps2.get("rollup_basis") == "derived" and _ps2.get("calls") == 1,
+          (_ps2.get("rollup_basis"), _ps2.get("calls")))
+
+# Q3 (fix 3): a bucket missing its inner keys is NOT a valid stored rollup.
+for _shape, _blk in (("empty-bucket", {"m": {}}), ("partial-bucket", {"m": {"calls": 1}})):
+    _b3 = costs._empty_rollup()
+    _b3.update({"calls": 3, "priced_calls": 3, "usd": 0.003, "by_model": _blk})
+    _p3 = "inner-" + _shape
+    with open(costs.path(_p3), "w", encoding="utf-8") as f:
+        json.dump({"entries": [_good], "rollup": _b3}, f)
+    _s3 = costs.summary(_p3)
+    check("Q3 a by_model bucket with %s is rejected (derived, 1 row)" % _shape,
+          _s3.get("rollup_basis") == "derived" and _s3.get("calls") == 1,
+          (_s3.get("rollup_basis"), _s3.get("calls")))
+
+# Q4 (fix 4): a bare `_save` with a SMALLER window must not replace a bigger stored
+# rollup, and a corrupt stored rollup stays flagged `recovered` after the rewrite.
+SHR2 = "shrink-2"
+for _i in range(costs.MAX_CALLS + 7):
+    costs.record(SHR2, "m", USAGE)
+costs._save(SHR2, costs._load(SHR2)[-10:])       # a 10-row window, no rollup
+_sh2 = json.load(open(costs.path(SHR2), encoding="utf-8")).get("rollup") or {}
+check("Q4 a bare _save with a 10-row window keeps the cumulative %d" % (costs.MAX_CALLS + 7),
+      int(_sh2.get("calls") or 0) == costs.MAX_CALLS + 7, _sh2.get("calls"))
+REC2 = "recovered-2"
+with open(costs.path(REC2), "w", encoding="utf-8") as f:
+    json.dump({"entries": [_good], "rollup": {"calls": "broken"}}, f)
+costs._save(REC2, [_good])                       # a bare _save over a corrupt rollup
+_rr = json.load(open(costs.path(REC2), encoding="utf-8")).get("rollup") or {}
+check("Q4b a bare _save over a corrupt rollup keeps the `recovered` provenance",
+      bool(_rr.get("recovered")) and costs.summary(REC2).get("rollup_basis") == "derived",
+      (_rr.get("recovered"), costs.summary(REC2).get("rollup_basis")))
+
+# Q5 (fix 5): a RECOVERED rollup's by_day is NOT exact — the daily stop must not
+# trust a rebuilt bucket as the whole day.
+REC3 = "recovered-3"
+_r3 = costs._empty_rollup()
+_r3.update({"calls": 5, "priced_calls": 5, "usd": 0.5, "recovered": True,
+            "by_day": {costs._day_key(time.time()): {"calls": 5, "usd": 0.5}}})
+with open(costs.path(REC3), "w", encoding="utf-8") as f:
+    json.dump({"entries": [dict(_good, usd=0.002)], "rollup": _r3}, f)
+check("Q5 a recovered by_day is not trusted as exact (the retained row is counted)",
+      abs(costs.spent_today(REC3) - 0.002) < 1e-9, costs.spent_today(REC3))
+
+# Q6 (fix 6): an extreme by_day key must not crash the daily-stop path.
+EXT = "extreme-day"
+_r6 = costs._empty_rollup()
+_r6.update({"calls": 1, "priced_calls": 1, "usd": 0.001,
+            "by_day": {"9999-99-99": {"calls": 1, "usd": 0.001}}})
+with open(costs.path(EXT), "w", encoding="utf-8") as f:
+    json.dump({"entries": [dict(_good, usd=0.002)], "rollup": _r6}, f)
+try:
+    _e6 = costs.spent_today(EXT)
+    check("Q6 an extreme by_day key is skipped, the retained row still counted",
+          abs(_e6 - 0.002) < 1e-9, _e6)
+except Exception as _exc:  # noqa: BLE001
+    check("Q6 an extreme by_day key is skipped, the retained row still counted",
+          False, "raised %s: %s" % (type(_exc).__name__, _exc))
+
+# Q7 (fix 7): `_read_store` reports the discarded flag itself — `record()` must not
+# re-open the file (no second parse per append).
+import inspect  # noqa: E402
+_src = inspect.getsource(costs.record)
+check("Q7 record() no longer re-reads the ledger via _discarded_rollup",
+      "_discarded_rollup" not in _src and "discarded" in _src,
+      [l for l in _src.splitlines() if "discard" in l][:3])
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

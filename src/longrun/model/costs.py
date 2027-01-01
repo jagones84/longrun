@@ -41,6 +41,7 @@ before and says its all-time numbers were only DERIVED from what survived.
 Stdlib only.
 """
 import json
+import math
 import os
 import re
 import threading
@@ -486,8 +487,16 @@ _ROLLUP_SUMS = ("calls", "tokens_in", "tokens_out", "cached", "cache_write",
 
 
 def _day_key(ts):
-    """The LOCAL calendar day of an epoch timestamp — the `by_day` bucket key."""
-    return time.strftime("%Y-%m-%d", time.localtime(float(ts or 0)))
+    """The LOCAL calendar day of an epoch timestamp — the `by_day` bucket key.
+
+    A non-numeric or out-of-range `ts` (a corrupt caller-supplied row) answers
+    None instead of raising: the caller then SKIPS the by_day bucket, keeping
+    the ledger's never-raise-on-a-corrupt-row contract.
+    """
+    try:
+        return time.strftime("%Y-%m-%d", time.localtime(float(ts or 0)))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 def _day_bounds(key):
@@ -517,8 +526,28 @@ def _rint(v):
 
 
 def _rnum_ok(v):
-    """A stored numeric a reader may trust: a real number, never a bool/string."""
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    """A stored numeric a reader may trust: a FINITE, NON-NEGATIVE real number.
+
+    A bool, a string, NaN/Infinity or a negative count is NOT a number the
+    ledger ever writes — trusting one would poison every total, so it makes the
+    whole stored rollup degrade to the derived read.
+    """
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    try:
+        return math.isfinite(v) and v >= 0
+    except (TypeError, ValueError):
+        return False
+
+
+#: The inner keys `_rollup_add` writes into each bucket kind. A stored rollup
+#: must carry ALL of them: a bucket with a missing key would KeyError or
+#: under-report instead of degrading to the derived read.
+_INNER_KEYS = {
+    "by_model": ("calls", "usd", "unknown", "failed"),
+    "by_role": ("calls", "tokens_in", "tokens_out", "usd", "unknown", "failed"),
+    "by_day": ("calls", "usd"),
+}
 
 
 def _rollup_ok(roll):
@@ -534,21 +563,21 @@ def _rollup_ok(roll):
     for k in _ROLLUP_SUMS + ("usd",):
         if not _rnum_ok(roll.get(k)):
             return False
-    for k in ("by_model", "by_role", "by_day"):
+    for k, need in _INNER_KEYS.items():
         blk = roll.get(k)
         if not isinstance(blk, dict):
             return False
         for v in blk.values():
             if not isinstance(v, dict):
                 return False
-            for ik in ("calls", "usd", "unknown", "failed", "tokens_in",
-                       "tokens_out"):
-                if ik in v and not _rnum_ok(v[ik]):
+            for ik in need:
+                if not _rnum_ok(v.get(ik)):
                     return False
-            if "models" in v:
-                if not isinstance(v["models"], dict):
+            if k == "by_role":
+                md = v.get("models")
+                if not isinstance(md, dict):
                     return False
-                if not all(_rnum_ok(n) for n in v["models"].values()):
+                if not all(_rnum_ok(n) for n in md.values()):
                     return False
     return True
 
@@ -607,14 +636,17 @@ def _rollup_add(roll, row):
     _models = r.setdefault("models", {})
     _models[m] = _rint(_models.get(m)) + 1
     day = _day_key(row.get("ts"))
+    if day is None:
+        return roll                     # an unusable ts: no day bucket, never a raise
     _days = roll.setdefault("by_day", {})
     if day not in _days:
         # Bounded: a day bucket past the retention horizon is dropped, so the rollup
         # can never grow past `cost_retention_days` day keys. Only on a NEW day —
         # the check re-reads config, and an append must stay cheap.
         _cut = _day_key(time.time() - (retention_days() + 1) * 86400)
-        for _k in [k for k in _days if k < _cut]:
-            _days.pop(_k, None)
+        if _cut is not None:
+            for _k in [k for k in _days if k < _cut]:
+                _days.pop(_k, None)
     d = _days.setdefault(day, {"calls": 0, "usd": 0.0})
     d["calls"] = _rint(d.get("calls")) + 1
     if usd is not None:
@@ -670,44 +702,36 @@ def _rollup_merge(dst, src):
     return dst
 
 
-def _discarded_rollup(session):
-    """True when the FILE carries a rollup this module had to REJECT.
-
-    `record()` rebuilds a rollup from the retained rows in that case; knowing the
-    file's own counter was discarded is what lets the rebuild be marked `recovered`
-    instead of being presented as the complete original total.
-    """
-    try:
-        with open(path(session), encoding="utf-8") as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        return False
-    return isinstance(d, dict) and "rollup" in d and not _rollup_ok(d.get("rollup"))
-
-
 def _read_store(session):
-    """``(entries, rollup_or_None)`` for one session ledger, retention-windowed.
+    """``(entries, rollup_or_None, discarded)`` for one session ledger.
 
     The file is the object `_save` writes: ``{"entries": [...], "rollup": {...}}``.
     A ledger written BEFORE the rollup existed is a bare LIST of rows: its rows
     come back and the rollup is None, so the reader can SAY its all-time numbers
     were only DERIVED from what survived. `entries` is BOUNDED (the rolling
     MAX_CALLS window); the rollup is not.
+
+    `discarded` is True when the FILE carried a rollup this read had to REJECT —
+    the caller then knows a rebuild from the retained rows is not the whole truth
+    (`_rollup_recovered`) WITHOUT re-opening and re-parsing the file.
     """
     try:
         with open(path(session), encoding="utf-8") as f:
             d = json.load(f)
     except (OSError, ValueError):
-        return [], None
+        return [], None, False
     roll = None
+    discarded = False
     if isinstance(d, dict):
         if isinstance(d.get("rollup"), dict) and _rollup_ok(d["rollup"]):
             roll = d["rollup"]
+        elif "rollup" in d and d.get("rollup") is not None:
+            discarded = True          # a rollup was there and this read rejected it
         rows = d.get("entries")
     else:
         rows = d
     if not isinstance(rows, list):
-        return [], roll
+        return [], roll, discarded
     # JAG-415: bound the ROLLING WINDOW to the last month so the file cannot grow
     # forever. A malformed `ts` (truncated/corrupt write) must be DROPPED, never
     # crash the caller — `record()` calls this on every LLM call.
@@ -722,7 +746,7 @@ def _read_store(session):
             ts = 0.0
         if ts >= cutoff:
             out.append(c)
-    return out, roll
+    return out, roll, discarded
 
 
 def _load(session):
@@ -741,14 +765,27 @@ def _save(session, led, roll=None):
     stored rollup wins, so a window-only write can never shrink an all-time
     total. To CLEAR a ledger drop the file (`reset(session)`), never shrink it.
     """
+    discarded = False
     if roll is None:
-        # A caller that hands us only rows must not SHRINK what the file already
+        # A caller that hands us only rows must not REPLACE what the file already
         # knows: the rows it passed may be a window, while the stored rollup is
-        # cumulative. Adopt it when it counts more calls than these rows do.
-        _stored = _read_store(session)[1]
+        # cumulative. MERGE the two (the stored counters never shrink), and when
+        # the stored rollup had been discarded as corrupt, keep the `recovered`
+        # provenance so the rebuilt number is never presented as complete.
+        _rows, _stored, discarded = _read_store(session)
         roll = _rollup_from_rows(led)
-        if _stored and _rint(_stored.get("calls")) > _rint(roll.get("calls")):
-            roll = _stored
+        if _stored:
+            # The stored rollup is CUMULATIVE and already counts the rows in the
+            # window the caller passed — merging the two would double-count. So
+            # the LARGER count wins: the stored history when the caller passed a
+            # window, the caller's rows when they are a strict superset (a
+            # restored ledger). Either way the stored counters never shrink.
+            if _rint(_stored.get("calls")) >= _rint(roll.get("calls")):
+                roll = _stored
+            if _stored.get("recovered"):
+                _rollup_recovered(roll)
+        if discarded:
+            _rollup_recovered(roll)
     write_json(path(session), {"entries": list(led)[-MAX_CALLS:], "rollup": roll},
                indent=None)
 
@@ -760,7 +797,7 @@ def _session_view(session, since=None, until=None):
     a legacy file that has none). A bounded window -> the rows inside it and NO
     rollup: an all-time counter cannot answer a timeframe question.
     """
-    raw, stored = _read_store(session)
+    raw, stored, _discarded = _read_store(session)
     if since is not None or until is not None:
         return _window_rows(raw, since, until), None, "window"
     if stored is None:
@@ -967,13 +1004,16 @@ def record(session, model, usage, run=None, status="completed", error=None,
         # Truthful provenance for the estimate: which half of the day was billed.
         rec["off_peak"] = not deepseek_is_peak(ts)
     with _lock:
-        led, roll = _read_store(session)
+        led, roll, discarded = _read_store(session)
         if roll is None:
-            # A ledger written before the rollup existed: count what it still has
-            # ONCE, then this row — so the cumulative counters stay monotonic from
-            # here on instead of restarting at the newest MAX_CALLS rows.
+            # A ledger written before the rollup existed (or one whose rollup was
+            # mangled): count what it still has ONCE, then this row — so the
+            # cumulative counters stay monotonic from here on instead of
+            # restarting at the newest MAX_CALLS rows. When the FILE did carry a
+            # rollup this read rejected, the rebuild is marked `recovered` so the
+            # lost pre-window rows are not silently presented as complete.
             roll = _rollup_from_rows(led)
-            if _discarded_rollup(session):
+            if discarded:
                 _rollup_recovered(roll)
         led.append(rec)
         _rollup_add(roll, rec)      # BEFORE the slice: a dropped row is not a lost row
@@ -1332,31 +1372,36 @@ def spent_since(session, since_ts):
 
     Read through the cumulative `by_day` buckets, so a WHOLE day at/after the
     bound is exact even when its rows have fallen out of the rolling window
-    (`spent_today`, the daily money stop, is exactly that case). HONEST LIMIT: a
+    (`spent_today`, the daily money stop, is exactly that case). HONEST LIMITS: a
     PARTIAL day — a `since_ts` in the middle of a day — is counted from the
-    retained rows, so it undercounts once that day has more than MAX_CALLS rows.
+    retained rows, so it undercounts once that day has more than MAX_CALLS rows;
+    and a RECOVERED rollup (rebuilt from the retained rows after a corrupt one)
+    is never treated as exact, so it undercounts the same way instead of
+    reporting a rebuilt number as the whole day.
     """
-    raw, roll = _read_store(session)
-    if roll is not None and roll.get("recovered"):
-        # A rollup rebuilt after corruption: its by_day buckets ARE cumulative
-        # from the rebuild on, so they still answer; nothing to strip.
-        pass
+    raw, roll, _discarded = _read_store(session)
     since = float(since_ts)
+    # A RECOVERED rollup was rebuilt from the retained rows only: its by_day
+    # buckets are NOT the whole truth for a day whose rows fell out of the window,
+    # so they must not be treated as exact — the rows are counted instead (the
+    # honest undercount, never a silent wrong number).
+    _recovered = bool(roll is not None and roll.get("recovered"))
     # A whole day at/after the bound is answered by its cumulative bucket (the rows
     # of a day past MAX_CALLS are gone, their spend is not). Track WHICH days were
     # counted: a raw row is skipped ONLY when its bucket really answered for it, so
     # a pruned or missing bucket can never silently drop the row it should cover.
     total = 0.0
     counted = set()
-    for _day, b in ((roll or {}).get("by_day") or {}).items():
-        try:
-            _start, _end = _day_bounds(_day)
-        except (TypeError, ValueError):
-            continue
-        if _start < since:
-            continue                       # a day that began before the bound
-        total += _rnum((b or {}).get("usd"))
-        counted.add(_day)
+    if not _recovered:
+        for _day, b in ((roll or {}).get("by_day") or {}).items():
+            try:
+                _start, _end = _day_bounds(_day)
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+            if _start < since:
+                continue                   # a day that began before the bound
+            total += _rnum((b or {}).get("usd"))
+            counted.add(_day)
     for c in raw:
         if c.get("usd") is None:
             continue
@@ -1366,7 +1411,8 @@ def spent_since(session, since_ts):
             continue
         if ts < since:
             continue
-        if _day_key(ts) in counted:
+        _dk = _day_key(ts)
+        if _dk is not None and _dk in counted:
             continue                       # that day's bucket already answered
         total += _rnum(c["usd"])
     return round(total, 6)
