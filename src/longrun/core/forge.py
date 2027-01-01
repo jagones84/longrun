@@ -8355,6 +8355,19 @@ def _build_parser():
     p.add_argument("--run", action="store_true",
                    help="with --reverify: actually run the pins through the isolated battery")
     p.set_defaults(fn=cmd_autodebug)
+    p = sub.add_parser("pins",
+                       help="pins: the sanctioned re-pin path (diff + recorded "
+                            "justification), the unrecorded-repin audit, the lane table")
+    p.add_argument("action", choices=["repin", "audit", "lanes"])
+    p.add_argument("stem", nargs="?", help="pin id or stem (repin)")
+    p.add_argument("--justification",
+                   help="repin --accept: WHY this red is drift, not a regression "
+                        "(recorded in the pin header; required)")
+    p.add_argument("--accept", action="store_true",
+                   help="repin: bless the working-tree expectation change and record it")
+    p.add_argument("--since", help="audit: window start (default: the REPIN-LOG era)")
+    p.add_argument("--json", action="store_true", help="audit: machine output")
+    p.set_defaults(fn=cmd_pins)
     p = sub.add_parser("metrics",
                        help="key success metrics: task rate, cost/latency per task, escalations, "
                             "tool error rate — rolled up from the stores on disk (read-only, local)")
