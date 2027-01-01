@@ -2907,6 +2907,31 @@ class JobRegistry:
         # and subjob stay `running`, exactly the state `reconcile()` revives.
         if _drain_requested():
             return
+        # 2027-01-01 (operator): a schedule-only resident (the Doc Keeper)
+        # never takes a DELEGATED turn — other agents kept delegating
+        # "DOC KEEPER ROUND" subjobs to it all day (19 turns, none of them
+        # the scheduled round). The subjob closes FAILED here, before any
+        # turn starts, with the refusal as its error: the assigner reads
+        # exactly why, and no retry can change it. Policy owner:
+        # `orchestrate.doc_keeper.refusal_for` (the inbox door enforces the
+        # same policy for sessions.send / agentcall).
+        _dk_refusal = None
+        try:
+            from longrun.orchestrate import doc_keeper as _dk
+            _dk_refusal = _dk.refusal_for(sid, "agent")
+        except Exception:  # noqa: BLE001 — the guard must never break a job
+            _dk_refusal = None
+        if _dk_refusal:
+            self._update(jid, lambda j, _err=_dk_refusal: j["runs"].__setitem__(
+                aid, {"state": "failed", "error": _err, "result": "",
+                      "ended": round(time.time(), 3)}))
+            if sub_id:
+                self._sub_update(jid, sub_id, {"status": "failed",
+                                               "error": _dk_refusal, "result": "",
+                                               "ended": round(time.time(), 3)})
+            self._log_escalation(jid, aid, sid, sub_id, "BLOCKED",
+                                 _dk_refusal, retry=False)
+            return
         deferred = False
         for attempt in range(1, attempts + 1):
             if _drain_requested():

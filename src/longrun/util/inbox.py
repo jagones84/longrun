@@ -105,6 +105,20 @@ def deliver(sess_id, text, from_session=None, kind=None, sender=None, payload=No
     _sender = sender
     if _sender is None and _fs:
         _sender = {"type": "session", "id": _fs}
+    # 2027-01-01 (operator): a schedule-only resident (the Doc Keeper) takes
+    # NO agent-originated turn through this door — checked BEFORE the
+    # stopped-session reactivation below, so a refused send cannot even wake
+    # it. Policy owner: `orchestrate.doc_keeper.refusal_for`.
+    try:
+        from longrun.orchestrate import doc_keeper as _dk
+        _origin = ("routine" if (_sender or {}).get("type") == "routine"
+                   else ("agent" if _fs else "operator"))
+        _refusal = _dk.refusal_for(sid, _origin)
+    except Exception:  # noqa: BLE001 — the guard must never break delivery
+        _refusal = None
+    if _refusal:
+        return {"ok": False, "mode": "", "session": sid, "messages": before,
+                "error": _refusal}
     # 2026-12-31: an explicit delivery REACTIVATES a stopped session — a stop is
     # not a permanent brick. Clear the durable marker and say WHO woke it, so a
     # stop followed by a delegation is a visible, attributable event, never a
