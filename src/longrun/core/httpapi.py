@@ -6496,6 +6496,12 @@ def main():
         # same work: one delivery per interruption, never two.
         from longrun.orchestrate import jobs as _jobs
         _jobs.JOBS.reconcile()
+        # 2027-01-01: the retention sweep rides the same boot pass, like every
+        # other store's (`prune_offload`, `prune_events`, `checkpoints.prune`) —
+        # a job store that only ever grows is a leak, not a log. Bounded: it
+        # reaps FINISHED jobs only (`orchestrate/job_retention`).
+        from longrun.orchestrate import job_retention as _job_retention
+        _job_retention.prune()
     except Exception:  # noqa: BLE001 — job reconcile is best-effort
         pass
     # 2026-11-10: a turn that was RUNNING when the process went away is resumed —

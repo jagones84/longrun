@@ -531,6 +531,7 @@ ROUTES = {
     "api_jobs_post":                ("POST", "/api/jobs"),
     "api_jobs_patch":               ("PATCH", "/api/jobs"),
     "api_jobs_wake":                ("POST", "/api/jobs/wake"),
+    "api_jobs_prune":               ("POST", "/api/jobs/prune"),
     "api_knowledge_discover":       ("POST", "/api/knowledge/discover"),
     "api_knowledge_import":         ("POST", "/api/knowledge/import"),
     "api_knowledge_notebooks":      ("GET", "/api/knowledge/notebooks"),
@@ -7480,6 +7481,16 @@ def cmd_jobs(args):
                          indent=2, ensure_ascii=False))
     elif args.action == "wake":
         print(json.dumps(req(*_route("api_jobs_wake"), {}), indent=2, ensure_ascii=False))
+    elif args.action == "prune":
+        # 2027-01-01 (operator: "when are they supposed to be deleted as
+        # objects?"): the store's retention sweep — the FIRST bulk deletion door
+        # jobs.json ever had. Defaults to `config/jobs.yaml → jobs.retention_days`
+        # (30 days of FINISHED jobs); `--days N` overrides it for this call. Only
+        # terminal jobs (done/partial/error) are ever touched.
+        body = {}
+        if getattr(args, "days", None) is not None:
+            body["days"] = args.days
+        print(json.dumps(req(*_route("api_jobs_prune"), body), indent=2, ensure_ascii=False))
     elif args.action == "get":
         print(json.dumps(req("GET", "/api/jobs/" + _q(args.value)), indent=2, ensure_ascii=False))
     elif args.action == "comment":
@@ -8464,13 +8475,14 @@ def _build_parser():
         p.add_argument("--lead", help="lead model (models)"); p.add_argument("--member", help="member model (models)"); \
         p.add_argument("--slots", type=int, help="local slots N (models)"); \
         p.add_argument("extra", nargs="?", help="bulk action: reset|compact|drop-old-plans|delete-sessions"); p.set_defaults(fn=cmd_teams)
-    p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get", "set", "comment"]); \
+    p = sub.add_parser("jobs"); p.add_argument("action", choices=["ls", "new", "run", "wake", "get", "set", "comment", "prune"]); \
         p.add_argument("value", nargs="?"); p.add_argument("--to"); p.add_argument("--blocked-by"); \
         p.add_argument("--agents"); p.add_argument("--coordinator"); p.add_argument("--mode"); \
         p.add_argument("--deps", help="worker DAG as JSON, e.g. '{\"A69\": [\"A68\"]}'"); \
         p.add_argument("--labels", help="comma-separated tags (55e40a9f2961), e.g. 'security,ui'"); \
         p.add_argument("--priority", type=int, help="0-4 issue priority (55e40a9f2961), 0 = none"); \
         p.add_argument("--aim", help="new aim (jobs set, 55e40a9f2961)"); \
+        p.add_argument("--days", type=int, help="jobs prune: keep FINISHED jobs this many days (default config/jobs.yaml, 0 = for ever)"); \
         p.add_argument("--text", help="comment text (jobs comment, e5e95e78dede)"); \
         p.add_argument("--author", help="comment author (jobs comment, e5e95e78dede; default operator)"); \
         p.set_defaults(fn=cmd_jobs)

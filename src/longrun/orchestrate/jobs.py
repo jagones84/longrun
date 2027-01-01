@@ -155,6 +155,10 @@ _JOBS_DEFAULTS = {
     # worker starts together). Mirrors the Session-Job cap (`config/subagents.yaml`
     # max_parallel).
     "max_parallel_subjobs": 4,
+    # Days a FINISHED job is kept before the sweep reaps it (0 = keep for ever).
+    # The sweep itself lives in `orchestrate/job_retention` (this module's size
+    # ratchet); the shipped value and its clamp are HERE, the ONE home.
+    "retention_days": 30,
 }
 
 
@@ -188,6 +192,8 @@ def config():
     out["subjob_depth"] = max(1, min(int(out["subjob_depth"]), 6))
     out["max_subjobs"] = max(1, min(int(out["max_subjobs"]), 512))
     out["max_parallel_subjobs"] = max(0, min(int(out["max_parallel_subjobs"]), 512))
+    # 0 = keep for ever; the ceiling matches the settings form's own bound.
+    out["retention_days"] = max(0, min(int(out["retention_days"]), 3650))
     return out
 
 
