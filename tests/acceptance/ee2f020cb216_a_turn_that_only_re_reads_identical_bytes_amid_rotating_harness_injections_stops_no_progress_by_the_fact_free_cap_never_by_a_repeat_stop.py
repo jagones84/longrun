@@ -181,4 +181,17 @@ check("K2 lifecycle still classes no_progress as END_NO_PROGRESS (not blocked)",
 
 npass = sum(1 for r in RESULTS if r)
 print("\n%d/%d checks passed" % (npass, len(RESULTS)))
-sys.exit(0 if npass == len(RESULTS) else 1)
+# 2027-01-01: the turn under test warms the memory embedder in a DAEMON thread
+# (`memory.warm_async`). At a normal interpreter shutdown that thread is still
+# inside `sentence_transformers` and CPython aborts with
+# `terminate called without an active exception` (signal 6) — the 9/9 PASS was
+# followed by a CRASH that the battery counted as a red. Leave the process the
+# way the other embedder-warming pins do (d093011acec5): exit WITHOUT running
+# the daemon teardown.
+try:
+    shutil.rmtree(TMP, ignore_errors=True)
+except Exception:  # noqa: BLE001 — a cleanup must never mask the verdict
+    pass
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(0 if npass == len(RESULTS) else 1)
