@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""704048da784e — prefix-cache stability: a stable prefix that only grows at its tail stays cache-safe, a byte changed inside the stable half is a cache bust named to the segment, and the volatile tail never counts
+
+WHY: Longrun ORDERS the prompt cache-safely (`model/prompt.py` "CACHE-SAFE
+ORDERING"; `context_engine.py` keeps volatile text last) and `context_cost.py`
+prices cached vs uncached input — but nothing asserts the stable prefix is
+byte-stable between turns, and nothing detects a cache bust: a mutation that
+lands inside the stable half instead of being pushed to the volatile tail.
+`harness/checks/prefix_stability.py` is that assertion. This pin locks its
+contract: identical prefixes are `stable`; a prefix that only grew at its tail is
+`appended` (still cache-safe, no re-read); a byte changed inside the stable half is
+`moved` (a bust, with the offending segment named); volatile text never affects the
+verdict, and `track`/`advise` count the busts and the re-read cost.
+
+Run: python3 tests/acceptance/704048da784e_prefix_cache_stability_a_stable_prefix_that_only_grows_at_its_tail_stays_cache_safe_a_byte_changed_inside_the_stable_half_is_a_cache_bust_named_to_the_segment_and_the_volatile_tail_never_counts.py
+"""
+import os
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(REPO, "src"))
+RESULTS = []
+
+from longrun.harness.checks import prefix_stability as ps  # noqa: E402
+
+
+def check(name, ok, detail=""):
+    RESULTS.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name
+          + ((" :: " + str(detail)) if detail and not ok else ""))
+
+
+def seg(name, kind, text):
+    return {"name": name, "kind": kind, "text": text}
+
+
+def turn(stable, volatile=""):
+    parts = [seg("rules", "stable", stable[0]), seg("retrieved", "stable", stable[1])]
+    if volatile:
+        parts.append(seg("turn", "volatile", volatile))
+    return {"segments": parts}
+
+
+print("format", ps.FORMAT)
+check("format is declared", ps.FORMAT == "longrun-prefix-stability/1", ps.FORMAT)
+
+# 1. identical stable halves -> stable, cache-safe, nothing to re-read.
+d = ps.divergence(turn(("RULES", "DOC")), turn(("RULES", "DOC")))
+check("identical prefix is stable", d["action"] == "stable" and d["cache_safe"] is True, d)
+check("nothing re-read", d["reread_chars"] == 0 and d["first_divergence"] is None, d)
+
+# 2. growth purely at the tail -> appended, still cache-safe.
+d = ps.divergence(turn(("RULES", "DOC")), turn(("RULES", "DOC", )))
+d2 = ps.divergence(turn(("RULES", "")), turn(("RULES", "DOC")))
+check("tail growth is appended", d["action"] == "stable" and d2["action"] == "appended", (d, d2))
+check("tail growth stays cache-safe", d2["cache_safe"] is True and d2["warm_chars"] == 5, d2)
+
+# 3. a byte changed inside the stable half -> moved, a cache bust.
+d = ps.divergence(turn(("RULES", "DOC")), turn(("RULEZ", "DOC")))
+check("mid-prefix change is moved", d["action"] == "moved" and d["cache_safe"] is False, d)
+check("the bust names the segment", d["first_changed_segment"] == "rules", d)
+check("the bust is priced", d["reread_chars"] == 4 and d["first_divergence"] == 4, d)
+
+# 4. a change ONLY in the volatile tail never moves the stable prefix.
+d = ps.divergence(turn(("RULES", "DOC"), "turn one"), turn(("RULES", "DOC"), "turn two"))
+check("volatile tail never counts", d["action"] == "stable" and d["cache_safe"] is True, d)
+
+# 5. inserting a stable segment in the middle is a bust; appending one is not.
+mid_prev = {"segments": [seg("a", "stable", "AAA"), seg("b", "stable", "BBB")]}
+mid_cur = {"segments": [seg("a", "stable", "AAA"), seg("x", "stable", "ZZZ"), seg("b", "stable", "BBB")]}
+check("mid insertion busts", ps.divergence(mid_prev, mid_cur)["action"] == "moved",
+      ps.divergence(mid_prev, mid_cur))
+tail_cur = {"segments": [seg("a", "stable", "AAA"), seg("b", "stable", "BBB"), seg("c", "stable", "CCC")]}
+check("tail append does not bust", ps.divergence(mid_prev, tail_cur)["action"] == "appended",
+      ps.divergence(mid_prev, tail_cur))
+
+# 6. track across a conversation: one bust, one append, first_break points at it.
+rep = ps.track([turn(("RULES", "DOC")), turn(("RULES", "DOC")),
+                turn(("RULEZ", "DOC")), turn(("RULEZ", "DOC"))])
+check("track finds the first break", rep["cache_safe"] is False and rep["first_break"] == 2, rep)
+check("track prices the re-read", rep["reread_chars"] == 4, rep)
+
+# 7. a clean conversation is cache-safe end to end.
+rep = ps.track([turn(("RULES", "DOC")), turn(("RULES", "DOC")), turn(("RULES", "DOC"))])
+check("clean run is cache-safe", rep["cache_safe"] is True and rep["first_break"] is None, rep)
+
+# 8. advise: the verdict and the write policy are stated for the batch.
+rep = ps.advise({"turns": [turn(("RULES", "DOC")), turn(("RULEZ", "DOC"))]})
+check("advise states a verdict", "cache-busting" in rep["verdict"], rep)
+check("advise states the write policy", "volatile" in rep["write_policy"], rep)
+
+# 9. review-hardening: a volatile segment BEFORE a stable one is a bust even when the
+#    concatenated stable text is byte-identical; a trailing volatile is not.
+bad = {"segments": [seg("early", "volatile", "turn 1"),
+                    seg("rules", "stable", "RULES"), seg("retrieved", "stable", "DOC")]}
+d = ps.divergence(bad, bad)
+check("volatile before stable is moved", d["action"] == "moved" and d["cache_safe"] is False, d)
+check("the misorder names the segment", d["first_changed_segment"] == "early"
+      and d["misordered_segment"] == "early", d)
+
+print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
+sys.exit(0 if all(RESULTS) else 1)

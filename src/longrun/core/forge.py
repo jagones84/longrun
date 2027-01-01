@@ -2810,6 +2810,39 @@ def cmd_agent_identity(args):
     _emit(ai, out)
 
 
+def cmd_prefix_stability(args):
+    """Round 197 (2027 working memory = a prefix-stability problem): assert the stable prompt prefix did not move under the cache."""
+    from longrun.harness.checks import prefix_stability
+    doc = _load_doc(args, "prefix-stability divergence|track|advise FILE.json")
+    if args.action == "divergence":
+        if "previous" not in doc or "current" not in doc:
+            print("prefix-stability divergence needs both 'previous' and 'current' "
+                  "turns", file=sys.stderr)
+            sys.exit(2)
+        out = prefix_stability.divergence(doc.get("previous") or {}, doc.get("current") or {})
+    elif args.action == "track":
+        out = prefix_stability.track(doc.get("turns") or doc)
+    else:
+        out = prefix_stability.advise(doc.get("profile") or doc)
+    _emit(prefix_stability, out)
+
+
+def cmd_memory_promotion(args):
+    """Round 197 (Cohorte governed memory writes + 2027 memory architecture): a memory write is a promotion, not a save."""
+    from longrun.harness.checks import memory_promotion
+    doc = _load_doc(args, "memory-promotion validate|promote|advise FILE.json")
+    if args.action == "validate":
+        out = memory_promotion.validate(doc.get("proposal") or doc,
+                                        doc.get("witnesses"), doc.get("now"))
+    elif args.action == "promote":
+        out = memory_promotion.promote(doc.get("proposal") or {},
+                                       doc.get("store") or {},
+                                       doc.get("witnesses"), doc.get("now"))
+    else:
+        out = memory_promotion.advise(doc.get("profile") or doc)
+    _emit(memory_promotion, out)
+
+
 def cmd_regression_case(args):
     """Round 195 (agent observability + Harness AgentTrace): freeze a FAILED trace into a replayable case."""
     from longrun.harness.checks import regression_case
@@ -8284,6 +8317,13 @@ def _build_parser():
                        help="prompt anti-pattern audit: stale rituals in rule/skill texts (report-only)")
     p.add_argument("file", nargs="?", help="JSON: {texts:{name:text}} or {text:...}")
     p.set_defaults(fn=cmd_promptaudit)
+    p = sub.add_parser("prefix-stability",
+                       help="assert the stable prompt prefix did not move under the prefix cache")
+    p.add_argument("action", choices=["divergence", "track", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {previous:{segments:[{name,kind,text}]}, current:{segments:[...]}} or "
+                        "{turns:[{segments:[...]}]} or {profile}")
+    p.set_defaults(fn=cmd_prefix_stability)
     p = sub.add_parser("autodebug",
                        help="autodebug register: the open queue, the repeats seen after a fix, the "
                             "unguarded fixes (read-only, local)")
@@ -8385,6 +8425,14 @@ def _build_parser():
                    help="JSON: {subject, audience, key, ttl_seconds?, now?, on_behalf_of?} or "
                         "{token, key, audience?, now?, max_skew?} or {claims} or {profile}")
     p.set_defaults(fn=cmd_agent_identity)
+    p = sub.add_parser("memory-promotion",
+                       help="governed memory writes: a write is a promotion, gated by corroboration, class and scope")
+    p.add_argument("action", choices=["validate", "promote", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {proposal:{memory_class, purpose, source_units, originating_principal, "
+                        "corroboration, scope, owner, retraction, expires?}, witnesses?, now?} or "
+                        "{proposal, store:{entries:[...]}, witnesses?, now?} or {profile}")
+    p.set_defaults(fn=cmd_memory_promotion)
     p = sub.add_parser("regression-case",
                        help="freeze a FAILED trace into a replayable regression case")
     p.add_argument("action", choices=["freeze", "replay", "suite", "advise"])
