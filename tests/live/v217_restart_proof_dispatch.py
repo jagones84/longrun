@@ -132,6 +132,23 @@ def _marker_hits(tmp, sid):
     return n
 
 
+def _settle_hits(tmp, sid, want=1, timeout=10.0):
+    """Wait (bounded) for the child's durable journal to settle on ``want`` hits.
+
+    The delivery message is written asynchronously with the child's turn, so a read
+    at the instant the steer returns races that write and sees 0. Measured 2027-01-01:
+    without this, A5 failed 3 of 6 runs with the SAME one-delivery outcome (the
+    journal read 1 on every restart afterwards), so the check was timing, not a
+    second delivery. ``>= want`` still fails the pin when a duplicate lands (2).
+    """
+    deadline = time.time() + timeout
+    hits = _marker_hits(tmp, sid)
+    while hits < want and time.time() < deadline:
+        time.sleep(0.15)
+        hits = _marker_hits(tmp, sid)
+    return hits
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="lt-v217-")
     shutil.copytree(os.path.join(REPO, "config"), os.path.join(tmp, "cfg"))
@@ -175,8 +192,11 @@ def main():
                                               "job": "J1", "subjob": "J1.1"}, run_id=OPERATOR)
         rep("A4 the OTHER door agrees — ONE receipt, every door",
             bool(r3.get("duplicate")), r3)
+        # the delivery is persisted asynchronously with the child's turn: wait for
+        # the durable journal to settle (bounded) instead of racing the write.
+        _hits = _settle_hits(tmp, cid, want=1, timeout=20.0)
         rep("A5 the child journal holds exactly ONE delivery message",
-            _marker_hits(tmp, cid) == 1, _marker_hits(tmp, cid))
+            _hits == 1, _hits)
 
         # B: soak — restart the whole instance while the turn is in flight, 3 times
         zero_extra = True
