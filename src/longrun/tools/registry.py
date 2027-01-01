@@ -763,6 +763,7 @@ LEGACY_SCHEMAS = {
             "action": {"type": "string",
                        "enum": ["list", "read", "peek", "lifecycle", "send", "wait",
                                 "goal", "stop", "compact", "reset", "reset_all",
+                                "thread_hide",
                                 "card", "counterfactual", "model_counterfactual",
                                 "counterfactual_chain"],
                        "default": "list"},
@@ -1628,6 +1629,7 @@ _SUBTOOL_FIELDS = {
         "compact": ["session", "to", "force"],
         "reset": ["session", "to"],
         "reset_all": [],
+        "thread_hide": ["session"],
         # Round 16: the handle round 10 started printing, and the causal step it
         # points at — the agent could SEE `#h` in the manifest but had no action to
         # read or intervene on it.
