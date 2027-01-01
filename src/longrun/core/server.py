@@ -248,7 +248,7 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
                          guard=None, cancel=None, max_tokens=None,
                          temperature=None, seed=None,
                          reasoning_only_is_blank=False, advance_from=None,
-                         on_failover=None, tools=None):
+                         on_failover=None, tools=None, explicit=False):
     """v0.3 multi-model routing with fallback.
 
     Tries `model` (or the role-selected one) first; on a router failure walks
@@ -299,7 +299,18 @@ def stream_with_fallback(messages, model, role, on_delta, timeout=300, usage=Non
     # failed `openrouter:deepseek-v4-flash-0731` and fell over to the local
     # `glm-5.3-flash-iq2`, and the router autoloaded 100+GB of weights). A model
     # the user chose must never silently become a different one.
-    chain = [primary] + [a for a in routing.model_chain(role) if a and a != primary]
+    # 2027-01-01 (operator, session `architect`): an EXPLICIT model — the
+    # operator's composer pick or the session pin — is a selection, not a
+    # suggestion. The chain used to append the ROLE's configured model behind
+    # it, so a turn the operator set to `deepseek:deepseek-flash` silently
+    # re-ran on OpenRouter when DeepSeek refused one request, and died on
+    # that key's quota. With `explicit=True` the chain is the selected model
+    # alone: it answers, or the turn fails AS that model. Role-default turns
+    # (no operator pick) keep the configured chain unchanged.
+    if explicit:
+        chain = [primary]
+    else:
+        chain = [primary] + [a for a in routing.model_chain(role) if a and a != primary]
     # cf924a25168d: the operator's cost allow-list is enforced at dispatch, not only at
     # selection — an explicit model= or a session pin outside `allowed_models` must
     # not reach a paid provider. Local aliases and synthetic refs pass untouched.
