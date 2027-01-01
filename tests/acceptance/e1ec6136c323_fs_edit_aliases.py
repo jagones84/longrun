@@ -55,7 +55,12 @@ check("B1 fs.write keeps content", a.get("content") == "x" and "replace" not in 
 # ---- C. the repaired call really edits the file ----------------------------
 # The file lives INSIDE the repo: fs.edit enforces its roots, and the point here
 # is the argument repair, not the boundary.
-work = tempfile.mkdtemp(prefix=".tmp-v749-", dir=REPO)
+# janitor 2027-01-01 (autodebug 20270101-0507): a fixture minted with `dir=REPO`
+# lands in the checkout ROOT, so a killed process leaves untracked debris that
+# dirties the shared tree. `.longrun/scratch` is gitignored and never does.
+_SCRATCH = os.path.join(REPO, ".longrun", "scratch")
+os.makedirs(_SCRATCH, exist_ok=True)
+work = tempfile.mkdtemp(prefix=".tmp-v749-", dir=_SCRATCH)
 p = os.path.join(work, "target.txt")
 with open(p, "w", encoding="utf-8") as f:
     f.write("hello old world\n")
