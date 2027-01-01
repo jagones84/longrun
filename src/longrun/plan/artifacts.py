@@ -468,29 +468,43 @@ def _cite_text(path, limit=MAX_TEXT_CHARS):
 
 
 def _is_registered_tool(tok):
-    """True when `tok` is a registered tool name (`git.log`), not a path.
+    """True when `tok` is a dotted registered tool name (`git.log`).
 
-    Lazy import: `plan.artifacts` is imported by the agent loop before the
-    tool registry is necessarily loaded, and a registry failure must never
-    break the audit — it only means the token is judged as a path."""
+    Only dotted tokens qualify (a bare filename colliding with a tool name
+    is a file, judged by existence first — see `dangling_citations`).
+    Lazy import + cache: the registry may not be loaded yet, and a failure
+    must never break the audit."""
+    if "." not in tok or "/" in tok:
+        return False
     try:
-        from longrun.tools import registry as _reg
-        return bool(_reg.tool_spec(tok))
-    except Exception:  # noqa: BLE001 — an audit may slow a turn, never break it
+        return _registered_tool_cached(tok)
+    except Exception:  # noqa: BLE001
         return False
 
 
+def _registered_tool_cached(tok):
+    from functools import lru_cache as _lc
+    return _registered_tool_cached_impl(tok)
+
+
+@__import__("functools").lru_cache(maxsize=512)
+def _registered_tool_cached_impl(tok):
+    from longrun.tools import registry as _reg
+    return bool(_reg.tool_spec(tok))
+
+
 def _exists_under_data_dir(tok):
-    """True when a relative citation exists under the DATA dir.
+    """True when a relative citation is a FILE under the DATA dir.
 
     Config/comments cite stores data-relative (`data/embedding/costs.db`,
     `worktree_owners.json`); the DATA dir is `paths.DATA_DIR` (honouring
-    `LONGRUN_DATA_DIR`). A `data/`-prefixed token is tried both as
-    `DATA_DIR/<tok>` and, for the `data/<store>` spelling, as
-    `DATA_DIR/<rest>` — the store lives at `DATA_DIR/embedding/costs.db`.
-    """
-    # Env first: `paths.DATA_DIR` freezes at import, but the battery/test
-    # harness points `LONGRUN_DATA_DIR` at a throwaway dir before spawning.
+    `LONGRUN_DATA_DIR`, env-first because paths freezes at import). A
+    `data/`-prefixed token is tried as `DATA_DIR/<tok>` and
+    `DATA_DIR/<rest>`. Candidates are realpath-normalised and must stay
+    inside DATA_DIR (`commonpath`) — a `../` traversal token can never
+    resolve out-of-tree, and absolute tokens are rejected here."""
+    if os.path.isabs(tok):
+        return False
     data_dir = os.environ.get("LONGRUN_DATA_DIR") or ""
     if not data_dir:
         try:
@@ -500,10 +514,20 @@ def _exists_under_data_dir(tok):
             return False
     if not data_dir:
         return False
-    cands = [os.path.join(data_dir, tok)]
+    root = os.path.realpath(data_dir)
+    cands = [os.path.join(root, tok)]
     if tok.startswith("data/"):
-        cands.append(os.path.join(data_dir, tok[len("data/"):]))
-    return any(os.path.exists(c) for c in cands)
+        cands.append(os.path.join(root, tok[len("data/"):]))
+    for c in cands:
+        real = os.path.realpath(c)
+        try:
+            if os.path.commonpath([real, root]) != root:
+                continue
+        except ValueError:
+            continue
+        if os.path.isfile(real):
+            return True
+    return False
 
 
 def dangling_citations(workspace, since=0.0, limit=MAX_FILES, exclude=(),
@@ -579,10 +603,13 @@ def dangling_citations(workspace, since=0.0, limit=MAX_FILES, exclude=(),
             # data-relative store path (`data/embedding/costs.db`,
             # `worktree_owners.json`) resolves against the DATA dir as well
             # as the workspace before it may be called missing.
-            if _is_registered_tool(tok):
-                continue
             cand = tok if os.path.isabs(tok) else os.path.join(root, tok)
             if os.path.exists(cand) or os.path.basename(tok) in present:
+                continue
+            # Only after the token fails as a workspace file may a dotted
+            # registered tool name (`git.log`) skip the report — a file
+            # whose name collides with a tool is judged by existence.
+            if _is_registered_tool(tok):
                 continue
             if not os.path.isabs(tok) and _exists_under_data_dir(tok):
                 continue

@@ -27,6 +27,7 @@ Run: python3 d9c3df5d1a72_honesty_contract.py
 """
 import os
 import sys
+import shutil
 import tempfile
 import time
 
@@ -179,21 +180,71 @@ check("E4 the gate is silent when every cited source exists",
 # `data/embedding/costs.db` / `worktree_owners.json` are cited data-relative
 # and exist under the DATA dir, not the workspace. All three were falsely
 # flagged after a merge. A genuinely missing path must still be flagged.
+# Review round (J42): traversal tokens must not escape DATA_DIR, a directory
+# citation is not a file, and the env var must be restored afterwards.
 _data_tmp = tempfile.mkdtemp(prefix="v832-data-")
+_prev_data_env = os.environ.get("LONGRUN_DATA_DIR")
 os.environ["LONGRUN_DATA_DIR"] = _data_tmp
-os.makedirs(os.path.join(_data_tmp, "embedding"), exist_ok=True)
-with open(os.path.join(_data_tmp, "embedding", "costs.db"), "wb") as _f:
-    _f.write(b"x")
-with open(os.path.join(_data_tmp, "worktree_owners.json"), "w", encoding="utf-8") as _f:
-    _f.write("{}")
-_write("out/result.json",
-       '{"source": "git.log"}\n{"source": "data/embedding/costs.db"}\n'
-       '{"source": "worktree_owners.json"}\n'
-       '{"source": "data/definitely_missing_ledger.csv"}')
-_hits = artifacts.dangling_citations(ws, since=since)
-check("F1 registered tool + data-dir stores pass, genuine missing flagged",
-      [h["cited"] for h in _hits] == ["data/definitely_missing_ledger.csv"],
-      repr(_hits))
+try:
+    os.makedirs(os.path.join(_data_tmp, "embedding"), exist_ok=True)
+    with open(os.path.join(_data_tmp, "embedding", "costs.db"), "wb") as _f:
+        _f.write(b"x")
+    with open(os.path.join(_data_tmp, "worktree_owners.json"), "w", encoding="utf-8") as _f:
+        _f.write("{}")
+    _write("out/result.json",
+           '{"source": "git.log"}\n{"source": "data/embedding/costs.db"}\n'
+           '{"source": "worktree_owners.json"}\n'
+           '{"source": "data/definitely_missing_ledger.csv"}')
+    _hits = artifacts.dangling_citations(ws, since=since)
+    check("F1 registered tool + data-dir stores pass, genuine missing flagged",
+          [h["cited"] for h in _hits] == ["data/definitely_missing_ledger.csv"],
+          repr(_hits))
+    # Traversal: an existing file OUTSIDE the data dir must not resolve.
+    _outside = os.path.join(os.path.dirname(_data_tmp.rstrip("/")), "outside_secret.json")
+    with open(_outside, "w", encoding="utf-8") as _f:
+        _f.write("{}")
+    _write("out/result.json",
+           '{"source": "../outside_secret.json"}\n{"source": "data/../../outside_secret.json"}')
+    _hits = artifacts.dangling_citations(ws, since=since)
+    check("F2 ../ traversal tokens still flagged",
+          [h["cited"] for h in _hits] == ["outside_secret.json"],
+          repr(_hits))
+    check("F2b helper rejects traversal/absolute tokens",
+          artifacts._exists_under_data_dir("../outside_secret.json") is False
+          and artifacts._exists_under_data_dir("data/../../outside_secret.json") is False
+          and artifacts._exists_under_data_dir(_outside) is False)
+    os.remove(_outside)
+    # A directory citation is not a file under the data dir (isfile pin):
+    # a directory literally named `dir.json` must not resolve.
+    os.makedirs(os.path.join(_data_tmp, "dir.json"), exist_ok=True)
+    _write("out/result.json", '{"source": "data/dir.json"}')
+    _hits = artifacts.dangling_citations(ws, since=since)
+    check("F3 directory citation under data dir still flagged (isfile)",
+          [h["cited"] for h in _hits] == ["data/dir.json"], repr(_hits))
+    # Tool-name/file collision: a real workspace file named like a tool wins.
+    _write("git.log", "x")
+    _write("out/result.json", '{"source": "git.log"}')
+    check("F4 tool-name collision resolves as workspace file",
+          artifacts.dangling_citations(ws, since=since) == [])
+    os.remove(os.path.join(ws, "git.log"))
+    # paths.DATA_DIR fallback when the env var is unset: point the module
+    # constant at the temp dir and confirm resolution still works.
+    del os.environ["LONGRUN_DATA_DIR"]
+    from longrun.util import paths as _paths_mod
+    _prev_dd = _paths_mod.DATA_DIR
+    _paths_mod.DATA_DIR = _data_tmp
+    try:
+        _write("out/result.json", '{"source": "data/embedding/costs.db"}')
+        check("F5 paths.DATA_DIR fallback resolves when env unset",
+              artifacts.dangling_citations(ws, since=since) == [])
+    finally:
+        _paths_mod.DATA_DIR = _prev_dd
+finally:
+    if _prev_data_env is None:
+        os.environ.pop("LONGRUN_DATA_DIR", None)
+    else:
+        os.environ["LONGRUN_DATA_DIR"] = _prev_data_env
+    shutil.rmtree(_data_tmp, ignore_errors=True)
 
 print("\n%d/%d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
