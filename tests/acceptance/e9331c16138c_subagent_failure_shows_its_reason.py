@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — stale-verdict family: asserts verdict call shape and label text in source (run 2027-01-01_030636Z)
 """e9331c16138c — a failed subagent card shows its reason
 
 WHY (operator: a failed child card *"tells me nothing, it just says failed"*):

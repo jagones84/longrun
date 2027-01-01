@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — input_modalities roster text; deliberate capability changes redden it (run 2027-01-01_030636Z)
 """d5a89d5d80d2 — JAG-465: live honesty (vision, realtime UI, cross-chat links).
 
 One round, five operator-reported defects:

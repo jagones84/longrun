@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (enumeration-ratchet) — meta-pin: enumerates hand-named acceptance files outside the <12hex>_<slug> convention (run 2027-01-01_030636Z)
 """fad65c1201cc — every acceptance test id is a CONTENT hash, and ids are unique.
 
 2026-12-06: `v13527_explicit_model_beats_cascade.py` was a typo (the round was

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — stale-verdict family: asserts the exact `_verdict(...)` call shape in source; a deliberate signature change reddens it with behaviour intact (run 2027-01-01_030636Z)
 """cc2decbb0976 — the subagent.done frame carries the verdict, not the raw run status
 
 WHY (operator 2026-12-14): a batch child cut by the harness anti-spin guard

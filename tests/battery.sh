@@ -95,6 +95,16 @@ LIVE_GR="$HOME/.longrun/config/Global_rules.md"
 LIVE_ROUTING_BEFORE="$(_live_hash "$LIVE_ROUTING")"
 LIVE_GR_BEFORE="$(_live_hash "$LIVE_GR")"
 
+# TREE PROVENANCE (2027-01-01, pin-design mandate): a red is adjudicable only
+# against the tree that produced it, and this checkout MOVES while the gate
+# runs (~41 merges/day land on trunk). Record HEAD + dirtiness at START; the
+# summary also records the END sha when it moved, so a red that was stale at
+# birth is recognisable at a glance instead of costing an archaeology dig.
+TREE_SHA="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+if [ -n "$(git status --porcelain 2>/dev/null | head -1)" ]; then
+  TREE_SHA="$TREE_SHA+dirty"
+fi
+
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sf-battery-XXXXXX")"
 PYC="$TMP/pyc"
@@ -283,6 +293,19 @@ else
   done
 fi
 
+# PIN LANES (2027-01-01, pin-design mandate): a pin whose header carries
+# `# PIN-LANE: quarantine (<kind>)` (longrun.harness.pin_lib is the ONE
+# reader of that header) still RUNS in every battery and its reds are
+# REPORTED below — count, names, logs — but they never gate: the exit code
+# and the FAILED list carry GATE pins only. Text-freeze and
+# enumeration-ratchet drift is adjudicated in batch from the quarantine
+# report (forge.py pins), not chased as a gate fire.
+QUAR_STEMS=""
+if [ -f "$ROOT/scripts/pin_lanes.py" ]; then
+  QUAR_STEMS="$(python3 "$ROOT/scripts/pin_lanes.py" --quarantine-stems 2>/dev/null || true)"
+fi
+_is_quarantined() { case " $QUAR_STEMS " in *" $1 "*) return 0 ;; *) return 1 ;; esac }
+
 # One isolated test run (its own throwaway data dirs).
 #
 # CONFINEMENT (2026-12-19): the WHOLE user-data home must live under `$2`. Every
@@ -420,7 +443,10 @@ if [ "${LONGRUN_BATTERY_DRYRUN:-0}" = "1" ]; then
   echo "DRYRUN"
   echo "PARALLEL_JOBS=$JOBS"
   echo "PRIORITY nice_cfg=${LONGRUN_BATTERY_NICE:-10} nice_eff=$(ps -o ni= -p "$$" | tr -d ' ')"
-  for t in $LIST; do echo "PARALLEL $(basename "$t" .py)"; done
+  for t in $LIST; do
+    _n="$(basename "$t" .py)"
+    if _is_quarantined "$_n"; then echo "PARALLEL $_n [quarantine]"; else echo "PARALLEL $_n"; fi
+  done
   for t in $WORKER_LIST; do echo "SERIAL $(basename "$t" .py)"; done
   exit 0
 fi
@@ -451,19 +477,42 @@ fail=0
 # regression hid behind a summary that read like a single flake. FAILED names the
 # red tests (the summary's boolean), FAILURES_DIR keeps the per-test logs.
 FAILED=""
+QFAILED=""
+qtotal=0
+qpass=0
+qfail=0
 FAILURES_DIR="$RDIR/failures"
 mkdir -p "$FAILURES_DIR"
 for rc in "$RES"/*.rc; do
   [ -e "$rc" ] || continue
+  _stem="$(basename "$rc" .rc)"
+  # Quarantine lane: counted and reported, NEVER in the gate totals — the
+  # `fail` the stamp/exit carry below is the GATE count from here on (the
+  # stamp also records quarantine_fail/quarantine_total, so nothing is
+  # hidden, it is just not a fire).
+  if _is_quarantined "$_stem"; then
+    qtotal=$((qtotal + 1))
+    if [ "$(cat "$rc")" = "0" ]; then
+      qpass=$((qpass + 1))
+    else
+      qfail=$((qfail + 1))
+      QFAILED="$QFAILED $_stem"
+      cp -f "${rc%.rc}.log" "$FAILURES_DIR/" 2>/dev/null || true
+    fi
+    continue
+  fi
   total=$((total + 1))
   if [ "$(cat "$rc")" = "0" ]; then
     pass=$((pass + 1))
   else
     fail=$((fail + 1))
-    FAILED="$FAILED $(basename "$rc" .rc)"
+    FAILED="$FAILED $_stem"
     cp -f "${rc%.rc}.log" "$FAILURES_DIR/" 2>/dev/null || true
   fi
 done
+if [ "$qfail" -gt 0 ]; then
+  printf '%s\n' $QFAILED > "$RDIR/quarantine.txt"
+fi
 for lg in "$RES"/*.log; do
   [ -e "$lg" ] || continue
   echo "===== $(basename "$lg" .log) ====="
@@ -488,8 +537,8 @@ SWAP="$(free -m 2>/dev/null | awk '/^Swap:/{print $3"/"$2"M"}' || echo n/a)"
 printf 'LOAD  load1=%s mem_pressure_some=%s swap=%s cpus=%s\n' \
   "$LOAD1" "${PSI_MEM:-n/a}" "${SWAP:-n/a}" "$(nproc 2>/dev/null || echo '?')" >> "$PROGRESS"
 
-printf 'DONE  pass=%s total=%s fail=%s crashes=%s %s\n' \
-  "$pass" "$total" "$fail" "$crashes" "$(date -u +%FT%TZ)" >> "$PROGRESS"
+printf 'DONE  pass=%s total=%s fail=%s crashes=%s qfail=%s %s\n' \
+  "$pass" "$total" "$fail" "$crashes" "$qfail" "$(date -u +%FT%TZ)" >> "$PROGRESS"
 
 # Stamps: which gate ran, when, with what result. `.agent/logs/` is gitignored, so
 # this is operator memory, not a shipped artifact. The last FULL run is what the
@@ -499,8 +548,12 @@ mkdir -p "$STAMP_DIR"
 MODE="full"
 [ "${LONGRUN_BATTERY_FULL:-0}" = "1" ] || MODE="fast"
 [ -n "$ONLY" ] && MODE="targeted"
-printf 'date=%s mode=%s pass=%s total=%s fail=%s crashes=%s tests=%s load1=%s\n' \
+TREE_SHA_END="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+TREE_END_FIELD=""
+[ "$TREE_SHA_END" != "${TREE_SHA%+dirty}" ] && TREE_END_FIELD=" tree_end=$TREE_SHA_END"
+printf 'date=%s mode=%s pass=%s total=%s fail=%s crashes=%s tests=%s load1=%s tree=%s%s gate_fail=%s quarantine_fail=%s quarantine_total=%s\n' \
   "$(date -u +%FT%TZ)" "$MODE" "$pass" "$total" "$fail" "$crashes" "${ONLY:-all}" "$LOAD1" \
+  "$TREE_SHA" "$TREE_END_FIELD" "$fail" "$qfail" "$qtotal" \
   > "$STAMP_DIR/battery-last-run.txt"
 if [ "$MODE" = "full" ]; then
   cp "$STAMP_DIR/battery-last-run.txt" "$STAMP_DIR/battery-last-full.txt"
@@ -524,6 +577,18 @@ else
   echo "$FAILED" | tr ' ' '\n' | grep -v '^$' | head -20 | sed 's/^/  FAIL: /'
   [ "$fail" -gt 20 ] && echo "  ... and $((fail - 20)) more (all names in tests/results/<run>/failures/)"
 fi
+# Quarantine report: visible ALWAYS when the lane ran (count + red names),
+# so a drift red is a batch-adjudication input, never a silent skip and
+# never a gate fire.
+if [ "$qtotal" -gt 0 ]; then
+  echo "=== quarantine lane (non-blocking): $qpass/$qtotal green, $qfail red ==="
+  if [ "$qfail" -gt 0 ]; then
+    echo "$QFAILED" | tr ' ' '\n' | grep -v '^$' | sed 's/^/  QUARANTINE: /'
+    echo "  (adjudicate in batch: python3 forge.py pins audit — logs in $FAILURES_DIR/)"
+  fi
+fi
+echo "tree: $TREE_SHA$TREE_END_FIELD"
+
 # Baseline compare (autodebug 20261230-1442): classify each failure as
 # NEW FAIL (not in the base run) or KNOWN RED (already red at base), so a
 # worktree report is self-attributing. Opt-in: LONGRUN_BATTERY_BASELINE=<dir>

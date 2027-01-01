@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — forge list/detail print wording ('through the view'); print refactors redden it (run 2027-01-01_030636Z)
 """f5cb29499703 — a reply is PROSE: native tool-call markup never becomes the answer (2026-11-08).
 
 Operator: *"in chat session … li vedo invece nel RH panel ma cliccandoli ottengo
