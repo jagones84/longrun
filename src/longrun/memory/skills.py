@@ -1232,6 +1232,63 @@ def _name_tokens(name):
     return {t for t in re.split(r"[^a-z0-9]+", str(name or "").lower()) if t}
 
 
+def _skill_link_health(root=None):
+    """Symlink health of the skill library: (broken, loops), library-relative.
+
+    A broken link is a symlink whose target does not exist. A loop is a
+    symlink whose resolved target is the link's own parent directory or an
+    ancestor of it (or the link itself) — following it makes `find -L` /
+    recursive globs spin and invent phantom skills at growing depths
+    (2027-01-01: one self-referential link inflated a glob 460 -> 508).
+    Read-only and fail-open: an unreadable tree yields empty lists, never an
+    exception. Symlinked category/skill dirs ARE descended (that is how this
+    library is laid out), but each real directory is visited once, so a loop
+    can neither hang the scan nor duplicate its findings.
+    """
+    broken, loops = [], []
+    base = os.path.abspath(root or SKILLS_DIR)
+    if not os.path.isdir(base):
+        return broken, loops
+    visited = set()
+    stack = [base]
+    while stack:
+        dirpath = stack.pop()
+        try:
+            real_dir = os.path.realpath(dirpath)
+        except OSError:
+            continue
+        if real_dir in visited:
+            continue
+        visited.add(real_dir)
+        try:
+            entries = sorted(os.listdir(dirpath))
+        except OSError:
+            continue
+        for name in entries:
+            p = os.path.join(dirpath, name)
+            rel = os.path.relpath(p, base).replace(os.sep, "/")
+            if os.path.islink(p):
+                try:
+                    resolved = os.path.realpath(p)
+                except OSError:
+                    broken.append(rel)
+                    continue
+                parent_real = os.path.realpath(dirpath)
+                if (resolved == parent_real
+                        or parent_real.startswith(resolved + os.sep)
+                        or resolved == os.path.join(parent_real, name)):
+                    loops.append(rel)
+                    continue
+                if not os.path.exists(p):
+                    broken.append(rel)
+                    continue
+                if os.path.isdir(p):
+                    stack.append(p)
+            elif os.path.isdir(p):
+                stack.append(p)
+    return sorted(broken), sorted(loops)
+
+
 def audit_skills():
     """Non-destructive health report of the skill library (JAG-203).
 
@@ -1293,7 +1350,15 @@ def audit_skills():
             suspicious.append({"name": s["name"], "findings": hits})
         if not trigger_cue(text):
             no_trigger.append(s["name"])
+    # Link health (2027-01-01): broken symlinks and self-referential loops in
+    # the library tree — invisible to the 2-level list_skills() above, fatal
+    # to anything that follows links. Report-only, fail-open.
+    try:
+        broken_links, link_loops = _skill_link_health()
+    except Exception:  # noqa: BLE001 — audit stays read-only and total
+        broken_links, link_loops = [], []
     return {"count": len(sk), "duplicate_descriptions": dup_desc,
             "near_duplicate_names": near[:20], "missing_description": no_desc,
             "oversized": oversized[:20], "changed": changed,
-            "suspicious": suspicious[:20], "no_trigger": no_trigger[:50]}
+            "suspicious": suspicious[:20], "no_trigger": no_trigger[:50],
+            "broken_links": broken_links, "link_loops": link_loops}
