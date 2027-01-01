@@ -2,6 +2,7 @@
 # Graduated from quarantine to GATE 2027-01-01 (ratchet de-coupling): the
 # SERVER_ONLY/WRAP enumeration no longer lives in this pin — it is derived
 # from core.settings, so a red here is a real coverage gap again.
+# REPIN-LOG 2027-01-01 sha256=a2d0953a9c5153c21035be9f588df15d9ab36a1ca94e3e4e2ab1bc9fcb370267 checks=14 justification: expectations unchanged; enumeration de-coupled into core.settings.SERVER_ONLY/CONFIG_WRAP (merge e552b626) — the pin now derives it
 """d41e6865221b — every config knob is settable from the WebUI, and a save survives
 a reload/restart (the "1:1" contract).
 
