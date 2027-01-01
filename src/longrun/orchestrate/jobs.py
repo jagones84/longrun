@@ -34,6 +34,7 @@ from longrun.model import context_limits as ctx_limits
 from longrun.orchestrate.job_overlay import live_overlay
 from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
+from longrun.util.provenance import strip_sender as _strip_sender
 
 _LOCK = threading.RLock()
 #: Jobs this PROCESS already re-armed after a restart. Boot reconcile idempotence:
@@ -2065,7 +2066,7 @@ class JobRegistry:
                 return messages[i:]
             if not subjob and sender and meta.get("sender") == sender:
                 return messages[i:]
-            if sent and m.get("content") == sent:
+            if sent and _strip_sender(m.get("content") or "") == _strip_sender(sent):
                 return messages[i:]
         return messages[before:]
 

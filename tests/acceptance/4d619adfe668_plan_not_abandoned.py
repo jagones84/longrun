@@ -126,8 +126,13 @@ check("A7 a carry recorded for a SUPERSEDED plan is not rendered",
 # B — the restart writes the record where the killed turn cannot
 # ============================================================================
 _resume = inflight.RESUME_TEXT % "2026-11-15 23:29:00"
-check("B1 the resume text still starts with the marker the harness pins",
-      _resume.startswith("[Harness restart]") and "Continue" in _resume)
+check("B1 the resume text still carries the marker the harness pins",
+      # 2026-01-01: the ONE harness mark leads (`[harness] from <sender>: …`) so
+      # the SPA renders a NOTICE, never the operator's own YOU bubble; the
+      # restart marker the harness pins follows it and `is_resume_text` reads it
+      # (B2 below). The message is the same continuation it always was.
+      _resume.startswith("[harness] from ") and "[Harness restart]" in _resume
+      and "Continue" in _resume, _resume[:80])
 check("B2 inflight OWNS reading its own marker",
       inflight.is_resume_text(_resume) and not inflight.is_resume_text("please continue"))
 

@@ -1538,7 +1538,11 @@ def adopt_live_steers(sess):
         _rec = {"role": "user", "content": text,
                 "ts": it.get("ts") or round(time.time(), 3),
                 "steer": True, "steer_id": it.get("id")}
-        _rec.update(_rlog.sender_fields(it.get("sender")))
+        try:
+            from longrun.util import provenance as _prov
+            _rec.update(_prov.sender_meta(it.get("sender")))
+        except Exception:  # noqa: BLE001 — keep the codec path if provenance is unreadable
+            _rec.update(_rlog.sender_fields(it.get("sender")))
         sess.setdefault("messages", []).append(_rec)
         have.add(str(it.get("id")))
     return sess

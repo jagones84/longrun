@@ -285,6 +285,44 @@ _WAKE_LOCK = threading.Lock()
 _WAKE_SCHEDULED: set[str] = set()
 
 
+def _wake_parts(drained):
+    """Split drained events into (render_parts, senders, raw_texts).
+
+    2026-01-01: `wake_pending` joins every stranded event into ONE turn body. It
+    used to join ONLY the texts, so an event queued by another session lost the
+    sender it carried and the wake read as the operator's own words. Each part
+    now names its sender in the CONTENT (`util.provenance.stamp_sender`, the ONE
+    derivation); the operator's own events stay untagged.
+    """
+    parts, senders, texts = [], [], []
+    for e in drained or []:
+        txt = str(e.get("text") or "")
+        if not txt.strip():
+            continue
+        snd = e.get("sender")
+        texts.append(txt)
+        if snd:
+            senders.append(snd)
+        try:
+            from longrun.util import provenance as _prov
+            parts.append(_prov.stamp_sender(txt, snd))
+        except Exception:  # noqa: BLE001 — an unstamped body still carries the words
+            parts.append(txt)
+    return parts, senders, texts
+
+
+def _wake_sender(senders):
+    """The row-level identity of a wake turn: the first FOREIGN sender."""
+    try:
+        from longrun.util import provenance as _prov
+    except Exception:  # noqa: BLE001
+        return ""
+    for s in senders or []:
+        if not _prov.is_operator(s):
+            return _prov.sender_id(s) or _prov.sender_name(s)
+    return ""
+
+
 def wake_pending(sid, kinds=None):
     """Start ONE turn for pending user/steer events stranded by a finished turn.
 
@@ -313,21 +351,32 @@ def wake_pending(sid, kinds=None):
         if _busy(sid):
             return {"ok": True, "mode": "busy", "count": 0, "session": sid}
         drained = _sib.drain(sid, kinds=_kinds)
-        texts = [str(e.get("text") or "") for e in drained if str(e.get("text") or "").strip()]
+        # 2026-01-01 (operator: a message he did not type must never read as his
+        # own): the wake joins the drained texts into ONE turn, so each event's
+        # SENDER must survive the join. `_body` names it in the content; the
+        # first foreign sender rides the turn as the row's meta identity.
+        _parts, _senders, _texts = _wake_parts(drained)
+        texts = _texts
         if not texts:
             return {"ok": True, "mode": "idle", "count": 0, "session": sid}
-        body = "\n\n".join(texts)
-        res = _turn(sid, body, 0)
+        body = "\n\n".join(_parts)
+        res = _turn(sid, body, 0, _wake_sender(_senders))
         if res.get("mode") == "busy":
             # Lost the race: re-queue loss-safely instead of dropping words.
+            # The sender rides back with each word: a re-queued steer that lost
+            # its identity would surface as the operator's own message.
             from longrun.util import steering as _st
-            for t in texts:
-                _st.push_steer(sid, t)
+            for _e in (drained or []):
+                _t = str(_e.get("text") or "")
+                if _t.strip():
+                    _st.push_steer(sid, _t, sender=_e.get("sender"))
             return {"ok": True, "mode": "busy", "count": 0, "session": sid}
         if not res.get("ok"):
             from longrun.util import steering as _st
-            for t in texts:
-                _st.push_steer(sid, t)
+            for _e in (drained or []):
+                _t = str(_e.get("text") or "")
+                if _t.strip():
+                    _st.push_steer(sid, _t, sender=_e.get("sender"))
             return {"ok": False, "mode": "", "count": 0, "session": sid,
                     "error": str(res.get("error") or "wake turn could not start")}
         _mark_turn(sid)
