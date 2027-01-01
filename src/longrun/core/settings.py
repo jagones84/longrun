@@ -1265,6 +1265,23 @@ def _routingsections():
     except Exception:  # noqa: BLE001 — the form must still render
         cfg = {}
     roles = cfg.get("roles") if isinstance(cfg.get("roles"), dict) else {}
+    # 2027-01-01 (battery reds d41e6865221b + f523e771060d): the form enumerated
+    # ONLY the LIVE roles. `routing.load_config()` is layered over
+    # `config/routing.local.yaml` when that file exists (a gitignored leftover
+    # shadows the SHIPPED routing.yaml), so a role the shipped file declares
+    # (`vision`) vanished from the form while the pin still walks the file's
+    # leaves. Union the shipped roles in: the form must offer every role the
+    # config DECLARES, whether or not a local overlay shadows it.
+    _role_names = dict(roles)
+    try:
+        import yaml as _yaml
+        with open(os.path.join(CONFIG_DIR, "routing.yaml"), encoding="utf-8") as _fh:
+            _shipped = (_yaml.safe_load(_fh) or {}).get("roles") or {}
+        for _n, _spec in _shipped.items():
+            _role_names.setdefault(_n, _spec)
+    except Exception:  # noqa: BLE001 — a missing shipped file leaves the live roles
+        pass
+    roles = _role_names
     fields = []
     for name, spec in roles.items():
         if name != "subagent":
