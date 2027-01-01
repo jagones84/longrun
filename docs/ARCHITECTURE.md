@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=c18ca366 date=2027-01-01 -->
+<!-- arch-stamp: commit=81fb0cd9 date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -349,6 +349,35 @@ message it repeats. Nothing the model never received is shown under that label, 
 message withdrawn by the mid-turn trim takes its chip with it (`harness.drop` +
 `stores.drop_inject`), and `sess["injects"]` records exactly the sends (no merge),
 so live, reload and wire agree.
+
+**Every injected user turn names its sender, and the WebUI label fails closed** (2026-01-01).
+Operator order: *"i cant accept messages sent by external or other agents with no
+identifications (they appear sent as YOU) but its not me"*. A `user`-role row is now
+attributable from TWO places, both derived once in `util/provenance.py`: the CONTENT
+(the model reads who wrote it) and the META (the WebUI labels the bubble).
+`stamp_sender()` prefixes a non-operator text with `[from <name>] `, or
+`[harness] from <name>: ` when the harness authored it — the harness mark stays FIRST
+so the SPA renders a notice and never a `YOU` bubble; the operator's own door writes
+the token `OPERATOR_SRC` (`"operator"`) into the meta and leaves the text UNTAGGED,
+because his words ARE his intent. `sender_meta()` records the bare session id in
+`sender`/`sender_session` plus `subjob` through the ONE codec
+(`harness.recall_log.sender_fields`). Stamping is one-shot: a text that already carries
+an envelope — or the peer mail `[message from session …]` / the handoff
+`[handoff from …]` a delivery applied — is never stamped twice, and `sender_from_text`
+reads a name back ONLY out of a `[harness] from …` head, so a plain message that
+happens to start with `[from …]` cannot name its own author: provenance is a property
+of the DOOR, never of the payload. The doors that stamp: the `httpapi` chat and
+headless doors (`/api/chat`, `/api/sessions/<sid>/chat`, an undeclared interactive call
+being the operator's), `api_v02` run/goal/steer, `agent.harness_wrap` and
+`_steer_sender` for a harness-injected turn and a foreign steer,
+`util.inbox._wake_parts`/`_wake_sender` for a wake turn, and `plan/remains_loop.py` +
+`core/inflight.py` for the REMAINS re-open and the restart continuation. On the WebUI
+side `who()` (`webui/assets/app/03-pwa.js`) has THREE states and fails CLOSED:
+`sender === "operator"` with no subjob renders `YOU`; a recorded foreign sender renders
+`<sender> · <subjob>`; nothing recorded renders `unattributed` — never `YOU`. Pins
+`8ddbf4f6d0e6` (an unattributed turn is never YOU, and the operator's own doors prove
+themselves) and `b8bc4434fe6c` (every non-operator injection names itself in content
+AND meta).
 
 **A deliberate clear outranks any transcript snapshot taken before it** (86a5c67b3845,
 2026-11-15). The running turn keeps `msgs` in memory and flushes it into
@@ -1738,6 +1767,13 @@ backend decides and computes, the UI shows.
   `exists: false` so the UI renders it non-clickable instead of folding it into the
   unattributed remainder (pin `07d55ba6d4a4`). The rail and composer context rings read
   ONE persisted numerator instead of each recomputing one (pin `54f4ce6be52b`).
+- **Attribution fails closed (2027-01-01).** `who()` (`webui/assets/app/03-pwa.js`)
+  derives the sender label from the source the SERVER recorded and never defaults a
+  blank to the operator: `sender === OPERATOR_SRC` with no subjob is `YOU`, a recorded
+  foreign sender is `<sender> · <subjob>`, and an absent source is `unattributed`
+  (pin `8ddbf4f6d0e6`). `OPERATOR_SRC` is the ONE literal mirrored from
+  `util/provenance.OPERATOR_SRC`, so the label cannot diverge from what the server
+  recorded.
 
 The audit of 2026-12-19 (every own JS module under `webui/assets/`, vendor
 libraries excluded) found NO violation. The closest cases are declared

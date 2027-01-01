@@ -18,7 +18,7 @@ A teammate. An agent **is a session** — its own harness, tools, skills, memory
 _Avoid_: bot, worker, runner, assistant.
 
 **Job** (`J<n>`, "Team Job"):
-Durable work between the agents of a team, run by a coordinator across dependency waves. Survives a restart and is deleted explicitly.
+Durable work between the agents of a team, run by a coordinator across dependency waves. Survives a restart; deleted explicitly (`DELETE /api/jobs/<id>`, `job.delete`), or reaped once FINISHED by the retention sweep (`jobs.retention_days`, `forge.py jobs prune`) — work in flight is never touched.
 _Avoid_: task, work item.
 
 **Subjob** (`J<n>.k`):
