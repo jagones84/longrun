@@ -117,7 +117,7 @@ def _status(a, run_id):
     win = {"raw": str(raw_tf or ""), "since": since, "until": until}
     label = (" [%s]" % win["raw"]) if win["raw"] else ""
     tail = _tail(a)
-    ref = str(a.get("session") or a.get("view") or "").strip()
+    ref = str(a.get("session") or "").strip()
     if ref.lower() in ("total", "all", "all sessions", "*"):
         ref = ""
     if not ref:
@@ -158,7 +158,7 @@ def _reset(a, run_id):
         # partial wipe while deleting everything. Refuse instead of guessing.
         msg = "reset clears the whole ledger; timeframe applies to cost.status only"
         return {"ok": False, "exit_code": 64, "error": msg, "stdout": msg}
-    ref = str(a.get("session") or a.get("target") or a.get("view") or "").strip()
+    ref = str(a.get("session") or a.get("target") or "").strip()
     if not ref:
         msg = "reset needs a session id (or an A<n> agent code) or 'total'"
         return {"ok": False, "exit_code": 64, "error": msg, "stdout": msg}

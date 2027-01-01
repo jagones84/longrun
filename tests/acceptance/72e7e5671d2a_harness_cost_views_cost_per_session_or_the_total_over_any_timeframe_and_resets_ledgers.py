@@ -229,6 +229,21 @@ check("K3b a legacy `cost` + action resolves to the RIGHT subtool, never to rese
       and T.execute("cost", {"action": "status"}).get("tool") == "cost.status",
       (registry.canonical_name("cost", {"action": "status"}),
        T.execute("cost", {"action": "status"}).get("tool")))
+# A BARE `cost` with no action must default to the READ, never to the
+# alphabetically-first subtool (`cost.reset` is the destructive one).
+check("K3c a bare `cost` with no action resolves to cost.status, not cost.reset",
+      registry.canonical_name("cost", {}) == "cost.status"
+      and registry.canonical_name("cost", {"session": "sessA"}) == "cost.status",
+      (registry.canonical_name("cost", {}),
+       registry.canonical_name("cost", {"session": "sessA"})))
+check("K3d harness.cost is GONE from every table (enum, fields, gate, guidance, schemas)",
+      "cost" not in (((registry.LEGACY_SCHEMAS.get("harness") or {})
+                      .get("properties") or {}).get("action") or {}).get("enum", [])
+      and "cost" not in (registry._SUBTOOL_FIELDS.get("harness") or {})
+      and "harness.cost" not in registry._SUBTOOL_GATES
+      and "harness.cost" not in registry._SUBTOOL_GATE_WHEN
+      and "harness.cost" not in registry._SUBTOOL_GUIDANCE
+      and "harness.cost" not in registry._CANONICAL_SCHEMAS, "")
 check("K4 a reset asks approval; a plain status does not",
       registry.subtool_gate("cost.reset", {})
       == ("required", "clears a session's (or every session's) cost ledger")

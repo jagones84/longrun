@@ -2957,6 +2957,14 @@ def canonical_name(name, args=None):
         d = LEGACY_DEFAULT_SUBTOOL.get(n)
         if d and _is_known_tool(d):
             return d
+        # A bare namespace with NO action must never fall through to the promoted
+        # dispatcher's bare-name lookup: that returns the ALPHABETICALLY FIRST
+        # subtool, so `cost` would have run `cost.reset` (the destructive verb)
+        # before `cost.status`. A namespace that serves `<ns>.status` defaults to
+        # it — the read is the safe default, the write is always named.
+        d = "%s.status" % n
+        if _is_known_tool(d):
+            return d
     return name
 
 
@@ -2975,6 +2983,17 @@ def _is_known_tool(name):
     try:
         return name in _promoted_tools()
     except Exception:  # noqa: BLE001 — a provider hiccup must not break naming
+        # Fail CLOSED on the safe default: if the promoted map cannot be read, a
+        # namespace whose module FILE exists still owns `<ns>.status` — returning
+        # False here would send a bare `cost` back to the dispatcher's
+        # alphabetically-first subtool, i.e. the destructive `cost.reset`.
+        try:
+            ns, _, sub = name.partition(".")
+            if sub == "status":
+                return os.path.isfile(os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)), "promoted", ns + ".py"))
+        except Exception:  # noqa: BLE001
+            pass
         return False
 
 
