@@ -646,6 +646,12 @@
     background: var(--menubg); border: 1px solid var(--line-2); border-radius: 10px;
     padding: 6px; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
   .runs-panel:focus { outline: none; }
+  /* 2027-01-01: the class sets `display: flex`, which beats the UA's
+     `[hidden] { display: none }` — without this guard the panel NEVER left
+     the screen: close, outside-click and Escape all set `hidden` and the box
+     stayed painted over the rail (operator: "non chiudibile, persistente").
+     Every other floating window in this sheet carries its own guard. */
+  .runs-panel[hidden] { display: none; }
   .rp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   /* 2027-01-01: the head is the panel's drag handle — it carries the same touch
      contract as the settings head (`touch-action: none`: without it a finger

@@ -254,7 +254,11 @@ check("D3 the release happens after the reply is persisted",
 # `.rp-head` carried no `touch-action`, so the browser hijacked the gesture
 # as a scroll (pointercancel) and dragify never saw the moves; the close
 # button was a 21x20px target. The class fix lives in dragify itself (the ONE
-# mover): it sets the touch contract on every handle it binds.
+# mover): it sets the touch contract on every handle it binds. And the larger
+# half: `.runs-panel` sets `display: flex` but carried NO `[hidden]` guard,
+# so the class display beat the UA's hidden rule and the panel stayed PAINTED
+# after every close — the screenshot taken after a close tap showed it still
+# open. Every other floating window in the sheet carries its own guard (E5).
 _RPHEAD = HTML[HTML.index(".rp-head {"):HTML.index("}", HTML.index(".rp-head {"))]
 check("E1 the runs panel head carries the touch contract in CSS",
       "touch-action: none" in _RPHEAD and "user-select: none" in _RPHEAD,
@@ -268,6 +272,8 @@ check("E3 dragify guarantees touch-action on every handle it binds",
 _PLACE = HTML[HTML.index("function _placeRunsPanel("):HTML.index("function openRunsPanel(")]
 check("E4 the panel anchor divides the visual rect by the page zoom",
       "_dpZoom()" in _PLACE, _PLACE[:200])
+check("E5 the runs panel carries its [hidden] display guard",
+      ".runs-panel[hidden] { display: none; }" in HTML, "")
 
 print("---")
 ok = sum(RESULTS)
