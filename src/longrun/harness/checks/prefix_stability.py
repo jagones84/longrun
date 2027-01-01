@@ -25,7 +25,8 @@ segments tagged `stable` or `volatile`, and returns a verdict:
 
 A segment tagged neither `stable` nor `volatile` is invisible to the stable
 prefix, so a change to it would read as a false `stable`: such kinds are surfaced
-in `unknown_kinds` instead of being dropped silently.
+in `unknown_kinds` instead of being dropped silently, and `verified` is False —
+`cache_safe` then reports only the OBSERVED move, not a certified one.
 
 Pure: dicts in, verdict out — no clock, no store, no network, no app imports.
 
@@ -53,12 +54,17 @@ def _kind(segment):
 
 
 def segments(turn, kind=None):
-    """The segments of one turn, in order; `kind` filters `stable`/`volatile`."""
+    """The segments of one turn, in order; `kind` filters `stable`/`volatile`.
+
+    The filter argument is normalised the SAME way as a segment's tag, so
+    ``segments(turn, "STABLE")`` and ``segments(turn, "stable")`` agree.
+    """
+    want = _txt(kind).lower()
     rows = []
     for segment in (turn or {}).get("segments") or []:
         if not isinstance(segment, dict):
             continue
-        if kind and _kind(segment) != kind:
+        if want and _kind(segment) != want:
             continue
         rows.append(segment)
     return rows
@@ -150,6 +156,7 @@ def divergence(previous, current):
     # the verdict is `stable` and there is no bust to name (2027-01-01 review).
     changed = displaced or (_first_change(previous, current)
                             if action != "stable" else None)
+    unknown = sorted(set(unknown_kinds(previous)) | set(unknown_kinds(current)))
     return {"format": FORMAT, "action": action, "preserved": a == b and not displaced,
             "cache_safe": action in CACHE_SAFE,
             "common_prefix_chars": keep, "warm_chars": keep,
@@ -158,8 +165,10 @@ def divergence(previous, current):
             "first_divergence": None if a == b else keep,
             "first_changed_segment": changed,
             "misordered_segment": displaced,
-            "unknown_kinds": sorted(set(unknown_kinds(previous))
-                                    | set(unknown_kinds(current)))}
+            "unknown_kinds": unknown,
+            # `verified` is False when a segment kind was unknown: some text was
+            # invisible to the check, so `cache_safe` is provisional (2027-01-01 review).
+            "verified": not unknown}
 
 
 def track(turns):
@@ -181,7 +190,10 @@ def track(turns):
     return {"format": FORMAT, "turns": len(turns), "pairs": pairs, "breaks": breaks,
             "first_break": breaks[0]["turn"] if breaks else None,
             "reread_chars": reread, "cache_safe": not breaks,
-            "unknown_kinds": sorted(unknown)}
+            "unknown_kinds": sorted(unknown),
+            # False when any turn carried an unknown kind: the run-level
+            # `cache_safe` then covers only the OBSERVED segments (2027-01-01 review).
+            "verified": not unknown}
 
 
 def advise(profile):
@@ -197,6 +209,10 @@ def advise(profile):
                          "%d cache-busting move(s) inside the stable half; keep it "
                          "byte-stable or push the change into the volatile tail"
                          % len(report["breaks"]))
+    if not report["verified"]:
+        report["verdict"] += (" — provisional: %s segment kind(s) are unknown to the "
+                              "check, so some text was not observed"
+                              % ", ".join(report["unknown_kinds"]))
     report["write_policy"] = ("stable instructions and retrieved context stay at the "
                               "top, byte for byte; volatile text (turn, tool result, "
                               "timestamp) goes last")
