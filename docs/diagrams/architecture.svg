@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- arch-stamp: commit=4bd03d4a date=2027-01-01 -->
+<!-- arch-stamp: commit=6b7c29b9 date=2027-01-01 -->
 <svg viewBox="0 0 1230 1138" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="standard" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14" style="--flow-cycle: 14.050s; width: 1230px; height: 1138px; min-width: 0px;" width="1230" height="1138" xmlns="http://www.w3.org/2000/svg"><style>
 /*
 JetBrains Mono variable WOFF2 subsets from Google Fonts service revision v24.
@@ -154,34 +154,30 @@ Licensed under the SIL Open Font License, Version 1.1 (full text above).
 }
   
 svg { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono CJK SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', monospace; }
-:root, [data-theme="dark"] { color-scheme: dark; --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148, 163, 184, 0.16); --text: #ffffff; --text-muted: #94a3b8; --text-dim: #475569; --text-faint: #7d8da1; --text-heading: color-mix(in srgb, var(--text-muted) 70%, var(--text)); --panel: rgba(15, 23, 42, 0.5); --panel-border: #1e293b; --lane-fill: rgba(15, 23, 42, 0.22); --lane-stroke: #334155; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --edge-label: var(--arrow); --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8, 51, 68, 0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6, 78, 59, 0.4); --backend-stroke: #34d399; --database-fill: rgba(76, 29, 149, 0.4); --database-stroke: #a78bfa; --cloud-fill: rgba(120, 53, 15, 0.3); --cloud-stroke: #fbbf24; --security-fill: rgba(136, 19, 55, 0.4); --security-stroke: #fb7185; --messagebus-fill: rgba(251, 146, 60, 0.3); --messagebus-stroke: #fb923c; --external-fill: rgba(30, 41, 59, 0.5); --external-stroke: #94a3b8; --frontend-card-fill: var(--frontend-fill); --backend-card-fill: var(--backend-fill); --database-card-fill: var(--database-fill); --cloud-card-fill: var(--cloud-fill); --security-card-fill: var(--security-fill); --messagebus-card-fill: var(--messagebus-fill); --external-card-fill: var(--external-fill); --toolbar-bg: rgba(15, 23, 42, 0.8); --toolbar-border: #334155; --toolbar-text: #e2e8f0; --toolbar-hover: rgba(15, 23, 42, 0.95); --toolbar-menu-bg: #0f172a; }
-[data-theme="light"] { color-scheme: light; --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --text-heading: color-mix(in srgb, var(--text-muted) 70%, var(--text)); --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248, 250, 252, 0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: var(--text-muted); --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34, 211, 238, 0.15); --frontend-stroke: #0891b2; --reader-accent: #077f9c; --backend-fill: rgba(52, 211, 153, 0.18); --backend-stroke: #059669; --database-fill: rgba(167, 139, 250, 0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251, 191, 36, 0.18); --cloud-stroke: #d97706; --security-fill: rgba(251, 113, 133, 0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251, 146, 60, 0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148, 163, 184, 0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb, var(--frontend-stroke) 6%, var(--mask)); --backend-card-fill: color-mix(in srgb, var(--backend-stroke) 6%, var(--mask)); --database-card-fill: color-mix(in srgb, var(--database-stroke) 5%, var(--mask)); --cloud-card-fill: color-mix(in srgb, var(--cloud-stroke) 5%, var(--mask)); --security-card-fill: color-mix(in srgb, var(--security-stroke) 5%, var(--mask)); --messagebus-card-fill: color-mix(in srgb, var(--messagebus-stroke) 6%, var(--mask)); --external-card-fill: color-mix(in srgb, var(--external-stroke) 6%, var(--mask)); --toolbar-bg: rgba(255, 255, 255, 0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; }
-[data-preset="signal-flow"][data-theme="dark"] { --bg: #030711; --grid: #15233a; --panel: rgba(6, 14, 28, 0.78); --panel-border: #1d3350; --lane-fill: rgba(9, 22, 40, 0.5); --lane-stroke: #2c4564; --text: #f5fbff; --text-muted: #9eb0c7; --text-dim: #52667f; --text-faint: #7890ad; --mask: #07101e; --sigil-fill-mix: 26%; --sigil-stroke-mix: 98%; --frontend-fill: rgba(6, 182, 212, 0.14); --frontend-stroke: #67e8f9; --backend-fill: rgba(16, 185, 129, 0.14); --backend-stroke: #5eead4; --database-fill: rgba(139, 92, 246, 0.16); --database-stroke: #c4b5fd; --cloud-fill: rgba(245, 158, 11, 0.13); --cloud-stroke: #fcd34d; --security-fill: rgba(244, 63, 94, 0.13); --security-stroke: #fda4af; --messagebus-fill: rgba(249, 115, 22, 0.13); --messagebus-stroke: #fdba74; --external-fill: rgba(71, 85, 105, 0.24); --external-stroke: #a5b4c7; --arrow: #7890ad; --arrow-emphasis: #2dd4bf; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--arrow); --toolbar-bg: rgba(7, 16, 30, 0.86); --toolbar-border: #29415f; --toolbar-menu-bg: #07101e; }
-[data-preset="signal-flow"][data-theme="light"] { --bg: #f4f9fc; --grid: #d4e5ee; --panel: rgba(255, 255, 255, 0.82); --panel-border: #bfd5e2; --lane-fill: rgba(232, 243, 248, 0.62); --lane-stroke: #a9c5d5; --text: #102638; --text-muted: #587287; --text-dim: #8aa2b4; --text-faint: #5d778a; --mask: #ffffff; --sigil-fill-mix: 13%; --sigil-stroke-mix: 90%; --frontend-fill: rgba(6, 182, 212, 0.09); --frontend-stroke: #0789a1; --reader-accent: #067e95; --backend-fill: rgba(5, 150, 105, 0.09); --backend-stroke: #087f69; --database-fill: rgba(124, 58, 237, 0.09); --database-stroke: #7254c7; --cloud-fill: rgba(217, 119, 6, 0.08); --cloud-stroke: #b9670b; --security-fill: rgba(225, 29, 72, 0.08); --security-stroke: #c53a59; --messagebus-fill: rgba(234, 88, 12, 0.08); --messagebus-stroke: #c65f27; --external-fill: rgba(100, 116, 139, 0.1); --external-stroke: #607a8c; --arrow: #7b97aa; --arrow-emphasis: #0d9488; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--text-muted); }
-[data-preset="blueprint"][data-theme="dark"] { --bg: #06131f; --grid: #17425a; --panel: rgba(7, 27, 43, 0.9); --panel-border: #27627f; --lane-fill: rgba(10, 43, 66, 0.36); --lane-stroke: #34799a; --text: #e3f6ff; --text-muted: #91b8ca; --text-dim: #557e92; --text-faint: #739caf; --mask: #0a2031; --sigil-fill-mix: 24%; --sigil-stroke-mix: 96%; --frontend-fill: rgba(26, 157, 193, 0.14); --frontend-stroke: #66d9ef; --backend-fill: rgba(31, 155, 124, 0.13); --backend-stroke: #69dfbd; --database-fill: rgba(120, 105, 196, 0.14); --database-stroke: #b4a8ff; --cloud-fill: rgba(197, 145, 43, 0.13); --cloud-stroke: #ffd166; --security-fill: rgba(199, 76, 104, 0.13); --security-stroke: #ff8da1; --messagebus-fill: rgba(207, 112, 49, 0.13); --messagebus-stroke: #ffad66; --external-fill: rgba(84, 119, 139, 0.18); --external-stroke: #a7cad9; --arrow: #78a3b7; --arrow-emphasis: #64dfc1; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--arrow); --toolbar-bg: rgba(7, 28, 45, 0.92); --toolbar-border: #34799a; --toolbar-text: #d8f3ff; --toolbar-hover: rgba(18, 58, 83, 0.95); --toolbar-menu-bg: #0a2031; }
-[data-preset="blueprint"][data-theme="light"] { --bg: #edf7fa; --grid: #b5d5e1; --panel: rgba(249, 253, 255, 0.94); --panel-border: #78aabd; --lane-fill: rgba(210, 232, 240, 0.42); --lane-stroke: #83b2c4; --text: #123344; --text-muted: #4e7486; --text-dim: #86a6b4; --text-faint: #577786; --mask: #f9fdff; --sigil-fill-mix: 13%; --sigil-stroke-mix: 93%; --frontend-fill: rgba(8, 145, 178, 0.08); --frontend-stroke: #087f9c; --backend-fill: rgba(5, 128, 101, 0.08); --backend-stroke: #08755f; --database-fill: rgba(100, 75, 180, 0.08); --database-stroke: #6757a8; --cloud-fill: rgba(181, 120, 15, 0.08); --cloud-stroke: #a86609; --security-fill: rgba(190, 48, 80, 0.07); --security-stroke: #b32f50; --messagebus-fill: rgba(196, 81, 22, 0.07); --messagebus-stroke: #b65120; --external-fill: rgba(79, 112, 128, 0.08); --external-stroke: #506f7e; --arrow: #6d93a5; --arrow-emphasis: #087f69; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--text-muted); --toolbar-bg: rgba(247, 252, 254, 0.94); --toolbar-border: #8ab5c5; --toolbar-text: #294f61; --toolbar-hover: #ffffff; --toolbar-menu-bg: #f9fdff; }
-[data-preset="editorial"][data-theme="dark"] { --bg: #181611; --grid: #39342a; --panel: rgba(35, 31, 24, 0.96); --panel-border: #625a4a; --lane-fill: rgba(52, 46, 35, 0.46); --lane-stroke: #726957; --text: #f4eddf; --text-muted: #b9ae9b; --text-dim: #776e60; --text-faint: #9d917e; --mask: #231f18; --sigil-fill-mix: 23%; --sigil-stroke-mix: 96%; --frontend-fill: rgba(43, 133, 142, 0.16); --frontend-stroke: #7fc6c7; --backend-fill: rgba(63, 132, 92, 0.16); --backend-stroke: #8fc29e; --database-fill: rgba(117, 91, 141, 0.17); --database-stroke: #c0a4d0; --cloud-fill: rgba(170, 119, 49, 0.16); --cloud-stroke: #d8ad68; --security-fill: rgba(157, 69, 65, 0.17); --security-stroke: #df9085; --messagebus-fill: rgba(174, 79, 42, 0.16); --messagebus-stroke: #df946f; --external-fill: rgba(126, 115, 96, 0.18); --external-stroke: #b8ad99; --arrow: #948978; --arrow-emphasis: #dd6b3d; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--arrow); --toolbar-bg: rgba(35, 31, 24, 0.92); --toolbar-border: #625a4a; --toolbar-text: #eee5d5; --toolbar-hover: #302a20; --toolbar-menu-bg: #231f18; }
-[data-preset="editorial"][data-theme="light"] { --bg: #f2eee5; --grid: #d8d0c2; --panel: rgba(251, 248, 241, 0.97); --panel-border: #c4b9a6; --lane-fill: rgba(229, 221, 207, 0.42); --lane-stroke: #b8aa94; --text: #242018; --text-muted: #6f6658; --text-dim: #a09788; --text-faint: #796f60; --mask: #fbf8f1; --sigil-fill-mix: 12%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(31, 117, 126, 0.09); --frontend-stroke: #287e84; --reader-accent: #267a80; --backend-fill: rgba(42, 119, 75, 0.09); --backend-stroke: #397b53; --database-fill: rgba(105, 75, 130, 0.09); --database-stroke: #765d86; --cloud-fill: rgba(157, 103, 31, 0.1); --cloud-stroke: #9a671f; --security-fill: rgba(153, 58, 52, 0.09); --security-stroke: #9e463f; --messagebus-fill: rgba(182, 70, 27, 0.09); --messagebus-stroke: #ad4b25; --external-fill: rgba(101, 91, 75, 0.09); --external-stroke: #746b5e; --arrow: #8a806f; --arrow-emphasis: #bb4c23; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--text-muted); --toolbar-bg: rgba(251, 248, 241, 0.94); --toolbar-border: #c4b9a6; --toolbar-text: #40392f; --toolbar-hover: #fffdf8; --toolbar-menu-bg: #fbf8f1; }
-[data-preset="sketch"][data-theme="dark"] { --bg: #162922; --grid: transparent; --panel: #162922; --panel-border: #2d473d; --lane-fill: rgba(255, 255, 255, 0.035); --lane-stroke: #4c6b5f; --text: #f4f1e6; --text-muted: #cdd6cf; --text-dim: #8ba195; --text-faint: #a7bab0; --mask: #162922; --sigil-fill-mix: 22%; --sigil-stroke-mix: 96%; --frontend-fill: rgba(125, 226, 235, 0.16); --frontend-stroke: #8ce9f0; --backend-fill: rgba(134, 239, 172, 0.16); --backend-stroke: #8ce99a; --database-fill: rgba(196, 181, 253, 0.18); --database-stroke: #d0bfff; --cloud-fill: rgba(253, 224, 71, 0.16); --cloud-stroke: #ffe066; --security-fill: rgba(252, 165, 165, 0.18); --security-stroke: #ffa8a8; --messagebus-fill: rgba(253, 186, 116, 0.18); --messagebus-stroke: #ffc078; --external-fill: rgba(244, 241, 230, 0.11); --external-stroke: #e9e5d6; --arrow: #e9e5d6; --arrow-emphasis: #8ce99a; --arrow-security: #ffa8a8; --arrow-dashed: #d0bfff; --edge-label: #e9e5d6; --toolbar-bg: rgba(22, 41, 34, 0.92); --toolbar-border: #335247; --toolbar-text: #f4f1e6; --toolbar-hover: #213a31; --toolbar-menu-bg: #1a3028; --sketch-region-fill: rgba(255, 224, 102, 0.055); --sketch-region-stroke: #ffd43b; --sketch-sg-fill: rgba(255, 168, 168, 0.075); --sketch-sg-stroke: #ffa8a8; --sketch-hachure-opacity: 0.24; --sketch-hachure-fill-opacity: 0.88; --sketch-hachure-extra-display: inline; --sketch-hachure-extra-fill-opacity: 0.88; --sketch-edge-width: 2.1px; }
-[data-preset="sketch"][data-theme="light"] { --bg: #ffffff; --grid: transparent; --panel: #ffffff; --panel-border: #dee2e6; --lane-fill: rgba(248, 249, 250, 0.78); --lane-stroke: #adb5bd; --text: #1e1e1e; --text-muted: #495057; --text-dim: #6c757d; --text-faint: #596068; --mask: #ffffff; --sigil-fill-mix: 12%; --sigil-stroke-mix: 96%; --frontend-fill: #c5f6fa; --frontend-stroke: #0b7285; --reader-accent: #0b7285; --backend-fill: #d3f9d8; --backend-stroke: #237a36; --database-fill: #e5dbff; --database-stroke: #5f3dc4; --cloud-fill: #fff3bf; --cloud-stroke: #b85d00; --security-fill: #ffe3e3; --security-stroke: #c92a2a; --messagebus-fill: #ffe8cc; --messagebus-stroke: #c2410c; --external-fill: #f1f3f5; --external-stroke: #495057; --arrow: #495057; --arrow-emphasis: #237a36; --arrow-security: #c92a2a; --arrow-dashed: #5f3dc4; --edge-label: #495057; --toolbar-bg: rgba(255, 255, 255, 0.94); --toolbar-border: #dee2e6; --toolbar-text: #1e1e1e; --toolbar-hover: #f1f3f5; --toolbar-menu-bg: #ffffff; --sketch-region-fill: rgba(255, 249, 219, 0.74); --sketch-region-stroke: #d97706; --sketch-sg-fill: rgba(255, 245, 245, 0.80); --sketch-sg-stroke: #e03131; --sketch-hachure-opacity: 0.36; --sketch-hachure-fill-opacity: 0.52; --sketch-hachure-extra-display: none; --sketch-hachure-extra-fill-opacity: 1; --sketch-edge-width: 2.1px; }
-[data-preset="pastel"][data-theme="dark"] { --bg: #171920; --grid: transparent; --panel: #1b1e27; --panel-border: #2e3342; --lane-fill: rgba(255, 255, 255, 0.03); --lane-stroke: #464e63; --text: #f1f3f7; --text-muted: #bcc3d4; --text-dim: #818aa1; --text-faint: #9aa3b8; --mask: #1b1e27; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: #123640; --frontend-stroke: #5eead4; --backend-fill: #143626; --backend-stroke: #6ee7b7; --database-fill: #291e47; --database-stroke: #c4b5fd; --cloud-fill: #3d2e10; --cloud-stroke: #fcd34d; --security-fill: #421923; --security-stroke: #fda4af; --messagebus-fill: #422412; --messagebus-stroke: #fdba74; --external-fill: #242834; --external-stroke: #cbd5e1; --arrow: #cbd5e1; --arrow-emphasis: #6ee7b7; --arrow-security: #fda4af; --arrow-dashed: #c4b5fd; --edge-label: #cbd5e1; --toolbar-bg: rgba(27, 30, 39, 0.92); --toolbar-border: #323848; --toolbar-text: #f1f3f7; --toolbar-hover: #252a37; --toolbar-menu-bg: #1f232e; --sketch-region-fill: rgba(252, 211, 77, 0.06); --sketch-region-stroke: #f59e0b; --sketch-sg-fill: rgba(253, 164, 175, 0.08); --sketch-sg-stroke: #fb7185; --sketch-hachure-opacity: 0; --sketch-soft-shadow-color: #000000; --sketch-soft-shadow-opacity: 0.32; --sketch-edge-width: 2.2px; }
-[data-preset="pastel"][data-theme="light"] { --bg: #f7f8fb; --grid: transparent; --panel: #f7f8fb; --panel-border: #e2e6ee; --lane-fill: rgba(255, 255, 255, 0.72); --lane-stroke: #cbd5e1; --text: #1f2328; --text-muted: #505964; --text-dim: #6e7781; --text-faint: #57606a; --mask: #f7f8fb; --sigil-fill-mix: 15%; --sigil-stroke-mix: 88%; --frontend-fill: #e0f7fa; --frontend-stroke: #007d8c; --reader-accent: #007d8c; --backend-fill: #e6f9ed; --backend-stroke: #15803d; --database-fill: #f0e8ff; --database-stroke: #6d28d9; --cloud-fill: #fff8db; --cloud-stroke: #b45309; --security-fill: #ffe8ec; --security-stroke: #be123c; --messagebus-fill: #fff0e0; --messagebus-stroke: #c2410c; --external-fill: #ffffff; --external-stroke: #526071; --arrow: #475569; --arrow-emphasis: #15803d; --arrow-security: #be123c; --arrow-dashed: #6d28d9; --edge-label: #475569; --toolbar-bg: rgba(255, 255, 255, 0.94); --toolbar-border: #dce2ec; --toolbar-text: #1f2328; --toolbar-hover: #eef2f7; --toolbar-menu-bg: #ffffff; --sketch-region-fill: rgba(255, 248, 219, 0.62); --sketch-region-stroke: #d97706; --sketch-sg-fill: rgba(255, 232, 236, 0.62); --sketch-sg-stroke: #e11d48; --sketch-hachure-opacity: 0; --sketch-soft-shadow-color: #1f2328; --sketch-soft-shadow-opacity: 0.09; --sketch-edge-width: 2.2px; }
-[data-preset="playbook"][data-theme="dark"] { --bg: #13161d; --grid: transparent; --panel: #161a23; --panel-border: #2c3344; --lane-fill: rgba(255, 255, 255, 0.03); --lane-stroke: #485269; --text: #f8fafc; --text-muted: #cbd5e1; --text-dim: #8a95a8; --text-faint: #9ca7ba; --mask: #161a23; --sigil-fill-mix: 23%; --sigil-stroke-mix: 98%; --frontend-fill: #0f3a4f; --frontend-stroke: #7dd3fc; --backend-fill: #123d28; --backend-stroke: #86efac; --database-fill: #2d1f57; --database-stroke: #c4b5fd; --cloud-fill: #45310b; --cloud-stroke: #fde047; --security-fill: #4c1724; --security-stroke: #fda4af; --messagebus-fill: #4a260c; --messagebus-stroke: #fdba74; --external-fill: #252b38; --external-stroke: #e2e8f0; --arrow: #e2e8f0; --arrow-emphasis: #86efac; --arrow-security: #fda4af; --arrow-dashed: #c4b5fd; --edge-label: #e2e8f0; --toolbar-bg: rgba(22, 26, 35, 0.94); --toolbar-border: #333b4f; --toolbar-text: #f8fafc; --toolbar-hover: #242a38; --toolbar-menu-bg: #1b202b; --sketch-region-fill: rgba(253, 224, 71, 0.06); --sketch-region-stroke: #facc15; --sketch-sg-fill: rgba(253, 164, 175, 0.08); --sketch-sg-stroke: #fb7185; --sketch-shadow: #05070b; --sketch-ink: #e2e8f0; --sketch-hachure-opacity: 0; --sketch-edge-width: 2.25px; }
-[data-preset="playbook"][data-theme="light"] { --bg: #fcfcfd; --grid: transparent; --panel: #fcfcfd; --panel-border: #e5e7eb; --lane-fill: rgba(243, 244, 246, 0.72); --lane-stroke: #cbd5e1; --text: #111827; --text-muted: #4b5563; --text-dim: #6b7280; --text-faint: #57606a; --mask: #fcfcfd; --sigil-fill-mix: 13%; --sigil-stroke-mix: 95%; --frontend-fill: #bae6fd; --frontend-stroke: #0369a1; --reader-accent: #0369a1; --backend-fill: #bbf7d0; --backend-stroke: #15803d; --database-fill: #ddd6fe; --database-stroke: #6d28d9; --cloud-fill: #fef08a; --cloud-stroke: #b45309; --security-fill: #fecdd3; --security-stroke: #be123c; --messagebus-fill: #fed7aa; --messagebus-stroke: #c2410c; --external-fill: #f3f4f6; --external-stroke: #374151; --arrow: #374151; --arrow-emphasis: #15803d; --arrow-security: #be123c; --arrow-dashed: #6d28d9; --edge-label: #374151; --toolbar-bg: rgba(255, 255, 255, 0.95); --toolbar-border: #d1d5db; --toolbar-text: #111827; --toolbar-hover: #f3f4f6; --toolbar-menu-bg: #ffffff; --sketch-region-fill: rgba(254, 249, 195, 0.50); --sketch-region-stroke: #d97706; --sketch-sg-fill: rgba(255, 228, 230, 0.58); --sketch-sg-stroke: #e11d48; --sketch-shadow: #1f2937; --sketch-ink: #1f2937; --sketch-hachure-opacity: 0; --sketch-edge-width: 2.25px; }
-[data-preset="notebook"][data-theme="dark"] { --bg: #151c27; --grid: rgba(138, 168, 204, 0.12); --panel: #151c27; --panel-border: #2e3b4e; --lane-fill: rgba(255, 255, 255, 0.03); --lane-stroke: #4f6078; --text: #f2ede2; --text-muted: #c8c1b4; --text-dim: #8d877c; --text-faint: #a8a093; --mask: #151c27; --sigil-fill-mix: 22%; --sigil-stroke-mix: 97%; --frontend-fill: #1b3642; --frontend-stroke: #95d5e0; --backend-fill: #1d382c; --backend-stroke: #9fd8b1; --database-fill: #2e2545; --database-stroke: #cbb9eb; --cloud-fill: #3d331a; --cloud-stroke: #ebd08c; --security-fill: #452224; --security-stroke: #eba09a; --messagebus-fill: #422b1b; --messagebus-stroke: #ebba91; --external-fill: #242c38; --external-stroke: #d6cfc2; --arrow: #d6cfc2; --arrow-emphasis: #9fd8b1; --arrow-security: #eba09a; --arrow-dashed: #cbb9eb; --edge-label: #d6cfc2; --toolbar-bg: rgba(21, 28, 39, 0.94); --toolbar-border: #324156; --toolbar-text: #f2ede2; --toolbar-hover: #212b3b; --toolbar-menu-bg: #1a2330; --sketch-region-fill: rgba(235, 208, 140, 0.06); --sketch-region-stroke: #d4b062; --sketch-sg-fill: rgba(235, 160, 154, 0.08); --sketch-sg-stroke: #df8b84; --sketch-shadow: rgba(5, 8, 14, 0.45); --sketch-ink: #dfd8ca; --sketch-hachure-opacity: 0; --sketch-edge-width: 1.95px; }
-[data-preset="notebook"][data-theme="light"] { --bg: #faf6ee; --grid: rgba(120, 148, 170, 0.14); --panel: #faf6ee; --panel-border: #dfd5c3; --lane-fill: rgba(236, 228, 211, 0.45); --lane-stroke: #b9ac94; --text: #2b241d; --text-muted: #584e43; --text-dim: #847868; --text-faint: #665b4e; --mask: #faf6ee; --sigil-fill-mix: 11%; --sigil-stroke-mix: 97%; --frontend-fill: #cfe8ef; --frontend-stroke: #1b6577; --reader-accent: #1b6577; --backend-fill: #d4ead9; --backend-stroke: #246b45; --database-fill: #e1d7f0; --database-stroke: #58428c; --cloud-fill: #f7e6b5; --cloud-stroke: #8c621b; --security-fill: #f6d0cc; --security-stroke: #9c3026; --messagebus-fill: #f5d9bf; --messagebus-stroke: #a14b16; --external-fill: #ece6da; --external-stroke: #574d42; --arrow: #2b241d; --arrow-emphasis: #246b45; --arrow-security: #9c3026; --arrow-dashed: #58428c; --edge-label: #3d342b; --toolbar-bg: rgba(250, 246, 238, 0.94); --toolbar-border: #d8ccb6; --toolbar-text: #2b241d; --toolbar-hover: #f2eadb; --toolbar-menu-bg: #fbf7ef; --sketch-region-fill: rgba(235, 223, 198, 0.44); --sketch-region-stroke: #8c6d3b; --sketch-sg-fill: rgba(224, 150, 140, 0.15); --sketch-sg-stroke: #a63a2e; --sketch-shadow: rgba(43, 36, 29, 0.14); --sketch-ink: #2b241d; --sketch-hachure-opacity: 0; --sketch-edge-width: 1.95px; }
+:root, [data-theme="dark"] { color-scheme: dark; --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148,163,184,0.16); --text: #ffffff; --text-muted: #94a3b8; --text-dim: #475569; --text-faint: #7d8da1; --text-heading: color-mix(in srgb,var(--text-muted) 70%,var(--text)); --panel: rgba(15,23,42,0.5); --panel-border: #1e293b; --lane-fill: rgba(15,23,42,0.22); --lane-stroke: #334155; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --edge-label: var(--arrow); --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8,51,68,0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6,78,59,0.4); --backend-stroke: #34d399; --database-fill: rgba(76,29,149,0.4); --database-stroke: #a78bfa; --cloud-fill: rgba(120,53,15,0.3); --cloud-stroke: #fbbf24; --security-fill: rgba(136,19,55,0.4); --security-stroke: #fb7185; --messagebus-fill: rgba(251,146,60,0.3); --messagebus-stroke: #fb923c; --external-fill: rgba(30,41,59,0.5); --external-stroke: #94a3b8; --frontend-card-fill: var(--frontend-fill); --backend-card-fill: var(--backend-fill); --database-card-fill: var(--database-fill); --cloud-card-fill: var(--cloud-fill); --security-card-fill: var(--security-fill); --messagebus-card-fill: var(--messagebus-fill); --external-card-fill: var(--external-fill); --toolbar-bg: rgba(15,23,42,0.8); --toolbar-border: #334155; --toolbar-text: #e2e8f0; --toolbar-hover: rgba(15,23,42,0.95); --toolbar-menu-bg: #0f172a; }
+[data-theme="light"] { color-scheme: light; --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --text-heading: color-mix(in srgb,var(--text-muted) 70%,var(--text)); --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248,250,252,0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: var(--text-muted); --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34,211,238,0.15); --frontend-stroke: #0891b2; --reader-accent: #077f9c; --backend-fill: rgba(52,211,153,0.18); --backend-stroke: #059669; --database-fill: rgba(167,139,250,0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251,191,36,0.18); --cloud-stroke: #d97706; --security-fill: rgba(251,113,133,0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251,146,60,0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148,163,184,0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb,var(--frontend-stroke) 6%,var(--mask)); --backend-card-fill: color-mix(in srgb,var(--backend-stroke) 6%,var(--mask)); --database-card-fill: color-mix(in srgb,var(--database-stroke) 5%,var(--mask)); --cloud-card-fill: color-mix(in srgb,var(--cloud-stroke) 5%,var(--mask)); --security-card-fill: color-mix(in srgb,var(--security-stroke) 5%,var(--mask)); --messagebus-card-fill: color-mix(in srgb,var(--messagebus-stroke) 6%,var(--mask)); --external-card-fill: color-mix(in srgb,var(--external-stroke) 6%,var(--mask)); --toolbar-bg: rgba(255,255,255,0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; }
+[data-preset="signal-flow"][data-theme="dark"] { --bg: #030711; --grid: #15233a; --panel: rgba(6,14,28,0.78); --panel-border: #1d3350; --lane-fill: rgba(9,22,40,0.5); --lane-stroke: #2c4564; --text: #f5fbff; --text-muted: #9eb0c7; --text-dim: #52667f; --text-faint: #7890ad; --mask: #07101e; --sigil-fill-mix: 26%; --sigil-stroke-mix: 98%; --frontend-fill: rgba(6,182,212,0.14); --frontend-stroke: #67e8f9; --backend-fill: rgba(16,185,129,0.14); --backend-stroke: #5eead4; --database-fill: rgba(139,92,246,0.16); --database-stroke: #c4b5fd; --cloud-fill: rgba(245,158,11,0.13); --cloud-stroke: #fcd34d; --security-fill: rgba(244,63,94,0.13); --security-stroke: #fda4af; --messagebus-fill: rgba(249,115,22,0.13); --messagebus-stroke: #fdba74; --external-fill: rgba(71,85,105,0.24); --external-stroke: #a5b4c7; --arrow: #7890ad; --arrow-emphasis: #2dd4bf; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--arrow); --toolbar-bg: rgba(7,16,30,0.86); --toolbar-border: #29415f; --toolbar-menu-bg: #07101e; }
+[data-preset="signal-flow"][data-theme="light"] { --bg: #f4f9fc; --grid: #d4e5ee; --panel: rgba(255,255,255,0.82); --panel-border: #bfd5e2; --lane-fill: rgba(232,243,248,0.62); --lane-stroke: #a9c5d5; --text: #102638; --text-muted: #587287; --text-dim: #8aa2b4; --text-faint: #5d778a; --mask: #ffffff; --sigil-fill-mix: 13%; --sigil-stroke-mix: 90%; --frontend-fill: rgba(6,182,212,0.09); --frontend-stroke: #0789a1; --reader-accent: #067e95; --backend-fill: rgba(5,150,105,0.09); --backend-stroke: #087f69; --database-fill: rgba(124,58,237,0.09); --database-stroke: #7254c7; --cloud-fill: rgba(217,119,6,0.08); --cloud-stroke: #b9670b; --security-fill: rgba(225,29,72,0.08); --security-stroke: #c53a59; --messagebus-fill: rgba(234,88,12,0.08); --messagebus-stroke: #c65f27; --external-fill: rgba(100,116,139,0.1); --external-stroke: #607a8c; --arrow: #7b97aa; --arrow-emphasis: #0d9488; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--text-muted); }
+[data-preset="blueprint"][data-theme="dark"] { --bg: #06131f; --grid: #17425a; --panel: rgba(7,27,43,0.9); --panel-border: #27627f; --lane-fill: rgba(10,43,66,0.36); --lane-stroke: #34799a; --text: #e3f6ff; --text-muted: #91b8ca; --text-dim: #557e92; --text-faint: #739caf; --mask: #0a2031; --sigil-fill-mix: 24%; --sigil-stroke-mix: 96%; --frontend-fill: rgba(26,157,193,0.14); --frontend-stroke: #66d9ef; --backend-fill: rgba(31,155,124,0.13); --backend-stroke: #69dfbd; --database-fill: rgba(120,105,196,0.14); --database-stroke: #b4a8ff; --cloud-fill: rgba(197,145,43,0.13); --cloud-stroke: #ffd166; --security-fill: rgba(199,76,104,0.13); --security-stroke: #ff8da1; --messagebus-fill: rgba(207,112,49,0.13); --messagebus-stroke: #ffad66; --external-fill: rgba(84,119,139,0.18); --external-stroke: #a7cad9; --arrow: #78a3b7; --arrow-emphasis: #64dfc1; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--arrow); --toolbar-bg: rgba(7,28,45,0.92); --toolbar-border: #34799a; --toolbar-text: #d8f3ff; --toolbar-hover: rgba(18,58,83,0.95); --toolbar-menu-bg: #0a2031; }
+[data-preset="blueprint"][data-theme="light"] { --bg: #edf7fa; --grid: #b5d5e1; --panel: rgba(249,253,255,0.94); --panel-border: #78aabd; --lane-fill: rgba(210,232,240,0.42); --lane-stroke: #83b2c4; --text: #123344; --text-muted: #4e7486; --text-dim: #86a6b4; --text-faint: #577786; --mask: #f9fdff; --sigil-fill-mix: 13%; --sigil-stroke-mix: 93%; --frontend-fill: rgba(8,145,178,0.08); --frontend-stroke: #087f9c; --backend-fill: rgba(5,128,101,0.08); --backend-stroke: #08755f; --database-fill: rgba(100,75,180,0.08); --database-stroke: #6757a8; --cloud-fill: rgba(181,120,15,0.08); --cloud-stroke: #a86609; --security-fill: rgba(190,48,80,0.07); --security-stroke: #b32f50; --messagebus-fill: rgba(196,81,22,0.07); --messagebus-stroke: #b65120; --external-fill: rgba(79,112,128,0.08); --external-stroke: #506f7e; --arrow: #6d93a5; --arrow-emphasis: #087f69; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--text-muted); --toolbar-bg: rgba(247,252,254,0.94); --toolbar-border: #8ab5c5; --toolbar-text: #294f61; --toolbar-hover: #ffffff; --toolbar-menu-bg: #f9fdff; }
+[data-preset="editorial"][data-theme="dark"] { --bg: #181611; --grid: #39342a; --panel: rgba(35,31,24,0.96); --panel-border: #625a4a; --lane-fill: rgba(52,46,35,0.46); --lane-stroke: #726957; --text: #f4eddf; --text-muted: #b9ae9b; --text-dim: #776e60; --text-faint: #9d917e; --mask: #231f18; --sigil-fill-mix: 23%; --sigil-stroke-mix: 96%; --frontend-fill: rgba(43,133,142,0.16); --frontend-stroke: #7fc6c7; --backend-fill: rgba(63,132,92,0.16); --backend-stroke: #8fc29e; --database-fill: rgba(117,91,141,0.17); --database-stroke: #c0a4d0; --cloud-fill: rgba(170,119,49,0.16); --cloud-stroke: #d8ad68; --security-fill: rgba(157,69,65,0.17); --security-stroke: #df9085; --messagebus-fill: rgba(174,79,42,0.16); --messagebus-stroke: #df946f; --external-fill: rgba(126,115,96,0.18); --external-stroke: #b8ad99; --arrow: #948978; --arrow-emphasis: #dd6b3d; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--arrow); --toolbar-bg: rgba(35,31,24,0.92); --toolbar-border: #625a4a; --toolbar-text: #eee5d5; --toolbar-hover: #302a20; --toolbar-menu-bg: #231f18; }
+[data-preset="editorial"][data-theme="light"] { --bg: #f2eee5; --grid: #d8d0c2; --panel: rgba(251,248,241,0.97); --panel-border: #c4b9a6; --lane-fill: rgba(229,221,207,0.42); --lane-stroke: #b8aa94; --text: #242018; --text-muted: #6f6658; --text-dim: #a09788; --text-faint: #796f60; --mask: #fbf8f1; --sigil-fill-mix: 12%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(31,117,126,0.09); --frontend-stroke: #287e84; --reader-accent: #267a80; --backend-fill: rgba(42,119,75,0.09); --backend-stroke: #397b53; --database-fill: rgba(105,75,130,0.09); --database-stroke: #765d86; --cloud-fill: rgba(157,103,31,0.1); --cloud-stroke: #9a671f; --security-fill: rgba(153,58,52,0.09); --security-stroke: #9e463f; --messagebus-fill: rgba(182,70,27,0.09); --messagebus-stroke: #ad4b25; --external-fill: rgba(101,91,75,0.09); --external-stroke: #746b5e; --arrow: #8a806f; --arrow-emphasis: #bb4c23; --arrow-security: var(--security-stroke); --arrow-dashed: var(--database-stroke); --edge-label: var(--text-muted); --toolbar-bg: rgba(251,248,241,0.94); --toolbar-border: #c4b9a6; --toolbar-text: #40392f; --toolbar-hover: #fffdf8; --toolbar-menu-bg: #fbf8f1; }
+[data-preset="sketch"][data-theme="dark"] { --bg: #162922; --grid: transparent; --panel: #162922; --panel-border: #2d473d; --lane-fill: rgba(255,255,255,0.035); --lane-stroke: #4c6b5f; --text: #f4f1e6; --text-muted: #cdd6cf; --text-dim: #8ba195; --text-faint: #a7bab0; --mask: #162922; --sigil-fill-mix: 22%; --sigil-stroke-mix: 96%; --frontend-fill: rgba(125,226,235,0.16); --frontend-stroke: #8ce9f0; --backend-fill: rgba(134,239,172,0.16); --backend-stroke: #8ce99a; --database-fill: rgba(196,181,253,0.18); --database-stroke: #d0bfff; --cloud-fill: rgba(253,224,71,0.16); --cloud-stroke: #ffe066; --security-fill: rgba(252,165,165,0.18); --security-stroke: #ffa8a8; --messagebus-fill: rgba(253,186,116,0.18); --messagebus-stroke: #ffc078; --external-fill: rgba(244,241,230,0.11); --external-stroke: #e9e5d6; --arrow: #e9e5d6; --arrow-emphasis: #8ce99a; --arrow-security: #ffa8a8; --arrow-dashed: #d0bfff; --edge-label: #e9e5d6; --toolbar-bg: rgba(22,41,34,0.92); --toolbar-border: #335247; --toolbar-text: #f4f1e6; --toolbar-hover: #213a31; --toolbar-menu-bg: #1a3028; --sketch-region-fill: rgba(255,224,102,0.055); --sketch-region-stroke: #ffd43b; --sketch-sg-fill: rgba(255,168,168,0.075); --sketch-sg-stroke: #ffa8a8; --sketch-hachure-opacity: 0.24; --sketch-hachure-fill-opacity: 0.88; --sketch-hachure-extra-display: inline; --sketch-hachure-extra-fill-opacity: 0.88; --sketch-edge-width: 2.1px; }
+[data-preset="sketch"][data-theme="light"] { --bg: #ffffff; --grid: transparent; --panel: #ffffff; --panel-border: #dee2e6; --lane-fill: rgba(248,249,250,0.78); --lane-stroke: #adb5bd; --text: #1e1e1e; --text-muted: #495057; --text-dim: #6c757d; --text-faint: #596068; --mask: #ffffff; --sigil-fill-mix: 12%; --sigil-stroke-mix: 96%; --frontend-fill: #c5f6fa; --frontend-stroke: #0b7285; --reader-accent: #0b7285; --backend-fill: #d3f9d8; --backend-stroke: #237a36; --database-fill: #e5dbff; --database-stroke: #5f3dc4; --cloud-fill: #fff3bf; --cloud-stroke: #b85d00; --security-fill: #ffe3e3; --security-stroke: #c92a2a; --messagebus-fill: #ffe8cc; --messagebus-stroke: #c2410c; --external-fill: #f1f3f5; --external-stroke: #495057; --arrow: #495057; --arrow-emphasis: #237a36; --arrow-security: #c92a2a; --arrow-dashed: #5f3dc4; --edge-label: #495057; --toolbar-bg: rgba(255,255,255,0.94); --toolbar-border: #dee2e6; --toolbar-text: #1e1e1e; --toolbar-hover: #f1f3f5; --toolbar-menu-bg: #ffffff; --sketch-region-fill: rgba(255,249,219,0.74); --sketch-region-stroke: #d97706; --sketch-sg-fill: rgba(255,245,245,0.80); --sketch-sg-stroke: #e03131; --sketch-hachure-opacity: 0.36; --sketch-hachure-fill-opacity: 0.52; --sketch-hachure-extra-display: none; --sketch-hachure-extra-fill-opacity: 1; --sketch-edge-width: 2.1px; }
+[data-preset="pastel"][data-theme="dark"] { --bg: #171920; --grid: transparent; --panel: #1b1e27; --panel-border: #2e3342; --lane-fill: rgba(255,255,255,0.03); --lane-stroke: #464e63; --text: #f1f3f7; --text-muted: #bcc3d4; --text-dim: #818aa1; --text-faint: #9aa3b8; --mask: #1b1e27; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: #123640; --frontend-stroke: #5eead4; --backend-fill: #143626; --backend-stroke: #6ee7b7; --database-fill: #291e47; --database-stroke: #c4b5fd; --cloud-fill: #3d2e10; --cloud-stroke: #fcd34d; --security-fill: #421923; --security-stroke: #fda4af; --messagebus-fill: #422412; --messagebus-stroke: #fdba74; --external-fill: #242834; --external-stroke: #cbd5e1; --arrow: #cbd5e1; --arrow-emphasis: #6ee7b7; --arrow-security: #fda4af; --arrow-dashed: #c4b5fd; --edge-label: #cbd5e1; --toolbar-bg: rgba(27,30,39,0.92); --toolbar-border: #323848; --toolbar-text: #f1f3f7; --toolbar-hover: #252a37; --toolbar-menu-bg: #1f232e; --sketch-region-fill: rgba(252,211,77,0.06); --sketch-region-stroke: #f59e0b; --sketch-sg-fill: rgba(253,164,175,0.08); --sketch-sg-stroke: #fb7185; --sketch-hachure-opacity: 0; --sketch-soft-shadow-color: #000000; --sketch-soft-shadow-opacity: 0.32; --sketch-edge-width: 2.2px; }
+[data-preset="pastel"][data-theme="light"] { --bg: #f7f8fb; --grid: transparent; --panel: #f7f8fb; --panel-border: #e2e6ee; --lane-fill: rgba(255,255,255,0.72); --lane-stroke: #cbd5e1; --text: #1f2328; --text-muted: #505964; --text-dim: #6e7781; --text-faint: #57606a; --mask: #f7f8fb; --sigil-fill-mix: 15%; --sigil-stroke-mix: 88%; --frontend-fill: #e0f7fa; --frontend-stroke: #007d8c; --reader-accent: #007d8c; --backend-fill: #e6f9ed; --backend-stroke: #15803d; --database-fill: #f0e8ff; --database-stroke: #6d28d9; --cloud-fill: #fff8db; --cloud-stroke: #b45309; --security-fill: #ffe8ec; --security-stroke: #be123c; --messagebus-fill: #fff0e0; --messagebus-stroke: #c2410c; --external-fill: #ffffff; --external-stroke: #526071; --arrow: #475569; --arrow-emphasis: #15803d; --arrow-security: #be123c; --arrow-dashed: #6d28d9; --edge-label: #475569; --toolbar-bg: rgba(255,255,255,0.94); --toolbar-border: #dce2ec; --toolbar-text: #1f2328; --toolbar-hover: #eef2f7; --toolbar-menu-bg: #ffffff; --sketch-region-fill: rgba(255,248,219,0.62); --sketch-region-stroke: #d97706; --sketch-sg-fill: rgba(255,232,236,0.62); --sketch-sg-stroke: #e11d48; --sketch-hachure-opacity: 0; --sketch-soft-shadow-color: #1f2328; --sketch-soft-shadow-opacity: 0.09; --sketch-edge-width: 2.2px; }
+[data-preset="playbook"][data-theme="dark"] { --bg: #13161d; --grid: transparent; --panel: #161a23; --panel-border: #2c3344; --lane-fill: rgba(255,255,255,0.03); --lane-stroke: #485269; --text: #f8fafc; --text-muted: #cbd5e1; --text-dim: #8a95a8; --text-faint: #9ca7ba; --mask: #161a23; --sigil-fill-mix: 23%; --sigil-stroke-mix: 98%; --frontend-fill: #0f3a4f; --frontend-stroke: #7dd3fc; --backend-fill: #123d28; --backend-stroke: #86efac; --database-fill: #2d1f57; --database-stroke: #c4b5fd; --cloud-fill: #45310b; --cloud-stroke: #fde047; --security-fill: #4c1724; --security-stroke: #fda4af; --messagebus-fill: #4a260c; --messagebus-stroke: #fdba74; --external-fill: #252b38; --external-stroke: #e2e8f0; --arrow: #e2e8f0; --arrow-emphasis: #86efac; --arrow-security: #fda4af; --arrow-dashed: #c4b5fd; --edge-label: #e2e8f0; --toolbar-bg: rgba(22,26,35,0.94); --toolbar-border: #333b4f; --toolbar-text: #f8fafc; --toolbar-hover: #242a38; --toolbar-menu-bg: #1b202b; --sketch-region-fill: rgba(253,224,71,0.06); --sketch-region-stroke: #facc15; --sketch-sg-fill: rgba(253,164,175,0.08); --sketch-sg-stroke: #fb7185; --sketch-shadow: #05070b; --sketch-ink: #e2e8f0; --sketch-hachure-opacity: 0; --sketch-edge-width: 2.25px; }
+[data-preset="playbook"][data-theme="light"] { --bg: #fcfcfd; --grid: transparent; --panel: #fcfcfd; --panel-border: #e5e7eb; --lane-fill: rgba(243,244,246,0.72); --lane-stroke: #cbd5e1; --text: #111827; --text-muted: #4b5563; --text-dim: #6b7280; --text-faint: #57606a; --mask: #fcfcfd; --sigil-fill-mix: 13%; --sigil-stroke-mix: 95%; --frontend-fill: #bae6fd; --frontend-stroke: #0369a1; --reader-accent: #0369a1; --backend-fill: #bbf7d0; --backend-stroke: #15803d; --database-fill: #ddd6fe; --database-stroke: #6d28d9; --cloud-fill: #fef08a; --cloud-stroke: #b45309; --security-fill: #fecdd3; --security-stroke: #be123c; --messagebus-fill: #fed7aa; --messagebus-stroke: #c2410c; --external-fill: #f3f4f6; --external-stroke: #374151; --arrow: #374151; --arrow-emphasis: #15803d; --arrow-security: #be123c; --arrow-dashed: #6d28d9; --edge-label: #374151; --toolbar-bg: rgba(255,255,255,0.95); --toolbar-border: #d1d5db; --toolbar-text: #111827; --toolbar-hover: #f3f4f6; --toolbar-menu-bg: #ffffff; --sketch-region-fill: rgba(254,249,195,0.50); --sketch-region-stroke: #d97706; --sketch-sg-fill: rgba(255,228,230,0.58); --sketch-sg-stroke: #e11d48; --sketch-shadow: #1f2937; --sketch-ink: #1f2937; --sketch-hachure-opacity: 0; --sketch-edge-width: 2.25px; }
+[data-preset="notebook"][data-theme="dark"] { --bg: #151c27; --grid: rgba(138,168,204,0.12); --panel: #151c27; --panel-border: #2e3b4e; --lane-fill: rgba(255,255,255,0.03); --lane-stroke: #4f6078; --text: #f2ede2; --text-muted: #c8c1b4; --text-dim: #8d877c; --text-faint: #a8a093; --mask: #151c27; --sigil-fill-mix: 22%; --sigil-stroke-mix: 97%; --frontend-fill: #1b3642; --frontend-stroke: #95d5e0; --backend-fill: #1d382c; --backend-stroke: #9fd8b1; --database-fill: #2e2545; --database-stroke: #cbb9eb; --cloud-fill: #3d331a; --cloud-stroke: #ebd08c; --security-fill: #452224; --security-stroke: #eba09a; --messagebus-fill: #422b1b; --messagebus-stroke: #ebba91; --external-fill: #242c38; --external-stroke: #d6cfc2; --arrow: #d6cfc2; --arrow-emphasis: #9fd8b1; --arrow-security: #eba09a; --arrow-dashed: #cbb9eb; --edge-label: #d6cfc2; --toolbar-bg: rgba(21,28,39,0.94); --toolbar-border: #324156; --toolbar-text: #f2ede2; --toolbar-hover: #212b3b; --toolbar-menu-bg: #1a2330; --sketch-region-fill: rgba(235,208,140,0.06); --sketch-region-stroke: #d4b062; --sketch-sg-fill: rgba(235,160,154,0.08); --sketch-sg-stroke: #df8b84; --sketch-shadow: rgba(5,8,14,0.45); --sketch-ink: #dfd8ca; --sketch-hachure-opacity: 0; --sketch-edge-width: 1.95px; }
+[data-preset="notebook"][data-theme="light"] { --bg: #faf6ee; --grid: rgba(120,148,170,0.14); --panel: #faf6ee; --panel-border: #dfd5c3; --lane-fill: rgba(236,228,211,0.45); --lane-stroke: #b9ac94; --text: #2b241d; --text-muted: #584e43; --text-dim: #847868; --text-faint: #665b4e; --mask: #faf6ee; --sigil-fill-mix: 11%; --sigil-stroke-mix: 97%; --frontend-fill: #cfe8ef; --frontend-stroke: #1b6577; --reader-accent: #1b6577; --backend-fill: #d4ead9; --backend-stroke: #246b45; --database-fill: #e1d7f0; --database-stroke: #58428c; --cloud-fill: #f7e6b5; --cloud-stroke: #8c621b; --security-fill: #f6d0cc; --security-stroke: #9c3026; --messagebus-fill: #f5d9bf; --messagebus-stroke: #a14b16; --external-fill: #ece6da; --external-stroke: #574d42; --arrow: #2b241d; --arrow-emphasis: #246b45; --arrow-security: #9c3026; --arrow-dashed: #58428c; --edge-label: #3d342b; --toolbar-bg: rgba(250,246,238,0.94); --toolbar-border: #d8ccb6; --toolbar-text: #2b241d; --toolbar-hover: #f2eadb; --toolbar-menu-bg: #fbf7ef; --sketch-region-fill: rgba(235,223,198,0.44); --sketch-region-stroke: #8c6d3b; --sketch-sg-fill: rgba(224,150,140,0.15); --sketch-sg-stroke: #a63a2e; --sketch-shadow: rgba(43,36,29,0.14); --sketch-ink: #2b241d; --sketch-hachure-opacity: 0; --sketch-edge-width: 1.95px; }
 html:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) h1, html:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .card h3 { font-family: Excalifont, Xiaolai, "Yuanti SC", "Kaiti SC", STKaiti, "Chalkboard SE", cursive, sans-serif; font-weight: 500; letter-spacing: 0.01em; }
 html:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .pulse-dot { animation: auto ease 0s 1 normal none running none; }
 html:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .diagram-container { border-color: var(--panel-border); border-radius: 0.95rem; background: var(--panel); box-shadow: none; }
 html:is([data-preset="pastel"], [data-preset="playbook"])[data-theme="light"] .diagram-container { background-color: var(--panel); background-image: radial-gradient(rgba(100, 116, 139, 0.16) 1px, transparent 1px); background-size: 20px 20px; }
 svg { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace; width: 100%; min-width: min(900px, 100%); display: block; transform-origin: 0px 0px; transition: transform 0.18s; }
-@keyframes archify-lens-in { 
-  0% { opacity: 0; transform: translateY(5px) scale(0.985); }
-  100% { opacity: 1; transform: translateY(0px) scale(1); }
-}
 svg [data-node-id][data-node-drilldowns] { cursor: pointer; }
 svg a.archify-drilldown-link { text-decoration: none; color: inherit; cursor: pointer; }
-svg .archify-drilldown-mark-disc { fill: color-mix(in srgb, var(--backend-stroke) 88%, var(--panel)); stroke: color-mix(in srgb, var(--backend-stroke) 55%, var(--toolbar-border)); stroke-width: 1; }
+svg .archify-drilldown-mark-disc { fill: color-mix(in srgb,var(--backend-stroke) 88%,var(--panel)); stroke: color-mix(in srgb,var(--backend-stroke) 55%,var(--toolbar-border)); stroke-width: 1; }
 svg .archify-drilldown-mark-arrow { stroke: var(--panel); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes archify-guide-in { 
   0% { opacity: 0; transform: translateY(-5px) scale(0.985); }
@@ -259,15 +255,15 @@ svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"],
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) g[data-edge-from] &gt; rect.c-mask:not(.c-pill) { stroke: none; rx: 6px; }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-edge { stroke-linecap: round; stroke-linejoin: round; }
-svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) path.sk-edge:not([data-change]):not([data-emphasis]):not([stroke-width]) { stroke-width: var(--sketch-edge-width, 2.05px); }
-svg:is([data-focus-active], [data-reach-active], [data-route-active], [data-lens-active], [data-legend-preview-active], [data-relationship-direct-active], [data-intent-trace-active], [data-share-route], [data-share-reach]) [data-sketch-edge-pass] { opacity: 0; }
-svg:is([data-focus-active], [data-reach-active], [data-route-active], [data-lens-active], [data-legend-preview-active], [data-relationship-direct-active], [data-intent-trace-active], [data-share-route], [data-share-reach]) [data-graph-role="connector-junctions"] { opacity: 0.2; }
+svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) path.sk-edge:not([data-change]):not([data-emphasis]):not([stroke-width]) { stroke-width: var(--sketch-edge-width,2.05px); }
+svg:is([data-focus-active], [data-reach-active], [data-legend-preview-active], [data-relationship-direct-active], [data-intent-trace-active], [data-share-reach]) [data-sketch-edge-pass] { opacity: 0; }
+svg:is([data-focus-active], [data-reach-active], [data-legend-preview-active], [data-relationship-direct-active], [data-intent-trace-active], [data-share-reach]) [data-graph-role="connector-junctions"] { opacity: 0.2; }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-fill { stroke: none; pointer-events: none; }
-svg[data-preset="sketch"] .sk-fill-hachured { opacity: var(--sketch-hachure-fill-opacity, 0.52); }
-svg[data-preset="sketch"] .sk-fill-hachured-extra { opacity: var(--sketch-hachure-extra-fill-opacity, 1); }
-svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-hachure { fill: none; stroke-linecap: round; pointer-events: none; opacity: var(--sketch-hachure-opacity, 0.34); }
-svg[data-preset="sketch"] .sk-hachure-extra { display: var(--sketch-hachure-extra-display, none); }
-svg[data-preset="pastel"] .sk-soft-shadow-node { flood-color: var(--sketch-soft-shadow-color, #1f2328); flood-opacity: var(--sketch-soft-shadow-opacity, 0.09); }
+svg[data-preset="sketch"] .sk-fill-hachured { opacity: var(--sketch-hachure-fill-opacity,0.52); }
+svg[data-preset="sketch"] .sk-fill-hachured-extra { opacity: var(--sketch-hachure-extra-fill-opacity,1); }
+svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-hachure { fill: none; stroke-linecap: round; pointer-events: none; opacity: var(--sketch-hachure-opacity,0.34); }
+svg[data-preset="sketch"] .sk-hachure-extra { display: var(--sketch-hachure-extra-display,none); }
+svg[data-preset="pastel"] .sk-soft-shadow-node { flood-color: var(--sketch-soft-shadow-color,#1f2328); flood-opacity: var(--sketch-soft-shadow-opacity,0.09); }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-edge-default { stroke: var(--arrow); }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-edge-emphasis { stroke: var(--arrow-emphasis); }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-edge-security { stroke: var(--arrow-security); stroke-dasharray: 8, 6; }
@@ -286,8 +282,8 @@ svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"],
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-sg-stroke { stroke: var(--sketch-sg-stroke); }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-lane-fill { fill: var(--lane-fill); }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-lane-stroke { stroke: var(--lane-stroke); }
-svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-shadow { fill: var(--sketch-shadow, rgba(31, 35, 40, 0.14)); stroke: none; pointer-events: none; }
-svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-ink { stroke: var(--sketch-ink, var(--text)); }
+svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-shadow { fill: var(--sketch-shadow,rgba(31,35,40,0.14)); stroke: none; pointer-events: none; }
+svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) .sk-ink { stroke: var(--sketch-ink,var(--text)); }
 svg:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]) [data-node-id] { transition: opacity 0.18s, filter 0.18s, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
 html:is([data-preset="sketch"], [data-preset="pastel"], [data-preset="playbook"], [data-preset="notebook"]):not([data-motion="still"]) .diagram-container &gt; svg [data-node-id]:hover { transform: translateY(-1.5px); }
 svg .semantic-sigil { fill: none; stroke: currentcolor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; opacity: 0.76; pointer-events: none; }
@@ -303,20 +299,20 @@ svg .s-external { color: var(--external-stroke); }
 svg [data-node-card] .semantic-sigil { stroke-width: 1.5; opacity: 1; }
 svg [data-node-card] .semantic-sigil &gt; * { vector-effect: none; }
 svg .semantic-sigil .sigil-badge { stroke: none; }
-svg [data-node-card] .s-frontend { color: color-mix(in srgb, var(--frontend-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-frontend .sigil-badge { fill: color-mix(in srgb, var(--frontend-stroke) var(--sigil-fill-mix), var(--mask)); }
-svg [data-node-card] .s-backend { color: color-mix(in srgb, var(--backend-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-backend .sigil-badge { fill: color-mix(in srgb, var(--backend-stroke) var(--sigil-fill-mix), var(--mask)); }
-svg [data-node-card] .s-database { color: color-mix(in srgb, var(--database-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-database .sigil-badge { fill: color-mix(in srgb, var(--database-stroke) var(--sigil-fill-mix), var(--mask)); }
-svg [data-node-card] .s-cloud { color: color-mix(in srgb, var(--cloud-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-cloud .sigil-badge { fill: color-mix(in srgb, var(--cloud-stroke) var(--sigil-fill-mix), var(--mask)); }
-svg [data-node-card] .s-security { color: color-mix(in srgb, var(--security-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-security .sigil-badge { fill: color-mix(in srgb, var(--security-stroke) var(--sigil-fill-mix), var(--mask)); }
-svg [data-node-card] .s-messagebus { color: color-mix(in srgb, var(--messagebus-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-messagebus .sigil-badge { fill: color-mix(in srgb, var(--messagebus-stroke) var(--sigil-fill-mix), var(--mask)); }
-svg [data-node-card] .s-external { color: color-mix(in srgb, var(--external-stroke) var(--sigil-stroke-mix), var(--text)); }
-svg .s-external .sigil-badge { fill: color-mix(in srgb, var(--external-stroke) var(--sigil-fill-mix), var(--mask)); }
+svg [data-node-card] .s-frontend { color: color-mix(in srgb,var(--frontend-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-frontend .sigil-badge { fill: color-mix(in srgb,var(--frontend-stroke) var(--sigil-fill-mix),var(--mask)); }
+svg [data-node-card] .s-backend { color: color-mix(in srgb,var(--backend-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-backend .sigil-badge { fill: color-mix(in srgb,var(--backend-stroke) var(--sigil-fill-mix),var(--mask)); }
+svg [data-node-card] .s-database { color: color-mix(in srgb,var(--database-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-database .sigil-badge { fill: color-mix(in srgb,var(--database-stroke) var(--sigil-fill-mix),var(--mask)); }
+svg [data-node-card] .s-cloud { color: color-mix(in srgb,var(--cloud-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-cloud .sigil-badge { fill: color-mix(in srgb,var(--cloud-stroke) var(--sigil-fill-mix),var(--mask)); }
+svg [data-node-card] .s-security { color: color-mix(in srgb,var(--security-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-security .sigil-badge { fill: color-mix(in srgb,var(--security-stroke) var(--sigil-fill-mix),var(--mask)); }
+svg [data-node-card] .s-messagebus { color: color-mix(in srgb,var(--messagebus-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-messagebus .sigil-badge { fill: color-mix(in srgb,var(--messagebus-stroke) var(--sigil-fill-mix),var(--mask)); }
+svg [data-node-card] .s-external { color: color-mix(in srgb,var(--external-stroke) var(--sigil-stroke-mix),var(--text)); }
+svg .s-external .sigil-badge { fill: color-mix(in srgb,var(--external-stroke) var(--sigil-fill-mix),var(--mask)); }
 svg .brand-mark { pointer-events: none; }
 svg .brand-mark-badge { fill: rgb(255, 255, 255); stroke: none; }
 svg .brand-mark-frame { fill: none; stroke: rgb(203, 213, 225); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
@@ -324,8 +320,8 @@ svg .brand-mark-fallback { fill: none; stroke: rgb(71, 85, 105); stroke-width: 1
 svg[data-preset="blueprint"] .brand-mark-badge, svg[data-preset="blueprint"] .brand-mark-frame { rx: 1px; }
 svg [data-detail] { transition: opacity 160ms; }
 svg [data-detail-anchor] { transform-box: fill-box; transform-origin: center center; transition: transform 160ms; }
-svg[data-focus-active] [data-focus-match][data-detail], svg[data-focus-active] [data-focus-match] [data-detail], svg[data-reach-active] [data-reach-match][data-detail], svg[data-reach-active] [data-reach-match] [data-detail], svg[data-lens-active] [data-lens-match][data-detail], svg[data-lens-active] [data-lens-match] [data-detail], svg[data-legend-preview-active] [data-legend-preview-match][data-detail], svg[data-legend-preview-active] [data-legend-preview-match] [data-detail], svg[data-intent-trace-active] [data-intent-trace-match][data-detail], svg[data-intent-trace-active] [data-intent-trace-match] [data-detail], svg[data-route-active] [data-route-match][data-detail], svg[data-route-active] [data-route-match] [data-detail], svg[data-relationship-preview-active] [data-relationship-preview][data-detail], svg[data-relationship-preview-active] [data-relationship-preview] [data-detail], svg [data-node-id]:hover [data-detail], svg [data-node-id]:focus-visible [data-detail] { --archify-active-label-clip: none; --archify-read-pill: 0; opacity: 1; pointer-events: auto; }
-svg[data-focus-active] [data-focus-match] [data-detail-anchor], svg[data-reach-active] [data-reach-match] [data-detail-anchor], svg[data-lens-active] [data-lens-match] [data-detail-anchor], svg[data-legend-preview-active] [data-legend-preview-match] [data-detail-anchor], svg[data-intent-trace-active] [data-intent-trace-match] [data-detail-anchor], svg[data-route-active] [data-route-match] [data-detail-anchor], svg[data-relationship-preview-active] [data-relationship-preview] [data-detail-anchor], svg [data-node-id]:hover [data-detail-anchor], svg [data-node-id]:focus-visible [data-detail-anchor] { transform: none; }
+svg[data-focus-active] [data-focus-match][data-detail], svg[data-focus-active] [data-focus-match] [data-detail], svg[data-reach-active] [data-reach-match][data-detail], svg[data-reach-active] [data-reach-match] [data-detail], svg[data-legend-preview-active] [data-legend-preview-match][data-detail], svg[data-legend-preview-active] [data-legend-preview-match] [data-detail], svg[data-intent-trace-active] [data-intent-trace-match][data-detail], svg[data-intent-trace-active] [data-intent-trace-match] [data-detail], svg[data-relationship-preview-active] [data-relationship-preview][data-detail], svg[data-relationship-preview-active] [data-relationship-preview] [data-detail], svg [data-node-id]:hover [data-detail], svg [data-node-id]:focus-visible [data-detail] { --archify-active-label-clip: none; --archify-read-pill: 0; opacity: 1; pointer-events: auto; }
+svg[data-focus-active] [data-focus-match] [data-detail-anchor], svg[data-reach-active] [data-reach-match] [data-detail-anchor], svg[data-legend-preview-active] [data-legend-preview-match] [data-detail-anchor], svg[data-intent-trace-active] [data-intent-trace-match] [data-detail-anchor], svg[data-relationship-preview-active] [data-relationship-preview] [data-detail-anchor], svg [data-node-id]:hover [data-detail-anchor], svg [data-node-id]:focus-visible [data-detail-anchor] { transform: none; }
 .a-default { stroke: var(--arrow); fill: none; }
 .a-emphasis { stroke: var(--arrow-emphasis); fill: none; }
 .a-security { stroke: var(--arrow-security); fill: none; stroke-dasharray: 5, 5; }
@@ -342,9 +338,9 @@ svg .c-pill-dashed { stroke: var(--arrow-dashed); stroke-opacity: 0.4; }
 .c-change-swatch-added { fill: var(--backend-fill); stroke: var(--backend-stroke); }
 .c-change-swatch-modified { fill: var(--cloud-fill); stroke: var(--cloud-stroke); }
 .c-change-swatch-removed { fill: var(--security-fill); stroke: var(--security-stroke); }
-.c-change-badge-added { fill: color-mix(in srgb, var(--backend-stroke) 18%, var(--mask)); stroke: var(--backend-stroke); }
-.c-change-badge-modified { fill: color-mix(in srgb, var(--cloud-stroke) 18%, var(--mask)); stroke: var(--cloud-stroke); }
-.c-change-badge-removed { fill: color-mix(in srgb, var(--security-stroke) 18%, var(--mask)); stroke: var(--security-stroke); }
+.c-change-badge-added { fill: color-mix(in srgb,var(--backend-stroke) 18%,var(--mask)); stroke: var(--backend-stroke); }
+.c-change-badge-modified { fill: color-mix(in srgb,var(--cloud-stroke) 18%,var(--mask)); stroke: var(--cloud-stroke); }
+.c-change-badge-removed { fill: color-mix(in srgb,var(--security-stroke) 18%,var(--mask)); stroke: var(--security-stroke); }
 .c-change-swatch-removed { stroke-dasharray: 0.1, 2.6; stroke-linecap: round; stroke-width: 1.4; }
 .c-change-swatch-unchanged { fill: var(--mask); stroke: var(--text-dim); }
 .t-change-added, .t-change-badge-added { fill: var(--backend-stroke); }
@@ -369,48 +365,34 @@ svg [data-emphasis] &gt; :is(rect, circle, ellipse, polygon, path)[class^="c-"]:
 svg [data-emphasis] &gt; text[data-node-label] { font-weight: 800; }
 svg [data-change-context="subdued"] { opacity: 0.48; }
 svg [data-change-context="subdued"] &gt; :is(rect, circle, ellipse, polygon, path)[class^="c-"]:not(.c-mask) { stroke-dasharray: none; }
-svg [data-node-id][data-change-context] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb, var(--text-dim) 6%, var(--mask)) !important; stroke: color-mix(in srgb, var(--text-dim) 72%, var(--mask)) !important; }
-svg [data-node-id][data-change="added"] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb, var(--backend-stroke) 11%, var(--mask)) !important; stroke: var(--backend-stroke) !important; }
-svg [data-node-id][data-change="modified"] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb, var(--cloud-stroke) 12%, var(--mask)) !important; stroke: var(--cloud-stroke) !important; }
-svg [data-node-id][data-change="removed"] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb, var(--security-stroke) 7%, var(--mask)) !important; stroke: var(--security-stroke) !important; }
+svg [data-node-id][data-change-context] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb,var(--text-dim) 6%,var(--mask)) !important; stroke: color-mix(in srgb,var(--text-dim) 72%,var(--mask)) !important; }
+svg [data-node-id][data-change="added"] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb,var(--backend-stroke) 11%,var(--mask)) !important; stroke: var(--backend-stroke) !important; }
+svg [data-node-id][data-change="modified"] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb,var(--cloud-stroke) 12%,var(--mask)) !important; stroke: var(--cloud-stroke) !important; }
+svg [data-node-id][data-change="removed"] &gt; :is(rect, circle, ellipse, polygon, path):not(.c-mask, .wf-solid, .wf-span, .wf-open, .tree-root, .tree-branch, .tree-leaf, .cl-type, .er-table):is(.c-frontend, .c-backend, .c-database, .c-cloud, .c-security, .c-messagebus, .c-external) { fill: color-mix(in srgb,var(--security-stroke) 7%,var(--mask)) !important; stroke: var(--security-stroke) !important; }
 svg path[data-change-context][data-edge-from]:is(.a-emphasis, .a-security, .a-dashed), svg [data-change-context][data-edge-from] &gt; path:is(.a-emphasis, .a-security, .a-dashed) { stroke: var(--arrow); }
 svg [data-change-context][data-edge-from] text:is(.t-edge-emphasis, .t-edge-security, .t-edge-dashed) { fill: var(--edge-label); }
 svg g[data-composition-frame-kind]:is([data-change], [data-change-context]) &gt; [data-graph-role="structural-frame-label-mask"] { fill: var(--mask) !important; stroke: var(--lane-stroke) !important; }
 svg g[data-composition-frame-kind]:is([data-change], [data-change-context]) &gt; text[data-boundary-label] { fill: var(--text-muted); }
 svg rect[data-graph-role="structural-frame"][data-change-context]:is(.c-security-group, .c-region) { stroke: var(--lane-stroke); }
-.c-activation-review { fill: color-mix(in srgb, var(--text-dim) 14%, var(--mask)); stroke: color-mix(in srgb, var(--text-dim) 80%, var(--mask)); }
+.c-activation-review { fill: color-mix(in srgb,var(--text-dim) 14%,var(--mask)); stroke: color-mix(in srgb,var(--text-dim) 80%,var(--mask)); }
 svg [data-node-id] { cursor: pointer; transition: opacity 0.18s, fill-opacity 0.18s, stroke-opacity 0.18s, filter 0.18s; }
 svg [data-edge-from], svg [data-graph-role="automatic-crossover-underlay"] { transition: opacity 0.18s, filter 0.18s; }
 svg [data-node-id]:hover, svg [data-node-id]:focus-visible { filter: drop-shadow(0 0 7px var(--frontend-stroke)); outline: none; }
-svg [data-legend-kind][role="button"] { cursor: pointer; }
-svg [data-legend-kind]:focus { outline: none; }
+svg [data-legend-kind]:not([data-legend-zero]) { cursor: default; }
 svg [data-legend-hit] { fill: transparent; stroke: transparent; stroke-width: 1.4; pointer-events: all; vector-effect: non-scaling-stroke; transition: stroke 150ms, stroke-width 150ms, filter 150ms; }
 svg [data-legend-count-badge] { pointer-events: none; }
 svg [data-legend-count-badge] rect { fill: var(--mask); stroke: var(--panel-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
 svg [data-legend-count-badge] text { fill: var(--text-muted); font-size: 8px; font-weight: 700; text-anchor: middle; }
-svg [data-legend-kind][role="button"]:hover [data-legend-hit] { stroke: color-mix(in srgb, var(--database-stroke) 58%, transparent); }
-svg [data-legend-kind][role="button"]:focus-visible [data-legend-hit] { stroke: var(--frontend-stroke); stroke-width: 1.8; filter: drop-shadow(0 0 3px var(--frontend-stroke)); }
-svg [data-legend-kind][data-legend-selected] [data-legend-hit] { stroke: var(--database-stroke); stroke-width: 2.2; stroke-dasharray: 3, 2; }
-svg [data-legend-kind][data-legend-selected] [data-legend-count-badge] rect { stroke: var(--database-stroke); stroke-width: 1.8; }
+svg [data-legend-kind]:not([data-legend-zero]):hover [data-legend-hit] { stroke: color-mix(in srgb,var(--database-stroke) 58%,transparent); }
 svg [data-legend-kind][data-legend-zero] { opacity: 0.44; }
-svg[data-preset="signal-flow"] [data-legend-kind][data-legend-selected] [data-legend-hit] { filter: drop-shadow(0 0 4px var(--database-stroke)); }
 svg[data-preset="blueprint"] [data-legend-hit], svg[data-preset="blueprint"] [data-legend-count-badge] rect { rx: 0; filter: none; }
 svg[data-legend-preview-active] [data-node-id], svg[data-legend-preview-active] [data-edge-from] { opacity: 0.11; }
 svg[data-legend-preview-active] [data-legend-preview-match] { opacity: 1; }
 svg[data-legend-preview-active] [data-legend-preview-peer] { opacity: 0.62; }
 svg[data-legend-preview-active] [data-legend-preview-selected] { filter: drop-shadow(0 0 8px var(--database-stroke)); }
-svg[data-lens-active] [data-node-id], svg[data-lens-active] [data-edge-from] { opacity: 0.11; }
-svg[data-lens-active] [data-lens-match] { opacity: 1; }
-svg[data-lens-active] [data-lens-peer] { opacity: 0.62; }
-svg[data-lens-active] [data-lens-selected] { filter: drop-shadow(0 0 10px var(--database-stroke)); }
-svg[data-preset="signal-flow"] .semantic-lens-flow { stroke-width: 3.7; opacity: 1; }
-svg[data-preset="signal-flow"] .semantic-lens-flow[data-direction="out"], svg[data-preset="signal-flow"] .semantic-lens-flow[data-direction="forward"] { filter: drop-shadow(0 0 6px var(--frontend-stroke)); }
-svg[data-preset="signal-flow"] .semantic-lens-flow[data-direction="in"], svg[data-preset="signal-flow"] .semantic-lens-flow[data-direction="reverse"] { filter: drop-shadow(0 0 6px var(--database-stroke)); }
-svg[data-preset="signal-flow"] .semantic-lens-flow[data-direction="within"] { filter: drop-shadow(0 0 6px var(--messagebus-stroke)); }
-svg[data-preset="blueprint"] .semantic-lens-flow { stroke-width: 2.45; stroke-linecap: square; filter: none; opacity: 0.78; }
-svg[data-legend-preview-active] [data-graph-role="automatic-crossover"] &gt; [data-graph-role="automatic-crossover-underlay"], svg[data-lens-active] [data-graph-role="automatic-crossover"] &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.11; }
-svg[data-legend-preview-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-legend-preview-match]) &gt; [data-graph-role="automatic-crossover-underlay"], svg[data-lens-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-lens-match]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 1; }
-svg[data-legend-preview-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-legend-preview-peer]) &gt; [data-graph-role="automatic-crossover-underlay"], svg[data-lens-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-lens-peer]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.62; }
+svg[data-legend-preview-active] [data-graph-role="automatic-crossover"] &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.11; }
+svg[data-legend-preview-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-legend-preview-match]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 1; }
+svg[data-legend-preview-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-legend-preview-peer]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.62; }
 svg[data-focus-active] [data-node-id], svg[data-focus-active] [data-edge-from] { opacity: 0.13; }
 svg[data-focus-active] [data-graph-role="automatic-crossover"] &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.13; }
 svg[data-focus-active] [data-lifecycle-rail] { opacity: 0; }
@@ -423,15 +405,15 @@ svg[data-reach-active] [data-reach-match] { opacity: 1; }
 svg[data-reach-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-reach-match]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 1; }
 svg[data-reach-active="upstream"] [data-reach-origin] { filter: drop-shadow(0 0 11px var(--database-stroke)); }
 svg[data-reach-active="downstream"] [data-reach-origin] { filter: drop-shadow(0 0 11px var(--backend-stroke)); }
-svg[data-reach-active="upstream"] [data-edge-from][data-reach-match] { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--database-stroke) 72%, transparent)); }
-svg[data-reach-active="downstream"] [data-edge-from][data-reach-match] { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--backend-stroke) 72%, transparent)); }
+svg[data-reach-active="upstream"] [data-edge-from][data-reach-match] { filter: drop-shadow(0 0 4px color-mix(in srgb,var(--database-stroke) 72%,transparent)); }
+svg[data-reach-active="downstream"] [data-edge-from][data-reach-match] { filter: drop-shadow(0 0 4px color-mix(in srgb,var(--backend-stroke) 72%,transparent)); }
 svg[data-preset="blueprint"][data-reach-active] [data-reach-origin], svg[data-preset="blueprint"][data-reach-active] [data-edge-from][data-reach-match] { filter: none; }
 svg[data-preset="blueprint"] .relationship-hit-target:focus-visible .relationship-focus-rail { stroke-linecap: square; filter: none; }
 svg[data-relationship-direct-active] [data-node-id], svg[data-relationship-direct-active] [data-edge-from] { opacity: 0.16; }
 svg[data-relationship-direct-active] [data-graph-role="automatic-crossover"] &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.16; }
 svg[data-relationship-direct-active] [data-relationship-preview], svg[data-relationship-direct-active] [data-relationship-preview-node] { opacity: 1; }
 svg[data-relationship-direct-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-relationship-preview]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 1; }
-svg[data-focus-active]:not([data-relationship-pin-active]) .relationship-hit-rail, svg[data-route-picking] .relationship-hit-rail, svg[data-route-active] .relationship-hit-rail, svg[data-lens-active] .relationship-hit-rail { pointer-events: none; }
+svg[data-focus-active]:not([data-relationship-pin-active]) .relationship-hit-rail { pointer-events: none; }
 svg[data-relationship-preview-active] [data-focus-match] { opacity: 0.18; }
 svg[data-relationship-preview-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-focus-match]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.18; }
 svg[data-relationship-preview-active] [data-lifecycle-rail] { opacity: 0; }
@@ -458,33 +440,11 @@ svg[data-intent-trace-active] [data-graph-role="automatic-crossover"]:has(&gt; [
 svg[data-intent-trace-active] [data-intent-trace-selected] { filter: drop-shadow(0 0 10px var(--frontend-stroke)); }
 svg[data-preset="blueprint"] [data-intent-trace-selected], svg[data-preset="blueprint"] .intent-trace-flow { filter: none; stroke-linecap: square; }
 svg[data-preset="editorial"] [data-intent-trace-selected], svg[data-preset="editorial"] .intent-trace-flow { filter: none; }
-svg[data-route-picking="target"] [data-node-id] { opacity: 0.24; }
-svg[data-route-picking="target"] [data-route-candidate], svg[data-route-picking="target"] [data-route-start] { opacity: 1; }
-svg[data-route-picking] [data-node-id] { cursor: crosshair; }
-svg[data-route-picking] [data-route-start] { filter: drop-shadow(0 0 10px var(--frontend-stroke)); }
-svg[data-route-active] [data-node-id], svg[data-route-active] [data-edge-from] { opacity: 0.11; }
-svg[data-route-active] [data-graph-role="automatic-crossover"] &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.11; }
-svg[data-route-active] [data-route-match] { opacity: 1; }
-svg[data-route-active] [data-graph-role="automatic-crossover"]:has(&gt; [data-route-match]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 1; }
-svg[data-route-active] [data-route-start] { filter: drop-shadow(0 0 11px var(--frontend-stroke)); }
-svg[data-route-active] [data-route-end] { filter: drop-shadow(0 0 11px var(--security-stroke)); }
-svg[data-route-active] [data-route-step]:not([data-route-start]):not([data-route-end]) { filter: drop-shadow(0 0 7px var(--backend-stroke)); }
-svg[data-route-journey] [data-route-match][data-route-journey-state="past"] { opacity: 0.62; }
-svg[data-route-journey] [data-route-match][data-route-journey-state="future"] { opacity: 0.34; }
-svg[data-route-journey] [data-route-match][data-route-journey-state="current"] { opacity: 1; }
-svg[data-route-journey] [data-graph-role="automatic-crossover"]:has(&gt; [data-route-match][data-route-journey-state="past"]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.62; }
-svg[data-route-journey] [data-graph-role="automatic-crossover"]:has(&gt; [data-route-match][data-route-journey-state="future"]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 0.34; }
-svg[data-route-journey] [data-graph-role="automatic-crossover"]:has(&gt; [data-route-match][data-route-journey-state="current"]) &gt; [data-graph-role="automatic-crossover-underlay"] { opacity: 1; }
-svg[data-route-journey] [data-node-id][data-route-journey-current] { filter: drop-shadow(0 0 10px var(--backend-stroke)); }
-svg[data-route-journey] [data-edge-from][data-route-journey-current] { opacity: 1; filter: drop-shadow(0 0 6px var(--backend-stroke)); }
-svg[data-preset="blueprint"] [data-route-start], svg[data-preset="blueprint"] [data-route-end], svg[data-preset="blueprint"] [data-route-step], svg[data-preset="blueprint"] .route-probe-flow { filter: none; stroke-linecap: square; }
-svg[data-preset="blueprint"] .route-journey-flow { filter: none; stroke-linecap: square; }
-svg[data-preset="editorial"] [data-route-start], svg[data-preset="editorial"] [data-route-end], svg[data-preset="editorial"] [data-route-step], svg[data-preset="editorial"] .route-probe-flow, svg[data-preset="editorial"] .route-journey-flow { filter: none; }
 svg[data-preset="editorial"] .c-grid { stroke-dasharray: 1, 4; opacity: 0.48; }
-svg[data-preset="editorial"] .c-region { fill: color-mix(in srgb, var(--cloud-fill) 48%, transparent); stroke-dasharray: 9, 4; }
-svg[data-preset="editorial"] [data-node-id]:hover, svg[data-preset="editorial"] [data-node-id]:focus-visible, svg[data-preset="editorial"][data-focus-active] [data-focus-selected] { filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--text) 18%, transparent)); }
+svg[data-preset="editorial"] .c-region { fill: color-mix(in srgb,var(--cloud-fill) 48%,transparent); stroke-dasharray: 9, 4; }
+svg[data-preset="editorial"] [data-node-id]:hover, svg[data-preset="editorial"] [data-node-id]:focus-visible, svg[data-preset="editorial"][data-focus-active] [data-focus-selected] { filter: drop-shadow(0 2px 2px color-mix(in srgb,var(--text) 18%,transparent)); }
 svg[data-preset="blueprint"] .c-grid { stroke-dasharray: 1, 3; opacity: 0.78; }
-svg[data-preset="blueprint"] .c-region { fill: color-mix(in srgb, var(--cloud-fill) 58%, transparent); stroke-dasharray: 12, 4, 2, 4; }
+svg[data-preset="blueprint"] .c-region { fill: color-mix(in srgb,var(--cloud-fill) 58%,transparent); stroke-dasharray: 12, 4, 2, 4; }
 svg[data-preset="blueprint"] .c-security-group, svg[data-preset="blueprint"] .c-lane { stroke-dasharray: 7, 3; }
 svg[data-preset="blueprint"] [data-node-id]:hover, svg[data-preset="blueprint"] [data-node-id]:focus-visible { filter: drop-shadow(0 0 3px var(--frontend-stroke)); }
 svg[data-preset="blueprint"][data-focus-active] [data-focus-selected] { filter: drop-shadow(0 0 3px var(--frontend-stroke)); }
@@ -512,7 +472,7 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 }
 @keyframes archify-editorial-node-pulse { 
   0%, 72%, 100% { opacity: 1; filter: none; }
-  18%, 36% { opacity: 0.78; filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--text) 18%, transparent)); }
+  18%, 36% { opacity: 0.78; filter: drop-shadow(0 2px 2px color-mix(in srgb,var(--text) 18%,transparent)); }
 }
 @keyframes archify-signal-scan { 
   0%, 18% { opacity: 1; transform: translateX(-70%); }
@@ -520,27 +480,12 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
   100% { opacity: 0; transform: translateX(70%); }
 }
 @keyframes archify-radar-live { 
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--backend-stroke) 52%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb,var(--backend-stroke) 52%,transparent); }
   55%, 100% { box-shadow: transparent 0px 0px 0px 0.32rem; }
 }
 @keyframes archify-intent-trace-flow { 
   0% { opacity: 0.94; stroke-dashoffset: 0; }
   100% { opacity: 0.94; stroke-dashoffset: -1; }
-}
-@keyframes archify-route-probe-flow { 
-  0% { stroke-dashoffset: 0; opacity: 0.96; }
-  78% { stroke-dashoffset: -1; opacity: 0.96; }
-  100% { stroke-dasharray: none; stroke-dashoffset: 0; opacity: 0.58; }
-}
-@keyframes archify-route-journey-flow { 
-  0% { opacity: 0.16; stroke-dashoffset: 0; }
-  14%, 76% { opacity: 1; }
-  100% { opacity: 0; stroke-dashoffset: -1; }
-}
-@keyframes archify-semantic-lens-flow { 
-  0% { opacity: 0.2; stroke-dashoffset: 0; }
-  12%, 78% { opacity: 0.9; }
-  100% { opacity: 0; stroke-dashoffset: -1; }
 }
 @keyframes archify-relationship-pulse { 
   0% { opacity: 0.18; stroke-dashoffset: 0; }
@@ -765,13 +710,13 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 @keyframes archify-relay-comet-18 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
   1.553% { opacity: var(--flow-peak, 0.9); }
-  16.692% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  18.763%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  19.411% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  21.481%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-18 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  16.692% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  28.339%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  19.411% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  31.057%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-19 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
@@ -853,24 +798,24 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 @keyframes archify-relay-comet-26 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
   1.553% { opacity: var(--flow-peak, 0.9); }
-  19.411% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  21.481%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  15.985% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  18.056%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-26 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  19.411% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  31.057%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  15.985% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  27.632%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-27 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
   1.553% { opacity: var(--flow-peak, 0.9); }
-  9.346% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  11.416%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  9.241% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  11.312%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-27 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  9.346% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  20.992%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  9.241% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  20.888%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-28 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
@@ -1293,13 +1238,13 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 @keyframes archify-relay-comet-66 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
   1.553% { opacity: var(--flow-peak, 0.9); }
-  19.411% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  21.481%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  15.077% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  17.147%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-66 { 
-  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  19.411% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  31.057%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0%, 4.523% { opacity: 0; }
+  15.077% { opacity: var(--flow-peak, 0.3); }
+  26.723%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-67 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
@@ -1410,15 +1355,15 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 }
 @keyframes archify-relay-node-16 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  42.803% { filter: var(--ambient-node-base-filter, none); }
-  44.356%, 48.238% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  58.331% { filter: var(--ambient-node-base-filter, none); }
+  37.978% { filter: var(--ambient-node-base-filter, none); }
+  39.531%, 43.413% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  53.506% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-17 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  35.556% { filter: var(--ambient-node-base-filter, none); }
-  37.109%, 40.991% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  51.085% { filter: var(--ambient-node-base-filter, none); }
+  42.803% { filter: var(--ambient-node-base-filter, none); }
+  44.356%, 48.238% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  58.331% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-18 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
@@ -1428,9 +1373,9 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 }
 @keyframes archify-relay-node-19 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  37.978% { filter: var(--ambient-node-base-filter, none); }
-  39.531%, 43.413% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  53.506% { filter: var(--ambient-node-base-filter, none); }
+  35.556% { filter: var(--ambient-node-base-filter, none); }
+  37.109%, 40.991% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  51.085% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-20 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
@@ -1499,10 +1444,10 @@ svg[data-node-ui] .phase-chip { stroke: var(--lane-stroke); stroke-width: 0.75px
 svg[data-node-ui] g[data-edge-from] &gt; rect.c-mask:not(.c-pill) { rx: 7px; stroke: var(--lane-stroke); stroke-width: 0.75px; }
 svg[data-node-ui][data-preset="blueprint"] :is([data-graph-role="structural-frame-label-mask"], g[data-edge-from] &gt; rect.c-mask:not(.c-pill), .phase-chip) { rx: 2px; }
 svg[data-node-ui][data-preset="editorial"] :is([data-graph-role="structural-frame-label-mask"], g[data-edge-from] &gt; rect.c-mask:not(.c-pill), .phase-chip) { rx: 3px; }
-:root, svg { --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148, 163, 184, 0.16); --text: #ffffff; --text-muted: #94a3b8; --text-dim: #475569; --text-faint: #7d8da1; --text-heading: color-mix(in srgb, #94a3b8 70%, #ffffff); --panel: rgba(15, 23, 42, 0.5); --panel-border: #1e293b; --lane-fill: rgba(15, 23, 42, 0.22); --lane-stroke: #334155; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --edge-label: #94a3b8; --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8, 51, 68, 0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6, 78, 59, 0.4); --backend-stroke: #34d399; --database-fill: rgba(76, 29, 149, 0.4); --database-stroke: #a78bfa; --cloud-fill: rgba(120, 53, 15, 0.3); --cloud-stroke: #fbbf24; --security-fill: rgba(136, 19, 55, 0.4); --security-stroke: #fb7185; --messagebus-fill: rgba(251, 146, 60, 0.3); --messagebus-stroke: #fb923c; --external-fill: rgba(30, 41, 59, 0.5); --external-stroke: #94a3b8; --frontend-card-fill: rgba(8, 51, 68, 0.4); --backend-card-fill: rgba(6, 78, 59, 0.4); --database-card-fill: rgba(76, 29, 149, 0.4); --cloud-card-fill: rgba(120, 53, 15, 0.3); --security-card-fill: rgba(136, 19, 55, 0.4); --messagebus-card-fill: rgba(251, 146, 60, 0.3); --external-card-fill: rgba(30, 41, 59, 0.5); --toolbar-bg: rgba(15, 23, 42, 0.8); --toolbar-border: #334155; --toolbar-text: #e2e8f0; --toolbar-hover: rgba(15, 23, 42, 0.95); --toolbar-menu-bg: #0f172a; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
-@media (prefers-color-scheme: light) { :root, svg { --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --text-heading: color-mix(in srgb, #5b6474 70%, #111827); --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248, 250, 252, 0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: #5b6474; --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34, 211, 238, 0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52, 211, 153, 0.18); --backend-stroke: #059669; --database-fill: rgba(167, 139, 250, 0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251, 191, 36, 0.18); --cloud-stroke: #d97706; --security-fill: rgba(251, 113, 133, 0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251, 146, 60, 0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148, 163, 184, 0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb, #0891b2 6%, #ffffff); --backend-card-fill: color-mix(in srgb, #059669 6%, #ffffff); --database-card-fill: color-mix(in srgb, #7c3aed 5%, #ffffff); --cloud-card-fill: color-mix(in srgb, #d97706 5%, #ffffff); --security-card-fill: color-mix(in srgb, #e11d48 5%, #ffffff); --messagebus-card-fill: color-mix(in srgb, #ea580c 6%, #ffffff); --external-card-fill: color-mix(in srgb, #64748b 6%, #ffffff); --toolbar-bg: rgba(255, 255, 255, 0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; } }
-svg[data-theme="light"] { --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --text-heading: color-mix(in srgb, #5b6474 70%, #111827); --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248, 250, 252, 0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: #5b6474; --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34, 211, 238, 0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52, 211, 153, 0.18); --backend-stroke: #059669; --database-fill: rgba(167, 139, 250, 0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251, 191, 36, 0.18); --cloud-stroke: #d97706; --security-fill: rgba(251, 113, 133, 0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251, 146, 60, 0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148, 163, 184, 0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb, #0891b2 6%, #ffffff); --backend-card-fill: color-mix(in srgb, #059669 6%, #ffffff); --database-card-fill: color-mix(in srgb, #7c3aed 5%, #ffffff); --cloud-card-fill: color-mix(in srgb, #d97706 5%, #ffffff); --security-card-fill: color-mix(in srgb, #e11d48 5%, #ffffff); --messagebus-card-fill: color-mix(in srgb, #ea580c 6%, #ffffff); --external-card-fill: color-mix(in srgb, #64748b 6%, #ffffff); --toolbar-bg: rgba(255, 255, 255, 0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
-svg[data-theme="dark"] { --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148, 163, 184, 0.16); --text: #ffffff; --text-muted: #94a3b8; --text-dim: #475569; --text-faint: #7d8da1; --text-heading: color-mix(in srgb, #94a3b8 70%, #ffffff); --panel: rgba(15, 23, 42, 0.5); --panel-border: #1e293b; --lane-fill: rgba(15, 23, 42, 0.22); --lane-stroke: #334155; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --edge-label: #94a3b8; --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8, 51, 68, 0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6, 78, 59, 0.4); --backend-stroke: #34d399; --database-fill: rgba(76, 29, 149, 0.4); --database-stroke: #a78bfa; --cloud-fill: rgba(120, 53, 15, 0.3); --cloud-stroke: #fbbf24; --security-fill: rgba(136, 19, 55, 0.4); --security-stroke: #fb7185; --messagebus-fill: rgba(251, 146, 60, 0.3); --messagebus-stroke: #fb923c; --external-fill: rgba(30, 41, 59, 0.5); --external-stroke: #94a3b8; --frontend-card-fill: rgba(8, 51, 68, 0.4); --backend-card-fill: rgba(6, 78, 59, 0.4); --database-card-fill: rgba(76, 29, 149, 0.4); --cloud-card-fill: rgba(120, 53, 15, 0.3); --security-card-fill: rgba(136, 19, 55, 0.4); --messagebus-card-fill: rgba(251, 146, 60, 0.3); --external-card-fill: rgba(30, 41, 59, 0.5); --toolbar-bg: rgba(15, 23, 42, 0.8); --toolbar-border: #334155; --toolbar-text: #e2e8f0; --toolbar-hover: rgba(15, 23, 42, 0.95); --toolbar-menu-bg: #0f172a; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
+:root, svg { --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148,163,184,0.16); --text: #ffffff; --text-muted: #94a3b8; --text-dim: #475569; --text-faint: #7d8da1; --text-heading: color-mix(in srgb,#94a3b8 70%,#ffffff); --panel: rgba(15,23,42,0.5); --panel-border: #1e293b; --lane-fill: rgba(15,23,42,0.22); --lane-stroke: #334155; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --edge-label: #94a3b8; --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8,51,68,0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6,78,59,0.4); --backend-stroke: #34d399; --database-fill: rgba(76,29,149,0.4); --database-stroke: #a78bfa; --cloud-fill: rgba(120,53,15,0.3); --cloud-stroke: #fbbf24; --security-fill: rgba(136,19,55,0.4); --security-stroke: #fb7185; --messagebus-fill: rgba(251,146,60,0.3); --messagebus-stroke: #fb923c; --external-fill: rgba(30,41,59,0.5); --external-stroke: #94a3b8; --frontend-card-fill: rgba(8,51,68,0.4); --backend-card-fill: rgba(6,78,59,0.4); --database-card-fill: rgba(76,29,149,0.4); --cloud-card-fill: rgba(120,53,15,0.3); --security-card-fill: rgba(136,19,55,0.4); --messagebus-card-fill: rgba(251,146,60,0.3); --external-card-fill: rgba(30,41,59,0.5); --toolbar-bg: rgba(15,23,42,0.8); --toolbar-border: #334155; --toolbar-text: #e2e8f0; --toolbar-hover: rgba(15,23,42,0.95); --toolbar-menu-bg: #0f172a; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
+@media (prefers-color-scheme: light) { :root, svg { --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --text-heading: color-mix(in srgb,#5b6474 70%,#111827); --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248,250,252,0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: #5b6474; --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34,211,238,0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52,211,153,0.18); --backend-stroke: #059669; --database-fill: rgba(167,139,250,0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251,191,36,0.18); --cloud-stroke: #d97706; --security-fill: rgba(251,113,133,0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251,146,60,0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148,163,184,0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb,#0891b2 6%,#ffffff); --backend-card-fill: color-mix(in srgb,#059669 6%,#ffffff); --database-card-fill: color-mix(in srgb,#7c3aed 5%,#ffffff); --cloud-card-fill: color-mix(in srgb,#d97706 5%,#ffffff); --security-card-fill: color-mix(in srgb,#e11d48 5%,#ffffff); --messagebus-card-fill: color-mix(in srgb,#ea580c 6%,#ffffff); --external-card-fill: color-mix(in srgb,#64748b 6%,#ffffff); --toolbar-bg: rgba(255,255,255,0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; } }
+svg[data-theme="light"] { --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --text-heading: color-mix(in srgb,#5b6474 70%,#111827); --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248,250,252,0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: #5b6474; --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34,211,238,0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52,211,153,0.18); --backend-stroke: #059669; --database-fill: rgba(167,139,250,0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251,191,36,0.18); --cloud-stroke: #d97706; --security-fill: rgba(251,113,133,0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251,146,60,0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148,163,184,0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb,#0891b2 6%,#ffffff); --backend-card-fill: color-mix(in srgb,#059669 6%,#ffffff); --database-card-fill: color-mix(in srgb,#7c3aed 5%,#ffffff); --cloud-card-fill: color-mix(in srgb,#d97706 5%,#ffffff); --security-card-fill: color-mix(in srgb,#e11d48 5%,#ffffff); --messagebus-card-fill: color-mix(in srgb,#ea580c 6%,#ffffff); --external-card-fill: color-mix(in srgb,#64748b 6%,#ffffff); --toolbar-bg: rgba(255,255,255,0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
+svg[data-theme="dark"] { --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148,163,184,0.16); --text: #ffffff; --text-muted: #94a3b8; --text-dim: #475569; --text-faint: #7d8da1; --text-heading: color-mix(in srgb,#94a3b8 70%,#ffffff); --panel: rgba(15,23,42,0.5); --panel-border: #1e293b; --lane-fill: rgba(15,23,42,0.22); --lane-stroke: #334155; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --edge-label: #94a3b8; --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8,51,68,0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6,78,59,0.4); --backend-stroke: #34d399; --database-fill: rgba(76,29,149,0.4); --database-stroke: #a78bfa; --cloud-fill: rgba(120,53,15,0.3); --cloud-stroke: #fbbf24; --security-fill: rgba(136,19,55,0.4); --security-stroke: #fb7185; --messagebus-fill: rgba(251,146,60,0.3); --messagebus-stroke: #fb923c; --external-fill: rgba(30,41,59,0.5); --external-stroke: #94a3b8; --frontend-card-fill: rgba(8,51,68,0.4); --backend-card-fill: rgba(6,78,59,0.4); --database-card-fill: rgba(76,29,149,0.4); --cloud-card-fill: rgba(120,53,15,0.3); --security-card-fill: rgba(136,19,55,0.4); --messagebus-card-fill: rgba(251,146,60,0.3); --external-card-fill: rgba(30,41,59,0.5); --toolbar-bg: rgba(15,23,42,0.8); --toolbar-border: #334155; --toolbar-text: #e2e8f0; --toolbar-hover: rgba(15,23,42,0.95); --toolbar-menu-bg: #0f172a; --reader-accent: #077f9c; --sketch-region-fill: ; --sketch-region-stroke: ; --sketch-sg-fill: ; --sketch-sg-stroke: ; --sketch-hachure-opacity: ; --sketch-hachure-fill-opacity: ; --sketch-hachure-extra-display: ; --sketch-hachure-extra-fill-opacity: ; --sketch-edge-width: ; --sketch-soft-shadow-color: ; --sketch-soft-shadow-opacity: ; --sketch-shadow: ; --sketch-ink: ; --archify-active-label-clip: ; --archify-read-pill: ; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
 rect.c-bg-rect { fill: var(--bg); }
 </style><rect x="0" y="0" width="1230" height="1138" class="c-bg-rect"/><metadata id="archify-software-notices">NOTICE
 Archify
@@ -1852,12 +1797,12 @@ owners. This notice records provenance and known terms; it does not grant rights
 that Archify does not hold, and it does not state that every packaged mark has
 been cleared for every commercial, promotional, or redistributive use.
 
-## Story HTML parser
+## Shared HTML parser
 
-The Node story scanner and builder include parse5 7.3.0 (MIT) and entities
-6.0.1 (BSD-2-Clause), bundled into `story/vendor/html-parser.mjs`. The parser is
+Archify uses parse5 7.3.0 (MIT) and entities
+6.0.1 (BSD-2-Clause), bundled into `shared/vendor/html-parser.mjs`. The parser is
 not embedded in generated HTML. Pinned sources, rebuild instructions and the
-complete licenses are in `story/vendor/`.
+complete licenses are in `shared/vendor/`.
 
 ## Code Analysis external diagnostics
 
@@ -2020,8 +1965,8 @@ opened. The complete license is preserved in
           <path data-edge-from="agentloop" data-edge-to="store" data-edge-label="write state (graph · memory)" data-edge-key="17" data-composition-points="421,390;421,475;426,475;426,560" data-composition-crossover="halo" d="M 421 390 L 421 472.6 Q 421 475 423.4 475 L 423.6 475 Q 426 475 426 477.4 L 426 560" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:18">
-          <path data-graph-role="automatic-crossover-underlay" d="M 426 560 L 426 489 Q 426 477 438 477 L 515 477 Q 527 477 527 465 L 527 426 Q 527 414 515 414 L 427 414 Q 421 414 421 408 L 421 390" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="store" data-edge-to="agentloop" data-edge-label="read context (mem · todo)" data-edge-key="18" data-composition-points="426,560;426,477;527,477;527,414;421,414;421,390" data-composition-crossover="halo" d="M 426 560 L 426 489 Q 426 477 438 477 L 515 477 Q 527 477 527 465 L 527 426 Q 527 414 515 414 L 427 414 Q 421 414 421 408 L 421 390" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 426 560 L 426 489 Q 426 477 438 477 L 599 477 Q 611 477 611 465 L 611 426 Q 611 414 599 414 L 427 414 Q 421 414 421 408 L 421 390" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="store" data-edge-to="agentloop" data-edge-label="read context (mem · todo)" data-edge-key="18" data-composition-points="426,560;426,477;611,477;611,414;421,414;421,390" data-composition-crossover="halo" d="M 426 560 L 426 489 Q 426 477 438 477 L 599 477 Q 611 477 611 465 L 611 426 Q 611 414 599 414 L 427 414 Q 421 414 421 408 L 421 390" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <path data-edge-from="sandbox" data-edge-to="agentloop" data-edge-label="observation · tool result" data-edge-key="19" data-composition-points="1040,360;995,360;995,395;485,395;485,360;482,360" d="M 1040 360 L 1007 360 Q 995 360 995 372 L 995 383 Q 995 395 983 395 L 497 395 Q 485 395 485 383 L 485 360 L 482 360" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <g data-graph-role="automatic-crossover" style="--step:20">
@@ -2041,20 +1986,20 @@ opened. The complete license is preserved in
           <path data-edge-from="integrations" data-edge-to="gateway" data-edge-label="bearer POST-SSE :8790" data-edge-key="23" data-composition-points="88,560;88,414;251,414;251,390" data-composition-crossover="halo" data-composition-independent="true" d="M 88 560 L 88 426 Q 88 414 100 414 L 245 414 Q 251 414 251 408 L 251 390" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:24">
-          <path data-graph-role="automatic-crossover-underlay" d="M 81 790 L 81 656 Q 81 644 93 644 L 413 644 Q 419 644 419 638 L 419 620" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="orchestrate" data-edge-to="store" data-edge-label="agents.json · jobs.json" data-edge-key="24" data-composition-points="81,790;81,644;419,644;419,620" data-composition-crossover="halo" data-composition-independent="true" d="M 81 790 L 81 656 Q 81 644 93 644 L 413 644 Q 419 644 419 638 L 419 620" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 81 790 L 81 697 Q 81 685 93 685 L 407 685 Q 419 685 419 673 L 419 620" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="orchestrate" data-edge-to="store" data-edge-label="agents.json · jobs.json" data-edge-key="24" data-composition-points="81,790;81,685;419,685;419,620" data-composition-crossover="halo" data-composition-independent="true" d="M 81 790 L 81 697 Q 81 685 93 685 L 407 685 Q 419 685 419 673 L 419 620" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:25">
           <path data-graph-role="automatic-crossover-underlay" d="M 81 1010 L 81 850" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
           <path data-edge-from="orbit" data-edge-to="orchestrate" data-edge-label="dispatch goal · subjobs" data-edge-key="25" data-composition-points="81,1010;81,850" data-composition-crossover="halo" d="M 81 1010 L 81 850" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:26">
-          <path data-graph-role="automatic-crossover-underlay" d="M 251 620 L 251 673 Q 251 685 263 685 L 494 685 Q 506 685 506 673 L 506 596 Q 506 590 512 590 L 530 590" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="harness" data-edge-to="evolve" data-edge-label="run records · failure classes" data-edge-key="26" data-composition-points="251,620;251,685;506,685;506,590;530,590" data-composition-crossover="halo" d="M 251 620 L 251 673 Q 251 685 263 685 L 494 685 Q 506 685 506 673 L 506 596 Q 506 590 512 590 L 530 590" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 251 620 L 251 632.48 Q 251 644 262.52 644 L 494 644 Q 506 644 506 632 L 506 596 Q 506 590 512 590 L 530 590" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="harness" data-edge-to="evolve" data-edge-label="run records · failure classes" data-edge-key="26" data-composition-points="251,620;251,644;506,644;506,590;530,590" data-composition-crossover="halo" d="M 251 620 L 251 632.48 Q 251 644 262.52 644 L 494 644 Q 506 644 506 632 L 506 596 Q 506 590 512 590 L 530 590" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:27">
-          <path data-graph-role="automatic-crossover-underlay" d="M 465 790 L 465 656 Q 465 644 453 644 L 432 644 Q 426 644 426 638 L 426 620" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="gen" data-edge-to="store" data-edge-label="live state: turns · plan · goal" data-edge-key="27" data-composition-points="465,790;465,644;426,644;426,620" data-composition-crossover="halo" d="M 465 790 L 465 656 Q 465 644 453 644 L 432 644 Q 426 644 426 638 L 426 620" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 465 790 L 465 717 Q 465 705 453 705 L 438 705 Q 426 705 426 693 L 426 620" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="gen" data-edge-to="store" data-edge-label="live state: turns · plan · goal" data-edge-key="27" data-composition-points="465,790;465,705;426,705;426,620" data-composition-crossover="halo" d="M 465 790 L 465 717 Q 465 705 453 705 L 438 705 Q 426 705 426 693 L 426 620" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <path data-edge-from="workspace" data-edge-to="knowledge" data-edge-label="index build · FTS + vectors" data-edge-key="28" data-composition-points="1040,590;1015,590;1015,555;995,555;995,325;880,325;880,130;875,130" d="M 1040 590 L 1027 590 Q 1015 590 1015 578 L 1015 564.6 Q 1015 555 1005.4 555 L 1004.6 555 Q 995 555 995 545.4 L 995 337 Q 995 325 983 325 L 892 325 Q 880 325 880 313 L 880 131.25 Q 880 130 878.75 130 L 875 130" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         <path data-edge-from="research" data-edge-to="knowledge" data-edge-label="ingest sources" data-edge-key="29" data-composition-points="700,820;695,820;695,325;710,325;710,130;715,130" d="M 700 820 L 697.4 820 Q 695 820 695 817.6 L 695 332.2 Q 695 325 702.2 325 L 702.8 325 Q 710 325 710 317.8 L 710 131.25 Q 710 130 711.25 130 L 715 130" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
@@ -2094,8 +2039,8 @@ opened. The complete license is preserved in
           <path data-edge-from="market" data-edge-to="mcp" data-edge-label="install server config" data-edge-key="40" data-composition-points="982,900;982,685;864,685;864,590;840,590" data-composition-crossover="halo" data-composition-independent="true" d="M 982 900 L 982 697 Q 982 685 970 685 L 876 685 Q 864 685 864 673 L 864 596 Q 864 590 858 590 L 840 590" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:41">
-          <path data-graph-role="automatic-crossover-underlay" d="M 890 930 L 642.5 930 Q 630.5 930 630.5 918 L 630.5 656 Q 630.5 644 618.5 644 L 439 644 Q 433 644 433 638 L 433 620" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="market" data-edge-to="store" data-edge-label="catalog · install record · skill files" data-edge-key="41" data-composition-points="890,930;630.5,930;630.5,644;433,644;433,620" data-composition-crossover="halo" data-composition-independent="true" d="M 890 930 L 642.5 930 Q 630.5 930 630.5 918 L 630.5 656 Q 630.5 644 618.5 644 L 439 644 Q 433 644 433 638 L 433 620" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 968 900 L 968 772 Q 968 760 956 760 L 445 760 Q 433 760 433 748 L 433 620" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="market" data-edge-to="store" data-edge-label="catalog · install record · skill files" data-edge-key="41" data-composition-points="968,900;968,760;433,760;433,620" data-composition-crossover="halo" data-composition-independent="true" d="M 968 900 L 968 772 Q 968 760 956 760 L 445 760 Q 433 760 433 748 L 433 620" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:42">
           <path data-graph-role="automatic-crossover-underlay" d="M 259.05 258 L 259.05 330" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -2134,8 +2079,8 @@ opened. The complete license is preserved in
           <path data-edge-from="agentloop" data-edge-to="tools" data-edge-key="62" data-composition-points="482,367;524.4,367;524.4,314;846,314;846,360;870,360" data-composition-crossover="halo" data-composition-independent="true" d="M 482 367 L 512.4 367 Q 524.4 367 524.4 355 L 524.4 326 Q 524.4 314 536.4 314 L 834 314 Q 846 314 846 326 L 846 354 Q 846 360 852 360 L 870 360" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:63">
-          <path data-graph-role="automatic-crossover-underlay" d="M 265 560 L 265 390" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="harness" data-edge-to="gateway" data-edge-key="63" data-composition-points="265,560;265,390" data-composition-crossover="halo" data-composition-independent="true" d="M 265 560 L 265 390" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 272 560 L 272 390" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="harness" data-edge-to="gateway" data-edge-key="63" data-composition-points="272,560;272,390" data-composition-crossover="halo" data-composition-independent="true" d="M 272 560 L 272 390" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:64">
           <path data-graph-role="automatic-crossover-underlay" d="M 784 620 L 784 632.48 Q 784 644 795.52 644 L 855 644 Q 867 644 867 632 L 867 196 Q 867 184 855 184 L 801 184 Q 795 184 795 178 L 795 160" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -2145,13 +2090,16 @@ opened. The complete license is preserved in
           <path data-graph-role="automatic-crossover-underlay" d="M 470 136 L 482.48 136 Q 494 136 494 147.52 L 494 165 Q 494 177 506 177 L 679 177 Q 691 177 691 165 L 691 143 Q 691 137 697 137 L 715 137" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
           <path data-edge-from="router" data-edge-to="knowledge" data-edge-key="65" data-composition-points="470,136;494,136;494,177;691,177;691,137;715,137" data-composition-crossover="halo" data-composition-independent="true" d="M 470 136 L 482.48 136 Q 494 136 494 147.52 L 494 165 Q 494 177 506 177 L 679 177 Q 691 177 691 165 L 691 143 Q 691 137 697 137 L 715 137" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
-        <path data-edge-from="agentloop" data-edge-to="orchestrate" data-edge-label="delegation · teams · jobs" data-edge-key="66" data-composition-points="421,390;421,470;511,470;511,740;81,740;81,790" d="M 421 390 L 421 458 Q 421 470 433 470 L 499 470 Q 511 470 511 482 L 511 728 Q 511 740 499 740 L 93 740 Q 81 740 81 752 L 81 790" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="gateway" data-edge-to="orchestrate" data-edge-label="/api/agents · jobs · teams" data-edge-key="67" data-composition-points="251,390;251,470;345,470;345,690;81,690;81,790" d="M 251 390 L 251 458 Q 251 470 263 470 L 333 470 Q 345 470 345 482 L 345 678 Q 345 690 333 690 L 93 690 Q 81 690 81 702 L 81 790" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <g data-graph-role="automatic-crossover" style="--step:66">
+          <path data-graph-role="automatic-crossover-underlay" d="M 421 390 L 421 524 Q 421 536 409 536 L 264 536 Q 258 536 258 542 L 258 560" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="agentloop" data-edge-to="harness" data-edge-label="checks · visual gate" data-edge-key="66" data-composition-points="421,390;421,536;258,536;258,560" data-composition-crossover="halo" data-composition-independent="true" d="M 421 390 L 421 524 Q 421 536 409 536 L 264 536 Q 258 536 258 542 L 258 560" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        </g>
+        <path data-edge-from="agentloop" data-edge-to="orchestrate" data-edge-label="dispatch · team jobs" data-edge-key="67" data-composition-points="421,390;421,450;685,450;685,880;81,880;81,850;81,850" d="M 421 390 L 421 438 Q 421 450 433 450 L 673 450 Q 685 450 685 462 L 685 868 Q 685 880 673 880 L 93 880 Q 81 880 81 868 L 81 850 L 81 850" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <g data-graph-role="connector-junctions" aria-hidden="true" pointer-events="none">
           <circle data-connector-junction="branch" data-junction-keys="8 9" data-junction-vertex="931 475" data-junction-back="0 1" data-junction-limit="9" cx="931" cy="470.68" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
-          <circle data-connector-junction="branch" data-junction-keys="17 66" data-junction-vertex="421 470" data-junction-back="0 1" data-junction-limit="80" cx="421" cy="458" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
+          <circle data-connector-junction="branch" data-junction-keys="17 66" data-junction-vertex="421 475" data-junction-back="0 1" data-junction-limit="5" cx="421" cy="472.6" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
+          <circle data-connector-junction="branch" data-junction-keys="17 67 66" data-junction-vertex="421 450" data-junction-back="0 1" data-junction-limit="60" cx="421" cy="438" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="branch" data-junction-keys="21 49" data-junction-vertex="495 590" data-junction-back="-1 0" data-junction-limit="35" cx="507" cy="590" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
-          <circle data-connector-junction="branch" data-junction-keys="30 67" data-junction-vertex="251 470" data-junction-back="0 1" data-junction-limit="80" cx="251" cy="458" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="branch" data-junction-keys="31 32 38" data-junction-vertex="355 395" data-junction-back="0 1" data-junction-limit="35" cx="355" cy="383" r="3.2" class="m-dashed" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="branch" data-junction-keys="31 38" data-junction-vertex="695 395" data-junction-back="1 0" data-junction-limit="340" cx="683" cy="395" r="3.2" class="m-dashed" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="branch" data-junction-keys="52 53" data-junction-vertex="330 555" data-junction-back="-1 0" data-junction-limit="345" cx="342" cy="555" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
@@ -2159,20 +2107,20 @@ opened. The complete license is preserved in
           <circle data-connector-junction="branch" data-junction-keys="59 60" data-junction-vertex="825 360" data-junction-back="-1 0" data-junction-limit="35" cx="837" cy="360" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="6 62" data-junction-vertex="846 360" data-junction-back="-1 0" data-junction-limit="24" cx="852" cy="360" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="55 61" data-junction-vertex="505 165" data-junction-back="-1 0" data-junction-limit="35" cx="517" cy="165" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
+          <circle data-connector-junction="merge" data-junction-keys="25 67" data-junction-vertex="81 880" data-junction-back="0 1" data-junction-limit="30" cx="81" cy="868" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="29 51" data-junction-vertex="695 555" data-junction-back="0 1" data-junction-limit="230" cx="695" cy="543" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="47 50 53" data-junction-vertex="330 360" data-junction-back="0 1" data-junction-limit="30" cx="330" cy="348" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="47 54 50 53" data-junction-vertex="315 165" data-junction-back="0 1" data-junction-limit="36" cx="315" cy="153" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="50 53" data-junction-vertex="340 555" data-junction-back="1 0" data-junction-limit="10" cx="335.2" cy="555" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="49 60" data-junction-vertex="485 325" data-junction-back="1 0" data-junction-limit="10" cx="480.2" cy="325" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
           <circle data-connector-junction="merge" data-junction-keys="56 58" data-junction-vertex="160 820" data-junction-back="0 1" data-junction-limit="4" cx="160" cy="818.08" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
-          <circle data-connector-junction="merge" data-junction-keys="66 67" data-junction-vertex="81 740" data-junction-back="0 -1" data-junction-limit="50" cx="81" cy="752" r="3.2" class="m-default" stroke="var(--mask)" stroke-width="3.6" paint-order="stroke"/>
         </g>
 
         <!-- Components -->
-        <g id="node-clients" data-node-id="clients" data-node-label="Client" tabindex="0" role="button" aria-label="Focus Client, WebUI · console · CLI · Mobile, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="WebUI · console · CLI · Mobile" data-node-context="Architecture component" data-node-card="">
-          <title>Client · WebUI · console · CLI · Mobile · Architecture component</title>
+        <g id="node-clients" data-node-id="clients" data-node-label="Client" tabindex="0" role="button" aria-label="Focus Client, WebUI · console · CLI · Mobile, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="WebUI · console · CLI · Mobile" data-node-context="Architecture component" data-node-card=""><title>Client · WebUI · console · CLI · Mobile · Architecture component</title>
+          
           <rect x="20" y="330" width="122" height="60" rx="8" class="c-mask"/>
-          <rect x="20" y="330" width="122" height="60" rx="8" class="c-external" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-18;" stroke-width="1.5"/>
+          <rect x="20" y="330" width="122" height="60" rx="8" class="c-external" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-19;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(29 339) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
@@ -2181,8 +2129,8 @@ opened. The complete license is preserved in
           <text x="26" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="26" dy="-6.5">WebUI · console ·</tspan><tspan x="26" dy="13"> CLI · Mobile</tspan></text>
         </g>
 
-        <g id="node-gateway" data-node-id="gateway" data-node-label="HTTP + SSE Gateway" tabindex="0" role="button" aria-label="Focus HTTP + SSE Gateway, http · https (Bearer), Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="http · https (Bearer)" data-node-context="Architecture component" data-node-card="">
-          <title>HTTP + SSE Gateway · http · https (Bearer) · Architecture component</title>
+        <g id="node-gateway" data-node-id="gateway" data-node-label="HTTP + SSE Gateway" tabindex="0" role="button" aria-label="Focus HTTP + SSE Gateway, http · https (Bearer), Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="http · https (Bearer)" data-node-context="Architecture component" data-node-card=""><title>HTTP + SSE Gateway · http · https (Bearer) · Architecture component</title>
+          
           <rect x="190" y="330" width="122" height="60" rx="8" class="c-mask"/>
           <rect x="190" y="330" width="122" height="60" rx="8" class="c-security" data-animate="node" style="--step: 1; --flow-node-name: archify-relay-node-12;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(197.33333333333334 340.3333333333333) scale(0.5833333333333334)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2193,8 +2141,8 @@ opened. The complete license is preserved in
           <text x="195" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="112"><tspan x="195" dy="-6.5">http · https </tspan><tspan x="195" dy="13">(Bearer)</tspan></text>
         </g>
 
-        <g id="node-agentloop" data-node-id="agentloop" data-node-label="Agent Loop" tabindex="0" role="button" aria-label="Focus Agent Loop, think → act → observe, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="think → act → observe" data-node-context="Architecture component" data-node-card="">
-          <title>Agent Loop · think → act → observe · Architecture component</title>
+        <g id="node-agentloop" data-node-id="agentloop" data-node-label="Agent Loop" tabindex="0" role="button" aria-label="Focus Agent Loop, think → act → observe, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="think → act → observe" data-node-context="Architecture component" data-node-card=""><title>Agent Loop · think → act → observe · Architecture component</title>
+          
           <rect x="360" y="330" width="122" height="60" rx="8" class="c-mask"/>
           <rect x="360" y="330" width="122" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 3; --flow-node-name: archify-relay-node-10;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(369 339) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2204,8 +2152,8 @@ opened. The complete license is preserved in
           <text x="366" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="366" dy="-6.5">think → act </tspan><tspan x="366" dy="13">→ observe</tspan></text>
         </g>
 
-        <g id="node-control" data-node-id="control" data-node-label="Harness Control" tabindex="0" role="button" aria-label="Focus Harness Control, budget · best-of-N, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="budget · best-of-N" data-node-context="Architecture component" data-node-card="">
-          <title>Harness Control · budget · best-of-N · Architecture component</title>
+        <g id="node-control" data-node-id="control" data-node-label="Harness Control" tabindex="0" role="button" aria-label="Focus Harness Control, budget · best-of-N, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="budget · best-of-N" data-node-context="Architecture component" data-node-card=""><title>Harness Control · budget · best-of-N · Architecture component</title>
+          
           <rect x="530" y="330" width="122" height="60" rx="8" class="c-mask"/>
           <rect x="530" y="330" width="122" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-13;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(539 339) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2215,10 +2163,10 @@ opened. The complete license is preserved in
           <text x="536" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="536" dy="-6.5">budget · </tspan><tspan x="536" dy="13">best-of-N</tspan></text>
         </g>
 
-        <g id="node-registry" data-node-id="registry" data-node-label="Tool Registry" tabindex="0" role="button" aria-label="Focus Tool Registry, allowlist · approval, approval &amp; policy gate" aria-pressed="false" data-node-kind="security" data-node-sublabel="allowlist · approval" data-node-context="approval &amp; policy gate" data-node-card="">
-          <title>Tool Registry · allowlist · approval · approval &amp; policy gate</title>
+        <g id="node-registry" data-node-id="registry" data-node-label="Tool Registry" tabindex="0" role="button" aria-label="Focus Tool Registry, allowlist · approval, approval &amp; policy gate" aria-pressed="false" data-node-kind="security" data-node-sublabel="allowlist · approval" data-node-context="approval &amp; policy gate" data-node-card=""><title>Tool Registry · allowlist · approval · approval &amp; policy gate</title>
+          
           <rect x="700" y="330" width="122" height="60" rx="8" class="c-mask"/>
-          <rect x="700" y="330" width="122" height="60" rx="8" class="c-security" data-animate="node" style="--step: 6; --flow-node-name: archify-relay-node-17;" stroke-width="1.5"/>
+          <rect x="700" y="330" width="122" height="60" rx="8" class="c-security" data-animate="node" style="--step: 6; --flow-node-name: archify-relay-node-18;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(709 339) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
@@ -2227,8 +2175,8 @@ opened. The complete license is preserved in
           <text x="706" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="706" dy="-6.5">allowlist · </tspan><tspan x="706" dy="13">approval</tspan></text>
         </g>
 
-        <g id="node-tools" data-node-id="tools" data-node-label="Tool Executor" tabindex="0" role="button" aria-label="Focus Tool Executor, fs · git · web · sessions, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="fs · git · web · sessions" data-node-context="Architecture component" data-node-card="">
-          <title>Tool Executor · fs · git · web · sessions · Architecture component</title>
+        <g id="node-tools" data-node-id="tools" data-node-label="Tool Executor" tabindex="0" role="button" aria-label="Focus Tool Executor, fs · git · web · sessions, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="fs · git · web · sessions" data-node-context="Architecture component" data-node-card=""><title>Tool Executor · fs · git · web · sessions · Architecture component</title>
+          
           <rect x="870" y="330" width="122" height="60" rx="8" class="c-mask"/>
           <rect x="870" y="330" width="122" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 7; --flow-node-name: archify-relay-node-11;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(879 339) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2238,8 +2186,8 @@ opened. The complete license is preserved in
           <text x="876" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="876" dy="-6.5">fs · git · </tspan><tspan x="876" dy="13">web · sessions</tspan></text>
         </g>
 
-        <g id="node-sandbox" data-node-id="sandbox" data-node-label="Sandbox" tabindex="0" role="button" aria-label="Focus Sandbox, docker · bwrap · nsjail, sandbox isolation" aria-pressed="false" data-node-kind="security" data-node-sublabel="docker · bwrap · nsjail" data-node-context="sandbox isolation" data-node-card="">
-          <title>Sandbox · docker · bwrap · nsjail · sandbox isolation</title>
+        <g id="node-sandbox" data-node-id="sandbox" data-node-label="Sandbox" tabindex="0" role="button" aria-label="Focus Sandbox, docker · bwrap · nsjail, sandbox isolation" aria-pressed="false" data-node-kind="security" data-node-sublabel="docker · bwrap · nsjail" data-node-context="sandbox isolation" data-node-card=""><title>Sandbox · docker · bwrap · nsjail · sandbox isolation</title>
+          
           <rect x="1040" y="330" width="122" height="60" rx="8" class="c-mask"/>
           <rect x="1040" y="330" width="122" height="60" rx="8" class="c-security" data-animate="node" style="--step: 8; --flow-node-name: archify-relay-node-25;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(1049 339) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2250,8 +2198,8 @@ opened. The complete license is preserved in
           <text x="1046" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="1046" dy="-6.5">docker · </tspan><tspan x="1046" dy="13">bwrap · nsjail</tspan></text>
         </g>
 
-        <g id="node-observe" data-node-id="observe" data-node-label="Observability" tabindex="0" role="button" aria-label="Focus Observability, metrics · OTel · trace tree, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="metrics · OTel · trace tree" data-node-context="Architecture component" data-node-card="">
-          <title>Observability · metrics · OTel · trace tree · Architecture component</title>
+        <g id="node-observe" data-node-id="observe" data-node-label="Observability" tabindex="0" role="button" aria-label="Focus Observability, metrics · OTel · trace tree, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="metrics · OTel · trace tree" data-node-context="Architecture component" data-node-card=""><title>Observability · metrics · OTel · trace tree · Architecture component</title>
+          
           <rect x="190" y="100" width="122" height="58" rx="8" class="c-mask"/>
           <rect x="190" y="100" width="122" height="58" rx="8" class="c-external" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-15;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(199 108) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2262,8 +2210,8 @@ opened. The complete license is preserved in
           <text x="196" y="141" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="110"><tspan x="196" dy="-6.5">metrics · OTel · </tspan><tspan x="196" dy="13">trace tree</tspan></text>
         </g>
 
-        <g id="node-router" data-node-id="router" data-node-label="LLM Router" tabindex="0" role="button" aria-label="Focus LLM Router, local + hosted, Architecture component" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="local + hosted" data-node-context="Architecture component" data-node-card="">
-          <title>LLM Router · local + hosted · Architecture component</title>
+        <g id="node-router" data-node-id="router" data-node-label="LLM Router" tabindex="0" role="button" aria-label="Focus LLM Router, local + hosted, Architecture component" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="local + hosted" data-node-context="Architecture component" data-node-card=""><title>LLM Router · local + hosted · Architecture component</title>
+          
           <rect x="330" y="100" width="140" height="58" rx="8" class="c-mask"/>
           <rect x="330" y="100" width="140" height="58" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-9;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(339 123) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2273,8 +2221,8 @@ opened. The complete license is preserved in
           <text x="359" y="141" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="105">local + hosted</text>
         </g>
 
-        <g id="node-prompt" data-node-id="prompt" data-node-label="Prompt Assembly" tabindex="0" role="button" aria-label="Focus Prompt Assembly, self · tools · rules · skills · mem · todo, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="self · tools · rules · skills · mem · todo" data-node-context="Architecture component" data-node-card="">
-          <title>Prompt Assembly · self · tools · rules · skills · mem · todo · Architecture component</title>
+        <g id="node-prompt" data-node-id="prompt" data-node-label="Prompt Assembly" tabindex="0" role="button" aria-label="Focus Prompt Assembly, self · tools · rules · skills · mem · todo, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="self · tools · rules · skills · mem · todo" data-node-context="Architecture component" data-node-card=""><title>Prompt Assembly · self · tools · rules · skills · mem · todo · Architecture component</title>
+          
           <rect x="510" y="100" width="176" height="58" rx="8" class="c-mask"/>
           <rect x="510" y="100" width="176" height="58" rx="8" class="c-backend" data-animate="node" style="--step: 11; --flow-node-name: archify-relay-node-5;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(519 108) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2284,8 +2232,8 @@ opened. The complete license is preserved in
           <text x="516" y="141" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="164"><tspan x="516" dy="-6.5">self · tools · rules · </tspan><tspan x="516" dy="13">skills · mem · todo</tspan></text>
         </g>
 
-        <g id="node-hooks" data-node-id="hooks" data-node-label="Hooks gate" tabindex="0" role="button" aria-label="Focus Hooks gate, Pre/PostToolUse · Stop, hooks gate" aria-pressed="false" data-node-kind="security" data-node-sublabel="Pre/PostToolUse · Stop" data-node-context="hooks gate" data-node-card="">
-          <title>Hooks gate · Pre/PostToolUse · Stop · hooks gate</title>
+        <g id="node-hooks" data-node-id="hooks" data-node-label="Hooks gate" tabindex="0" role="button" aria-label="Focus Hooks gate, Pre/PostToolUse · Stop, hooks gate" aria-pressed="false" data-node-kind="security" data-node-sublabel="Pre/PostToolUse · Stop" data-node-context="hooks gate" data-node-card=""><title>Hooks gate · Pre/PostToolUse · Stop · hooks gate</title>
+          
           <rect x="900" y="100" width="136" height="58" rx="8" class="c-mask"/>
           <rect x="900" y="100" width="136" height="58" rx="8" class="c-security" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-27;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(909 108) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2296,8 +2244,8 @@ opened. The complete license is preserved in
           <text x="906" y="141" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="124"><tspan x="906" dy="-6.5">Pre/PostToolUse · </tspan><tspan x="906" dy="13">Stop</tspan></text>
         </g>
 
-        <g id="node-store" data-node-id="store" data-node-label="Harness state" tabindex="0" role="button" aria-label="Focus Harness state, sessions · graph · memory, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="sessions · graph · memory" data-node-context="Architecture component" data-node-card="">
-          <title>Harness state · sessions · graph · memory · Architecture component</title>
+        <g id="node-store" data-node-id="store" data-node-label="Harness state" tabindex="0" role="button" aria-label="Focus Harness state, sessions · graph · memory, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="sessions · graph · memory" data-node-context="Architecture component" data-node-card=""><title>Harness state · sessions · graph · memory · Architecture component</title>
+          
           <rect x="360" y="560" width="132" height="60" rx="8" class="c-mask"/>
           <rect x="360" y="560" width="132" height="60" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-7;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(369 569) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2308,8 +2256,8 @@ opened. The complete license is preserved in
           <text x="366" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="120"><tspan x="366" dy="-6.5">sessions · </tspan><tspan x="366" dy="13">graph · memory</tspan></text>
         </g>
 
-        <g id="node-evolve" data-node-id="evolve" data-node-label="Self-Evolution" tabindex="0" role="button" aria-label="Focus Self-Evolution, mine · draft · promote · judge, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="mine · draft · promote · judge" data-node-context="Architecture component" data-node-card="">
-          <title>Self-Evolution · mine · draft · promote · judge · Architecture component</title>
+        <g id="node-evolve" data-node-id="evolve" data-node-label="Self-Evolution" tabindex="0" role="button" aria-label="Focus Self-Evolution, mine · draft · promote · judge, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="mine · draft · promote · judge" data-node-context="Architecture component" data-node-card=""><title>Self-Evolution · mine · draft · promote · judge · Architecture component</title>
+          
           <rect x="530" y="560" width="140" height="60" rx="8" class="c-mask"/>
           <rect x="530" y="560" width="140" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-24;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(539 569) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2319,8 +2267,8 @@ opened. The complete license is preserved in
           <text x="536" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="128"><tspan x="536" dy="-6.5">mine · draft · </tspan><tspan x="536" dy="13">promote · judge</tspan></text>
         </g>
 
-        <g id="node-mcp" data-node-id="mcp" data-node-label="MCP Bridge" tabindex="0" role="button" aria-label="Focus MCP Bridge, external ↔ harness, Architecture component" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="external ↔ harness" data-node-context="Architecture component" data-node-card="">
-          <title>MCP Bridge · external ↔ harness · Architecture component</title>
+        <g id="node-mcp" data-node-id="mcp" data-node-label="MCP Bridge" tabindex="0" role="button" aria-label="Focus MCP Bridge, external ↔ harness, Architecture component" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="external ↔ harness" data-node-context="Architecture component" data-node-card=""><title>MCP Bridge · external ↔ harness · Architecture component</title>
+          
           <rect x="700" y="560" width="140" height="60" rx="8" class="c-mask"/>
           <rect x="700" y="560" width="140" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-6;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(709 584) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2333,8 +2281,8 @@ opened. The complete license is preserved in
           <text x="729" y="602" class="t-muted" font-size="9" text-anchor="start" data-card-width="105">external ↔ harness</text>
         </g>
 
-        <g id="node-workspace" data-node-id="workspace" data-node-label="Session workspace" tabindex="0" role="button" aria-label="Focus Session workspace, project folder · files, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="project folder · files" data-node-context="Architecture component" data-node-card="">
-          <title>Session workspace · project folder · files · Architecture component</title>
+        <g id="node-workspace" data-node-id="workspace" data-node-label="Session workspace" tabindex="0" role="button" aria-label="Focus Session workspace, project folder · files, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="project folder · files" data-node-context="Architecture component" data-node-card=""><title>Session workspace · project folder · files · Architecture component</title>
+          
           <rect x="1040" y="560" width="140" height="60" rx="8" class="c-mask"/>
           <rect x="1040" y="560" width="140" height="60" rx="8" class="c-database" data-animate="node" style="--step: 9; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1049 569) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2345,10 +2293,10 @@ opened. The complete license is preserved in
           <text x="1046" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="128"><tspan x="1046" dy="-6.5">project </tspan><tspan x="1046" dy="13">folder · files</tspan></text>
         </g>
 
-        <g id="node-orchestrate" data-node-id="orchestrate" data-node-label="Orchestration" tabindex="0" role="button" aria-label="Focus Orchestration, teams · jobs · session jobs · roles, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="teams · jobs · session jobs · roles" data-node-context="Architecture component" data-node-card="">
-          <title>Orchestration · teams · jobs · session jobs · roles · Architecture component</title>
+        <g id="node-orchestrate" data-node-id="orchestrate" data-node-label="Orchestration" tabindex="0" role="button" aria-label="Focus Orchestration, teams · jobs · session jobs · roles, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="teams · jobs · session jobs · roles" data-node-context="Architecture component" data-node-card=""><title>Orchestration · teams · jobs · session jobs · roles · Architecture component</title>
+          
           <rect x="6" y="790" width="150" height="60" rx="8" class="c-mask"/>
-          <rect x="6" y="790" width="150" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-16;" stroke-width="1.5"/>
+          <rect x="6" y="790" width="150" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-17;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(15 799) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g></g>
@@ -2356,8 +2304,8 @@ opened. The complete license is preserved in
           <text x="12" y="832" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="138"><tspan x="12" dy="-6.5">teams · jobs · </tspan><tspan x="12" dy="13">session jobs · roles</tspan></text>
         </g>
 
-        <g id="node-knowledge" data-node-id="knowledge" data-node-label="Knowledge &amp; index" tabindex="0" role="button" aria-label="Focus Knowledge &amp; index, FTS · vectors · rerank, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="FTS · vectors · rerank" data-node-context="Architecture component" data-node-card="">
-          <title>Knowledge &amp; index · FTS · vectors · rerank · Architecture component</title>
+        <g id="node-knowledge" data-node-id="knowledge" data-node-label="Knowledge &amp; index" tabindex="0" role="button" aria-label="Focus Knowledge &amp; index, FTS · vectors · rerank, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="FTS · vectors · rerank" data-node-context="Architecture component" data-node-card=""><title>Knowledge &amp; index · FTS · vectors · rerank · Architecture component</title>
+          
           <rect x="715" y="100" width="160" height="60" rx="8" class="c-mask"/>
           <rect x="715" y="100" width="160" height="60" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-8;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(724 115.5) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2368,8 +2316,8 @@ opened. The complete license is preserved in
           <text x="721" y="142" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="148">FTS · vectors · rerank</text>
         </g>
 
-        <g id="node-matrix" data-node-id="matrix" data-node-label="Matrix Runtime" tabindex="0" role="button" aria-label="Focus Matrix Runtime, dynamic code · forge, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="dynamic code · forge" data-node-context="Architecture component" data-node-card="">
-          <title>Matrix Runtime · dynamic code · forge · Architecture component</title>
+        <g id="node-matrix" data-node-id="matrix" data-node-label="Matrix Runtime" tabindex="0" role="button" aria-label="Focus Matrix Runtime, dynamic code · forge, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="dynamic code · forge" data-node-context="Architecture component" data-node-card=""><title>Matrix Runtime · dynamic code · forge · Architecture component</title>
+          
           <rect x="870" y="560" width="140" height="60" rx="8" class="c-mask"/>
           <rect x="870" y="560" width="140" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 10; --flow-node-name: archify-relay-node-26;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(879 569) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2379,10 +2327,10 @@ opened. The complete license is preserved in
           <text x="876" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="128"><tspan x="876" dy="-6.5">dynamic </tspan><tspan x="876" dy="13">code · forge</tspan></text>
         </g>
 
-        <g id="node-harness" data-node-id="harness" data-node-label="Harness runner" tabindex="0" role="button" aria-label="Focus Harness runner, checks · execution · cycle, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="checks · execution · cycle" data-node-context="Architecture component" data-node-card="">
-          <title>Harness runner · checks · execution · cycle · Architecture component</title>
+        <g id="node-harness" data-node-id="harness" data-node-label="Harness runner" tabindex="0" role="button" aria-label="Focus Harness runner, checks · execution · cycle, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="checks · execution · cycle" data-node-context="Architecture component" data-node-card=""><title>Harness runner · checks · execution · cycle · Architecture component</title>
+          
           <rect x="166" y="560" width="170" height="60" rx="8" class="c-mask"/>
-          <rect x="166" y="560" width="170" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-19;" stroke-width="1.5"/>
+          <rect x="166" y="560" width="170" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-16;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(175 569) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g></g>
@@ -2390,8 +2338,8 @@ opened. The complete license is preserved in
           <text x="172" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="158"><tspan x="172" dy="-6.5">checks · </tspan><tspan x="172" dy="13">execution · cycle</tspan></text>
         </g>
 
-        <g id="node-research" data-node-id="research" data-node-label="Research pipeline" tabindex="0" role="button" aria-label="Focus Research pipeline, multi-round · web-grounded, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="multi-round · web-grounded" data-node-context="Architecture component" data-node-card="">
-          <title>Research pipeline · multi-round · web-grounded · Architecture component</title>
+        <g id="node-research" data-node-id="research" data-node-label="Research pipeline" tabindex="0" role="button" aria-label="Focus Research pipeline, multi-round · web-grounded, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="multi-round · web-grounded" data-node-context="Architecture component" data-node-card=""><title>Research pipeline · multi-round · web-grounded · Architecture component</title>
+          
           <rect x="700" y="790" width="170" height="60" rx="8" class="c-mask"/>
           <rect x="700" y="790" width="170" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-20;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(709 799) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2401,8 +2349,8 @@ opened. The complete license is preserved in
           <text x="706" y="832" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="158"><tspan x="706" dy="-6.5">multi-round · </tspan><tspan x="706" dy="13">web-grounded</tspan></text>
         </g>
 
-        <g id="node-gen" data-node-id="gen" data-node-label="Generated surfaces" tabindex="0" role="button" aria-label="Focus Generated surfaces, generate controls · surfaces, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="generate controls · surfaces" data-node-context="Architecture component" data-node-card="">
-          <title>Generated surfaces · generate controls · surfaces · Architecture component</title>
+        <g id="node-gen" data-node-id="gen" data-node-label="Generated surfaces" tabindex="0" role="button" aria-label="Focus Generated surfaces, generate controls · surfaces, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="generate controls · surfaces" data-node-context="Architecture component" data-node-card=""><title>Generated surfaces · generate controls · surfaces · Architecture component</title>
+          
           <rect x="380" y="790" width="170" height="60" rx="8" class="c-mask"/>
           <rect x="380" y="790" width="170" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-14;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(389 799) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2412,8 +2360,8 @@ opened. The complete license is preserved in
           <text x="386" y="832" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="158"><tspan x="386" dy="-6.5">generate </tspan><tspan x="386" dy="13">controls · surfaces</tspan></text>
         </g>
 
-        <g id="node-orbit" data-node-id="orbit" data-node-label="Control deck (Orbit)" tabindex="0" role="button" aria-label="Focus Control deck (Orbit), constellation · dispatch, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="constellation · dispatch" data-node-context="Architecture component" data-node-card="">
-          <title>Control deck (Orbit) · constellation · dispatch · Architecture component</title>
+        <g id="node-orbit" data-node-id="orbit" data-node-label="Control deck (Orbit)" tabindex="0" role="button" aria-label="Focus Control deck (Orbit), constellation · dispatch, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="constellation · dispatch" data-node-context="Architecture component" data-node-card=""><title>Control deck (Orbit) · constellation · dispatch · Architecture component</title>
+          
           <rect x="6" y="1010" width="150" height="60" rx="8" class="c-mask"/>
           <rect x="6" y="1010" width="150" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-23;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(15 1019) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2423,8 +2371,8 @@ opened. The complete license is preserved in
           <text x="12" y="1052" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="138"><tspan x="12" dy="-6.5">constellation · </tspan><tspan x="12" dy="13">dispatch</tspan></text>
         </g>
 
-        <g id="node-integrations" data-node-id="integrations" data-node-label="Integrations" tabindex="0" role="button" aria-label="Focus Integrations, Paperclip adapter · bot, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Paperclip adapter · bot" data-node-context="Architecture component" data-node-card="">
-          <title>Integrations · Paperclip adapter · bot · Architecture component</title>
+        <g id="node-integrations" data-node-id="integrations" data-node-label="Integrations" tabindex="0" role="button" aria-label="Focus Integrations, Paperclip adapter · bot, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Paperclip adapter · bot" data-node-context="Architecture component" data-node-card=""><title>Integrations · Paperclip adapter · bot · Architecture component</title>
+          
           <rect x="6" y="560" width="150" height="60" rx="8" class="c-mask"/>
           <rect x="6" y="560" width="150" height="60" rx="8" class="c-external" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-21;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(15 569) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2435,8 +2383,8 @@ opened. The complete license is preserved in
           <text x="12" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="138"><tspan x="12" dy="-6.5">Paperclip </tspan><tspan x="12" dy="13">adapter · bot</tspan></text>
         </g>
 
-        <g id="node-market" data-node-id="market" data-node-label="Marketplace" tabindex="0" role="button" aria-label="Focus Marketplace, catalogue · digest · install, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="catalogue · digest · install" data-node-context="Architecture component" data-node-card="">
-          <title>Marketplace · catalogue · digest · install · Architecture component</title>
+        <g id="node-market" data-node-id="market" data-node-label="Marketplace" tabindex="0" role="button" aria-label="Focus Marketplace, catalogue · digest · install, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="catalogue · digest · install" data-node-context="Architecture component" data-node-card=""><title>Marketplace · catalogue · digest · install · Architecture component</title>
+          
           <rect x="890" y="900" width="170" height="60" rx="8" class="c-mask"/>
           <rect x="890" y="900" width="170" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(899 909) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2446,8 +2394,8 @@ opened. The complete license is preserved in
           <text x="896" y="942" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="158"><tspan x="896" dy="-6.5">catalogue · </tspan><tspan x="896" dy="13">digest · install</tspan></text>
         </g>
 
-        <g id="node-registries" data-node-id="registries" data-node-label="MCP registry &amp; ClawHub" tabindex="0" role="button" aria-label="Focus MCP registry &amp; ClawHub, pub. registry · clawhub.ai, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="pub. registry · clawhub.ai" data-node-context="Architecture component" data-node-card="">
-          <title>MCP registry &amp; ClawHub · pub. registry · clawhub.ai · Architecture component</title>
+        <g id="node-registries" data-node-id="registries" data-node-label="MCP registry &amp; ClawHub" tabindex="0" role="button" aria-label="Focus MCP registry &amp; ClawHub, pub. registry · clawhub.ai, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="pub. registry · clawhub.ai" data-node-context="Architecture component" data-node-card=""><title>MCP registry &amp; ClawHub · pub. registry · clawhub.ai · Architecture component</title>
+          
           <rect x="890" y="1010" width="170" height="60" rx="8" class="c-mask"/>
           <rect x="890" y="1010" width="170" height="60" rx="8" class="c-external" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(899 1019) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2458,8 +2406,8 @@ opened. The complete license is preserved in
           <text x="896" y="1052" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="158"><tspan x="896" dy="-6.5">pub. registry · </tspan><tspan x="896" dy="13">clawhub.ai</tspan></text>
         </g>
 
-        <g id="node-telegram" data-node-id="telegram" data-node-label="Telegram channel" tabindex="0" role="button" aria-label="Focus Telegram channel, DM → session · long-poll, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="DM → session · long-poll" data-node-context="Architecture component" data-node-card="">
-          <title>Telegram channel · DM → session · long-poll · Architecture component</title>
+        <g id="node-telegram" data-node-id="telegram" data-node-label="Telegram channel" tabindex="0" role="button" aria-label="Focus Telegram channel, DM → session · long-poll, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="DM → session · long-poll" data-node-context="Architecture component" data-node-card=""><title>Telegram channel · DM → session · long-poll · Architecture component</title>
+          
           <rect x="176" y="200" width="150" height="58" rx="8" class="c-mask"/>
           <rect x="176" y="200" width="150" height="58" rx="8" class="c-external" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-22;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(185 208) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2470,8 +2418,8 @@ opened. The complete license is preserved in
           <text x="182" y="241" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="138"><tspan x="182" dy="-6.5">DM → session · </tspan><tspan x="182" dy="13">long-poll</tspan></text>
         </g>
 
-        <g id="node-sourcecontrol" data-node-id="sourcecontrol" data-node-label="Source Control" tabindex="0" role="button" aria-label="Focus Source Control, status · diff · commit, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="status · diff · commit" data-node-context="Architecture component" data-node-card="">
-          <title>Source Control · status · diff · commit · Architecture component</title>
+        <g id="node-sourcecontrol" data-node-id="sourcecontrol" data-node-label="Source Control" tabindex="0" role="button" aria-label="Focus Source Control, status · diff · commit, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="status · diff · commit" data-node-context="Architecture component" data-node-card=""><title>Source Control · status · diff · commit · Architecture component</title>
+          
           <rect x="1040" y="660" width="150" height="58" rx="8" class="c-mask"/>
           <rect x="1040" y="660" width="150" height="58" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-1;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1049 668) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2481,8 +2429,8 @@ opened. The complete license is preserved in
           <text x="1046" y="701" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="138"><tspan x="1046" dy="-6.5">status · </tspan><tspan x="1046" dy="13">diff · commit</tspan></text>
         </g>
 
-        <g id="node-documents" data-node-id="documents" data-node-label="Plan &amp; spec documents" tabindex="0" role="button" aria-label="Focus Plan &amp; spec documents, approve (content) · implement (write), Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="approve (content) · implement (write)" data-node-context="Architecture component" data-node-card="">
-          <title>Plan &amp; spec documents · approve (content) · implement (write) · Architecture component</title>
+        <g id="node-documents" data-node-id="documents" data-node-label="Plan &amp; spec documents" tabindex="0" role="button" aria-label="Focus Plan &amp; spec documents, approve (content) · implement (write), Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="approve (content) · implement (write)" data-node-context="Architecture component" data-node-card=""><title>Plan &amp; spec documents · approve (content) · implement (write) · Architecture component</title>
+          
           <rect x="510" y="14" width="176" height="58" rx="8" class="c-mask"/>
           <rect x="510" y="14" width="176" height="58" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-2;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(519 22) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2492,8 +2440,8 @@ opened. The complete license is preserved in
           <text x="516" y="55" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="164"><tspan x="516" dy="-6.5">approve (content) · </tspan><tspan x="516" dy="13">implement (write)</tspan></text>
         </g>
 
-        <g id="node-watchdog" data-node-id="watchdog" data-node-label="Watchdog" tabindex="0" role="button" aria-label="Focus Watchdog, rollback safety net, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="rollback safety net" data-node-context="Architecture component" data-node-card="">
-          <title>Watchdog · rollback safety net · Architecture component</title>
+        <g id="node-watchdog" data-node-id="watchdog" data-node-label="Watchdog" tabindex="0" role="button" aria-label="Focus Watchdog, rollback safety net, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="rollback safety net" data-node-context="Architecture component" data-node-card=""><title>Watchdog · rollback safety net · Architecture component</title>
+          
           <rect x="20" y="20" width="122" height="60" rx="8" class="c-mask"/>
           <rect x="20" y="20" width="122" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
           <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(29 29) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
@@ -2601,8 +2549,8 @@ opened. The complete license is preserved in
           <text x="169.5" y="404" class="t-edge-default" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">bearer POST-SSE :8790</text>
         </g>
         <g data-edge-from="orchestrate" data-edge-to="store" data-edge-label="agents.json · jobs.json" data-edge-key="24">
-          <rect x="189.8" y="624" width="120.39999999999999" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
-          <text x="250" y="634" class="t-edge-default" font-size="10" font-weight="500" textLength="116.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">agents.json · jobs.json</text>
+          <rect x="189.8" y="665" width="120.39999999999999" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
+          <text x="250" y="675" class="t-edge-default" font-size="10" font-weight="500" textLength="116.39999999999999" lengthAdjust="spacingAndGlyphs" text-anchor="middle">agents.json · jobs.json</text>
         </g>
         <g data-edge-from="orbit" data-edge-to="orchestrate" data-edge-label="dispatch goal · subjobs" data-edge-key="25">
           <rect x="87.80000000000001" y="918" width="120.39999999999999" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
@@ -2669,8 +2617,8 @@ opened. The complete license is preserved in
           <text x="923" y="675" class="t-edge-default" font-size="10" font-weight="500" textLength="106.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">install server config</text>
         </g>
         <g data-edge-from="market" data-edge-to="store" data-edge-label="catalog · install record · skill files" data-edge-key="41">
-          <rect x="534.3" y="767" width="192.4" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
-          <text x="630.5" y="777" class="t-edge-default" font-size="10" font-weight="500" textLength="188.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">catalog · install record · skill files</text>
+          <rect x="604.3" y="740" width="192.4" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
+          <text x="700.5" y="750" class="t-edge-default" font-size="10" font-weight="500" textLength="188.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">catalog · install record · skill files</text>
         </g>
         <g data-edge-from="telegram" data-edge-to="gateway" data-edge-label="DM → turn" data-edge-key="42">
           <rect x="259.85" y="270" width="53.199999999999996" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
@@ -2708,13 +2656,13 @@ opened. The complete license is preserved in
 
 
 
-        <g data-edge-from="agentloop" data-edge-to="orchestrate" data-edge-label="delegation · teams · jobs" data-edge-key="66">
-          <rect x="455" y="690" width="130" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
-          <text x="520" y="700" class="t-edge-default" font-size="10" font-weight="500" textLength="126" lengthAdjust="spacingAndGlyphs" text-anchor="middle">delegation · teams · jobs</text>
+        <g data-edge-from="agentloop" data-edge-to="harness" data-edge-label="checks · visual gate" data-edge-key="66">
+          <rect x="286.5" y="516" width="106" height="14" rx="7" class="c-mask c-pill c-pill-dashed"/>
+          <text x="339.5" y="526" class="t-edge-dashed" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">checks · visual gate</text>
         </g>
-        <g data-edge-from="gateway" data-edge-to="orchestrate" data-edge-label="/api/agents · jobs · teams" data-edge-key="67">
-          <rect x="287.6" y="640" width="134.8" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
-          <text x="355" y="650" class="t-edge-default" font-size="10" font-weight="500" textLength="130.8" lengthAdjust="spacingAndGlyphs" text-anchor="middle">/api/agents · jobs · teams</text>
+        <g data-edge-from="agentloop" data-edge-to="orchestrate" data-edge-label="dispatch · team jobs" data-edge-key="67">
+          <rect x="500" y="430" width="106" height="14" rx="7" class="c-mask c-pill c-pill-default"/>
+          <text x="553" y="440" class="t-edge-default" font-size="10" font-weight="500" textLength="102" lengthAdjust="spacingAndGlyphs" text-anchor="middle">dispatch · team jobs</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->

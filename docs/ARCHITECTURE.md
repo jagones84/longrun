@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=4bd03d4a date=2027-01-01 -->
+<!-- arch-stamp: commit=6b7c29b9 date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -605,7 +605,17 @@ Layout (2026-11-20), by runtime role:
   records the look and `config/docs.yaml` `doc_review.generated` exempts derived files).
   `verdict()` accepts the UNION of viewer-named evidence rows inside the TTL, so four
   artifacts each looked at separately are covered, while a row with NO viewer is still
-  refused — that row is a record that nobody watched the render (pin `5ef1d8c394d2`).
+  refused — that row is a record that nobody watched the render (pin `5ef1d8c394d2`);
+  its refusal names the fix: pin `roles.vision` in `config/routing.yaml` (the vision
+  role added 2027-01-01 alongside the union verdict) and re-run `visual_verify`.
+* `agent/agent.py` batch lane — every `batch` item is validated BEFORE any of them runs
+  (2027-01-01): a top-level harness action inside `calls` refuses the WHOLE batch, naming
+  the item index and the correct shape, instead of being dropped silently while its tool
+  siblings ran.
+* `model/rllm.py` offline predicate — `LONGRUN_OFFLINE=1` forbids a SOCKET, not a question
+  asked of a test double: `_offline()` is `_env_offline() and _STUB_DEPTH == 0`, and a pin
+  that replaces the opener declares it explicitly with `stubbed_network()` (never inferred
+  from the opener's identity, which a logging wrapper could defeat) (2027-01-01).
 * `harness/domain_adapter.py` — the GEPA genotype of arXiv:2611.25380: a
   domain-scoped adapter over named fields (`system_prompt`, `tool_schema`,
   `skill`, `exemplar`, `planning`), composition with recorded right-biased
@@ -691,7 +701,7 @@ in `autodebug_register.py`, no second reader). CLASSIFY: every entry carries a s
 best-effort value at filing time (`failure_mode_source: deterministic`, the caller passes the
 mode it KNOWS: `failed-repeat`→`tool_error`, the repeat/read-loop lanes→`step_repetition`,
 `unreported`→`incomplete_verification`; a legacy entry falls back to a text classifier), the
-janitor may refine it, and an out-of-enum value is a finding; the read COUNTS them
+janitor may refine it, and an out-of-enum value is a finding — filing coerces an out-of-enum `failure_mode` to `other` fail-closed (`agent.py` `_register_autodebug_crossing` validates against `checks/autodebug_register.FAILURE_MODES`, with the same list inlined as fallback; the strict checker finding prints the members) (2027-01-01); the read COUNTS them
 (`failure_mode_distribution`, dominant modes first — triage follows the dominant class). EVIDENCE-
 GATED CLOSURE: `--strict` also exits `1` when a `--FIXED` entry pins a test id that resolves to
 NO file on disk, or records a `prediction_outcome:` that is not `verified`. DETERMINISM
@@ -1035,7 +1045,7 @@ edits the harness only INSIDE that tree, runs the battery there, `commit`s it
 `evo(<name>): <summary>` + a `Changes:` list + `Why:` + an Experiment/Base
 trailer), `review`s it (a GitLens-level read: history, per-file diff, risk
 signals — run BEFORE the merge), then `merge` lands it on the integration branch
-(`Experimental-Refactor`, `--no-ff`, optional push) or `abandon` removes it.
+(`Experimental-Refactor`, `--no-ff`, optional push) or `abandon` removes it. `abandon` is fail-closed (2027-01-01): it judges unmerged commits (`rev-list <current>..<branch>`) BEFORE removing anything — a detached HEAD, a git failure, or any unmerged commit refuses the abandon by name, so a branch with work is never deleted out from under its owner.
 `merge` lands any branch — an `evo/<name>` experiment or a FOREIGN branch
 (`fix/*`, `auto/*`, any existing ref, passed by full name) — under the same
 gates (dry-run, loss-risk, undefined-names, restore tag, test oracle; the
@@ -1632,7 +1642,7 @@ Delete the overlay to revert to shipped defaults.
 | What the panel edits | Overlay (gitignored) — the ONLY file a save writes |
 |---|---|
 | Compaction policy | `config/compaction.local.yaml` (`model/compaction_config.py`) |
-| Routing (roles incl. per-role sampling temperature, fallbacks, cost lock) | `<data>/routing.overlay.yaml` (`model/routing.py`) |
+| Routing (roles incl. per-role sampling temperature, fallbacks, cost lock) | `<data>/routing.overlay.yaml` (`model/routing.py`); the form's role list is the UNION of the live roles and the SHIPPED `config/routing.yaml` roles, so a role shadowed by a gitignored `routing.local.yaml` (e.g. `vision`) keeps its fields (`core/settings.py` `_routingsections`) |
 | Subagents (caps, role briefs) | `<data>/subagents.overlay.yaml` (`agent/subagent.py`) |
 | Indexing / knowledge | `<data>/index.overlay.yaml` (`memory/indexcfg.py`) |
 | Decision layer, trace policy, jobs | `<data>/{decisions,trace_policy,jobs}.overlay.yaml` |
@@ -1709,6 +1719,8 @@ effective values and NEVER merges a file itself; the routines editor encodes
 a preset into a cron string for its form controls while the backend scheduler
 interprets it; the model menu repairs a session's vanished model pick by
 choosing from the backend catalogue and POSTing the choice back to the API.
+
+Two settings sections landed 2027-01-01 with live readers, not just forms (`core/settings.py`): **Turn-side image preparation** (`config/images.yaml`, Models panel — long-side cap, JPEG quality, attach cap, scaler binary/timeout; saved to a sparse overlay and re-read via `imageprep.cfg(reload=True)`, and the index section gained `image_caption_max_tokens`, the vision caption budget) and **Document review (Doc Keeper)** (`config/docs.yaml` `doc_review.*`, Harness panel — threshold, cron, register, perimeter/generated/excluded; saved to `config/docs.local.yaml` and merged over the shipped file by `core/docreview.py::_docs_doc` on every read, so the form shows and edits the LIVE contract). The tool heartbeat is likewise one line replaced in place (2027-01-01, `webui/assets/app/04-toolcards.js`): a beat never stacks a duplicate 'still running' line, the log element is null-guarded and the beat is `aria-hidden` rather than an assertive live region.
 
 ## Scope and non-goals
 
@@ -2075,7 +2087,11 @@ cadence are `config/docs.yaml` `doc_review`; the verdict logic is
 recurring owner the `doc-keeper` routine (`src/longrun/orchestrate/doc_keeper.py`).
 Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
 (the defect the checker exists for), `missing-stamp`, `unknown-distance`;
-generated files (the inventory HTML) are exempt. Surfaced as the
+generated files (the inventory HTML) are exempt. The drift distance is NOT the raw
+commit count: `commits_map` (`core/docreview.py`) counts the commits in `base..HEAD`
+that TOUCH a perimeter file, so a merge that never touches the docs cannot make a
+just-landed round read `stale` (autodebug 20270101-0450; pin
+`d326fb635b30`), and generated files are excluded from that count too. Surfaced as the
 `docs.stamp_unreviewed`, `docs.review_overdue` and `docs.never_reviewed`
 diagnostics. A re-stamp also HEALS a stamp comment that landed above the document
 prolog (an XML declaration or a DOCTYPE declaration): `_prolog_end`/`_stamp_after_prolog` in
@@ -2085,7 +2101,9 @@ every later restamp (pin `8c4f2b71d9ae`). The heal is GATED on the file kind
 (`_may_carry_decl`: an html/svg/xml file, or a declaration at offset 0) — an earlier
 version scanned the whole body and hoisted a literal declaration out of Markdown
 prose to line 1, so a `.md` that merely DOCUMENTS a prolog is never rewritten
-(pin `4c6256585f0f`). Procedure: skill `architecture-docs` §Review.
+(pin `4c6256585f0f`). `scripts/check.sh`'s arch step likewise regenerates for the check
+then restores ONLY paths that were clean beforehand, warning instead of clobbering
+pre-existing local edits (2027-01-01). Procedure: skill `architecture-docs` §Review.
 
 ## Entry points
 
