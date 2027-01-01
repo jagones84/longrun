@@ -2,6 +2,7 @@
 # Graduated from quarantine to GATE 2027-01-01 (ratchet de-coupling): the
 # OPEN classification no longer lives in this pin — it is derived from
 # util.paths.STORE_OPEN, so a red here is a real classification gap again.
+# REPIN-LOG 2027-01-01 sha256=796b3f17ed844db4dde40c060b48ce1bb3ef5b0ea2554bf26a44c9d9a725de7f checks=6 justification: expectations unchanged; enumeration de-coupled into util.paths.STORE_OPEN (merge e552b626) — the pin now derives it
 """0dc02b97af8a — the store-coverage RATCHET: a new store dir cannot appear unclassified.
 
 The store deny (9735e7aaa98b→5318167158cb) is a hand-maintained enumeration, and by the time it

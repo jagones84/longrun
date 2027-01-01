@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # PIN-LANE: quarantine (enumeration-ratchet) — config-leaf coverage + WebUI wiring text; new leaves/panels redden it until registered (run 2027-01-01_030636Z)
+# REPIN-LOG 2027-01-01 sha256=0e3449659623ba50b0c6baf1d59bafbcfb6d54fd7a59c123feacdb40a603e192 checks=36 justification: expectations unchanged; enumeration de-coupled into core.settings.SERVER_ONLY/CONFIG_WRAP (merge e552b626) — the pin now derives it
 """f523e771060d — every config knob is a WebUI object, not hand-typed YAML (JAG-491).
 
 JAG-488 made ``config/*.yaml`` editable as raw text. The operator asked for
