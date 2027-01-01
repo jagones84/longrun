@@ -90,6 +90,10 @@ roles:
   # providers default (`deepseek:deepseek-flash`). 74cf68917061 fails if the
   # reviewer matches any producing role (chat/agent/subagent/architect) or
   # the providers default.
+  vision:
+    model: openrouter:google/gemini-3.8-flash
+    fallbacks:
+    - openrouter:z-ai/glm-5.3-flash
   reviewer:
     model: openrouter:meta/muse-ember
     fallbacks:

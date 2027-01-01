@@ -90,23 +90,38 @@ def load(data_dir=None, limit=200):
 def verdict(paths, data_dir=None, now=None, ttl_secs=DEFAULT_TTL_SECS):
     """`(ok, reason)` for committing `paths` NOW.
 
-    `ok` requires a recorded look, inside the window, whose artifact set covers
-    every visual artifact in this change AND which names the viewer that did the
-    looking. A row with no viewer is evidence that NOBODY watched the render.
+    `ok` requires recorded looks, inside the window, whose UNION covers every
+    visual artifact in this change AND each naming the viewer that did the
+    looking. One row per artifact is the natural shape of
+    `visual_verify --artifact <path>` runs (autodebug
+    20260101-0015: four rows, four artifacts, still refused), so coverage is
+    judged over the union of viewer-named rows, never per row. A row with no
+    viewer is evidence that NOBODY watched the render and never counts.
     """
     now = float(now if now is not None else time.time())
     want = {os.path.basename(_clean(p)) for p in paths or [] if _clean(p)}
     if not want:
         return True, "no visual artifact in this change"
+    covered = set()
+    covered_any = set()
     best = None
     for row in load(data_dir):
         ts = row.get("ts")
         if not isinstance(ts, (int, float)) or now - float(ts) > ttl_secs:
             continue
         got = {os.path.basename(_clean(a)) for a in (row.get("artifacts") or [])}
-        if want <= got:
+        covered_any |= got
+        if str(row.get("viewer") or "").strip():
+            covered |= got
             best = row
-    if best is None:
+    if want <= covered_any and not want <= covered:
+        return False, (
+            "visual-artifact commit BLOCKED: evidence rows cover %s but name NO "
+            "viewer for part of the change — the uncovered part was NOT watched. Configure a "
+            "vision model (pin `roles.vision` in config/routing.yaml) and re-run "
+            "`python3 -m longrun.harness.execution.visual_verify`."
+            % ", ".join(sorted(want)))
+    if not want <= covered:
         return False, (
             "visual-artifact commit BLOCKED: %d visual artifact(s) changed with no "
             "visual verification in the last %d min — %s. A schema or test gate "
@@ -118,8 +133,8 @@ def verdict(paths, data_dir=None, now=None, ttl_secs=DEFAULT_TTL_SECS):
     if not str(best.get("viewer") or "").strip():
         return False, (
             "visual-artifact commit BLOCKED: an evidence row covers %s but names NO "
-            "viewer — that is a record that NOBODY watched the render. Configure a "
-            "vision model (`routing.vision_model`) and re-run "
+            "viewer for part of the change — the uncovered part was NOT watched. Configure a "
+            "vision model (pin `roles.vision` in config/routing.yaml) and re-run "
             "`python3 -m longrun.harness.execution.visual_verify`."
             % ", ".join(sorted(want)))
     return True, ("visual evidence by %s at %s covers %s"

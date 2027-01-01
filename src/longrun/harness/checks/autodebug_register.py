@@ -851,7 +851,7 @@ def report(entries, trend_min_days=TREND_MIN_DAYS, cluster_threshold=DEFAULT_GRA
         findings.append({"kind": "bad-failure-mode", "n": len(bad_mode),
                          "ids": [e.get("id") for e in bad_mode],
                          "why": "failure_mode is outside the register's FIXED enum — the value "
-                                "must be one of FAILURE_MODES"})
+                                "must be one of: " + ", ".join(FAILURE_MODES)})
     if grad:
         findings.append({"kind": "graduation-required", "n": len(grad),
                          "clusters": [g.get("cluster") for g in grad],

@@ -179,7 +179,16 @@ if [ "$FAIL" = 0 ]; then
     echo "[9/9] arch     : OK (inventory matches the tree)"
   elif python3 scripts/arch_inventory.py >/dev/null 2>&1 \
        && python3 scripts/arch_inventory.py --check >/dev/null 2>&1; then
-    echo "[9/9] arch     : OK (inventory was out of date — auto-regenerated)"
+    # Restore ONLY paths that were clean before regeneration (never clobber
+    # pre-existing local edits); warn about any pre-dirty derived doc.
+    for _f in docs/ARCHITECTURE.md docs/diagrams/architecture.svg docs/diagrams/longrun-architecture.html docs/diagrams/longrun-architecture-detail.html docs/diagrams/longrun-turn-workflow.html docs/diagrams/longrun-architecture-inventory.html; do
+      if git diff --quiet -- "$_f" 2>/dev/null && git diff --cached --quiet -- "$_f" 2>/dev/null; then
+        git checkout -- "$_f" 2>/dev/null || true
+      else
+        echo "[9/9] arch     : WARN pre-existing local edits in $_f left untouched"
+      fi
+    done
+    echo "[9/9] arch     : OK (inventory was out of date — regenerated for the check, clean paths restored)"
   else
     echo "[9/9] arch     : FAIL (docs out of date — arch_inventory could not fix it)"
     FAIL=1

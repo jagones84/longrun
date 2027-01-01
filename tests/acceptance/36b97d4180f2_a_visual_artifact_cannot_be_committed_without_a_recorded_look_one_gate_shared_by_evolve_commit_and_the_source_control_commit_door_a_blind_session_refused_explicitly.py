@@ -144,8 +144,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check("D6 an operator look OPENS the gate (the commit can proceed)",
           okop is True and "operator" in whyop)
     _, errbad = VV.run([HTML], image="", data_dir=tmp, viewer="   ")
+    # Janitor 20270101: with a `vision` role now pinned in config/routing.yaml
+    # the blank viewer falls through to the model path, which refuses for a
+    # missing --image instead of 'no vision model'. Either way a blank viewer
+    # is NOT anonymous evidence — the refusal is the invariant.
     check("D7 a blank viewer is NOT anonymous evidence (it falls through and refuses)",
-          errbad is not None and "no vision model" in (errbad or ""))
+          errbad is not None and ("no vision model" in (errbad or "") or "--image" in (errbad or "")))
 
 # --------------------------------------------- E: the machine-generated exception ----
 # Measured while landing this gate: scripts/check.sh step 9 rewrites the architecture
