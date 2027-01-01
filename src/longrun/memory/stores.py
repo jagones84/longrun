@@ -748,6 +748,9 @@ def wipe_transcript(sid, sess=None):
         sess = load_session(sid)
     if not isinstance(sess, dict):
         return None
+    # the document being wiped owns the meter key: a caller that handed a
+    # different session's dict must not clear the OTHER session's snapshot.
+    sid = str(sess.get("id") or sid or "")
     sess["messages"] = []
     sess["tool_cards"] = []
     sess["injects"] = []

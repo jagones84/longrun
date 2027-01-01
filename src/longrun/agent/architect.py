@@ -1662,7 +1662,7 @@ def reset_stateless_session():
     from longrun.memory import threads as threads_mod
     from longrun.plan import taskgraph
     sess = ensure_system_session()
-    stores.wipe_transcript(ARCHITECT_SESSION_ID, sess)
+    sess = stores.wipe_transcript(ARCHITECT_SESSION_ID, sess) or sess
     stores.save_session(sess, truncate=True)
     try:
         taskgraph.reset(ARCHITECT_SESSION_ID)
