@@ -511,6 +511,55 @@ def owner_register(path, session, created=False):
         return _owners_write(data)
 
 
+def creator_session(fallback=""):
+    """WHO is creating a worktree right now — an honest derivation, never a guess.
+
+    autodebug 20270101-0534: a creation call that arrives without a session (a tool
+    dispatcher with no `run_id`, a script, a scheduled routine) registered NOTHING and
+    the fresh tree then read `unregistered worktree`, inviting any passing agent to
+    salvage work a live owner was writing. The creator is already KNOWN to the harness
+    in four places; this reads them in the order of certainty and stops at the first
+    answer:
+      1. the explicit session the caller carried;
+      2. the turn RUNNING on this thread (`events.turn_event_session`) — the calling
+         turn's own id, exact by construction;
+      3. the ONE turn in flight in THIS process (`inflight_templates`/snapshot, own pid
+         only): a single live turn IS the caller;
+      4. the CLI's current-session pointer (`<data>/cli_session.json`), the same record
+         `forge.py` commands read.
+    An AMBIGUOUS in-flight set (two turns of this process) is NOT guessed from: it falls
+    through to the CLI pointer, else "" — and the caller then records CREATOR_UNRESOLVED,
+    which is a real row and never a fabricated session id.
+    """
+    sid = str(fallback or "").strip()
+    if sid:
+        return sid
+    try:
+        from longrun.core import events as _ev
+        sid = str(_ev.turn_event_session() or "").strip()
+        if sid:
+            return sid
+    except Exception:  # noqa: BLE001 — an unreadable turn context is not a crash
+        pass
+    try:
+        from longrun.core import inflight as _if
+        me = os.getpid()
+        live = [str(s) for s, rec in (_if.snapshot() or {}).items()
+                if str((rec or {}).get("pid") or "") == str(me)
+                and not str(s).startswith("run:")]
+        if len(live) == 1:
+            return live[0]
+    except Exception:  # noqa: BLE001 — a liveness read must never break a creation
+        pass
+    try:
+        from longrun.util import paths as _p
+        with open(os.path.join(_p.DATA_DIR, "cli_session.json"), encoding="utf-8") as f:
+            sid = str((json.load(f) or {}).get("session") or "").strip()
+    except (OSError, ValueError):
+        sid = ""
+    return sid
+
+
 def owner_forget(path):
     """Drop `path` from the registry (a worktree that no longer exists)."""
     text = str(path or "").strip()
@@ -876,7 +925,7 @@ def wip_warnings(rows):
                         "owner": r.get("session") or "",
                         "summary": "%s: %d uncommitted file(s) and NO live owner — "
                                    "salvage or review before anyone prunes it" % (who, n)})
-        elif r.get("owner") != "session" and r.get("alive") is None:
+        elif r.get("owner") not in ("session", "created") and r.get("alive") is None:
             out.append({"kind": "unowned-wip", "path": r.get("path") or "",
                         "branch": branch, "dirty": n, "owner": "",
                         "summary": "%s: %d uncommitted file(s) with NO registered owner — "

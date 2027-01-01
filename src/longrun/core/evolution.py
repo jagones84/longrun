@@ -163,6 +163,15 @@ def _active():
     return getattr(_TGT, "tgt", None)
 
 
+def _sess_of():
+    """The session id the CURRENT call carried, or "" — the target's own field.
+
+    `_targeted` POPS `sess` out of the kwargs and resolves it into the target, so this
+    is the ONE place a verb reads it (autodebug 20270101-0534).
+    """
+    return str((_active() or {}).get("session") or "").strip()
+
+
 def self_target():
     """True when THIS call evolves the harness itself (the SELF target).
 
@@ -1469,6 +1478,12 @@ def create(name, base=None):
         # delegating session into a fact-free spin (identical "already
         # exists" failures -> no_progress stop) — the caller already holds
         # the tree; hand it back with reused=True instead.
+        #
+        # autodebug 20270101-0534: the reuse path hands back the SAME tree, so it
+        # registers the owner too — it must not be the one branch of create() that
+        # leaves a tree the harness opened reading `unregistered worktree`.
+        from longrun.core import repogit as _repogit
+        _repogit.owner_register(path, _repogit.creator_session(_sess_of()), created=True)
         return {"ok": True, "name": n, "branch": branch, "path": path,
                 "reused": True,
                 "stdout": ("experiment %r already exists at %s (branch %s) — "
@@ -1499,9 +1514,16 @@ def create(name, base=None):
     # The experiment belongs to the session that created it: a fact git cannot keep,
     # because the worktree path names the project only. Recorded in DATA_DIR (never
     # inside the tree — a file there would read as `dirty`).
+    #
+    # autodebug 20270101-0534: the session the caller CARRIES is not always the one
+    # that created it (`_targeted` popped `sess`; a dispatcher may pass nothing), so
+    # the creator is DERIVED (`creator_session`) and, when it cannot be known, the row
+    # is still written as CREATOR_UNRESOLVED. A created tree must NEVER read
+    # `unregistered worktree` — that is the false alarm that invited salvaging work a
+    # live owner was writing.
     from longrun.core import repogit as _repogit
-    _sess = (_active() or {}).get("session")
-    _repogit.owner_register(path, _sess)
+    _sess = _repogit.creator_session(_sess_of())
+    _repogit.owner_register(path, _sess, created=True)
     # 2026-12-31 (tool-efficiency): the experiment is the creating session's ACTIVE
     # worktree, so its RELATIVE paths (fs/shell/grep/glob) resolve inside THIS tree
     # without a `cd <worktree> &&` prefix. A lazy import keeps the session store off

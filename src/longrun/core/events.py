@@ -767,6 +767,17 @@ def set_turn_event_context(session, turn_id):
     _turn_event_context.value = (session, turn_id) if turn_id else None
 
 
+def turn_event_session():
+    """The session of the turn RUNNING on this thread, or "" (never raises).
+
+    The ONE reader of the turn context (autodebug 20270101-0534: a tool handler that
+    carries no `run_id` still runs inside a turn, and the session it belongs to is
+    already known here — no other module reads the thread-local directly).
+    """
+    ctx = getattr(_turn_event_context, "value", None) or ()
+    return str(ctx[0] or "").strip() if ctx else ""
+
+
 def add_listener(fn):
     """Register `fn(event)` for every published event (idempotent). Returns True.
 
