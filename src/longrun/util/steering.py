@@ -51,6 +51,16 @@ def push_steer(sess_id, text, steer_id=None, kind="steer_add", sender=None):
         return 0
     if kind not in _ib.STEER_KINDS:
         kind = "steer_add"
+    # 2026-01-01 (operator: a message he did not type must never read as his own):
+    # the WebUI now FAILS CLOSED on an absent sender, so a steer with NO sender
+    # is the operator's own door and is PROVEN as his with the shared token.
+    # ONE default home: every caller that queues an operator steer inherits it.
+    if sender is None:
+        try:
+            from longrun.util import provenance as _prov
+            sender = _prov.OPERATOR_SRC
+        except Exception:  # noqa: BLE001 — an unreadable codec keeps the old shape
+            pass
     _ib.append(sess_id, kind, text=text, event_id=steer_id, sender=sender)
     return pending_count(sess_id)
 
@@ -89,6 +99,17 @@ def take_stranded(sess_id):
     """
     return [str(e.get("text") or "")
             for e in _ib.drain(sess_id, kinds=_ib.STEER_KINDS)]
+
+
+def take_stranded_events(sess_id):
+    """Pop the UNCONSUMED steers as FULL events (text + sender).
+
+    2026-01-01: `take_stranded` returns bare texts, so the re-delivered turn had
+    no way to name who queued the steer it was carrying. The event carries the
+    sender; the turn-end supervisor stamps it back into the content and meta.
+    """
+    return [e for e in _ib.drain(sess_id, kinds=_ib.STEER_KINDS)
+            if str(e.get("text") or "").strip()]
 
 
 def drop_log_texts(sess_id, texts):

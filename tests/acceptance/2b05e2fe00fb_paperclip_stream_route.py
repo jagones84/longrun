@@ -148,10 +148,15 @@ try:
     created = [s for s in _stores.list_sessions() if s.get("title") == "summarize the repo"]
     sd = _stores.load_session(created[0]["id"]) if created else {}
     msgs = (sd or {}).get("messages") or []
+    # 2026-01-01 (operator): the run's user row NAMES its author (`[from
+    # agent-run] …`) so the WebUI never paints another agent's goal as the
+    # operator's own bubble; the goal is still the row's body (and the sender is
+    # recorded in the meta).
     check("test_post_stream_creates_a_visible_session",
           len(created) == 1 and len(msgs) == 2
           and msgs[0].get("role") == "user"
-          and msgs[0].get("content") == "summarize the repo"
+          and msgs[0].get("content") == "[from agent-run] summarize the repo"
+          and msgs[0].get("sender") == "agent-run"
           and msgs[1].get("role") == "assistant"
           and msgs[1].get("content") == "scripted done",
           "sessions=%d msgs=%s" % (

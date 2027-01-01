@@ -30,7 +30,9 @@ from typing import BinaryIO
 
 from longrun.core import api_v02
 from longrun.util.dataio import as_int
-from longrun.util.provenance import QUOTED_LABEL_NOTE, escape_role_labels
+from longrun.util.provenance import (QUOTED_LABEL_NOTE, escape_role_labels,
+                                     OPERATOR_SRC, sender_from_text, sender_meta,
+                                     sender_name, stamp_sender)
 from longrun.tools import approvals
 from longrun.tools import registry
 from longrun.model import routing
@@ -760,17 +762,28 @@ def _redeliver_stranded_steers(sess):
         if events.turn_active(sid):
             return
         from longrun.util import steering as _st, inbox as _inbox
-        texts = [str(t) for t in (_st.take_stranded(sid) or []) if str(t).strip()]
+        # 2026-01-01 (operator: a message he did not type must never read as his
+        # own): the re-delivered turn joins the stranded steers, so each one's
+        # SENDER must survive the join exactly as `inbox.wake_pending` does. The
+        # operator's own steers stay bare (unchanged behaviour).
+        _evs = list(_st.take_stranded_events(sid) or [])
+        texts = [str(e.get("text") or "") for e in _evs
+                 if str(e.get("text") or "").strip()]
+        _parts = [stamp_sender(str(e.get("text") or ""), e.get("sender"))
+                  for e in _evs if str(e.get("text") or "").strip()]
         if not texts:
             # No stranded steers — a pending user_msg may still strand here
             # (queued after the last loop boundary). wake_pending is the
             # ONE owner: idle+pending -> one turn, busy -> no-op.
             _inbox.wake_pending(sid, kinds=("user_msg",))
             return
-        res = _inbox.deliver(sid, "\n\n".join(texts))
+        res = _inbox.deliver(sid, "\n\n".join(_parts))
         if not res.get("ok"):
-            for t in texts:   # loss-safe: never swallow the operator's words
-                _st.push_steer(sid, t)
+            # loss-safe: never swallow the operator's words, and never lose WHO
+            # wrote a foreign one (the re-queued steer must stay attributable).
+            for _e in (_evs or [{"text": t} for t in texts]):
+                _st.push_steer(sid, str(_e.get("text") or ""),
+                               sender=_e.get("sender"))
             return
         _st.drop_log_texts(sid, texts)
     except Exception:  # noqa: BLE001 — a re-delivery must never break turn teardown
@@ -1254,6 +1267,18 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
     enters the keepgoing continuation loop, so the master cannot complete the
     whole job itself instead of delegating it to the team.
     """
+    # 2026-01-01 (operator: a message he did not type must never read as his own).
+    # ONE derivation for the row this turn writes: the CONTENT names the sender so
+    # the MODEL reads who wrote it, and the META records it so the WebUI labels the
+    # bubble instead of painting YOU (it now fails CLOSED on an absent source).
+    # A harness-authored text that already carries its envelope (the REMAINS
+    # re-open, the restart continuation) is read back, never re-stamped.
+    # the RAW value feeds the meta (a dict keeps the bare-id convention the
+    # transcript already stores); the LABEL feeds the content envelope.
+    _snd_raw = sender or sender_session or sender_from_text(message) or OPERATOR_SRC
+    _snd = sender_name(_snd_raw) or OPERATOR_SRC
+    message = stamp_sender(message, _snd,
+                           harness=message.lstrip().startswith(HARNESS_MARK))
     q = _DiscardTurnFrames() if detached else queue.Queue()
     done = {"flag": False}
     since = mark if mark is not None else max(0, session_mark(sess) - 1)
@@ -1403,19 +1428,22 @@ def _start_chat_worker(sess, message, model, mark=None, autonomous=False, jid=No
                 and str(_tail.get("sender") or "") == str(sender or "")
                 and str(_tail.get("sender_session") or "")
                 == str(sender_session or ""))
+            _meta = sender_meta(_snd_raw, subjob=subjob,
+                                sender_session=sender_session)
             if _dup_user:
                 since = len(_msgs) - 1
             else:
-                append_message(sess, "user", message,
-                               meta=({"sender": sender, "subjob": subjob,
-                                      "sender_session": sender_session}
-                                     if (sender or subjob) else None))
+                # The operator's own turn records the token that PROVES it
+                # (`sender:"operator"`): the WebUI fails closed on a blank.
+                append_message(sess, "user", message, meta=_meta)
             # JAG-465: `sender_session` is the ORIGINATING chat (the dispatcher's
             # session), so both chats can hyperlink to the exact point of the other
             # one — the teammate back to the dispatch card, the dispatcher forward
             # to this assignment.
-            _user_fields = {"session": sess["id"], "text": message, "sender": sender,
-                            "subjob": subjob, "sender_session": sender_session}
+            _user_fields = {"session": sess["id"], "text": message, "sender": sender, "subjob": subjob, "sender_session": sender_session}
+            # the DERIVED identity (the operator's own door proves itself with the
+            # shared token) — never a blank source, which the WebUI fails closed on.
+            _user_fields["sender"] = _meta.get("sender")
             if turn_id:
                 _user_fields["turn_id"] = turn_id
             publish("chat.user", **_user_fields)
@@ -5434,6 +5462,16 @@ class Handler(BaseHTTPRequestHandler):
             # autonomy — no HUMAN IN THE LOOP card — but its message is sent
             # VERBATIM, so `mode=goal` is not the way to say it.
             _headless = bool(body.get("headless") or qs.get("headless"))
+            # 2026-01-01 (operator: a message he did not type must never read as
+            # his own): this door serves the operator's CLI AND machine callers
+            # (a benchmark says `headless`, an MCP/thin client declares itself in
+            # `sender`). The identity is recorded in the CONTENT (the MODEL reads
+            # who wrote it) and in the META (the WebUI labels the bubble instead
+            # of painting YOU). An undeclared interactive call is the operator's.
+            _snd = (sender_name(body.get("sender"))
+                    or ("headless" if _headless else "") or OPERATOR_SRC)
+            message = stamp_sender(message, _snd,
+                                   harness=message.lstrip().startswith(HARNESS_MARK))
             _goal_started = time.time() if _goal_mode else None
             _goal_wall_secs = None
             if _goal_mode:
@@ -5466,8 +5504,13 @@ class Handler(BaseHTTPRequestHandler):
                     _rewind.mark(sess["id"], mark, label="turn %s" % mark)
                 except Exception:  # noqa: BLE001
                     pass
-                append_message(sess, "user", message)
-                publish("chat.user", session=sess["id"], text=message)
+                # The identity derived above rides BOTH halves: the stored meta
+                # (the WebUI labels from it and fails closed when it is absent)
+                # and the event, so the live bubble matches the reload.
+                _sync_meta = sender_meta(_snd)
+                append_message(sess, "user", message, meta=_sync_meta)
+                publish("chat.user", session=sess["id"], text=message,
+                        sender=_sync_meta.get("sender"))
                 # JAG-325: bracket this turn in the active-turn registry too — the
                 # sync path runs a REAL model turn but used to show NO running signal
                 # (a phantom run). turn_end runs in the finally below, on any outcome.

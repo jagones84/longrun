@@ -60,11 +60,25 @@ _HEADING_RE = re.compile(
 CONTINUATION_PREFIX = ("The previous turn closed with these items still OPEN "
                        "(its own REMAINS block).")
 
+#: 2026-01-01: this re-open message is authored by the HARNESS, never by the
+#: operator. It used to be injected as a bare `role:"user"` turn with no mark,
+#: so the WebUI painted the operator's own bubble ("YOU") over words he never
+#: typed. The sender is named in the CONTENT via the ONE harness template
+#: (`util.provenance.HARNESS_ENVELOPE`), and the mark keeps the SPA rendering a
+#: notice instead of a YOU bubble.
+CONTINUATION_SENDER = "remains"
+
 
 def is_continuation_message(text):
     """True when `text` is the harness's own REMAINS re-open message (never raises)."""
     try:
-        return str(text or "").strip().startswith(CONTINUATION_PREFIX)
+        _body = str(text or "").strip()
+        try:
+            from longrun.util import provenance as _prov
+            _body = _prov.strip_sender(_body).lstrip()
+        except Exception:  # noqa: BLE001 — an unreadable codec keeps the raw text
+            pass
+        return _body.startswith(CONTINUATION_PREFIX)
     except Exception:  # noqa: BLE001 — a bytes/None input is simply not the mark
         return False
 
@@ -169,8 +183,15 @@ def parse_remains(text):
 
 def message(items):
     """The message that re-opens the session on the open points (see the mark)."""
-    return (CONTINUATION_PREFIX + " Continue working on them; when nothing remains, "
+    body = (CONTINUATION_PREFIX + " Continue working on them; when nothing remains, "
             "report it in REMAINS as nothing.\n- " + "\n- ".join(items[:8])[:1500])
+    # 2026-01-01: the model must READ who wrote this turn (the harness, never the
+    # operator). ONE harness template (`util.provenance.HARNESS_ENVELOPE`).
+    try:
+        from longrun.util import provenance as _prov
+        return _prov.HARNESS_ENVELOPE % CONTINUATION_SENDER + body
+    except Exception:  # noqa: BLE001 — the unprefixed mark still reads as a continuation
+        return body
 
 
 def _store(session_id):

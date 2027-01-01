@@ -84,8 +84,15 @@ _LOCK = threading.Lock()
 
 RESUME_MARK = "[Harness restart]"
 
+#: 2026-01-01: the resume turn is authored by the HARNESS (a restart), never by
+#: the operator. It rode a bare `role:"user"` row, so the WebUI painted a YOU
+#: bubble over words he never typed. `RESUME_SENDER` names it in the CONTENT
+#: (one template: `util.provenance.HARNESS_ENVELOPE`) and in the row meta.
+RESUME_SENDER = "harness-restart"
+
 RESUME_TEXT = (
-    RESUME_MARK + " The service was restarted while a turn was running in this "
+    "[harness] from " + RESUME_SENDER + ": "
+    + RESUME_MARK + " The service was restarted while a turn was running in this "
     "session (interrupted at %s). Continue the task from where it stopped: read the "
     "conversation and the tool results above, do not repeat steps that already "
     "succeeded, and finish the work. If it was already finished, answer with the "
@@ -102,7 +109,17 @@ def is_resume_text(text):
     an interrupted task then resumed as "leaving steps OPEN is fine". The module
     that WRITES the marker owns reading it, so the two can never disagree.
     """
-    return str(text or "").lstrip().startswith(RESUME_MARK)
+    _body = str(text or "").lstrip()
+    # 2026-01-01: the delivered text now carries a sender envelope before the
+    # marker (`[harness] from harness-restart: [Harness restart] ...`); the
+    # reader strips it so an old transcript AND a stamped one both read as the
+    # restart continuation.
+    try:
+        from longrun.util import provenance as _prov
+        _body = _prov.strip_sender(_body).lstrip()
+    except Exception:  # noqa: BLE001 — an unreadable codec keeps the raw text
+        pass
+    return _body.startswith(RESUME_MARK)
 
 
 def _resumed_map():

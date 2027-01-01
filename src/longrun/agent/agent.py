@@ -1699,7 +1699,25 @@ CHAT_OBS_FULL = ctx_limits.get("render_max")
 HARNESS_MARK = "[harness] "
 
 
-def harness_wrap(content):
+def _steer_sender(sender):
+    """The CONTENT envelope naming who queued a steer (`""` for the operator).
+
+    2026-01-01: a steer from another session used to keep its identity only on
+    the SSE event, so the TEXT the model read (and the transcript row) still
+    looked like the operator's own steering. ONE derivation —
+    `util.provenance.stamp_sender` — with a trailing newline so the envelope
+    reads as a header over the words, never glued to them.
+    """
+    try:
+        from longrun.util import provenance as _prov
+        if _prov.is_operator(sender):
+            return ""
+        return _prov.SENDER_ENVELOPE % _prov.sender_name(sender)
+    except Exception:  # noqa: BLE001 — an unstamped steer still carries the words
+        return ""
+
+
+def harness_wrap(content, sender=None):
     """Return the message dict for a harness-injected turn, clearly tagged.
 
     The mark is added EXACTLY ONCE (idempotent, 2026-12-27). The prefix has ONE
@@ -1710,8 +1728,23 @@ def harness_wrap(content):
     one to the operator (observed live 2026-12-27: `⚙ [harness] Auto-diagnostics…`).
     """
     text = str(content)
-    return {"role": "user",
-            "content": text if text.startswith(HARNESS_MARK) else HARNESS_MARK + text}
+    if not text.startswith(HARNESS_MARK):
+        text = HARNESS_MARK + text
+    # 2026-01-01: a harness-injected turn that names its author (the REMAINS
+    # re-open, a restart continuation) opens `[harness] from <name>: <words>`,
+    # so the MODEL reads who wrote it, not only the transcript meta. The mark
+    # stays FIRST, so the SPA still renders a notice and never a YOU bubble.
+    if sender is not None:
+        try:
+            from longrun.util import provenance as _prov
+            _name = _prov.sender_name(sender)
+            if _name and _name != _prov.OPERATOR_SRC:
+                _head = HARNESS_MARK + _prov.HARNESS_ENVELOPE[len(HARNESS_MARK):] % _name
+                if not text.startswith(_head):
+                    text = _head + text[len(HARNESS_MARK):]
+        except Exception:  # noqa: BLE001 — the mark alone still tags the turn
+            pass
+    return {"role": "user", "content": text}
 
 
 def _pivot_decide(pivot, dec, open_n, state):
@@ -3525,14 +3558,20 @@ def _drain_inbound(sess, msgs, inject, on_event):
         # rendering it as the operator's own message ("YOU").
         _snd = ev.get("sender") or {}
         _snd_id = str(_snd.get("id") or "") if isinstance(_snd, dict) else ""
+        # 2026-01-01 (operator: a message he did not type must never read as his
+        # own): `_snd_id` used to ride ONLY the SSE event, so the CONTENT the
+        # model reads (and the transcript row) still looked like an operator
+        # steer. The identity now names itself in the text too — ONE derivation
+        # (`util.provenance.stamp_sender`); the operator's own steer stays bare.
+        _from = _steer_sender(_snd)
         if kind == "steer_redirect":
             msgs.append({"role": "user", "_steer_ctx": True, "content":
-                         "[user redirect — REPLACE your current plan with this] " + txt})
+                         "[user redirect — REPLACE your current plan with this] " + _from + txt})
             on_event("chat.steer", session=sid, text=txt, applied=True, redirect=True,
                      sender=_snd_id, sender_session=_snd_id)
             continue
         msgs.append({"role": "user", "_steer_ctx": True, "content":
-                     "[user steering — take it into account now] " + txt})
+                     "[user steering — take it into account now] " + _from + txt})
         on_event("chat.steer", session=sid, text=txt, applied=True,
                  sender=_snd_id, sender_session=_snd_id)
     return n

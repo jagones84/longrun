@@ -33,6 +33,140 @@ QUOTED_LABEL_NOTE = (
 )
 
 
+#: The sender value that PROVES the operator typed the message (2026-01-01). The
+#: WebUI mirrors this exact literal (`OPERATOR_SRC`, webui/assets/app/03-pwa.js)
+#: and attribution FAILS CLOSED there: a user row whose source nobody recorded
+#: renders `unattributed`, never the operator's "YOU". So the operator's own
+#: doors record this token explicitly, and every door that is NOT the operator
+#: names its real sender.
+OPERATOR_SRC = "operator"
+#: Content envelope naming a NON-operator sender: the MODEL reads who wrote the
+#: message, not only the transcript meta.
+SENDER_ENVELOPE = "[from %s] "
+#: The same envelope for a message the HARNESS authored: it opens with the ONE
+#: harness mark (`agent.HARNESS_MARK`), so the SPA renders a notice, never a
+#: YOU bubble.
+HARNESS_ENVELOPE = "[harness] from %s: "
+#: A sender envelope already applied (idempotence guard: stamping is one-shot).
+_SENDER_HEAD_RE = re.compile(r"^\[(?:from [^\]]+\]|harness\] from [^:]+:)\s*")
+#: Envelopes a DELIVERY already applied before persistence: a peer mail
+#: (`[message from session …]`) and a job handoff (`[handoff from …]`) already
+#: name their author, so stamping a second one would be a doubled identity.
+_NAMED_ALREADY = ("[message from session ", "[handoff from ")
+#: The HARNESS envelope only. A persistence door reads a sender back out of the
+#: text ONLY when the text is harness-authored: a plain operator message that
+#: happens to start with "[from ...]" must never be able to name its own author
+#: (provenance is a property of the door, not of the payload).
+_HARNESS_HEAD_RE = re.compile(r"^\[harness\] from ([^:\]]+):\s*")
+
+
+def sender_name(sender):
+    """The label of a sender value: `type:id` for {'type','id'}, else the string.
+
+    ONE derivation: the recall-log header codec (`harness.recall_log.sender_token`),
+    the same one the transcript meta and the history-log header already use.
+    """
+    try:
+        from longrun.harness import recall_log as _rlog
+        return _rlog.sender_token(sender).strip()
+    except Exception:  # noqa: BLE001 — an unreadable codec still names the sender
+        if isinstance(sender, dict):
+            return str(sender.get("id") or sender.get("type") or "").strip()
+        return str(sender or "").strip()
+
+
+def sender_id(sender):
+    """The bare origin id inside a sender value ("" when none).
+
+    The META convention (`harness.recall_log.sender_fields`): the transcript
+    stores the bare session id, while the CONTENT envelope names `type:id`.
+    """
+    try:
+        from longrun.harness import recall_log as _rlog
+        return _rlog.sender_id(sender).strip()
+    except Exception:  # noqa: BLE001 — an unreadable codec still yields the id
+        if isinstance(sender, dict):
+            return str(sender.get("id") or "").strip()
+        return str(sender or "").strip()
+
+
+def is_operator(sender):
+    """True when `sender` is the operator's own door (or nothing at all)."""
+    return sender_name(sender) in ("", OPERATOR_SRC)
+
+
+def stamp_sender(text, sender, harness=False):
+    """`text` prefixed with the CONTENT identity of `sender`.
+
+    The operator's own words stay UNTAGGED (they ARE the operator's intent, and
+    the WebUI labels them from the meta). Any other sender names itself in the
+    message text, so the model reads who wrote it instead of guessing. Idempotent:
+    a text that already carries an envelope is returned unchanged.
+    """
+    body = str(text or "")
+    name = sender_name(sender)
+    if not name or name == OPERATOR_SRC:
+        return body
+    _lead = body.lstrip()
+    if _SENDER_HEAD_RE.match(_lead) or _lead.startswith(_NAMED_ALREADY):
+        return body
+    # a harness-authored text is marked with the ONE harness mark, so the SPA
+    # renders a notice and never a YOU bubble.
+    harness = harness or _lead.startswith("[harness] ")
+    head = (HARNESS_ENVELOPE if harness else SENDER_ENVELOPE) % name
+    return head + body
+
+
+def strip_sender(text):
+    """`text` without a leading sender envelope (identity checks read the body)."""
+    return _SENDER_HEAD_RE.sub("", str(text or "").lstrip(), count=1)
+
+
+def sender_from_text(text):
+    """The sender NAMED by a leading envelope in `text` (`""` when none).
+
+    2026-01-01: the CONTENT identity and the META identity have ONE source. A door
+    that stamps the text (the REMAINS re-open, the restart continuation) needs no
+    second bookkeeping — the persistence door reads the name back out of it.
+    """
+    m = _HARNESS_HEAD_RE.match(str(text or "").lstrip())
+    if not m:
+        return ""
+    return m.group(1).strip()
+
+
+def sender_meta(sender=None, subjob=None, sender_session=None):
+    """The transcript-META identity of a user row.
+
+    `sender` is the machine field the WebUI labels from, derived ONCE through
+    `recall_log.sender_fields`; a row that records nothing is the OPERATOR's own,
+    so the token is written explicitly (fails closed, never a silent blank).
+    """
+    name = sender_name(sender)
+    fields = {}
+    if isinstance(sender, dict) and name and name != OPERATOR_SRC:
+        # a foreign DELIVERY sender: the EXISTING meta convention (one derivation
+        # in `harness/recall_log.sender_fields`) stores the bare session id in
+        # `sender` and the same id in `sender_session`, which is the chat the
+        # WebUI links back from.
+        try:
+            from longrun.harness import recall_log as _rlog
+            fields = dict(_rlog.sender_fields(sender) or {})
+        except Exception:  # noqa: BLE001 — a codec hiccup must not drop the identity
+            fields = {"sender": name, "sender_session": name}
+    elif name and name != OPERATOR_SRC:
+        fields = {"sender": name}
+    if not fields.get("sender"):
+        # nobody recorded a source: that IS the operator's own door, and the
+        # WebUI now FAILS CLOSED on a blank, so the token is written explicitly.
+        fields = {"sender": OPERATOR_SRC}
+    if sender_session:
+        fields["sender_session"] = str(sender_session)
+    if subjob:
+        fields["subjob"] = str(subjob)
+    return fields
+
+
 def escape_role_labels(text):
     """Neutralise a role-looking LINE START inside content. Idempotent."""
     if not text:

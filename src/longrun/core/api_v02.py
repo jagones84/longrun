@@ -267,6 +267,22 @@ def run_steer(rid, text, kind="steer_add"):
     return push_run_steer(rid, text, kind)
 
 
+def _steer_head(from_id):
+    """The CONTENT envelope naming who queued a steer for a run (`""` for none).
+
+    2026-01-01: a steered run used to keep the identity only on the event, so the
+    TEXT the model read still looked like the operator's own steering. ONE
+    derivation (`util.provenance`); the operator's own steer stays bare.
+    """
+    try:
+        from longrun.util import provenance as _prov
+        if not from_id or _prov.is_operator(from_id):
+            return ""
+        return _prov.SENDER_ENVELOPE % _prov.sender_name(from_id)
+    except Exception:  # noqa: BLE001 — an unstamped steer still carries the words
+        return ""
+
+
 def _drain_run_inbox(st):
     """Take the run's pending inbox items at a step boundary.
 
@@ -2136,10 +2152,12 @@ def agent_run_v2(goal, max_steps=6, model=None, on_event=None, script=None, run_
                     hist.append({"role": "user", "content": _h})
                 elif _k == "steer_redirect":
                     hist.append({"role": "user", "content":
-                                 "[user redirect — REPLACE your current plan with this] " + _t})
+                                 "[user redirect — REPLACE your current plan with this] "
+                                 + _steer_head(_from) + _t})
                 else:
                     hist.append({"role": "user", "content":
-                                 "[user steering — take it into account now] " + _t})
+                                 "[user steering — take it into account now] "
+                                 + _steer_head(_from) + _t})
                 on_event("agent.steer", run=st.id, kind=_k, text=_t, applied=True)
             if script is not None:
                 # 8606f9f5ef99: a script that FILLED the budget must still
@@ -2832,7 +2850,16 @@ def agent_stream_gen_v2(goal, max_steps, model, run_id, script=None, workspace=N
 
     if session_obj is not None:
         try:
-            srv.append_message(session_obj, "user", goal)
+            # 2026-01-01 (operator): a standalone agent RUN owns the session's
+            # user row (the measured defect: a `/api/agent/run` session kept a
+            # bare `role:"user"` row — no sender, no mark — so the WebUI painted
+            # another agent's instruction as the operator's own bubble). The row
+            # names its author in the CONTENT and the META.
+            from longrun.util.provenance import sender_meta, stamp_sender
+            _run_snd = "agent-run"
+            srv.append_message(session_obj, "user",
+                               stamp_sender(goal, _run_snd),
+                               meta=sender_meta(_run_snd))
         except Exception:  # noqa: BLE001
             pass
     # JAG-479: a run that OWNS a session (Paperclip task, job) must carry the same
@@ -2874,8 +2901,17 @@ class LocalApi:
         srv = _srv()
         sess = srv.get_or_create_session(session)
         mark = srv.session_mark(sess)  # JAG-51: boundary of this request
-        srv.append_message(sess, "user", message)
-        srv.publish("chat.user", session=sess["id"], text=message)
+        # 2026-01-01 (operator: a message he did not type must never read as his
+        # own): this door is an EXTERNAL client (the in-process MCP bridge), so
+        # the row names its author in the CONTENT (the model reads it) and in the
+        # META (the WebUI labels it instead of painting YOU, which fails closed).
+        from longrun.util.provenance import sender_meta, stamp_sender
+        _snd = "mcp"
+        message = stamp_sender(message, _snd)
+        _meta = sender_meta(_snd)
+        srv.append_message(sess, "user", message, meta=_meta)
+        srv.publish("chat.user", session=sess["id"], text=message,
+                    sender=_meta.get("sender"))
         # JAG-325: the in-process MCP chat runs a REAL model turn; bracket it in the
         # active-turn registry so the session shows its running signal like any other
         # turn (no phantom run). turn_end runs in the finally, on any outcome.

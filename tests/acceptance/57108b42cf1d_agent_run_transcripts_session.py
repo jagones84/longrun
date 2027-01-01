@@ -112,9 +112,15 @@ try:
     # --- 2: the goal becomes the user turn, the outcome the reply ---------------
     sd = STORES.load_session(sid) or {}
     msgs = sd.get("messages") or []
+    # 2026-01-01 (operator): a run's user row NAMES its author (`[from agent-run]
+    # …`), because the WebUI now fails closed and a bare `role:"user"` row read as
+    # the operator's own bubble. The row still carries the goal itself, and the
+    # sender is recorded in the meta.
     check("A2 the session carries the goal as its user turn",
           len(msgs) >= 1 and msgs[0].get("role") == "user"
-          and msgs[0].get("content") == "do the v66 rehearsal",
+          and str(msgs[0].get("content") or "").startswith("[from agent-run] ")
+          and "do the v66 rehearsal" in str(msgs[0].get("content") or "")
+          and msgs[0].get("sender") == "agent-run",
           [(m.get("role"), (m.get("content") or "")[:30]) for m in msgs])
     check("A3 the session carries the run's outcome as its reply",
           len(msgs) >= 2 and msgs[-1].get("role") == "assistant"
