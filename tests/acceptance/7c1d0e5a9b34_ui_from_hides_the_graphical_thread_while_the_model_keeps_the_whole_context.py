@@ -139,19 +139,29 @@ check("E1 removing the cutoff shows the whole thread again",
 cut = stores.load_session(SID)
 cut.pop("ui_from", None)
 stores.save_session(cut)
-stores.live_fields_changed(SID, ui_from=3)      # the endpoint records the choice
+
+from longrun.tools import registry as _reg  # noqa: E402
+from longrun.tools import tools as _tools  # noqa: E402
+
 live_turn = dict(cut)                            # a turn that loaded BEFORE the cutoff
 live_turn["messages"] = list(cut.get("messages") or [])
-stores.save_session(live_turn)                   # ...and saves at its end
+# DRIVE THE REAL VERB (not stores.live_fields_changed directly): the wiring IS the fix.
+res = _tools.execute("sessions.thread_hide", {"session": SID}, run_id="architect")
+check("G0 the thread_hide verb arms the cutoff", bool(res) and res.get("ok") is True
+      and res.get("ui_from") == 4, res)
+stores.save_session(live_turn)                   # ...and the stale turn saves at its end
 back_live = stores.load_session(SID)
 check("G1 a running turn cannot revert the operator's display cutoff",
-      back_live.get("ui_from") == 3, back_live.get("ui_from"))
+      back_live.get("ui_from") == 4, back_live.get("ui_from"))
 check("G2 the transcript is still whole after that live save",
       len(back_live.get("messages") or []) == 4, len(back_live.get("messages") or []))
-stores.live_fields_changed(SID, ui_from=0)       # undo the choice
-check("G3 removing the cutoff is a live choice too (undo survives a save)",
-      (stores.adopt_live_choices(dict(back_live)) or {}).get("ui_from") == 0,
-      (stores.adopt_live_choices(dict(back_live)) or {}).get("ui_from"))
+# undo through the VERB, then SAVE the stale turn again and re-read the file
+res2 = _tools.execute("sessions.thread_hide", {"session": SID, "undo": True},
+                       run_id="architect")
+stores.save_session(live_turn)
+back_undo = stores.load_session(SID)
+check("G3 removing the cutoff is a live choice too (undo survives a stale save)",
+      not back_undo.get("ui_from"), back_undo.get("ui_from"))
 
 print("---")
 print("7c1d0e5a9b34: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

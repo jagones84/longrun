@@ -4898,8 +4898,12 @@ def _sessions(args, run_id):
         # it and every later writer re-applies it.
         try:
             stores.live_fields_changed(target, ui_from=_new_ui)
-        except Exception:  # noqa: BLE001 — record the choice, never fail the call
-            pass
+        except Exception as _exc:  # noqa: BLE001 — never fail the call, but SAY so
+            # Silence here would report success while the choice was never recorded,
+            # and the running turn would revert the cutoff (the exact bug fixed here).
+            return {"ok": False, "exit_code": 1, "session": target,
+                    "error": "thread_hide could not record the live choice: %s" % _exc,
+                    "stdout": "", "stderr": "", "backend": "host", "sandboxed": False}
         # `save_session` adopts the disk tail for `messages`, so a message appended
         # between this load and save is kept; only the cutoff is ours to set.
         stores.save_session(sess)
