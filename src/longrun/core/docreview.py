@@ -263,7 +263,7 @@ def stamp_set(repo, stamp, date):
             cut = _prolog_end(text)
             new = text[:cut] + comment + "\n" + text[cut:]
         else:
-            new = _stamp_after_prolog(new)
+            new = _stamp_after_prolog(new, rel)
         if new != text:
             _write_atomic(path, new)
             stamped.append(rel)
@@ -350,15 +350,31 @@ def _find_decl(text, start=0):
     return best
 
 
-def _stamp_after_prolog(text):
+def _may_carry_decl(rel, text):
+    """True when a declaration found deeper in `text` may be a real prolog.
+
+    Only files whose prolog can legally carry one (.svg/.html/.htm/.xml) —
+    or text that already opens with a declaration at offset 0 — may have a
+    declaration hoisted. A Markdown/text body that merely DOCUMENTS a
+    declaration in prose (autodebug 20270101-0205: docs/ARCHITECTURE.md)
+    must never lose that literal to the top of the file.
+    """
+    if rel and rel.rsplit(".", 1)[-1].lower() in ("svg", "html", "htm", "xml"):
+        return True
+    start = 1 if text[:1] == "\ufeff" else 0
+    return _decl_end_at(text, start) != -1
+
+
+def _stamp_after_prolog(text, rel=""):
     """Restore the declaration to the top and put the stamp right after it.
 
     A re-stamp rewrites the stamp text IN PLACE, so a file whose comment was
     written before `<?xml …?>` stayed broken on every later restamp; this heals
     that placement instead of only guarding new insertions. Only the real stamp
-    COMMENT is matched (never a prose mention), and the declaration is searched
-    for anywhere in the file rather than over a fixed window of lines. Any
-    other comment that preceded the declaration is kept, after the stamp.
+    COMMENT is matched (never a prose mention), and — for files that may carry
+    a prolog (`_may_carry_decl`) — the declaration is searched for anywhere in
+    the file rather than over a fixed window of lines. Any other comment that
+    preceded the declaration is kept, after the stamp.
     """
     m = _STAMP_COMMENT_RE.search(text)
     if not m:
@@ -366,6 +382,8 @@ def _stamp_after_prolog(text):
     bom = "\ufeff" if text[:1] == "\ufeff" else ""
     if _decl_end_at(text, len(bom)) != -1:
         return text               # the declaration already opens the file
+    if not _may_carry_decl(rel, text):
+        return text               # a prose example is not a prolog: never hoist it
     pos = _find_decl(text, m.end())
     if pos is None:
         return text               # no declaration at all: nothing to heal
