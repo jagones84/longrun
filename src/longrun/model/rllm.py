@@ -49,16 +49,48 @@ ROUTER_IDLE_TIMEOUT = ctx_limits.limitf("router_idle_timeout_secs")
 # ---------------------------------------------------------------- router ----
 
 
-def _offline():
-    """`LONGRUN_OFFLINE=1` (exported by `tests/battery.sh`): NO socket at all.
-
-    ONE predicate for every live probe in this module: a deterministic test
-    promises no model, network or server, and a probe that ignores it makes the
-    suite reach the machine's real router (Round 90, re-hit 2027-01-01).
-    """
+def _env_offline():
+    """`LONGRUN_OFFLINE=1` (exported by `tests/battery.sh`): no model, network or server."""
     return str(os.environ.get("LONGRUN_OFFLINE") or "").strip().lower() \
         in ("1", "true", "yes", "on")
 
+
+#: Depth of `stubbed_network()` blocks. A pin that REPLACES the opener with a
+#: test double declares it here; nothing else changes the offline decision.
+_STUB_DEPTH = 0
+
+
+class stubbed_network:
+    """`with stubbed_network():` — the caller has replaced the opener with a DOUBLE.
+
+    LONGRUN_OFFLINE forbids a SOCKET, not a question asked of a stub. A
+    deterministic pin that answers the probe itself (d5a89d5d80d2,
+    6280a54b4d02: `rllm.urllib.request.urlopen = fake`) opens no socket, so it
+    opts in HERE — an EXPLICIT declaration, never inferred: inferring it from the
+    identity of the installed opener would let a logging wrapper or a reloaded
+    module open a real socket under LONGRUN_OFFLINE=1 (review finding).
+    """
+
+    def __enter__(self):
+        global _STUB_DEPTH
+        _STUB_DEPTH += 1
+        return self
+
+    def __exit__(self, *a):
+        global _STUB_DEPTH
+        _STUB_DEPTH = max(0, _STUB_DEPTH - 1)
+        return False
+
+
+def _offline():
+    """`LONGRUN_OFFLINE=1` and nobody declared a test double: NO socket at all.
+
+    ONE predicate the live PROBES share. A deterministic test promises no model,
+    network or server, and a probe that ignores it reaches the machine's real
+    router (Round 90; re-hit 2027-01-01, when the prompt render path called
+    `model_supports_vision`, so EVERY turn probed).
+    """
+    return _env_offline() and _STUB_DEPTH == 0
 
 def _parse_roster(data):
     """Normalise a router ``/v1/models`` payload into roster entries.

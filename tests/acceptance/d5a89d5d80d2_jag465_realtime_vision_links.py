@@ -106,6 +106,11 @@ _payload = {"data": [
     {"id": "m", "status": {"value": "loaded",
                            "args": ["-m", "x.gguf", "--mmproj", "mm.gguf"]}},
 ]}
+# 2027-01-01: this pin REPLACES the opener with a double, so it declares
+# `stubbed_network()` — LONGRUN_OFFLINE (exported by tests/battery.sh)
+# forbids a SOCKET, not a question asked of a stub (a63949d17f06).
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
 _orig_resolve, _orig_open = providers.resolve, rllm.urllib.request.urlopen
 try:
     providers.resolve = lambda a: ({"local": True, "models": []}, "m")
@@ -249,6 +254,7 @@ check("G1 a long turn trims its own oldest context between rounds",
 check("G2 the trim never drops the system prompt or the last few entries",
       '_m.get("role") == "system":' in AGENT and "_keep = 6" in AGENT)
 
+_stub_net.__exit__(None, None, None)
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))

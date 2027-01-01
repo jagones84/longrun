@@ -57,6 +57,10 @@ def _open(request: object, timeout: int) -> _Response:
     }]})
 
 
+# 2027-01-01: this pin stubs the opener, so it declares stubbed_network() —
+# LONGRUN_OFFLINE forbids a socket, not a stub (a63949d17f06).
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
 with mock.patch.object(providers, "resolve", return_value=(_provider, "vision-model")):
     with mock.patch.object(rllm.urllib.request, "urlopen", side_effect=_open):
         _supports = rllm.model_supports_vision("win:vision-model")
@@ -100,6 +104,7 @@ try:
 finally:
     os.unlink(_tmp.name)
 
+_stub_net.__exit__(None, None, None)
 print("---")
 ok = sum(results)
 print("6280a54b4d02: %d/%d PASS" % (ok, len(results)))
