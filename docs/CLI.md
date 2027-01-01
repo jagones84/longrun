@@ -1264,6 +1264,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `api_jobs_patch` | `PATCH` | `/api/jobs` |
 | `api_jobs_post` | `POST` | `/api/jobs` |
 | `api_jobs_wake` | `POST` | `/api/jobs/wake` |
+| `api_jobs_prune` | `POST` | `/api/jobs/prune` |
 | `api_knowledge_discover` | `POST` | `/api/knowledge/discover` |
 | `api_knowledge_import` | `POST` | `/api/knowledge/import` |
 | `api_knowledge_notebooks` | `GET` | `/api/knowledge/notebooks` |

@@ -472,8 +472,9 @@ model alone, so a refusal from one provider is never papered over by walking the
 role-default turns keep the chain. The loop classifies/publishes `model.error` against the
 raised error's `failed_model` annotation with `requested_model` preserved, so the ledger
 names the model that actually refused instead of the one configured. `rllm.completion_body`
-dedupes tools by function name (keep-first) and the turn's native-schema offer never appends
-a wire name already in the list, so no provider receives duplicate tool names from any door.
+dedupes `tools` by function name (keep-first) at the ONE body builder every provider call
+passes through, and the turn's native-schema offer never appends a wire name already in the
+list — the wire list never carries two functions with the same name.
 (`core/server.py` `stream_with_fallback`, `model/rllm.py` `completion_body`.)
 
 **Every context budget is config** (2026-11-05). How much of the harness's own text
