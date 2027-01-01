@@ -619,8 +619,9 @@ function _costCallsHtml(calls) {
       r.status === "failed" ? "failed: " + (r.error || "")
         : (r.usage_basis === "missing" ? "no usage" : ""),
       latTxt, costTxt].filter(Boolean).join(" \u00b7 ");
+    // The call time lives in the tooltip only: the run header above already
+    // carries the turn's clock, and at a narrow rail the row must keep the model.
     return '<div class="costrow" title="' + _attr(full) + '">' +
-      '<span class="ct">' + esc(_hhmmss(r.ts)) + "</span>" +
       roleTag +
       '<span class="cm" title="' + _attr(r.model || "") + '">' + esc(_shortModel(r.model)) + "</span>" +
       '<span class="ct" title="' + _attr(inTxt + " tokens") + '">' + tokTxt + "</span>" +
