@@ -3283,6 +3283,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/377d333f602b_reflect_evidence.py`: `check`, `_Boom`, `_Boom.get`, `_fake_stream`, `_fake_reflect`
 - `tests/acceptance/3793e0234a65_invalid_reply_cap_config.py`: `check`, `_agent_src`
 - `tests/acceptance/37c5bbff9120_governed_memory_promotion_gate_a_self_corroborated_proposal_is_refused_an_authority_class_needs_an_authenticated_principal_and_a_chat_scoped_remark_does_not_become_a_durable_fact.py`: `check`
+- `tests/acceptance/37c6099829b3_guard_paused_merge_abort_door.py`: `check`, `_git`, `_write`, `decide`, `_merge_head`
 - `tests/acceptance/37ce853d63fb_matrix_contract_gate.py`: `check`, `write_tool`, `errs_for`
 - `tests/acceptance/37dd195addc2_sweep_prunes_clean_merged_trees_even_with_a_live_session_owner_and_reports_phantom_dirs.py`: `check`, `git`
 - `tests/acceptance/381138b16ce7_every_showdiff_call_site_passes_the_exact_recorded_path_not_a_display_basename.py`: `check`, `_read`
@@ -3830,6 +3831,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/7682a178efaf_generate_context_valid_json.py`: `check`, `_context_line`
 - `tests/acceptance/769064971a90_mobile_git_commit_card_exits_git_lanes_continuous_and_page_switches_drop_sessions_chrome.py`: `check`, `read`
 - `tests/acceptance/76913556396e_evo_failure_reported.py`: `check`, `_git`, `run_wd`
+- `tests/acceptance/76c6a5d3892e_paused_merge_resume_real_repo.py`: `check`, `_git`, `_write`, `_merge_head`, `_head_files`
 - `tests/acceptance/76f64a41f747_ui_store_sync.py`: `_read_deck`, `_read_spa`, `_spa_tmp`, `check`
 - `tests/acceptance/770ed7c4e09a_live_channel_liveness.py`: `_read_spa`, `_spa_tmp`, `check`, `run_js`, `extract`, `harness`
 - `tests/acceptance/774e97c65eb0_headless_turn.py`: `check`
@@ -4012,6 +4014,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/8c4f1a92d7be_graph_tools_are_exclusive.py`: `check`
 - `tests/acceptance/8c4f2b71d9ae_the_arch_stamp_comment_never_precedes_the_xml_declaration.py`: `check`, `_write`, `_read`, `_git`
 - `tests/acceptance/8c585378513f_recovery.py`: `check`, `write`
+- `tests/acceptance/8c6df456e1f0_autodebug_janitor_20261230_readback_workspaces_restartverify_token.py`: `check`, `_fake_sys_mismatch`, `_fake_sys_match`
 - `tests/acceptance/8cfb173d462b_read_continuation.py`: `_spec`, `check`, `_write`
 - `tests/acceptance/8d3d3439d4cc_transcript_rhythm_harness_and_diff.py`: `_read_spa`, `_spa_tmp`, `check`, `block`
 - `tests/acceptance/8d3ed365012b_session_inspect.py`: `check`
@@ -4310,9 +4313,9 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/afcb4a55124a_telegram_media_ingest_photo_voice_video_document_reach_the_turn.py`: `check`, `FakeClient`, `FakeClient.__init__`, `FakeClient.get_file`, `FakeClient.download_file`, `FakeClient.send_message`, `FakeClient.send_chat_action`, `_fake_start`, `_fake_transcribe`, `_spy_store`, `_send`
 - `tests/acceptance/aff2ab128874_harness_record_conduct_completion.py`: `check`
 - `tests/acceptance/affe6d9ee3a6_genai_semconv_span_mapping_and_metric_records.py`: `test_span_names`, `test_attributes_allowlist`, `test_metrics_and_join`, `test_duration_metric_is_seconds`, `test_join_key_rejects_non_hex_trace_id`
-- `tests/acceptance/autodebug_janitor_20261230_readback_workspaces_restartverify_token.py`: `check`, `_fake_sys_mismatch`, `_fake_sys_match`
 - `tests/acceptance/b02ce715d8bc_project_kebab_menu_with_workspace_locked_new_session_agent_and_shared_upper_level_group_sort.py`: `check`, `_read`
 - `tests/acceptance/b032a1b2c3d4_nesting_depth_unrestricted.py`: `check`
+- `tests/acceptance/b035f4860a3d_evolve_merge_verifies_result_before_reporting_ok.py`: `check`, `git`, `make_repo`, `env`, `write`, `head`
 - `tests/acceptance/b03703703703_self_tools_no_workspace_echo.py`: `_tools_of`, `main`
 - `tests/acceptance/b0844a242519_ui_icons.py`: `_read_spa`, `_spa_tmp`, `check`
 - `tests/acceptance/b0aa3e8e5383_batch_shape_readonly_gate_voice.py`: `_read_spa`, `_spa_tmp`, `check`, `_read`
@@ -4833,6 +4836,7 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/ec02b5a4869a_optimizer_reasoning_off.py`: `check`, `_Resp`, `_Resp.__init__`, `_Resp.read`, `_ok`, `_has_off_hint`, `_has_any_reasoning_key`, `fake_ok`, `fake_reject`, `fake_len`
 - `tests/acceptance/ec076267035b_context_items_single_render.py`: `check`, `_counting_sections`
 - `tests/acceptance/ec34604a7c78_job_todos.py`: `_read_deck`, `_read_spa`, `_spa_tmp`, `check`, `read`
+- `tests/acceptance/ec4c85d6484b_job_state_resuming_overlay_20261230.py`: `check`
 - `tests/acceptance/ec59f9086383_cli_doc_route_coverage.py`: `check`, `_norm`, `section3_rows`, `missing_routes`
 - `tests/acceptance/ec9aa19b8452_editor_dock_tree_buttons_are_frameless_and_the_path_row_is_click_to_copy.py`: `check`
 - `tests/acceptance/eca5b40052bd_ungraded_policy.py`: `check`, `row`
@@ -4877,7 +4881,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/efbcaac52d63_slash_command_targets_session.py`: `_read_spa`, `_spa_tmp`, `check`, `_between`
 - `tests/acceptance/efcbae2aa223_frameless_controls_and_policy_feedback.py`: `_read_deck`, `check`
 - `tests/acceptance/efdaeea399a6_self_repair_autostart.py`: `check`, `pub_capture`, `restore_pub`, `fake_launch`, `clear_launch`, `boom`, `open_chat`, `closing_chat`, `_fake_ack`, `_fake_restart`, `_experiment`, `_answers`, `_fake_merge`, `_boom_launch`
-- `tests/acceptance/evolve_merge_verifies_result_before_reporting_ok.py`: `check`, `git`, `make_repo`, `env`, `write`, `head`
 - `tests/acceptance/f039781bf882_bare_action_marker.py`: `check`
 - `tests/acceptance/f04b43dfc154_kb_global_scope_and_ids.py`: `check`
 - `tests/acceptance/f0ab54774c16_subagent_todo_write_update_loop_v2.py`: `test_todo_write_creates_real_nodes`, `test_todo_update_advances_and_requires_evidence`, `test_todo_actions_refuse_without_run_graph`, `_fresh_graph`
@@ -5002,9 +5005,6 @@ Generated from the tree; refresh it with the set (skill `architecture-docs`).
 - `tests/acceptance/ffe106bf412f_knowledge_read_endpoint_and_session_forwarded_import.py`: `check`
 - `tests/acceptance/ffef39d4246d_diagnostics_badge_explains_itself_a_since_when_stamp_per_issue_code_plus_a_remediation_verdict_manual_scheduled_exhausted_and_a_one_shot_escalation_event_when_self_healing_cannot_act.py`: `check`, `_read`
 - `tests/acceptance/fffa47a430be_evolve_commit_refuses_gitignored_paths.py`: `check`
-- `tests/acceptance/guard_paused_merge_abort_door.py`: `check`, `_git`, `_write`, `decide`, `_merge_head`
-- `tests/acceptance/job_state_resuming_overlay_20261230.py`: `check`
-- `tests/acceptance/paused_merge_resume_real_repo.py`: `check`, `_git`, `_write`, `_merge_head`, `_head_files`
 - `tests/acceptance/perf_multiagent_fixture.py`: `main`, `main.fake_chat`, `main.delayed_fast_start`
 - `tests/home_tripwire/sitecustomize.py`: `_under_live_home`, `_block`, `_hook`
 - `tests/live/v199_endpoint_sweep.py`: `rep`, `call`
