@@ -122,6 +122,26 @@ check("C6 the [harness] notice branch and the delegated label are intact",
       "_afterSteer.startsWith(_HM)" in _who() and "sender + (subjob" not in _who()
       and '(subjob ? " · " + subjob : "")' in _who())
 
+def _unmarked_user_paints():
+    """Every live who("user", …) call must name a recorded source: OPERATOR_SRC (the
+    operator's own door) or the payload/stored sender (d.sender / m.sender). A call
+    with neither is by definition the defect this branch removes."""
+    import glob
+    bad = []
+    for p in sorted(glob.glob(os.path.join(REPO, "webui", "assets", "app", "*.js"))):
+        with open(p, encoding="utf-8") as fh:
+            for i, ln in enumerate(fh, 1):
+                s = ln.strip()
+                if 'who("user",' not in ln or s.startswith("//") or s.startswith("*"):
+                    continue
+                if not (("OPERATOR_SRC" in ln) or ("d.sender" in ln) or ("m.sender" in ln)):
+                    bad.append("%s:%d %s" % (os.path.basename(p), i, s[:90]))
+    return bad
+
+
+check("C7 the WHOLE CLASS: no user bubble is painted without a recorded source",
+      not _unmarked_user_paints(), _unmarked_user_paints()[:5])
+
 # --- D: EXECUTED — the real who() on a fake DOM -----------------------------
 def _run_who_cases():
     js = r"""
