@@ -118,8 +118,14 @@ check("C2 an empty sample reports no-rows", mc.summary([])["verdict"] == "no-row
 # ── D · the live seam ──────────────────────────────────────────────────────
 source = open(os.path.join(SRC, "longrun", "agent", "agent.py"), encoding="utf-8").read()
 assemble = source.find("msgs, ctx_stats = assemble_turn(")
+# 2027-01-01: the 1200-char window is a MOVING TARGET — a resolution block added
+# between the plan and `assemble_turn` pushed `_mc.plan(` out of it while the
+# ORDER, which is the contract, stayed right (measured: plan at 504342,
+# assemble at 506254). Compare the two INDICES instead of a window.
+_plan = source.find("_mc.plan(")
 check("D1 the cascade is planned before the prompt is assembled",
-      "_mc.plan(" in source[:assemble][-1200:])
+      _plan != -1 and assemble != -1 and _plan < assemble,
+      (_plan, assemble))
 call = source.find("_server().stream_with_fallback(")
 check("D2 the decision runs before the model call",
       "_mc.decide(" in source[:call][-4000:]
