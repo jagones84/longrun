@@ -335,7 +335,7 @@ tools:
       proof: ed1e37a4b26d_cli_control_deny
       why: the CLI is the OPERATOR's control client — running it from a tool call reaches the same control plane the rules
         above deny around the gate; use the tool itself (fs.*, docs, self.*, goal, memory, sessions.*), never the CLI
-    - pattern: (?:>>?&?\s*[^\s;|&]*?|\btee\b[^\n;|&]*?)data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\.db|events\.db|job_costs\.jsonl|job_feedback\.jsonl|agents\.json|teams\.json|jobs\.json|approvals(-v02)?\.json|memory_attribution\.json|optimizer_runs\.jsonl|skills\.digests\.json|policy_hits\.json|webhooks\.json|telegram\.json|routines\.json|prices\.json|sequences\.json)
+    - pattern: (?:>>?&?\|?\s*[^\s;|&]*?|\btee\b[^\n;|&]*?)data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\.db|events\.db|job_costs\.jsonl|job_feedback\.jsonl|agents\.json|teams\.json|jobs\.json|approvals(-v02)?\.json|memory_attribution\.json|optimizer_runs\.jsonl|skills\.digests\.json|policy_hits\.json|webhooks\.json|telegram\.json|routines\.json|prices\.json|sequences\.json)
       proof: 1a639b83fc13_harness_state_write_guard
     - pattern: \b(rm|mv|truncate|shred|dd|cp|install)\b[^\n;|&]*?data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\.db|events\.db|job_costs\.jsonl|job_feedback\.jsonl|agents\.json|teams\.json|jobs\.json|approvals(-v02)?\.json|memory_attribution\.json|optimizer_runs\.jsonl|skills\.digests\.json|policy_hits\.json|webhooks\.json|telegram\.json|routines\.json|prices\.json|sequences\.json)
       proof: 1a639b83fc13_harness_state_write_guard
@@ -350,7 +350,7 @@ tools:
       proof: 90c6663d92aa_policy_overlay_is_not_agent_writable
       why: 'the policy overlay IS the permission layer — an overlay `deny: []` erases a hard deny; change a tool''s policy
         from Settings > Tools & approvals, never by writing the overlay from a tool call'
-    - pattern: (?:>>?&?\s*[^\s;|&]*?|\btee\b[^\n;|&]*?|\b(?:rm|mv|truncate|shred|dd|cp|install)\b[^\n;|&]*?)\.longrun/config/
+    - pattern: (?:>>?&?\|?\s*[^\s;|&]*?|\btee\b[^\n;|&]*?|\b(?:rm|mv|truncate|shred|dd|cp|install)\b[^\n;|&]*?)\.longrun/config/
       proof: e33aea0c8463_agent_config_dir_is_not_writable
       why: the app config dir holds the global rules and the model/routing configs — propose a rule change (improve), never
         write them from a tool call
