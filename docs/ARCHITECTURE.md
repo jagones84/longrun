@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <!-- arch-stamp: commit=eeb8c4ed date=2027-01-01 -->
 # Longrun Architecture
 
@@ -587,7 +586,8 @@ Layout (2026-11-20), by runtime role:
   `docsguard` action and by `forge.py docsguard`) and
   `graph_topology` — the ONE topology census read by `orbit/api` and
   `forge.py graph` (round 169), whose audit lives in `checks/` — below), and
-  `visual_gate` (moved up from `checks/` on 2027-01-01: `evolve.commit` and the
+  `visual_gate` (moved up from `checks/` on 2027-01-01 — commit `1fcc6a8c`,
+  merged `df8b9644`: `evolve.commit` and the
   source-control commit door reach `verdict()` at runtime, so the visual-artifact
   rule is a live seam, not a report-only checker; `harness/execution/visual_verify.py`
   records the look and `config/docs.yaml` `doc_review.generated` exempts derived files).
@@ -2061,7 +2061,7 @@ Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
 generated files (the inventory HTML) are exempt. Surfaced as the
 `docs.stamp_unreviewed`, `docs.review_overdue` and `docs.never_reviewed`
 diagnostics. A re-stamp also HEALS a stamp comment that landed above the document
-prolog (`` / ``): `_prolog_end`/`_stamp_after_prolog` in
+prolog (an XML declaration or a DOCTYPE declaration): `_prolog_end`/`_stamp_after_prolog` in
 `core/docreview.py` restore the declaration to the top and place the stamp right after
 it, so a misplaced stamp (which made Chrome refuse the SVG) cannot stay broken on
 every later restamp (pin `8c4f2b71d9ae`). Procedure: skill `architecture-docs` §Review.
