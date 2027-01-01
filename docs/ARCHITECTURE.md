@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=6b7c29b9 date=2027-01-01 -->
+<!-- arch-stamp: commit=c18ca366 date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -322,10 +322,23 @@ and appends a `restart.resumed` span naming the session (`runs.resumed`); `inter
 only for a run the harness could NOT continue. Locked by `53f336afb55e`.
 
 **A PARK is a SUSPENSION, not a closure** (2027-01-01). A turn parked on `sessions.wait`
-(or a drain) records `chat.parked`; its own `run.end`/`chat.stream.end` bracket is never
-read as the turn ending, and it is never stale-dropped at boot — the per-turn verdict
-in `util/delivery.py` (`_PARK_KIND`, `_row_turn`) is park-aware and a parked turn is
-continued through the existing resume path. The `sessions.wait` registry is durable
+(or a drain) records `chat.parked`; its own `run.end`/`chat.stream.end`/`chat.done` bracket
+is never read as the turn ending, and it is never stale-dropped at boot — the per-turn
+verdict in `util/delivery.py` (`_PARK_BRACKET_KINDS`, `_PARK_KIND`, `_row_turn`) is
+park-aware and a parked turn is continued through the existing resume path. `chat.done`
+joined the bracket on 2027-01-01: the sync worker's `turn_end` publishes it for a parked
+turn, and a live 20-step turn parked at step 5 shipped `chat.parked` → `chat.done` →
+`run.end(done)` so boot discarded it as already closed — a `chat.done` with no re-opening
+`chat.run` after the park is the suspension's frame, and the continuation's own re-park
+(`meta.parked_by_shutdown`) suppresses it on the resume path too (pin `11b9c794a627`). 
+A resume DELIVERY does not consume the interruption: the mark in `inflight_resumed.json`
+is generation-tracked (`_resumed_entry`/`_mark_resumed` carry ts, count and the turn
+counters seen at delivery), so a continuation killed before its first persisted step reads
+as a NEW interruption at the next boot and is resumed again — never skipped as "already
+resumed" while its journal turn is still open; past `restart_resume_zero_progress_max`
+(default 3) zero-progress deliveries the turn is closed LOUDLY (`_resume_exhausted`: honest
+banner, `inflight.resume_exhausted` event, autodebug entry, checkpoint dropped) instead of
+retried or skipped in silence (pin `b858bc06742c`). The `sessions.wait` registry is durable
 (`_sends_write`/`_sends_load`/`resume()`): after a restart the boot re-arms every live
 wait, so a resumed turn's wait resolves its peer's durable message. Locked by pin `8781b8b3589f`.
 
@@ -1094,6 +1107,15 @@ frontmatter `always: true`), injected always-on into every system prompt (its he
 `<!-- always-end -->` marker; the rest loads on demand) — the single
 source the built-in `## Git workflow` pointer, the `architect.md` role and the `git`/
 `evolve` tool descriptions defer to.
+
+**A tree the harness CREATED always has an owner row** (2027-01-01): `owner_register
+(path, session, created=True)` writes `CREATOR_UNRESOLVED` when no session id is reachable,
+and `repogit.creator_session()` derives the creator in order of certainty (the session the
+call carried, then `events.turn_event_session()`, then the ONE live turn of this pid, then
+the CLI session pointer — never an ambiguous guess); the reuse path of `evolution.create`
+registers too and never downgrades a row already there. Before this a tree created through
+the harness API read `unregistered worktree`, the false alarm that invited a passing agent
+to salvage work a live owner was writing (autodebug 20270101-0534).
 
 **A landing leaves no WIP behind** (2026-12-31, operator): a worktree is
 **merged-and-closed**, or **explicitly abandoned-and-removed** — nothing in
