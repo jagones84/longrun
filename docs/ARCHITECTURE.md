@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=eeb8c4ed date=2027-01-01 -->
+<!-- arch-stamp: commit=be9d4fce date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -561,7 +561,19 @@ Layout (2026-11-20), by runtime role:
 * `harness/checks/` — the 176 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
-  in, verdict out; only `core/forge.py` imports them.
+  in, verdict out; only `core/forge.py` imports them. Two Round-197 gates live here
+  and are exposed as `forge` subcommands: `memory_promotion` (`forge memory-promotion
+  validate|promote|advise`) treats a memory write as a PROMOTION — a durable fact
+  carries its memory class, purpose, source units, originating principal, corroboration,
+  scope, validity window, `supersedes` chain and retraction owner, a proposal
+  corroborated only by its own proposer is refused, the two AUTHORITY classes
+  (`authorization`, `policy`) cannot be written by an untrusted proposer, and a
+  chat-scoped remark never becomes a durable fact; and `prefix_stability` (`forge
+  prefix-stability divergence|track|advise`) asserts the stable prompt prefix is a
+  CONTRACT — consecutive turns tagged `stable`/`volatile` return `stable`,
+  `appended` (prefix only grew, cache stays warm) or `moved` (a byte INSIDE the stable
+  half changed — a cache bust, named down to the segment). Both are pure: dicts in,
+  verdict out.
 * `harness/execution/` — the 11 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`,
   `visual_verify`, `external`). The ten experiment executors are reached only by `cycle` (with
