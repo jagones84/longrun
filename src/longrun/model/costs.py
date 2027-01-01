@@ -1277,7 +1277,7 @@ def _embedding_summary(since=None, until=None):
 def all_summary(since=None, until=None, tail=20):
     """Cross-session cost rollup over every ledger in COSTS_DIR.
 
-    ONE home for the total view: `harness.cost` and the legacy `cost.status`
+    ONE home for the total view: `cost.status` / `cost.reset`
     read THIS. Rows outside [since, until] are excluded; unpriced rows stay
     counted as `unknown` (never a fake zero). `embedding` is the embedding
     ledger over the same window and `combined_total_usd` is the two together.

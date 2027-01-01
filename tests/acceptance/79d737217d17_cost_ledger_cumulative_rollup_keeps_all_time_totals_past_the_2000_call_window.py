@@ -4,7 +4,7 @@
 WHY: `costs._save` wrote `led[-MAX_CALLS:]` (MAX_CALLS = 2000), so the ledger
 DROPPED every older row and `summarise` / `all_summary` summed only the surviving
 window. Measured on the operator's data home (2027-01-01): 6 session ledgers sat
-at exactly 2000 entries and `harness.cost{view:'telegram'}` answered
+at exactly 2000 entries and `cost.status{session:'telegram'}` answered
 "2000 call(s)" — the CAP, not the truth — so the 30-session total ($49.60 /
 19345 calls) was a sum of already-truncated files, and the same undercount
 reached `spent_today` (the daily money hard stop), `by_model` and

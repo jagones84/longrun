@@ -1384,14 +1384,11 @@ LEGACY_SCHEMAS = {
                         "docs (README, AGENTS.md, docs/, .github/) and returns the findings. "
                         "`health` is the harness's own read-only health: gate yield, the "
                         "cycle's readiness, the failure register, the draft/repair stores and "
-                        "the audit ledger's verdict. `cost` reads the cost ledgers — one "
-                        "session or the total across sessions over any timeframe — or resets "
-                        "a session ledger or every ledger."),
+                        "the audit ledger's verdict."),
         "type": "object",
         "properties": {
             "action": {"type": "string",
-                       "enum": ["restart", "reload", "status", "graph", "docsguard", "health",
-                                "cost"],
+                       "enum": ["restart", "reload", "status", "graph", "docsguard", "health"],
                        "default": "restart"},
             "note": {"type": "string",
                      "description": "reload: a short reason shown to the operator"},
@@ -1402,14 +1399,6 @@ LEGACY_SCHEMAS = {
                         "description": "return the ticket a real restart would write and do not exit"},
             "force": {"type": "boolean", "default": False,
                       "description": "restart even when the running process already serves the checkout (not a code load; the idle-safe wait still applies)"},
-            "view": {"type": "string",
-                     "description": "cost: a session id (hex or A<n> agent code) or 'total' (default) to sum every session ledger"},
-            "timeframe": {"type": "string",
-                          "description": "cost: the window — 'all' (default), 'today', a relative span ('1h', 'last 2 days', '7d'), an ISO date/datetime or epoch (from that instant), or a range 'A..B'"},
-            "reset": {"type": "string",
-                      "description": "cost: a session id or 'total' — clear that session's ledger (total also clears the embedding cost log) and report what was removed, instead of viewing"},
-            "tail": {"type": "integer", "default": 20,
-                     "description": "cost: max recent calls to include (default 20, max 200)"},
         },
         "required": [],
         "subject": "action",
@@ -1741,8 +1730,6 @@ _SUBTOOL_FIELDS = {
         "docsguard": [],
         # 2026-12-10: the harness's own health — reads only, no arguments.
         "health": [],
-        # 2027-01-02: cost ledger view (session or total, any timeframe) + reset.
-        "cost": ["view", "timeframe", "reset", "tail"],
     },
     # 2026-12-05: each subtool advertises exactly the fields its handler reads. `self` +
     # `repo` are on EVERY row — the target selectors the handler reads for all actions.
@@ -2505,15 +2492,6 @@ _SUBTOOL_GUIDANCE = {
         "repair drafts (open / policy / stale) and the audit ledger's verdict. No "
         "arguments; nothing is written."
     ),
-    "harness.cost": (
-        "Read the cost ledgers, or reset them. `view` a session id (hex or A<n> "
-        "agent code) or `total` (default: every session summed) with `timeframe` "
-        "('all' default, 'today', a relative span like '1h'/'last 2 days'/'7d', an "
-        "ISO date/datetime or epoch = from that instant, or a range 'A..B'); returns "
-        "USD, tokens, calls, per-model/per-role breakdown, cost per success and the "
-        "embedding rollup. `reset` a session id (or `total`, which also clears the "
-        "embedding log) clears the ledger and reports what was removed."
-    ),
     # R2 (2026-11-15): one actionable line per canonical action. Before this
     # block 43 of the 90 multi-action tools had no row and fell back to the
     # whole namespace story, which `self.tools` then cut at 160 characters —
@@ -2973,13 +2951,31 @@ def canonical_name(name, args=None):
         act = _ACTION_ALIASES.get(n, {}).get(act, act)
         if (n, act) in _ACTION_ALIAS_TOOLS:
             return _ACTION_ALIAS_TOOLS[(n, act)]
-    if act and ("%s.%s" % (n, act)) in _CANONICAL_SCHEMAS:
+    if act and _is_known_tool("%s.%s" % (n, act)):
         return "%s.%s" % (n, act)
     if not act:
         d = LEGACY_DEFAULT_SUBTOOL.get(n)
-        if d and d in _CANONICAL_SCHEMAS:
+        if d and _is_known_tool(d):
             return d
     return name
+
+
+def _is_known_tool(name):
+    """True when `<namespace>.<subtool>` is served by ANY in-process provider.
+
+    2027-01-02: `canonical_name` looked only at the STATIC `_CANONICAL_SCHEMAS`,
+    so a legacy `cost` + {action:'status'} call never canonicalised. It then fell
+    through to the promoted dispatcher, whose bare-namespace lookup returns the
+    ALPHABETICALLY FIRST subtool (`cost.reset` before `cost.status`) — a READ
+    call would have run the destructive verb. Promoted tools are built-in tools:
+    the resolver must see them, or the gate and the handler disagree again.
+    """
+    if name in _CANONICAL_SCHEMAS:
+        return True
+    try:
+        return name in _promoted_tools()
+    except Exception:  # noqa: BLE001 — a provider hiccup must not break naming
+        return False
 
 
 # M11 (upgrade plan): approval override for a DESTRUCTIVE subtool, consulted
@@ -2996,6 +2992,9 @@ _SUBTOOL_GATES = {
     # like every other writer. The forged tool never bypasses a gate at run time;
     # this row is about creating it at all.
     "improve.forge": "writes a new executable Matrix tool forged from a mined sequence",
+    # 2027-01-02: clearing a cost ledger is irreversible (the calls stay spent, the
+    # record is gone) — the cost namespace's ONE destructive verb asks.
+    "cost.reset": "clears a session's (or every session's) cost ledger",
     # R3 (2026-11-15): the same acts their siblings already ask for. All three
     # run under `approval: auto` today while a smaller act (memory.forget,
     # python.run) asks. `harness.restart` stays out on purpose: C3 is an open
@@ -3037,7 +3036,6 @@ _SUBTOOL_GATE_WHEN = {
     "sessions.compact": ("force", "forces a compaction now", "bool"),
     "skills.retire": ("confirm", "moves never-opened skills out of the live set", "bool"),
     "memory.hygiene": ("confirm", "retires memory records beyond the per-kind budget", "bool"),
-    "harness.cost": ("reset", "clears a session's (or every session's) cost ledger", "present"),
 }
 
 
