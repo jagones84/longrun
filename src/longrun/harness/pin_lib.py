@@ -217,14 +217,19 @@ def audit_history(repo, since=REPIN_ERA_START, accdir_rel="tests/acceptance"):
 # freezes built from constants, imported helpers or rendered output — those
 # remain doctrine (CODING_STANDARDS) plus review. It never blocks.
 # --------------------------------------------------------------------------
-_READ_RE = re.compile(
-    r"(\w+)\s*=\s*(?:open\([^)]*\)\.read\(\)|_read\([^)]*\)|"
-    r"pathlib\.Path\([^)]*\)\.read_text\([^)]*\))")
+_ASSIGN_RE = re.compile(r"(?m)^\s*(\w+)\s*=\s*")
 _SRC_RE = re.compile(r"[\"']src[\"']|[\"']webui[\"']|/src/|/webui/|_read_spa")
 
 
 def authoring_lint(path):
-    """[reason, …] if a pin file shows the text-freeze shape, else []."""
+    """[reason, …] if a pin file shows the text-freeze shape, else [].
+
+    A variable counts as SOURCE TEXT when its assignment window (the
+    statement, up to 500 chars) opens/reads a path under src/ or webui/;
+    a membership assert against such a variable is the freeze shape.
+    Nested calls (os.path.join inside open) defeated a one-line regex in
+    the first proof — hence the window, not the line.
+    """
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             text = fh.read()
@@ -232,10 +237,18 @@ def authoring_lint(path):
         return []
     if not _SRC_RE.search(text):
         return []
+    textvars = set()
+    for m in _ASSIGN_RE.finditer(text):
+        window = text[m.start():m.start() + 500]
+        if ("open(" in window or "read_text(" in window
+                or "_read(" in window) and _SRC_RE.search(window) \
+                and (".read()" in window or "read_text(" in window
+                     or "_read(" in window):
+            textvars.add(m.group(1))
     reasons = []
-    for var in _READ_RE.findall(text):
-        if re.search(r"(?<![\w.])\S+\s+(?:not\s+)?in\s+%s\b" % re.escape(var),
-                     text) or re.search(r"\b%s\s*\[" % re.escape(var), text):
+    for var in sorted(textvars):
+        if re.search(r"\S+\s+(?:not\s+)?in\s+%s\b" % re.escape(var), text) \
+                or re.search(r"\b%s\s*\[" % re.escape(var), text):
             reasons.append(
                 "asserts membership against `%s`, text read from src/webui "
                 "(text-freeze shape)" % var)

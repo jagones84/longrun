@@ -83,6 +83,33 @@ Every rule below is a judgement call, so each one says *what it is* and *why it 
 - **Why:** two truths mean every later change must be made twice, and the copy that is missed is
   the bug. This is the single largest navigability tax the project pays.
 
+## Acceptance pins
+
+- **A pin is behavioural.** It runs the code and asserts outcomes (a return
+  value, a state transition, an HTTP response, a rendered structure). It never
+  asserts the exact text of source, prompts or labels, and never membership in
+  a hand-maintained central enumeration: those pins go red on deliberate
+  changes with the behaviour intact (measured 2027-01-01: 15 of 21 battery
+  reds were that drift) and teach agents to chase wording instead of defects.
+- **A text-freeze is a documented exception, quarantined.** When no behavioural
+  pin can exist, the pin carries a `# PIN-LANE: quarantine
+  (text-freeze|enumeration-ratchet) — <reason>` header: it still runs in every
+  battery and its reds are reported (count + names), but it never gates.
+  Classification is that header — `longrun.harness.pin_lib` is the one reader.
+- **Enumerations live with the code.** A new config leaf, store dir, action or
+  knob declares its own metadata in the module that owns it (e.g.
+  `core.settings.SERVER_ONLY`, `util.paths.STORE_OPEN`); a coverage pin
+  verifies the coherence of that metadata, it does not carry the list.
+- **Re-pins go through the tool.** `python3 forge.py pins repin <id>` shows
+  the expected-vs-actual diff; `--accept` demands a justification, refuses a
+  coverage-shrinking edit, and records a `REPIN-LOG` line (diff hash +
+  justification) in the pin header. Hand-editing a pin's expectations without
+  the record is flagged by `forge.py pins audit` and by check.sh's pin
+  warnings. A re-pin may change expectations; it may never delete checks.
+- **Tree truth comes from the index.** A pin that enumerates the repo reads
+  `git ls-files`, never `os.walk` on the working tree — local gitignored
+  directories are not the tree.
+
 ## Behaviour at the boundary
 
 - **Fail open at the harness boundary; fail loud in the core.** An extension point
