@@ -1,4 +1,5 @@
-<!-- arch-stamp: commit=f38c5d2e date=2027-01-01 -->
+<!DOCTYPE html>
+<!-- arch-stamp: commit=eeb8c4ed date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -585,7 +586,11 @@ Layout (2026-11-20), by runtime role:
   `docs_guard` (the tracked docs' links/anchors, read by the `harness` tool's
   `docsguard` action and by `forge.py docsguard`) and
   `graph_topology` — the ONE topology census read by `orbit/api` and
-  `forge.py graph` (round 169), whose audit lives in `checks/` — below).
+  `forge.py graph` (round 169), whose audit lives in `checks/` — below), and
+  `visual_gate` (moved up from `checks/` on 2027-01-01: `evolve.commit` and the
+  source-control commit door reach `verdict()` at runtime, so the visual-artifact
+  rule is a live seam, not a report-only checker; `harness/execution/visual_verify.py`
+  records the look and `config/docs.yaml` `doc_review.generated` exempts derived files).
 * `harness/domain_adapter.py` — the GEPA genotype of arXiv:2611.25380: a
   domain-scoped adapter over named fields (`system_prompt`, `tool_schema`,
   `skill`, `exemplar`, `planning`), composition with recorded right-biased
@@ -1670,6 +1675,16 @@ computation (`core/scheduler.py`, `orchestrate/routines.py`) all live in the
 Python backend. The two layers are separate but connected: the UI asks, the
 backend decides and computes, the UI shows.
 
+- **The Context inspector names WHICH empty it is** (2027-01-01). `/api/context/items`
+  has three non-populated states that must never collapse into one another: NO session
+  selected, a FAILED read (`available: false`), and a genuinely EMPTY context. A failed
+  read names the failure instead of rendering "no context yet" (pin `e49d87829368`),
+  because "nothing used" and "we could not read it" call for opposite reactions. A file
+  read whose path has since vanished stays ITEMIZED — it carries tokens — flagged
+  `exists: false` so the UI renders it non-clickable instead of folding it into the
+  unattributed remainder (pin `07d55ba6d4a4`). The rail and composer context rings read
+  ONE persisted numerator instead of each recomputing one (pin `54f4ce6be52b`).
+
 The audit of 2026-12-19 (every own JS module under `webui/assets/`, vendor
 libraries excluded) found NO violation. The closest cases are declared
 view-layer behaviour: the config editor renders the backend-computed
@@ -2046,7 +2061,7 @@ Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
 generated files (the inventory HTML) are exempt. Surfaced as the
 `docs.stamp_unreviewed`, `docs.review_overdue` and `docs.never_reviewed`
 diagnostics. A re-stamp also HEALS a stamp comment that landed above the document
-prolog (`` / `<!DOCTYPE html>`): `_prolog_end`/`_stamp_after_prolog` in
+prolog (`` / ``): `_prolog_end`/`_stamp_after_prolog` in
 `core/docreview.py` restore the declaration to the top and place the stamp right after
 it, so a misplaced stamp (which made Chrome refuse the SVG) cannot stay broken on
 every later restamp (pin `8c4f2b71d9ae`). Procedure: skill `architecture-docs` §Review.
