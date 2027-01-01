@@ -72,15 +72,18 @@ def main():
         "  threshold_commits: 20\n"
         "  files:\n"
         "    - docs/ARCHITECTURE.md\n"
+        "    - docs/diagrams/longrun-architecture-inventory.html\n"
         "doc_review:\n"
         "  threshold_commits: 10\n"
         "  register: docs/reviews.jsonl\n"
-        "  generated: []\n"
+        "  generated:\n            - docs/diagrams/longrun-architecture-inventory.html\n"
         "  files:\n"
         "    - docs/ARCHITECTURE.md\n"
+        "    - docs/diagrams/longrun-architecture-inventory.html\n"
         "    - README.md\n"))
     write(tmp, "docs/ARCHITECTURE.md", "# Arch\n\n<!-- arch-stamp: commit=BASE date=2027-01-01 -->\n")
     write(tmp, "README.md", "# Readme\n")
+    write(tmp, "docs/diagrams/longrun-architecture-inventory.html", "gen0\n")
     write(tmp, "src/code.py", "x = 1\n")
     base = commit_all(tmp, "base")
 
@@ -100,6 +103,7 @@ def main():
     # 15 trunk commits that touch NOTHING in the perimeter (other sessions).
     for i in range(15):
         write(tmp, "src/code.py", "x = %d\n" % (i + 2))
+        write(tmp, "docs/diagrams/longrun-architecture-inventory.html", "gen%d\n" % i)
         commit_all(tmp, "trunk %d" % i)
 
     st = docreview.status(tmp)
