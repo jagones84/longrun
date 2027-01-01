@@ -6710,3 +6710,8 @@
   background: var(--panel2); border-radius: 6px; }
 .cs-body .tb-row { min-height: 22px; padding: 1px 6px; line-height: 1.3; }
 .cs-body .tb-head { padding-bottom: 3px; }
+
+/* 2027-01-01: the in-flight heartbeat line of a tool card (ONE line, replaced
+   in place on every tool.progress beat — see toolBeat in 04-toolcards.js). */
+.toolcard .tc-beat { font-size: 12px; opacity: .78; padding: 2px 0 4px;
+  font-variant-numeric: tabular-nums; }
