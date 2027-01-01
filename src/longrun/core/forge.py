@@ -2810,6 +2810,22 @@ def cmd_agent_identity(args):
     _emit(ai, out)
 
 
+def cmd_memory_promotion(args):
+    """Round 197 (Cohorte governed memory writes + 2027 memory architecture): a memory write is a promotion, not a save."""
+    from longrun.harness.checks import memory_promotion
+    doc = _load_doc(args, "memory-promotion validate|promote|advise FILE.json")
+    if args.action == "validate":
+        out = memory_promotion.validate(doc.get("proposal") or doc,
+                                        doc.get("witnesses"), doc.get("now"))
+    elif args.action == "promote":
+        out = memory_promotion.promote(doc.get("proposal") or {},
+                                       doc.get("store") or {},
+                                       doc.get("witnesses"), doc.get("now"))
+    else:
+        out = memory_promotion.advise(doc.get("profile") or doc)
+    _emit(memory_promotion, out)
+
+
 def cmd_regression_case(args):
     """Round 195 (agent observability + Harness AgentTrace): freeze a FAILED trace into a replayable case."""
     from longrun.harness.checks import regression_case
@@ -8385,6 +8401,14 @@ def _build_parser():
                    help="JSON: {subject, audience, key, ttl_seconds?, now?, on_behalf_of?} or "
                         "{token, key, audience?, now?, max_skew?} or {claims} or {profile}")
     p.set_defaults(fn=cmd_agent_identity)
+    p = sub.add_parser("memory-promotion",
+                       help="governed memory writes: a write is a promotion, gated by corroboration, class and scope")
+    p.add_argument("action", choices=["validate", "promote", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {proposal:{memory_class, purpose, source_units, originating_principal, "
+                        "corroboration, scope, owner, retraction, expires?}, witnesses?, now?} or "
+                        "{proposal, store:{entries:[...]}, witnesses?, now?} or {profile}")
+    p.set_defaults(fn=cmd_memory_promotion)
     p = sub.add_parser("regression-case",
                        help="freeze a FAILED trace into a replayable regression case")
     p.add_argument("action", choices=["freeze", "replay", "suite", "advise"])
