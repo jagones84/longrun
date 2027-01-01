@@ -103,6 +103,20 @@ for ns, actions in _acts.items():
             _missing_guide.append(name)
 check("D1 every multi-action canonical tool has guidance",
       _missing_guide == [], _missing_guide)
+# 2027-01-01: "has an entry" was not enough — a key mapped to "" or to a stub would
+# pass D1 while teaching a caller nothing. Require a real sentence (a read verb that
+# says what it does and takes no argument) for every one of them.
+# Scope: the `improve.*` family (where this gap was) — the terse `git.*`
+# one-liners are deliberate and predate this check.
+_thin = [k for k, v in GUIDE.items()
+         if k.startswith("improve.")
+         and (not isinstance(v, str) or len(v.strip()) < 40)]
+check("D1b every improve.* guidance entry is a real sentence, not a stub",
+      not _thin, _thin)
+_actions_only = [k for k in CANON
+                 if k.startswith("improve.") and k not in GUIDE]
+check("D1c every canonical improve.* verb carries guidance",
+      not _actions_only, _actions_only)
 check("D2 no canonical description still carries the 160-char fallback",
       not any("performs only action=" in (s.get("description") or "")
               for s in CANON.values()))
