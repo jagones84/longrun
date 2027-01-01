@@ -67,8 +67,8 @@ STORE = [
 ]
 # (pattern fragment, proving test) — the shared shell spellings.
 SHELL = [
-    (r"\btee\b[^\n;|&]*?)data/(runs|sessions", "1a639b83fc13_harness_state_write_guard"),
-    (r"\b(rm|mv|truncate|shred|dd|cp|install)\b", "1a639b83fc13_harness_state_write_guard"),
+    (r"|\btee\b(?:[^\n;|&]*?|\s+(?:\$\([^)]*?|`[^`]*?)))data/(runs|sessions", "1a639b83fc13_harness_state_write_guard"),
+    (r"deny:\b(?:rm|mv|truncate|shred|dd|cp|install)\b(?:[^\n;|&]*?", "1a639b83fc13_harness_state_write_guard"),
     (r"(?:python[0-9.]*|node|perl|ruby)", "1a639b83fc13_harness_state_write_guard"),
 ]
 
