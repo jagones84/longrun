@@ -271,18 +271,24 @@ KNOWLEDGE_DIR = os.environ.get("LONGRUN_KNOWLEDGE_DIR") or os.path.join(DATA_DIR
 # surfaces in the pin as UNCLASSIFIED until it is either matrix-guarded
 # or declared open HERE with a reason.
 STORE_OPEN = {
-    "BACKUPS_DIR": "restore points, not live state",
-    "BROWSER_PROFILES_DIR": "per-identity browser profiles (cookies/state are the browser's)",
-    "CHROME_PROFILE_DIR": "the default browser profile (same as above)",
-    "CRASH_DIR": "crash reports are diagnostics, not state",
-    "EVAL_DIR": "eval runs are reproducible artefacts",
-    "EVO_WORKTREES_DIR": "evolve worktrees are git state, recreated per job",
-    "LOGS_DIR": "logs are output, not state to guard",
-    "MEDIA_DIR": "generated media is reproducible output",
-    "MISSION_DIR": "mission-control scratch state",
-    "RUN_DIR": "runtime sockets/pids, recreated at start",
-    "STATE_DIR": "host-local runtime state (contains no session data)",
-    "WORKSPACES_DIR": "user project workspaces, not harness state",
+    "HOME_DIR": "the container home; its record children are guarded individually",
+    "DATA_DIR": "the container data home; its record children are guarded individually",
+    "TARGET_DATA_DIR": "the resolved data home (same as DATA_DIR)",
+    "WORKSPACES_DIR": "the agent's own workspaces (its legitimate output)",
+    "MATRIX_SRC_DIR": "the Matrix zone (agent-owned by design, its own repo)",
+    "MATRIX_DOT_DIR": "the Matrix runtime dir (agent-owned by design)",
+    "MEMORY_DIR": "the agent's own memory content (its screen is report-only)",
+    "MESSAGES_DIR": "the inbox idempotency map (no authority record)",
+    "PROJECTS_DIR": "the rules-state MIRROR (the prompt reads the workspace copy)",
+    "CODEBASE_DIR": "the regenerable per-workspace code index",
+    "EMBEDDING_DIR": "holds only costs.db, which is denied (5318167158cb)",
+    "ROLES_DIR": "the per-session role prompt (app-written in-process)",
+    # 2027-01-01: the REMAINS-loop round counter (plan/remains_loop.py:177
+    # writes <sid>.json; stores.py:290 declares it in the store table). A
+    # per-session COUNTER, no authority record and no prompt text — the loop
+    # reads it to bound re-entering the goal; an agent writing it can only
+    # shorten its own loop, never widen an authority.
+    "REMAINS_DIR": "the REMAINS-loop round counter (per-session integer)",
 }
 # JAG-403: per-batch embedding cost log (separate small DB, append-only).
 EMBEDDING_DIR = os.environ.get("LONGRUN_EMBEDDING_DIR") or os.path.join(DATA_DIR, "embedding")

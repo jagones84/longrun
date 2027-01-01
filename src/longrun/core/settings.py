@@ -1121,11 +1121,37 @@ DEDICATED = {
 # machinery that owns the concept; the pins verify that this declaration
 # stays coherent with the readers and the WebUI wiring.
 SERVER_ONLY = {
-    "tools.yaml": "tools live in the Tools surface, not Settings",
-    "market.yaml": "market data-source config is operator-managed",
-    "docs.yaml": "docs tooling config is operator-managed",
-    "preship.yaml": "preship gates are code-reviewed, not UI toggles",
-    "market_taxonomy.yaml": "the taxonomy is data, edited as data",
+    # a13b688a0617: the egress DESTINATION allowlist is documented IN the
+    # config file it ships in (the comment block above `egress:`) and read
+    # by the effect-state gate. Each record names the file where the
+    # leaves ARE documented (doc + anchor proving it is really there)
+    # and the module that reads them.
+    "tools.yaml": {
+        "doc": "config/tools.yaml",
+        "anchor": "allow_hosts: []           -> OFF",
+        "reader": "src/longrun/harness/effect_state.py",
+    },
+    "market.yaml": {
+        "doc": "config/market.yaml",
+        "anchor": "# How many `featured: true` items",
+        "reader": "src/longrun/core/market.py",
+    },
+    # 2026-12-19 (spec points 4/3): file-only configs, one writer = the file.
+    "docs.yaml": {
+        "doc": "config/docs.yaml",
+        "anchor": "# Documentation freshness",
+        "reader": "scripts/arch_staleness.py",
+    },
+    "preship.yaml": {
+        "doc": "config/preship.yaml",
+        "anchor": "# Pre-ship gate config",
+        "reader": "scripts/preship_gate.py",
+    },
+    "market_taxonomy.yaml": {
+        "doc": "docs/ARCHITECTURE.md",
+        "anchor": "config/market_taxonomy.yaml",
+        "reader": "src/longrun/core/market_taxonomy.py",
+    },
 }
 # Config files whose sections surface under a dotted prefix in the flat
 # settings view: file -> prefix.
