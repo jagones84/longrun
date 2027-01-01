@@ -43,6 +43,25 @@ def aim_of(rec):
     return str(rec.get("aim") or rec.get("goal") or "").strip()
 
 
+def run_in_resident(rec):
+    """Whether the routine's rounds run INSIDE its agent's own session.
+
+    2027-01-01 (operator): the default stays the W4 detached fire
+    (`routine-<rid>` + typed handoff). A routine whose record carries
+    `run_in: "resident"` opts OUT of the detachment: its rounds run as turns
+    on the agent's resolved session. For a resident-role routine (the
+    Janitor, `autodebug-janitor`) that session IS the role's home, so the
+    round log accumulates in the one transcript the operator inspects
+    instead of scattering across per-routine shells. A fire that finds the
+    session busy neither steers nor spawns: the turn waits on the session
+    turn lock inside `run_agent` (the same serialisation jobs share), so
+    the round lands as a later turn in the same session.
+    """
+    if not isinstance(rec, dict):
+        return False
+    return str(rec.get("run_in") or "").strip().lower() == "resident"
+
+
 def readable_routine(rec):
     """A COPY of a routine that speaks ONE name: `aim` (the delegation brief).
 
@@ -178,7 +197,11 @@ def run_agent(session_id, aim, model=None, plan_only=False):
     W4: routines call this with a DETACHED per-routine session (`routine-<rid>`),
     never the agent's own session — so a busy agent never blocks a fire, and the
     result returns as a typed `handoff` (see ``RoutineRegistry._fire``). Jobs
-    share this path on their worker sessions.
+    share this path on their worker sessions. ONE exception (2027-01-01,
+    operator): a routine with `run_in: "resident"` passes the agent's OWN
+    session here — its rounds are turns in that session (see
+    ``run_in_resident``); the session turn lock serialises them behind any
+    live turn instead of steering it.
 
     2026-12-02: ``plan_only=True`` runs an ADVISORY turn — dispatch, subagents and
     mutating tools are refused by the harness (``agent.PLAN_ONLY_TOOLS``). It has
@@ -490,6 +513,14 @@ class RoutineRegistry:
         first use) so the origin session stays free; on completion the reply is
         delivered to the origin session as a typed `handoff` event (busy ->
         observation, idle -> turn + applied record; see `util.inbox.deliver`).
+
+        Resident exception (2027-01-01, operator): a routine carrying
+        `run_in: "resident"` fires on the agent's OWN session instead — the
+        round is a turn in the resident transcript, serialised behind any
+        live turn by the session turn lock, and no handoff is delivered (the
+        session already holds the round; a self-handoff would duplicate it
+        as a second turn). The tombstone re-admit below covers the resident
+        id exactly as it covers `routine-<rid>`.
         """
         rid = str(r.get("id") or "")
         try:
@@ -500,14 +531,17 @@ class RoutineRegistry:
             if not aim:
                 _report(False, "routine %s: no aim" % rid)
                 return
-            run_sid = "routine-%s" % rid
+            resident = run_in_resident(r) and bool(origin)
+            run_sid = origin if resident else "routine-%s" % rid
             # 2026-12-31 (autodebug 20261231-0430-bfd5e48fdc50): a bulk
             # `delete-sessions` over the No-team bucket tombstoned `routine-*`,
             # and `get_or_create_session` answers a TOMBSTONED id with a fresh
             # random session instead of the documented `routine-<rid>` — so
             # every fire orphaned a brand-new teamless session. Re-admit the
             # per-routine id here, the same way the residents do
-            # (`architect._ensure_resident_record`).
+            # (`architect._ensure_resident_record`). In resident mode run_sid
+            # IS the resident session: the same re-admit re-points the round
+            # at it instead of orphaning the round onto a random session.
             try:
                 from longrun.memory import stores as _stores
                 with _stores.deleted_lock:
@@ -528,7 +562,9 @@ class RoutineRegistry:
                 _report(False, "routine %s produced no reply — cycle rescheduled"
                         % rid)
                 return
-            if origin:
+            if origin and not resident:
+                # Detached fires hand the result back; a resident round is
+                # already IN the origin session — no self-handoff.
                 from longrun.util import inbox as inbox_mod
                 body = "[routine %s] %s" % (rid, reply.strip())
                 _res = inbox_mod.deliver(
@@ -554,8 +590,10 @@ class RoutineRegistry:
         agent's daily budget, and SELF-overlap (never two identical runs at once).
         A busy agent session is NOT a guard any more (W4): the routine runs in its
         own detached session and hands the result back, so a manual trigger can
-        never stack turns on the agent's session. Returns a small log; the actual
-        turn runs on a daemon thread.
+        never stack turns on the agent's session. A `run_in: resident` routine
+        is the exception: the trigger lands on the agent's own session as a
+        turn queued behind the session lock (never a steer). Returns a small
+        log; the actual turn runs on a daemon thread.
         """
         rid = str(rid or "")
         with _LOCK:
