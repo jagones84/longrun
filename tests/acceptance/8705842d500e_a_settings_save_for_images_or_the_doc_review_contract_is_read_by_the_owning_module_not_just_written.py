@@ -86,6 +86,15 @@ try:
                  for f in s["fields"]]
     check("C1 image_caption_max_tokens is a form field",
           "image_caption_max_tokens" in idx_paths)
+    # C2: the field is not a decoration — a save must reach the module that
+    # budgets the caption (indexcfg.load_config), the same live-save proof as A3/B3.
+    from longrun.memory import indexcfg
+    _cb = indexcfg.load_config().get("image_caption_max_tokens")
+    r_cap = settings.update({"file": "index.yaml",
+                             "values": {"image_caption_max_tokens": 900}})
+    _ca = indexcfg.load_config().get("image_caption_max_tokens")
+    check("C2 a caption-budget save reaches the owner (indexcfg.load_config)",
+          r_cap.get("ok") is True and _ca == 900, "%s -> %s" % (_cb, _ca))
 
     # ---- C3: a SHIPPED routing role shadowed by a local overlay still has fields --
     # 2027-01-01: `routing.load_config()` layers config/routing.local.yaml, so a
