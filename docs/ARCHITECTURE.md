@@ -225,6 +225,18 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    handle + how to monitor: `job.get` / `sessions.read`, wait via `job.wait` /
    `sessions.wait` / `wait:true`) — `graph.dispatch` runs on the same jobs engine
    as `dispatch`, `sessions.send`/`goal`/`job.wait` on the same inbox rule.
+   **One delivery per subjob unit, on EVERY door (2027-01-01).** `sessions.send` and
+   `agentcall.steer` accept `job` + `subjob` (+ `attempt`) and consult the ONE durable
+   receipt owned by `orchestrate.jobs` (`_claim_delivery`, `job_dispatch.json`) BEFORE
+   anything is delivered: a redelivery of a subjob already OPEN is a no-op with a
+   `job.subjob.duplicate` receipt and NEVER preempts the turn working on it, and the
+   refused sender gets the ORIGINAL `message_id` back to WAIT on instead of re-sending
+   (the unit rides the durable wait record, so the handle survives a restart). The
+   receipt is honoured by ANY live owner, not only the claiming process, so two live
+   lanes can never run one unit. `delegate.status` reads the child from DURABLE sources
+   (`subjob_units` on the job store, the worker's turn checkpoint, the wait registry)
+   and answers `state` / `state_since` / `state_on` / `units` — working, waiting (on
+   what), parked, done, failed — identically before and after a restart.
    **Reset before delegate (2026-12-17).** A coordinator's `## Your team` block
    (`model.prompt._provider_role`) carries the RESET BEFORE DELEGATE rule: first
    call to a teammate's session or an unrelated topic → `sessions.reset` it first;
