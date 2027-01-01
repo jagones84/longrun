@@ -77,8 +77,9 @@ check("A2 an EXISTING text file on a `path:` line is NOT an image candidate",
 # now pins the CURRENT contract: a bare existing image path IS extracted, while
 # a bare NON-image / missing path is never invented.
 check("A2b a bare existing image path IS extracted (JAG-461 widening)",
-      agent._extract_image_paths("path: %s\n" % _img) == [_img],
-      agent._extract_image_paths("path: %s\n" % _img))
+      agent._extract_image_paths("%s\n" % _img) == [_img]
+      and agent._extract_image_paths("look at this: %s please\n" % _img) == [_img],
+      agent._extract_image_paths("%s\n" % _img))
 check("A2c a bare path to a NON-image or missing file is never invented",
       agent._extract_image_paths("path: %s\n" % _txt_path) == []
       and agent._extract_image_paths("path: /nope/ghost.png\n") == [])

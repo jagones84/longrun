@@ -121,9 +121,10 @@ AGENT_SRC = _read("src", "longrun", "agent", "agent.py")
 # still produces an explicit harness note, and a PARTIAL batch still says how
 # many were missing.
 check("D1 an unusable attachment still produces an explicit harness note",
-      ("were detected but could NOT be" in AGENT_SRC
-       and "never invent a" in AGENT_SRC)
-      or "blocks, note = _vision_delivery(" in AGENT_SRC)
+      "were detected but could NOT be" in AGENT_SRC
+      and "never invent a" in AGENT_SRC
+      and "if not blocks:" in AGENT_SRC
+      and "blocks = _image_content_blocks" in AGENT_SRC)
 check("D2 a partially delivered batch says how many are missing",
       "len(blocks) < len(paths)" in AGENT_SRC and "could not be attached" in AGENT_SRC)
 check("D3 the text-only note is still in place (no regression)",
