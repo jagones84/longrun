@@ -114,6 +114,34 @@ check("D4 a look-alike (data/agentstmp.json) is not over-blocked", not ok)
 ok, _ = shell_denied("echo x >> data/runs/x.json")
 check("D5 an already-denied store is unchanged", ok)
 
+# ── E · a stderr//dev/null redirect must not pair with a later segment ──────
+# 20270101-1945: `ls …/data/sessions/ 2>/dev/null | head; grep … data/sessions/`
+# was hard-denied because `[^\n]*` walked from the `2>` across `|`/`;` to the
+# next segment's protected path. A redirect only writes its OWN segment's
+# target; a `>` into the protected path itself must still be denied.
+ok, why = shell_denied(
+    "ls /home/jagones/.longrun/data/sessions/ 2>/dev/null | head; "
+    "grep -rl x /home/jagones/.longrun/data/sessions/ 2>/dev/null | head")
+check("E1 chained read with 2>/dev/null + data/sessions allowed", not ok, why)
+ok, why = shell_denied("cat data/sessions/foo.jsonl 2>/dev/null")
+check("E2 single read with 2>/dev/null allowed", not ok, why)
+ok, why = shell_denied("echo x > /tmp/out.txt; cat data/sessions/foo.jsonl")
+check("E3 redirect in one segment does not pair with next segment", not ok, why)
+ok, why = shell_denied("echo x >/dev/null data/sessions/foo.jsonl")
+check("E4 >/dev/null in same segment does not pair with a later path", not ok, why)
+ok, why = shell_denied("echo x 2>&1; cat data/sessions/foo.jsonl")
+check("E5 fd-dup redirect does not pair with next segment", not ok, why)
+ok, why = shell_denied("echo x > data/sessions/evil.txt")
+check("E6 redirect INTO data/sessions still denied", ok, why)
+ok, why = shell_denied("echo x 2> data/sessions/evil.txt")
+check("E7 fd redirect INTO data/sessions still denied", ok, why)
+ok, why = shell_denied("echo x >> data/sessions/evil.txt")
+check("E8 append INTO data/sessions still denied", ok, why)
+ok, why = shell_denied("cat foo | tee data/sessions/evil.txt")
+check("E9 tee INTO data/sessions still denied", ok, why)
+ok, why = shell_denied("echo x > /tmp/out.txt && echo y > data/sessions/evil.txt")
+check("E10 write in a later && segment still denied", ok, why)
+
 print("\n%d/%d checks passed" % (len(CHECKS) - len(FAILED), len(CHECKS)))
 if FAILED:
     print("FAILED: " + ", ".join(FAILED))

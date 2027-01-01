@@ -67,7 +67,7 @@ STORE = [
 ]
 # (pattern fragment, proving test) — the shared shell spellings.
 SHELL = [
-    (r"(?:>>?|\btee\b)", "1a639b83fc13_harness_state_write_guard"),
+    (r"(?:>>?&?\s*[^\s;|&]*?|\btee\b[^\n;|&]*?)", "1a639b83fc13_harness_state_write_guard"),
     (r"\b(rm|mv|truncate|shred|dd|cp|install)\b", "1a639b83fc13_harness_state_write_guard"),
     (r"(?:python[0-9.]*|node|perl|ruby)", "1a639b83fc13_harness_state_write_guard"),
 ]
