@@ -95,11 +95,17 @@ GIT("worktree", "add", "-q", WT, "evo/alpha-2")
 
 lc = R.branch_lifecycle(G, "evo/alpha", target="base")
 check("A1 the merged branch reports its ONE contributed commit", lc.get("commits") == 1, lc)
+# 2027-01-01 (operator: *"that green code in src panel what is? The commit code or
+# the agent code? Agent code shall be used, the brief A# code"*): recogit's
+# `_actor_label` now shows the A<n> AGENT CODE in the chip and keeps the raw
+# session in `actor["session"]` for the tooltip. The trailer is still the full
+# `A7 · alpha-impl` — that is what names the author — but the LABEL is `A7`.
+_a2 = (lc.get("created") or {}).get("actor") or {}
 check("A2 `created` names the author of the FIRST commit (the trailer)",
-      ((lc.get("created") or {}).get("actor") or {}).get("label") == "A7 · alpha-impl",
+      _a2.get("label") == "A7" and _a2.get("source") == "trailer",
       lc.get("created"))
 check("A3 `committed` aggregates the workers of the branch",
-      [m.get("label") for m in (lc.get("committed") or [])] == ["A7 · alpha-impl"],
+      [m.get("label") for m in (lc.get("committed") or [])] == ["A7"],
       lc.get("committed"))
 check("A4 the merge that integrated it is found, with its actor",
       bool(lc.get("merged")) and "alpha" in (lc["merged"].get("subject") or "")
