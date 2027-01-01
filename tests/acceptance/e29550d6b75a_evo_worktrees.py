@@ -144,8 +144,19 @@ with tempfile.TemporaryDirectory() as d:
     check("C3 the restore tag restores the PREVIOUS configuration", restored == "v=1", restored)
 
     ab = call(action="abandon", name="probe")
+    # 2027-01-01: C3's `reset --hard` ROLLED THE MERGE BACK, so `evo/probe` has an
+    # unmerged commit again — and the fail-closed abandon guard (janitor round
+    # 663e606f, pin 27ad9b4700d3 §A/B) exists to refuse exactly that. Assert the
+    # refusal, then land the merge and prove abandon really removes the tree.
+    check("C4a abandon REFUSES a branch with unmerged commits (fail-closed)",
+          not ab.get("ok") and "unmerged commit" in str(ab.get("error", "")), ab)
+    call(action="merge", name="probe")
+    ab = call(action="abandon", name="probe")
     check("C4 abandon removes the worktree (base tag kept as a record)",
           ab.get("ok") and not os.path.isdir(b.get("path", "")), ab)
+    # F1 below defines the pre-rb configuration as v=1 — rewind this throwaway repo
+    # to probe's base commit so the re-merge done for C4 does not shift it to v=2.
+    _git(repo, "reset", "--hard", b["base"])
 
     # ── F · rollback reverts a landed merge without rewriting history ─────────
     fr = call(action="create", name="rb")
