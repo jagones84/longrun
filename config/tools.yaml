@@ -1099,9 +1099,9 @@ tools:
       # with a protected path in a later segment (`ls …/data/sessions/
       # 2>/dev/null | head; grep … data/sessions/` was refused). The tee arm is
       # segment-bounded (`[^\n;|&]*?`: tee takes several file args, but never
-      # across `;`/`|`/`&&`). A redirect INTO the store — `>`, `>>`, `>|` or `2>` alike
+      # across `;`/`|`/`&&`). A redirect INTO the store — `>`, `>>`, `>|`, `<>`, `2>` alike (also when the target is quoted or produced by a `$(...)`/backtick substitution naming the store)
       # — still matches, because its target token IS the path.
-      - pattern: "(?:>>?&?\\|?\\s*[^\\s;|&]*?|\\btee\\b[^\\n;|&]*?)data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
+      - pattern: "(?:(?:<>|>>?&?\\|?)\\s*(?:[^\\s;|&]*?|\\$\\([^\\n;|&)]*?|`[^\\n;|&`]*?|[\"'][^\\n;|&]*?)|\\btee\\b[^\\n;|&]*?)data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
         proof: 1a639b83fc13_harness_state_write_guard
       - pattern: "\\b(rm|mv|truncate|shred|dd|cp|install)\\b[^\\n;|&]*?data/(runs|sessions|threads|heldout|proposals|improvement|goals|graphs|checkpoints|blackboard|edits|knowledge|embedding/costs\\.db|events\\.db|job_costs\\.jsonl|job_feedback\\.jsonl|agents\\.json|teams\\.json|jobs\\.json|approvals(-v02)?\\.json|memory_attribution\\.json|optimizer_runs\\.jsonl|skills\\.digests\\.json|policy_hits\\.json|webhooks\\.json|telegram\\.json|routines\\.json|prices\\.json|sequences\\.json)"
         proof: 1a639b83fc13_harness_state_write_guard
@@ -1141,7 +1141,7 @@ tools:
       # stderr redirect (`wc -c …/config/Global_rules.md 2>/dev/null`) was REFUSED —
       # a false block that derailed a turn. A `>` preceded by a DIGIT is a file
       # DESCRIPTOR redirect, never a write to the path that follows it.
-      - pattern: "(?:>>?&?\\|?\\s*[^\\s;|&]*?|\\btee\\b[^\\n;|&]*?|\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b[^\\n;|&]*?)\\.longrun/config/"
+      - pattern: "(?:(?:<>|>>?&?\\|?)\\s*(?:[^\\s;|&]*?|\\$\\([^\\n;|&)]*?|`[^\\n;|&`]*?|[\"'][^\\n;|&]*?)|\\btee\\b[^\\n;|&]*?|\\b(?:rm|mv|truncate|shred|dd|cp|install)\\b[^\\n;|&]*?)\\.longrun/config/"
         proof: e33aea0c8463_agent_config_dir_is_not_writable
         why: "the app config dir holds the global rules and the model/routing configs — propose a rule change (improve), never write them from a tool call"
       # 2026-12-03 (RSI requirement 1): the self-evolution WATCHDOG is the immutable
