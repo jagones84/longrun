@@ -92,7 +92,10 @@ def prune(days=None, now=None):
     reference clock.
 
     Returns `{"ok", "deleted", "count", "kept", "retention_days", "cutoff"}` —
-    `deleted` is the list of reaped ids in the order they were considered.
+    `deleted` is the list of reaped ids in the order they were considered. A
+    non-empty reap is ANNOUNCED (`jobs.pruned`, count + the first ids): the first
+    boot of this rule reaped 23 records on the live home (jobs 123 → 100), and a
+    bookkeeping sweep that deletes silently is not auditable.
     """
     jobs_mod = _jobs()
     window = retention_days() if days is None else float(days)
@@ -121,6 +124,13 @@ def prune(days=None, now=None):
             continue
         if (jobs_mod.JOBS.delete(jid) or {}).get("ok"):
             deleted.append(jid)
+    if deleted:
+        try:
+            from longrun.core import events as _events
+            _events.publish("jobs.pruned", count=len(deleted), ids=deleted[:20],
+                            retention_days=window, reason="retention")
+        except Exception:  # noqa: BLE001 — an announcement never fails the sweep
+            pass
     return {"ok": True, "deleted": deleted, "count": len(deleted),
             "kept": len((jobs_mod.JOBS.list() or {}).get("jobs") or []),
             "retention_days": window, "cutoff": round(cutoff, 3) if cutoff else None}

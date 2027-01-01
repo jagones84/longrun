@@ -1622,7 +1622,7 @@ Lifecycle and retention — every store has an owner and an end:
 | Run | finish / abort | its metrics live and die with the session |
 | Graph | the owner's delete, or the startup orphan sweep | owner-less graphs older than 14 days move to `trash/` |
 | Goal | delete (the record is removed, so a stale client cannot resume it) | per session |
-| Team job / subjob (J<n>) | `DELETE /api/jobs/<id>` / the `job.delete` tool, or the `job_retention.prune` sweep (boot pass, `forge.py jobs prune [--days N]`, `POST /api/jobs/prune`) | FINISHED jobs only (`done`/`partial`/`error`) are reaped: closed longer ago than `jobs.retention_days` (30 days, `0` = for ever), or ABANDONED — nobody its crew still names exists. `created`/`blocked`/`queued`/`running` are never touched |
+| Team job / subjob (J<n>) | `DELETE /api/jobs/<id>` / the `job.delete` tool, or the `job_retention.prune` sweep (boot pass, `forge.py jobs prune [--days N]`, `POST /api/jobs/prune`) | FINISHED jobs only (`done`/`partial`/`error`) are reaped: closed longer ago than `jobs.retention_days` (30 days, `0` = no age rule), or ABANDONED — nobody its crew still names exists (an empty crew is the `scrub_agent` shape a session delete leaves). `created`/`blocked`/`queued`/`running` are never touched; a non-empty reap is announced as `jobs.pruned` |
 | Session Job (SJ<n>) | dies with its session: `/clear` or `DELETE /api/sessions/<id>` (same cascade) | in-chat ledger only, read-only, no retention |
 | Approval | decided, or expired by `approvals.timeout_secs` | newest `approvals.max_records` DECIDED rows; a PENDING request is never evicted (`b133cba1b2d2`) |
 | Checkpoint | manual delete / prune | 100 snapshots + 30 turn anchors per session, and the dropped index entry takes its payload (`725f250ea9e0`) |
