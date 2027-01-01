@@ -15,7 +15,7 @@ import { _renderPendingCtxItems, costLive, loadCosts, loadCtx, loadRole } from '
 import { compactNow } from './12-settings.js';
 import { _commandTarget, _runDocCommand, applyGraphEvent, docUnlock, goalRec, goalVisible, graph, loadDocBar, loadGraph, loadPlan, setRun } from './13-plan-goal.js';
 import { currentModel, loadApprovals, openContextDetails, openModelMenu, openSessionStatus, planContinuing, planIncomplete, restartService } from './14-models-approvals.js';
-import { _adoptTurnChannel, _ctxOver, _lastFrame, _resumeIdFor, _statusBarShow, _streamedDone, _turnChannel, attachTurn, compactBarClear, compactBarShow, connectFeed, compactionActive, markDone, reconcileTurn, setRunning, settleLostStream, turnSSE } from './15-feed.js';
+import { _actClear, _actIdle, _actIsWait, _actProgress, _actSet, _actSummary, _actWaitLabel, _adoptTurnChannel, _ctxOver, _lastFrame, _resumeIdFor, _statusBarShow, _streamedDone, _turnChannel, attachTurn, compactBarClear, compactBarShow, connectFeed, compactionActive, markDone, reconcileTurn, setRunning, settleLostStream, turnSSE } from './15-feed.js';
 import { _skillsCache } from './16-tools-panels.js';
 import { _kbSyncCurrent, _pv, esc, openPreview } from './19-knowledge-docs.js';
 import { _attr, refreshEdits } from './20-git.js';
@@ -665,6 +665,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("heartbeat", () => { es._lrSeen = Date.now(); });
   es.addEventListener("chat.run", e => { const d = JSON.parse(e.data); adopt(d.session);
     setRunning(d.session, true); if (!live()) return; setRun(d.run_id);
+    _actSet(d.session || sessionId, "model", "waiting for the model");
     // 2026-12-14: a turn this tab did not begin (a verifier/job/teammate CONTINUE)
     // gets its OWN "Worked for" fold here — `chat.run` is the one turn boundary, and
     // without this the continuation re-timed the PREVIOUS turn's frozen header.
@@ -674,12 +675,24 @@ function _bindRenderStream(es, live, adopt) {
   // the provider" sentence is GONE. The event still carries a real fact: once the
   // provider call starts, any compaction that ran before it is over.
   es.addEventListener("chat.phase", e => { let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
-    compactBarClear(d.session); });
+    compactBarClear(d.session);
+    if (!live()) return;
+    // 2027-01-01: this event already carried the fact — the activity line
+    // names the model wait and clocks it; `idle` flips it to the brief
+    // between-steps state until the next tool.call / delta replaces it.
+    if (d.phase === "model") _actSet(d.session || sessionId, "model",
+      "waiting for the model" + (d.model ? " \u00b7 " + d.model : ""));
+    else if (d.phase === "idle") _actIdle(d.session || sessionId); });
   // 22e1118435cf (IR-9): a COLD-model load is a bounded wait (up to MODEL_LOAD_TIMEOUT) that
   // used to show nothing live — the session looked frozen before the first token. It
   // rides the status bar (animated dot + label + elapsed) and is cleared by the next
   // `chat.phase` / `chat.delta` once the provider call actually starts. An in-place
   // state, never a chat sentence (the 2026-11-08 "waiting for the model" bubble stays gone).
+  // 2027-01-01: a turn DRAINED by a service restart parks — the activity
+  // line says so, and the parked state survives the turn-end signals
+  // (_actClear) until the turn really resumes or the operator switches away.
+  es.addEventListener("chat.parked", e => { if (!live()) return;
+    _actSet(sessionId, "parked", "turn parked \u2014 resumes when the service returns"); });
   es.addEventListener("model.loading", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     _statusBarShow(d.model ? ("loading model " + d.model + "\u2026") : "loading model\u2026"); });
@@ -715,6 +728,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("chat.delta", e => { const d = JSON.parse(e.data); adopt(d.session);
     compactBarClear(d.session);     // tokens are arriving: no compaction is running
     if (!live()) return;
+    _actSet(d.session || sessionId, "reply", d.channel === "think" ? "thinking" : "writing the reply");
     if (d.channel === "think") { pushThink(d.text); } else { appendAnswer(d.text); }
     scroll(); });
   // 2026-11-01: every `chat.delta` frame now carries its durable `id:`. Keeping the
@@ -733,6 +747,9 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("tool.call", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (_isChildFrame(d)) { _subCall(d); return; }
     _atNode(d.node);
+    const _asum = _actSummary(d.tool, d.args);
+    _actSet(sessionId, _actIsWait(d.tool) ? "wait" : "tool",
+            _actIsWait(d.tool) ? _actWaitLabel(_asum, d.tool) : _asum);
     // 2026-12-13 (operator: *"the last doesn't produce intermediate output, only at the
     // end … Trae gives it mid-through"*): the model's NARRATION before this call — the
     // prose it wrote to explain the step — used to be discarded. Paint it as an
@@ -743,8 +760,10 @@ function _bindRenderStream(es, live, adopt) {
     toolCard(d.tool, d.args); });
   es.addEventListener("tool.result", e => { const d = JSON.parse(e.data); if (!live()) return;
     if (_isChildFrame(d)) { _subResult(d); return; }
-    updateToolCard(d); });
+    updateToolCard(d);
+    _actSet(sessionId, "model", "waiting for the model"); });
   es.addEventListener("tool.output", e => { const d = JSON.parse(e.data); if (!live()) return;
+    _actProgress(sessionId);
     if (_isChildFrame(d)) { _subOutput(d); return; }
     liveToolOutput(d); });
   // 2026-12-31 (operator: a long tool showed NOTHING — the session looked
@@ -757,7 +776,14 @@ function _bindRenderStream(es, live, adopt) {
     if (_isChildFrame(d)) return;
     const open = Array.from(document.querySelectorAll(".toolcard.pending"));
     if (!open.some(c => c.dataset.tool === d.tool)) toolCard(d.tool, { command: d.summary || "" });
-    toolBeat(d); });
+    toolBeat(d);
+    // 2027-01-01: the same heartbeat feeds the activity line — re-anchored
+    // to the server's elapsed, so a tab that attached late still clocks the
+    // call from its real start.
+    const _bs = d.summary || d.tool;
+    _actSet(sessionId, _actIsWait(d.tool) ? "wait" : "tool",
+            _actIsWait(d.tool) ? _actWaitLabel(_bs, d.tool) : _bs,
+            Date.now() - (d.elapsed_s || 0) * 1000); });
   // The child's own prose and lifecycle: what the subagent is doing, in its block.
   es.addEventListener("subagent.start", e => { const d = JSON.parse(e.data); if (!live()) return;
     let st = _subEnsure(d.subagent_id);
@@ -820,6 +846,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("chat.final", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     compactBarClear(d.session);   // 22e1118435cf: a finished turn leaves no status bar behind
+    _actClear(d.session || sessionId, true);   // 2027-01-01: and no activity line
     _applyFinalReply(d); });
   // 22e1118435cf (IR-9): a turn that ENDS with no reply used to leave the chat silent until a
   // reload (the error reply is persisted, but nothing painted live). Render the SAME
@@ -828,6 +855,7 @@ function _bindRenderStream(es, live, adopt) {
   es.addEventListener("chat.error", e => { if (!live()) return;
     let d = {}; try { d = JSON.parse(e.data) || {}; } catch (_) {}
     compactBarClear(d.session);
+    _actClear(d.session || sessionId, true);
     const txt = "\u26a0\ufe0f error: " + (d.error || "the turn ended without a reply");
     const last = [...document.querySelectorAll("#log .msg.ai .bubble")].pop();
     if (last && String(last.dataset.raw || "").trim() === txt.trim()) return;

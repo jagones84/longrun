@@ -102,7 +102,7 @@ let doneSessions = _loadUnread();  // JAG-218/479: finished while you were on an
 function setRunning(sid, on) {
   if (!sid) return;
   if (on) { runningSessions[sid] = true; clearDone(sid); }
-  else { delete runningSessions[sid]; compactBarClear(sid); }
+  else { delete runningSessions[sid]; compactBarClear(sid); _actClear(sid); }
   // 2026-12-05: a LIVE signal always beats a session list that may have left the
   // server BEFORE it (see `_runningSeen`); `loadSessions` reads this epoch.
   _runningSeen[sid] = ++_runningEpoch;
@@ -134,6 +134,7 @@ async function reconcileRunning() {
   Object.keys(runningSessions).forEach(sid => {
     if (!live.has(sid) && !turnSSE[sid]) setRunning(sid, false);
   });
+  _actSeed();
 }
 /* JAG-424 / 3ad88eb3e52e / EV-42: ONE composer button. Normally ↑ = send. While the ACTIVE
    session runs a turn it still SENDS when the box holds text (the queue/steer picker
@@ -166,6 +167,7 @@ function _statusBarShow(why) {
     + '</span><span class="cb-el"></span>';
   _cbPaint();
   if (!_cbTimer) _cbTimer = setInterval(_cbPaint, 1000);
+  _actPaint();   // this state owns the strip while it is up: the activity line yields
 }
 function compactBarShow(sid, why) {
   if (sid && sid !== sessionId) return;   // another session's status is not on screen
@@ -176,7 +178,160 @@ function compactBarClear(sid) {
   const el = $("compactBar"); if (el) { el.hidden = true; el.innerHTML = ""; }
   if (_cbTimer) { clearInterval(_cbTimer); _cbTimer = null; }
   _cbSince = 0;
+  _actPaint();   // the strip is free again: the activity line (if any) comes back
 }
+/* 2027-01-01 (operator, on the telegram session: a job.wait at 500+s with the
+   chat showing ONLY the spinner + stop button): "sembra che il run sta andando
+   ma e' fermo cosi', non sta facendo niente... e' il comando che sta andando
+   e lui e' fermo? Non si capisce cosa sta facendo." The server KNEW the tool,
+   the command and the elapsed seconds (/api/tools/running, the tool.progress
+   heartbeat) — the chat surface rendered none of it for the OPEN session: the
+   heartbeat went only into the (folded, scrolled-away) tool card, and a model
+   wait rendered nothing at all. THE RULE: while the open session's turn runs,
+   the chat answers "what are you doing RIGHT NOW and since when" in ONE slim
+   line in the strip above the composer (#actBar — the #compactBar family, NOT
+   a chat bubble and never inside the composer: the 2026-11-08 rejection was of
+   a sentence inside the box; this is the status strip the operator accepted
+   for compaction and model loading, extended to the whole turn by his
+   2027-01-01 order). Phases: tool (its summary — the command for shell.exec),
+   wait (job.wait / *.wait — WHAT job or peer, from the summary's identity),
+   model (provider call in flight), reply/thinking (deltas streaming), work
+   (between provider reply and next step), parked (drained by a restart).
+   The line is fed by the turn's own event stream (08-slash-send) and SEEDED
+   from /api/tools/running when a session is opened or reconciled — the
+   registry's `started` anchors the ticker, which is a local 1s repaint like
+   _cbPaint: no new polling. A phase with NO progress event for
+   ACT_STUCK_SECS (3 missed 30s heartbeats) turns the line into its no-progress
+   form — "no progress for Xm — last activity: ..." — it reports the ABSENCE
+   of progress, never a death verdict: a slow provider call is a legitimate
+   no-progress phase and reads exactly as what it is. */
+const ACT_STUCK_SECS = 90;
+let _act = null;        // {sid, phase, label, since, lastProg, parked}
+let _actTimer = null;
+
+function _actFmt(s) {
+  s = Math.max(0, Math.round(s));
+  return s < 60 ? (s + "s") : (Math.floor(s / 60) + "m" + (s % 60) + "s");
+}
+/* Mirror of toolrun.summary_of (same keys, same order, same 200-char bound):
+   the two must never drift — the pin holds them to the same fixtures. */
+function _actSummary(tool, args) {
+  try {
+    if (args && typeof args === "object") {
+      for (const k of ["command", "path", "query", "url", "name", "action",
+                       "job", "job_id", "session"]) {
+        const v = args[k];
+        if (typeof v === "string" && v.trim())
+          return tool + ": " + v.split(/\s+/).join(" ").slice(0, 200);
+      }
+    }
+  } catch (e) {}
+  return String(tool);
+}
+function _actIsWait(tool) { return tool === "job.wait" || /\.wait$/.test(tool || ""); }
+function _actWaitLabel(summary, tool) {
+  const m = /:\s*(.+)$/.exec(summary || "");
+  const what = m ? m[1] : (summary || tool);
+  return "waiting for " + (tool === "job.wait" ? "job " : "") + what;
+}
+function _actIsStuck(st, now) {
+  return st.phase !== "parked" && (now - st.lastProg) / 1000 >= ACT_STUCK_SECS;
+}
+function _actText(st, now) {
+  const el = _actFmt((now - st.since) / 1000);
+  if (_actIsStuck(st, now))
+    return "\u26a0 no progress for " + _actFmt((now - st.lastProg) / 1000)
+      + " \u2014 last activity: " + st.label + " \u00b7 " + el;
+  return st.label + " \u00b7 " + el;
+}
+function _actTick() {
+  if (_act && !_actTimer) _actTimer = setInterval(_actPaint, 1000);
+  if (!_act && _actTimer) { clearInterval(_actTimer); _actTimer = null; }
+}
+function _actPaint() {
+  const el = $("actBar"); if (!el) return;
+  if (!_act) { el.hidden = true; _actTick(); return; }
+  const cb = $("compactBar");
+  // Another session's state is not on screen; #compactBar (compaction / model
+  // load) owns the strip while it is visible — the line yields, and comes
+  // back via compactBarClear the moment that state clears.
+  if (_act.sid !== sessionId || (cb && !cb.hidden)) { el.hidden = true; return; }
+  if (!el.firstChild)
+    el.innerHTML = '<span class="cb-dot"></span><span class="act-tx"></span>';
+  el.hidden = false;
+  const now = Date.now();
+  el.classList.toggle("stuck", _actIsStuck(_act, now));
+  el.classList.toggle("parked", _act.phase === "parked");
+  const tx = el.querySelector(".act-tx");
+  if (tx) tx.textContent = _actText(_act, now);
+}
+/* A phase observation from the turn's event stream. `since` (ms epoch)
+   re-anchors the phase clock — the tool.progress heartbeat passes
+   now - elapsed_s*1000, the registry's own measure. A repeated observation
+   of the SAME phase+label keeps the original anchor; only the seed passes
+   prog=false (a correction is not progress). */
+function _actSet(sid, phase, label, since, prog) {
+  if (!sid || sid !== sessionId) return;
+  const now = Date.now();
+  const same = !!(_act && _act.sid === sid && _act.phase === phase && _act.label === label);
+  _act = { sid, phase, label,
+           since: same ? _act.since : (since || now),
+           lastProg: (same && prog === false) ? _act.lastProg : now,
+           parked: phase === "parked" };
+  _actTick(); _actPaint();
+}
+function _actProgress(sid) {
+  if (!_act || _act.sid !== sid) return;
+  _act.lastProg = Date.now();
+  _actPaint();
+}
+/* The provider replied (chat.phase idle): the harness is between the reply
+   and the next visible step — a brief "working", replaced within the step
+   by the tool.call / delta that follows. */
+function _actIdle(sid) {
+  if (_act && _act.sid === sid && _act.phase === "model")
+    _actSet(sid, "work", "working");
+  else _actProgress(sid);
+}
+/* Turn end. A PARKED line survives the end signals on purpose: the drain
+   that parked the turn also ends its stream, and "parked — resumes when the
+   service returns" is the truth the operator must keep seeing until the
+   turn really resumes (the next chat.run replaces it) or he switches
+   session (the seed resolves it). force=true is for chat.final/chat.error:
+   the turn CONCLUDED, parked or not. */
+function _actClear(sid, force) {
+  if (!_act || _act.sid !== sid) return;
+  if (_act.parked && !force) return;
+  _act = null;
+  _actTick(); _actPaint();
+}
+/* Seed/correct the line from the server registry — on session open
+   (attachIfRunning), on the running-state reconcile, on stream re-attach.
+   The registry is the truth a tab that never saw the tool.call (reload,
+   another tab, a foreign turn) can still read: tool + summary + started.
+   A state the live stream is actively feeding is never overridden. */
+async function _actSeed() {
+  const sid = sessionId; if (!sid) return;
+  if (_act && _act.sid === sid && !_act.parked
+      && (Date.now() - _act.lastProg) < ACT_STUCK_SECS * 1000) return;
+  let tools = [];
+  try { tools = ((await api("GET", "/api/tools/running")) || {}).running || []; }
+  catch (e) { return; }
+  if (sid !== sessionId) return;   // switched while fetching
+  const t = tools.find(x => x.session === sid);
+  if (t) {
+    const since = t.started ? Math.round(t.started * 1000)
+                            : (Date.now() - (t.seconds || 0) * 1000);
+    const sum = t.command || t.tool;
+    _actSet(sid, _actIsWait(t.tool) ? "wait" : "tool",
+            _actIsWait(t.tool) ? _actWaitLabel(sum, t.tool) : sum, since, false);
+  } else if (runningSessions[sid]) {
+    if (!_act || _act.sid !== sid) _actSet(sid, "model", "waiting for the model");
+  } else if (_act && _act.sid === sid && !_act.parked) {
+    _actClear(sid, true);
+  }
+}
+
 /* 2026-12-08 (operator: *"i send message in msg box while compacting and it disappeared"*):
    a COMPACTION makes the session busy, but it is NOT a turn — there is no `turnSSE`
    handle for it, so `send()` used to take the normal path: it cleared the box and
@@ -573,6 +728,7 @@ async function _resumeTurnFromFeed(sid, since) {
   }
 }
 async function attachIfRunning(sid, since) {
+  _actSeed();   // 2027-01-01: the activity line reads the registry even when a stream is already attached
   if (!sid || turnSSE[sid]) return;
   try {
     const out = await api("GET", "/api/chat/live");
@@ -850,7 +1006,7 @@ function _dispatchTurnEvent(kind, d, id) {
    guard must not drop them (2026-12-12: a dropped `chat.stream.end` left the page
    in run mode with no `done`, cleared only by a manual reload). */
 const _TURN_TERMINAL = new Set(["chat.done", "chat.stream.end", "chat.error"]);
-const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.delta", "chat.user", "chat.steer",
+const _TURN_FEED_KINDS = ["chat.run", "chat.phase", "chat.parked", "chat.delta", "chat.user", "chat.steer",
   "chat.final", "chat.stream.end", "chat.done", "chat.error", "model.loading", "model.load_failed",
   "tool.call", "tool.result", "tool.output", "tool.progress", "tool.blocked", "harness.inject",
   "harness.drop", "cost.usage", "plan.incomplete", "plan.continuing", "hitl.request",
@@ -1805,7 +1961,7 @@ function openTab(name) {
 function closeAside() { _closeDrawers(); _setTabbarActive("chat"); }
 
 // M3: module exports
-export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, compactionBegin, compactionEnd, compactionActive, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver, _renderGoalVerdict};
+export { turnSSE, _streamedDone, runningSessions, _runningEpoch, _runningSeen, namingSessions, _namingEpoch, _namingSeen, setNaming, _namingBtn, UNREAD_KEY, _loadUnread, _saveUnread, doneSessions, setRunning, reconcileRunning, _cbSince, _cbTimer, _ctxOver, _cbPaint, _statusBarShow, compactBarShow, compactBarClear, _actSet, _actProgress, _actIdle, _actClear, _actSeed, _actSummary, _actIsWait, _actWaitLabel, _actText, _actIsStuck, compactionBegin, compactionEnd, compactionActive, composerBusy, composerDraft, sendOrStop, refreshSendBtn, markDone, clearDone, updateDoneTitle, showDoneToast, _runsData, renderRuns, _runsRow, _renderRunsBody, _placeRunsPanel, openRunsPanel, closeRunsPanel, toggleRunsPanel, _wireRunsPanel, _lastFrame, _resumeIdFor, attachTurn, _resumeTurnFromFeed, attachIfRunning, reconcileTurn, settleLostStream, reconcileAllTurns, stopRun, _feedN, _turnChannels, _pendingTurnChannels, _turnChannel, _adoptTurnChannel, _dispatchTurnEvent, _TURN_FEED_KINDS, _rebuildOnFeedDone, _FEED_REFRESH, _feedReplay, _resyncDurable, loadRunning, _feedWatch, _buildWatchStarted, _orbitFeedSubscribers, _orbitFeedConnected, _isOrbitFrame, _orbitFeedBroadcast, _bridgeOrbitFeed, _startBuildWatch, connectFeed, _ctxT, loadCtxSoon, _MOBILE_TABS, _setTabbarActive, _closeDrawers, openTab, closeAside, _setCtxOver, _renderGoalVerdict};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.

@@ -13,7 +13,7 @@ import { ctxNa, loadCosts, loadCtx, loadRole } from './11-context-costs.js';
 import { compactNow } from './12-settings.js';
 import { _docBarForget, goalForget, _goalVerdictOpen, _showAgentInOrganigram, curRunId, graph, loadDocBar, loadGoal, loadPlan, setCurRunId, setGraph, _setGoalVerdictOpen} from './13-plan-goal.js';
 import { _ensureAvailableModel, _sessList, _sessModel, _sessPath, _sessTitle, modelLabel, _setSessList} from './14-models-approvals.js';
-import { _namingBtn, _namingEpoch, _namingSeen, _runningEpoch, _runningSeen, _saveUnread, attachIfRunning, clearDone, closeAside, compactBarClear, doneSessions, namingSessions, refreshSendBtn, renderRuns, runningSessions, setRunning, turnSSE, updateDoneTitle } from './15-feed.js';
+import { _actSeed, _namingBtn, _namingEpoch, _namingSeen, _runningEpoch, _runningSeen, _saveUnread, attachIfRunning, clearDone, closeAside, compactBarClear, doneSessions, namingSessions, refreshSendBtn, renderRuns, runningSessions, setRunning, turnSSE, updateDoneTitle } from './15-feed.js';
 import { confirmDelete, loadRules, uiAsk, uiConfirm } from './16-tools-panels.js';
 import { SPARK_SVG, openSettings, scheduleDiagnosticsRefresh } from './17-settings-window.js';
 import { _loadBgJobs, cbStatus } from './18-inspector.js';
@@ -114,6 +114,7 @@ function selectSession(s) {
   if (_gitOpen()) loadGit();
   _kbSyncCurrent();   // JAG-526: move the `* current` mark to this session's notebook
   modelLabel(); closeAside();
+  _actSeed();   // 2027-01-01: the activity line reads this session's registry entry (or clears)
   attachIfRunning(sessionId);   // JAG-181: resume following a still-running turn
   // JAG-127: the open panel must follow the session switch — its folder
   // changed, so a stale workspace/tree would be shown otherwise. 2026-12-13: only
