@@ -11,7 +11,7 @@ always: true
 
 ## Worktrees
 
-- **The shared checkout is READ-ONLY for agents — ONE writer per checkout.** A DIRTY tree you did not make is another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. DIRTY trunk NEVER yours — `restore_trunk`. Isolate from clean COMMITTED base: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`; dirty files stay with owner. `guard_git.py` blocks commit/add/reset/checkout/switch/clean/stash + pushes to main/master (exit 2; 126 hand-run merge).
+- **The shared checkout is READ-ONLY for agents — ONE writer per checkout.** A DIRTY tree you did not make is another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. DIRTY trunk NEVER yours — `restore_trunk`. Isolate from clean COMMITTED base: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`; dirty files stay with owner. `guard_git.py` blocks commit/add/reset/checkout/switch/clean/stash + pushes to main/master.
 - **Detect first, never nest.** `git rev-parse --git-dir` vs `--git-common-dir` (`pwd -P`): equal = create; different = already linked. Non-empty `--show-superproject-working-tree` = submodule.
 - **Where.** Operator preference; else `.worktrees/`/`worktrees/` (gitignored: `git check-ignore -q`), then `~/.config/superpowers/worktrees/<project>/`.
 - **Gitignored paths cannot be delivered via an evolve worktree** — `evolve.commit` refuses them: `.longrun/rules/` gitignored+NUCLEOUS_PROTECTED (protected≠versioned); use sanctioned door (`rules.save` / `improve.propose(scope=project)`).
@@ -83,14 +83,14 @@ EVERY agent runs `git.sweep` START+END (`dry_run:true` previews). `git.sweep`=CL
 
 ## Battery · breaking a loop
 
-The battery needs NO restart (imports disk); restart LIVE only via `harness.restart` (DEFERS in-flight, never kill teammate). Provably-stuck session may be stopped (`POST /api/agent/control {runId,action:'abort'}`). Order: (1) leave; (2) fix COPY in YOUR tree; (3) `harness.restart`; (4) LAST abort, only PROVEN loop; say why, name session, `git.note_add`.
+The battery needs NO restart (imports disk); restart LIVE only via `harness.restart` (DEFERS in-flight, never kill teammate). A provably-stuck session may be stopped (`POST /api/agent/control {runId,action:'abort'}`). Order: (1) leave; (2) fix COPY in YOUR tree; (3) `harness.restart`; (4) LAST abort, only PROVEN loop; name session, `git.note_add`.
 
 ## Blast radius · cause-first
 
 Live in prompt `## Change discipline`/`## Git workflow`; git-specific: a dependent moves in the SAME commit (code+pin+spec, why), an unupdated consumer is a defect, unrelated breakage is reported never fixed in the same diff.
 
 - **No land with a diagnostic error standing.** An `error`/`warning` from `harness.self {action:"diagnostics"}`, or a red `check.sh` design ratchet (coupling / encapsulation / cohesion), BLOCKS the land until remediated and re-read clean — 
-- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance, then the instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land meanwhile; the block above applies to a diagnostic whose checker is sound.
+- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land; the block above applies to a diagnostic whose checker is sound.
 
 ## Liveness
 

@@ -1607,9 +1607,9 @@ def commit(name, summary, changes=None, why="", agent=""):
     # VISUAL artifact needs a visual look before it can be committed. The gate is
     # checked BEFORE staging so a refusal leaves the index untouched. It fails OPEN
     # on its own error only (an infrastructure fault is not a silent bypass: it is
-    # a crash, and the rule lives in `harness/checks/visual_gate.py`).
+    # a crash, and the rule lives in `harness/visual_gate.py`).
     try:
-        from longrun.harness.checks import visual_gate as _vg
+        from longrun.harness import visual_gate as _vg
         _porcelain = _git(["status", "--porcelain"], path)["out"] or ""
         _changed = []
         for _ln in _porcelain.splitlines():

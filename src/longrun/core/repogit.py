@@ -3685,10 +3685,10 @@ def commit(repo, message):
         return {"ok": False, "error": "empty commit message"}
     # 2027-01-01 (operator mandate, Case 2): the source-control door is the OTHER
     # lane that commits a visual artifact, so it obeys the SAME rule — one home
-    # (`harness/checks/visual_gate.gate`), never a second copy. A staged render
+    # (`harness/visual_gate.gate`), never a second copy. A staged render
     # with no recorded look is refused BEFORE git is invoked, with the reason.
     try:
-        from longrun.harness.checks import visual_gate as _vg
+        from longrun.harness import visual_gate as _vg
         _cached = _run(repo, ["diff", "--cached", "--name-only"])
         _names = [ln.strip().strip('"')
                   for ln in (_cached.get("out") or "").splitlines() if ln.strip()]
