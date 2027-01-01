@@ -774,8 +774,10 @@ def turn_event_session():
     carries no `run_id` still runs inside a turn, and the session it belongs to is
     already known here — no other module reads the thread-local directly).
     """
-    ctx = getattr(_turn_event_context, "value", None) or ()
-    return str(ctx[0] or "").strip() if ctx else ""
+    ctx = getattr(_turn_event_context, "value", None)
+    if not isinstance(ctx, (tuple, list)) or not ctx:
+        return ""
+    return str(ctx[0] or "").strip()
 
 
 def add_listener(fn):

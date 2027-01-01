@@ -42,7 +42,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 TMP = tempfile.mkdtemp(prefix="sf-owner-")
 for _k in ("DATA_DIR", "CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DB"):
-    os.environ.setdefault("LONGRUN_" + _k, os.path.join(TMP, _k))
+    # FORCE, never setdefault: a battery runner that presets LONGRUN_DATA_DIR would
+    # otherwise leave this pin writing INFLIGHT/CLI_STATE into a dir `repogit` (which
+    # resolves the env at CALL time) does not read — the check would pass on its own
+    # file and prove nothing.
+    os.environ["LONGRUN_" + _k] = os.path.join(TMP, _k)
 for _k in ("CONFIG_DIR", "SESSIONS_DIR", "EDITS_DIR", "RUNS_DIR", "GRAPH_DIR", "DATA_DIR"):
     os.makedirs(os.environ["LONGRUN_" + _k], exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, "src"))
@@ -108,6 +112,13 @@ again = EV.create("no-sess-probe", self_flag=False, repo=WS, sess="")
 check("C1 re-creating an existing experiment (reuse) re-registers the owner row",
       again.get("ok") is True and again.get("reused") is True
       and real_new in G.owners_load(), (again, G.owners_load()))
+
+# A row that ALREADY names a real session is that tree's owner: the reuse path must
+# not downgrade it to a later caller's derived id (evolve.review finding on create()).
+G.owner_register(real_new, "owner0000aaaa")
+EV.create("no-sess-probe", self_flag=False, repo=WS, sess="intruder9999")
+check("C2 reuse NEVER downgrades an existing session row to another caller",
+      G.owners_load().get(real_new) == "owner0000aaaa", G.owners_load().get(real_new))
 
 # ── B · the creator session is recovered when it exists, never guessed ──────
 EVLOG.set_turn_event_context("f00dface1234", "turn-1")

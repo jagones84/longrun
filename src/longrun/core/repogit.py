@@ -554,8 +554,14 @@ def creator_session(fallback=""):
     try:
         from longrun.util import paths as _p
         with open(os.path.join(_p.DATA_DIR, "cli_session.json"), encoding="utf-8") as f:
-            sid = str((json.load(f) or {}).get("session") or "").strip()
-    except (OSError, ValueError):
+            rec = json.load(f) or {}
+        # A STALE pointer is not a creator: an old CLI session would otherwise claim
+        # every later worktree. `forge.py` stamps `ts` on every write; a pointer
+        # older than a day (or with no stamp at all) falls through to "".
+        import time as _t
+        age = _t.time() - float(rec.get("ts") or 0)
+        sid = str(rec.get("session") or "").strip() if 0 <= age <= 86400 else ""
+    except (OSError, ValueError, TypeError):
         sid = ""
     return sid
 

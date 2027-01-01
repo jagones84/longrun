@@ -1481,9 +1481,13 @@ def create(name, base=None):
         #
         # autodebug 20270101-0534: the reuse path hands back the SAME tree, so it
         # registers the owner too — it must not be the one branch of create() that
-        # leaves a tree the harness opened reading `unregistered worktree`.
+        # leaves a tree the harness opened reading `unregistered worktree`. A row
+        # that is ALREADY there is the tree's real owner: never downgrade it to
+        # whatever this later caller derives.
         from longrun.core import repogit as _repogit
-        _repogit.owner_register(path, _repogit.creator_session(_sess_of()), created=True)
+        if os.path.realpath(path) not in _repogit.owners_load():
+            _repogit.owner_register(path, _repogit.creator_session(_sess_of()),
+                                    created=True)
         return {"ok": True, "name": n, "branch": branch, "path": path,
                 "reused": True,
                 "stdout": ("experiment %r already exists at %s (branch %s) — "
