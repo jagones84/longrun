@@ -32,9 +32,16 @@ check("commit unstages offenders (restore --staged) instead of deleting",
       "restore" in _src and "--staged" in _src)
 check("commit refuses with a named error listing the paths",
       "refusing to commit gitignored path" in _src)
+_add = _src.find("add\", \"-A\"")
+_guard = _src.find("refusing to commit gitignored path")
+# The guard must sit AFTER the staging and BEFORE the first status read that
+# FOLLOWS it. `find()` from 0 breaks as soon as ANY earlier `status --porcelain`
+# exists in the body — the visual-artifact gate reads one BEFORE staging
+# (55361331), so the ordering check must start from the guard's own position.
+_after_guard = _src.find("status\", \"--porcelain\"", _guard)
 check("guard runs AFTER add -A, BEFORE the status/commit",
-      _src.find("add\", \"-A\"") < _src.find("refusing to commit gitignored path")
-      < _src.find("status\", \"--porcelain\""))
+      -1 not in (_add, _guard, _after_guard) and _add < _guard < _after_guard,
+      (_add, _guard, _after_guard))
 check("guard is scoped to the worktree path, not the main checkout",
       "_git([\"diff\", \"--cached\"" in _src and "path)" in _src)
 
