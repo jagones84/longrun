@@ -71,6 +71,50 @@ def _norm(p):
     return os.path.realpath(os.path.expanduser(str(p))) if p else ""
 
 
+#: A `-C`/`--work-tree` value the guard cannot read statically (a shell variable or a
+#: command substitution). A SENTINEL, never a path: it can never equal a linked
+#: worktree, so the invocation fails CLOSED instead of being read as the shared checkout.
+_UNRESOLVED = "\x00unresolved"
+
+#: Every subcommand that can WRITE the checkout it targets — `_decide_op`'s write set.
+_WRITE_SUBS = DANGEROUS_SUB | {"branch", "tag", "notes", "worktree", "stash", "push"}
+
+
+def _unresolvable(val):
+    """True when a `-C`/`--work-tree` value depends on the shell at run time.
+
+    2027-01-01 (J19.1): `git -C $(echo <dir>) restore` used to fail OPEN — the token
+    after `-C` was `$(echo`, the real subcommand sat two tokens later and `_git_ops`
+    read the masked token as the subcommand, so a write on the shared checkout passed.
+    """
+    return (not val) or any(c in val for c in "$`()")
+
+
+def _target_from_flag(val, kind):
+    """The checkout a `--work-tree`/`--git-dir` value names, or `_UNRESOLVED`.
+
+    `--work-tree=<dir>` names the checkout itself; `--git-dir=<dir>/.git` names its
+    admin dir, which for a linked worktree sits INSIDE the worktree, so its parent IS
+    the checkout. Any deeper admin path stays unresolved (fail-closed).
+    """
+    if _unresolvable(val):
+        return _UNRESOLVED
+    if kind == "--git-dir" and os.path.basename(val.rstrip("/")) == ".git":
+        return os.path.dirname(val.rstrip("/"))
+    return val
+
+
+def _resolve_target(target, ctx):
+    """Resolve a relative `-C`/`--work-tree` value against the segment's own directory."""
+    if not target:
+        return target
+    if _unresolvable(target):
+        return _UNRESOLVED
+    if not os.path.isabs(os.path.expanduser(target)) and ctx:
+        return os.path.join(ctx, target)
+    return target
+
+
 def _toplevel(cwd):
     """The repo toplevel of `cwd` (the cwd itself when it is not in a repo)."""
     rc, out = _run_git(["rev-parse", "--show-toplevel"], cwd)
@@ -174,7 +218,7 @@ def _git_ops(text, base=None):
                 continue
         if not _GIT_WORD.search(toks[k]):
             continue
-        rest, target, j = toks[k + 1:], None, 0
+        rest, target, tree, j = toks[k + 1:], None, None, 0
         while j < len(rest):
             t = rest[j]
             if t == "-C" and j + 1 < len(rest):
@@ -185,7 +229,15 @@ def _git_ops(text, base=None):
                 target = t[2:]
                 j += 1
                 continue
-            if t in ("-c", "--config-env", "--git-dir", "--work-tree") and j + 1 < len(rest):
+            if t in ("--git-dir", "--work-tree") and j + 1 < len(rest):
+                tree = _target_from_flag(rest[j + 1], t)
+                j += 2
+                continue
+            if t.startswith("--git-dir=") or t.startswith("--work-tree="):
+                tree = _target_from_flag(t.split("=", 1)[1], t.split("=", 1)[0])
+                j += 1
+                continue
+            if t in ("-c", "--config-env") and j + 1 < len(rest):
                 j += 2
                 continue
             if t.startswith("-"):
@@ -193,7 +245,11 @@ def _git_ops(text, base=None):
                 continue
             break
         sub = rest[j] if j < len(rest) else ""
-        ops.append((target or ctx, sub, seg))
+        final = _resolve_target(tree or target or ctx, ctx)
+        if final == _UNRESOLVED and sub not in _WRITE_SUBS:
+            # a command substitution hides the subcommand from its token position
+            sub = next((x for x in rest[j:] if x in _WRITE_SUBS), sub)
+        ops.append((final, sub, seg))
     return ops
 
 
@@ -371,6 +427,18 @@ def _decide_op(target, sub, seg, main, linked):
     s = (sub or "").lower()
     if not s:
         return 0
+    if target == _UNRESOLVED and s in _WRITE_SUBS and s != "push":
+        # (`git push` owns an unconditional rule below: it never depends on which
+        # checkout the invocation names, so an unreadable target must not mask it.)
+        # 2027-01-01 (J19.1): fail CLOSED on a target the guard cannot read, and say
+        # WHY. The old text named `git -C <worktree> …` as the sanctioned door while
+        # refusing that very form, sending the agent back into the same wall.
+        return _block("`git %s` targets a checkout the guard cannot resolve statically "
+                      "(the `-C`/`--work-tree` value is built at run time — a shell "
+                      "variable or a command substitution) — refused. Spell the "
+                      "worktree path literally, or run it from inside the worktree "
+                      "(`cd <linked worktree> && git %s …`), or use the `evolve` tool. "
+                      "See the gitevolve skill." % (s, s))
     if s == "push":
         # never push to main/master/Experimental-Refactor from an agent (any
         # refspec / --all to those) — the integration branch is written by the
