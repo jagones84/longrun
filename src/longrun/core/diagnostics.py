@@ -2280,9 +2280,11 @@ def doc_review_issues(repo_root: str | None = None) -> list[dict]:
             "docs.stamp_unreviewed", "error",
             "%d document(s) claim a revision that was never made" % len(lies),
             "These carry an `arch-stamp` no review entry covers: %s. The date is a "
-            "claim with no evidence behind it. Revise each document against the code, "
-            "record the review (`python3 scripts/doc_review.py record`), then stamp it "
-            "— a stamp without its entry is refused by design." % shown,
+            "claim with no evidence behind it. Owned by the daily Doc Keeper round "
+            "(routine `doc-keeper`, cron in config/docs.yaml `doc_review.cron`): it "
+            "clears at the next scheduled round — do NOT delegate, send to, or "
+            "otherwise trigger the Doc Keeper for it; agent-triggered rounds are "
+            "refused by design." % shown,
             "docs:review", action="config", panel="diagnostics"))
     overdue = [f for f in (st.get("files") or []) if f.get("verdict") == "stale"]
     deferred = [f for f in (st.get("files") or []) if f.get("deferred")]
@@ -2302,8 +2304,10 @@ def doc_review_issues(repo_root: str | None = None) -> list[dict]:
             % (len(overdue), len(deferred)),
             "Stale past the threshold of %s commits, or knowingly deferred: %s. The "
             "Doc Keeper round (`doc-keeper`, config/docs.yaml `doc_review`) revises the "
-            "perimeter against the code and records each outcome; run it now with "
-            "`python3 scripts/doc_review.py plan`." % (st.get("threshold"), shown),
+            "perimeter against the code and records each outcome at its daily "
+            "scheduled run — do NOT delegate, send to, or otherwise trigger the "
+            "Doc Keeper for it; agent-triggered rounds are refused by design."
+            % (st.get("threshold"), shown),
             "docs:review", action="config", panel="diagnostics"))
     never = [f.get("path") for f in (st.get("files") or [])
              if f.get("verdict") == "never-reviewed"]

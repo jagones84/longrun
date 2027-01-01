@@ -68,3 +68,36 @@ def ensure(repo=None):
         return {"ok": False, "created": False, "error": made.get("error")}
     made["created"] = True
     return made
+
+
+def refusal_for(target_sid, origin):
+    """Why an agent-originated turn to the Doc Keeper is refused, or None.
+
+    2027-01-01 (operator): the Doc Keeper runs ONCE A DAY, on its routine —
+    "non va chiamato on cause dagli altri agenti continuamente". Measured
+    that day: 19 turns landed on the resident session and NONE was the
+    scheduled round — AX (Telegram) and the Architect delegated "DOC KEEPER
+    ROUND" subjobs (one subjob alone redelivered 12 times), and a peer woke
+    it over a diagnostics line. The keeper is SCHEDULE-ONLY: the only
+    origins that may start a turn on it are its routine (`origin="routine"`,
+    including the routine's own handoff) and the operator's own hand
+    (`origin="operator"` — the WebUI/API chat path, which never passes
+    through the agent delivery doors). Every agent origin is refused, at
+    BOTH doors that can reach the session: `util.inbox.deliver` (sessions.
+    send / agentcall / dual) and the job dispatcher's subjob delivery.
+    The refusal is the answer the sender gets — no retry, no re-delegation;
+    the next scheduled round covers the perimeter.
+    """
+    if str(target_sid or "").strip() != architect.DOC_KEEPER_SESSION_ID:
+        return None
+    if origin in ("routine", "operator"):
+        return None
+    try:
+        cadence = cron()
+    except Exception:  # noqa: BLE001 — the refusal must never fail to refuse
+        cadence = "daily"
+    return ("doc-keeper is schedule-only: the Doc Keeper round runs once a "
+            "day on its routine (cron %s, config/docs.yaml `doc_review.cron`). "
+            "Agent-originated turns (delegations, sessions.send, agentcall) "
+            "are refused by design. Do not retry or re-delegate — the next "
+            "scheduled round covers the documentation perimeter." % cadence)
