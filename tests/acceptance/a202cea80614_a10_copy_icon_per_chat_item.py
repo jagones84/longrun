@@ -18,6 +18,12 @@ Contract pinned here:
 - Harness injections (incl. the system-prompt chip), harness notes (model-fallback,
   report-audit, verifier), the job-notice card and the goal-verdict rows each carry one.
 - User/agent bubbles keep their existing per-message copy (regression pin).
+- ONE copy box everywhere (2027-01-01, operator "uniforma"): `.itemcopy` defines
+  its full box in app.css (28x24, transparent background, border TRANSPARENT at
+  rest, frame on hover/focus only) and `.msg .copy` rests frameless too — a copy
+  button's size/frame must never again depend on which ancestor it sits under
+  (inside `.msg` it used to inherit the small box; in a harness chip or tool
+  card it fell back to the global `button` rule at 39x34, framed).
 
 Deterministic static guards on the webui sources (the house style of this suite).
 """
@@ -75,6 +81,20 @@ check("C8 verdict rows (flat + expandable) carry itemCopyBtn",
 check("C9 CSS pins .itemcopy at the right end with the .msg .copy affordance size",
       ".itemcopy {" in CSS and "margin-left: auto" in CSS
       and ".itemcopy:hover" in CSS)
+
+
+def _rule_block(css, selector):
+    i = css.index(selector)
+    return css[i:css.index("}", i)]
+
+
+check("C10 .itemcopy carries its OWN full box (28x24, frameless at rest)",
+      all(tok in _rule_block(CSS, ".itemcopy {") for tok in (
+          "border: 1px solid transparent", "background: transparent",
+          "min-width: 28px", "min-height: 24px", "font-size: 10px")))
+check("C11 .msg .copy rests frameless (transparent border, frame on hover/focus)",
+      "border: 1px solid transparent" in _rule_block(CSS, ".msg .copy {")
+      and ".msg .copy:focus-visible" in CSS)
 
 print("---")
 passed = sum(results)

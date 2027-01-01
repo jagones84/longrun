@@ -242,6 +242,13 @@ def worktree_paths(repo):
 #: `agent` worktree could only answer "someone outside the session ledger" and its
 #: `alive`/`orphan` stayed `null`, undecidable (operator, 2026-12-07).
 OWNERS_FILE = "worktree_owners.json"
+#: The row value for a tree the harness API CREATED but could not attribute to a
+#: session: the creator existed, its id was not reachable at creation time. Written
+#: as a real row instead of nothing, because `""`/`None` are what `_owners_read`
+#: DISCARDS — a silent skip left the tree reading `unregistered worktree`, the false
+#: alarm that invited any passing agent to salvage work a live owner was writing
+#: (autodebug 20270101-0534). Never a session id, so it claims no live turn.
+CREATOR_UNRESOLVED = "(creator)"
 
 
 def _owners_file():
@@ -476,17 +483,23 @@ def _recover_owners(paths):
     return out
 
 
-def owner_register(path, session):
+def owner_register(path, session, created=False):
     """Record `path -> session` for a worktree just created. Never fatal, never raises.
 
-    `False` means "not recorded" (no session given, or DATA_DIR unwritable) — the
-    table then falls back to the path, exactly as before this registry existed.
+    `created=True` is the harness API's promise that THIS call created the tree: with no
+    session to record it still writes `CREATOR_UNRESOLVED`, so a created tree can never
+    read `unregistered worktree` (autodebug 20270101-0534). Without it an empty session
+    records NOTHING — that is what keeps a `git worktree add` nobody opened through the
+    API flaggable as `unowned-wip`.
+
+    `False` means "not recorded" (an empty path, no session without `created`, or
+    DATA_DIR unwritable) — the table then falls back to the path.
     """
     text = str(path or "").strip()
     if not text:
         return False           # an EMPTY path is not the current directory: never register it
     real = os.path.realpath(os.path.expanduser(text))
-    sid = str(session or "").strip()
+    sid = str(session or "").strip() or (CREATOR_UNRESOLVED if created else "")
     if not sid:
         return False
     with _owners_lock():
@@ -496,6 +509,61 @@ def owner_register(path, session):
         # owners for worktrees the operator removed by hand.
         data = {k: v for k, v in data.items() if os.path.isdir(k)}
         return _owners_write(data)
+
+
+def creator_session(fallback=""):
+    """WHO is creating a worktree right now — an honest derivation, never a guess.
+
+    autodebug 20270101-0534: a creation call that arrives without a session (a tool
+    dispatcher with no `run_id`, a script, a scheduled routine) registered NOTHING and
+    the fresh tree then read `unregistered worktree`, inviting any passing agent to
+    salvage work a live owner was writing. The creator is already KNOWN to the harness
+    in four places; this reads them in the order of certainty and stops at the first
+    answer:
+      1. the explicit session the caller carried;
+      2. the turn RUNNING on this thread (`events.turn_event_session`) — the calling
+         turn's own id, exact by construction;
+      3. the ONE turn in flight in THIS process (`inflight_templates`/snapshot, own pid
+         only): a single live turn IS the caller;
+      4. the CLI's current-session pointer (`<data>/cli_session.json`), the same record
+         `forge.py` commands read.
+    An AMBIGUOUS in-flight set (two turns of this process) is NOT guessed from: it falls
+    through to the CLI pointer, else "" — and the caller then records CREATOR_UNRESOLVED,
+    which is a real row and never a fabricated session id.
+    """
+    sid = str(fallback or "").strip()
+    if sid:
+        return sid
+    try:
+        from longrun.core import events as _ev
+        sid = str(_ev.turn_event_session() or "").strip()
+        if sid:
+            return sid
+    except Exception:  # noqa: BLE001 — an unreadable turn context is not a crash
+        pass
+    try:
+        from longrun.core import inflight as _if
+        me = os.getpid()
+        live = [str(s) for s, rec in (_if.snapshot() or {}).items()
+                if str((rec or {}).get("pid") or "") == str(me)
+                and not str(s).startswith("run:")]
+        if len(live) == 1:
+            return live[0]
+    except Exception:  # noqa: BLE001 — a liveness read must never break a creation
+        pass
+    try:
+        from longrun.util import paths as _p
+        with open(os.path.join(_p.DATA_DIR, "cli_session.json"), encoding="utf-8") as f:
+            rec = json.load(f) or {}
+        # A STALE pointer is not a creator: an old CLI session would otherwise claim
+        # every later worktree. `forge.py` stamps `ts` on every write; a pointer
+        # older than a day (or with no stamp at all) falls through to "".
+        import time as _t
+        age = _t.time() - float(rec.get("ts") or 0)
+        sid = str(rec.get("session") or "").strip() if 0 <= age <= 86400 else ""
+    except (OSError, ValueError, TypeError):
+        sid = ""
+    return sid
 
 
 def owner_forget(path):
@@ -531,6 +599,11 @@ def _owner_of(path, owners=None, recovered=None):
     """
     real = os.path.realpath(str(path or ""))
     sid = str((owners or {}).get(real) or "").strip()
+    if sid == CREATOR_UNRESOLVED:
+        # Created THROUGH the harness API, its creator unreachable: a different fact
+        # from "nobody ever recorded this tree", and the one that must NOT read as
+        # `unregistered worktree` (autodebug 20270101-0534).
+        return {"kind": "created", "session": "", "source": "registry"}
     if sid:
         return {"kind": "session", "session": sid, "source": "registry"}
     rec = [s for s in ((recovered or {}).get(real) or []) if s]
@@ -570,6 +643,10 @@ def _owner_label(kind, session, agent_id, alive, branch, path):
     Trae agent's isolation area), `unregistered worktree` (any other linked tree with no
     recorded session).
     """
+    if kind == "created":
+        # A created tree is nobody's unknown: the harness opened it, the session id was
+        # not reachable at that instant. Never the "unregistered" alarm, never a guess.
+        return "created by the harness · creator not recorded"
     if kind == "session":
         who = (str(agent_id or "") + " · " if agent_id else "") + str(session or "")[:8]
         if alive is True:
@@ -854,7 +931,7 @@ def wip_warnings(rows):
                         "owner": r.get("session") or "",
                         "summary": "%s: %d uncommitted file(s) and NO live owner — "
                                    "salvage or review before anyone prunes it" % (who, n)})
-        elif r.get("owner") != "session" and r.get("alive") is None:
+        elif r.get("owner") not in ("session", "created") and r.get("alive") is None:
             out.append({"kind": "unowned-wip", "path": r.get("path") or "",
                         "branch": branch, "dirty": n, "owner": "",
                         "summary": "%s: %d uncommitted file(s) with NO registered owner — "
