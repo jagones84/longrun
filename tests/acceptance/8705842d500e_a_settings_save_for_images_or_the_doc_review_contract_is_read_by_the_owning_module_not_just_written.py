@@ -87,6 +87,26 @@ try:
     check("C1 image_caption_max_tokens is a form field",
           "image_caption_max_tokens" in idx_paths)
 
+    # ---- C3: a SHIPPED routing role shadowed by a local overlay still has fields --
+    # 2027-01-01: `routing.load_config()` layers config/routing.local.yaml, so a
+    # role the SHIPPED routing.yaml declares (`vision`) vanished from the form
+    # while the pin still walked the file's leaves.
+    rpaths = [f["path"] for s in settings.sections() if s["file"] == "routing.yaml"
+              for f in s["fields"]]
+    shipped_roles = set()
+    try:
+        import yaml as _yaml
+        with open(os.path.join(REPO, "config", "routing.yaml"), encoding="utf-8") as _fh:
+            shipped_roles = set(((_yaml.safe_load(_fh) or {}).get("roles") or {}).keys())
+    except Exception:
+        pass
+    # `subagent` is the ONE role this form deliberately omits: its model knobs
+    # live in Settings ▸ Subagents (settings.DEDICATED owns roles.subagent.*).
+    _miss = sorted(r for r in shipped_roles - {"subagent"}
+                   if ("roles.%s.model" % r) not in rpaths)
+    check("C3 every SHIPPED routing role has a form field (even if an overlay shadows it)",
+          bool(shipped_roles) and not _miss, _miss)
+
     # ---- D: a second save MERGES (never drops the first key) ----------------
     r3 = settings.update({"file": "docs.yaml",
                           "values": {"doc_review.cron": "15 5 * * *"}})
