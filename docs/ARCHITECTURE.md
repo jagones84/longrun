@@ -1895,9 +1895,10 @@ operator-selected `none`). This is not whole-agent confinement. Hard-denied patt
 makes them strong against `$(…)`/quote tricks — but it also paired a `>` from one segment
 with a protected path in a later one, so a plain `2>/dev/null` read raised a false
 positive. `_neutralise_harmless_redirects` (in `tools/registry.py`) strips ONLY harmless
-fd redirects (`2>/dev/null`, `2>&1`, `&>/dev/null`, `&>` to a bare fd) before matching; a
-redirect whose target is a real path is NEVER stripped, so a write INTO a protected path
-still trips the arm (`_HARMLESS_REDIRECT`).
+redirects before matching (`_HARMLESS_REDIRECT`: an optional `\d+` or `&` prefix, then `>`
+or `>>`, then `/dev/null`, `&<digit>` or `&-` — i.e. `2>/dev/null`, `&>/dev/null`,
+`2>&1`, `>&2`, `2>&-`, and their `>>` forms); a redirect whose target is a real path is
+NEVER stripped, so a write INTO a protected path still trips the arm.
 
 The gitevolve guard (`scripts/hooks/guard_git.py`) resolves the checkout a git invocation
 names — `-C` (separate or attached) and `--work-tree`/`--git-dir` — so a write inside a
