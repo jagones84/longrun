@@ -3256,11 +3256,13 @@
     /* 2026-12-05: the tags list is the graph row's twin — it is a CLOSED box too,
        so a `tag: evo/restore-…` chip can never be painted past the panel's edge. */
     min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
-  .gitsc .git-tag .gitgl1 { align-items: flex-start; }
+  .gitsc .git-tag .gitgl1 { align-items: flex-start; flex-wrap: wrap; }
   .gitsc .git-tag .gitgl1 .gitref { flex: 0 1 auto; min-width: 0; max-width: 60%; }
-  /* the subject takes the REMAINDER (basis 0), so it never shrinks the chip: with an
-     auto basis the long message made the chip give up half its name ("evo/restore-20…") */
-  .gitsc .git-tag .gitgl1 .gitgsub { flex: 1 1 0; min-width: 0; }
+  /* the subject takes the REMAINDER beside the chip, and drops to its own full-width
+     line when the rail cannot hold both (an ultra-narrow inspector — 178px measured —
+     once left it a 30px column wrapping one letter per line); a 120px basis is the
+     floor that triggers the stack */
+  .gitsc .git-tag .gitgl1 .gitgsub { flex: 1 1 120px; min-width: 0; }
   .gitsc .git-tag .gitgl2 { flex-wrap: nowrap; }
   /* 2026-12-07 (GitLens' Tags view): the list is a CONTROL surface. The bar holds
      "Create tag…" (always) and "push all" (when tags exist); each row carries its
