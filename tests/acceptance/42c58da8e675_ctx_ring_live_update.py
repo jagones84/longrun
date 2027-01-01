@@ -83,7 +83,16 @@ def main():
     rep = m3.group(0) if m3 else ""
     check("E4 _repaintCtx paints the composer ring", "_setCmpRing(_ctxPct)" in rep)
     check("E5 _repaintCtx paints the active rail row", "sess-ctx" in rep)
-    check("E6 _repaintCtx guards a missing row", "if (_row &&" in rep)
+    # 2bd592de repainted EVERY rail copy: the singular `if (_row &&` guard became
+    # a plural emptiness guard. Assert the SEMANTICS, not the old spelling: the
+    # paint (`_pill.outerHTML`) must sit INSIDE the `_rows.length` guard (an empty
+    # NodeList is never painted) and behind the per-row pill guard.
+    _guard = rep.find("if (_rows.length")
+    _paint = rep.find("_pill.outerHTML")
+    check("E6 _repaintCtx guards a missing row",
+          _guard != -1 and _paint > _guard
+          and "if (_pill)" in rep and rep.index("if (_pill)") < _paint
+          and "_rows.forEach" in rep and rep.index("_rows.forEach") > _guard)
 
     check("F1 a context poll exists",
           re.search(r"setInterval\(_ctxPollTick, 15000\)", src) is not None)
