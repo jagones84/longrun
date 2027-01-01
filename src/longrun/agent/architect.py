@@ -3650,20 +3650,28 @@ def _child_durable_state(sid, aid, running):
             on = "tool %s" % _pt.get("tool")
             since = _pt.get("dispatched_ts") or since
     if state == "idle":
-        _open = [u for u in units
-                 if u.get("status") in ("pending", "running", "retrying")]
+        # ONE state machine: the subjob unit's durable `state` (receipts) names
+        # parked / waiting / working — the same vocabulary the job engine and the
+        # dispatcher read, never a private re-derivation.
+        _open = [u for u in units if str(u.get("state") or "") in
+                 ("delivered", "working", "parked", "waiting")]
         if _open:
             _u = _open[0]
-            state, since = "working", _u.get("since")
+            _ust = str(_u.get("state") or "")
+            state = "parked" if _ust == "parked" else (
+                "waiting" if _ust == "waiting" else "working")
+            since = _u.get("since")
             on = "%s %s" % (_u.get("job"), _u.get("subjob"))
-            if _u.get("on"):
+            if _u.get("status") == "parked" and not on.endswith("parked"):
+                on += " (parked)"
+            elif _u.get("on"):
                 on += " (%s)" % _u.get("on")
         elif running:
             state, on = "working", "turn in flight"
     if state == "idle":
-        _ended = [u for u in units if u.get("status") in ("done", "failed")]
+        _ended = [u for u in units if str(u.get("state") or "") in ("done", "failed")]
         if _ended and len(_ended) == len(units):
-            state = "done" if all(u.get("status") == "done" for u in _ended) else "failed"
+            state = "done" if all(u.get("state") == "done" for u in _ended) else "failed"
             since = _ended[0].get("ended")
     if state == "idle":
         try:

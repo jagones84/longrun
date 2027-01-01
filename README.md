@@ -10,7 +10,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![deps](https://img.shields.io/badge/deps-stdlib%20%2B%20PyYAML-brightgreen.svg)](#quick-start-windows)
 
-[![tests](https://img.shields.io/badge/battery-2179%2F2179%20tests-blue.svg)](#tests)
+[![tests](https://img.shields.io/badge/battery-2182%2F2182%20tests-blue.svg)](#tests)
 
 
 **Longrun is the self-hosted AI agent harness that drives the LLM — teams of
@@ -609,7 +609,7 @@ The acceptance battery runs tests in isolated temporary directories. A fix is
 proven on its own tests first: on a development checkout that is a per-fix
 launcher (`tests/battery_tmp.sh`, gitignored and never shipped); every checkout
 
-scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 2179/2179 tests
+scopes the tracked battery with `LONGRUN_BATTERY_TESTS`. The suite is 2182/2182 tests
 
 — every acceptance file under `tests/acceptance/` that the battery actually runs is
 counted (the shared fixture, the conftest, `_prompt_source` and the six heavy
@@ -646,6 +646,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/RESEARCH-frontier-harnesses-2026-12-29.md](docs/RESEARCH-frontier-harnesses-2026-12-29.md) | the 2026-12-29 frontier survey |
 | [docs/RESEARCH-frontier-harnesses-2027-01-01.md](docs/RESEARCH-frontier-harnesses-2027-01-01.md) | the 2027-01-01 frontier survey (governed memory writes, prefix-cache stability) |
 | [docs/ORCHESTRATION-PARITY-2026-12-05.md](docs/ORCHESTRATION-PARITY-2026-12-05.md) | plan-first, parallel fan-out and the honest close (spec + evidence) |
+| [docs/ONE-ENTITY-ONE-STATE-AUDIT-2027-01-01.md](docs/ONE-ENTITY-ONE-STATE-AUDIT-2027-01-01.md) | the class audit behind the one-entity-one-truth state-machine invariant |
 | [GLOSSARY.md](GLOSSARY.md) | the domain vocabulary — the shared names |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | the judgement-call standards the reviewer enforces |
 | [docs/adr/](docs/adr/) | the decisions that are hard to reverse, with the alternative rejected |
