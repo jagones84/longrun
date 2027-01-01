@@ -29,7 +29,10 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TOKEN = "lt-restart-proof-token"
+# A throwaway per-run token: the instance this script boots is its own, so the
+# credential is generated, never a literal committed to the repo (the secret-assign
+# check in repogit review fails closed on a hard-coded credential).
+TOKEN = "lt-proof-" + os.urandom(8).hex()
 MARKER = "LT-MARK-1"
 # a caller with NO org record (the operator's own CLI hand): unrestricted
 OPERATOR = "operator-cli"
