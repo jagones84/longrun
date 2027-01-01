@@ -410,6 +410,15 @@ function _ctxDonut(bd, base, used) {
     '<text class="dc" x="21" y="20.2" text-anchor="middle">' + _fmtTok(used) + "</text>" +
     '<text class="dl" x="21" y="25.4" text-anchor="middle">OF ' + _fmtTok(base) + "</text></svg>";
 }
+/* 2027-01-01 (autodebug 20270101-0110): an UNSET session is NOT an empty context.
+   `loadCtxItems()` short-circuits on a falsy `sessionId` and nulls the data, so the
+   renderer printed the SAME 'no context yet' it prints for a session that genuinely
+   carries nothing — the operator saw "no context yet" beside a live rail drawing
+   36% · 380k tok and could not tell a missing selection from an empty chat. The
+   message is chosen here, by its real cause. */
+function _ctxEmptyState() {
+  return sessionId ? "no context yet" : "select a session to see its context";
+}
 function renderCtxItems(box) {
   // 2026-11-22 (operator): `/context` opens the SAME breakdown in a window, so the
   // renderer takes its host instead of owning `#ctxCats` — one renderer, two homes,
@@ -417,7 +426,7 @@ function renderCtxItems(box) {
   box = box || $("ctxCats"); if (!box) return;
   const data = _ctxItems || {};
   const pending = _pendingCtxItems();
-  if (!_ctxItems && !pending.length) { box.innerHTML = '<div class="remaining">no context yet</div>'; return; }
+  if (!_ctxItems && !pending.length) { box.innerHTML = '<div class="remaining">' + _ctxEmptyState() + '</div>'; return; }
   const order = [...(pending.length ? [["pending", "Pending"]] : [])];
   // one chip per category the breakdown carries, in the same impact order as
   // the bars (fall back to the five original tabs when there is no breakdown)
@@ -797,7 +806,7 @@ if ($("costRefresh")) $("costRefresh").onclick = async () => {
 };
 
 // M3: module exports
-export { splitThinkTail, ctxNa, loadRole, loadRulesPanel, _rulesRefRow, _rulesRow, markRuleDirty, saveRuleSource, loadCtx, _ctxItems, _ctxCat, _ctxTokens, _ctxMeta, _ctxBreakdown, _ctxMemUse, _ctxHost, _pendingCtxItems, _renderPendingCtxItems, loadCtxItems, _fmtTok, CTX_COLS, CTX_ABBR, _shortLabel, _ctxDonut, renderCtxItems, _cost, _costOpen, _usd, _shortModel, _hhmmss, _isum, _base, _costCallsHtml, _costRunHtml, renderCosts, loadCosts, resetCosts, ctxPreview, costLive, _setCtxHost};
+export { splitThinkTail, ctxNa, loadRole, loadRulesPanel, _rulesRefRow, _rulesRow, markRuleDirty, saveRuleSource, loadCtx, _ctxItems, _ctxCat, _ctxTokens, _ctxMeta, _ctxBreakdown, _ctxMemUse, _ctxHost, _pendingCtxItems, _renderPendingCtxItems, loadCtxItems, _fmtTok, CTX_COLS, CTX_ABBR, _shortLabel, _ctxDonut, _ctxEmptyState, renderCtxItems, _cost, _costOpen, _usd, _shortModel, _hhmmss, _isum, _base, _costCallsHtml, _costRunHtml, renderCosts, loadCosts, resetCosts, ctxPreview, costLive, _setCtxHost};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
