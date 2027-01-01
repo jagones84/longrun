@@ -20,6 +20,12 @@ carrying a stale snapshot, and with the in-memory real-token register empty (a r
 the live meter measures the EMPTY transcript (its own estimate), never the pre-wipe
 snapshot; the persisted document, the rail row and the real register carry none of it.
 
+SECOND ARM (case E, 2027-01-01, events.db): the same snapshot came BACK after a
+`session.cleared` — the aborted turn's pre-clear snapshot is saved afterwards and
+`save_session`'s stale branch emptied the transcript but wrote the old `ctx` back.
+Case E clears a session, then saves a PRE-clear in-memory snapshot, and asserts no
+ctx / real-token / rail number survives.
+
 Run: python3 tests/acceptance/92f443cda620_architect_stateless_wipe_drops_the_transcript_derived_context_meter_state_so_an_empty_chat_measures_empty.py
 """
 import os
@@ -125,6 +131,40 @@ check("D1 the rail row carries no stale saturation after the stateless wipe",
 with stores._CTX_BACKFILL_LOCK:
     check("D2 the in-memory rail backfill for the wiped session is gone",
           SID not in stores._CTX_BACKFILL and SID not in stores._CTX_BACKFILL_TRIED)
+
+# ---- E: a PRE-clear in-memory snapshot must not resurrect the meter --------
+# 2027-01-01, second arm (events.db): session.cleared fired at 21:02:04 and the
+# session JSON carried the 18:34:08 snapshot again at 21:05. A turn snapshot read
+# BEFORE the clear is saved by the aborted turn afterwards; `save_session`'s stale
+# branch emptied messages/tool_cards/injects but wrote the old `ctx` back.
+wiped = architect.ensure_system_session()
+wiped["messages"] = [{"role": "user", "content": "pre-clear", "ts": now}]
+wiped["ctx"] = {"tokens_used": stale_tokens, "budget_tokens": budget,
+                "pct": round(stale_tokens / budget * 100, 1), "model": None,
+                "at": now - 9000.0}
+stores.save_session(wiped)
+pre_clear = stores.load_session(SID)          # the turn's in-memory snapshot
+set_real_tokens(SID, prompt=stale_tokens, cached=0)
+
+stores.clear_session(SID)                     # the operator's clear
+set_real_tokens(SID, prompt=stale_tokens, cached=0)   # the aborted turn's own call
+stores.save_session(pre_clear)                # ...and its end-of-turn save
+
+back = stores.load_session(SID)
+check("E1 a pre-clear snapshot cannot write ctx back over the clear",
+      "ctx" not in back, "ctx=%r" % (back.get("ctx"),))
+check("E2 the pre-clear snapshot cannot write the old transcript back either",
+      back.get("messages") == [], back.get("messages"))
+check("E3 the real-token register of that snapshot is dropped too",
+      real_prompt_tokens(SID) is None, real_prompt_tokens(SID))
+meter = httpapi.context_usage(SID)
+check("E4 the cleared session's meter still measures the empty transcript",
+      meter.get("tokens_used") != stale_tokens and meter.get("source") == "estimate",
+      {k: meter.get(k) for k in ("tokens_used", "pct", "source")})
+row2 = stores._session_summary_row(back) or {}
+check("E5 the rail row of the cleared session keeps no stale saturation",
+      row2.get("ctx_pct") is None and row2.get("ctx_tokens") is None,
+      {k: row2.get(k) for k in ("ctx_pct", "ctx_tokens")})
 
 print("---")
 print("92f443cda620: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

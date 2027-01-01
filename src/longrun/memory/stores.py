@@ -467,6 +467,14 @@ def save_session(sess, truncate=False):
                 sess["messages"] = []
                 sess["tool_cards"] = []
                 sess["injects"] = []
+                # 2027-01-01 (second arm of the stateless-wipe defect, measured in
+                # events.db): the aborted turn's snapshot was read BEFORE the clear,
+                # so emptying the transcript here is not enough — its `ctx` snapshot
+                # and real-token register describe the transcript this save is
+                # discarding, and writing them back resurrected 111840 tokens over a
+                # session cleared at 21:02:04. The meter dies with the transcript on
+                # THIS path too, exactly like the wipe itself.
+                forget_meter_state(sid, sess)
             else:
                 if not _owns_turn(sid):
                     # A side writer (handoff/escalation) must not rewind the turn's
