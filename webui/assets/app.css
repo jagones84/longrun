@@ -647,12 +647,21 @@
     padding: 6px; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
   .runs-panel:focus { outline: none; }
   .rp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* 2027-01-01: the head is the panel's drag handle — it carries the same touch
+     contract as the settings head (`touch-action: none`: without it a finger
+     drag is hijacked by the browser as a scroll and the panel will not move).
+     dragify sets it at bind time too; the CSS keeps this surface right alone. */
   .rp-head { display: flex; align-items: center; gap: 8px; padding: 2px 6px 6px;
-    font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
+    font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--dim);
+    cursor: move; user-select: none; -webkit-user-select: none; touch-action: none; }
   .rp-head > b { flex: 1 1 auto; min-width: 0; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
+  /* 2027-01-01: the close is a real tap target — it measured 21x20px, which
+     under a finger reads as "this panel has no close button". Frameless at
+     rest, exactly as before; only the box grows. */
   .rp-head .rp-x { background: none; border: 0; color: var(--dim);
-    cursor: pointer; font-size: 14px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+    cursor: pointer; font-size: 16px; line-height: 1; padding: 6px 8px; border-radius: 6px;
+    min-width: 36px; min-height: 36px; }
   .rp-head .rp-x:hover { color: var(--txt); background: var(--hover); }
   .rp-sec { padding: 7px 6px 3px; font-size: 10px; letter-spacing: .05em;
     text-transform: uppercase; color: var(--dim); }

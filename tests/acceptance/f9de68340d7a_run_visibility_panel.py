@@ -247,6 +247,28 @@ check("D3 the release happens after the reply is persisted",
       and API_SRC.index('srv.turn_end(session_obj["id"], _turn_tok)')
       > API_SRC.index('_outcome["text"] or "(run produced no summary)"'), "")
 
+# --- 8: the panel is closable and movable under a FINGER (2027-01-01) -------
+# Operator: "non voglio quel pannello non chiudibile!! Perche lo hai fatto
+# persistente? In mobile neanche lo riesco a muovere bene." Measured live at
+# 390px before the fix: a 60x160px touch drag moved the panel by 9x23px —
+# `.rp-head` carried no `touch-action`, so the browser hijacked the gesture
+# as a scroll (pointercancel) and dragify never saw the moves; the close
+# button was a 21x20px target. The class fix lives in dragify itself (the ONE
+# mover): it sets the touch contract on every handle it binds.
+_RPHEAD = HTML[HTML.index(".rp-head {"):HTML.index("}", HTML.index(".rp-head {"))]
+check("E1 the runs panel head carries the touch contract in CSS",
+      "touch-action: none" in _RPHEAD and "user-select: none" in _RPHEAD,
+      _RPHEAD[:160])
+_RPX = HTML[HTML.index(".rp-head .rp-x {"):HTML.index("}", HTML.index(".rp-head .rp-x {"))]
+check("E2 the close button is a real tap target (a >=36px box)",
+      "min-width: 36px" in _RPX and "min-height: 36px" in _RPX, _RPX[:160])
+check("E3 dragify guarantees touch-action on every handle it binds",
+      'handle.style.touchAction = "none"' in HTML
+      and 'handle.style.userSelect = "none"' in HTML, "")
+_PLACE = HTML[HTML.index("function _placeRunsPanel("):HTML.index("function openRunsPanel(")]
+check("E4 the panel anchor divides the visual rect by the page zoom",
+      "_dpZoom()" in _PLACE, _PLACE[:200])
+
 print("---")
 ok = sum(RESULTS)
 print("%d/%d PASS" % (ok, len(RESULTS)))

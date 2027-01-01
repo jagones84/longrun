@@ -1054,6 +1054,14 @@ function dragify(handle, box, key, opts) {
   if (!handle || !box || box.dataset.dragBound) return;
   box.dataset.dragBound = "1";
   opts = opts || {};
+  // 2027-01-01 (operator: the runs panel "cannot be moved on mobile"): the
+  // mover OWNS the touch contract. A drag handle without `touch-action: none`
+  // loses the gesture to the browser's scroll/pan after a few px
+  // (pointercancel), so the window barely moves under a finger — per-head CSS
+  // kept missing it (.rp-head, .pick-hd, the dialog heads), so it is set
+  // HERE, once, for every window this function binds.
+  handle.style.touchAction = "none";
+  handle.style.userSelect = "none";
   handle.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
