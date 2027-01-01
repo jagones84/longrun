@@ -88,8 +88,10 @@ def _claim_delivery(jid, sub_id, attempt):
     """Claim the ONE delivery of ``(jid, sub_id, attempt)``; ``(owned, receipt)``.
 
     A receipt whose owning process is GONE is stale and REAPED, so a restart's boot
-    re-arm is always a fresh delivery — never blocked by a dead process's claim, and
-    never a second run for the SAME live claim (2026-12-31). Never raises.
+    re-arm is always a fresh delivery. A receipt whose owner is STILL ALIVE is
+    respected whoever asks: the SAME live unit is never a second run (2027-01-01 —
+    the check used to accept only ``pid == me``, so a second live process overwrote
+    the claim and ran the unit twice). Never raises.
     """
     key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
     me = os.getpid()
@@ -103,7 +105,9 @@ def _claim_delivery(jid, sub_id, attempt):
         except Exception:  # noqa: BLE001 — a reap failure must not block a delivery
             pass
         rec = d.get(key)
-        if isinstance(rec, dict) and rec.get("pid") == me:
+        if isinstance(rec, dict) and _pid_alive(rec.get("pid")):
+            # A LIVE owner (this process or another) holds the ONE delivery of this
+            # unit: the caller gets a no-op receipt, never a second run.
             return False, dict(rec)
         rec = {"pid": me, "ts": round(time.time(), 3), "jid": str(jid),
                "subjob": sub_id, "attempt": int(attempt or 1)}
@@ -116,6 +120,44 @@ def _claim_delivery(jid, sub_id, attempt):
         except Exception:  # noqa: BLE001 — a receipt write must never break a dispatch
             pass
         return True, dict(rec)
+
+
+# 2027-01-01 (restart-proof dispatch): the receipt above is the ONE delivery truth of
+# a subjob UNIT, but until now only this module's own retry loop consulted it. The
+# session→session delegation doors (`sessions.send`, `agentcall.steer`) never did, so
+# a redelivery through them started a SECOND turn on a subjob already in flight —
+# measured 2027-01-01: 118 delegations in a day, 90 exact duplicate deliveries, the
+# `job.subjob.duplicate` guard fired once, because it covered one door. These readers
+# expose that ONE truth to every door; nothing here re-implements the claim.
+claim_delivery = _claim_delivery
+
+
+def delivery_receipt(jid, sub_id, attempt=1):
+    """The durable receipt for ``(jid, sub_id, attempt)``, or ``{}`` when unclaimed."""
+    try:
+        d = read_registry(DISPATCH_RECEIPT)
+    except Exception:  # noqa: BLE001 — an unreadable registry is "no receipt"
+        return {}
+    rec = d.get("%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1)))
+    return dict(rec) if isinstance(rec, dict) else {}
+
+
+def subjob_is_open(jid, sub_id):
+    """True while the subjob is DELIVERED and not terminal — the idempotency gate.
+
+    Read from the DURABLE job record, never process memory, so the answer is the
+    same before and after a restart: `pending`/`running`/`retrying` are open, a
+    terminal `done`/`failed` is not. An unknown job or subjob is NOT open — there is
+    nothing in flight to protect, so the delivery proceeds.
+    """
+    if not jid or not sub_id:
+        return False
+    try:
+        job = JOBS.get(jid) or {}
+    except Exception:  # noqa: BLE001 — an unreadable store is "not open"
+        return False
+    sub = (job.get("subjobs") or {}).get(sub_id) or {}
+    return str(sub.get("status") or "") in ("pending", "running", "retrying")
 
 
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
