@@ -346,5 +346,52 @@ check("I1 push_steer defaults the operator's own steer to the operator token",
                                              "steering.py"), encoding="utf-8").read(),
       "steering.py must default the operator token")
 
+# ── J · an UNDECLARED in-process turn fails CLOSED, never the operator ───────
+# 2026-01-01 (operator order follow-up, trunk HEAD 81fb0cd9): the harness's own
+# continuation turn lands as a bare content:"continue" user row. The chat door's
+# fallback was `... or OPERATOR_SRC`, so an unknown source inherited the ONLY
+# trusted token and the WebUI painted it as the operator's own bubble. The door
+# now fails CLOSED (`resolve_sender` -> `internal`), and the doors that really
+# ARE the operator's own HTTP call declare him explicitly.
+HA.chat_once = lambda *a, **k: ({"role": "assistant", "content": "ok"},
+                                "stub:model", {})
+_j1_ok = False
+try:
+    # the IN-PROCESS generator: NO sender argument at all, exactly what an internal
+    # continuation/keepgoing turn passes (measured on trunk: a bare content
+    # "continue" row stamped sender==operator).
+    _js = SRV.get_or_create_session("j1-internal")
+    for _ in HA.chat_stream_gen(_js, "continue", "stub:model", None):
+        pass
+    _j1_ok = True
+except Exception as _e:  # noqa: BLE001
+    print("   (internal generator unavailable: %s)" % _e)
+_ju, _jall = _wait_user("j1-internal") if _j1_ok else ([], [])
+check("J1 a synthetic UNDECLARED continuation turn is never stamped 'operator'",
+      bool(_ju) and _ju[0].get("sender") != _OP, _ju[:1])
+check("J2 ... it records its OWN fail-closed label in the META",
+      bool(_ju) and bool(str(_ju[0].get("sender") or ""))
+      and _ju[0].get("sender") != _OP, _ju[:1])
+check("J3 ... and its CONTENT names that sender under the ONE harness mark",
+      bool(_ju) and str(_ju[0].get("content") or "").startswith("[harness] from ")
+      and str(_ju[0].get("sender") or "") in str(_ju[0].get("content") or ""),
+      _ju[:1])
+check("J4 the content carries ONE harness mark only (never doubled)",
+      bool(_ju) and str(_ju[0].get("content") or "").count("[harness]") == 1,
+      str(_ju[:1])[:200])
+check("J5 no bare role:user row is left behind by that door",
+      all(_attributed(m) for m in _jall), _jall[:2])
+check("J6 resolve_sender: the operator default is opt-in, never implicit",
+      _g("resolve_sender")(None, None, "hi") != _OP
+      and _g("resolve_sender")(None, None, "hi", operator_default=True) == _OP,
+      (_g("resolve_sender")(None, None, "hi"),
+       _g("resolve_sender")(None, None, "hi", operator_default=True)))
+check("J7 resolve_sender: an envelope the text already carries still wins",
+      _g("resolve_sender")(None, None, "[harness] from remains: x") == "remains",
+      _g("resolve_sender")(None, None, "[harness] from remains: x"))
+check("J8 stamping an already-marked text does not double the harness mark",
+      _g("stamp_sender")("[harness] from remains: x", "internal", harness=True)
+      == "[harness] from remains: x")
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
