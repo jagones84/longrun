@@ -86,9 +86,40 @@ check("C2 the message indices are unchanged (no renumbering, no truncation)",
 
 # the chapters ledger agrees with the chat view
 ledger = threads.outline(SID)
-check("D1 the thread ledger drops only the groups that end before the cutoff",
-      all((g.get("to") is None or g.get("to") >= 2) for g in ledger),
+check("D1 the thread ledger drops the groups the cutoff hides (none straddles it)",
+      bool(ledger) and all(isinstance(g.get("from"), int) and g["from"] >= 2
+                           for g in ledger),
       [(g.get("id"), g.get("from"), g.get("to")) for g in ledger])
+
+# D2 — the cutoff keeps a LEADING cut and a paginated window honest
+win_lim = httpapi._history_window(stores.load_session(SID), 1)
+# a limited window snaps back to a TURN boundary by design (`_history_window`), so the
+# invariant is not `offset == 3` — it is that NOTHING before the cutoff is ever rendered.
+check("D2 a limited window inside the cutoff never renders a message before the cutoff",
+      win_lim["offset"] >= 2
+      and all(m.get("index", 0) >= 2 for m in win_lim["messages"])
+      and [m["content"] for m in win_lim["messages"]] == ["second question", "second answer"],
+      {k: win_lim.get(k) for k in ("offset", "total")})
+
+# D3 — a cutoff past the end of the transcript cannot emit an out-of-range offset
+past = stores.load_session(SID)
+past["ui_from"] = 99
+stores.save_session(past)
+win_past = httpapi._history_window(stores.load_session(SID), 0)
+check("D3 a cutoff past the transcript clamps the offset to the transcript length",
+      win_past["offset"] == 4 and win_past["messages"] == [],
+      {k: win_past.get(k) for k in ("offset", "total")})
+
+# D4 — a corrupt ui_from is ignored, never an exception
+bad = stores.load_session(SID)
+bad["ui_from"] = "not-a-number"
+stores.save_session(bad)
+win_bad = httpapi._history_window(stores.load_session(SID), 0)
+check("D4 a corrupt ui_from is ignored rather than crashing the meter",
+      len(win_bad["messages"]) == 4, len(win_bad.get("messages", [])))
+clean = stores.load_session(SID)
+clean["ui_from"] = 2
+stores.save_session(clean)
 
 # undo restores the visible thread
 un = stores.load_session(SID)

@@ -387,8 +387,15 @@ def outline(sid):
     except Exception:  # noqa: BLE001 — a cutoff must never break the ledger
         _ui = 0
     if _ui > 0:
-        groups = [g for g in groups
-                  if not isinstance(g.get("to"), int) or g.get("to") >= _ui]
+        # Drop a group that ends before the cutoff AND one that straddles it: a group
+        # whose `from` is hidden leaks a hidden title/summary into the rail, so the
+        # visible thread is only the groups that START at or after the cutoff.
+        def _starts_visible(g):
+            frm = g.get("from")
+            if not isinstance(frm, int):
+                return False
+            return frm >= _ui
+        groups = [g for g in groups if _starts_visible(g)]
     return groups
 
 

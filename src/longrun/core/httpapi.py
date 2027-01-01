@@ -484,13 +484,15 @@ def _history_window(sess, limit):
     # cutoff on. The one place the renderable window is computed, so the WebUI cannot
     # disagree with the rail about what the thread shows.
     try:
-        ui_from = int(sess.get("ui_from") or 0)
+        ui_from = max(0, int(sess.get("ui_from") or 0))
     except (TypeError, ValueError):
         ui_from = 0
     vis = [i for i, m in enumerate(msgs)
            if isinstance(m, dict) and not m.get("internal") and i >= ui_from]
     keep = vis[-limit:] if limit < len(vis) else vis
-    offset = keep[0] if keep else max(len(msgs), ui_from)
+    # offset never exceeds the transcript (a cutoff past a truncated transcript would
+    # otherwise hand the client an out-of-range index).
+    offset = keep[0] if keep else min(len(msgs), ui_from)
     _opens = [i for i in vis
               if isinstance(msgs[i], dict) and msgs[i].get("role") == "user"]
     _snap = [u for u in _opens if u <= offset]
@@ -4960,7 +4962,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, _history_window(sess, limit))
             # 2027-01-01: a session with a display cutoff must render through the SAME
             # window, or a caller that omits `limit` would show the hidden thread again.
-            if int(sess.get("ui_from") or 0) > 0:
+            try:
+                _has_cut = int(sess.get("ui_from") or 0) > 0
+            except (TypeError, ValueError):
+                _has_cut = False
+            if _has_cut:
                 return self._send(200, _history_window(sess, 0))
             return self._send(200, sess)
         if path == "/api/events":

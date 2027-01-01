@@ -4881,12 +4881,17 @@ def _sessions(args, run_id):
                     "error": "no such session: %s" % target,
                     "backend": "host", "sandboxed": False}
         n = len(sess.get("messages") or [])
-        if args.get("undo"):
+        _undo = args.get("undo")
+        # a string "false" is NOT a true (a JSON caller may send one)
+        _undo = _undo if isinstance(_undo, bool) else str(_undo or "").strip().lower() in ("1", "true", "yes")
+        if _undo:
             sess.pop("ui_from", None)
             kept = 0
         else:
             sess["ui_from"] = n
             kept = n
+        # `save_session` adopts the disk tail for `messages`, so a message appended
+        # between this load and save is kept; only the cutoff is ours to set.
         stores.save_session(sess)
         back = stores.load_session(target) or {}
         return {"ok": True, "exit_code": 0, "session": target,
