@@ -50,7 +50,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 ## A tree you did not create — commit FIRST, then judge
 
-`merge` takes ONLY committed work; uncommitted edits show in NO ref — clean LIST≠clean STATE. Enumerate BOTH `git.worktrees` AND `git worktree list --porcelain`. `alive:false`+work→COMMIT delta on OWN branch FIRST, THEN complete→`merge --no-ff`, half-done→escalate. DETACHED→tag/branch BEFORE `remove`. PHANTOM (`.git`→vanished gitdir)→`git worktree repair`, else PRESERVE+escalate. Stash→recover as COMMIT, never `pop`/`apply`.
+`merge` takes ONLY committed work; uncommitted edits show in NO ref — clean LIST≠clean STATE. Enumerate BOTH `git.worktrees` AND `git worktree list --porcelain`. `alive:false`+work→COMMIT delta on OWN branch FIRST, THEN complete→`merge --no-ff`, half-done→escalate. DETACHED→tag/branch BEFORE `remove`. PHANTOM (`.git`→vanished gitdir)→`git worktree repair`, else PRESERVE+escalate, never `rm -rf`. Stash→recover as COMMIT, never `pop`/`apply`.
 
 ## Concurrent same-file worktrees
 

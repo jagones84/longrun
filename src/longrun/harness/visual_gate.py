@@ -9,7 +9,9 @@ whether visual evidence recorded in the current window covers them.
 
 The ACT of looking (which spends a vision-model call) lives in
 `harness/execution/visual_verify.py` — this module stays pure: no app imports, no
-network, and its only side effect is appending to its own evidence file.
+network, and its only side effect is appending to its own evidence file. It lives
+at the `harness/` ROOT, not in `harness/checks/`: `evolve.commit` and repogit's
+commit door CALL it, so it is a live seam, not a survey (2027-01-01 move).
 """
 import json
 import os
