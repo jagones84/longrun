@@ -73,7 +73,11 @@ EXPECTED_ROLES = ["chat", "agent", "subagent", "summarizer", "team_lead",
                   # 2026-12-21: the DECISION role (Jev-like shadow scorers,
                   # model/decision_source.py) is one more row of this list.
                   "decision"]
-check("A0 routing.yaml still declares the 11 effective roles",
+# 2027-01-01: `663e606f` added the VISION role (`openrouter:google/gemini-3.8-flash`,
+# used by `step_kinds.vision` in the difficulty router) — 12 rows now, and
+# pin 27ad9b4700d3 §D/E asserts it exists with a gemini model.
+EXPECTED_ROLES += ["vision"]
+check("A0 routing.yaml still declares the 12 effective roles",
       sorted(models) == sorted(EXPECTED_ROLES), sorted(models))
 rev = models.get("reviewer")
 check("A1 reviewer.model == openrouter:meta/muse-ember",
