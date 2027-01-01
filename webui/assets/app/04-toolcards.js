@@ -1514,6 +1514,8 @@ function updateToolCard(data, root) {
     _o.onclick = e => { e.stopPropagation(); openInEditor(_fp); };
     card.querySelector(".toolcard-head").appendChild(_o);
   }
+  // A settled call is no longer ⏳ still running: drop the heartbeat line.
+  card.querySelectorAll(".tc-beat").forEach(n => n.remove());
   const argsEl = card.querySelector(".tc-args");
   if (argsEl && data.args) {
     argsEl.textContent = _toolArgsText(tool, data.args);
@@ -1591,6 +1593,34 @@ function liveToolOutput(data, root) {
   if (_tg && last) _tg.title = last;
   if (!root) scroll();
 }
+/* 2027-01-01 (operator screenshot: a long shell.exec showed the SAME ⏳ line
+   three times — 600s, 630s, 660s — one per heartbeat). A heartbeat reports
+   the CURRENT state of the call, so it is a single line REPLACED in place, never
+   stream content appended into `.tc-out` (liveToolOutput accumulates: `+=`).
+   `tool.progress` is state; `tool.output` is stream. */
+function toolBeat(data) {
+  const tool = (data && data.tool) || "tool";
+  const log = $("log");
+  if (!log) return;                      // a beat is decoration: never throw
+  const cards = Array.from(log.querySelectorAll(".toolcard.pending"));
+  // A concurrent call of the SAME tool: the beat belongs to the NEWEST pending
+  // card of that tool (the older one is another call, not this heartbeat).
+  const card = cards.reverse().find(c => c.dataset.tool === tool);
+  if (!card) return;
+  const body = card.querySelector(".toolcard-body") || card;
+  let el = card.querySelector(".tc-beat");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "tc-beat";
+    // decorative: rewritten every 30s, so never an assertive live region.
+    el.setAttribute("aria-hidden", "true");
+    body.insertBefore(el, body.firstChild);
+  }
+  // REPLACE, never append: N heartbeats => exactly ONE line.
+  el.textContent = "⏳ still running · " + (data.elapsed_s || 0) + "s · "
+                 + (data.summary || tool);
+}
+
 function _tidyThink() {
   document.querySelectorAll("#log details.think").forEach(det => {
     const t = (det.querySelector(".t") || {}).textContent || "";

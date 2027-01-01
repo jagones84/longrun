@@ -755,7 +755,7 @@ function _bindRenderStream(es, live, adopt) {
     if (_isChildFrame(d)) return;
     const open = Array.from(document.querySelectorAll(".toolcard.pending"));
     if (!open.some(c => c.dataset.tool === d.tool)) toolCard(d.tool, { command: d.summary || "" });
-    liveToolOutput({ tool: d.tool, text: "\n⏳ still running · " + (d.elapsed_s || 0) + "s · " + (d.summary || d.tool) + "\n" }); });
+    toolBeat(d); });
   // The child's own prose and lifecycle: what the subagent is doing, in its block.
   es.addEventListener("subagent.start", e => { const d = JSON.parse(e.data); if (!live()) return;
     let st = _subEnsure(d.subagent_id);
