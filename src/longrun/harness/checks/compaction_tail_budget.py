@@ -69,13 +69,26 @@ def _tokens(msg):
 
 
 def _rows(record):
+    rows, _dropped, _tokens = _raw_rows(record)
+    return rows
+
+
+def _raw_rows(record):
+    """(dict rows, dropped non-dict count, their estimated tokens).
+
+    Non-dict rows are never silently dropped (review warning): they are
+    counted here so audit can flag them and charge their tokens, instead
+    of undercounting the tail into a false bounded verdict.
+    """
     rec = record if isinstance(record, dict) else {}
     rows = rec.get("messages") or rec.get("tail") or rec.get("kept")
     if isinstance(record, list):
         rows = record
     if not isinstance(rows, list):
-        return []
-    return [m for m in rows if isinstance(m, dict)]
+        return [], 0, 0.0
+    dicts = [m for m in rows if isinstance(m, dict)]
+    dropped = [m for m in rows if not isinstance(m, dict)]
+    return dicts, len(dropped), float(sum(len(repr(m)) // 4 for m in dropped))
 
 
 def _is_required(index, last_user_idx, is_tool_row):
@@ -94,8 +107,11 @@ def _is_required(index, last_user_idx, is_tool_row):
 def audit(record):
     """The tail-budget verdict over one kept-verbatim tail."""
     rec = record if isinstance(record, dict) else {}
-    rows = _rows(record)
+    rows, dropped_n, dropped_tokens = _raw_rows(record)
     findings = []
+    if dropped_n:
+        findings.append({"kind": "unreadable-tail-rows",
+                         "detail": "%d non-dict tail row(s) cannot be classified; %g estimated tokens charged to optional retention" % (dropped_n, dropped_tokens)})
     if not rows:
         findings.append({"kind": "no-tail",
                          "detail": "record carries no kept tail to audit"})
@@ -110,7 +126,7 @@ def audit(record):
     if budget is None or budget <= 0:
         findings.append({"kind": "no-tail-budget",
                          "detail": "no positive tail budget declared; the tail is unbounded by construction"})
-        _tail = sum(_tokens(m) for m in rows)
+        _tail = sum(_tokens(m) for m in rows) + dropped_tokens
         return {"format": FORMAT, "verdict": "insufficient-data",
                 "tail_budget_tokens": None, "optional_ceiling_tokens": None,
                 "required_tokens": 0.0, "optional_tokens": _tail,
@@ -129,14 +145,14 @@ def audit(record):
         findings.append({"kind": "missing-last-user-anchor",
                          "detail": "tail carries no user message: the active request was folded away"})
 
-    required = optional = 0.0
+    required = optional = dropped_tokens
     seen_calls = set()
     seen_results = set()
     call_rows = []
     for i, m in enumerate(rows):
         kind = str(m.get("kind") or m.get("type") or "").strip().lower()
         role = str(m.get("role") or "").strip().lower()
-        if kind in ("tool_call", "tool_use") or role == "tool_call":
+        if kind in ("tool_call", "tool_use", "function_call") or role in ("tool_call", "tool_calls"):
             cid = str(m.get("call_id") or m.get("id") or "")
             if cid:
                 seen_calls.add(cid)
@@ -146,7 +162,7 @@ def audit(record):
                 # (review finding 3 — a split anonymous pair was invisible).
                 findings.append({"kind": "broken-tool-pair", "index": i,
                                  "detail": "tool call without call_id/id: atomic pairing cannot be verified"})
-        elif kind in ("tool_result", "tool_response") or role == "tool":
+        elif kind in ("tool_result", "tool_response", "function_response") or role in ("tool", "tool_result", "function"):
             cid = str(m.get("call_id") or m.get("tool_call_id") or m.get("id") or "")
             if cid:
                 seen_results.add(cid)
@@ -156,7 +172,7 @@ def audit(record):
             else:
                 findings.append({"kind": "broken-tool-pair", "index": i,
                                  "detail": "tool result without call_id/id: atomic pairing cannot be verified"})
-        _tk = kind in ("tool_call", "tool_use", "tool_result", "tool_response") or role in ("tool", "tool_call")
+        _tk = kind in ("tool_call", "tool_use", "function_call", "tool_result", "tool_response", "function_response") or role in ("tool", "tool_call", "tool_calls", "tool_result", "function")
         if _is_required(i, last_user_idx, _tk):
             required += _tokens(m)
         else:
@@ -176,7 +192,9 @@ def audit(record):
                                    % (required, budget)})
 
     kinds = {f["kind"] for f in findings}
-    if kinds & {"missing-last-user-anchor", "broken-tool-pair"}:
+    # Precedence: broken-continuity wins the single verdict field; any
+    # simultaneous optional-over-ceiling stays visible in findings.
+    if kinds & {"missing-last-user-anchor", "broken-tool-pair", "unreadable-tail-rows"}:
         verdict = "broken-continuity"
     elif "optional-over-ceiling" in kinds:
         verdict = "unbounded-optional"

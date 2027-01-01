@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=184b4bebd937e9e3dca83cd56578b7f24a9ecd2aca81c8eb7fb49cd64d4195ff checks=39 justification: pin strengthened for final-review fixes: non-dict tail rows charged+flagged (unreadable-tail-rows) and tool role/kind aliases (tool_calls/function/tool_result/function_call); behavioural expectations added, no check weakened
 """052d11b8d62b — compaction tail budget: required continuity is not optional retention
 
 Source: Unified Harness Protocol, "Context Compaction: Triggers, Tail Budgets,
@@ -148,6 +149,20 @@ id_pair = CTB.audit(rec([{"role": "tool_call", "tokens": 100, "id": "c3"},
                          {"role": "tool", "tokens": 100, "id": "c3"},
                          msg("user", 100)]))
 check("tool pair via id field is bounded", id_pair["verdict"] == "bounded")
+
+# Final-review warning: non-dict rows are charged + flagged, never dropped
+# silently into a false bounded verdict.
+nondict = CTB.audit(rec([msg("user", 100), "x" * 4000]))
+check("non-dict tail row is broken-continuity",
+      nondict["verdict"] == "broken-continuity"
+      and any(f["kind"] == "unreadable-tail-rows" for f in nondict["findings"]))
+check("non-dict tail row tokens are charged",
+      nondict["optional_tokens"] > 0 and nondict["tail_tokens"] > 100)
+# Tool-role aliases: function/tool_result variants pair atomically.
+alias = CTB.audit(rec([{"role": "tool_calls", "tokens": 100, "call_id": "c4"},
+                       {"role": "function", "tokens": 100, "call_id": "c4"},
+                       msg("user", 100)]))
+check("tool alias pair is bounded", alias["verdict"] == "bounded")
 
 adv = CTB.advise({})
 check("advise flags empty profile", adv["verdict"] == "missing-protections"
