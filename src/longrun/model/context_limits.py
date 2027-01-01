@@ -228,6 +228,13 @@ LIMITS_DEFAULTS = {
     "think_live_cap": 0,
     # --- retention / stores (`core/events.py`, `memory/stores.py`, `memory/threads.py`) ---
     "events_keep": 200000,
+    # 2027-01-01 (evo/lifecycle-caps-20270101): the two lifecycle caps the CODE
+    # already reads — `evolve/optimizer.py` trims the optimizer log to
+    # `optimizer_log_keep` rows and `memory/attribution.py` keeps the newest
+    # `attribution_keep` records. Without them here `unknown_keys()` named both as
+    # UNKNOWN KEYS and the diagnostics told the operator they were ignored.
+    "optimizer_log_keep": 2000,
+    "attribution_keep": 5000,
     "events_prune_secs": 900.0,
     "cost_retention_days": 30,
     "feed_events_max": 800,
