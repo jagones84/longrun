@@ -110,38 +110,11 @@ def _schema_paths(file):
 # writer would be a second truth. So the pin names where these leaves ARE
 # documented, and still requires the module that reads each leaf to name it — a
 # file listed here without a live reader is a failure, not an exemption.
-SERVER_ONLY = {
-    # a13b688a0617: the egress DESTINATION allowlist is documented IN the config file it
-    # ships in (the comment block above `egress:`) and read by the effect-state gate.
-    "tools.yaml": {
-        "doc": "config/tools.yaml",
-        "anchor": "allow_hosts: []           -> OFF",
-        "reader": "src/longrun/harness/effect_state.py",
-    },
-    "market.yaml": {
-        "doc": "config/market.yaml",
-        "anchor": "# How many `featured: true` items",
-        "reader": "src/longrun/core/market.py",
-    },
-    # 2026-12-19 (spec points 4/3): docs.yaml and preship.yaml are operator/agent
-    # files by design — their ONE writer is the file itself (arch_staleness /
-    # preship_gate scripts); a Settings form would be a second truth.
-    "docs.yaml": {
-        "doc": "config/docs.yaml",
-        "anchor": "# Documentation freshness",
-        "reader": "scripts/arch_staleness.py",
-    },
-    "preship.yaml": {
-        "doc": "config/preship.yaml",
-        "anchor": "# Pre-ship gate config",
-        "reader": "scripts/preship_gate.py",
-    },
-    "market_taxonomy.yaml": {
-        "doc": "docs/ARCHITECTURE.md",
-        "anchor": "config/market_taxonomy.yaml",
-        "reader": "src/longrun/core/market_taxonomy.py",
-    },
-}
+# 2027-01-01 (ratchet de-coupling): the enumeration lives in ONE home —
+# core.settings.SERVER_ONLY. This pin keeps its (stricter) verification
+# rule — the reader module must name the FULL leaf — over the shared
+# records; it no longer carries the list.
+SERVER_ONLY = settings.SERVER_ONLY
 
 missing = []
 checked = 0
@@ -157,7 +130,7 @@ for name in sorted(os.listdir(os.path.join(REPO, "config"))):
     leaves = _leaves(doc)
     # A file whose policy sits under ONE wrapper key (`compaction:`, `jobs:`) is
     # edited by its form UNWRAPPED, so normalise the leaf paths.
-    _wrap = {"compaction.yaml": "compaction.", "jobs.yaml": "jobs."}.get(name)
+    _wrap = settings.CONFIG_WRAP.get(name)
     if _wrap:
         leaves = [ln[len(_wrap):] if ln.startswith(_wrap) else ln
                   for ln in leaves]

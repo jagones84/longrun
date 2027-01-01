@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# PIN-LANE: quarantine (enumeration-ratchet) — store-dir classification registry: a new *_DIR reddens it until classified (run 2027-01-01_030636Z)
+# Graduated from quarantine to GATE 2027-01-01 (ratchet de-coupling): the
+# OPEN classification no longer lives in this pin — it is derived from
+# util.paths.STORE_OPEN, so a red here is a real classification gap again.
 """0dc02b97af8a — the store-coverage RATCHET: a new store dir cannot appear unclassified.
 
 The store deny (9735e7aaa98b→5318167158cb) is a hand-maintained enumeration, and by the time it
@@ -39,26 +41,11 @@ GUARDED = {
     "WEBUI_DIR",
 }
 #: A store dir deliberately LEFT open, with the reason it is safe.
-OPEN = {
-    "HOME_DIR": "the container home; its record children are guarded individually",
-    "DATA_DIR": "the container data home; its record children are guarded individually",
-    "TARGET_DATA_DIR": "the resolved data home (same as DATA_DIR)",
-    "WORKSPACES_DIR": "the agent's own workspaces (its legitimate output)",
-    "MATRIX_SRC_DIR": "the Matrix zone (agent-owned by design, its own repo)",
-    "MATRIX_DOT_DIR": "the Matrix runtime dir (agent-owned by design)",
-    "MEMORY_DIR": "the agent's own memory content (its screen is report-only)",
-    "MESSAGES_DIR": "the inbox idempotency map (no authority record)",
-    "PROJECTS_DIR": "the rules-state MIRROR (the prompt reads the workspace copy)",
-    "CODEBASE_DIR": "the regenerable per-workspace code index",
-    "EMBEDDING_DIR": "holds only costs.db, which is denied (5318167158cb)",
-    "ROLES_DIR": "the per-session role prompt (app-written in-process)",
-    # 2027-01-01: the REMAINS-loop round counter (plan/remains_loop.py:177
-    # writes <sid>.json; stores.py:290 declares it in the store table). A
-    # per-session COUNTER, no authority record and no prompt text — the loop
-    # reads it to bound re-entering the goal; an agent writing it can only
-    # shorten its own loop, never widen an authority.
-    "REMAINS_DIR": "the REMAINS-loop round counter (per-session integer)",
-}
+#: 2027-01-01 (ratchet de-coupling): the classification lives in ONE home —
+#: util.paths.STORE_OPEN, beside the constants it classifies. This pin
+#: keeps the rules (nothing unclassified; every reason >= 20 chars; every
+#: GUARDED dir proved guarded); it no longer carries the list.
+OPEN = paths.STORE_OPEN
 
 results = []
 
