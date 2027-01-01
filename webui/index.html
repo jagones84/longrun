@@ -428,6 +428,11 @@
     <button id="jumpBtn" hidden title="jump to latest message" aria-label="jump to latest message">↓</button>
     <div id="compactBar" hidden role="status" aria-live="polite"></div>
     <div id="nowbar" hidden></div>
+    <!-- 2027-01-01: the LIVE ACTIVITY LINE — what the open session's running
+         turn is doing RIGHT NOW and since when (tool / wait / model / reply /
+         parked), painted by 15-feed.js (_act*). Same strip family as
+         #compactBar, never inside the composer. -->
+    <div id="actBar" hidden role="status" aria-live="polite"></div>
     <div id="composer">
       <div id="slashMenu" class="card" role="listbox" aria-label="commands" hidden style="position:absolute;bottom:100%;left:22px;right:22px;margin-bottom:4px"></div>
       <div id="plusMenu" hidden></div>

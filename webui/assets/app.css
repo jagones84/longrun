@@ -2829,6 +2829,22 @@
   #compactBar .cb-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
     background: var(--acc); animation: cbPulse 1.2s ease-in-out infinite; }
   #compactBar .cb-el { color: var(--dim); font-variant-numeric: tabular-nums; }
+  /* 2027-01-01: the LIVE ACTIVITY LINE (#actBar) — the same slim strip as
+     #compactBar, carrying the running turn's CURRENT phase + elapsed. It is
+     display:flex, so it carries its OWN [hidden] guard (the runs-panel
+     lesson: a flex box without one stays painted when hidden). One line:
+     the label ellipsises, the elapsed never truncates. */
+  #actBar { display: flex; align-items: center; gap: 7px; padding: 6px 14px;
+    font-size: 11px; color: var(--txt); background: var(--bg-2);
+    border-top: 1px solid var(--line); }
+  #actBar[hidden] { display: none; }
+  #actBar .cb-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--acc); animation: cbPulse 1.2s ease-in-out infinite; }
+  #actBar .act-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #actBar.stuck .cb-dot { background: var(--warn); animation: none; }
+  #actBar.stuck .act-tx { color: var(--warn); }
+  #actBar.parked .cb-dot { background: var(--dim); animation: none; }
   @keyframes cbPulse { 0%, 100% { opacity: .35 } 50% { opacity: 1 } }
   @media (prefers-reduced-motion: reduce) {
     #compactBar .cb-dot { animation: none; opacity: .8; } }
