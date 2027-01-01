@@ -148,6 +148,9 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
      plan into numbered subjobs with deps; the delegation is written into **both** chats.
    - **Worker waves** — `waves()` topologically orders the subjobs; each worker runs a
      full harness turn and reports with `STATUS: DONE` / `STATUS: BLOCKED: <why>`.
+     A delegated worker MAY spawn subagents (`agentcall`) to carry out its own part
+     (operator order, 2027-01-01) — the prompt prohibition was removed; the
+     coordinator's PLAN turn stays read-only and must not do the team's work itself.
    - **SYNTHESIS turn** — the coordinator receives the team report (unfinished subjobs
      are explicitly flagged) and produces the final deliverable.
 3. Bounded retry: a BLOCKED subjob is retried a bounded number of times, then marked
