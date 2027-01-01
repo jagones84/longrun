@@ -89,7 +89,7 @@ check("A4 dropping the last text clears the log", st.live_steers("s1") == [])
 _reset()
 st.push_steer("s2", "stop the workers")
 _calls = []
-inbox_mod.deliver = lambda sid, text, from_session=None: (
+inbox_mod.deliver = lambda sid, text, from_session=None, **k: (
     _calls.append((sid, text)) or {"ok": True, "mode": "turn"})
 events_mod.turn_active = lambda sid: False
 H._redeliver_stranded_steers({"id": "s2"})
@@ -100,7 +100,7 @@ check("B2 the inbox AND the durable log are cleared after success",
 
 _reset()
 st.push_steer("s3", "x")
-inbox_mod.deliver = lambda sid, text, from_session=None: {"ok": False, "error": "boom"}
+inbox_mod.deliver = lambda sid, text, from_session=None, **k: {"ok": False, "error": "boom"}
 H._redeliver_stranded_steers({"id": "s3"})
 check("B3 a FAILED delivery RE-QUEUES the words (never swallowed)",
       st.has_steer("s3") is True)
@@ -109,7 +109,7 @@ _reset()
 st.push_steer("s4", "y")
 events_mod.turn_active = lambda sid: True
 _called = []
-inbox_mod.deliver = lambda sid, text, from_session=None: (
+inbox_mod.deliver = lambda sid, text, from_session=None, **k: (
     _called.append(1) or {"ok": True, "mode": "turn"})
 H._redeliver_stranded_steers({"id": "s4"})
 check("B4 while a turn is active it is a NO-OP (no re-dispatch, queue intact)",
@@ -118,7 +118,7 @@ check("B4 while a turn is active it is a NO-OP (no re-dispatch, queue intact)",
 _reset()
 events_mod.turn_active = lambda sid: False
 _called2 = []
-inbox_mod.deliver = lambda sid, text, from_session=None: (
+inbox_mod.deliver = lambda sid, text, from_session=None, **k: (
     _called2.append(1) or {"ok": True, "mode": "turn"})
 H._redeliver_stranded_steers({"id": "s5"})
 check("B5 with nothing queued it does not start a turn", not _called2)
@@ -131,11 +131,11 @@ _seg = _seg[:_seg.find('if path == "/api/chat/abort":')]
 check("C1 the steer endpoint checks whether a turn is running",
       "if not events.turn_active(sid):" in _seg)
 check("C2 an IDLE steer is delivered (starts a turn) via the shared inbox rule",
-      "inbox.deliver(sid, text)" in _seg)
+      "inbox.deliver(sid, text" in _seg)
 check("C3 a BUSY steer is still queued with push_steer",
       "push_steer(sid, text" in _seg)
 check("C4 idle delivery is decided BEFORE the blind queueing",
-      0 <= _seg.find("inbox.deliver(sid, text)") < _seg.find("push_steer(sid, text"))
+      0 <= _seg.find("inbox.deliver(sid, text") < _seg.find("push_steer(sid, text"))
 
 # ---- D. both turn-end sites re-deliver --------------------------------------
 check("D1 both the stream and the sync turn-end call the supervisor",
