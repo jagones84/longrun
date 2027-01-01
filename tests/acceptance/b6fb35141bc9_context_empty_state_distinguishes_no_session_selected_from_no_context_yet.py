@@ -95,6 +95,14 @@ check("A3 no render branch hardcodes the bare 'no context yet' literal into the 
 check("A4 the helper is exported (the /context window host renders through it too)",
       "_ctxEmptyState" in js[js.rindex("export {"):], "missing from the export list")
 
+# the /context window is the SECOND home of the same renderer: it must keep going
+# through renderCtxItems (which picks the message), never build its own copy.
+_win = os.path.join(REPO, "webui", "assets", "app", "14-models-approvals.js")
+with open(_win, encoding="utf-8") as f:
+    win_js = f.read()
+check("A6 the /context window host renders its breakdown through renderCtxItems",
+      "renderCtxItems(brk)" in win_js, "the window host stopped using the one renderer")
+
 check("A5 loadCtxItems still clears the data on a falsy session (unchanged guard)",
       "if (!sessionId) {" in js and "renderCtxItems(); return;" in js)
 
@@ -107,7 +115,10 @@ check("B1 the missing-file branch is still present exactly once", len(missing) =
 # ── C: functional — the two states really render differently ───────────────
 node = shutil.which("node")
 if not node:
-    _skip("functional", "node absent")
+    # the functional half IS the primary evidence: an absent runtime must not turn
+    # this pin into a vacuous green.
+    check("C-func node available (the functional half is the primary evidence)",
+          False, "node absent from PATH")
 else:
     try:
         helpers = "\n".join(_extract_fn(js, fn) for fn in ("_ctxEmptyState", "renderCtxItems"))
