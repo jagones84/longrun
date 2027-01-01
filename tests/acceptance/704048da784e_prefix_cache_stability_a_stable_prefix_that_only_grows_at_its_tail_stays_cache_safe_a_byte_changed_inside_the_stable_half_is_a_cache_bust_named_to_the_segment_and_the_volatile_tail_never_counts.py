@@ -124,5 +124,25 @@ check("unknown segment kinds are surfaced", ps.divergence(base, odd)["unknown_ki
 check("track surfaces unknown kinds too",
       ps.track([base, odd])["unknown_kinds"] == ["system"], ps.track([base, odd]))
 
+# 14. the kind FILTER is normalised like the tag: segments(turn, "STABLE") matches.
+check("kind filter is case-insensitive too",
+      len(ps.segments(upper, "STABLE")) == 2 and len(ps.segments(base, "STABLE")) == 2,
+      (ps.segments(upper, "STABLE"), ps.segments(base, "STABLE")))
+
+# 15. an unknown kind makes the verdict PROVISIONAL: `verified` is False even when the
+#     observed prefix is byte-stable, and the run-level verdict says so.
+same = {"segments": [seg("rules", "stable", "RULES"), seg("retrieved", "stable", "DOC")]}
+odd2 = {"segments": [seg("rules", "stable", "RULES"), seg("retrieved", "stable", "DOC"),
+                     seg("sys", "system", "SYS")]}
+d = ps.divergence(same, odd2)
+check("unknown kind is provisional, not certified",
+      d["action"] == "stable" and d["verified"] is False
+      and d["unknown_kinds"] == ["system"], d)
+check("a fully-tagged pair is verified", ps.divergence(base, base)["verified"] is True,
+      ps.divergence(base, base))
+rep = ps.advise({"turns": [odd2, odd2]})
+check("track/advise flag the provisional verdict",
+      rep["verified"] is False and "provisional" in rep["verdict"], rep)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
