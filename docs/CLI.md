@@ -729,6 +729,7 @@ The orchestration layer: designate sessions as **agents**, organise them into an
 | `jobs run JN` | `POST /api/jobs/<id>/dispatch` (coordinator + workers, dependency waves) |
 | `jobs comment JN --text "…" [--author NAME]` | `POST /api/jobs/<id>/comment` (append to an issue's thread; e5e95e78dede) |
 | `jobs wake` | `POST /api/jobs/wake` (release blocked jobs whose blockers are done) |
+| `jobs prune [--days N]` | `POST /api/jobs/prune` (retention sweep — FINISHED jobs `done`/`partial`/`error` only, at any age when the whole crew is gone; `--days N` overrides `jobs.retention_days`, `0` = no age rule) |
 | `routines ls` | `GET /api/routines` |
 | `routines new "aim" --agent AX [--every N]` | `POST /api/routines` |
 | `routines enable RID` / `routines disable RID` | `POST /api/routines/<id>/<action>` |
@@ -1484,7 +1485,7 @@ are aliases of the same verbs.
 | POST | `/api/agents` | `agents new` / `agents set` |
 | DELETE | `/api/agents/<sid>` | `agents rm` |
 | GET | `/api/jobs` `/api/jobs/<id>` | `jobs ls` / `jobs get` |
-| POST | `/api/jobs` `/api/jobs/<id>/dispatch` `/api/jobs/<id>/comment` `/api/jobs/wake` | `jobs new` / `jobs run` / `jobs comment` / `jobs wake` |
+| POST | `/api/jobs` `/api/jobs/<id>/dispatch` `/api/jobs/<id>/comment` `/api/jobs/wake` `/api/jobs/prune` | `jobs new` / `jobs run` / `jobs comment` / `jobs wake` / `jobs prune` |
 | PATCH | `/api/jobs` | `jobs set` (edit a job's aim / labels / priority; 55e40a9f2961) |
 | GET | `/api/routines` `/api/routines/<id>` | `routines ls` |
 | POST | `/api/routines` `/api/routines/<id>/<action>` | `routines new` / `routines enable\|disable` |
