@@ -43,6 +43,7 @@ os.environ["LONGRUN_PRICES_FILE"] = os.path.join(TMP, "prices.json")
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.orchestrate import jobs as J  # noqa: E402
+from longrun.orchestrate import receipts as R  # noqa: E402
 from longrun.util import delivery as D  # noqa: E402
 from longrun.util import inbox as IB  # noqa: E402
 
@@ -61,6 +62,7 @@ def _read(*parts):
 
 
 JOBS_SRC = _read("src", "longrun", "orchestrate", "jobs.py")
+REC_SRC = _read("src", "longrun", "orchestrate", "receipts.py")
 DEL_SRC = _read("src", "longrun", "util", "delivery.py")
 ARCH_SRC = _read("src", "longrun", "agent", "architect.py")
 PR_SRC = _read("src", "longrun", "agent", "prompts.py")
@@ -70,13 +72,15 @@ REG_SRC = _read("src", "longrun", "tools", "registry.py")
 
 # --- A. the mechanism exists, once, and on every door -------------------------
 check("A1 the receipt honours ANY live owner, not only the claiming process",
-      '_pid_alive(rec.get("pid"))' in JOBS_SRC)
+      '_pid_alive(rec.get("pid"))' in REC_SRC)
 check("A2 the delivery engine gates on the unit before delivering anything",
       "claim_delivery_once" in DEL_SRC and 'subjob=""' in DEL_SRC)
 check("A3 the is-open read is DURABLE (the job store, never process memory)",
-      "def subjob_is_open" in JOBS_SRC and "JOBS.get(jid)" in JOBS_SRC)
+      "def subjob_is_open" in REC_SRC and "JOBS.get(jid)" in REC_SRC)
 check("A4 the parent's durable per-unit read exists",
-      "def subjob_units" in JOBS_SRC)
+      "def subjob_units" in REC_SRC)
+check("A4b the receipt has ONE home — the job engine does not re-implement it",
+      "def claim_delivery" not in JOBS_SRC and "DISPATCH_RECEIPT =" not in JOBS_SRC)
 check("A5 delegate.status exposes the durable child state",
       '"state": child_state' in ARCH_SRC and '"units": units' in ARCH_SRC)
 check("A6 the sessions door forwards the unit",
@@ -149,36 +153,36 @@ check("B9 a new ATTEMPT of the same subjob is a new unit (not a false duplicate)
 
 
 # --- C. the parent's read is DURABLE: same answer before and after a restart ----
-U = J.subjob_units("A9")
+U = R.subjob_units("A9")
 check("C1 the child's unit is reported from the store (working)",
       bool(U) and U[0].get("subjob") == "J7.1" and U[0].get("status") == "running", U)
 check("C2 is_open is read from the job file, not from memory",
-      J.subjob_is_open("J7", "J7.1") is True)
+      R.subjob_is_open("J7", "J7.1") is True)
 # "After the restart": rewrite the SAME durable file, then read again — the answer
 # must follow the store, never a stale in-process copy.
 J.write_json(J.JOBS_FILE, {"jobs": {"J7": {
     "id": "J7", "status": "done", "coordinator": "A1", "agents": ["A9"],
     "subjobs": {"J7.1": {"id": "J7.1", "agent": "A9", "status": "done",
                          "ended": 123.0}}}}, "seq": 7})
-U2 = J.subjob_units("A9")
+U2 = R.subjob_units("A9")
 check("C3 after the ending the same read says done — the child is never 'lost'",
       bool(U2) and U2[0].get("status") == "done", U2)
 check("C4 a terminal subjob is not 'open' (so its unit may be re-run)",
-      J.subjob_is_open("J7", "J7.1") is False)
+      R.subjob_is_open("J7", "J7.1") is False)
 
 
 # --- D. the receipt: a dead owner is reaped, a LIVE owner is honoured ----------
-J.write_json(J.DISPATCH_RECEIPT, {"J8/J8.1/1": {"pid": 99999999, "ts": 1.0,
+J.write_json(R.DISPATCH_RECEIPT, {"J8/J8.1/1": {"pid": 99999999, "ts": 1.0,
                                                 "jid": "J8", "subjob": "J8.1",
                                                 "attempt": 1}})
 check("D1 a receipt owned by a DEAD process is reaped (boot re-arm is fresh)",
-      J.claim_delivery("J8", "J8.1", 1)[0] is True)
+      R.claim_delivery("J8", "J8.1", 1)[0] is True)
 check("D2 the SAME live unit is never a second run (this process)",
-      J.claim_delivery("J8", "J8.1", 1)[0] is False)
-J.write_json(J.DISPATCH_RECEIPT, {"J8/J8.1/1": {"pid": 1, "ts": 1.0, "jid": "J8",
+      R.claim_delivery("J8", "J8.1", 1)[0] is False)
+J.write_json(R.DISPATCH_RECEIPT, {"J8/J8.1/1": {"pid": 1, "ts": 1.0, "jid": "J8",
                                                 "subjob": "J8.1", "attempt": 1}})
 check("D3 ANY live owner is honoured, not only the claiming process",
-      J.claim_delivery("J8", "J8.1", 1)[0] is False)
+      R.claim_delivery("J8", "J8.1", 1)[0] is False)
 
 
 # --- E. the named regression pins are present and unchanged in role ------------

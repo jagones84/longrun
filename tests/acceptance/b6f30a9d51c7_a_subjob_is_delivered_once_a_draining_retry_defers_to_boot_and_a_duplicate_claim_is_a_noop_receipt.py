@@ -46,6 +46,7 @@ def check(name, passed, detail=""):
 from longrun.core import server as _server  # noqa: E402,F401
 from longrun.core import shutdown as _shutdown  # noqa: E402
 from longrun.orchestrate import jobs as JOBS_MOD  # noqa: E402
+from longrun.orchestrate import receipts as RECEIPTS  # noqa: E402
 
 STORE = JOBS_MOD.JOBS_FILE
 _orig_agent = JOBS_MOD.JOBS._run_agent
@@ -123,7 +124,7 @@ _orig_publish = _events_mod.publish
 _events_mod.publish = lambda kind, **kw: (_events.append((kind, kw)) or {"kind": kind})
 _calls_c = []
 JOBS_MOD.JOBS._run_agent = lambda *a, **k: (_calls_c.append(a) or "STATUS: DONE")
-_owned, _rec = JOBS_MOD._claim_delivery("J3", "J3.1", 1)   # a FIRST lane claims attempt 1
+_owned, _rec = RECEIPTS.claim_delivery("J3", "J3.1", 1)   # a FIRST lane claims attempt 1
 try:
     _run_one("J3")                                          # a SECOND lane tries the same unit
 finally:

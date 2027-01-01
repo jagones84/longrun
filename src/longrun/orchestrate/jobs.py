@@ -32,6 +32,7 @@ from longrun.util.dag import waves  # noqa: F401 — shared DAG helper (was loca
 from longrun.util import paths
 from longrun.model import context_limits as ctx_limits
 from longrun.orchestrate.job_overlay import live_overlay
+from longrun.orchestrate import receipts
 from longrun.util.fswrite import free_number, read_registry, retract_seq, write_json
 from longrun.util.paths import REPO_ROOT as REPO
 from longrun.util.provenance import strip_sender as _strip_sender
@@ -54,14 +55,11 @@ INTERRUPTED_BY_RESTART = "interrupted by restart"
 # turn PARKS) and by `reconcile` (boot re-arms a running job), but NOT by the
 # dispatch RETRY loop — after the turn parked at the drain it re-dispatched the
 # subjob ("Resume subjob J91.1 …"), which parked again at 0 iterations while boot
-# delivered the real work. Two rules, both below: a draining process starts NO new
-# turn (it hands the continuation to boot's `reconcile`), and a delivery is claimed
-# ONCE by (job, subjob, attempt) so a genuine double dispatch is a no-op with a
-# `job.subjob.duplicate` receipt — never a second run.
-DISPATCH_RECEIPT = paths.registry_file("LONGRUN_JOB_DISPATCH_FILE",
-                                       "job_dispatch.json")
-#: Bound on the receipt map so it cannot grow without limit.
-DISPATCH_KEEP = 2000
+# delivered the real work. A draining process therefore starts NO new turn (it hands
+# the continuation to boot's `reconcile`), and a delivery is claimed ONCE by
+# (job, subjob, attempt) so a genuine double dispatch is a no-op with a
+# `job.subjob.duplicate` receipt — never a second run. The receipt itself lives in
+# `longrun.orchestrate.receipts` (2027-01-01), the ONE home every delivery door reads.
 
 
 def _drain_requested():
@@ -71,169 +69,6 @@ def _drain_requested():
         return bool(_shutdown.requested())
     except Exception:  # noqa: BLE001 — an unreadable flag is "not draining"
         return False
-
-
-def _pid_alive(pid):
-    """True when process `pid` still exists (an unknown pid keeps its receipt)."""
-    try:
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return False
-    except Exception:  # noqa: BLE001 — permission/again: assume alive, never reap a live claim
-        return True
-    return True
-
-
-def _claim_delivery(jid, sub_id, attempt):
-    """Claim the ONE delivery of ``(jid, sub_id, attempt)``; ``(owned, receipt)``.
-
-    A receipt whose owning process is GONE is stale and REAPED, so a restart's boot
-    re-arm is always a fresh delivery. A receipt whose owner is STILL ALIVE is
-    respected whoever asks: the SAME live unit is never a second run (2027-01-01 —
-    the check used to accept only ``pid == me``, so a second live process overwrote
-    the claim and ran the unit twice). Never raises.
-    """
-    key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
-    me = os.getpid()
-    with _LOCK:
-        d = read_registry(DISPATCH_RECEIPT)
-        try:
-            for k, v in list(d.items()):
-                _owner = (v or {}).get("pid")
-                if _owner != me and not _pid_alive(_owner):
-                    d.pop(k, None)
-        except Exception:  # noqa: BLE001 — a reap failure must not block a delivery
-            pass
-        rec = d.get(key)
-        if isinstance(rec, dict) and _pid_alive(rec.get("pid")):
-            # A LIVE owner (this process or another) holds the ONE delivery of this
-            # unit: the caller gets a no-op receipt, never a second run.
-            return False, dict(rec)
-        rec = {"pid": me, "ts": round(time.time(), 3), "jid": str(jid),
-               "subjob": sub_id, "attempt": int(attempt or 1)}
-        d[key] = rec
-        if len(d) > DISPATCH_KEEP:
-            for k in sorted(d, key=lambda k: (d.get(k) or {}).get("ts") or 0)[:-DISPATCH_KEEP]:
-                d.pop(k, None)
-        try:
-            write_json(DISPATCH_RECEIPT, d)
-        except Exception:  # noqa: BLE001 — a receipt write must never break a dispatch
-            pass
-        return True, dict(rec)
-
-
-# 2027-01-01 (restart-proof dispatch): the receipt above is the ONE delivery truth of
-# a subjob UNIT, but until now only this module's own retry loop consulted it. The
-# session→session delegation doors (`sessions.send`, `agentcall.steer`) never did, so
-# a redelivery through them started a SECOND turn on a subjob already in flight —
-# measured 2027-01-01: 118 delegations in a day, 90 exact duplicate deliveries, the
-# `job.subjob.duplicate` guard fired once, because it covered one door. These readers
-# expose that ONE truth to every door; nothing here re-implements the claim.
-claim_delivery = _claim_delivery
-
-
-def delivery_receipt(jid, sub_id, attempt=1):
-    """The durable receipt for ``(jid, sub_id, attempt)``, or ``{}`` when unclaimed."""
-    try:
-        d = read_registry(DISPATCH_RECEIPT)
-    except Exception:  # noqa: BLE001 — an unreadable registry is "no receipt"
-        return {}
-    rec = d.get("%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1)))
-    return dict(rec) if isinstance(rec, dict) else {}
-
-
-def subjob_is_open(jid, sub_id):
-    """True while the subjob is DELIVERED and not terminal — the idempotency gate.
-
-    Read from the DURABLE job record, never process memory, so the answer is the
-    same before and after a restart: `pending`/`running`/`retrying` are open, a
-    terminal `done`/`failed` is not. An unknown job or subjob is NOT open — there is
-    nothing in flight to protect, so the delivery proceeds.
-    """
-    if not jid or not sub_id:
-        return False
-    try:
-        job = JOBS.get(jid) or {}
-    except Exception:  # noqa: BLE001 — an unreadable store is "not open"
-        return False
-    sub = (job.get("subjobs") or {}).get(sub_id) or {}
-    return str(sub.get("status") or "") in ("pending", "running", "retrying")
-
-
-def receipt_is_live(rec):
-    """True when a receipt's owning process still exists (an unknown pid = alive)."""
-    return bool(rec) and _pid_alive((rec or {}).get("pid"))
-
-
-def claim_delivery_once(jid, sub_id, attempt=1):
-    """The ONE gate every door runs BEFORE delivering a subjob unit; ``(owned, receipt)``.
-
-    ``owned=False`` means the unit was ALREADY delivered and is still OPEN — the
-    caller must deliver NOTHING and publish a `job.subjob.duplicate`. A terminal or
-    unknown subjob is always claimable, so an attempt after a real ending is a NEW
-    unit, never a false duplicate; that distinguishes "open" from "already handed
-    over", which a bare status read cannot. Never raises.
-    """
-    if not sub_id:
-        return True, {}
-    if subjob_is_open(jid, sub_id):
-        return _claim_delivery(jid, sub_id, attempt)
-    return True, delivery_receipt(jid, sub_id, attempt)
-
-
-def release_delivery(jid, sub_id, attempt=1):
-    """Drop a claim whose delivery FAILED, so the sender's retry is free again."""
-    key = "%s/%s/%d" % (jid, sub_id or "-", int(attempt or 1))
-    try:
-        with _LOCK:
-            d = read_registry(DISPATCH_RECEIPT)
-            if isinstance(d.get(key), dict):
-                d.pop(key, None)
-                write_json(DISPATCH_RECEIPT, d)
-    except Exception:  # noqa: BLE001 — releasing a claim must never raise
-        pass
-
-
-def subjob_units(aid):
-    """Durable state of every subjob UNIT assigned to agent ``aid``.
-
-    The parent's ONE read of what its child is doing (mandate pt 3): read from the
-    job store, never process memory, so the answer is the same before and after a
-    restart. ``status`` is the durable lifecycle (`pending`/`running`/`retrying`
-    are in flight, `done`/`failed` terminal); ``on`` names the tool in flight when
-    the worker's own turn checkpoint says so. Never raises.
-    """
-    out = []
-    try:
-        for j in (JOBS.list().get("jobs") or []):
-            jid = str(j.get("id") or "")
-            try:
-                live = JOBS._live_sessions(j) or {}
-            except Exception:  # noqa: BLE001 — an unreadable map is "no session"
-                live = {}
-            for sub_id, sub in (j.get("subjobs") or {}).items():
-                if not isinstance(sub, dict):
-                    continue
-                if str(sub.get("agent") or "") != str(aid or ""):
-                    continue
-                sid = str(live.get(str(sub.get("agent") or "")) or "")
-                on = ""
-                if sid and str(sub.get("status") or "") == "running":
-                    try:
-                        from longrun.core import turnstate as _ts
-                        _pt = (_ts.load(sid) or {}).get("pending_tool") or {}
-                        if isinstance(_pt, dict) and _pt.get("tool"):
-                            on = "tool %s" % _pt.get("tool")
-                    except Exception:  # noqa: BLE001 — no checkpoint is "on nothing"
-                        on = ""
-                out.append({"job": jid, "subjob": sub_id,
-                            "status": str(sub.get("status") or ""),
-                            "attempt": sub.get("attempt"),
-                            "session": sid, "since": sub.get("started"),
-                            "ended": sub.get("ended"), "on": on})
-    except Exception:  # noqa: BLE001 — a status read must never raise
-        return []
-    return out
 
 
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
@@ -3031,7 +2866,7 @@ class JobRegistry:
                 deferred = True
                 break
             if sub_id:
-                _owned, _receipt = _claim_delivery(jid, sub_id, attempt)
+                _owned, _receipt = receipts.claim_delivery(jid, sub_id, attempt)
                 if not _owned:
                     # A second lane already owns THIS unit (job, subjob, attempt): a
                     # no-op with a receipt, never a second run.

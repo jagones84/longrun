@@ -315,7 +315,7 @@ def _wake_parts(drained):
     return parts, senders, texts
 
 
-def _wake_sender(senders):
+def wake_sender(senders):
     """The row-level identity of a wake turn: the first FOREIGN sender.
 
     2026-01-01 (operator order follow-up): the chat door now FAILS CLOSED on an
@@ -371,7 +371,7 @@ def wake_pending(sid, kinds=None):
         if not texts:
             return {"ok": True, "mode": "idle", "count": 0, "session": sid}
         body = "\n\n".join(_parts)
-        res = _turn(sid, body, 0, _wake_sender(_senders))
+        res = _turn(sid, body, 0, wake_sender(_senders))
         if res.get("mode") == "busy":
             # Lost the race: re-queue loss-safely instead of dropping words.
             # The sender rides back with each word: a re-queued steer that lost

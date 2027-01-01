@@ -781,7 +781,7 @@ def _redeliver_stranded_steers(sess):
         # the re-delivered turn carries the SAME identity the queue carried: the
         # first foreign sender, else the operator's own door (never a blank).
         res = _inbox.deliver(sid, "\n\n".join(_parts),
-                             sender=_inbox._wake_sender(
+                             sender=_inbox.wake_sender(
                                  [e.get("sender") for e in (_evs or [])]))
         if not res.get("ok"):
             # loss-safe: never swallow the operator's words, and never lose WHO

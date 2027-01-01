@@ -340,8 +340,8 @@ def send(target, text, from_session=None, idempotency_key="", via="",
     _jobid = str(job or "").strip()
     _claimed = False
     if _subjob:
-        from longrun.orchestrate import jobs as _jobs_mod
-        _owned, _receipt = _jobs_mod.claim_delivery_once(_jobid, _subjob, attempt)
+        from longrun.orchestrate import receipts as _receipts
+        _owned, _receipt = _receipts.claim_delivery_once(_jobid, _subjob, attempt)
         if not _owned:
             prior = _send_for_subjob(_jobid, _subjob)
             try:
@@ -394,7 +394,8 @@ def send(target, text, from_session=None, idempotency_key="", via="",
             # The delivery did NOT happen: free the unit so the sender's retry is a
             # real delivery again, never a false duplicate.
             try:
-                _jobs_mod.release_delivery(_jobid, _subjob, attempt)
+                from longrun.orchestrate import receipts as _receipts
+                _receipts.release_delivery(_jobid, _subjob, attempt)
             except Exception:  # noqa: BLE001 — a failed release must not mask the error
                 pass
         err = str(res.get("error") or "delivery failed")
