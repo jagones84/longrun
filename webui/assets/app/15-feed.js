@@ -330,6 +330,18 @@ function renderRuns() {
   // speech-input user saying what they read ("0 run") cannot reach the control.
   bar.setAttribute("aria-label", d.running.length + " run · " + d.unread.length
                    + " done — agents in flight, sessions that finished while you were elsewhere");
+  // 2026-12-03: the reset is the HEAD control, so it must follow the count: visible and
+  // named only while something is unread (it used to be appended at the end of the body,
+  // out of reach once the list scrolled).
+  const mk = $("runsMarkAll");
+  if (mk) {
+    mk.hidden = d.unread.length === 0;
+    mk.textContent = "mark all read";
+    const lbl = "mark all " + d.unread.length + " finished session"
+      + (d.unread.length === 1 ? "" : "s") + " as read";
+    mk.setAttribute("aria-label", lbl);
+    mk.title = lbl;
+  }
   _renderRunsBody(d.running, d.unread);
 }
 function _runsRow(s, kind) {
@@ -384,12 +396,8 @@ function _renderRunsBody(running, unread) {
   // and the row carried the same bell again — three colour glyphs for two words.
   section("running (" + running.length + ")", running, "run", "no agent running");
   section("finished — unread (" + unread.length + ")", unread, "done", "nothing unread");
-  if (unread.length) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "rp-mark"; b.textContent = "mark all read";
-    b.onclick = () => { Object.keys(doneSessions).forEach(clearDone); };
-    body.appendChild(b);
-  }
+  // 2026-12-03: no reset button here — it lives in the panel HEAD (`#runsMarkAll`), the
+  // one place that is visible whatever the count. The body holds rows only.
 }
 function _placeRunsPanel() {
   const p = $("runsPanel"), bar = $("runsBar");
@@ -435,6 +443,14 @@ function _wireRunsPanel() {
   if (!bar || !p) return;
   bar.onclick = e => { e.stopPropagation(); toggleRunsPanel(); };
   const x = $("runsPanelClose"); if (x) x.onclick = e => { e.stopPropagation(); closeRunsPanel(); };
+  // 2026-12-03: the head's "mark all read" clears every unread marker (the same
+  // `clearDone` the rows use), then repaints so the button hides itself.
+  const mk = $("runsMarkAll");
+  if (mk) mk.onclick = e => {
+    e.stopPropagation();
+    Object.keys(doneSessions).forEach(clearDone);
+    renderRuns();
+  };
   p.addEventListener("click", e => e.stopPropagation());
   // Capture phase, so a click ANYWHERE else closes the popover — but the bar and the
   // panel itself are "inside": opening the panel must not close it again.
