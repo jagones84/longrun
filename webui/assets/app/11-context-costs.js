@@ -323,10 +323,19 @@ function _renderPendingCtxItems() {
   if (_attachments.length) _ctxCat = "pending";
   renderCtxItems();
 }
+/* 2027-01-01 (autodebug 20270101-0110, second measure): `_ctxItems` being null
+   covers THREE different causes, and the renderer printed one string for all of
+   them. Measured live (authenticated CDP, session `telegram`): block
+   `/api/context/items` and the panel reads `no context yet` (43 chars, 0 chips)
+   while the rail keeps drawing `30% · 313.9k tok` from `/api/context` — exactly
+   the reported symptom. The failure was swallowed (`r = null`), so the user was
+   told the SESSION was empty when only the READ had failed. */
+let _ctxItemsErr = null;   // null | "error" — why _ctxItems is null with a session set
 async function loadCtxItems() {
   const box = $("ctxCats"); if (!box) return;
   if (!sessionId) {
     _ctxItems = null; _ctxCat = null; _ctxTokens = null; _ctxMeta = null; _ctxBreakdown = null; _ctxMemUse = null;
+    _ctxItemsErr = null;
     renderCtxItems(); return;
   }
   const sid = sessionId;
@@ -336,7 +345,12 @@ async function loadCtxItems() {
   let r = null;
   try { r = await api("GET", "/api/context/items?" + params.toString()); } catch (e) { r = null; }
   if (sessionId !== sid) return;   // a newer session switch already ran
-  const ok = r && r.available !== false;
+  // `api()` resolves 4xx/5xx as {error} and a dropped connection lands in the
+  // catch above, so BOTH arrive here as a falsy/incomplete `r`: one cause, one flag.
+  const ok = r && r.available !== false && !r.error;
+  // two DIFFERENT causes: a failed read is retryable, `available:false` is a
+  // definitive answer about this session — never one message for both.
+  _ctxItemsErr = ok ? null : (r && r.available === false ? "unavailable" : "error");
   _ctxItems = ok ? (r.categories || {}) : null;
   _ctxTokens = ok ? (r.tokens || {}) : null;
   _ctxBreakdown = ok ? (r.breakdown || []) : null;
@@ -417,7 +431,11 @@ function _ctxDonut(bd, base, used) {
    36% · 380k tok and could not tell a missing selection from an empty chat. The
    message is chosen here, by its real cause. */
 function _ctxEmptyState() {
-  return sessionId ? "no context yet" : "select a session to see its context";
+  if (!sessionId) return "select a session to see its context";
+  // a failed read is NOT an empty context: name it, and say what to do.
+  if (_ctxItemsErr === "error") return "context breakdown unavailable \u2014 reopen to retry";
+  if (_ctxItemsErr === "unavailable") return "context breakdown not available for this session";
+  return "no context yet";
 }
 function renderCtxItems(box) {
   // 2026-11-22 (operator): `/context` opens the SAME breakdown in a window, so the
@@ -806,7 +824,7 @@ if ($("costRefresh")) $("costRefresh").onclick = async () => {
 };
 
 // M3: module exports
-export { splitThinkTail, ctxNa, loadRole, loadRulesPanel, _rulesRefRow, _rulesRow, markRuleDirty, saveRuleSource, loadCtx, _ctxItems, _ctxCat, _ctxTokens, _ctxMeta, _ctxBreakdown, _ctxMemUse, _ctxHost, _pendingCtxItems, _renderPendingCtxItems, loadCtxItems, _fmtTok, CTX_COLS, CTX_ABBR, _shortLabel, _ctxDonut, _ctxEmptyState, renderCtxItems, _cost, _costOpen, _usd, _shortModel, _hhmmss, _isum, _base, _costCallsHtml, _costRunHtml, renderCosts, loadCosts, resetCosts, ctxPreview, costLive, _setCtxHost};
+export { splitThinkTail, ctxNa, loadRole, loadRulesPanel, _rulesRefRow, _rulesRow, markRuleDirty, saveRuleSource, loadCtx, _ctxItems, _ctxCat, _ctxTokens, _ctxMeta, _ctxBreakdown, _ctxMemUse, _ctxHost, _pendingCtxItems, _renderPendingCtxItems, loadCtxItems, _fmtTok, CTX_COLS, CTX_ABBR, _shortLabel, _ctxDonut, _ctxEmptyState, _ctxItemsErr, renderCtxItems, _cost, _costOpen, _usd, _shortModel, _hhmmss, _isum, _base, _costCallsHtml, _costRunHtml, renderCosts, loadCosts, resetCosts, ctxPreview, costLive, _setCtxHost};
 
 // M3: exported setters — imported bindings are immutable, so cross-module writers
 // reassign through these. Each returns the value, keeping `a = b = c` chains identical.
