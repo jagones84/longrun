@@ -348,7 +348,9 @@ async function loadCtxItems() {
   // `api()` resolves 4xx/5xx as {error} and a dropped connection lands in the
   // catch above, so BOTH arrive here as a falsy/incomplete `r`: one cause, one flag.
   const ok = r && r.available !== false && !r.error;
-  _ctxItemsErr = ok ? null : "error";
+  // two DIFFERENT causes: a failed read is retryable, `available:false` is a
+  // definitive answer about this session — never one message for both.
+  _ctxItemsErr = ok ? null : (r && r.available === false ? "unavailable" : "error");
   _ctxItems = ok ? (r.categories || {}) : null;
   _ctxTokens = ok ? (r.tokens || {}) : null;
   _ctxBreakdown = ok ? (r.breakdown || []) : null;
@@ -430,8 +432,9 @@ function _ctxDonut(bd, base, used) {
    message is chosen here, by its real cause. */
 function _ctxEmptyState() {
   if (!sessionId) return "select a session to see its context";
-  // a failed read is NOT an empty context: name it, and say it is retryable.
+  // a failed read is NOT an empty context: name it, and say what to do.
   if (_ctxItemsErr === "error") return "context breakdown unavailable \u2014 reopen to retry";
+  if (_ctxItemsErr === "unavailable") return "context breakdown not available for this session";
   return "no context yet";
 }
 function renderCtxItems(box) {

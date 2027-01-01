@@ -20,6 +20,7 @@ Run: python3 tests/acceptance/e49d87829368_a_failed_context_items_read_names_the
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -81,8 +82,9 @@ def _extract_fn(src, name):
 check("A1 a cause flag exists for a null _ctxItems",
       "let _ctxItemsErr" in js, "no _ctxItemsErr binding")
 
-check("A2 a failed read sets the flag to 'error'",
-      '_ctxItemsErr = ok ? null : "error";' in js, "the flag is never set on failure")
+check("A2 a failed read sets the flag to a cause (not left null)",
+      re.search(r'_ctxItemsErr = ok \? null :', js) is not None
+      and '_ctxItemsErr = null;' in js, "the flag is never set on failure")
 
 check("A3 `ok` also rejects a 4xx/5xx payload (`api()` resolves them as {error})",
       "r.available !== false && !r.error" in js,
@@ -99,9 +101,18 @@ check("A5 the flag is exported",
 check("B1 the empty message is still chosen by cause (one helper)",
       "function _ctxEmptyState()" in js and "_ctxEmptyState()" in js, "helper missing")
 
-check("B2 the helper names a failed read instead of pretending the session is empty",
-      "unavailable" in js or "failed" in js.lower(),
-      "no failure wording in the helper")
+try:
+    _helper_body = _extract_fn(js, "_ctxEmptyState")
+except Exception as e:  # noqa: BLE001
+    _helper_body = ""
+    check("B2 the helper body is extractable", False, repr(e))
+check("B2 the helper ITSELF names a failed read (scoped to its body)",
+      "unavailable" in _helper_body or "retry" in _helper_body.lower(),
+      _helper_body[:200])
+check("B3 available:false and a failed read are two DIFFERENT messages",
+      _helper_body.count("return") >= 4
+      and "unavailable" in _helper_body and "not available" in _helper_body,
+      _helper_body[:240])
 
 # ── C: functional — the three states really render three different strings ──
 node = shutil.which("node")
@@ -131,7 +142,8 @@ else:
             + "console.log(JSON.stringify({\n"
             + "  noSession: render(null, null),\n"
             + "  failed:    render('bfd5e48fdc50', 'error'),\n"
-            + "  empty:     render('bfd5e48fdc50', null)\n"
+            + "  empty:     render('bfd5e48fdc50', null),\n"
+            + "  unavail:   render('bfd5e48fdc50', 'unavailable')\n"
             + "}));\n"
         )
         try:
@@ -152,6 +164,10 @@ else:
             check("C5 all three states render three DIFFERENT messages",
                   len({no_sess, failed, empty}) == 3,
                   "%r | %r | %r" % (no_sess, failed, empty))
+            unavail = data.get("unavail", "")
+            check("C7 available:false is its own message, not the retry one",
+                  unavail and EMPTY not in unavail and unavail != failed,
+                  "%r vs %r" % (unavail, failed))
         except Exception as e:  # noqa: BLE001
             check("C1 a FAILED read does NOT render 'no context yet'", False, repr(e))
 
