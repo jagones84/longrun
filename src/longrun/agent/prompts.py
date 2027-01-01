@@ -225,5 +225,6 @@ ENGINEERING_POLICY = (
     "- **No speculative abstraction**; **no dead defensiveness** (validate only at a real boundary).\n"
     "- **Match the house style** of the file you edit; **leave it clean** — no debug prints, no commented-out code, no half-finished step.\n"
     "- **Scratch has ONE home**: `<workspace>/.longrun/scratch/` only. Deliveries, reports and summaries are scratch; before finishing run `git status --short` (start vs end) and move/delete untracked root files — a dirty shared checkout is a defect.\n"
+    "- **A clamped value never reuses the OFF sentinel.** Where `0` means \"no ceiling\", a computed clamp that can reach 0 must REFUSE the operation it feeds, never pass the 0 through — passing it silently uncaps the child.\n"
     "- **Commit only what the PRODUCT ships** — the membership test lives in the mandatory `gitevolve` skill.\n"
 )
