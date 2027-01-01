@@ -11,7 +11,7 @@ always: true
 
 ## Worktrees
 
-- **The shared checkout is READ-ONLY for agents — ONE writer per checkout.** A DIRTY tree you did not make is another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. DIRTY trunk NEVER yours — `restore_trunk`. Isolate from clean COMMITTED base: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`; dirty files stay with owner. `guard_git.py` blocks commit/add/reset/checkout/switch/clean/stash + pushes to main/master (exit 2; 126 hand-run merge).
+- **The shared checkout is READ-ONLY for agents — ONE writer per checkout.** A DIRTY tree you did not make is another writer — WAIT, ISOLATE in a linked worktree, or ASK; never `stash`/`clean`/overwrite. DIRTY trunk NEVER yours — `restore_trunk`. Isolate from clean COMMITTED base: `git worktree add ~/.config/superpowers/worktrees/<project>/<branch> -b <branch> <base>`; dirty files stay with owner. `guard_git.py` blocks commit/add/reset/checkout/switch/clean/stash + pushes to main/master.
 - **Detect first, never nest.** `git rev-parse --git-dir` vs `--git-common-dir` (`pwd -P`): equal = create; different = already linked. Non-empty `--show-superproject-working-tree` = submodule.
 - **Where.** Operator preference; else `.worktrees/`/`worktrees/` (gitignored: `git check-ignore -q`), then `~/.config/superpowers/worktrees/<project>/`.
 - **Gitignored paths cannot be delivered via an evolve worktree** — `evolve.commit` refuses them: `.longrun/rules/` gitignored+NUCLEOUS_PROTECTED (protected≠versioned); use sanctioned door (`rules.save` / `improve.propose(scope=project)`).
@@ -27,7 +27,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 **VALUABLE·ALIGNED·NOT SUPERSEDED.** You/Architect merge; operator owns `master`/`main`. `overlaps`+`plan` before multi-merge. ALIGNED=trial replay CLEAN (`merge-tree`/`review`). NOT SUPERSEDED=target does it→DROP. Fix red on branch, never weaken pin. **Integrate ONE branch at a time** — ONLY via `evolve{action:'merge'}`, re-read `rev-parse --abbrev-ref HEAD`.
 
-**AN UNMERGED BRANCH IS THE MERGER'S JOB** (operator, 2027-01-01: "se ci sono rami non mergiati li mergi, va scritto nella skill evolve"). A VALUABLE·ALIGNED·NOT SUPERSEDED branch is merged by the integrating agent (Architect/you) in the SAME turn that found it; "the operator merges" is NOT a disposition. Three dispositions only: MERGE it, retire it (`evo/retire-*` tag), or `git.note_add` why it stays. Never close a REMAINS naming a branch you could have merged.
+**AN UNMERGED BRANCH IS THE MERGER'S JOB** (operator, 2027-01-01). A VALUABLE·ALIGNED·NOT SUPERSEDED branch is merged by the integrating agent (Architect/you) in the SAME turn that found it; "the operator merges" is NOT a disposition. Three dispositions only: MERGE it, retire it (`evo/retire-*` tag), or `git.note_add` why it stays. Never close a REMAINS naming a branch you could have merged.
 
 **REBASE=EXCEPTION** (PRIVATE only): MUST tag `merged/<name>`; never rebase `Experimental-Refactor`/`master`. **HARMONISE**: `rebase{name,resolve:true}` leaves OPEN; reconcile BOTH intents via ancestor, then `continue{name}`/`abort{name}`. Prove with tests; escalate contract/migration/permission.
 
@@ -40,7 +40,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 ## State · UNMERGED · notes
 
-`git.worktrees` → owner, `agent_id`, `owner_source`, alive (live turn wins; null=unknown), orphan, dirty, ahead/behind, warnings. Ownership: OWNER REGISTRY (`worktree_owners.json`), then records, then path — DATA, never guess. alive:true=hands off; false/orphan=ADOPT only if complete (commit+note,`merge --no-ff`; half-done→escalate); null = fix a COPY in your tree. Merged+DIRTY≠dead (`ahead:0` alone≠finished). DETACHED=no ref: tag/branch (`evo/restore-*`) BEFORE removal.
+`git.worktrees` → owner, `agent_id`, `owner_source`, alive (live turn wins; null=unknown), orphan, dirty, ahead/behind, warnings. Ownership: OWNER REGISTRY (`worktree_owners.json`), then records, then path — never guess. alive:true=hands off; false/orphan=ADOPT only if complete (commit+note,`merge --no-ff`; half-done→escalate); null = fix a COPY in your tree. Merged+DIRTY≠dead (`ahead:0` alone≠finished). DETACHED=no ref: tag/branch (`evo/restore-*`) BEFORE removal.
 
 **UNMERGED = ancestry, not content**: rebase/cherry-pick lands SAME change under NEW commits — prove `cherry -v <target> <branch>` (`-`=applied), never re-merge.
 
@@ -50,7 +50,7 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 ## A tree you did not create — commit FIRST, then judge
 
-`merge` takes ONLY committed work; uncommitted edits show in NO ref — clean LIST≠clean STATE. Enumerate BOTH `git.worktrees` AND `git worktree list --porcelain`. `alive:false`+work→COMMIT delta on OWN branch FIRST, THEN complete→`merge --no-ff`, half-done→escalate. DETACHED→tag/branch BEFORE `remove`. PHANTOM (`.git`→vanished gitdir)→`git worktree repair`, else PRESERVE+escalate, never `rm -rf`. Stash→recover as COMMIT, never `pop`/`apply`.
+`merge` takes ONLY committed work; uncommitted edits show in NO ref — clean LIST≠clean STATE. Enumerate BOTH `git.worktrees` AND `git worktree list --porcelain`. `alive:false`+work→COMMIT delta on OWN branch FIRST, THEN complete→`merge --no-ff`, half-done→escalate. DETACHED→tag/branch BEFORE `remove`. PHANTOM (`.git`→vanished gitdir)→`git worktree repair`, else PRESERVE+escalate. Stash→recover as COMMIT, never `pop`/`apply`.
 
 ## Concurrent same-file worktrees
 
@@ -58,12 +58,12 @@ Same-file branches do NOT merge in any order.
 
 - **Find competitor first.** `git.worktrees` AND unmerged touching your files (`git log <base>..<other> -- <file>`). Zero commits≠no edits—judge tree, never ref.
 - **Behaviour first, wording second.** Code/prompt-MEANS change lands first; second re-applies wording ON TOP, re-proves battery.
-- **Same lines=safe stop, different lines=suspect.** Same lines conflict, git STOPS—harmonise via ancestor, drop nothing. DIFFERENT lines merge CLEAN—loss hides: both texts survive, one claim dies. After a clean merge audit both sides' claims and run both pins. `merge-tree --write-tree` predicts conflicts; loss-suspect (delete-vs-modify, same line removed twice, same def added twice) REFUSED until the tip carries `ACK-DELETE: <path> (reason)` via `git.note_add`. Gate4: pins changed by EITHER side since base run on merged HEAD; red=semantic conflict; none=`no oracle`.
+- **Same lines=safe stop, different lines=suspect.** Same lines conflict, git STOPS—harmonise via ancestor, drop nothing. DIFFERENT lines merge CLEAN—loss hides: both texts survive, one claim dies. After a clean merge audit both sides' claims and run both pins. `merge-tree --write-tree` predicts conflicts; loss-suspect (delete-vs-modify, line removed twice, def added twice) REFUSED until the tip carries `ACK-DELETE: <path> (reason)` via `git.note_add`. Gate4: pins changed by EITHER side since base run on merged HEAD; red=semantic conflict; none=`no oracle`.
 - **Never pick a side blind** (= data loss): keep behaviour, re-apply wording on top; the commit says which hunk was kept/re-applied/dropped.
 
 ## Product-only commits · WebUI
 
-**Deliveries are scratch, never root files.** Report docs go ONLY to `<workspace>/.longrun/scratch/`, never the shared-checkout root or a tracked path. Every agent runs `git status --short` at START and END and moves/deletes any untracked root file it created before finishing; a turn ending with new untracked root files is a defect. `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; end-of-turn `git status` sweep mandatory. Scratch deliveries are proven by the write-record/read-back, never by git status.
+**Deliveries are scratch, never root files.** Report docs go ONLY to `<workspace>/.longrun/scratch/`, never the shared-checkout root or a tracked path. Every agent runs `git status --short` at START and END and moves/deletes any untracked root file it created before finishing; ending with new untracked root files is a defect. `fs.write` to shared-checkout root paths is forbidden for agents by the root guard — deliveries = scratch only; end-of-turn `git status` sweep mandatory. Scratch deliveries are proven by the write-record/read-back, never by git status.
 
 **Commit only what the PRODUCT ships.** Ask of every path whether the standard codebase NEEDS it to build, run or be tested: scratch (`*.patch_*.py`), generated output, logs, caches, backups must never be committed or pushed, on any branch. Stage one by one (`git add <path>`), never `git add -A`; `git show --stat --oneline` first. Stray committed file: `git rm --cached <path>` (it stays on disk) + a `.gitignore` rule so it cannot come back.
 
@@ -79,18 +79,18 @@ EVERY agent runs `git.sweep` START+END (`dry_run:true` previews). `git.sweep`=CL
 
 **Dirty trunk.** `guard_git.py` blocks checkout/restore/stash; `evolve{action:'restore_trunk'}` restores byte-identical, REFUSES UNIQUE edits—commit in worktree/`salvage`. `remove` refuses edits/untracked/lock/submodule=SIGNAL; `--force` destroys uncommitted.
 
-`master`/`main` operator-only; never push shared `origin` (LOCAL). Never delete UNMERGED mergeable; never remove non-empty; never leave unmerged without `note_add`. `git filter-repo` deletes `origin` BY DESIGN: empty `git remote -v` EXPECTED—re-attach (`remote add`+`fetch --prune`), never re-clone over live. Prove unpublished via `git ls-remote <url>`.
+`master`/`main` operator-only; never push shared `origin` (LOCAL). Never delete UNMERGED mergeable; never remove non-empty; never leave unmerged without `note_add`. `git filter-repo` deletes `origin` BY DESIGN: empty `git remote -v` EXPECTED—re-attach (`remote add`+`fetch --prune`), never re-clone. Prove unpublished via `git ls-remote <url>`.
 
 ## Battery · breaking a loop
 
-The battery needs NO restart (imports disk); restart LIVE only via `harness.restart` (DEFERS in-flight, never kill teammate). Provably-stuck session may be stopped (`POST /api/agent/control {runId,action:'abort'}`). Order: (1) leave; (2) fix COPY in YOUR tree; (3) `harness.restart`; (4) LAST abort, only PROVEN loop; say why, name session, `git.note_add`.
+The battery needs NO restart (imports disk); restart LIVE only via `harness.restart` (DEFERS in-flight, never kill teammate). A provably-stuck session may be stopped (`POST /api/agent/control {runId,action:'abort'}`). Order: (1) leave; (2) fix COPY in YOUR tree; (3) `harness.restart`; (4) LAST abort, only PROVEN loop; name session, `git.note_add`.
 
 ## Blast radius · cause-first
 
 Live in prompt `## Change discipline`/`## Git workflow`; git-specific: a dependent moves in the SAME commit (code+pin+spec, why), an unupdated consumer is a defect, unrelated breakage is reported never fixed in the same diff.
 
 - **No land with a diagnostic error standing.** An `error`/`warning` from `harness.self {action:"diagnostics"}`, or a red `check.sh` design ratchet (coupling / encapsulation / cohesion), BLOCKS the land until remediated and re-read clean — 
-- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance, then the instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land meanwhile; the block above applies to a diagnostic whose checker is sound.
+- **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land; the block above applies to a diagnostic whose checker is sound.
 
 ## Liveness
 
