@@ -6108,6 +6108,43 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "id required"})
             r = _ck.rollback(cid)
             return self._send(200 if r.get("ok") else 400, r)
+        if path == "/api/thread_hide":
+            # 2027-01-01 (operator: "Reset, delete thread, graphical, but not your
+            # context"): the WebUI control behind `/thread hide`. A DISPLAY cutoff —
+            # `ui_from` — hides the chat up to now while `messages` (the model's
+            # context) is untouched. Same rule as the tool: a running turn's own save
+            # re-applies the operator's choice (`LIVE_OPERATOR_FIELDS`).
+            sid = (body or {}).get("session") or (qs.get("session") or "")
+            if not isinstance(sid, str) or not sid.strip():
+                return self._send(400, {"error": "session required"})
+            try:
+                sess = load_session(sid)
+            except Exception as _exc:  # noqa: BLE001 — a bad id is a 400, never a traceback
+                return self._send(400, {"error": "bad session: %s" % _exc})
+            if not sess:
+                return self._send(404, {"error": "session not found"})
+            if (body or {}).get("undo"):
+                sess.pop("ui_from", None)
+                _ui = 0
+            else:
+                _ui = len(sess.get("messages") or [])
+                sess["ui_from"] = _ui
+            # PERSIST first: the document is the truth, then the live record is what
+            # stops a running turn's own save from reverting it (`save_session` adopts
+            # the disk tail for messages, so a concurrent append is not clobbered).
+            try:
+                save_session(sess)
+            except Exception as _exc:  # noqa: BLE001 — say it, never fail silently
+                return self._send(500, {"error": "could not save the cutoff: %s" % _exc})
+            try:
+                from longrun.memory import stores as _stores
+                _stores.live_fields_changed(sid, ui_from=_ui)
+            except Exception as _exc:  # noqa: BLE001 — never silent
+                return self._send(500, {"error": "saved, but could not record the live "
+                                                   "choice: %s" % _exc})
+            publish("session.updated", session=sid, ui_from=_ui)
+            return self._send(200, {"ok": True, "session": sid, "ui_from": _ui,
+                                     "messages": len(sess.get("messages") or [])})
         if path == "/api/rewind":
             # JAG-426: restore a session to the state before user message `msg_index`.
             # JAG-431d: OR before a specific todo `node` (this node and everything after

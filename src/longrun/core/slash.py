@@ -41,6 +41,11 @@ BUILTINS = [
      "kind": "ui", "insert": "",
      "hint": "report everything about this session: identity, model, context "
              "saturation vs the max context, the plan and its open steps, approvals"},
+    {"id": "thread", "aliases": ["hide"], "title": "Thread", "icon": "\u25eb",
+     "kind": "ui", "insert": "",
+     "hint": "hide the chat thread up to now and keep the model's context: the "
+             "transcript is untouched, only the view starts at the cutoff "
+             "(`/thread show` brings the earlier thread back)"},
     {"id": "reset", "aliases": [], "title": "Reset", "icon": "\u21ba", "kind": "ui",
      "insert": "",
      "hint": "reset THIS chat: wipe its transcript, tool cards and plan — the same "
