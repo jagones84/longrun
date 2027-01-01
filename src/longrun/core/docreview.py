@@ -214,7 +214,14 @@ def commits_map(repo, bases):
     lst = git(repo, ["rev-list", "HEAD"], timeout=60).split()
     if not lst:
         return out
-    perimeter = [p for p in bases if p]
+    # Generated files are restamped on EVERY merge (arch_inventory), so a
+    # commit touching only them is trunk traffic, not perimeter churn —
+    # counting them would reintroduce the stale-at-merge defect.
+    try:
+        _gen = set(load_config(repo).get("generated") or [])
+    except Exception:  # noqa: BLE001 — config unreadable: count as before
+        _gen = set()
+    perimeter = [p for p in bases if p and p not in _gen]
     counted = {}
     for path, base in bases.items():
         if not base:
