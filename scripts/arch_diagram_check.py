@@ -30,7 +30,11 @@ import ast, json, os, re, sys
 from collections import defaultdict
 
 REPO = sys.argv[1] if len(sys.argv) > 1 else "."
-CAND = os.path.join(REPO, ".agent/docs/diagrams/longrun-architecture.candidate.json")
+# 2027-01-01 (autodebug 20270101-1540): the spec SHIPS under docs/diagrams/.
+# It used to live in the gitignored `.agent/`, so pin a0703591b92c was red on
+# every clean checkout and died with FileNotFoundError in any worktree — a gate
+# that cannot run from a clone is not a gate.
+CAND = os.path.join(REPO, "docs/diagrams/longrun-architecture.candidate.json")
 
 # ---- ground truth ----
 root = os.path.join(REPO, "src", "longrun")

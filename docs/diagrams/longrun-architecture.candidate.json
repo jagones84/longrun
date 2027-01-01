@@ -1,0 +1,1941 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Longrun — Agentic Harness Architecture (2026-11-30 base + 2026-12-19 delta)",
+    "output": "docs/diagrams/longrun-architecture.html",
+    "quality_profile": "standard",
+    "repository": {
+      "url": "https://github.com/jagones84/longrun.git",
+      "revision": "1f23cb7310cbf23df24700f6889e59c53a9abf3b"
+    },
+    "views": [
+      {
+        "id": "request-path",
+        "label": "End-to-end request",
+        "focus": [
+          "clients",
+          "gateway",
+          "agentloop",
+          "prompt",
+          "router",
+          "control",
+          "registry",
+          "tools",
+          "sandbox",
+          "telegram"
+        ],
+        "note": "From client to model: the harness assembles the prompt."
+      },
+      {
+        "id": "test-time",
+        "label": "Test-time control",
+        "focus": [
+          "agentloop",
+          "control",
+          "router",
+          "evolve"
+        ],
+        "note": "keepgoing, difficulty, best-of-N, verifier, held-out."
+      },
+      {
+        "id": "security",
+        "label": "Security and isolation",
+        "focus": [
+          "registry",
+          "tools",
+          "hooks",
+          "sandbox",
+          "market",
+          "registries"
+        ],
+        "note": "Allowlist, approval, hooks, sandbox, and the marketplace's digest gate: no third-party code runs."
+      },
+      {
+        "id": "state-evolution",
+        "label": "State, evolution & evidence",
+        "focus": [
+          "store",
+          "workspace",
+          "evolve",
+          "agentloop",
+          "tools",
+          "knowledge",
+          "matrix",
+          "harness",
+          "sourcecontrol"
+        ],
+        "note": "State written and re-read; promote only if held-out is green."
+      },
+      {
+        "id": "orchestration",
+        "label": "Teams, jobs & support",
+        "focus": [
+          "orchestrate",
+          "agentloop",
+          "store",
+          "orbit",
+          "research",
+          "gen",
+          "integrations",
+          "documents"
+        ],
+        "note": "Team -> Job -> Subjob -> Agent -> Todo; plus research, generate and integrations."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "clients",
+      "type": "external",
+      "label": "Client",
+      "sublabel": "WebUI · console · CLI · Mobile",
+      "pos": [
+        20,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "webui/index.html"
+        },
+        {
+          "path": "webui/console.html"
+        },
+        {
+          "path": "src/longrun/core/forge.py"
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "type": "security",
+      "label": "HTTP + SSE Gateway",
+      "sublabel": "http · https (Bearer)",
+      "pos": [
+        190,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/core/server.py"
+        },
+        {
+          "path": "src/longrun/core/api_v02.py"
+        },
+        {
+          "path": "src/longrun/core/httpapi.py"
+        }
+      ]
+    },
+    {
+      "id": "agentloop",
+      "type": "backend",
+      "label": "Agent Loop",
+      "sublabel": "think → act → observe",
+      "pos": [
+        360,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/core/server.py"
+        },
+        {
+          "path": "src/longrun/agent/agent.py"
+        },
+        {
+          "path": "src/longrun/agent/subagent.py"
+        }
+      ]
+    },
+    {
+      "id": "control",
+      "type": "backend",
+      "label": "Harness Control",
+      "sublabel": "budget · best-of-N",
+      "pos": [
+        530,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/plan/keepgoing.py"
+        },
+        {
+          "path": "src/longrun/plan/bestofn.py"
+        },
+        {
+          "path": "src/longrun/plan/verify.py"
+        }
+      ]
+    },
+    {
+      "id": "registry",
+      "type": "security",
+      "label": "Tool Registry",
+      "sublabel": "allowlist · approval",
+      "pos": [
+        700,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/tools/registry.py"
+        },
+        {
+          "path": "src/longrun/tools/approvals.py"
+        },
+        {
+          "path": "config/tools.yaml"
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "Tool Executor",
+      "sublabel": "fs · git · web · sessions",
+      "pos": [
+        870,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/tools/tools.py"
+        },
+        {
+          "path": "src/longrun/tools/edits.py"
+        },
+        {
+          "path": "src/longrun/tools/term.py"
+        }
+      ]
+    },
+    {
+      "id": "sandbox",
+      "type": "security",
+      "label": "Sandbox",
+      "sublabel": "docker · bwrap · nsjail",
+      "pos": [
+        1040,
+        330
+      ],
+      "size": [
+        122,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/tools/sandbox.py"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "type": "external",
+      "label": "Observability",
+      "sublabel": "metrics · OTel · trace tree",
+      "pos": [
+        190,
+        100
+      ],
+      "size": [
+        122,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/model/runmetrics.py"
+        },
+        {
+          "path": "src/longrun/model/otel_tracing.py"
+        },
+        {
+          "path": "src/longrun/util/runtree.py"
+        }
+      ]
+    },
+    {
+      "id": "router",
+      "type": "cloud",
+      "label": "LLM Router",
+      "sublabel": "local + hosted",
+      "pos": [
+        330,
+        100
+      ],
+      "size": [
+        140,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/model/routing.py"
+        },
+        {
+          "path": "src/longrun/model/providers.py"
+        },
+        {
+          "path": "src/longrun/model/rllm.py"
+        }
+      ]
+    },
+    {
+      "id": "prompt",
+      "type": "backend",
+      "label": "Prompt Assembly",
+      "sublabel": "self · tools · rules · skills · mem · todo",
+      "pos": [
+        510,
+        100
+      ],
+      "size": [
+        176,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/model/prompt.py"
+        },
+        {
+          "path": "src/longrun/model/context_engine.py"
+        },
+        {
+          "path": "src/longrun/core/server.py"
+        }
+      ]
+    },
+    {
+      "id": "hooks",
+      "type": "security",
+      "label": "Hooks gate",
+      "sublabel": "Pre/PostToolUse · Stop",
+      "pos": [
+        900,
+        100
+      ],
+      "size": [
+        136,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/tools/hooks.py"
+        },
+        {
+          "path": "config/hooks.yaml"
+        }
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Harness state",
+      "sublabel": "sessions · graph · memory",
+      "pos": [
+        360,
+        560
+      ],
+      "size": [
+        132,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/plan/taskgraph.py"
+        },
+        {
+          "path": "src/longrun/memory/memory.py"
+        },
+        {
+          "path": "src/longrun/memory/stores.py"
+        }
+      ]
+    },
+    {
+      "id": "evolve",
+      "type": "backend",
+      "label": "Self-Evolution",
+      "sublabel": "mine · draft · promote · judge",
+      "pos": [
+        530,
+        560
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/evolve/optimizer.py"
+        }
+      ],
+      "explanation": "Mines finished runs, drafts one edit, and promotes it only when a paired acceptance gate reproduces the gain; the optimizer (evolve/optimizer.py) keeps the capability ledger and names what did not recover."
+    },
+    {
+      "id": "mcp",
+      "type": "messagebus",
+      "label": "MCP Bridge",
+      "sublabel": "external ↔ harness",
+      "pos": [
+        700,
+        560
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/interop/mcp.py"
+        },
+        {
+          "path": "src/longrun/interop/mcp_client.py"
+        },
+        {
+          "path": "src/longrun/interop/mcp_server.py"
+        }
+      ]
+    },
+    {
+      "id": "workspace",
+      "type": "database",
+      "label": "Session workspace",
+      "sublabel": "project folder · files",
+      "pos": [
+        1040,
+        560
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/util/paths.py"
+        },
+        {
+          "path": "src/longrun/memory/rules.py"
+        },
+        {
+          "path": "src/longrun/memory/skills.py"
+        }
+      ]
+    },
+    {
+      "id": "orchestrate",
+      "type": "backend",
+      "label": "Orchestration",
+      "sublabel": "teams · jobs · session jobs · roles",
+      "pos": [
+        6,
+        790
+      ],
+      "size": [
+        150,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/orchestrate/jobs.py"
+        },
+        {
+          "path": "src/longrun/orchestrate/orchestration.py"
+        },
+        {
+          "path": "src/longrun/orchestrate/teams.py"
+        }
+      ]
+    },
+    {
+      "id": "knowledge",
+      "type": "database",
+      "label": "Knowledge & index",
+      "sublabel": "FTS · vectors · rerank",
+      "pos": [
+        715,
+        100
+      ],
+      "size": [
+        160,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/memory/knowledge.py"
+        },
+        {
+          "path": "src/longrun/memory/codeindex.py"
+        },
+        {
+          "path": "src/longrun/model/rerank.py"
+        }
+      ]
+    },
+    {
+      "id": "matrix",
+      "type": "backend",
+      "label": "Matrix Runtime",
+      "sublabel": "dynamic code · forge",
+      "pos": [
+        870,
+        560
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/core/matrix.py"
+        },
+        {
+          "path": "src/longrun/tools/matrix_guard.py"
+        }
+      ]
+    },
+    {
+      "id": "harness",
+      "type": "backend",
+      "label": "Harness runner",
+      "sublabel": "checks · execution · cycle",
+      "pos": [
+        166,
+        560
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/harness/cycle.py"
+        },
+        {
+          "path": "src/longrun/harness/execution/whole.py"
+        },
+        {
+          "path": "src/longrun/harness/execution/snapshot.py"
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "type": "backend",
+      "label": "Research pipeline",
+      "sublabel": "multi-round · web-grounded",
+      "pos": [
+        700,
+        790
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/research/research.py"
+        },
+        {
+          "path": "src/longrun/research/executor.py"
+        }
+      ]
+    },
+    {
+      "id": "gen",
+      "type": "backend",
+      "label": "Generated surfaces",
+      "sublabel": "generate controls · surfaces",
+      "pos": [
+        380,
+        790
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/gen/generate.py"
+        },
+        {
+          "path": "src/longrun/gen/surfaces.py"
+        }
+      ]
+    },
+    {
+      "id": "orbit",
+      "type": "backend",
+      "label": "Control deck (Orbit)",
+      "sublabel": "constellation · dispatch",
+      "pos": [
+        6,
+        1010
+      ],
+      "size": [
+        150,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/orbit/api.py"
+        },
+        {
+          "path": "src/longrun/orbit/orchestrator.py"
+        },
+        {
+          "path": "src/longrun/orbit/web/orbit.html"
+        }
+      ]
+    },
+    {
+      "id": "integrations",
+      "type": "external",
+      "label": "Integrations",
+      "sublabel": "Paperclip adapter · bot",
+      "pos": [
+        6,
+        560
+      ],
+      "size": [
+        150,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/integrations/paperclip_adapter.py"
+        },
+        {
+          "path": "src/longrun/integrations/paperclip_bot.py"
+        }
+      ]
+    },
+    {
+      "id": "market",
+      "type": "backend",
+      "label": "Marketplace",
+      "sublabel": "catalogue · digest · install",
+      "pos": [
+        890,
+        900
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/core/market.py"
+        },
+        {
+          "path": "src/longrun/core/market_sync.py"
+        },
+        {
+          "path": "config/market.yaml"
+        }
+      ]
+    },
+    {
+      "id": "registries",
+      "type": "external",
+      "label": "MCP registry & ClawHub",
+      "sublabel": "pub. registry · clawhub.ai",
+      "pos": [
+        890,
+        1010
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "config/market.yaml"
+        }
+      ]
+    },
+    {
+      "id": "telegram",
+      "type": "external",
+      "label": "Telegram channel",
+      "sublabel": "DM → session · long-poll",
+      "pos": [
+        176,
+        200
+      ],
+      "size": [
+        150,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/core/telegram/channel.py"
+        },
+        {
+          "path": "src/longrun/core/telegram/client.py"
+        },
+        {
+          "path": "src/longrun/core/telegram/binding.py"
+        }
+      ]
+    },
+    {
+      "id": "sourcecontrol",
+      "type": "backend",
+      "label": "Source Control",
+      "sublabel": "status · diff · commit",
+      "pos": [
+        1040,
+        660
+      ],
+      "size": [
+        150,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/core/repogit.py"
+        }
+      ]
+    },
+    {
+      "id": "documents",
+      "type": "backend",
+      "label": "Plan & spec documents",
+      "sublabel": "approve (content) · implement (write)",
+      "pos": [
+        510,
+        14
+      ],
+      "size": [
+        176,
+        58
+      ],
+      "sources": [
+        {
+          "path": "src/longrun/plan/docs.py"
+        }
+      ]
+    },
+    {
+      "id": "watchdog",
+      "type": "backend",
+      "label": "Watchdog",
+      "sublabel": "rollback safety net",
+      "sources": [
+        {
+          "path": "src/longrun/watchdog.py"
+        }
+      ],
+      "pos": [
+        20,
+        20
+      ],
+      "size": [
+        122,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "approval & policy gate",
+      "wraps": [
+        "registry"
+      ],
+      "pad": 14
+    },
+    {
+      "kind": "security-group",
+      "label": "hooks gate",
+      "wraps": [
+        "hooks"
+      ],
+      "pad": 14
+    },
+    {
+      "kind": "security-group",
+      "label": "sandbox isolation",
+      "wraps": [
+        "sandbox"
+      ],
+      "pad": 14
+    }
+  ],
+  "connections": [
+    {
+      "from": "clients",
+      "to": "gateway",
+      "label": "HTTP request · steer · abort",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -50
+    },
+    {
+      "from": "gateway",
+      "to": "clients",
+      "label": "SSE response · feed",
+      "variant": "emphasis",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelDy": 72
+    },
+    {
+      "from": "gateway",
+      "to": "agentloop",
+      "label": "chat turn / goal",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -50
+    },
+    {
+      "from": "agentloop",
+      "to": "gateway",
+      "label": "SSE response (stream)",
+      "variant": "emphasis",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelDy": 72
+    },
+    {
+      "from": "agentloop",
+      "to": "control",
+      "label": "context · budget",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -50
+    },
+    {
+      "from": "control",
+      "to": "registry",
+      "label": "gated action",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": 72
+    },
+    {
+      "from": "registry",
+      "to": "tools",
+      "label": "authorized call",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelAt": [
+        846,
+        410
+      ]
+    },
+    {
+      "from": "tools",
+      "to": "sandbox",
+      "label": "execution",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": 72
+    },
+    {
+      "from": "tools",
+      "to": "workspace",
+      "label": "fs · git · read/write",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        1076,
+        446
+      ]
+    },
+    {
+      "from": "tools",
+      "to": "matrix",
+      "label": "guard: write · shell policy",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        1014,
+        494
+      ]
+    },
+    {
+      "from": "agentloop",
+      "to": "prompt",
+      "label": "assemble turn · inject (nudge · obs · steer)",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        576,
+        246
+      ]
+    },
+    {
+      "from": "prompt",
+      "to": "router",
+      "label": "assembled prompt",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelDy": 80
+    },
+    {
+      "from": "router",
+      "to": "agentloop",
+      "label": "completion (stream)",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        414,
+        172
+      ]
+    },
+    {
+      "from": "tools",
+      "to": "hooks",
+      "label": "hook.run (Pre/PostToolUse)",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelDx": -62
+    },
+    {
+      "from": "hooks",
+      "to": "tools",
+      "label": "block (exit 2)",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDx": 62
+    },
+    {
+      "from": "gateway",
+      "to": "observe",
+      "label": "events · metrics",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "observe",
+      "to": "clients",
+      "label": "feed · traces (SSE)",
+      "variant": "dashed"
+    },
+    {
+      "from": "agentloop",
+      "to": "store",
+      "label": "write state (graph · memory)",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        366,
+        434
+      ]
+    },
+    {
+      "from": "store",
+      "to": "agentloop",
+      "label": "read context (mem · todo)",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        514,
+        428
+      ]
+    },
+    {
+      "from": "sandbox",
+      "to": "agentloop",
+      "label": "observation · tool result",
+      "labelAt": [
+        1016,
+        404
+      ],
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          995,
+          360
+        ],
+        [
+          995,
+          395
+        ],
+        [
+          485,
+          395
+        ],
+        [
+          485,
+          360
+        ]
+      ]
+    },
+    {
+      "from": "control",
+      "to": "evolve",
+      "label": "run outcome",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        614,
+        474
+      ]
+    },
+    {
+      "from": "evolve",
+      "to": "store",
+      "label": "skill · proposals",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelAt": [
+        580,
+        660
+      ]
+    },
+    {
+      "from": "mcp",
+      "to": "registry",
+      "label": "external tools <client>__<tool>",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        760,
+        634
+      ]
+    },
+    {
+      "from": "integrations",
+      "to": "gateway",
+      "label": "bearer POST-SSE :8790",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "orchestrate",
+      "to": "store",
+      "label": "agents.json · jobs.json",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "orbit",
+      "to": "orchestrate",
+      "label": "dispatch goal · subjobs",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        148,
+        928
+      ]
+    },
+    {
+      "from": "harness",
+      "to": "evolve",
+      "label": "run records · failure classes",
+      "labelAt": [
+        254,
+        646
+      ]
+    },
+    {
+      "from": "gen",
+      "to": "store",
+      "label": "live state: turns · plan · goal",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        440,
+        714
+      ]
+    },
+    {
+      "from": "workspace",
+      "to": "knowledge",
+      "label": "index build · FTS + vectors",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelAt": [
+        794,
+        180
+      ],
+      "via": [
+        [
+          1015,
+          590
+        ],
+        [
+          1015,
+          555
+        ],
+        [
+          995,
+          555
+        ],
+        [
+          995,
+          325
+        ],
+        [
+          880,
+          325
+        ],
+        [
+          880,
+          130
+        ]
+      ]
+    },
+    {
+      "from": "research",
+      "to": "knowledge",
+      "label": "ingest sources",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          695,
+          820
+        ],
+        [
+          695,
+          325
+        ],
+        [
+          710,
+          325
+        ],
+        [
+          710,
+          130
+        ]
+      ],
+      "labelAt": [
+        913,
+        634
+      ]
+    },
+    {
+      "from": "gateway",
+      "to": "harness",
+      "label": "/api/harness/cycle",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        352,
+        468
+      ]
+    },
+    {
+      "from": "gateway",
+      "to": "research",
+      "label": "/api/research",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelAt": [
+        674,
+        700
+      ],
+      "via": [
+        [
+          355,
+          360
+        ],
+        [
+          355,
+          395
+        ],
+        [
+          695,
+          395
+        ],
+        [
+          695,
+          820
+        ]
+      ]
+    },
+    {
+      "from": "gateway",
+      "to": "gen",
+      "label": "/api/generate",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelAt": [
+        354,
+        754
+      ],
+      "via": [
+        [
+          355,
+          360
+        ],
+        [
+          355,
+          625
+        ],
+        [
+          375,
+          625
+        ],
+        [
+          375,
+          820
+        ]
+      ]
+    },
+    {
+      "from": "gateway",
+      "to": "integrations",
+      "label": "SSE events · run record",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "orchestrate",
+      "to": "orbit",
+      "label": "job tree · live status",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        230,
+        905
+      ]
+    },
+    {
+      "from": "registry",
+      "to": "mcp",
+      "label": "list · call external tools",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        712,
+        440
+      ]
+    },
+    {
+      "from": "matrix",
+      "to": "tools",
+      "label": "nucleus suite · matrix.*",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelAt": [
+        886,
+        514
+      ]
+    },
+    {
+      "from": "knowledge",
+      "to": "prompt",
+      "label": "retrieved chunks · rerank",
+      "variant": "dashed",
+      "fromSide": "left",
+      "toSide": "right",
+      "labelDy": 80
+    },
+    {
+      "from": "gateway",
+      "to": "market",
+      "label": "/api/market/* · sync job",
+      "variant": "dashed",
+      "labelAt": [
+        790,
+        912
+      ],
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          355,
+          360
+        ],
+        [
+          355,
+          395
+        ],
+        [
+          865,
+          395
+        ],
+        [
+          865,
+          625
+        ],
+        [
+          885,
+          625
+        ],
+        [
+          885,
+          930
+        ]
+      ]
+    },
+    {
+      "from": "registries",
+      "to": "market",
+      "label": "registry pages · ClawHub API",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "market",
+      "to": "mcp",
+      "label": "install server config"
+    },
+    {
+      "from": "market",
+      "to": "store",
+      "label": "catalog · install record · skill files"
+    },
+    {
+      "from": "telegram",
+      "to": "gateway",
+      "label": "DM → turn",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "gateway",
+      "to": "telegram",
+      "label": "reply",
+      "variant": "emphasis",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "sourcecontrol",
+      "to": "workspace",
+      "label": "read/write repo",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "documents",
+      "to": "prompt",
+      "label": "document block",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDx": 130,
+      "labelDy": 10
+    },
+    {
+      "from": "agentloop",
+      "to": "gen",
+      "fromSide": "right",
+      "toSide": "top",
+      "via": [
+        [
+          495,
+          360
+        ],
+        [
+          495,
+          625
+        ],
+        [
+          465,
+          625
+        ]
+      ]
+    },
+    {
+      "from": "agentloop",
+      "to": "observe",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          330,
+          360
+        ],
+        [
+          330,
+          195
+        ],
+        [
+          315,
+          195
+        ],
+        [
+          315,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "gateway",
+      "to": "orbit",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          160,
+          360
+        ],
+        [
+          160,
+          1040
+        ]
+      ]
+    },
+    {
+      "from": "evolve",
+      "to": "router",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          495,
+          590
+        ],
+        [
+          495,
+          555
+        ],
+        [
+          485,
+          555
+        ],
+        [
+          485,
+          325
+        ],
+        [
+          475,
+          325
+        ],
+        [
+          475,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "gen",
+      "to": "observe",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          340,
+          820
+        ],
+        [
+          340,
+          555
+        ],
+        [
+          330,
+          555
+        ],
+        [
+          330,
+          195
+        ],
+        [
+          315,
+          195
+        ],
+        [
+          315,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "harness",
+      "to": "knowledge",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          355,
+          590
+        ],
+        [
+          355,
+          555
+        ],
+        [
+          695,
+          555
+        ],
+        [
+          695,
+          325
+        ],
+        [
+          710,
+          325
+        ],
+        [
+          710,
+          130
+        ]
+      ]
+    },
+    {
+      "from": "mcp",
+      "to": "gateway",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          675,
+          590
+        ],
+        [
+          675,
+          555
+        ],
+        [
+          315,
+          555
+        ],
+        [
+          315,
+          360
+        ]
+      ]
+    },
+    {
+      "from": "mcp",
+      "to": "observe",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          675,
+          590
+        ],
+        [
+          675,
+          555
+        ],
+        [
+          330,
+          555
+        ],
+        [
+          330,
+          195
+        ],
+        [
+          315,
+          195
+        ],
+        [
+          315,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "knowledge",
+      "to": "observe",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          690,
+          130
+        ],
+        [
+          690,
+          165
+        ],
+        [
+          315,
+          165
+        ],
+        [
+          315,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "router",
+      "to": "tools",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          475,
+          129.0
+        ],
+        [
+          475,
+          130
+        ],
+        [
+          505,
+          130
+        ],
+        [
+          505,
+          165
+        ],
+        [
+          865,
+          165
+        ],
+        [
+          865,
+          360
+        ]
+      ]
+    },
+    {
+      "from": "orbit",
+      "to": "observe",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          160,
+          1040
+        ],
+        [
+          160,
+          555
+        ],
+        [
+          170,
+          555
+        ],
+        [
+          170,
+          195
+        ],
+        [
+          185,
+          195
+        ],
+        [
+          185,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "orchestrate",
+      "to": "gateway",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          160,
+          820
+        ],
+        [
+          160,
+          555
+        ],
+        [
+          185,
+          555
+        ],
+        [
+          185,
+          360
+        ]
+      ]
+    },
+    {
+      "from": "orchestrate",
+      "to": "observe",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          160,
+          820
+        ],
+        [
+          160,
+          555
+        ],
+        [
+          170,
+          555
+        ],
+        [
+          170,
+          195
+        ],
+        [
+          185,
+          195
+        ],
+        [
+          185,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "tools",
+      "to": "harness",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          825,
+          360
+        ],
+        [
+          825,
+          395
+        ],
+        [
+          340,
+          395
+        ],
+        [
+          340,
+          590
+        ]
+      ]
+    },
+    {
+      "from": "tools",
+      "to": "router",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          825,
+          360
+        ],
+        [
+          825,
+          325
+        ],
+        [
+          475,
+          325
+        ],
+        [
+          475,
+          129.0
+        ]
+      ]
+    },
+    {
+      "from": "observe",
+      "to": "tools",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          315,
+          129.0
+        ],
+        [
+          315,
+          130
+        ],
+        [
+          325,
+          130
+        ],
+        [
+          325,
+          165
+        ],
+        [
+          865,
+          165
+        ],
+        [
+          865,
+          360
+        ]
+      ]
+    },
+    {
+      "from": "agentloop",
+      "to": "tools"
+    },
+    {
+      "from": "harness",
+      "to": "gateway"
+    },
+    {
+      "from": "mcp",
+      "to": "knowledge"
+    },
+    {
+      "from": "router",
+      "to": "knowledge"
+    },
+    {
+      "from": "agentloop",
+      "to": "harness",
+      "label": "checks · visual gate",
+      "fromSide": "left",
+      "toSide": "top",
+      "via": [
+        [
+          320,
+          360
+        ],
+        [
+          320,
+          480
+        ],
+        [
+          251,
+          480
+        ]
+      ]
+    },
+    {
+      "from": "agentloop",
+      "to": "orchestrate",
+      "label": "dispatch · subjobs",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "via": [
+        [
+          421,
+          470
+        ],
+        [
+          500,
+          470
+        ],
+        [
+          500,
+          700
+        ],
+        [
+          81,
+          700
+        ]
+      ]
+    },
+    {
+      "from": "gateway",
+      "to": "orchestrate",
+      "label": "/api/jobs",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "via": [
+        [
+          251,
+          440
+        ],
+        [
+          515,
+          440
+        ],
+        [
+          515,
+          720
+        ],
+        [
+          81,
+          720
+        ]
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Request and streaming",
+      "items": [
+        "WebUI, console, Android app and CLI speak the same API on :8790 with a Bearer token (plus HTTPS on :8791 for a secure context).",
+        "The client can steer/abort a live run (POST /api/chat/steer, /api/agent/control).",
+        "Response: agentloop -> gateway -> client (SSE). The event feed is a second SSE channel with monotonic ids and replay backlog.",
+        "Every turn persists a user message + a response (or an explicit error turn); the wire content is stored verbatim so the provider cache is reused."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Agentic loop and test-time control",
+      "items": [
+        "Prompt Assembly: the prompt is NOT just the user message — it is self-summary + tool registry + rules + skills + memory + state todo, with volatile blocks (task list, memory index) riding the user turn to keep the system prefix cache-stable.",
+        "The harness INJECTS synthetic messages into the LLM (nudge, observations, 'continue', steer) via _inject: the model sees them, and they appear in chat as harness.inject.",
+        "control -> router: best-of-N calls the router N times and picks the best (prm.rank_text). N grows with difficulty.",
+        "keepgoing: if open steps remain it REFUNDS the budget and re-injects the list; it never abandons a plan. close-todos: a final answer with open steps is rejected (up to 4 rounds).",
+        "verifier: apply-only-if-green — a red sandbox check means the edit is rolled back."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Security: registry, approval, hooks, sandbox",
+      "items": [
+        "registry.py loads config/tools.yaml + overlay: a declarative allowlist (auto | required | denied | disabled) with a long classification chain (role scope, hard-deny, plan-mode lock, Matrix promote gate, rate limits, workspace boundary).",
+        "Approval gate: read-only auto, world-touching required, destructive deny; HITL queue with timeout and stats.",
+        "Hooks gate: deterministic scripts, no model. PreToolUse exit 2 BLOCKS the tool; PostToolUse receives the observation; Stop closes the turn.",
+        "Sandbox: docker / bwrap / nsjail, --network none, read-only rootfs; fallback host 'none'."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "State, self-improvement, Matrix and the harness runner",
+      "items": [
+        "Harness state: sessions, graphs, append-only memory. It is WRITTEN and RE-READ every turn, into data/ (atomic JSON via util/fswrite). Memory is operator-wide, scoped by project workspace.",
+        "Self-evolution: record tool sequences → mine patterns (outcome-conditioned: refuses all-failure) → draft a skill → verify in sandbox → promote ONLY if the HELD-OUT judge is green (fail-closed).",
+        "heldout.py: a SEALED judge suite outside the workspace (hash manifest, ~/.longrun/heldout). The agent cannot read or tamper with it. Checks dispatchable tools, ≥2 distinct, no approval-bypass in SKILL.md.",
+        "Matrix Runtime: dynamic code hot-loaded on demand. Forge: selfevolve.forge_bundle → matrix.run_test → matrix.verify_target. Bytecode is dropped before each load; nothing enters Nucleus.",
+        "Harness runner (src/longrun/harness/): the evidence half of recursive harness refinement — record → contrast → compose → cycle in a pinned, network-less container (snapshot, reference run, hardlinked variant, contrast verdict); the ONLY path that can admit a learning bundle. NOTE: the external Harness² upstream (arXiv:2610.14224) is a benchmark comparison arm only — it is NOT part of Longrun.",
+        "Bidirectional MCP: external tools enter the registry (mcp -> registry); the harness IS an MCP server, an external client drives it (mcp -> gateway)."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Agents (AX), Jobs (JN) and the Control deck",
+      "items": [
+        "Every session can be designated an AGENT (AX): name, role (ROLE.md via roles.py) and reports_to (org chart). Storage /home/jagones/.longrun/data/agents.json.",
+        "A JOB (JN) orchestrates several agents: goal, mode coordinator|fanout, deps (DAG) and blocked_by; independent waves run in parallel. Storage /home/jagones/.longrun/data/jobs.json.",
+        "Dispatch reuses the same turn machinery: the coordinator plans (plan-only turn), plan_subjobs mints numbered subjobs, worker waves run, the coordinator synthesizes (failures flagged).",
+        "Subagents (SJ): in-session child runs, depth-limited (max 2) and parallel-capped (max 4), schema-gated; durable records survive restarts (die with the session).",
+        "The Control deck (orbit/) dispatches goals to sessions and shows the job constellation.",
+        "Knowledge/index: a per-workspace FTS+vector index (codeindex.py) and a global notebook index (knowledge.py) feed chunks into prompt assembly; an optional cross-encoder rerank stage reorders them.",
+        "Research pipeline (research/): a multi-round, web-grounded research executor that feeds findings back into sessions.",
+        "Generated surfaces (gen/): the ✦-style generate controls over live session context, plus the registry of generated surfaces.",
+        "Integrations (integrations/): the optional Paperclip agent-runtime adapter and its bot — a leaf consumer of core."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Marketplace: one catalogue, four origins",
+      "items": [
+        "`bundled`, `local`, `imported:mcp-registry` and `imported:clawhub` merge into one catalogue by id; every row keeps the label of the catalogue it came from, so a skill or MCP server can be traced to its origin.",
+        "The registry mirror is ONE background job (544 pages, 54,400 rows, 7 m 37 s on 2026-11-15) bounded by an item budget; when the budget stops it the page says `capped` instead of showing a truncation as complete.",
+        "A live search row is a preview with no digest: `import` pins its digest first, then the same digest-gated install path a bundled row uses runs.",
+        "Installs are recorded once, in `data/market/installed.json`; a skill is handed to `memory.skills` and an MCP server to a client config — the page never owns a second copy."
+      ]
+    }
+  ]
+}

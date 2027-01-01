@@ -65,3 +65,52 @@ def _fresh_graph():
     """An empty in-memory graph with the shape taskgraph functions expect."""
     return {"nodes": [], "edges": [], "run_id": "run-test", "session_id": "sess-test",
             "meta": {"run_id": "run-test"}}
+
+
+def _standalone():
+    """The same three contracts with NO pytest fixtures (monkeypatch/tmp_path).
+
+    2027-01-01 (autodebug 20270101-1540): the battery runs every pin as
+    `python3 <file>` (tests/battery.sh), and this module had no runner at all, so
+    it exited 0 silently and was reported GREEN while asserting NOTHING. The
+    pytest functions above take fixtures; this runner sets the two attributes by
+    hand and restores them, so the pin REALLY runs under the battery.
+    """
+    orig_ensure = taskgraph.ensure
+    orig_tg = getattr(agent_mod, "taskgraph", None)
+    results = []
+    try:
+        graph = _fresh_graph()
+        taskgraph.ensure = lambda run_id, session_id=None, goal=None: graph
+        agent_mod.taskgraph = taskgraph
+        obs = agent_mod.apply_agent_action(
+            {"action": "todo.write",
+             "todos": [{"label": "step one"}, {"label": "step two", "deps": ["step one"]}]},
+            run_id="run-test-1", session="sess-test")
+        results.append("2 step(s) created" in obs and "step one" in obs and "step two" in obs)
+        n1 = taskgraph.add_node(graph, "the only step", source="test")
+        obs = agent_mod.apply_agent_action(
+            {"action": "todo.update", "steps": [{"id": n1["id"], "status": "doing"}]},
+            run_id="run-test-2", session="sess-test")
+        results.append("1/1 step(s) updated" in obs)
+        obs = agent_mod.apply_agent_action(
+            {"action": "todo.update", "steps": [{"id": n1["id"], "status": "done"}]},
+            run_id="run-test-2", session="sess-test")
+        results.append("refusing 'done' without evidence" in obs)
+        obs = agent_mod.apply_agent_action(
+            {"action": "todo.update",
+             "steps": [{"id": n1["id"], "status": "done", "evidence": "written and read back"}]},
+            run_id="run-test-2", session="sess-test")
+        results.append("1/1 step(s) updated" in obs)
+    finally:
+        taskgraph.ensure = orig_ensure
+        if orig_tg is not None:
+            agent_mod.taskgraph = orig_tg
+    test_todo_actions_refuse_without_run_graph()
+    results.append(True)
+    print("subagent-todo-v2-pin: %d/%d PASS" % (sum(results), len(results)))
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(_standalone())
