@@ -376,7 +376,20 @@ def outline(sid):
     if not sid:
         return []
     doc = _doc_for(sid)
-    return (doc or {}).get("groups", [])
+    groups = (doc or {}).get("groups", [])
+    # 2027-01-01: a session with a DISPLAY cutoff (`ui_from`, see httpapi
+    # _history_window) shows no group that ends before it — the chapters tool and the
+    # WebUI must describe the same thread, while `messages` keeps everything.
+    try:
+        from longrun.memory import stores
+        _sess = stores.load_session(sid) or {}
+        _ui = int(_sess.get("ui_from") or 0)
+    except Exception:  # noqa: BLE001 — a cutoff must never break the ledger
+        _ui = 0
+    if _ui > 0:
+        groups = [g for g in groups
+                  if not isinstance(g.get("to"), int) or g.get("to") >= _ui]
+    return groups
 
 
 def has_groups(sid):

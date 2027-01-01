@@ -478,10 +478,19 @@ def _history_window(sess, limit):
     session untouched, so the CLI and Orbit — same endpoint — are unaffected.
     """
     msgs = sess.get("messages") or []
+    # 2027-01-01 (operator: "Reset, delete thread, graphical, but not your context"):
+    # `ui_from` is a DISPLAY cutoff, not a transcript edit — everything before it stays
+    # in `messages` and keeps going to the model, while the chat renders from the
+    # cutoff on. The one place the renderable window is computed, so the WebUI cannot
+    # disagree with the rail about what the thread shows.
+    try:
+        ui_from = int(sess.get("ui_from") or 0)
+    except (TypeError, ValueError):
+        ui_from = 0
     vis = [i for i, m in enumerate(msgs)
-           if isinstance(m, dict) and not m.get("internal")]
+           if isinstance(m, dict) and not m.get("internal") and i >= ui_from]
     keep = vis[-limit:] if limit < len(vis) else vis
-    offset = keep[0] if keep else len(msgs)
+    offset = keep[0] if keep else max(len(msgs), ui_from)
     _opens = [i for i in vis
               if isinstance(msgs[i], dict) and msgs[i].get("role") == "user"]
     _snap = [u for u in _opens if u <= offset]
@@ -496,7 +505,10 @@ def _history_window(sess, limit):
                       if r.get("after") is None or r.get("after") >= offset]
     out["total"] = len(msgs)
     out["offset"] = offset
+    # `ui_from` hides the earlier thread, so it is NOT "more to scroll up": has_more
+    # keeps its meaning (is there an earlier VISIBLE turn inside this view).
     out["has_more"] = any(i < offset for i in vis)
+    out["ui_from"] = ui_from
     out["turn_base"] = sum(1 for i in _opens if i < offset)
     return out
 
@@ -4946,6 +4958,10 @@ class Handler(BaseHTTPRequestHandler):
             limit = _int_arg(qs, "limit", 0)
             if limit > 0:
                 return self._send(200, _history_window(sess, limit))
+            # 2027-01-01: a session with a display cutoff must render through the SAME
+            # window, or a caller that omits `limit` would show the hidden thread again.
+            if int(sess.get("ui_from") or 0) > 0:
+                return self._send(200, _history_window(sess, 0))
             return self._send(200, sess)
         if path == "/api/events":
             # JAG-262: filtered event-log history for post-mortem. Answers "what

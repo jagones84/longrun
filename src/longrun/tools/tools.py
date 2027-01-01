@@ -4860,6 +4860,43 @@ def _sessions(args, run_id):
                            "not reset — reset is for a NEW topic only."
                            % target),
                 "stderr": "", "backend": "host", "sandboxed": False}
+    if action in ("thread_hide", "hide_thread"):
+        # 2027-01-01 (operator: "Reset, delete thread, graphical, but not your
+        # context"): the GRAPHICAL thread is a view over `messages`, so the only way
+        # to give a clean chat without paying for a fresh context is a DISPLAY
+        # cutoff. `ui_from = len(messages)` hides everything so far from `/api/history`
+        # while the transcript — and therefore the model's context — is untouched.
+        # Same permission as reset (the reporting line); `undo:true` removes it.
+        target = _session_id(args.get("session") or args.get("to") or "")
+        ok, why = _may_manage(run_id, target)
+        if not ok:
+            return {"ok": False, "exit_code": 1, "session": target, "stdout": "",
+                    "stderr": "", "error": "thread_hide refused: %s" % why,
+                    "backend": "host", "sandboxed": False}
+        from longrun.memory import stores
+        sess = stores.load_session(target)
+        if not isinstance(sess, dict):
+            return {"ok": False, "exit_code": 1, "code": "not_found",
+                    "session": target, "stdout": "", "stderr": "",
+                    "error": "no such session: %s" % target,
+                    "backend": "host", "sandboxed": False}
+        n = len(sess.get("messages") or [])
+        if args.get("undo"):
+            sess.pop("ui_from", None)
+            kept = 0
+        else:
+            sess["ui_from"] = n
+            kept = n
+        stores.save_session(sess)
+        back = stores.load_session(target) or {}
+        return {"ok": True, "exit_code": 0, "session": target,
+                "ui_from": back.get("ui_from", 0), "messages": len(back.get("messages") or []),
+                "hidden": kept,
+                "stdout": ("thread_hide[%s]: the graphical thread now starts at message %s "
+                           "(%d message(s) hidden from the chat); the transcript is "
+                           "UNTOUCHED — the model keeps the whole context."
+                           % (target, back.get("ui_from", 0), kept)),
+                "stderr": "", "backend": "host", "sandboxed": False}
     if action in ("reset_all", "reset-all", "wipe_all"):
         # 2026-12-27 (operator): "reset all sessions" in ONE call, as an
         # ADDITION to single `sessions.reset` (unchanged above). Same rules
