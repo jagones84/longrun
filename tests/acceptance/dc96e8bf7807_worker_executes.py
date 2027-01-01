@@ -42,8 +42,9 @@ check("A4 it is told NOT to just describe or refuse",
       "Do NOT merely describe" in MSG)
 check("A5 the OLD 'plain text only' contract is gone",
       "concise plain text" not in MSG and "keep the reply short" not in MSG)
-check("A6 the constraints are kept (no subagents, no other parts)",
-      "do NOT spawn subagents" in MSG and "do NOT do the other agents' parts" in MSG)
+check("A6 the scope constraint is kept and subagents are allowed",
+      "do NOT spawn subagents" not in MSG and "do NOT do the other agents' parts" in MSG
+      and "MAY spawn subagents" in MSG)
 check("A7 the declared dependency is still stated", "Waits for (already completed): J8.1." in MSG)
 
 with open(os.path.join(REPO, "src", "longrun", "orchestrate/jobs.py"), encoding="utf-8") as f:
