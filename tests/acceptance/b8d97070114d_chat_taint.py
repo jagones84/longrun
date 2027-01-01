@@ -75,9 +75,19 @@ check("A3 a prompt without memory stays clean",
 import inspect                          # noqa: E402
 
 _src = inspect.getsource(api_v02.gated_call)
+# 2027-01-01: a0587f9c split the door into the observability WRAPPER
+# (`gated_call`) and the body it wraps (`_gated_call_impl`). The contract is
+# unchanged — the door still accepts `hist` and still forwards it to classify —
+# so the assert reads the body instead of the wrapper's source text.
+_body = inspect.getsource(api_v02._gated_call_impl)
+# The wrapper must actually REACH the body that classifies — asserting only on
+# the impl would let a wrapper that drops `hist` pass (review finding).
+_wrapper_calls_impl = ("_gated_call_impl(" in _src
+                       and "hist=hist" in _src)
 check("B1 gated_call accepts hist and forwards it to classify",
       "hist" in inspect.signature(api_v02.gated_call).parameters
-      and "classify(tool, args, workspace, hist" in _src)
+      and _wrapper_calls_impl
+      and "classify(tool, args, workspace, hist" in _body)
 
 with open(os.path.join(REPO, "src", "longrun", "agent", "agent.py"),
           encoding="utf-8") as f:
