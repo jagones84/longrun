@@ -935,6 +935,12 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
     context = _autodebug_clean(context)
     mode = _autodebug_clean(failure_mode) or "unknown"
     try:
+        from longrun.harness.checks.autodebug_register import FAILURE_MODES as _FM
+        if mode not in _FM:
+            mode = "other"
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         import time as _time
         from longrun.util import paths as _paths
         reg = os.path.join(str(_paths.HOME_DIR), "autodebug")
@@ -5932,7 +5938,21 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
                     repeat_guard.setdefault("mint_failed", {})[_bh] = obs
         return {"tool": tool, "ok": ok, "obs": obs}
 
-    tool_items, sub_items, dispatch_items = _split_batch_items(batch_items(act))
+    # 20270101-0403 janitor (autodebug 20261231-2029): validate EVERY item BEFORE
+    # running any of them. A top-level harness action inside `calls` used to be
+    # dropped silently while its tool siblings ran, leaving the todo step
+    # [doing] with no error in the result envelope. Refuse the WHOLE batch,
+    # naming the item index and the correct shape; nothing runs.
+    _raw_items = batch_items(act)
+    for _idx, _it in enumerate(_raw_items):
+        _nm = str(_it.get("tool") or _it.get("action") or "").strip()
+        if (_nm in HARNESS_ACTION_NAMES and _nm != "subagent"
+                and not _chat_tool_call(_it, av02)):
+            return ("Batch REFUSED: item %d (%r) is a TOP-LEVEL harness action, "
+                    "not a batch item — nothing ran. Emit it on its own as "
+                    '{"action":"%s",...} outside `calls`, then re-issue the batch '
+                    "without it." % (_idx, _nm, _nm))
+    tool_items, sub_items, dispatch_items = _split_batch_items(_raw_items)
     # A+ (2027-01-01): the vision tool's image can only arrive through the
     # single-call lane, so it is refused here BY NAME instead of silently
     # running with nothing delivered (the corrected call costs one round).

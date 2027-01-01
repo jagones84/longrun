@@ -2071,6 +2071,10 @@ def abandon(name):
         _git(["worktree", "remove", "--force", wt[branch]])
         from longrun.core import repogit as _repogit
         _repogit.owner_forget(wt[branch])    # the tree is gone: drop its owner row
+    _mb = _git(["rev-parse", "--abbrev-ref", "HEAD"])["out"].strip()
+    _unmerged = _git(["rev-list", "--count", "%s..%s" % (_mb, branch)])["out"].strip() if _mb else ""
+    if _unmerged.isdigit() and int(_unmerged) > 0:
+        return {"ok": False, "error": "abandon refused: branch %r has %s unmerged commit(s) not reachable from %s" % (branch, _unmerged, _mb)}
     db = _git(["branch", "-D", branch])
     if not db["ok"]:
         return {"ok": False, "error": db["err"] or "could not delete the branch"}

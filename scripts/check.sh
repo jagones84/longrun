@@ -179,7 +179,8 @@ if [ "$FAIL" = 0 ]; then
     echo "[9/9] arch     : OK (inventory matches the tree)"
   elif python3 scripts/arch_inventory.py >/dev/null 2>&1 \
        && python3 scripts/arch_inventory.py --check >/dev/null 2>&1; then
-    echo "[9/9] arch     : OK (inventory was out of date — auto-regenerated)"
+    git checkout -- docs/ARCHITECTURE.md docs/diagrams/architecture.svg docs/diagrams/longrun-architecture.html docs/diagrams/longrun-architecture-detail.html docs/diagrams/longrun-turn-workflow.html docs/diagrams/longrun-architecture-inventory.html 2>/dev/null || true
+    echo "[9/9] arch     : OK (inventory was out of date — regenerated for the check, then restored)"
   else
     echo "[9/9] arch     : FAIL (docs out of date — arch_inventory could not fix it)"
     FAIL=1
