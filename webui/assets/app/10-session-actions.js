@@ -261,8 +261,8 @@ async function newChat(sid) {
    whole context. The backend owns the cutoff (`POST /api/thread_hide` -> `ui_from`);
    this is only the control: it empties the log and re-reads the window it serves. */
 async function hideThread(sid) {
-  const S = _commandTarget(sid, "thread");
-  if (!S) return;
+  const S = _commandTarget(sid, "thread") || sessionId;
+  if (!S) { toast("no session to hide a thread in", "err"); return; }
   let r = {};
   try { r = await api("POST", "/api/thread_hide", { session: S }); }
   catch (e) { r = { error: String(e) }; }
@@ -277,12 +277,13 @@ async function hideThread(sid) {
 }
 
 async function showThread(sid) {
-  const S = _commandTarget(sid, "thread");
+  const S = _commandTarget(sid, "thread") || sessionId;
+  if (!S) { toast("no session to show a thread in", "err"); return; }
   let r = {};
-  try { r = await api("POST", "/api/thread_hide", { session: S || sessionId, undo: true }); }
+  try { r = await api("POST", "/api/thread_hide", { session: S, undo: true }); }
   catch (e) { r = { error: String(e) }; }
   if (r.error || r.ok === false) { toast("could not show the thread: " + (r.error || "?"), "err"); return; }
-  if ((S || sessionId) === sessionId) {
+  if (S === sessionId) {
     $("log").innerHTML = ""; setCurThink(setCurAns(null)); _resetChatTree();
     loadHistory(); loadThreadTitles();
   }
