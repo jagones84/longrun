@@ -3247,11 +3247,18 @@
   .gitsc .gita.git-ic:hover, #inspector .gitsc .gita.git-ic:hover { opacity: 1; }
   .gitsc .git-ic svg { width: 15px; height: 15px; flex: 0 0 auto; }
   .gitsc .git-msghd { display: flex; align-items: center; gap: 6px; }
-  .gitsc .git-tag { display: flex; align-items: center; gap: 6px; padding: 1px 4px;
+  /* 2027-01-02 (operator screenshot: the tag subject wrapped one character per
+     line in a sliver): the tag row is the GRAPH ROW's two-line twin (`.gitgl1` /
+     `.gitgl2`, same vocabulary) — line 1 holds the chip beside the subject, which
+     wraps in its own column; line 2 the target sha and the actions. */
+  .gitsc .git-tag { display: flex; flex-direction: column; gap: 1px; padding: 3px 4px;
     border-radius: 6px; font-size: 11px;
     /* 2026-12-05: the tags list is the graph row's twin — it is a CLOSED box too,
        so a `tag: evo/restore-…` chip can never be painted past the panel's edge. */
     min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
+  .gitsc .git-tag .gitgl1 { align-items: flex-start; }
+  .gitsc .git-tag .gitgl1 .gitref { flex: 0 1 auto; min-width: 0; max-width: 60%; }
+  .gitsc .git-tag .gitgl2 { flex-wrap: nowrap; }
   /* 2026-12-07 (GitLens' Tags view): the list is a CONTROL surface. The bar holds
      "Create tag…" (always) and "push all" (when tags exist); each row carries its
      own push/delete. The row is a closed box, so the actions stay inside its edge. */

@@ -4212,10 +4212,18 @@ function _gitGraphHtml(g) {
   // push one tag or every tag, delete a local tag (GitLens' Tags view). The section
   // always renders, even with no tags, so "Create tag…" is always reachable.
   const tags = (((g.tags || GIT_STATE.tags) || {}).tags) || [];
+  // 2027-01-02 (operator screenshot: the tag subject wrapped one character per
+  // line): a tag row is the GRAPH ROW's two-line twin — line 1 the chip BESIDE
+  // the subject (which wraps in its own column, never in a sliver), line 2 the
+  // target sha and the two actions.
   const tagRows = tags.map(t => '<div class="git-tag">'
+    + '<div class="gitgl1">'
     + '<span class="gitref" title="' + _attr(t.name) + '">' + esc(t.name) + "</span>"
-    + '<span class="gitgsub">' + esc(t.subject || "") + "</span>"
+    + '<span class="gitgsub" title="' + _attr(t.subject || "") + '">' + esc(t.subject || "") + "</span>"
+    + "</div>"
+    + '<div class="gitgl2">'
     + '<span class="gitgmeta">' + esc(t.sha || "") + "</span>"
+    + '<span class="u-f1"></span>'
     + '<span class="git-tag-acts">'
     + '<button class="ghost gita" data-git-tag-push="' + _attr(t.name) + '" data-repo="' + _attr(repo)
     + '" aria-label="' + _attr("push the tag " + t.name + " to the remote")
@@ -4223,7 +4231,7 @@ function _gitGraphHtml(g) {
     + '<button class="ghost gita" data-git-tag-del="' + _attr(t.name) + '" data-repo="' + _attr(repo)
     + '" aria-label="' + _attr("delete the local tag " + t.name)
     + '" title="delete this local tag (never the remote one)">⊘</button>'
-    + "</span></div>").join("");
+    + "</span></div></div>").join("");
   const tagBar = '<div class="git-tags-bar">'
     + '<button class="ghost gita" data-git-tag-new="1" data-repo="' + _attr(repo)
     + '" aria-label="create a tag" title="create a tag at HEAD — lightweight, or annotated with a message">'
