@@ -89,5 +89,14 @@ rep = ps.advise({"turns": [turn(("RULES", "DOC")), turn(("RULEZ", "DOC"))]})
 check("advise states a verdict", "cache-busting" in rep["verdict"], rep)
 check("advise states the write policy", "volatile" in rep["write_policy"], rep)
 
+# 9. review-hardening: a volatile segment BEFORE a stable one is a bust even when the
+#    concatenated stable text is byte-identical; a trailing volatile is not.
+bad = {"segments": [seg("early", "volatile", "turn 1"),
+                    seg("rules", "stable", "RULES"), seg("retrieved", "stable", "DOC")]}
+d = ps.divergence(bad, bad)
+check("volatile before stable is moved", d["action"] == "moved" and d["cache_safe"] is False, d)
+check("the misorder names the segment", d["first_changed_segment"] == "early"
+      and d["misordered_segment"] == "early", d)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

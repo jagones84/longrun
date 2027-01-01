@@ -50,11 +50,20 @@ def _present(proposal, field):
     return True
 
 
+def _principal_name(principal):
+    """The principal's NAME: a shaped principal names it, a bare label is itself."""
+    if isinstance(principal, dict):
+        return _txt(principal.get("principal") or principal.get("id")
+                    or principal.get("name"))
+    return _txt(principal)
+
+
 def corroborate(proposal, witnesses):
     """Is the corroboration INDEPENDENT of the proposer? A proposer is not a witness.
 
-    A witness counts only when it comes from a different session than the
-    proposal's own source units. ``witnesses`` is a list of
+    A witness counts only when it comes from NEITHER the proposal's own source
+    sessions NOR its originating principal: a proposer restating itself in
+    another session is still self-corroboration. ``witnesses`` is a list of
     ``{"kind", "principal", "session", "unit"}``; ``kind`` is what the source
     calls the corroboration signal (``customer_confirmed``, ``second_session``,
     ``human``).
@@ -64,7 +73,7 @@ def corroborate(proposal, witnesses):
         token = _txt(unit if isinstance(unit, str) else (unit or {}).get("session"))
         if token:
             own_sessions.add(token)
-    proposer = _txt((proposal or {}).get("originating_principal"))
+    proposer = _principal_name((proposal or {}).get("originating_principal"))
     principal_ok, independent = [], []
     for witness in witnesses or []:
         session = _txt((witness or {}).get("session"))
@@ -72,13 +81,13 @@ def corroborate(proposal, witnesses):
         if not session and not principal:
             continue
         if session and session in own_sessions:
-            continue                                  # the same session: no evidence
-        if principal and principal == proposer and not session:
+            continue                                  # the proposer's own session
+        if principal and proposer and principal == proposer:
             continue                                  # the proposer restating itself
         if principal and principal != proposer:
-            principal_ok.append(principal or session)
+            principal_ok.append(principal)
         independent.append(session or principal)
-    return {"independent": bool(independent),
+    return {"independent": bool(independent), "count": len(independent),
             "independent_sessions": sorted(independent),
             "independent_principals": sorted(principal_ok),
             "self_corroborated": not independent}
@@ -94,6 +103,11 @@ def validate(proposal, witnesses=None, now=None):
     memory_class = _txt(proposal.get("memory_class")).lower()
     if memory_class not in CLASSES and memory_class not in AUTHORITY_CLASSES:
         return _refuse("unknown_class", "%r is not a memory class" % memory_class)
+
+    if not (proposal.get("source_units") or []):
+        return _refuse("no_evidence",
+                       "source_units is empty: a durable fact must name where it "
+                       "came from")
 
     principal = proposal.get("originating_principal") or {}
     if not isinstance(principal, dict):
@@ -120,7 +134,7 @@ def validate(proposal, witnesses=None, now=None):
                        "every corroboration source is the proposer's own session: a "
                        "proposal never corroborates itself")
 
-    scope = _txt(proposal.get("scope"))
+    scope = _txt(proposal.get("scope")).lower()
     if scope in ("", "global", "tenant", "unscoped"):
         session_units = [u for u in proposal.get("source_units") or []
                          if _txt(u if isinstance(u, str) else (u or {}).get("kind")) == "turn"]
@@ -140,13 +154,18 @@ def validate(proposal, witnesses=None, now=None):
         return _refuse("already_expired",
                        "expires %r is before now %r" % (expires, now))
 
+    may_authorize = list(proposal.get("may_authorize") or [])
+    if may_authorize:
+        return _refuse("unearned_authority",
+                       "class %r may not declare may_authorize: only an authority "
+                       "class carries the right to authorize" % memory_class)
+
     return {"format": FORMAT, "admit": True, "code": "admit",
             "memory_class": memory_class, "scope": scope,
             "corroboration": support,
             "may_inform": list(proposal.get("may_inform") or []),
-            "may_authorize": list(proposal.get("may_authorize") or []),
-            "detail": "corroborated by %d independent source(s)"
-                      % len(support["independent_sessions"] + support["independent_principals"])}
+            "may_authorize": may_authorize,
+            "detail": "corroborated by %d independent source(s)" % support["count"]}
 
 
 def promote(proposal, store, witnesses=None, now=None):
@@ -157,19 +176,22 @@ def promote(proposal, store, witnesses=None, now=None):
                 "detail": verdict["detail"]}
     entries = (store or {}).get("entries") or []
     key = _txt((proposal or {}).get("key"))
+    scope = _txt((proposal or {}).get("scope")).lower()
     supersedes = _txt((proposal or {}).get("supersedes"))
     if supersedes:
-        target = [e for e in entries if _txt((e or {}).get("id")) == supersedes]
+        target = [e for e in entries
+                  if _txt((e or {}).get("id")) == supersedes
+                  and _txt((e or {}).get("scope")).lower() == scope]
         if not target:
             return {"format": FORMAT, "action": "refuse", "code": "dangling_supersedes",
-                    "detail": "supersedes %r names no record in the store" % supersedes}
+                    "detail": "supersedes %r names no record in scope %r" % (supersedes, scope)}
         return {"format": FORMAT, "action": "supersede", "code": "supersede",
                 "target": supersedes, "detail": "replaces %r; the old record keeps its "
                                                 "history and gains superseded_by" % supersedes}
     if key:
         same = [e for e in entries
                 if _txt((e or {}).get("key")) == key
-                and _txt((e or {}).get("scope")) == _txt((proposal or {}).get("scope"))]
+                and _txt((e or {}).get("scope")).lower() == scope]
         if same:
             return {"format": FORMAT, "action": "noop", "code": "already_held",
                     "target": _txt(same[0].get("id")),

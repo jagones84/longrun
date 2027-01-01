@@ -2815,6 +2815,10 @@ def cmd_prefix_stability(args):
     from longrun.harness.checks import prefix_stability
     doc = _load_doc(args, "prefix-stability divergence|track|advise FILE.json")
     if args.action == "divergence":
+        if "previous" not in doc or "current" not in doc:
+            print("prefix-stability divergence needs both 'previous' and 'current' "
+                  "turns", file=sys.stderr)
+            sys.exit(2)
         out = prefix_stability.divergence(doc.get("previous") or {}, doc.get("current") or {})
     elif args.action == "track":
         out = prefix_stability.track(doc.get("turns") or doc)

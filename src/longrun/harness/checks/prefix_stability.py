@@ -64,6 +64,26 @@ def stable_prefix(turn):
     return "".join(_text(segment) for segment in segments(turn, STABLE))
 
 
+def misordered(turn):
+    """The first volatile segment that still has a stable segment AFTER it, or None.
+
+    The cache-safe contract puts the stable half first and the volatile tail
+    last. A volatile segment followed by a stable one reorders the real prompt
+    even when the concatenated stable text is unchanged — the cache sees a bust
+    the flat concatenation cannot. A volatile segment at the very tail is fine.
+    """
+    pending = None
+    for segment in (turn or {}).get("segments") or []:
+        if not isinstance(segment, dict):
+            continue
+        kind = _txt(segment.get("kind"))
+        if kind == VOLATILE and pending is None:
+            pending = _txt(segment.get("name")) or "volatile"
+        elif kind == STABLE and pending is not None:
+            return pending
+    return None
+
+
 def _common(a, b):
     n = min(len(a), len(b))
     i = 0
@@ -91,19 +111,23 @@ def divergence(previous, current):
     a = stable_prefix(previous)
     b = stable_prefix(current)
     keep = _common(a, b)
-    if a == b:
+    displaced = misordered(previous) or misordered(current)
+    if displaced:
+        action = "moved"          # a volatile segment sits inside the stable half
+    elif a == b:
         action = "stable"
     elif len(a) <= len(b) and b.startswith(a):
         action = "appended"
     else:
         action = "moved"
-    return {"format": FORMAT, "action": action, "preserved": a == b,
+    return {"format": FORMAT, "action": action, "preserved": a == b and not displaced,
             "cache_safe": action in CACHE_SAFE,
             "common_prefix_chars": keep, "warm_chars": keep,
             "previous_chars": len(a), "current_chars": len(b),
             "reread_chars": max(0, len(b) - keep),
             "first_divergence": None if a == b else keep,
-            "first_changed_segment": _first_change(previous, current)}
+            "first_changed_segment": displaced or _first_change(previous, current),
+            "misordered_segment": displaced}
 
 
 def track(turns):

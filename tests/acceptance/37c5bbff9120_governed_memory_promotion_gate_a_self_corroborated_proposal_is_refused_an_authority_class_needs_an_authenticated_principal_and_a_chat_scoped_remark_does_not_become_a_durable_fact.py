@@ -89,5 +89,36 @@ rep = mp.advise({"now": "2027-01-01", "witnesses": [{"session": "s-9", "principa
 check("batch counts honestly", rep["proposals"] == 2 and rep["admitted"] == 1 and rep["refused"] == 1, rep)
 check("write policy is stated", "corroboration" in rep["write_policy"], rep)
 
+# 11. review-hardening: the same PRINCIPAL in another session is still self-corroboration.
+v = mp.validate(props(key="k10"), witnesses=[{"session": "s-2", "principal": "agent:A"}])
+check("same principal in another session is self-corroboration",
+      v["admit"] is False and v["code"] == "self_corroboration", v)
+
+# 12. an empty source_units names no evidence, so the write is refused.
+v = mp.validate(props(key="k9", source_units=[]),
+                witnesses=[{"session": "s-9", "principal": "operator"}])
+check("no evidence refused", v["admit"] is False and v["code"] == "no_evidence", v)
+
+# 13. scope is case-insensitive: 'Global' is still an inflated scope.
+v = mp.validate(props(key="k11", scope="Global"),
+                witnesses=[{"session": "s-9", "principal": "operator"}])
+check("uppercase scope still inflates", v["admit"] is False and v["code"] == "scope_inflation", v)
+
+# 14. a plain fact may not claim the right to authorize.
+v = mp.validate(props(key="k12", may_authorize=["deploy"]),
+                witnesses=[{"session": "s-9", "principal": "operator"}])
+check("unearned authority refused", v["admit"] is False and v["code"] == "unearned_authority", v)
+
+# 15. a supersede aimed at a matching id in ANOTHER scope is dangling; in-scope applies.
+cross = mp.promote(props(key="k13", supersedes="e9"),
+                   {"entries": [{"id": "e9", "key": "kx", "scope": "project:other"}]},
+                   witnesses=[{"session": "s-9", "principal": "operator"}])
+check("cross-scope supersede is dangling",
+      cross["action"] == "refuse" and cross["code"] == "dangling_supersedes", cross)
+same = mp.promote(props(key="k14", supersedes="e10"),
+                  {"entries": [{"id": "e10", "key": "ky", "scope": "project:longrun"}]},
+                  witnesses=[{"session": "s-9", "principal": "operator"}])
+check("same-scope supersede applies", same["action"] == "supersede", same)
+
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)
