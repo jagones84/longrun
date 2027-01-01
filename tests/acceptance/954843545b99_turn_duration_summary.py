@@ -26,6 +26,7 @@ Deterministic: reads the sources; no server, no model, no network.
 Run: python3 tests/acceptance/954843545b99_turn_duration_summary.py
 """
 import os
+import re as _re  # noqa: E402 — module level: C6's exact-call check lives outside any function
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -134,9 +135,9 @@ check("C6 the stop label rides on the SAME persisted summary",
       # live events carry them flat). Pin the read + the push, not the exact
       # call text.
       # 2027-01-01: the call is `stopLabel(stop, goalTurn)` now (a goal turn names
-      # its verdict); the contract is that the footer renders the label through
-      # that helper, not the exact argument list.
-      "stopLabel(stop" in foot
+      # its verdict). Pin the EXACT call: a bare prefix would pass on a comment or
+      # on a dropped/renamed second argument.
+      bool(_re.search(r"stopLabel\(\s*stop\s*,\s*goalTurn\s*\)", foot))
       and "m.stop_reason || meta.stop_reason" in foot
       and 'stop_reason' in stats)
 check("C7 plan.stopped is no longer a transient chat bubble",
