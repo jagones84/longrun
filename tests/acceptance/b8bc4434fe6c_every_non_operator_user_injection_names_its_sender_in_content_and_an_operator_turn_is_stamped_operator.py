@@ -285,6 +285,15 @@ threading.Thread(target=_srv.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % _port
 SRV.chat_once = lambda *a, **k: ({"role": "assistant", "content": "ok"}, "stub:model")
 HA.chat_once = SRV.chat_once
+# 2026-01-01: the sync POST /api/chat door runs TWO model calls, not one. Besides
+# the answer (`chat_once`, stubbed above) it still calls `start_run_graph` — the
+# v0.6 model-generated write_todos planner (`taskgraph.generate_from_model` ->
+# `rllm.router_stream`). In a checkout that carries the operator's gitignored
+# `config/routing*.local.yaml` that planner resolves to a REAL, REACHABLE model
+# and blocks; a deterministic pin must declare both doubles. (The streaming door
+# dropped this planner call outright — JAG-65 — so only this path needed it.)
+_orig_srg = HA.start_run_graph
+HA.start_run_graph = lambda *a, **k: ({}, [])
 
 
 def _post(path, body):
@@ -321,6 +330,8 @@ check("H3 an operator POST /api/chat is stamped sender=='operator'",
 check("H4 ... and its content stays verbatim",
       bool(_ou) and str(_ou[0].get("content") or "").startswith("operator typed this"),
       _ou[:1])
+
+HA.start_run_graph = _orig_srg
 
 _srv.shutdown()
 _srv.server_close()
