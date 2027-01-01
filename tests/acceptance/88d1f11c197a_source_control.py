@@ -487,6 +487,14 @@ check("status: an ahead branch lists the OUTGOING commit by short sha + subject"
       st1["ahead"] == 1 and len(st1["outgoing"]) == 1
       and st1["outgoing"][0]["subject"] == "two" and st1["outgoing"][0]["short"],
       str(st1.get("outgoing")))
+for _i in range(60):
+    write(rs, "bulk.txt", "bulk %d\n" % _i)
+    G.stage(rs, ["bulk.txt"])
+    G.commit(rs, "bulk %d" % _i)
+st1big = G.status(rs)
+check("status: the OUTGOING list covers the whole ahead range (61 rows for 61 ahead, no silent cap)",
+      st1big["ahead"] == 61 and len(st1big["outgoing"]) == 61,
+      "ahead=%s rows=%s" % (st1big.get("ahead"), len(st1big.get("outgoing") or [])))
 sy = G.sync(rs)
 check("sync: pushes the outgoing commit and names the steps that ran",
       sy.get("ok") is True and sy.get("pushed") is True
