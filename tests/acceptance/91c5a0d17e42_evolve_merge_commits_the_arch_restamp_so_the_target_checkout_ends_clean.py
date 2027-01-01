@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-01 sha256=259735830a5adfda18a56f601ae6ee8863fdc75c1d74af91e47e9e26479c4638 checks=20 justification: Operator order 2027-01-01 (cut the re-stamp bureaucracy): a refresh whose only delta is the arch-stamp no longer mints a follow-up commit; config/docs.yaml always tolerated 20 commits of stamp lag. Case A no longer asserts stamp-exactness (old A3-A7); the pin keeps its original guarantee — the shared checkout ends CLEAN, content current, no merge left open. The new gate is pinned by efba366a3d6c.
 """91c5a0d17e42 — evolve.merge LANDS the arch re-stamp, so the trunk ends CLEAN.
 
 WHY (autodebug 20261231-1705): after merging agentic-metrics-rollup (cf09e641)
@@ -19,6 +20,17 @@ commits already use). This pin is the ratchet:
   B  a failing generator still aborts the merge with nothing landed;
   C  a GENERIC target gains no follow-up commit (its generator never runs);
   D  an already-up-to-date re-merge mints no commit and stays clean.
+
+2027-01-01 REPIN (operator order; justification in the REPIN-LOG): the
+operator cut the re-stamp bureaucracy — a refresh whose only delta is the
+stamp itself no longer mints a follow-up commit (the docs config always
+allowed 20 commits of lag: "refreshed after SUBSTANTIAL changes, not every
+merge"). Case A therefore no longer asserts stamp-exactness (old A3–A7);
+what this pin still guarantees is its ORIGINAL defect: the shared checkout
+ends CLEAN (A2), the inventory content is current (A8), and no merge is
+left open. The gate itself — skip under the cap, content always in, cap
+forces the stamp — is pinned by efba366a3d6c. The filename keeps its
+original slug: pin ids are stable identifiers, the log carries the change.
 
 Deterministic: no server, no model, no network. Throwaway repos under /tmp.
 Run: python3 tests/acceptance/91c5a0d17e42_evolve_merge_commits_the_arch_restamp_so_the_target_checkout_ends_clean.py
@@ -203,26 +215,24 @@ check("A2 the target checkout is CLEAN (nothing left uncommitted)",
 _mc = out.get("merge_commit") or ""
 _ac = out.get("arch_commit") or ""
 _head_sha = _head(repo)
-check("A3 the verdict reports a follow-up arch commit distinct from the merge",
-      bool(_ac) and _ac != _mc, out)
-check("A4 that follow-up commit is the target HEAD",
-      bool(_ac) and _head_sha.startswith(_ac), (_ac, _head_sha))
+check("A3 the verdict declares the stamp-only skip and mints NO arch commit",
+      bool(out.get("arch_restamp_skipped")) and not _ac, out)
+check("A4 HEAD is the merge commit itself (no follow-up on top)",
+      bool(_mc) and _head_sha.startswith(_mc), (_mc, _head_sha))
 _subj = _git(repo, "log", "-1", "--format=%s", _head_sha).stdout.strip()
-check("A5 the follow-up is a re-stamp commit naming the merge commit",
-      _subj.startswith("merge(evo): re-stamp the generated arch docs at the "
-                       "merge commit"), _subj)
+check("A5 HEAD's subject is the merge, not a re-stamp",
+      _subj.startswith("merge(evo): integrate"), _subj)
 _parents = _git(repo, "log", "-1", "--format=%P", _head_sha).stdout.split()
-_msg_parents = _git(repo, "log", "-1", "--format=%P", _mc).stdout.split() \
-    if _mc else []
-check("A6 the follow-up sits ON the real 2-parent merge commit",
-      len(_parents) == 1 and _parents[0].startswith(_mc)
-      and len(_msg_parents) == 2, (_parents, _msg_parents, _mc))
+check("A6 HEAD is the real 2-parent merge commit",
+      len(_parents) == 2, (_parents, _mc))
 _doc = _show(repo, "HEAD:docs/ARCHITECTURE.md")
 import re as _re  # noqa: E402
 _stamp = (_re.search(r"arch-stamp: commit=([0-9a-f]+)", _doc) or [None, ""])[1]
-check("A7 the committed arch-stamp names the MERGE commit (not the pre-merge tip)",
-      bool(_stamp) and _mc.startswith(_stamp) and len(_stamp) >= 7,
-      (_stamp, _mc))
+_lag = _git(repo, "rev-list", "--count", "%s..HEAD" % _stamp).stdout.strip() \
+    if _stamp else "?"
+check("A7 the committed arch-stamp lags HEAD within the tolerated 20",
+      bool(_stamp) and _lag.isdigit() and int(_lag) <= 20,
+      (_stamp, _lag))
 check("A8 the regenerated inventory still matches the merged tree (pins=2)",
       "pins=2" in _doc
       and "pins=2" in _show(repo,

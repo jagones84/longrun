@@ -2502,6 +2502,76 @@ def _drop_arch_refresh():
                 pass
 
 
+#: A stamp-only re-stamp — the regenerated docs differ from HEAD ONLY in the
+#: arch-stamp lines (the commit name and date inside them) — mints no
+#: follow-up commit while the stamp's lag stays under this cap. The docs
+#: config already declares the doctrine (config/docs.yaml: the set "is
+#: refreshed after SUBSTANTIAL changes, not every merge", threshold_commits
+#: 20); the cap is half that threshold, so a skipped stamp can never make
+#: the staleness checker fire. 2027-01-01 (operator order, bureaucracy cut):
+#: 102 of that day's 413 commits were stamp-only re-stamps — content
+#: identical, only the commit name inside the docs changed.
+_ARCH_RESTAMP_LAG_CAP = 10
+
+_STAMP_TOKEN_RES = (
+    re.compile(r"(arch-stamp:\s*commit=)[0-9a-f]{7,40}"),
+    re.compile(r"(stamp commit=)[0-9a-f]{7,40}"),
+    re.compile(r"(arch-stamp:[^\n>]*?date=)[0-9]{4}-[0-9]{2}-[0-9]{2}"),
+)
+
+
+def _stamp_normalised(text):
+    """A generated doc with its volatile arch-stamp tokens masked out."""
+    for rx in _STAMP_TOKEN_RES:
+        text = rx.sub(r"\1@", text)
+    return text
+
+
+def _arch_staged_stamp_only():
+    """True when every staged generated doc differs from HEAD only in stamps.
+
+    Both sides are read from git (HEAD blob vs index blob), never from the
+    working tree, and compared with the stamp tokens normalised: a content
+    change hiding behind a stamp change still counts as content. Any read
+    failure answers False — the doubt always lands the follow-up commit.
+    """
+    staged = _arch_staged_now()
+    if not staged:
+        return False
+    for rel in staged:
+        head = _git(["show", "HEAD:%s" % rel])
+        idx = _git(["show", ":%s" % rel])
+        if not (head["ok"] and idx["ok"]):
+            return False
+        if _stamp_normalised(head["out"] or "") != _stamp_normalised(idx["out"] or ""):
+            return False
+    return True
+
+
+def _arch_stamp_lag():
+    """Commits HEAD has advanced past the committed arch-stamp, or None.
+
+    None when no generated doc carries a readable stamp or the stamped
+    commit is not an ancestor of HEAD — the caller treats an unknown lag as
+    an unbounded one and lands the re-stamp.
+    """
+    for rel in _arch_generated_paths():
+        r = _git(["show", "HEAD:%s" % rel])
+        if not r["ok"]:
+            continue
+        m = re.search(r"arch-stamp:\s*commit=([0-9a-f]{7,40})", r["out"] or "")
+        if not m:
+            continue
+        n = _git(["rev-list", "--count", "%s..HEAD" % m.group(1)])
+        if not n["ok"]:
+            return None
+        try:
+            return int((n["out"] or "").strip())
+        except ValueError:
+            return None
+    return None
+
+
 def _run_badge_sync():
     """Run tests/badge_sync.py on the staged merge; stage README if it changed.
 
@@ -2925,6 +2995,13 @@ def merge(name, push=False):
     # stamp lags THAT commit by one — the tolerated lag (config/docs.yaml
     # threshold 20) moves one commit forward; what it removes is the DIRTY
     # shared checkout.
+    # 2027-01-01 (operator order): a refresh whose ONLY delta is the stamp
+    # itself no longer mints a commit — that was 102 of the day's 413 commits
+    # with zero content change. `_arch_staged_stamp_only` + `_arch_stamp_lag`
+    # gate the follow-up: stamp-only and lag under the cap (10, half the
+    # tolerated 20) → drop the refresh, declare `arch_restamp_skipped`; any
+    # content delta, an unknown lag, or the cap reached → the follow-up
+    # lands exactly as before.
     if _arch and _arch_files_tracked() and sha and sha != _pre_merge_head:
         _rs_msg = ("merge(evo): re-stamp the generated arch docs at the merge commit %s"
                    "\n\nExperiment: %s\nChange: arch inventory regenerated at %s (its"
@@ -2937,17 +3014,30 @@ def merge(name, push=False):
             _drop_arch_refresh()
             out["arch_restamp_error"] = _rs_detail
         elif _rs_staged:
-            # an explicit pathspec: the follow-up commits the re-stamped docs and
-            # NEVER sweeps something else a caller happened to have staged.
-            _rs = _git(["commit", "-m", _rs_msg, "--"] + _rs_staged)
-            if _rs["ok"]:
-                out["arch_commit"] = _head_sha()[:12]
-            else:
-                # a refused follow-up must never leave the docs dirty: drop the
-                # refresh and keep the merge's own (lagging) stamp, saying why
+            _lag = _arch_stamp_lag()
+            if (_lag is not None and _lag < _ARCH_RESTAMP_LAG_CAP
+                    and _arch_staged_stamp_only()):
+                # STAMP-ONLY refresh, lag inside tolerance: no follow-up
+                # commit. The refresh is dropped (checkout stays clean) and
+                # the skip is declared on the result; the next content
+                # change — or the lag reaching the cap — lands the stamp.
                 _drop_arch_refresh()
-                out["arch_restamp_error"] = ((_rs["err"] or _rs["out"]
-                                              or "git commit failed").strip()[-300:])
+                out["arch_restamp_skipped"] = (
+                    "stamp-only refresh dropped (no content change); the "
+                    "arch-stamp lags %d commit(s), cap %d of the tolerated 20"
+                    % (_lag, _ARCH_RESTAMP_LAG_CAP))
+            else:
+                # an explicit pathspec: the follow-up commits the re-stamped docs and
+                # NEVER sweeps something else a caller happened to have staged.
+                _rs = _git(["commit", "-m", _rs_msg, "--"] + _rs_staged)
+                if _rs["ok"]:
+                    out["arch_commit"] = _head_sha()[:12]
+                else:
+                    # a refused follow-up must never leave the docs dirty: drop the
+                    # refresh and keep the merge's own (lagging) stamp, saying why
+                    _drop_arch_refresh()
+                    out["arch_restamp_error"] = ((_rs["err"] or _rs["out"]
+                                                  or "git commit failed").strip()[-300:])
     if _acked:
         out["deletion_ack"] = sorted(_acked)
     if _badge_out:
