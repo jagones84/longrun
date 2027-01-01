@@ -938,8 +938,12 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
         from longrun.harness.checks.autodebug_register import FAILURE_MODES as _FM
         if mode not in _FM:
             mode = "other"
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception:  # noqa: BLE001 — fail closed against the known enum
+        if mode not in ("step_repetition", "reasoning_action_mismatch",
+                        "unaware_of_termination", "premature_verification",
+                        "incomplete_verification", "incorrect_verification",
+                        "tool_error", "environment", "other", "unknown"):
+            mode = "other"
     try:
         import time as _time
         from longrun.util import paths as _paths
@@ -5945,6 +5949,10 @@ def _apply_chat_batch(sess, act, on_event, av02, node=None, after=None, hist=Non
     # naming the item index and the correct shape; nothing runs.
     _raw_items = batch_items(act)
     for _idx, _it in enumerate(_raw_items):
+        if not isinstance(_it, dict):
+            return ("Batch REFUSED: item %d is not an object (%s) — nothing ran. "
+                    "Each call must be {\"action\":\"tool\",\"tool\":\"<name>\",\"args\":{...}}."
+                    % (_idx, type(_it).__name__))
         _nm = str(_it.get("tool") or _it.get("action") or "").strip()
         if (_nm in HARNESS_ACTION_NAMES and _nm != "subagent"
                 and not _chat_tool_call(_it, av02)):

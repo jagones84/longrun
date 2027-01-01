@@ -117,8 +117,8 @@ def verdict(paths, data_dir=None, now=None, ttl_secs=DEFAULT_TTL_SECS):
     if want <= covered_any and not want <= covered:
         return False, (
             "visual-artifact commit BLOCKED: evidence rows cover %s but name NO "
-            "viewer — that is a record that NOBODY watched the render. Configure a "
-            "vision model (`routing.vision_model`) and re-run "
+            "viewer for part of the change — the uncovered part was NOT watched. Configure a "
+            "vision model (pin `roles.vision` in config/routing.yaml) and re-run "
             "`python3 -m longrun.harness.execution.visual_verify`."
             % ", ".join(sorted(want)))
     if not want <= covered:
@@ -133,8 +133,8 @@ def verdict(paths, data_dir=None, now=None, ttl_secs=DEFAULT_TTL_SECS):
     if not str(best.get("viewer") or "").strip():
         return False, (
             "visual-artifact commit BLOCKED: an evidence row covers %s but names NO "
-            "viewer — that is a record that NOBODY watched the render. Configure a "
-            "vision model (`routing.vision_model`) and re-run "
+            "viewer for part of the change — the uncovered part was NOT watched. Configure a "
+            "vision model (pin `roles.vision` in config/routing.yaml) and re-run "
             "`python3 -m longrun.harness.execution.visual_verify`."
             % ", ".join(sorted(want)))
     return True, ("visual evidence by %s at %s covers %s"

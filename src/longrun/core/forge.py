@@ -1423,8 +1423,8 @@ def cmd_autodebug(args):
                   "verified (pending/refuted) — the close is not evidence-gated"
                   % pred_open, file=sys.stderr)
         if bad_mode:
-            print("strict: %d entry(ies) carry a failure_mode outside the register's FIXED "
-                  "enum — use one of: " + ", ".join(__import__("longrun.harness.checks.autodebug_register", fromlist=["FAILURE_MODES"]).FAILURE_MODES) % bad_mode, file=sys.stderr)
+            print(("strict: %d entry(ies) carry a failure_mode outside the register's FIXED "
+                  "enum — use one of: ") % bad_mode + ", ".join(__import__("longrun.harness.checks.autodebug_register", fromlist=["FAILURE_MODES"]).FAILURE_MODES), file=sys.stderr)
         sys.exit(1)
     return 0
 

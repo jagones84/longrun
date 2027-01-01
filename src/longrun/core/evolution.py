@@ -2065,16 +2065,24 @@ def abandon(name):
     branch = EVO_PREFIX + n
     if not _branch_exists(branch):
         return {"ok": False, "error": "unknown experiment %r" % n}
+    # Fail-closed (janitor review): judge unmerged commits BEFORE removing
+    # anything; any git failure or a detached HEAD refuses the abandon.
+    _mb_r = _git(["rev-parse", "--abbrev-ref", "HEAD"])
+    _mb = (_mb_r.get("out") or "").strip()
+    if not _mb_r.get("ok") or not _mb or _mb == "HEAD":
+        return {"ok": False, "error": "abandon refused: cannot determine the current branch to judge unmerged commits (fail-closed)"}
+    _cnt_r = _git(["rev-list", "--count", "%s..%s" % (_mb, branch)])
+    _unmerged = (_cnt_r.get("out") or "").strip()
+    if not _cnt_r.get("ok") or not _unmerged.isdigit():
+        return {"ok": False, "error": "abandon refused: rev-list %s..%s failed (fail-closed)" % (_mb, branch)}
+    if int(_unmerged) > 0:
+        return {"ok": False, "error": "abandon refused: branch %r has %s unmerged commit(s) not reachable from %s" % (branch, _unmerged, _mb)}
     path = _worktree_path(n)
     wt = _worktree_map()
     if wt.get(branch):
         _git(["worktree", "remove", "--force", wt[branch]])
         from longrun.core import repogit as _repogit
         _repogit.owner_forget(wt[branch])    # the tree is gone: drop its owner row
-    _mb = _git(["rev-parse", "--abbrev-ref", "HEAD"])["out"].strip()
-    _unmerged = _git(["rev-list", "--count", "%s..%s" % (_mb, branch)])["out"].strip() if _mb else ""
-    if _unmerged.isdigit() and int(_unmerged) > 0:
-        return {"ok": False, "error": "abandon refused: branch %r has %s unmerged commit(s) not reachable from %s" % (branch, _unmerged, _mb)}
     db = _git(["branch", "-D", branch])
     if not db["ok"]:
         return {"ok": False, "error": db["err"] or "could not delete the branch"}
