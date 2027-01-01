@@ -2169,7 +2169,8 @@ class JobRegistry:
             # under ids that already exist (J8.1.1), and a re-dispatch must not
             # drop the subjobs a previous pass recorded.
             def _merge_subs(j, _subs=subs, _decl=declared):
-                receipts.merge_plan_subjobs(j, _subs)
+                _subs = receipts.open_rows_kept(j.setdefault("subjobs", {}), _subs)
+                j.setdefault("subjobs", {}).update(_subs)
                 j["declared_deps"] = _decl
             self._update(jid, _merge_subs)
             self._announce_delegation(sessions.get(coord) if _coord_mode else None, jid, roster, subs)
@@ -2972,7 +2973,6 @@ class JobRegistry:
                        "`STATUS: DONE`, or `STATUS: BLOCKED: <why>` if it is truly impossible."
                        % (sub_id or "-", reason or "incomplete"))
         if deferred:
-            # Parked is open (receipt stays): boot continues the same turn, once.
             if sub_id and (turn_parked or _drain_requested()):
                 receipts.subjob_transition(jid, sub_id, "parked",
                                            "turn parked at shutdown boundary")

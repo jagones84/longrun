@@ -325,23 +325,30 @@ def boot_parked_subjobs(job, sessions):
     return parked
 
 
-def merge_plan_subjobs(job, subs):
-    """Merge freshly minted plan subjobs into a job row, preserving an OPEN entity.
+def open_rows_kept(cur, subs):
+    """The freshly minted rows safe to merge: an OPEN existing row IS the entity.
 
     A re-dispatch mints fresh `pending` rows for the same subjob ids. An existing
-    row that is still in a non-terminal state IS the entity (delivered/working/
-    parked/waiting) and keeps its durable state — replacing it with `pending`
-    would erase a park and re-open a delivered unit (mandate 2027-01-01). A
-    terminal row is replaced, so a genuine re-run of a finished job still runs.
+    row that is still in a non-terminal state (delivered/working/parked/waiting)
+    keeps its durable state — replacing it with `pending` would erase a park and
+    re-open a delivered unit (mandate 2027-01-01). A terminal row is replaced, so
+    a genuine re-run of a finished job still runs.
     """
-    cur = job.setdefault("subjobs", {})
+    out = {}
     for sub_id, row in (subs or {}).items():
-        old = cur.get(sub_id)
+        old = (cur or {}).get(sub_id)
         if isinstance(old, dict):
             st = _RAW_TO_STATE.get(str(old.get("status") or ""), "")
             if st in STATE_OPEN:
                 continue
-        cur[sub_id] = row
+        out[sub_id] = row
+    return out
+
+
+def merge_plan_subjobs(job, subs):
+    """Merge plan subjobs into a job row without clobbering an OPEN entity."""
+    cur = job.setdefault("subjobs", {})
+    cur.update(open_rows_kept(cur, subs))
 
 
 def watch_parked_subjob(jid, aid, sid, sub_id):
