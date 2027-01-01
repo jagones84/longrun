@@ -189,9 +189,16 @@ check("D5 the view's run result is the REAL text",
       VIEW["runs"]["A88"]["result"] == BRIEF)
 check("D6 the STORE is untouched (the runner still reads the real data)",
       RAW["subjobs"]["J30.3"]["assignment"] == DSML and RAW["runs"]["A88"]["result"] == DSML)
+# 2027-01-01: `ab0d5fc8` moved the overlay read-model out of jobs.py and wrapped
+# the projection as `readable_job(live_overlay(j))` (list) and
+# `readable_job(live_overlay(job))` (detail). The CONTRACT is unchanged — every
+# list/detail row passes through readable_job — so pin the projection call, not
+# the pre-wrap literal `readable_job(j)`.
+_jobs_src = read("src", "longrun", "orchestrate/jobs.py")
 check("D7 list() and detail() print through the view",
-      "readable_job(j)" in read("src", "longrun", "orchestrate/jobs.py")
-      and "readable_text(s.get(\"assignment\"))" in read("src", "longrun", "orchestrate/jobs.py"))
+      _jobs_src.count("readable_job(") >= 2
+      and "readable_job(live_overlay(" in _jobs_src
+      and "readable_text(s.get(\"assignment\"))" in _jobs_src)
 check("D8 one recovery helper in the text layer",
       "def markup_text(text)" in read("src", "longrun", "util/textkit.py")
       and "markup_text(text) or" in read("src", "longrun", "orchestrate/jobs.py"))
