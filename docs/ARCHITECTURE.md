@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=09f3ce3a date=2027-01-01 -->
+<!-- arch-stamp: commit=1e4f3df1 date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -1890,6 +1890,16 @@ world-touching → configured **shell sandbox** (`docker`, `bwrap`, `nsjail`, or
 operator-selected `none`). This is not whole-agent confinement. Hard-denied patterns
 (`rm -rf /`, `mkfs`, `git push`, …) are blocked even with approval.
 
+**Harmless redirects are neutralised before the hard-deny match, not narrowed out of it**
+(2027-01-01). The hard-deny arms walk the whole command line (`[^\n]*`), which is what
+makes them strong against `$(…)`/quote tricks — but it also paired a `>` from one segment
+with a protected path in a later one, so a plain `2>/dev/null` read raised a false
+positive. `_neutralise_harmless_redirects` (in `tools/registry.py`) strips ONLY harmless
+redirects before matching (`_HARMLESS_REDIRECT`: an optional `\d+` or `&` prefix, then `>`
+or `>>`, then `/dev/null`, `&<digit>` or `&-` — i.e. `2>/dev/null`, `&>/dev/null`,
+`2>&1`, `>&2`, `2>&-`, and their `>>` forms); a redirect whose target is a real path is
+NEVER stripped, so a write INTO a protected path still trips the arm.
+
 The gitevolve guard (`scripts/hooks/guard_git.py`) resolves the checkout a git invocation
 names — `-C` (separate or attached) and `--work-tree`/`--git-dir` — so a write inside a
 linked worktree is allowed; a value it cannot read statically (shell variable, command
@@ -2226,6 +2236,14 @@ Regenerate with `node <archify>/bin/archify.mjs finalize <type>
 workflow), passing the profile the candidate declares; then re-export the image
 with `node <archify>/bin/export-svg.mjs docs/diagrams/longrun-architecture.html
 docs/diagrams/architecture.svg auto` (the self-theming variant).
+
+**A citation must resolve to something real, and a registered tool name is not a missing
+file** (2027-01-01). The honesty gate (`plan/artifacts.py`) checks a cited path against
+the checkout — but it must not flag a dotted TOOL name: `_is_registered_tool` skips
+tokens the registry knows (`git.log`, `cost.status`, …) and `_exists_under_data_dir`
+resolves a `data/…`-style citation against the DATA home (`LONGRUN_DATA_DIR` env-first,
+realpath-normalised and confined with `commonpath` so a `../` token can never escape it)
+before calling it missing. Pin `d9c3df5d1a72`.
 
 **`skills.audit` reports link health** (2027-01-01). Alongside the duplicate/description/
 oversize census it answers `broken` symlinks and `loops` in the skill library
