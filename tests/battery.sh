@@ -48,6 +48,46 @@ if [ "${LONGRUN_BATTERY_NICED:-0}" != "1" ]; then
   LONGRUN_BATTERY_NICED=1 exec nice -n "$_NICE" $_IONICE bash "$SELF" "$@"
 fi
 
+# TREE-BOUND REUSE (2027-01-01, agent-churn diagnosis): a completed run
+# that measured THIS exact tree with THIS exact selection is replayed,
+# not re-run. Provenance alone did not stop the waste (31 launches ->
+# 6 summaries on 2027-01-01; reds from moved trees cost archaeology).
+# The selection key covers every env flag that changes what runs; it
+# is stamped into the summary as sel= and legacy runs (no sel) never
+# reuse. Dirty trees, moved trees, LONGRUN_BATTERY_NO_REUSE=1 and
+# DRYRUN always run fresh. Decision: tests/battery_reuse.py (pin
+# e79f10bd7a49). The fast path below replays WITHOUT contending for
+# the host lock; _battery_reuse_try is re-invoked after the lock.
+SEL_SRC="full=${LONGRUN_BATTERY_FULL:-0}|tests=${LONGRUN_BATTERY_TESTS:-all}|ui=${LONGRUN_BATTERY_UI:-1}|workers=${LONGRUN_BATTERY_WORKERS:-1}"
+SEL_KEY="$(printf '%s' "$SEL_SRC" | md5sum | cut -d' ' -f1)"
+_battery_reuse_try() {
+  [ "${LONGRUN_BATTERY_NO_REUSE:-0}" = "1" ] && return 1
+  [ "${LONGRUN_BATTERY_DRYRUN:-0}" = "1" ] && return 1
+  local _line _dir _fail _summary _pass _total _crash
+  _line="$(python3 "$ROOT/tests/battery_reuse.py" "$ROOT/tests/results" "$1" "$2" 2>/dev/null || true)"
+  [ -n "$_line" ] || return 1
+  _dir="${_line%%$'\t'*}"
+  _fail="${_line##*$'\t'}"
+  _summary="$(head -1 "$_dir/summary.txt" 2>/dev/null)"
+  _pass="$(printf '%s' "$_summary" | sed -n 's/.* pass=\([0-9]*\).*/\1/p')"
+  _total="$(printf '%s' "$_summary" | sed -n 's/.* total=\([0-9]*\).*/\1/p')"
+  _crash="$(printf '%s' "$_summary" | sed -n 's/.* crashes=\([0-9]*\).*/\1/p')"
+  if [ -n "${RDIR:-}" ] && [ -d "$RDIR" ]; then rmdir "$RDIR/failures" "$RDIR" 2>/dev/null || true; fi
+  echo "=== battery: REUSED completed run $_dir — tree $1 unchanged, selection identical (LONGRUN_BATTERY_NO_REUSE=1 forces a fresh run) ==="
+  if [ "${_fail:-0}" -eq 0 ]; then
+    echo "=== battery: $_pass/$_total GREEN ==="
+  else
+    echo "=== battery: $_pass/$_total FAIL=$_fail$([ "${_crash:-0}" -gt 0 ] && echo " · $_crash CRASHED") ==="
+    ls "$_dir/failures" 2>/dev/null | sed 's/\.log$//' | head -20 | sed 's/^/  FAIL: /'
+  fi
+  echo "$_summary"
+  echo "results dir:  $_dir (reused)"
+  exit "$_fail"
+}
+EARLY_TREE="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+[ -n "$(git status --porcelain 2>/dev/null | head -1)" ] && EARLY_TREE="$EARLY_TREE+dirty"
+_battery_reuse_try "$EARLY_TREE" "$SEL_KEY" || true
+
 # ------------------------------------------------------------- host lock ------
 # At most ONE battery per HOST, across every worktree and every caller (CLI,
 # tools/promoted/test.py, an agent). flock is held open on fd 9 for the life of the
@@ -104,6 +144,14 @@ TREE_SHA="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain 2>/dev/null | head -1)" ]; then
   TREE_SHA="$TREE_SHA+dirty"
 fi
+
+# TREE-BOUND REUSE (2027-01-01, agent-churn diagnosis): the gate proper.
+# A completed run that measured THIS exact tree with THIS exact
+# selection is replayed, not re-run (the fast path before the host
+# lock is above; this re-check covers the queued case, where the run
+# ahead of us in the lock may have just produced the result).
+# Decision: tests/battery_reuse.py, pin e79f10bd7a49.
+_battery_reuse_try "$TREE_SHA" "$SEL_KEY" || true
 
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sf-battery-XXXXXX")"
@@ -551,9 +599,9 @@ MODE="full"
 TREE_SHA_END="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 TREE_END_FIELD=""
 [ "$TREE_SHA_END" != "${TREE_SHA%+dirty}" ] && TREE_END_FIELD=" tree_end=$TREE_SHA_END"
-printf 'date=%s mode=%s pass=%s total=%s fail=%s crashes=%s tests=%s load1=%s tree=%s%s gate_fail=%s quarantine_fail=%s quarantine_total=%s\n' \
+printf 'date=%s mode=%s pass=%s total=%s fail=%s crashes=%s tests=%s load1=%s tree=%s%s sel=%s gate_fail=%s quarantine_fail=%s quarantine_total=%s\n' \
   "$(date -u +%FT%TZ)" "$MODE" "$pass" "$total" "$fail" "$crashes" "${ONLY:-all}" "$LOAD1" \
-  "$TREE_SHA" "$TREE_END_FIELD" "$fail" "$qfail" "$qtotal" \
+  "$TREE_SHA" "$TREE_END_FIELD" "$SEL_KEY" "$fail" "$qfail" "$qtotal" \
   > "$STAMP_DIR/battery-last-run.txt"
 if [ "$MODE" = "full" ]; then
   cp "$STAMP_DIR/battery-last-run.txt" "$STAMP_DIR/battery-last-full.txt"

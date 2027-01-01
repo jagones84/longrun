@@ -247,6 +247,11 @@ have actually broken.
 - Reload reconstructs the FULL turn (cards + injects + replies + nodes), nothing hidden.
 - No 404s for "not yet created" graph endpoints; no polling a deleted session.
 - Switching sessions never interrupts a running turn and never bleeds state.
+- Battery results are tree-bound and reused: a completed run whose summary records the
+  same clean tree, the same selection (`sel=`) and no `tree_end` is replayed by
+  `tests/battery.sh` instead of re-run (decision: `tests/battery_reuse.py`, pin
+  e79f10bd7a49). Dirty trees, moved trees and `LONGRUN_BATTERY_NO_REUSE=1` always
+  run fresh; a red is only adjudicable against the tree named in its summary.
 
 ---
 
