@@ -31,6 +31,130 @@ DISPATCH_KEEP = 2000
 
 _LOCK = threading.Lock()
 
+# ---- the ONE subjob state machine (2027-01-01, one-entity-one-state) ----------
+#
+# A subjob is ONE entity that lives across the job engine, the session turn, the
+# delivery doors and `delegate.status`. Its life is ONE durable state machine on
+# its own row in the job store (`jobs.json` subjob record), NEVER derived from a
+# private timer or a process-local copy:
+#
+#     delivered -> working <-> parked | waiting -> done | failed (terminal)
+#
+# A suspension (park / wait) is a STATE, never a closure. Every transition is
+# written through `subjob_transition` (the ONE writer) and appended to the row's
+# `transitions` history, so the next reader sees HOW the entity got here.
+STATE_DELIVERED = "delivered"
+STATE_WORKING = "working"
+STATE_PARKED = "parked"
+STATE_WAITING = "waiting"
+STATE_DONE = "done"
+STATE_FAILED = "failed"
+STATE_TERMINAL = (STATE_DONE, STATE_FAILED)
+STATE_OPEN = (STATE_DELIVERED, STATE_WORKING, STATE_PARKED, STATE_WAITING)
+
+#: Legacy raw status values kept on the row (UI, existing pins) -> canonical state.
+_RAW_TO_STATE = {
+    "pending": STATE_DELIVERED, "delivered": STATE_DELIVERED,
+    "running": STATE_WORKING, "working": STATE_WORKING, "retrying": STATE_WORKING,
+    "parked": STATE_PARKED, "waiting": STATE_WAITING,
+    "done": STATE_DONE, "failed": STATE_FAILED,
+}
+#: Canonical state -> the raw value stored on the durable row.
+_STATE_TO_RAW = {
+    STATE_DELIVERED: "pending", STATE_WORKING: "running",
+    STATE_PARKED: "parked", STATE_WAITING: "waiting",
+    STATE_DONE: "done", STATE_FAILED: "failed",
+}
+#: Bound on the per-subjob transition history.
+TRANSITIONS_KEEP = 60
+
+
+def _raw_subjob(jid, sub_id):
+    """The durable subjob row for `(jid, sub_id)`, or ``{}`` (never raises)."""
+    if not jid or not sub_id:
+        return {}
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        job = _jobs.JOBS.get(jid) or {}
+        row = (job.get("subjobs") or {}).get(sub_id) or {}
+        return row if isinstance(row, dict) else {}
+    except Exception:  # noqa: BLE001 — an unreadable store is "no row"
+        return {}
+
+
+def subjob_state(jid, sub_id):
+    """The canonical state of `(jid, sub_id)` read from the durable row, or ``""``."""
+    raw = str(_raw_subjob(jid, sub_id).get("status") or "")
+    return _RAW_TO_STATE.get(raw, raw)
+
+
+def subjob_snapshot(jid, sub_id):
+    """A copy of the durable subjob row (state, result, error, ended, ...) or ``{}``."""
+    return dict(_raw_subjob(jid, sub_id))
+
+
+def apply_transition(row, state, event="", **fields):
+    """Pure: apply ONE transition to a subjob row dict in place; return canonical state.
+
+    The single transition rule (mandate 2027-01-01): used by `subjob_transition`
+    (the durable writer) and by store-holders that already own a locked record
+    (the boot reconcile mutates its loaded copy and saves once). One rule, no
+    second implementation.
+    """
+    canonical = _RAW_TO_STATE.get(str(state or ""), str(state or ""))
+    raw = _STATE_TO_RAW.get(canonical, str(state or ""))
+    if not isinstance(row, dict) or not raw:
+        return ""
+    now = round(time.time(), 3)
+    row["status"] = raw
+    for k, v in (fields or {}).items():
+        row[k] = v
+    rec = {"ts": now, "state": canonical}
+    if event:
+        rec["event"] = str(event)
+    hist = row.get("transitions")
+    if not isinstance(hist, list):
+        hist = []
+    hist.append(rec)
+    row["transitions"] = hist[-TRANSITIONS_KEEP:]
+    if canonical in STATE_TERMINAL and not row.get("ended"):
+        row["ended"] = now
+    return canonical
+
+
+def subjob_transition(jid, sub_id, state, event="", **fields):
+    """Record ONE state transition on the subjob's durable row; return the new state.
+
+    The ONE writer of a subjob's lifecycle (mandate 2027-01-01): the job engine,
+    the delivery doors and the boot reconcile all call here, so every component
+    reads the same transitions. `state` accepts the canonical name or the legacy
+    raw value (`done`, `failed`, `running`, `parked`, ...); the raw value stays on
+    the row for existing readers while the append-only `transitions` list keeps
+    the history. Never raises; returns ``""`` when the row does not exist.
+    """
+    if not jid or not sub_id:
+        return ""
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        out = {"state": ""}
+
+        def _fn(j):
+            s = (j.get("subjobs") or {}).get(sub_id)
+            if not isinstance(s, dict):
+                return
+            out["state"] = apply_transition(s, state, event, **fields)
+        _jobs.JOBS._update(jid, _fn)
+        if out["state"]:
+            try:
+                from longrun.core.events import publish as _publish
+                _publish("job.subjob.state", job=jid, subjob=sub_id,
+                         state=out["state"], event=str(event or ""))
+            except Exception:  # noqa: BLE001 — the event is observability, not control
+                pass
+        return out["state"]
+    except Exception:  # noqa: BLE001 — a transition write must never break a turn
+        return ""
+
 
 def _pid_alive(pid):
     """True when process `pid` still exists (an unknown pid keeps its receipt)."""
@@ -97,12 +221,13 @@ def receipt_is_live(rec):
 
 
 def subjob_is_open(jid, sub_id):
-    """True while the subjob is DELIVERED and not terminal — the idempotency gate.
+    """True while the subjob is in ANY non-terminal state — the idempotency gate.
 
     Read from the DURABLE job record, never process memory, so the answer is the
-    same before and after a restart: `pending`/`running`/`retrying` are open, a
-    terminal `done`/`failed` is not. An unknown job or subjob is NOT open — there is
-    nothing in flight to protect, so the delivery proceeds.
+    same before and after a restart: `delivered`/`working` (incl. `retrying`),
+    `parked` and `waiting` are open; a terminal `done`/`failed` is not. An
+    unknown job or subjob is NOT open — there is nothing in flight to protect, so
+    the delivery proceeds.
     """
     if not jid or not sub_id:
         return False
@@ -112,21 +237,31 @@ def subjob_is_open(jid, sub_id):
     except Exception:  # noqa: BLE001 — an unreadable store is "not open"
         return False
     sub = (job.get("subjobs") or {}).get(sub_id) or {}
-    return str(sub.get("status") or "") in ("pending", "running", "retrying")
+    return _RAW_TO_STATE.get(str(sub.get("status") or ""), "") in STATE_OPEN
 
 
 def claim_delivery_once(jid, sub_id, attempt=1):
     """The ONE gate every door runs BEFORE delivering a subjob unit; ``(owned, receipt)``.
 
-    ``owned=False`` means the unit was ALREADY delivered and is still OPEN — the
-    caller must deliver NOTHING and publish a `job.subjob.duplicate`. A terminal or
-    unknown subjob is always claimable, so an attempt after a real ending is a NEW
-    unit, never a false duplicate; that distinguishes "open" from "already handed
-    over", which a bare status read cannot. Never raises.
+    ``owned=False`` means the unit was ALREADY delivered and is still non-terminal
+    — the caller must deliver NOTHING and publish a `job.subjob.duplicate`. The
+    receipt lives as long as the SUBJOB, not as long as the owning process/turn
+    (mandate 2027-01-01): once a unit has a durable receipt, a redelivery of that
+    unit is a no-op from ANY door while the subjob stays open — even after the
+    claimant's pid died (a restart reaping a live claim used to re-deliver the
+    same open subjob, exemplar J34.1 delivered 9 times in 32 minutes). A fresh
+    unit of an OPEN subjob is still claimable through its own `attempt` (a real
+    new attempt), and a terminal or unknown subjob is always claimable so work
+    after a real ending is a NEW unit, never a false duplicate. Never raises.
     """
     if not sub_id:
         return True, {}
     if subjob_is_open(jid, sub_id):
+        rec = delivery_receipt(jid, sub_id, attempt)
+        if rec:
+            # The durable receipt outlives its owner: the subjob is still open,
+            # this unit was already delivered — no-op with the original receipt.
+            return False, rec
         return claim_delivery(jid, sub_id, attempt)
     return True, delivery_receipt(jid, sub_id, attempt)
 
@@ -177,8 +312,10 @@ def subjob_units(aid):
                             on = "tool %s" % _pt.get("tool")
                     except Exception:  # noqa: BLE001 — no checkpoint is "on nothing"
                         on = ""
+                _raw = str(sub.get("status") or "")
                 out.append({"job": jid, "subjob": sub_id,
-                            "status": str(sub.get("status") or ""),
+                            "status": _raw,
+                            "state": _RAW_TO_STATE.get(_raw, _raw),
                             "attempt": sub.get("attempt"),
                             "session": sid, "since": sub.get("started"),
                             "ended": sub.get("ended"), "on": on})

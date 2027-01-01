@@ -728,8 +728,19 @@ def _continue_turnstate(sid, state):
         if not failed and not _resumed_goal and _resumed_sess is not None:
             try:
                 from longrun.core import httpapi as _httpapi
+                # The resumed close is THIS turn's close: pass the turn's real
+                # start (the durable checkpoint origin) so REMAINS reconciliation
+                # reads THIS turn's journal rows. Without it the resumed path
+                # re-scanned the last 600 journal rows as if they were today's
+                # failures — the recurring-voice generator (one-entity-one-state).
+                _since = None
+                try:
+                    _since = float((state or {}).get("started_ts")
+                                   or (state or {}).get("ts") or 0) or None
+                except (TypeError, ValueError):
+                    _since = None
                 _httpapi.continue_remains_after_turn(
-                    _resumed_sess, result=_resumed_result)
+                    _resumed_sess, result=_resumed_result, since=_since)
             except Exception:  # noqa: BLE001
                 pass
 

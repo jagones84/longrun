@@ -71,6 +71,17 @@ def _drain_requested():
         return False
 
 
+def _turn_parked(sid):
+    """True when the child's durable turn checkpoint says PARKED (a suspension)."""
+    if not sid:
+        return False
+    try:
+        from longrun.core import turnstate as _turnstate
+        return str((_turnstate.load(sid) or {}).get("state") or "") == "parked"
+    except Exception:  # noqa: BLE001 — no checkpoint is "not parked"
+        return False
+
+
 # 1ff7d486083f: team-job policy (config/jobs.yaml). Missing file / bad value = shipped
 # defaults, so an old checkout keeps working untouched.
 JOBS_YAML = os.path.join(REPO, "config", "jobs.yaml")
@@ -1588,8 +1599,29 @@ class JobRegistry:
                 job["resumed_after_restart"] = {"at": now,
                                                 "reason": INTERRUPTED_BY_RESTART}
                 revived = set()
+                # A subjob whose child turn PARKED is a SUSPENSION, not a closure
+                # (mandate 2027-01-01): the state stays `parked`, its receipt stays,
+                # no new delivery is ever made — the parked turn is continued by
+                # boot's `inflight.recover` and `_one_parked` concludes it ONCE.
+                _sessions = self._live_sessions(job) or {}
+                parked_agents = set()
+                for _sub_id, sub in (job.get("subjobs") or {}).items():
+                    if not isinstance(sub, dict):
+                        continue
+                    _aid = str(sub.get("agent") or "")
+                    _st = str(sub.get("status") or "")
+                    _sid_sub = _sessions.get(_aid) or ""
+                    if _st == "parked" or (
+                            _st in ("running", "retrying", "delivered", "pending")
+                            and _turn_parked(_sid_sub)):
+                        receipts.apply_transition(
+                            sub, "parked",
+                            "boot: parked child continues (no redelivery)")
+                        parked_agents.add(_aid)
                 for aid, run in (job.get("runs") or {}).items():
                     if not isinstance(run, dict):
+                        continue
+                    if str(aid) in parked_agents:
                         continue
                     state = str(run.get("state") or "")
                     if state == "running" or (
@@ -1599,25 +1631,29 @@ class JobRegistry:
                                     "started": now,
                                     "resumed_after_restart": now})
                         revived.add(str(aid))
-                for sub in (job.get("subjobs") or {}).values():
+                for _sub_id, sub in (job.get("subjobs") or {}).items():
                     if not isinstance(sub, dict):
+                        continue
+                    if str(sub.get("agent") or "") in parked_agents:
                         continue
                     st = str(sub.get("status") or "")
                     if st in ("running", "retrying") or (
                             st == "failed"
                             and str(sub.get("error") or "") == INTERRUPTED_BY_RESTART):
-                        sub.update({"status": "pending", "error": "", "ended": None,
-                                    "resumed_after_restart": now})
+                        receipts.apply_transition(
+                            sub, "delivered", "boot re-arm", error="", ended=None,
+                            resumed_after_restart=now)
                         if sub.get("agent"):
                             revived.add(str(sub.get("agent")))
                 # The re-dispatched job OWNS its workers' next turn: a stale
                 # session checkpoint (or inflight cursor) for one of those
                 # sessions would make boot's `inflight.recover()` resume the SAME
                 # work a second time. One delivery per interruption, never two.
+                # A PARKED child is the opposite: its checkpoint is kept so boot's
+                # recovery continues the very turn that suspended.
                 try:
                     from longrun.core import inflight as _inflight
                     from longrun.core import turnstate as _turnstate
-                    _sessions = self._live_sessions(job) or {}
                     for _aid in revived:
                         _sid = _sessions.get(_aid)
                         if _sid:
@@ -2477,9 +2513,8 @@ class JobRegistry:
         def _fail(aid, reason):
             sub = _sub_of(aid)
             if sub:
-                self._sub_update(jid, sub["id"],
-                                 {"status": "failed", "error": reason,
-                                  "ended": round(time.time(), 3)})
+                receipts.subjob_transition(jid, sub["id"], "failed", "scheduler",
+                                           error=reason)
 
         running = []        # [(thread, aid)] in launch order
         while True:
@@ -2508,6 +2543,19 @@ class JobRegistry:
                 if len(running) >= cap:
                     break
                 sub = _sub_of(aid)
+                # A PARKED subjob is a suspension, not a closure: no new delivery,
+                # no retry — a watcher reads the child's durable state and concludes
+                # the subjob ONCE when the continued turn ends.
+                _row = (((self.get(jid) or {}).get("subjobs") or {})
+                        .get(str((sub or {}).get("id") or "")) or {})
+                if str(_row.get("status") or "") == "parked":
+                    t = threading.Thread(
+                        target=self._one_parked,
+                        args=(jid, aid, sessions.get(aid), (sub or {}).get("id")),
+                        daemon=True)
+                    t.start()
+                    running.append((t, aid))
+                    continue
                 mine = ((sub or {}).get("assignment")
                         or (self._assignment_for(plan, aid) if plan else "")
                         # The AIM is always a usable brief: a non-coordinator job
@@ -2764,6 +2812,78 @@ class JobRegistry:
         record_handoff(jid, sub_id, csid, "%s\n%s" % (head, reason or "-"),
                        "escalation")
 
+    def _parked_reply(self, sid, subjob):
+        """The resumed parked turn's reply, anchored on its own subjob message."""
+        try:
+            from longrun.core import server as _srv
+            msgs = (_srv.load_session(sid) or {}).get("messages") or []
+        except Exception:  # noqa: BLE001 — an unreadable session is "no reply"
+            return ""
+        tail = self._turn_tail(msgs, 0, "", subjob)
+        return self._best_reply(tail) or ""
+
+    def _one_parked(self, jid, aid, sid, sub_id):
+        """Wait on a PARKED child's durable state and conclude its subjob ONCE.
+
+        A park is a suspension of the ONE entity (mandate 2027-01-01): the child's
+        parked turn is continued by boot (`inflight.recover`); this watcher only
+        READS the durable state (subjob row + child turnstate) — never re-delivers,
+        never retries on its own. When the child's turn reaches a terminal state the
+        subjob is concluded through the SAME `receipts.subjob_transition` the live
+        worker writes, so the conclusion happens once whichever lane gets there.
+        """
+        if not sub_id:
+            return
+        try:
+            while True:
+                st = receipts.subjob_state(jid, sub_id)
+                if not st or st in receipts.STATE_TERMINAL:
+                    return
+                if _drain_requested():
+                    return                  # stopping: boot re-arms this watcher
+                if not sid:
+                    receipts.subjob_transition(jid, sub_id, "failed",
+                                               "parked child has no session")
+                    return
+                if _turn_parked(sid):
+                    time.sleep(0.25)
+                    continue
+                try:
+                    from longrun.core import events as _ev
+                    if _ev.session_active(sid):
+                        time.sleep(0.25)
+                        continue
+                except Exception:  # noqa: BLE001 — a liveness probe is best-effort
+                    pass
+                out = self._parked_reply(sid, sub_id)
+                turn_status, reason = parse_status(out)
+                if turn_status is None:
+                    steps = open_steps(sid)
+                    turn_status = "BLOCKED" if steps else "DONE"
+                    if steps:
+                        reason = ("%d open step(s): %s"
+                                  % (len(steps), "; ".join(steps[:5])))
+                if turn_status == "DONE":
+                    self._update(jid, lambda j: j["runs"].__setitem__(
+                        aid, {"state": "done", "result": out,
+                              "ended": round(time.time(), 3)}))
+                    receipts.subjob_transition(jid, sub_id, "done",
+                                               "parked turn resumed and finished",
+                                               result=out)
+                else:
+                    err = reason or "worker did not finish"
+                    self._update(jid, lambda j, _err=err: j["runs"].__setitem__(
+                        aid, {"state": "failed", "error": _err, "result": out,
+                              "ended": round(time.time(), 3)}))
+                    receipts.subjob_transition(jid, sub_id, "failed",
+                                               "parked turn resumed and failed",
+                                               error=err, result=out)
+                    self._log_escalation(jid, aid, sid, sub_id, turn_status, err,
+                                         retry=False)
+                return
+        except Exception:  # noqa: BLE001 — a watcher must never kill the job thread
+            return
+
     def _one(self, jid, aid, sid, msg, model, sub_id=None, sender=None):
         """BUG-13 (2026-12-01): the worker thread body must NEVER die silently.
 
@@ -2788,9 +2908,8 @@ class JobRegistry:
                 pass
             if sub_id:
                 try:
-                    self._sub_update(jid, sub_id,
-                                     {"status": "failed", "error": err,
-                                      "ended": round(time.time(), 3)})
+                    receipts.subjob_transition(jid, sub_id, "failed",
+                                               "worker crashed", error=err)
                 except Exception:  # noqa: BLE001
                     pass
             return None
@@ -2806,8 +2925,8 @@ class JobRegistry:
         self._update(jid, lambda j: j["runs"].__setitem__(
             aid, {"state": "running", "started": round(time.time(), 3)}))
         if sub_id:
-            self._sub_update(jid, sub_id,
-                             {"status": "running", "started": round(time.time(), 3)})
+            receipts.subjob_transition(jid, sub_id, "working", "dispatch",
+                                       started=round(time.time(), 3))
         attempts = 1 + job_retries()
         cur, out, status, reason = msg, "", None, ""
         fatal = False
@@ -2879,13 +2998,14 @@ class JobRegistry:
                 aid, {"state": "failed", "error": _err, "result": "",
                       "ended": round(time.time(), 3)}))
             if sub_id:
-                self._sub_update(jid, sub_id, {"status": "failed",
-                                               "error": _dk_refusal, "result": "",
-                                               "ended": round(time.time(), 3)})
+                receipts.subjob_transition(jid, sub_id, "failed",
+                                           "doc-keeper refusal",
+                                           error=_dk_refusal, result="")
             self._log_escalation(jid, aid, sid, sub_id, "BLOCKED",
                                  _dk_refusal, retry=False)
             return
         deferred = False
+        turn_parked = False
         for attempt in range(1, attempts + 1):
             if _drain_requested():
                 deferred = True
@@ -2911,6 +3031,7 @@ class JobRegistry:
             except Exception as _e:  # noqa: BLE001
                 out, status, reason = "", "FAILED", str(_e)
             else:
+                turn_parked = _turn_parked(sid)
                 if _error_turn(out):
                     # The turn ended in the harness error record (provider 500,
                     # timeout): that is a FAILED subjob, never a deliverable.
@@ -2925,9 +3046,11 @@ class JobRegistry:
                             reason = "%d open step(s): %s" % (len(steps), "; ".join(steps[:5]))
             if status == "DONE":
                 break
-            if _drain_requested():
-                # The turn parked at the shutdown boundary (a drain began while it
-                # ran): boot continues it — never a doomed retry that doubles the lane.
+            if _drain_requested() or turn_parked:
+                # The turn PARKED (the shutdown boundary, or a wait that suspended
+                # at the boundary): a park is a STATE of the subjob, never a
+                # closure — record it and do NOT retry (a retry would double the
+                # lane; boot continues the parked turn and concludes it ONCE).
                 deferred = True
                 break
             # 2026-12-08: a PERMANENT refusal ends the attempts HERE. Only transient
@@ -2936,37 +3059,41 @@ class JobRegistry:
             if _fatal_turn(reason):
                 fatal = True
                 if sub_id:
-                    self._sub_update(jid, sub_id, {"status": "failed", "error": reason,
-                                                   "attempt": attempt})
+                    receipts.subjob_transition(jid, sub_id, "failed", "fatal turn",
+                                               error=reason, attempt=attempt)
                 self._log_escalation(jid, aid, sid, sub_id, status, reason, retry=False)
                 break
             if attempt < attempts:
                 if sub_id:
-                    self._sub_update(jid, sub_id, {"status": "retrying", "attempt": attempt,
-                                                   "result": out, "error": reason})
+                    receipts.subjob_transition(jid, sub_id, "working", "retrying",
+                                               attempt=attempt, result=out, error=reason)
                 self._log_escalation(jid, aid, sid, sub_id, status, reason, retry=True)
                 cur = ("Resume subjob %s \u2014 your previous attempt did NOT finish (%s).\n"
                        "Finish the work now with your tools and end with a line "
                        "`STATUS: DONE`, or `STATUS: BLOCKED: <why>` if it is truly impossible."
                        % (sub_id or "-", reason or "incomplete"))
         if deferred:
-            # The drain owns this turn: leave run/subjob `running` (NOT failed) so
-            # `reconcile()` re-arms exactly this state on boot and delivers it ONCE.
+            # The drain/park owns this turn: the subjob is PARKED (open, the receipt
+            # stays), so boot continues the same turn — zero redelivery and one
+            # conclusion. A drain requested BEFORE any turn parked leaves `running`
+            # untouched for `reconcile()` to revive.
+            if sub_id and (turn_parked or _drain_requested()):
+                receipts.subjob_transition(jid, sub_id, "parked",
+                                           "turn parked at shutdown boundary")
             return
         if status == "DONE":
             self._update(jid, lambda j: j["runs"].__setitem__(
                 aid, {"state": "done", "result": out, "ended": round(time.time(), 3)}))
             if sub_id:
-                self._sub_update(jid, sub_id, {"status": "done", "result": out,
-                                               "ended": round(time.time(), 3)})
+                receipts.subjob_transition(jid, sub_id, "done", "turn done", result=out)
             return
         err = reason or "worker did not finish"
         self._update(jid, lambda j, _err=err: j["runs"].__setitem__(
             aid, {"state": "failed", "error": _err, "result": out,
                   "ended": round(time.time(), 3)}))
         if sub_id:
-            self._sub_update(jid, sub_id, {"status": "failed", "error": err,
-                                           "result": out, "ended": round(time.time(), 3)})
+            receipts.subjob_transition(jid, sub_id, "failed", "turn failed",
+                                       error=err, result=out)
         if not fatal:
             # A fatal refusal already logged its escalation when the loop broke —
             # logging again here would double the note in the same chat.

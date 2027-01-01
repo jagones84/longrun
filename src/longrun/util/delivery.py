@@ -199,6 +199,8 @@ def resume():
         for mid, rec in live.items():
             if str(rec.get("state") or "") in ("done", "error"):
                 continue
+            if rec.get("handoff_delivered"):
+                continue
             sender = str(rec.get("from_session") or "").strip()
             peer = str(rec.get("session") or "").strip()
             if not sender or sender == "unknown" or not peer or sender == peer:
@@ -234,6 +236,11 @@ def _watch_send(message_id):
                 return
             rec["handoff_delivered"] = True
             _SENDS[message_id] = rec
+        # Durable BEFORE the delivery: the completion notice is delivered ONCE,
+        # even across a restart (2027-01-01 — the flag used to live in memory only
+        # and boot's `resume()` re-armed the watcher, re-notifying the same peer
+        # completion five times in five hours). At-most-once beats a repeat.
+        _remember(message_id, rec)
         sender = str(rec.get("from_session") or "").strip()
         peer = str(rec.get("session") or "").strip()
         if not sender or sender == "unknown" or not peer or sender == peer:
@@ -460,6 +467,48 @@ def send(target, text, from_session=None, idempotency_key="", via="",
                                                 message_id=message_id)))}
 
 
+def _durable_job_status(rec):
+    """The peer's completion read from DURABLE state (checkpoint + transcript).
+
+    After a restart the Orbit job registry (process memory) is gone; what survives
+    is the peer's turn checkpoint (`turnstate`) and its transcript. A PARKED turn
+    is a SUSPENSION (still not finished — never a false completion notice), a live
+    checkpoint is still running, and a closed/absent checkpoint with a new
+    assistant reply is DONE. Returns None when nothing durable can decide (the
+    caller keeps the legacy "unknown" answer). Never raises.
+    """
+    sid = str((rec or {}).get("session") or "")
+    if not sid:
+        return None
+    ts = {}
+    try:
+        from longrun.core import turnstate as _turnstate
+        ts = _turnstate.load(sid) or {}
+    except Exception:  # noqa: BLE001 — no checkpoint is "no live turn"
+        ts = {}
+    st = str(ts.get("state") or "")
+    if st == "parked":
+        return {"state": "parked", "ended": None}
+    if st == "running":
+        return {"state": "running", "ended": None}
+    try:
+        from longrun.core import server as _server
+        sess = _server.load_session(sid) or {}
+    except Exception:  # noqa: BLE001 — an unreadable session is "cannot decide"
+        return None
+    msgs = sess.get("messages") or []
+    try:
+        before = int((rec or {}).get("before_messages") or 0)
+    except (TypeError, ValueError):
+        before = 0
+    tail = msgs[before:]
+    if any(isinstance(m, dict) and m.get("role") == "assistant" for m in tail):
+        return {"state": "done", "ended": time.time()}
+    if tail:
+        return {"state": "running", "ended": None}
+    return None
+
+
 def wait_on(message_id, timeout_secs=180, caller_session=None):
     """Block bounded until the peer's turn for `message_id` ends.
 
@@ -503,11 +552,48 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
         timeout = 180.0
     timeout = max(0.0, min(timeout, 900.0))
     deadline = time.monotonic() + timeout
+    _sub = str(rec.get("subjob") or "")
+    _jobid = str(rec.get("job") or "")
     while True:
+        # A subjob-tagged send waits on the SUBJOB's durable state machine (the
+        # ONE home), never on the in-memory Orbit registry (a team job id is not
+        # an Orbit job — that mismatch answered "peer job is no longer tracked"
+        # forever after a restart).
+        _sub_state = ""
+        if _sub and _jobid:
+            from longrun.orchestrate import receipts as _receipts
+            _sub_state = _receipts.subjob_state(_jobid, _sub)
+            if _sub_state in _receipts.STATE_TERMINAL:
+                snap = _receipts.subjob_snapshot(_jobid, _sub)
+                rec["ended"] = snap.get("ended") or time.time()
+                rec["reply"] = str(snap.get("result") or "")
+                if _sub_state == _receipts.STATE_DONE:
+                    rec["state"] = "done"
+                    _remember(message_id, rec)
+                    return {"ok": True, "state": "done",
+                            "message_id": message_id, "session": rec["session"],
+                            "job": rec.get("job"), "subjob": _sub,
+                            "subjob_state": _sub_state,
+                            "ended": rec["ended"], "reply": rec["reply"],
+                            "stdout": ("subjob %s is DONE; response follows:\n%s"
+                                       % (_sub, rec["reply"] or "(no result text)"))}
+                rec["state"] = "error"
+                rec["error"] = str(snap.get("error") or "subjob failed")
+                _remember(message_id, rec)
+                return {"ok": False, "state": "error",
+                        "message_id": message_id, "session": rec["session"],
+                        "job": rec.get("job"), "subjob": _sub,
+                        "subjob_state": _sub_state, "ended": rec["ended"],
+                        "error": rec["error"]}
         job_info = None
-        if rec.get("mode") == "turn":
+        if not _sub_state and rec.get("mode") == "turn":
             from longrun.orbit import api as orbit_api
             job_info = orbit_api.job_status(rec.get("job"))
+            if job_info is None:
+                # The Orbit runner is process memory: after a restart it no longer
+                # knows the job, but the peer's DURABLE state does (checkpoint +
+                # transcript). Resolve from there instead of answering "unknown".
+                job_info = _durable_job_status(rec)
             if job_info is None:
                 return {"ok": False, "state": "unknown",
                         "message_id": message_id, "session": rec["session"],
@@ -544,7 +630,9 @@ def wait_on(message_id, timeout_secs=180, caller_session=None):
                 rec["active_token"] = active_token
         tail = msgs[int(rec.get("before_messages") or 0):]
         if rec.get("mode") == "turn":
-            completed = job_info.get("state") == "done"
+            # A subjob-tagged send has NO `job_info`: its conclusion is the
+            # subjob's durable state machine (terminal handled above; open here).
+            completed = bool(job_info) and job_info.get("state") == "done"
         else:
             completed = (rec.get("active_token") is not None
                          and active_token is None)
