@@ -709,30 +709,62 @@ def clear_session(sid, from_turn=False):
         return _clear_now(sid)
 
 
-def _clear_now(sid):
-    """The wipe itself; the caller owns the serialisation (see `clear_session`)."""
-    sess = load_session(sid)
-    if not sess:
+def forget_meter_state(sid, sess=None):
+    """Drop every context-meter reading that describes a transcript being replaced.
+
+    ONE owner for the meter half of a transcript wipe (2027-01-01, operator: "more
+    than 100k context" on an EMPTY chat): the persisted turn-end snapshot
+    `sess["ctx"]`, the in-memory rail snapshot (`_CTX_BACKFILL*`) and the router's
+    real-token register. `/api/context` falls back to `sess["ctx"]` whenever the
+    real register is empty (a fresh process), so a snapshot that outlives the
+    transcript it describes becomes the numerator of the one that replaced it.
+    """
+    # 2026-12-19 (operator): a cleared session must show an EMPTY context ring, not the
+    # last turn's snapshot — the rail kept 24%/40%/46% for transcripts that no longer
+    # exist until the operator opened each chat. The snapshot describes a transcript
+    # the wipe just deleted, so it goes WITH the transcript; the rail's backfill
+    # re-measures the empty transcript and the row honestly carries None until it lands.
+    if isinstance(sess, dict):
+        sess.pop("ctx", None)
+    if not sid:
+        return sess
+    # the in-memory backfill for this sid measured the PRE-wipe transcript: without
+    # this a queued backfill could resurrect the old number.
+    forget_ctx(sid)
+    forget_real_tokens(sid)
+    return sess
+
+
+def wipe_transcript(sid, sess=None):
+    """THE wipe body: empty a session's transcript and everything derived from it.
+
+    `_clear_now` (clear_session) and the architect's stateless reset both route
+    through this ONE body. The stateless reset used to hand-roll its own field
+    list, so every field added here afterwards was silently forgotten there — the
+    context meter state survived a stateless wipe and served the deleted
+    transcript's 111840 tokens as the numerator of an empty chat (2027-01-01).
+    """
+    if not isinstance(sess, dict):
+        sess = load_session(sid)
+    if not isinstance(sess, dict):
         return None
     sess["messages"] = []
     sess["tool_cards"] = []
     sess["injects"] = []
-    # 2026-12-19 (operator): a cleared session must show an EMPTY context ring, not the
-    # last turn's snapshot — the rail kept 24%/40%/46% for transcripts that no longer
-    # exist until the operator opened each chat. The snapshot describes a transcript
-    # the reset just deleted, so drop it WITH the transcript; the rail's backfill
-    # re-measures the empty transcript and the row honestly carries None until it lands.
-    sess.pop("ctx", None)
-    # 2026-12-21 (autodebug 20261219-1545, the clear-side half): a cleared session
+    # 2026-12-21 (autodebug 20261219-1545, the clear-side half): a wiped session
     # carries NO liveness into the next boot. The `interrupted` stamp described
     # the transcript this wipe just deleted; left in the document it re-enters
     # restart-recovery's orphan scan as if a turn had died mid-flight.
     sess.pop("interrupted", None)
-    # and the in-memory backfill for this sid, which measured the PRE-clear
-    # transcript: without this a queued backfill could resurrect the old number.
-    with _CTX_BACKFILL_LOCK:
-        _CTX_BACKFILL.pop(sid, None)
-        _CTX_BACKFILL_TRIED.pop(sid, None)
+    forget_meter_state(sid, sess)
+    return sess
+
+
+def _clear_now(sid):
+    """The wipe itself; the caller owns the serialisation (see `clear_session`)."""
+    sess = wipe_transcript(sid)
+    if not sess:
+        return None
     # 86a5c67b3845: arm the tombstone BEFORE writing, so every snapshot this process
     # already handed out (the running turn's copy) is stale from here on.
     _CLEARED_AT[sid] = time.time()

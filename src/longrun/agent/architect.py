@@ -1650,14 +1650,19 @@ def is_undeletable(sid):
 
 
 def reset_stateless_session():
-    """Wipe `architect` messages, tool cards, injects, and taskgraph before/after a run."""
+    """Wipe `architect` messages, tool cards, injects, and taskgraph before/after a run.
+
+    2027-01-01: it delegates to `stores.wipe_transcript`, the ONE body the `/clear`
+    path also uses. Hand-rolling the field list here is what let the transcript-derived
+    context-meter state (`sess["ctx"]`, the rail backfill, the router's real-token
+    register) survive a stateless wipe: `/api/context` then served the DELETED
+    transcript's 111840 tokens as the numerator of the empty chat that replaced it.
+    """
     from longrun.memory import stores
     from longrun.memory import threads as threads_mod
     from longrun.plan import taskgraph
     sess = ensure_system_session()
-    sess["messages"] = []
-    sess["tool_cards"] = []
-    sess["injects"] = []
+    stores.wipe_transcript(ARCHITECT_SESSION_ID, sess)
     stores.save_session(sess, truncate=True)
     try:
         taskgraph.reset(ARCHITECT_SESSION_ID)
