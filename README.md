@@ -644,6 +644,7 @@ See [Testing Playbook](docs/TESTING-PLAYBOOK.md) for live WebUI checks.
 | [docs/RESEARCH-frontier-harnesses-2026-12-15.md](docs/RESEARCH-frontier-harnesses-2026-12-15.md) | the 2026-12-15 frontier survey (handoff, A2A, sandboxing, observability) |
 | [docs/RESEARCH-frontier-harnesses-2026-12-16.md](docs/RESEARCH-frontier-harnesses-2026-12-16.md) | the 2026-12-16 frontier survey (GenAI semconv, tool clearing, approval review, agent plugins) |
 | [docs/RESEARCH-frontier-harnesses-2026-12-29.md](docs/RESEARCH-frontier-harnesses-2026-12-29.md) | the 2026-12-29 frontier survey |
+| [docs/RESEARCH-frontier-harnesses-2027-01-01.md](docs/RESEARCH-frontier-harnesses-2027-01-01.md) | the 2027-01-01 frontier survey (governed memory writes, prefix-cache stability) |
 | [docs/ORCHESTRATION-PARITY-2026-12-05.md](docs/ORCHESTRATION-PARITY-2026-12-05.md) | plan-first, parallel fan-out and the honest close (spec + evidence) |
 | [GLOSSARY.md](GLOSSARY.md) | the domain vocabulary — the shared names |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | the judgement-call standards the reviewer enforces |
