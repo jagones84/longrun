@@ -2810,6 +2810,19 @@ def cmd_agent_identity(args):
     _emit(ai, out)
 
 
+def cmd_prefix_stability(args):
+    """Round 197 (2027 working memory = a prefix-stability problem): assert the stable prompt prefix did not move under the cache."""
+    from longrun.harness.checks import prefix_stability
+    doc = _load_doc(args, "prefix-stability divergence|track|advise FILE.json")
+    if args.action == "divergence":
+        out = prefix_stability.divergence(doc.get("previous") or {}, doc.get("current") or {})
+    elif args.action == "track":
+        out = prefix_stability.track(doc.get("turns") or doc)
+    else:
+        out = prefix_stability.advise(doc.get("profile") or doc)
+    _emit(prefix_stability, out)
+
+
 def cmd_memory_promotion(args):
     """Round 197 (Cohorte governed memory writes + 2027 memory architecture): a memory write is a promotion, not a save."""
     from longrun.harness.checks import memory_promotion
@@ -8300,6 +8313,13 @@ def _build_parser():
                        help="prompt anti-pattern audit: stale rituals in rule/skill texts (report-only)")
     p.add_argument("file", nargs="?", help="JSON: {texts:{name:text}} or {text:...}")
     p.set_defaults(fn=cmd_promptaudit)
+    p = sub.add_parser("prefix-stability",
+                       help="assert the stable prompt prefix did not move under the prefix cache")
+    p.add_argument("action", choices=["divergence", "track", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {previous:{segments:[{name,kind,text}]}, current:{segments:[...]}} or "
+                        "{turns:[{segments:[...]}]} or {profile}")
+    p.set_defaults(fn=cmd_prefix_stability)
     p = sub.add_parser("autodebug",
                        help="autodebug register: the open queue, the repeats seen after a fix, the "
                             "unguarded fixes (read-only, local)")

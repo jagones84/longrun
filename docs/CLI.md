@@ -1080,6 +1080,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `platformeval` | `forge platformeval [-h] {score,alpha,tiers,gates,reliability,cost,value,audit,advise} [file]` | {score, alpha, tiers, gates, reliability, cost, value, audit, advise}; file? — JSON: {matrix}, {platforms...}, {record}, or {profile} |
 | `poison` | `forge poison [-h] {trace,descendants} [file]` | {trace, descendants}; file? — JSON: {run} or {store, poisoned} |
 | `prefetch` | `forge prefetch [-h] {window,encode,decode,contract,prefetch,benefit,degrade,warmup,audit,advise} [file]` | {window, encode, decode, contract, prefetch, benefit, degrade, warmup, audit, advise}; file? — JSON: {events, size}, {addresses, cap}, {ranks, last, rank_to_delta}, {packet}, {row}, {rows}, {record}, or {profile} |
+| `prefix-stability` | `forge prefix-stability [-h] {divergence,track,advise} [file]` | {divergence, track, advise}; file? — JSON: {previous:{segments:[{name,kind,text}]}, current:{segments:[...]}} or {turns:[{segments:[...]}]} or {profile} |
 | `presets` | `forge presets [-h] [file]` | file? — JSON: {model_tier, presets:[{name,kind,decided_by,overridable?}]} |
 | `principals` | `forge principals [-h] {check} [file]` | {check}; file? — JSON: action, influences, permissions, objects |
 | `priority` | `forge priority [-h] {statement,report,trace,compare,evidence,revise,advise} [file]` | {statement, report, trace, compare, evidence, revise, advise}; file? — JSON: {text}, {report}, {row}, {runs}, {path}, {interface}, or {profile} |
