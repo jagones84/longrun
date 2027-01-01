@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=1e4f3df1 date=2027-01-01 -->
+<!-- arch-stamp: commit=23ce552b date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -447,7 +447,10 @@ and `clear_session` arms a per-session `_CLEARED_AT` tombstone **before** it wri
 ([stores.py:605](../src/longrun/memory/stores.py#L605)).
 `save_session` drops `messages` / `tool_cards` / `injects` from any snapshot older
 than the tombstone and marks it `_stale_after_clear` (sticky, so that same in-memory
-turn cannot resurrect them with a later save); a snapshot loaded AFTER the clear
+turn cannot resurrect them with a later save) — and the meter state with them, through
+`forget_meter_state` (2027-01-01: emptying the transcript there was not enough, because
+the snapshot's `ctx` and real-token register still wrote 111840 tokens back over the
+session that had been cleared, pin `92f443cda620`); a snapshot loaded AFTER the clear
 appends normally, both bookkeeping keys are stripped before `write_json`, and
 `session.cleared` stays the one event the WebUI reacts to. The clear still
 serialises with a FOREIGN session's turn (`_turn_lock`), but the session's OWN
@@ -1744,7 +1747,14 @@ A **clear** is not a delete: `sessions.reset` / `context.compact` / the Architec
 stateless reset keep the session and empty `messages` + `tool_cards` + `injects` under
 the same save lock (the task graph and the thread ledger are reset with them), and no
 snapshot read before the clear can put the old transcript back (`86a5c67b3845`, §Request /
-turn lifecycle).
+turn lifecycle). ONE body owns the wipe — `stores.wipe_transcript`, which both `_clear_now`
+(the `/clear` path) and the Architect's `reset_stateless_session` route through — and ONE
+owner owns the meter half, `stores.forget_meter_state`: the persisted turn-end snapshot
+`sess["ctx"]`, the in-memory rail snapshot (`_CTX_BACKFILL*`) and the router's
+real-token register describe the transcript being REPLACED, so they go WITH it;
+compaction (`core/httpapi.py` `compact_session`) calls the same owner. A hand-rolled field list
+is how the stateless reset kept serving the deleted transcript's 111840 tokens as the
+numerator of an empty chat (2027-01-01, pin `92f443cda620`).
 
 **Memory is operator-wide, and its report counts LIVE records** (2026-11-15). The
 store is deliberately not per-agent: an agent IS a session (`EV-30`), so an
