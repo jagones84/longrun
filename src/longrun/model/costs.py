@@ -654,18 +654,21 @@ def record(session, model, usage, run=None, status="completed", error=None,
     return rec
 
 
-def summary(session, tail=60, end=None):
+def summary(session, tail=60, end=None, since=None, until=None):
     """Session totals + the most recent calls (newest first).
 
     `end` optionally pins the session's lifecycle outcome for the
     `cost_per_success` block; absent, that block derives it live.
+    `since`/`until` optionally bound the window (epoch seconds, inclusive);
+    omitting both keeps the whole retained ledger.
     """
-    led = _load(session)
+    led = _window_rows(_load(session), since, until)
     s = summarise(led)
     s["session"] = session
     s["cost_per_success"] = cost_per_success(session, end=end, led=led)
     s["recent"] = list(reversed(led[-max(1, int(tail or 60)):]))
     s["priced"] = bool(_prices_table())
+    s["window"] = {"since": since, "until": until}
     return s
 
 
@@ -775,6 +778,151 @@ def local_midnight(now=None):
     return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
 
 
+_DURATION_UNITS = {
+    "s": 1.0, "sec": 1.0, "secs": 1.0, "second": 1.0, "seconds": 1.0,
+    "m": 60.0, "min": 60.0, "mins": 60.0, "minute": 60.0, "minutes": 60.0,
+    "h": 3600.0, "hr": 3600.0, "hrs": 3600.0, "hour": 3600.0, "hours": 3600.0,
+    "d": 86400.0, "day": 86400.0, "days": 86400.0,
+    "w": 604800.0, "week": 604800.0, "weeks": 604800.0,
+}
+_DURATION_RE = re.compile(r"^(?:last\s+)?(\d+(?:\.\d+)?)?\s*([a-z]+)$")
+
+
+def _parse_instant(text, now):
+    """One timeframe endpoint -> epoch seconds. Raises ValueError when unparsable."""
+    raw = str(text or "").strip()
+    low = raw.lower()
+    if low == "now":
+        return float(now)
+    if low == "today":
+        return local_midnight(now)
+    m = _DURATION_RE.match(low)
+    if m and m.group(2) in _DURATION_UNITS:
+        n = float(m.group(1)) if m.group(1) else 1.0
+        return float(now) - n * _DURATION_UNITS[m.group(2)]
+    if re.fullmatch(r"\d+(?:\.\d+)?", raw) and float(raw) >= 1e9:
+        return float(raw)
+    try:
+        import datetime as _dt
+        iso = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+        dt = _dt.datetime.fromisoformat(iso)
+    except ValueError:
+        raise ValueError(
+            "cannot parse %r — use 'all', 'today', a relative span like '1h' / "
+            "'last 2 days' / '7d', an ISO date/datetime, an epoch, or 'A..B'"
+            % (raw,)) from None
+    if dt.tzinfo is not None:
+        return float(dt.timestamp())
+    if len(iso) == 10:          # date only -> local midnight of that day
+        return time.mktime((dt.year, dt.month, dt.day, 0, 0, 0, 0, 0, -1))
+    return float(time.mktime(dt.timetuple()) + dt.microsecond / 1e6)
+
+
+def parse_timeframe(spec, now=None):
+    """Parse a cost-window spec into ``(since_ts, until_ts)`` epoch seconds.
+
+    Accepted forms (case-insensitive, surrounding spaces ignored):
+      * empty / ``all`` / ``any`` / ``forever`` -> ``(None, None)`` (whole ledger)
+      * ``today`` -> since LOCAL midnight
+      * a relative span: ``1h``, ``30m``, ``last 2 days``, ``7d``, ``2w``
+      * an absolute instant: ISO date/datetime (``2027-01-02``,
+        ``2027-01-02T10:00``) or an epoch number -> from that instant on
+      * a range ``A..B`` -> both endpoints, each relative / absolute / ``today``
+
+    Raises ValueError on anything unparsable, so a typo never silently
+    widens the window to the whole ledger.
+    """
+    now = time.time() if now is None else float(now)
+    raw = str(spec or "").strip()
+    if not raw or raw.lower() in ("all", "any", "forever", "unbounded"):
+        return None, None
+    if ".." in raw:
+        left, _, right = raw.partition("..")
+        since = _parse_instant(left, now) if left.strip() else None
+        until = _parse_instant(right, now) if right.strip() else None
+        if since is not None and until is not None and until <= since:
+            raise ValueError("empty timeframe range %r (end must be after start)" % raw)
+        return since, until
+    return _parse_instant(raw, now), None
+
+
+def _window_rows(rows, since=None, until=None):
+    """Rows whose `ts` falls inside the inclusive [since, until] window."""
+    if since is None and until is None:
+        return list(rows or [])
+    out = []
+    for c in rows or []:
+        if not isinstance(c, dict):
+            continue
+        try:
+            ts = float(c.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        if since is not None and ts < float(since):
+            continue
+        if until is not None and ts > float(until):
+            continue
+        out.append(c)
+    return out
+
+
+def session_ids():
+    """Session names that have a ledger file in COSTS_DIR (sorted)."""
+    if not os.path.isdir(COSTS_DIR):
+        return []
+    return sorted(fn[:-5] for fn in os.listdir(COSTS_DIR) if fn.endswith(".json"))
+
+
+def _embedding_summary(since=None, until=None):
+    """Embedding-cost rollup over the same window (never breaks the LLM read)."""
+    try:
+        from longrun.memory import costlog
+        return costlog.aggregate(since_ts=since, until_ts=until)
+    except Exception:  # noqa: BLE001 — the LLM rollup must survive an embedding store error
+        return {}
+
+
+def all_summary(since=None, until=None, tail=20):
+    """Cross-session cost rollup over every ledger in COSTS_DIR.
+
+    ONE home for the total view: `harness.cost` and the legacy `cost.status`
+    read THIS. Rows outside [since, until] are excluded; unpriced rows stay
+    counted as `unknown` (never a fake zero). `embedding` is the embedding
+    ledger over the same window and `combined_total_usd` is the two together.
+    """
+    all_entries = []
+    ends = []
+    sessions_counted = 0
+    for sess_name in session_ids():
+        rows = _window_rows(_load(sess_name), since, until)
+        if not rows:
+            continue
+        sessions_counted += 1
+        for c in rows:
+            row = dict(c)
+            row.setdefault("session", sess_name)
+            all_entries.append(row)
+        try:
+            from longrun.memory import lifecycle as _life
+            ends.append(_life.live_end(sess_name))
+        except Exception:  # noqa: BLE001
+            ends.append(None)
+    all_entries.sort(key=lambda r: float(r.get("ts") or 0))
+    agg = summarise(all_entries)
+    emb = _embedding_summary(since, until)
+    agg.update({
+        "cost_per_success": per_success(all_entries, ends),
+        "sessions_counted": sessions_counted,
+        "recent": list(reversed(all_entries[-max(1, int(tail or 20)):])),
+        "embedding": emb,
+        "combined_total_usd": round(
+            float(agg.get("total_usd") or 0.0)
+            + float(emb.get("total_cost_usd") or 0.0), 6),
+        "window": {"since": since, "until": until},
+    })
+    return agg
+
+
 def spent_since(session, since_ts):
     """USD billed to one session at/after `since_ts`. Unpriced rows are skipped —
     a null price is *unknown*, never a fake 0 (the ledger's own rule)."""
@@ -808,6 +956,29 @@ def reset(session):
         except OSError:
             pass
     return {"ok": True}
+
+
+def reset_all():
+    """Drop EVERY session cost ledger in COSTS_DIR and report what was cleared.
+
+    The ledger is the accounting record, so the caller gets the removed
+    call count and USD back: a clear that reports nothing cannot be audited.
+    """
+    with _lock:
+        sessions = calls = 0
+        total = 0.0
+        for sess_name in session_ids():
+            rows = _load(sess_name)
+            calls += len(rows)
+            total += sum(float(r.get("usd") or 0.0)
+                         for r in rows if r.get("usd") is not None)
+            try:
+                os.remove(path(sess_name))
+                sessions += 1
+            except OSError:
+                pass
+    return {"ok": True, "sessions_removed": sessions, "calls_removed": calls,
+            "total_usd_removed": round(total, 6)}
 
 
 def _per_1m(x):
