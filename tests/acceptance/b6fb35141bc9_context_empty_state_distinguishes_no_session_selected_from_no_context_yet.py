@@ -129,6 +129,7 @@ else:
         script = (
             "let sessionId = null;\n"
             "let _ctxItems = null;\n"
+            "let _ctxItemsErr = null;\n"
             "const $ = (id) => null;\n"
             "const _pendingCtxItems = () => [];\n"
             + helpers + "\n"
