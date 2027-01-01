@@ -1020,6 +1020,12 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
         return None
 
 
+#: Public door for cross-module callers (today: inflight's resume-exhaustion
+#: guard) — the register protocol lives in `_register_autodebug_crossing`;
+#: other modules file through this name, never the private one.
+register_autodebug_crossing = _register_autodebug_crossing
+
+
 def _register_failed_repeat_autodebug(sess_id, tool, signature, count):
     """Write the autodebug entry the `failed_repeat` stop promises."""
     import hashlib

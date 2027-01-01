@@ -35,6 +35,21 @@ for days, `interrupted` stamps dated 2026-12-17/18, all resumed at the
 AND dropped/cleared, so they cannot re-enter at the next boot either; the
 transcripts stay intact, so nothing is lost.
 
+Re-interruption (2027-01-01): a resume DELIVERY does not consume the
+interruption. The mark in `inflight_resumed.json` names the interruption
+that was resumed, and a turnstate delivery RE-STAMPS the checkpoint, so a
+continuation killed before its first persisted step reads at the next boot
+as a NEW interruption (fresh `ts`, counters unmoved) and is resumed again —
+never skipped as "already resumed" while its journal turn is still open.
+Deliveries are generation-tracked against the turn's counters: a delivery
+that finds the counters exactly where the previous one left them is a
+zero-progress retry, and past `zero_progress_max` of those the turn is
+closed LOUDLY (`_resume_exhausted`: banner + journal event + autodebug
+entry) instead of being retried — or skipped — in silence. Before this, a
+resumed turn killed pre-step (architect, 2027-01-01 05:54) kept
+`ts` == mark forever and NINE consecutive boots skipped it silently while
+its checkpoint still said `running`.
+
 Nothing here may break a turn: every write is best-effort.
 """
 
@@ -96,17 +111,63 @@ def _resumed_map():
     return data if isinstance(data, dict) else {}
 
 
-def _mark_resumed(sid, ts):
-    """Record that `sid`'s interruption (record `ts`) was resumed (never raises)."""
+def _resumed_entry(raw):
+    """Normalise one `inflight_resumed.json` value to (ts, count, progress).
+
+    Legacy values are a bare number: the `ts` of the interruption that was
+    resumed, written before deliveries carried a generation count — read as
+    count=1 with unknown progress. Generation-tracked values are a dict
+    written by `_mark_resumed` on the turnstate path. (None, 0, None) when
+    there is no usable record. Never raises.
+    """
+    if isinstance(raw, dict):
+        try:
+            ts = float(raw.get("ts") or 0) or None
+        except (TypeError, ValueError):
+            ts = None
+        try:
+            count = int(raw.get("count") or 0)
+        except (TypeError, ValueError):
+            count = 0
+        prog = raw.get("progress")
+        if isinstance(prog, (list, tuple)) and len(prog) == 2:
+            try:
+                prog = (int(prog[0]), int(prog[1]))
+            except (TypeError, ValueError):
+                prog = None
+        else:
+            prog = None
+        return ts, count, prog
+    try:
+        ts = float(raw or 0) or None
+    except (TypeError, ValueError):
+        ts = None
+    return ts, (1 if ts is not None else 0), None
+
+
+def _mark_resumed(sid, ts, count=None, progress=None):
+    """Record that `sid`'s interruption (record `ts`) was resumed (never raises).
+
+    With `count`/`progress` (the turnstate delivery path) the record also
+    carries the delivery generation and the turn counters seen at delivery,
+    so a later boot can tell a resume that RAN (its counters advanced) from
+    one that died before its first persisted step (2027-01-01). Without them
+    the legacy bare-`ts` shape is kept.
+    """
     sid = str(sid or "").strip()
     if not sid or ts is None:
         return
     try:
         with _LOCK:
             data = _resumed_map()
-            data[sid] = ts
+            if count is None:
+                data[sid] = ts
+            else:
+                data[sid] = {"ts": ts, "count": int(count),
+                             "progress": ([int(progress[0]), int(progress[1])]
+                                          if progress is not None else None)}
             if len(data) > RESUMED_KEEP:
-                for k in sorted(data, key=lambda k: data.get(k) or 0)[:-RESUMED_KEEP]:
+                for k in sorted(data, key=lambda k: _resumed_entry(data.get(k))[0] or 0)[:-RESUMED_KEEP]:
                     data.pop(k, None)
             _write(RESUMED, data)
     except Exception:  # noqa: BLE001 — bookkeeping must never break recovery
@@ -686,8 +747,155 @@ def _write_cannot_resume(sess, reason):
         pass
 
 
+def _resume_exhausted(sid, generations, *, load=None):
+    """Close a turn that restarts could not move — LOUDLY (2027-01-01).
+
+    The zero-progress bound in `recover()` was reached: the turn was resumed
+    `generations` times and every continuation died before persisting a
+    single step. Retrying forever would burn a model call at every boot in
+    silence, and skipping it silently was the original defect — so the turn
+    is closed with the full trace a failure owes the operator: the honest
+    in-session banner (`_write_cannot_resume`), a journal event, an
+    autodebug register entry (the self-repair queue — the remains vehicle
+    for harness defects), and the checkpoint dropped so no later boot
+    re-enters it. Never raises.
+    """
+    reason = ("resumed %d times across restarts without completing a single "
+              "step — the harness stopped retrying" % int(generations or 0))
+    try:
+        if load is None:
+            from longrun.memory import stores as _stores0
+            load = _stores0.load_session
+        _sess = load(sid)
+    except Exception:  # noqa: BLE001 — an unreadable session still gets the rest
+        _sess = None
+    if _sess:
+        _write_cannot_resume(_sess, reason)
+    try:
+        from longrun.core import events as _events
+        _events.publish("inflight.resume_exhausted", session=str(sid),
+                        generations=int(generations or 0))
+    except Exception:  # noqa: BLE001 — the audit line must never block recovery
+        pass
+    try:
+        from longrun.agent.agent import register_autodebug_crossing
+        register_autodebug_crossing(
+            str(sid), "restart-resume-zero-progress", int(generations or 0),
+            "Turn resumed %d times across restarts without a persisted step"
+            % int(generations or 0),
+            "Boot recovery kept re-delivering the turn's continuation and "
+            "every continuation died before its first persisted step; the "
+            "harness closed the turn loudly instead of retrying in silence.",
+            "inflight.recover zero-progress bound reached (session %s)" % sid,
+            "An interrupted turn that can never make progress across "
+            "restarts would otherwise burn a model call at every boot, "
+            "invisibly.",
+            "The continuations die before the first step boundary — the "
+            "cause is environmental (restart cadence, boot contention, "
+            "context size) or a crash in the resumed turn's first step.",
+            "Read the session journal around the restarts; if the turn "
+            "must continue, send it a message — a fresh turn starts from "
+            "the transcript.",
+            "inflight.recover zero-progress guard",
+            failure_mode="unaware_of_termination")
+    except Exception:  # noqa: BLE001 — registering must never break recovery
+        pass
+    try:
+        from longrun.core import turnstate as _turnstate
+        _turnstate.drop(sid)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _resume_turnstate(sid, info, _ts, *, active, load, mark, stale_before,
+                      zero_progress_max, out):
+    """Continue a CHECKPOINTED turn — the turnstate branch of `recover()`.
+
+    Records the outcome in `out` ("resumed" or "skipped"); the candidate is
+    always fully handled here. Split out of `recover()` so the boot sweep
+    keeps one readable decision per candidate (cohesion ratchet).
+    """
+    from longrun.core import turnstate as _turnstate
+    _mark_ts, _mark_count, _mark_prog = mark
+    # 2026-12-20: staleness bound (see the module docstring). The
+    # checkpoint's activity is its own last write or the dispatch of
+    # the tool still in flight, whichever is newer; older than the
+    # bound means a leftover turn, not a live one. Skip AND drop it —
+    # left on disk it resurrects the session at every restart.
+    _act = 0.0
+    try:
+        _act = float(_ts.get("ts") or 0)
+    except (TypeError, ValueError):
+        _act = 0.0
+    try:
+        _act = max(_act, float(
+            (_ts.get("pending_tool") or {}).get("dispatched_ts") or 0))
+    except (TypeError, ValueError):
+        pass
+    if _act and _act < stale_before:
+        try:
+            _turnstate.drop(sid)
+        except Exception:  # noqa: BLE001 — cleanup never blocks recovery
+            pass
+        out["skipped"].append({
+            "session": sid,
+            "why": "stale checkpoint — turn not live at shutdown"})
+        return
+    try:
+        if active(sid):
+            out["skipped"].append({"session": sid, "why": "already running"})
+            return
+    except Exception:  # noqa: BLE001
+        pass
+    # 2027-01-01 (architect): generation bookkeeping for THIS delivery.
+    # Progress is judged on the turn's own counters — the only values
+    # that advance exclusively at a persisted step boundary. A delivery
+    # that finds the counters exactly where the previous delivery left
+    # them is a ZERO-PROGRESS retry: the resumed turn died before its
+    # first persisted step. Zero-progress retries are bounded
+    # (`zero_progress_max`): past the bound the turn is not silently
+    # skipped — it is closed LOUDLY by `_resume_exhausted` (banner +
+    # journal event + autodebug entry, checkpoint dropped). A delivery
+    # that finds ADVANCED counters resets the count: a turn that keeps
+    # making progress across restarts is resumed at every boot, which
+    # is the design goal — runs survive restarts.
+    _prog = (int(_ts.get("iters") or 0),
+             int(_ts.get("total_work_steps") or _ts.get("work_steps") or 0))
+    if _mark_prog is not None and tuple(_mark_prog) == _prog:
+        _gen = int(_mark_count or 1) + 1
+    else:
+        _gen = 1
+    if _gen > max(1, int(zero_progress_max or 3)):
+        _resume_exhausted(sid, _gen, load=load)
+        out["skipped"].append({
+            "session": sid,
+            "why": "resume exhausted: %d deliveries without a persisted step"
+                   % _gen})
+        return
+    threading.Thread(target=_continue_turnstate, args=(sid, _ts),
+                     daemon=True).start()
+    out["resumed"].append(sid)
+    # 2027-01-01 (mandate E): a legitimate resume is never SILENT — the
+    # operator sees that the harness put an interrupted turn back on its
+    # feet instead of a turn that restarted by itself.
+    _notify_resume(sid)
+    # 2027-01-01: ADVANCE the interruption identity at delivery. The
+    # checkpoint is re-stamped (counters untouched), so if THIS
+    # continuation is killed before its first persisted step, the next
+    # boot reads a `ts` that differs from the mark below and resumes it
+    # as the NEW interruption it is — a delivery alone no longer
+    # consumes the turn's only identity. The mark keeps the `ts` AS
+    # FOUND (the interruption just resumed) plus the generation and
+    # the counters seen, for the zero-progress accounting above.
+    try:
+        _turnstate.checkpoint(sid)
+    except Exception:  # noqa: BLE001 — bookkeeping must never break recovery
+        pass
+    _mark_resumed(sid, info.get("ts"), count=_gen, progress=_prog)
+
+
 def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
-            deliver=None, clear_after=True, journal=None):
+            deliver=None, clear_after=True, journal=None, zero_progress_max=3):
     """Resume the turns a restart interrupted.
 
     `load` / `active` / `deliver` are injectable so a test needs no server, no
@@ -860,12 +1068,38 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
                 continue
         except Exception:  # noqa: BLE001 — an unreadable flag is "not stopped"
             pass
+        _mark_ts, _mark_count, _mark_prog = _resumed_entry(resumed.get(str(sid)))
         # 2026-12-13: this exact interruption (its record `ts`) was already resumed by
         # a PREVIOUS `recover()` — do not deliver the SAME continuation again.
-        if info.get("ts") is not None and resumed.get(str(sid)) == info.get("ts"):
-            out["skipped"].append({"session": sid,
-                                   "why": "already resumed for this interruption"})
-            continue
+        # 2027-01-01 (architect, measured live): that skip had a hole. The mark is
+        # written at DELIVERY time, but the checkpoint's `ts` only advances when
+        # the resumed turn persists a step — so a resumed turn killed BEFORE its
+        # first persisted step (resume 05:54:23, kill 05:54:48, zero steps) left
+        # `ts` == mark forever, and NINE consecutive boots skipped the session as
+        # "already resumed" while its checkpoint still said `running` and its
+        # journal turn was still open: a silent, permanent limbo. An unchanged
+        # `ts` under a LIVE checkpoint whose journal turn is still OPEN is not
+        # the same interruption — it is the resumed turn's OWN interruption.
+        # Fall through to the turnstate branch, which re-stamps the checkpoint
+        # at delivery (a fresh identity for the next kill) and bounds
+        # zero-progress retries (`_resume_exhausted`). Every other shape keeps
+        # the historical skip, and a journal with no verdict keeps it too (no
+        # proof of an open turn — never resurrect on a guess).
+        _reinterrupted = False
+        if info.get("ts") is not None and _mark_ts is not None \
+                and _mark_ts == info.get("ts"):
+            try:
+                from longrun.core import turnstate as _ts_probe
+                _probe = _ts_probe.load(sid)
+            except Exception:  # noqa: BLE001 — no checkpoint, no re-interruption
+                _probe = None
+            if _probe and _probe.get("state") in ("running", "parked") \
+                    and _verdict in ("open", "parked"):
+                _reinterrupted = True
+            if not _reinterrupted:
+                out["skipped"].append({"session": sid,
+                                       "why": "already resumed for this interruption"})
+                continue
         # A genuinely NEW interruption: `begin()` refreshed the record's `ts` when
         # the resumed turn actually ran, so its `ts` differs from the last resume
         # recorded for this session. The resume marker in the transcript belongs
@@ -875,9 +1109,10 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         # terminal error and never resumed again). Same interruption = same ts,
         # skipped above; new ts = a fresh kill, resume it (once, via _mark_resumed).
         _new_interruption = (
-            info.get("ts") is not None
-            and resumed.get(str(sid)) is not None
-            and info.get("ts") != resumed.get(str(sid)))
+            _reinterrupted
+            or (info.get("ts") is not None
+                and _mark_ts is not None
+                and info.get("ts") != _mark_ts))
         # 2026-12-13: the turnstate path — this session's turn was CHECKPOINTED
         # (parked by a drain, or running at a crash). Continue THAT turn
         # silently with its counters: no fake user message, no error banner, no
@@ -889,45 +1124,10 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         except Exception:  # noqa: BLE001 — no checkpoint means the legacy path
             _ts = None
         if _ts and _ts.get("state") in ("running", "parked"):
-            # 2026-12-20: staleness bound (see the module docstring). The
-            # checkpoint's activity is its own last write or the dispatch of
-            # the tool still in flight, whichever is newer; older than the
-            # bound means a leftover turn, not a live one. Skip AND drop it —
-            # left on disk it resurrects the session at every restart.
-            _act = 0.0
-            try:
-                _act = float(_ts.get("ts") or 0)
-            except (TypeError, ValueError):
-                _act = 0.0
-            try:
-                _act = max(_act, float(
-                    (_ts.get("pending_tool") or {}).get("dispatched_ts") or 0))
-            except (TypeError, ValueError):
-                pass
-            if _act and _act < _stale_before:
-                try:
-                    _turnstate.drop(sid)
-                except Exception:  # noqa: BLE001 — cleanup never blocks recovery
-                    pass
-                out["skipped"].append({
-                    "session": sid,
-                    "why": "stale checkpoint — turn not live at shutdown"})
-                continue
-            try:
-                if active(sid):
-                    out["skipped"].append({"session": sid, "why": "already running"})
-                    continue
-            except Exception:  # noqa: BLE001
-                pass
-            threading.Thread(target=_continue_turnstate, args=(sid, _ts),
-                             daemon=True).start()
-            out["resumed"].append(sid)
-            # 2027-01-01 (mandate E): a legitimate resume is never SILENT — the
-            # operator sees that the harness put an interrupted turn back on its
-            # feet instead of a turn that restarted by itself.
-            _notify_resume(sid)
-            # Same idempotence: a later recover() for the SAME record `ts` skips.
-            _mark_resumed(sid, info.get("ts"))
+            _resume_turnstate(sid, info, _ts, active=active, load=load,
+                              mark=(_mark_ts, _mark_count, _mark_prog),
+                              stale_before=_stale_before,
+                              zero_progress_max=zero_progress_max, out=out)
             continue
         try:
             sess = load(sid)
