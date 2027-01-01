@@ -2254,7 +2254,7 @@ class JobRegistry:
                     "Team results:\n%s%s\n\nProduce the COMPLETE final deliverable for this aim, "
                     "in full, as your reply:\n%s\n\nOutput the ACTUAL content (the endpoints, the "
                     "schema, the error payload, the examples) — not a description of it and not "
-                    "the word 'done'. Rules: do NOT call tools; do NOT spawn subagents."
+                    "the word 'done'. Rules: do NOT call tools."
                     % (res, warn, aim_of(job)), model=roster.get(coord, {}).get("model"), jid=jid)
                 if not (final or "").strip():
                     # JAG-310: never mark a job `done` when its coordinator produced
@@ -2685,7 +2685,8 @@ class JobRegistry:
                 "commands, errors).\n"
                 "End your report with a line `STATUS: DONE` (or `STATUS: BLOCKED: <why>` "
                 "if you truly cannot finish).\n"
-                "Rules: do NOT spawn subagents; do NOT do the other agents' parts."
+                "Rules: you MAY spawn subagents (agentcall) to carry out YOUR part "
+                "when that helps; do NOT do the other agents' parts."
                 % (head, aim, dep_note, why, mine))
 
     @staticmethod
