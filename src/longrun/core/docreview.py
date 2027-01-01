@@ -187,15 +187,25 @@ def head_commit(repo):
 
 
 def commits_map(repo, bases):
-    """{path: distance} for many paths in ONE `git rev-list` call.
+    """{path: distance} — commits past the base that TOUCH the perimeter.
 
-    `bases` maps each document to the commit its drift is measured FROM; the
-    distance is how many commits HEAD has beyond that base (`base..HEAD`),
-    which is exactly what `git rev-list --count <base>..HEAD` answers one base
-    at a time. The diagnostics surface asks for the whole perimeter on every
-    collect, so the per-base form would spawn a process per file; the single
-    list is one call for all of them. A base that is not on HEAD's first-parent
-    history maps to None — "unmeasurable", never a silent 0.
+    `bases` maps each document to the commit its drift is measured FROM.
+    The distance is how many commits in `base..HEAD` touch ANY file in
+    `bases` (the review perimeter), NOT the raw commit count: a Doc
+    Keeper round merged while other sessions land merges that never
+    touch the perimeter used to read `stale` the moment it landed
+    (autodebug 20270101-0450 — stamp 15 behind, threshold 10, within
+    minutes of every merge). Counting only perimeter-touching commits
+    keeps the check honest — a doc outgrown by perimeter churn still
+    goes stale — without punishing a round for unrelated trunk traffic.
+
+    One `git rev-list HEAD` decides measurability (a base not on HEAD's
+    history maps to None — "unmeasurable", never a silent 0); then one
+    `git rev-list --count <base>..HEAD -- <perimeter>` per DISTINCT base
+    (usually one or two) counts the touching commits. The diagnostics
+    surface asks for the whole perimeter on every collect, so the
+    per-file form would spawn a process per file; per-distinct-base
+    keeps it to a handful.
     """
     out = {p: None for p in bases}
     wanted = [b for b in dict.fromkeys(bases.values()) if b]
@@ -204,11 +214,23 @@ def commits_map(repo, bases):
     lst = git(repo, ["rev-list", "HEAD"], timeout=60).split()
     if not lst:
         return out
+    perimeter = [p for p in bases if p]
+    counted = {}
     for path, base in bases.items():
         if not base:
             continue
-        out[path] = next((i for i, sha in enumerate(lst)
-                          if _check.same_commit(sha, base)), None)
+        idx = next((i for i, sha in enumerate(lst)
+                    if _check.same_commit(sha, base)), None)
+        if idx is None:
+            continue
+        if base not in counted:
+            raw = git(repo, ["rev-list", "--count", "%s..HEAD" % base,
+                             "--"] + perimeter, timeout=60)
+            try:
+                counted[base] = int(raw)
+            except (TypeError, ValueError):
+                counted[base] = None
+        out[path] = counted[base]
     return out
 
 
