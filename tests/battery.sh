@@ -7,6 +7,7 @@
 #   LONGRUN_BATTERY_TESTS="c686a8cdf7b6_stop_kills_work" bash tests/battery.sh  # only these (+ UI guard)
 #   LONGRUN_BATTERY_UI=0 bash tests/battery.sh     # drop the UI guard from a targeted run
 #   LONGRUN_BATTERY_WAIT=1 bash tests/battery.sh   # queue for the host lock instead of failing fast
+#   bash tests/battery.sh --status                 # THE FLAG: is a battery running? check BEFORE launching
 #   LONGRUN_BATTERY_WORKERS=0 bash tests/battery.sh # skip the serialised worker-boot phase
 #   LONGRUN_BATTERY_DRYRUN=1 bash tests/battery.sh  # print the plan (jobs/priority/tests), run nothing
 #   bash tests/battery_tmp.sh      # the targeted launcher (overwritten per fix)
@@ -95,10 +96,34 @@ _battery_reuse_try "$EARLY_TREE" "$SEL_KEY" || true
 # stale lock to reap by hand. Fail-fast by default: the message NAMES the holder
 # instead of a silent wait. LONGRUN_BATTERY_WAIT=1 queues instead (bounded by
 # LONGRUN_BATTERY_WAIT_SECS, default 900). Exit code 3 = lock held elsewhere.
-LOCK_BASE="${LONGRUN_BATTERY_LOCK_DIR:-${XDG_RUNTIME_DIR:-$HOME/.longrun}}"
+# ONE lock home for every caller (2027-01-01 incident: deriving the home from
+# XDG_RUNTIME_DIR split the lock in two — desktop/service shells locked under
+# /run/user/<uid>, plain ssh/agent shells under ~/.longrun, and two batteries
+# ran "independently" on one host, each holding its own lock. One entity, one
+# home: ~/.longrun, overridable only explicitly via LONGRUN_BATTERY_LOCK_DIR).
+LOCK_BASE="${LONGRUN_BATTERY_LOCK_DIR:-$HOME/.longrun}"
 mkdir -p "$LOCK_BASE" 2>/dev/null || true
 LOCK_FILE="$LOCK_BASE/longrun-battery.lock"
 HOLDER_FILE="$LOCK_BASE/longrun-battery.holder"
+# THE FLAG (operator order, 2027-01-01): `battery.sh --status` answers "is a
+# battery running?" BEFORE anyone launches — holder pid/root/started/selection
+# when one is, a plain "not running" when none is. No side effects: it never
+# touches the lock. Exit 0 = running, 1 = not running (a holder whose pid is
+# dead is stale and reported as not running).
+if [ "${1:-}" = "--status" ]; then
+  if [ -f "$HOLDER_FILE" ]; then
+    _h="$(cat "$HOLDER_FILE" 2>/dev/null || true)"
+    _pid="$(printf '%s' "$_h" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p')"
+    if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
+      echo "BATTERY RUNNING: $_h"
+      exit 0
+    fi
+    echo "BATTERY NOT RUNNING (stale holder, pid dead): $_h"
+    exit 1
+  fi
+  echo "BATTERY NOT RUNNING"
+  exit 1
+fi
 if ! : >"$LOCK_FILE" 2>/dev/null; then
   echo "=== battery: host lock not writable ($LOCK_FILE) — continuing with NO host lock ===" >&2
 else
@@ -115,7 +140,7 @@ else
     echo "    Wait for it to finish, or set LONGRUN_BATTERY_WAIT=1 to queue."
     exit 3
   fi
-  printf 'pid=%s root=%s started=%s\n' "$$" "$ROOT" "$(date -u +%FT%TZ)" > "$HOLDER_FILE" 2>/dev/null || true
+  printf 'pid=%s root=%s started=%s selection=%s\n' "$$" "$ROOT" "$(date -u +%FT%TZ)" "${LONGRUN_BATTERY_TESTS:-ALL}${LONGRUN_BATTERY_FULL:+ FULL}" > "$HOLDER_FILE" 2>/dev/null || true
   trap '[ -n "${HOLDER_FILE:-}" ] && rm -f "$HOLDER_FILE" 2>/dev/null' EXIT
 fi
 
