@@ -256,6 +256,53 @@ def authoring_lint(path):
     return reasons
 
 
+def unrunnable_pin(path):
+    """True when a pytest-style pin can NEVER fail under `python3 <file>`.
+
+    2027-01-01 (autodebug 20270101-1540, class `unrunnable_pin`): the battery runs
+    every pin as `python3 <file>` (tests/battery.sh `_isolated_py`). A module whose
+    assertions live ONLY inside `def test_*` functions, with no `__main__` and no
+    module-level call, therefore exits 0 having asserted NOTHING — measured on
+    a0703591b92c, 12580550314c, e32ebb071ceb, f0ab54774c16, reported GREEN for a
+    whole round while the diagram gate it guards was RED. A pin the harness can
+    never fail is worse than no pin: it converts a red gate into a green report.
+    """
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return False
+    if not re.search(r"^def test_", text, re.M):
+        return False                      # check()-style pin: runs at import
+    if "__main__" in text:
+        return False                      # carries a runner
+    if re.search(r"^(?:test_\w+)\s*\(", text, re.M):
+        return False                      # calls its own tests at module level
+    return True
+
+
+def unrunnable_pins(accdir):
+    """[(name, reason)] for every pin under `accdir` that cannot fail.
+
+    ONE predicate, TWO callers: `scripts/pin_authoring_lint.py` (prints) and
+    `tests/acceptance/<guard pin>` (asserts), so the rule has a single home.
+    """
+    out = []
+    try:
+        names = sorted(os.listdir(accdir))
+    except OSError:
+        return out
+    for fn in names:
+        if not fn.endswith(".py"):
+            continue
+        p = os.path.join(accdir, fn)
+        if unrunnable_pin(p):
+            out.append((fn, "pytest-style def test_* with no __main__ and no "
+                            "module-level call — `python3 <file>` exits 0 having "
+                            "asserted nothing"))
+    return out
+
+
 def new_pin_files(repo, accdir_rel="tests/acceptance"):
     """Pin files that are NEW relative to HEAD (untracked or added)."""
     out = []

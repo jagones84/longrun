@@ -20,3 +20,13 @@ def test_arch_diagram_1to1():
     )
     assert r.returncode == 0, "arch_diagram_check failed:\n%s%s" % (r.stdout, r.stderr)
     assert "1:1" in r.stdout, "checker did not assert 1:1: %s" % r.stdout
+
+
+if __name__ == "__main__":
+    # 2027-01-01 (autodebug 20270101-1540): a pytest function with NO runner exits 0
+    # under `python3 <file>` (tests/battery.sh runs every pin that way), so this pin
+    # was reported GREEN for a whole round while asserting NOTHING. A pin the
+    # harness can never fail is worse than no pin.
+    test_arch_diagram_1to1()
+    print("arch-diagram-1to1-pin: 1/1 PASS")
+    sys.exit(0)

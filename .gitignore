@@ -199,6 +199,12 @@ docs/diagrams/*
 # the one diagram spec whose reconstruction took a reverse-read of the SVG, so it
 # travels with the repo. The other candidates stay local scratch.
 !docs/diagrams/longrun-architecture-detail.candidate.json
+# The MAIN page's spec ships too (2027-01-01, autodebug 20270101-1540): the checker
+# reads it as the coverage contract, so a gitignored copy made pin a0703591b92c
+# red on every clean checkout and unrunnable in a worktree. `detail` is stripped
+# from it (archify paints that field into the page; the module lists live in the
+# generated inventory).
+!docs/diagrams/longrun-architecture.candidate.json
 
 # Hypothesis property-test database (tests/properties).
 .hypothesis/
