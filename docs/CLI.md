@@ -957,6 +957,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `checkpoints` | `forge checkpoints [-h] [--session SESSION] {ls,create,show,rollback,rm,prune} [value]` | {ls, create, show, rollback, rm, prune}; value?; --session SESSION |
 | `commit` | `forge commit [-h] {decide,diagnose} [file]` | {decide, diagnose}; file? — JSON: actions, edges, broken, costs/values, threshold, patch debt |
 | `compaction` | `forge compaction [-h] {anchors,audit} [file]` | {anchors, audit}; file? — JSON: {messages, after, tool_cards} |
+| `compaction-tail-budget` | `forge compaction-tail-budget [-h] {audit,advise} [file]` | {audit, advise}; file? — JSON: {messages:[{role?, tokens?, required?}], tail_budget_tokens?, optional_ceiling_factor?} or {record} or {profile} |
 | `compensation` | `forge compensation [-h] [file]` | file? — JSON: {effects:[{tool,class,compensation?},...]} |
 | `completion` | `forge completion [-h] {check,ladder} [file]` | {check, ladder}; file? — JSON: {run} or {rows} |
 | `composed` | `forge composed [-h] {compose,screens,recognition,channel,gate,advise} [file]` | {compose, screens, recognition, channel, gate, advise}; file? — JSON: {facts, binding}, {screens}, {rows}, {state}, or {profile} |
