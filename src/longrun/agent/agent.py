@@ -2667,8 +2667,32 @@ def _offer_native_schema(tool, native_tools, added, limit=4):
         extra = [_ha] if _ha else []
     if not extra:
         return False
-    native_tools.extend(extra)
+    # 2027-01-01 (session `architect`): the offer must not append a schema
+    # whose WIRE name is already in this turn's list. The base list dedupes
+    # inside `openai_tools`, but this door appended blindly: a tool whose
+    # wire spelling (`a__b`) was already offered — as a core schema or by an
+    # earlier offer — entered twice, and the provider rejected the NEXT
+    # request with "Tool names must be unique" (400), killing the turn into
+    # its fallback chain. Already-present counts as offered: the retry note
+    # ("the schema IS in the native list now") stays true.
+    _present = set()
+    for _t in native_tools:
+        if isinstance(_t, dict):
+            _n = (_t.get("function") or {}).get("name")
+            if _n:
+                _present.add(_n)
+    _fresh = []
+    for _t in extra:
+        _n = (_t.get("function") or {}).get("name") if isinstance(_t, dict) else None
+        if _n is not None and _n in _present:
+            continue
+        if _n is not None:
+            _present.add(_n)
+        _fresh.append(_t)
     added.add(tool)
+    if not _fresh:
+        return True
+    native_tools.extend(_fresh)
     return True
 
 
@@ -11171,6 +11195,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 usage=chat_usage, cancel=_abort_now,
                 reasoning_only_is_blank=_reasoning_failover,
                 advance_from=_advance_from, on_failover=_on_failover,
+                explicit=(_intended_model is not None and model == _intended_model),
                 tools=_native_tools)
             # This call succeeded: the NEXT failure gets a full retry budget. (Reset
             # here, AFTER the call — resetting before it would zero the counter on
@@ -11200,9 +11225,16 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # failed round is surfaced with its precise control cause (the call that
             # failed, the classified error code, the reason) and the turn retries a
             # bounded number of times before the terminal classified error.
+            # 2027-01-01 (session `architect`): attribute the failure to the
+            # model that ACTUALLY refused. `stream_with_fallback` annotates
+            # the raised error with `failed_model` (the chain's last real
+            # failure); this handler used to classify and publish against the
+            # SESSION's model, so an OpenRouter quota refusal surfaced as a
+            # DeepSeek quota failure on a turn the operator ran on DeepSeek.
+            _eff_model = getattr(_e, "failed_model", None) or model
             try:
                 from longrun.core import diagnostics as _diag_msgs
-                _m_issue = _diag_msgs.classify_model_error(_e, model, sess.get("id"))
+                _m_issue = _diag_msgs.classify_model_error(_e, _eff_model, sess.get("id"))
             except Exception:  # noqa: BLE001 — a classifier must never break the turn
                 _m_issue = {"code": "provider.request_failed",
                             "message": _exc_text(_e, 200)}
@@ -11223,7 +11255,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             if (_m_retryable and _model_err_retries < _model_err_cap
                     and not is_aborted(sess["id"])):
                 _model_err_retries += 1
-                publish("model.error", session=sess["id"], model=model,
+                publish("model.error", session=sess["id"], model=_eff_model,
+                        requested_model=model,
                         code=_m_code, error=_m_reason, disposition=_m_disp,
                         attempt=_model_err_retries, of=_model_err_cap,
                         stage="chat", retry=True)
@@ -11268,7 +11301,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             # code, the reason, how many retries ran), the goal stays ACTIVE and
             # the session stays resumable instead of a silent stop.
             _kg_stop_reason = "model_error"
-            publish("model.error", session=sess["id"], model=model, code=_m_code,
+            publish("model.error", session=sess["id"], model=_eff_model,
+                    requested_model=model, code=_m_code,
                     error=_m_reason, disposition=_m_disp,
                     attempt=_model_err_retries, of=_model_err_cap,
                     stage="chat", retry=False)
@@ -11525,7 +11559,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                         msgs, model, "chat", lambda ch, t: None,
                         timeout=_model_call_timeout(),
                         usage=chat_usage, cancel=_abort_now,
-                        temperature=_btemp, seed=_bseed, on_failover=_on_failover)
+                        temperature=_btemp, seed=_bseed, on_failover=_on_failover,
+                        explicit=(_intended_model is not None and model == _intended_model))
                 except Exception:  # noqa: BLE001
                     break
                 finally:
@@ -13604,7 +13639,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 final_answer, think, model = _server().stream_with_fallback(
                     msgs, model, "chat", _cap_final, usage=chat_usage,
                     timeout=_model_call_timeout(), cancel=_abort_now,
-                    on_failover=_on_failover)
+                    on_failover=_on_failover,
+                    explicit=(_intended_model is not None and model == _intended_model))
                 _note_fallback(_requested_model, model)
             except Exception as _e:  # noqa: BLE001 — record the attempt, then surface it
                 _record_usage(latency_ms=int((time.time() - _t_model) * 1000),
@@ -13621,12 +13657,15 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                 # the PRECISE control cause instead of raising out of the turn.
                 try:
                     from longrun.core import diagnostics as _diag_c
-                    _c_issue = _diag_c.classify_model_error(_e, model, sess.get("id"))
+                    _c_issue = _diag_c.classify_model_error(
+                        _e, getattr(_e, "failed_model", None) or model, sess.get("id"))
                 except Exception:  # noqa: BLE001
                     _c_issue = {"code": "provider.request_failed",
                                 "message": _exc_text(_e, 200)}
                 _kg_stop_reason = "model_error"
-                publish("model.error", session=sess["id"], model=model,
+                publish("model.error", session=sess["id"],
+                        model=getattr(_e, "failed_model", None) or model,
+                        requested_model=model,
                         code=str(_c_issue.get("code") or "provider.request_failed"),
                         error=_exc_text(_c_issue.get("message") or _e),
                         disposition="closing", attempt=0, of=0,

@@ -1407,7 +1407,22 @@ def completion_body(model_id, messages, stream, max_tokens=None, no_reasoning=Fa
     # it). `tool_choice: auto` still lets the model answer in plain text when no
     # tool is needed. Absent `tools`, this block adds nothing.
     if tools:
-        body["tools"] = tools
+        # 2027-01-01: the wire list must NEVER carry two functions with the
+        # same name — providers reject the whole request ("Tool names must
+        # be unique", DeepSeek 400, session `architect`). The registry list
+        # dedupes by wire name, but the per-turn schema offer appended
+        # without checking the names already in the list. Dedupe HERE, at
+        # the one body builder every provider call passes through, keep-first.
+        _seen_names = set()
+        _uniq_tools = []
+        for _t in tools:
+            _n = (_t.get("function") or {}).get("name") if isinstance(_t, dict) else None
+            if _n is not None:
+                if _n in _seen_names:
+                    continue
+                _seen_names.add(_n)
+            _uniq_tools.append(_t)
+        body["tools"] = _uniq_tools
         body["tool_choice"] = "auto"
     if stream:
         body["stream_options"] = {"include_usage": True}
