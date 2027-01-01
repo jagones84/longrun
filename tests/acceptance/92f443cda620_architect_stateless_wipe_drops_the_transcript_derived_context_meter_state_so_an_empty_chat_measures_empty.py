@@ -200,12 +200,33 @@ check("F1 a save refuses a ctx that predates the transcript it is saved with",
       "ctx" not in back2, "ctx=%r" % (back2.get("ctx"),))
 fresh = stores.load_session(SID)
 fresh["ctx"] = {"tokens_used": 1234, "budget_tokens": budget, "pct": 0.1,
-               "model": None, "at": now + 5}     # NEWER than the transcript
+               "model": None, "at": now + 1}     # == the newest message ts
 stores.save_session(fresh)
 back3 = stores.load_session(SID)
-check("F2 a FRESH ctx is still persisted (the guard is not a blanket drop)",
+check("F2 a FRESH ctx is still persisted (at == newest message ts; not a blanket drop)",
       isinstance(back3.get("ctx"), dict)
       and back3["ctx"].get("tokens_used") == 1234, back3.get("ctx"))
+
+# F3 — an EMPTY transcript cannot own a snapshot: that IS the reported shape
+# ("more than 100k context" on an empty chat), so the guard must drop it there too.
+empty = stores.load_session(SID)
+empty["messages"] = []
+empty["ctx"] = {"tokens_used": stale_tokens, "budget_tokens": budget, "pct": 90.0,
+               "model": None, "at": now + 50}     # even a FUTURE-DATED one
+stores.save_session(empty)
+back4 = stores.load_session(SID)
+check("F3 an empty transcript drops its ctx whatever its timestamp says",
+      "ctx" not in back4, "ctx=%r" % (back4.get("ctx"),))
+
+# F4 — a malformed message record must not abort the scan and keep a stale ctx.
+odd = stores.load_session(SID)
+odd["messages"] = ["not-a-dict", {"role": "user", "content": "hi", "ts": now + 1}]
+odd["ctx"] = {"tokens_used": stale_tokens, "budget_tokens": budget, "pct": 90.0,
+              "model": None, "at": now - 9000.0}
+stores.save_session(odd)
+back5 = stores.load_session(SID)
+check("F4 a non-dict message does not abort the guard and keep the stale ctx",
+      "ctx" not in back5, "ctx=%r" % (back5.get("ctx"),))
 
 print("---")
 print("92f443cda620: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))

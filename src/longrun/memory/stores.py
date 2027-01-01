@@ -443,13 +443,22 @@ def _drop_ctx_older_than_transcript(sess):
         if not at:
             return
         newest = 0.0
+        seen = 0
         for m in (sess.get("messages") or []):
+            if not isinstance(m, dict):
+                continue          # a malformed record must not abort the scan
+            seen += 1
             try:
-                ts = float((m or {}).get("ts") or 0.0)
+                ts = float(m.get("ts") or 0.0)
             except (TypeError, ValueError):
                 ts = 0.0
             if ts > newest:
                 newest = ts
+        # No transcript at all (or one with no timestamp): a snapshot cannot describe
+        # what is not there — this is the "empty chat reading >100k" shape itself.
+        if not seen:
+            sess.pop("ctx", None)
+            return
         if newest and at < newest:
             sess.pop("ctx", None)
     except Exception:  # noqa: BLE001 — a meter guard must never block a save
