@@ -28,6 +28,7 @@ ctx / real-token / rail number survives.
 
 Run: python3 tests/acceptance/92f443cda620_architect_stateless_wipe_drops_the_transcript_derived_context_meter_state_so_an_empty_chat_measures_empty.py
 """
+import json
 import os
 import sys
 import tempfile
@@ -65,6 +66,22 @@ from longrun.util.tracing import (forget_real_tokens, real_prompt_tokens,  # noq
 SID = architect.ARCHITECT_SESSION_ID
 stores._ctx_backfill_request = lambda sid, st=None: None  # no worker here
 
+
+def plant_stale_ctx(snapshot):
+    """Write a stale `ctx` into the session FILE, the way a PRE-FIX build left it.
+
+    `save_session` now refuses a snapshot older than the transcript it rides with
+    (arm 3, case F1) — so the leftover this pin starts from cannot be planted
+    through the guarded door: it is written straight to disk, exactly as the old
+    code would have left the file on disk.
+    """
+    p = os.path.join(stores.SESSIONS_DIR, SID + ".json")
+    with open(p) as fh:
+        doc = json.load(fh)
+    doc["ctx"] = snapshot
+    with open(p, "w") as fh:
+        json.dump(doc, fh)
+
 sess = architect.ensure_system_session()
 check("setup: the architect session exists in the isolated store",
       sess.get("id") == SID, sess.get("id"))
@@ -75,10 +92,10 @@ stale_tokens = int(budget * 0.9)          # the 111840-style "more than 100k" nu
 now = time.time()
 sess["messages"] = [{"role": "user", "content": "recent", "ts": now},
                     {"role": "assistant", "content": "ok", "ts": now + 1}]
-sess["ctx"] = {"tokens_used": stale_tokens, "budget_tokens": budget,
-               "pct": round(stale_tokens / budget * 100, 1), "model": None,
-               "at": now - 9000.0}      # 2.5h older than the transcript
 stores.save_session(sess)
+plant_stale_ctx({"tokens_used": stale_tokens, "budget_tokens": budget,
+                 "pct": round(stale_tokens / budget * 100, 1), "model": None,
+                 "at": now - 9000.0})     # 2.5h older than the transcript
 stores.remember_ctx(SID, {"available": True, "pct": 90.0,
                           "tokens_used": stale_tokens, "budget_tokens": budget})
 set_real_tokens(SID, prompt=stale_tokens, cached=0)
@@ -139,10 +156,10 @@ with stores._CTX_BACKFILL_LOCK:
 # branch emptied messages/tool_cards/injects but wrote the old `ctx` back.
 wiped = architect.ensure_system_session()
 wiped["messages"] = [{"role": "user", "content": "pre-clear", "ts": now}]
-wiped["ctx"] = {"tokens_used": stale_tokens, "budget_tokens": budget,
-                "pct": round(stale_tokens / budget * 100, 1), "model": None,
-                "at": now - 9000.0}
 stores.save_session(wiped)
+plant_stale_ctx({"tokens_used": stale_tokens, "budget_tokens": budget,
+                 "pct": round(stale_tokens / budget * 100, 1), "model": None,
+                 "at": now - 9000.0})
 pre_clear = stores.load_session(SID)          # the turn's in-memory snapshot
 set_real_tokens(SID, prompt=stale_tokens, cached=0)
 
@@ -165,6 +182,30 @@ row2 = stores._session_summary_row(back) or {}
 check("E5 the rail row of the cleared session keeps no stale saturation",
       row2.get("ctx_pct") is None and row2.get("ctx_tokens") is None,
       {k: row2.get(k) for k in ("ctx_pct", "ctx_tokens")})
+
+# ---- F: a LIVE turn's in-memory snapshot must not outlive the transcript -----
+# 2027-01-01, arm 3 (measured on the merged build): a turn RESUMED ACROSS a restart
+# keeps its session dict in memory; popping `ctx` on disk did not stick, because the
+# next save from that turn wrote the pre-wipe snapshot back (the exact 18:34 value,
+# `at` unchanged, over a 21:03 transcript). A snapshot older than the newest message
+# being saved is not a measurement of that transcript.
+live = stores.load_session(SID)
+live["messages"] = [{"role": "user", "content": "live", "ts": now}]
+live["ctx"] = {"tokens_used": stale_tokens, "budget_tokens": budget,
+               "pct": round(stale_tokens / budget * 100, 1), "model": None,
+               "at": now - 9000.0}          # older than the transcript it rides with
+stores.save_session(live)
+back2 = stores.load_session(SID)
+check("F1 a save refuses a ctx that predates the transcript it is saved with",
+      "ctx" not in back2, "ctx=%r" % (back2.get("ctx"),))
+fresh = stores.load_session(SID)
+fresh["ctx"] = {"tokens_used": 1234, "budget_tokens": budget, "pct": 0.1,
+               "model": None, "at": now + 5}     # NEWER than the transcript
+stores.save_session(fresh)
+back3 = stores.load_session(SID)
+check("F2 a FRESH ctx is still persisted (the guard is not a blanket drop)",
+      isinstance(back3.get("ctx"), dict)
+      and back3["ctx"].get("tokens_used") == 1234, back3.get("ctx"))
 
 print("---")
 print("92f443cda620: %d/%d PASS" % (sum(RESULTS), len(RESULTS)))
