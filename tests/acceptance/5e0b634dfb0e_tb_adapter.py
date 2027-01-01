@@ -102,8 +102,14 @@ check("C6 the tar carries the runtime at the names the run uses",
       "server.py" in _names and "src/longrun/core/server.py" in _names, _names[:4])
 check("C7 the tar carries the provider config (the model is reachable because of it)",
       "config/providers.yaml" in _names)
+# 2027-01-01: the SHIPPED examples (`config/examples/mcp_clients.example.yaml`,
+# `mcp_clients.local.example.json`) match the substring too — an example is not an
+# operator client and never made a container reach the host. Pin the operator file
+# (any `mcp_clients` path OUTSIDE `config/examples/`), which is what C3 forbids.
 check("C8 no operator MCP client travelled with it",
-      not [n for n in _names if "mcp_clients" in n])
+      not [n for n in _names if "mcp_clients" in n
+           and not n.startswith("config/examples/")],
+      [n for n in _names if "mcp_clients" in n])
 
 # ---- D. the suite manifest is explicit and starts with its control task --------
 manifest = os.path.join(REPO, "benchmarks/terminal_bench_tasks.txt")
