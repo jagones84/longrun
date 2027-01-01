@@ -35,6 +35,46 @@ def _roster_cached():
     return roster
 
 
+def best_reply(messages):
+    """The most substantial assistant reply of a TURN (JAG-303).
+
+    A turn can END with a short harness-prompted summary ("report the RESULT
+    you already have") AFTER the real deliverable. Returning the LAST message
+    therefore lost the work — a job aim asking for content got back a one-line
+    description of it. The longest assistant message is the one carrying the
+    deliverable. Shared with the `dispatch` path via `stores.turn_reply`.
+    """
+    from longrun.memory import stores
+    return stores.turn_reply(messages, longest=True)
+
+
+def turn_tail(messages, before, sender, subjob, sent=None):
+    """This turn's messages: from ITS OWN user message, else from `before`.
+
+    5146ea684a88: the coordinator's plan and synthesis turns carry NO `sender` /
+    `subjob` (they are not a delegation to a teammate), so they used to fall
+    back to `messages[before:]` — and `before` is captured BEFORE the worker
+    takes the turn lock. With an operator turn in flight on that session the
+    slice started inside the operator's turn, and the length-based reply pick
+    could record the operator's answer as the job's plan or deliverable.
+    The turn's own user message carries the EXACT text this call sent, so that
+    text is the anchor when nothing else identifies the turn.
+    """
+    from longrun.util.provenance import strip_sender as _strip_sender
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i] or {}
+        if m.get("role") != "user":
+            continue
+        meta = m.get("meta") or {}
+        if subjob and meta.get("subjob") == subjob:
+            return messages[i:]
+        if not subjob and sender and meta.get("sender") == sender:
+            return messages[i:]
+        if sent and _strip_sender(m.get("content") or "") == _strip_sender(sent):
+            return messages[i:]
+    return messages[before:]
+
+
 def _attempt_fresh(ended):
     """True when a failed attempt is recent enough to still be resolving.
 

@@ -138,13 +138,13 @@ S.save_session({"id": SID, "messages": [
     {"role": "user", "content": "do J34.1", "meta": {"subjob": SUB}},
     {"role": "assistant", "content": "J34.1 finished.\nSTATUS: DONE"}]})
 
-J.JOBS._one_parked(JID, AID, SID, SUB)
+R.watch_parked_subjob(JID, AID, SID, SUB)
 done_row = R.subjob_snapshot(JID, SUB)
 _n_hist = len(done_row.get("transitions") or [])
 check("D1 the resumed turn concludes the subjob DONE",
       done_row.get("status") == "done" and R.subjob_state(JID, SUB) == "done"
       and "STATUS: DONE" in str(done_row.get("result") or ""), done_row)
-J.JOBS._one_parked(JID, AID, SID, SUB)     # a second pass must be a no-op
+R.watch_parked_subjob(JID, AID, SID, SUB)     # a second pass must be a no-op
 again = R.subjob_snapshot(JID, SUB)
 check("D2 the conclusion happens ONCE (a second pass writes nothing)",
       len(again.get("transitions") or []) == _n_hist, again)

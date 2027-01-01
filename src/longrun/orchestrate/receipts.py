@@ -143,7 +143,7 @@ def subjob_transition(jid, sub_id, state, event="", **fields):
             if not isinstance(s, dict):
                 return
             out["state"] = apply_transition(s, state, event, **fields)
-        _jobs.JOBS._update(jid, _fn)
+        _jobs.JOBS.update_row(jid, _fn)
         if out["state"]:
             try:
                 from longrun.core.events import publish as _publish
@@ -277,6 +277,90 @@ def release_delivery(jid, sub_id, attempt=1):
                 write_json(DISPATCH_RECEIPT, d)
     except Exception:  # noqa: BLE001 — releasing a claim must never raise
         pass
+
+
+def turn_parked(sid):
+    """True when the child's durable turn checkpoint says PARKED (a suspension)."""
+    if not sid:
+        return False
+    try:
+        from longrun.core import turnstate as _turnstate
+        return str((_turnstate.load(sid) or {}).get("state") or "") == "parked"
+    except Exception:  # noqa: BLE001 — no checkpoint is "not parked"
+        return False
+
+
+def _parked_reply(sid, subjob):
+    """The resumed parked turn's reply, anchored on its own subjob message."""
+    try:
+        from longrun.orchestrate import job_overlay as _jo
+        from longrun.core import server as _srv
+        msgs = (_srv.load_session(sid) or {}).get("messages") or []
+        tail = _jo.turn_tail(msgs, 0, "", subjob)
+        return _jo.best_reply(tail) or ""
+    except Exception:  # noqa: BLE001 — an unreadable session is "no reply"
+        return ""
+
+
+def watch_parked_subjob(jid, aid, sid, sub_id):
+    """Wait on a PARKED child's durable state and conclude its subjob ONCE.
+
+    A park is a suspension of the ONE entity (mandate 2027-01-01): the child's
+    parked turn is continued by boot (`inflight.recover`); this watcher only READS
+    the durable state (subjob row + child turnstate) — never re-delivers, never
+    retries on its own. When the child's turn ends the subjob is concluded through
+    the SAME `subjob_transition` the live worker writes, so the conclusion happens
+    once whichever lane gets there. Never raises.
+    """
+    if not sub_id:
+        return
+    try:
+        from longrun.orchestrate import jobs as _jobs
+        _JOBS = _jobs.JOBS
+        while True:
+            st = subjob_state(jid, sub_id)
+            if not st or st in STATE_TERMINAL:
+                return
+            if _jobs.drain_requested():
+                return                      # stopping: boot re-arms this watcher
+            if not sid:
+                subjob_transition(jid, sub_id, "failed", "parked child has no session")
+                return
+            if turn_parked(sid):
+                time.sleep(0.25)
+                continue
+            try:
+                from longrun.core import events as _ev
+                if _ev.session_active(sid):
+                    time.sleep(0.25)
+                    continue
+            except Exception:  # noqa: BLE001 — a liveness probe is best-effort
+                pass
+            out = _parked_reply(sid, sub_id)
+            turn_status, reason = _jobs.parse_status(out)
+            if turn_status is None:
+                steps = _jobs.open_steps(sid)
+                turn_status = "BLOCKED" if steps else "DONE"
+                if steps:
+                    reason = "%d open step(s): %s" % (len(steps), "; ".join(steps[:5]))
+            if turn_status == "DONE":
+                _JOBS.update_row(jid, lambda j: j.setdefault("runs", {}).__setitem__(
+                    aid, {"state": "done", "result": out,
+                          "ended": round(time.time(), 3)}))
+                subjob_transition(jid, sub_id, "done",
+                                  "parked turn resumed and finished", result=out)
+            else:
+                err = reason or "worker did not finish"
+                _JOBS.update_row(jid, lambda j, _err=err: j.setdefault(
+                    "runs", {}).__setitem__(
+                    aid, {"state": "failed", "error": _err, "result": out,
+                          "ended": round(time.time(), 3)}))
+                subjob_transition(jid, sub_id, "failed",
+                                  "parked turn resumed and failed", error=err, result=out)
+                _JOBS.log_escalation(jid, aid, sid, sub_id, turn_status, err, retry=False)
+            return
+    except Exception:  # noqa: BLE001 — a watcher must never kill the job thread
+        return
 
 
 def subjob_units(aid):
