@@ -31,10 +31,17 @@ price key. OpenRouter prices are scoped to OpenRouter; direct-provider prices us
 explicit namespaced config or environment entries. Unqualified references retain
 legacy basename matching.
 
-Ledger: ``data/costs/<session>.json`` (override dir with LONGRUN_COSTS_DIR).
+Ledger: ``data/costs/<session>.json`` (override dir with LONGRUN_COSTS_DIR) —
+an object ``{"entries": [<row>, ...], "rollup": {...}}``: `entries` is the
+ROLLING window (bounded by MAX_CALLS and `cost_retention_days`), `rollup` the
+CUMULATIVE all-time counters folded on EVERY append BEFORE the slice, so a
+row falling out of the window can never shrink an all-time total. A ledger
+written before the rollup existed is still a bare LIST of rows: it reads as
+before and says its all-time numbers were only DERIVED from what survived.
 Stdlib only.
 """
 import json
+import math
 import os
 import re
 import threading
@@ -447,20 +454,290 @@ def path(session):
     return os.path.join(COSTS_DIR, safe_id(session) + ".json")
 
 
-def _load(session):
+def _rollup_recovered(roll):
+    """Mark a rollup rebuilt from RETAINED rows after a corrupt one was found.
+
+    It is a real cumulative counter from here on, but the rows that fell out of
+    the window before the corruption are gone — so the reader must still report
+    the number as DERIVED, never as the complete original total.
+    """
+    if isinstance(roll, dict):
+        roll["recovered"] = True
+    return roll
+
+
+def _empty_rollup():
+    """The CUMULATIVE all-time counters carried beside the rolling `entries`.
+
+    The keys mirror `summarise`'s own so a reader compares like with like.
+    `by_day` buckets the spend by LOCAL calendar day: the rows that fall out of
+    the rolling window are gone with their timestamps, and a day bucket is what
+    still lets a day-aligned window (`spent_today`, the daily money stop) answer
+    exactly instead of undercounting.
+    """
+    return {"calls": 0, "tokens_in": 0, "tokens_out": 0, "cached": 0,
+            "cache_write": 0, "usd": 0.0, "priced_calls": 0, "unknown_calls": 0,
+            "provider_calls": 0, "estimated_calls": 0, "failed": 0,
+            "missing_usage": 0, "by_model": {}, "by_role": {}, "by_day": {}}
+
+
+_ROLLUP_SUMS = ("calls", "tokens_in", "tokens_out", "cached", "cache_write",
+                "priced_calls", "unknown_calls", "provider_calls",
+                "estimated_calls", "failed", "missing_usage")
+
+
+def _day_key(ts):
+    """The LOCAL calendar day of an epoch timestamp — the `by_day` bucket key.
+
+    A non-numeric or out-of-range `ts` (a corrupt caller-supplied row) answers
+    None instead of raising: the caller then SKIPS the by_day bucket, keeping
+    the ledger's never-raise-on-a-corrupt-row contract.
+    """
+    try:
+        return time.strftime("%Y-%m-%d", time.localtime(float(ts or 0)))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _day_bounds(key):
+    """(start, end) epoch seconds of one local calendar day (DST-safe)."""
+    import datetime as _dt
+    y, m, d = (int(x) for x in str(key).split("-"))
+    nxt = _dt.date(y, m, d) + _dt.timedelta(days=1)
+    return (time.mktime((y, m, d, 0, 0, 0, 0, 0, -1)),
+            time.mktime((nxt.year, nxt.month, nxt.day, 0, 0, 0, 0, 0, -1)))
+
+
+def _rnum(v):
+    """A rollup's numeric field, coerced. A corrupt ledger must never raise:
+    `record()` folds a row on EVERY LLM call, so a mangled row degrades to 0."""
+    if isinstance(v, bool):
+        return 0
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _rint(v):
+    return int(_rnum(v))
+
+
+def _rnum_ok(v):
+    """A stored numeric a reader may trust: a FINITE, NON-NEGATIVE real number.
+
+    A bool, a string, NaN/Infinity or a negative count is NOT a number the
+    ledger ever writes — trusting one would poison every total, so it makes the
+    whole stored rollup degrade to the derived read.
+    """
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    try:
+        return math.isfinite(v) and v >= 0
+    except (TypeError, ValueError):
+        return False
+
+
+#: The inner keys `_rollup_add` writes into each bucket kind. A stored rollup
+#: must carry ALL of them: a bucket with a missing key would KeyError or
+#: under-report instead of degrading to the derived read.
+_INNER_KEYS = {
+    "by_model": ("calls", "usd", "unknown", "failed"),
+    "by_role": ("calls", "tokens_in", "tokens_out", "usd", "unknown", "failed"),
+    "by_day": ("calls", "usd"),
+}
+
+
+def _rollup_ok(roll):
+    """True when a STORED rollup has the shape the readers assume.
+
+    A truncated or hand-mangled file must degrade to the derived read (and SAY
+    so), never crash `summarise` / `all_summary` on a missing key or a string
+    where a dict belongs. EVERY counter is REQUIRED: a partial rollup labelled
+    `stored` would silently report 0 for the counters it never held.
+    """
+    if not isinstance(roll, dict):
+        return False
+    for k in _ROLLUP_SUMS + ("usd",):
+        if not _rnum_ok(roll.get(k)):
+            return False
+    for k, need in _INNER_KEYS.items():
+        blk = roll.get(k)
+        if not isinstance(blk, dict):
+            return False
+        for v in blk.values():
+            if not isinstance(v, dict):
+                return False
+            for ik in need:
+                if not _rnum_ok(v.get(ik)):
+                    return False
+            if k == "by_role":
+                md = v.get("models")
+                if not isinstance(md, dict):
+                    return False
+                if not all(_rnum_ok(n) for n in md.values()):
+                    return False
+    return True
+
+
+def _rollup_add(roll, row):
+    """Fold ONE ledger row into the cumulative rollup (in place).
+
+    Called on EVERY append BEFORE the rolling window is sliced, so a row that is
+    about to fall out of `entries` has already been counted here — that is the
+    whole point: dropping a row from the window must not drop its spend.
+    """
+    usd = row.get("usd")
+    failed = row.get("status") == "failed"
+    roll["calls"] = _rint(roll.get("calls")) + 1
+    roll["tokens_in"] = _rint(roll.get("tokens_in")) + _rint(row.get("prompt"))
+    roll["tokens_out"] = _rint(roll.get("tokens_out")) + _rint(row.get("completion"))
+    roll["cached"] = _rint(roll.get("cached")) + _rint(row.get("cached"))
+    roll["cache_write"] = (_rint(roll.get("cache_write"))
+                           + _rint(row.get("cache_write")))
+    if usd is None:
+        roll["unknown_calls"] = _rint(roll.get("unknown_calls")) + 1
+    else:
+        roll["priced_calls"] = _rint(roll.get("priced_calls")) + 1
+        roll["usd"] = round(_rnum(roll.get("usd")) + _rnum(usd), 6)
+    if row.get("src") == "provider":
+        roll["provider_calls"] = _rint(roll.get("provider_calls")) + 1
+    elif row.get("src") == "estimate":
+        roll["estimated_calls"] = _rint(roll.get("estimated_calls")) + 1
+    if failed:
+        roll["failed"] = _rint(roll.get("failed")) + 1
+    if row.get("usage_basis") == "missing":
+        roll["missing_usage"] = _rint(roll.get("missing_usage")) + 1
+    m = row.get("model") or "?"
+    b = roll.setdefault("by_model", {}).setdefault(
+        m, {"calls": 0, "usd": 0.0, "unknown": 0, "failed": 0})
+    b["calls"] = _rint(b.get("calls")) + 1
+    if failed:
+        b["failed"] = _rint(b.get("failed")) + 1
+    if usd is None:
+        b["unknown"] = _rint(b.get("unknown")) + 1
+    else:
+        b["usd"] = round(_rnum(b.get("usd")) + _rnum(usd), 6)
+    _role = str(row.get("role") or "").strip() or "main"
+    r = roll.setdefault("by_role", {}).setdefault(
+        _role, {"calls": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0,
+                "unknown": 0, "failed": 0, "models": {}})
+    r["calls"] = _rint(r.get("calls")) + 1
+    r["tokens_in"] = _rint(r.get("tokens_in")) + _rint(row.get("prompt"))
+    r["tokens_out"] = _rint(r.get("tokens_out")) + _rint(row.get("completion"))
+    if failed:
+        r["failed"] = _rint(r.get("failed")) + 1
+    if usd is None:
+        r["unknown"] = _rint(r.get("unknown")) + 1
+    else:
+        r["usd"] = round(_rnum(r.get("usd")) + _rnum(usd), 6)
+    _models = r.setdefault("models", {})
+    _models[m] = _rint(_models.get(m)) + 1
+    day = _day_key(row.get("ts"))
+    if day is None:
+        return roll                     # an unusable ts: no day bucket, never a raise
+    _days = roll.setdefault("by_day", {})
+    if day not in _days:
+        # Bounded: a day bucket past the retention horizon is dropped, so the rollup
+        # can never grow past `cost_retention_days` day keys. Only on a NEW day —
+        # the check re-reads config, and an append must stay cheap.
+        _cut = _day_key(time.time() - (retention_days() + 1) * 86400)
+        if _cut is not None:
+            for _k in [k for k in _days if k < _cut]:
+                _days.pop(_k, None)
+    d = _days.setdefault(day, {"calls": 0, "usd": 0.0})
+    d["calls"] = _rint(d.get("calls")) + 1
+    if usd is not None:
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(usd), 6)
+    return roll
+
+
+def _rollup_from_rows(rows):
+    """A rollup DERIVED from the rows a legacy ledger still has."""
+    r = _empty_rollup()
+    for c in rows or []:
+        if isinstance(c, dict):
+            _rollup_add(r, c)
+    return r
+
+
+def _rollup_merge(dst, src):
+    """Add one session's rollup into another (the cross-session total).
+
+    Every container is created on demand (`setdefault`): a PARTIAL stored rollup
+    — a key the writer of an older version never emitted — must merge, never
+    raise a KeyError out of `all_summary`.
+    """
+    src = src if isinstance(src, dict) else {}
+    for k in _ROLLUP_SUMS:
+        dst[k] = _rint(dst.get(k)) + _rint(src.get(k))
+    dst["usd"] = round(_rnum(dst.get("usd")) + _rnum(src.get("usd")), 6)
+    bm = dst.setdefault("by_model", {})
+    for m, b in (src.get("by_model") or {}).items():
+        b = b if isinstance(b, dict) else {}
+        d = bm.setdefault(m, {"calls": 0, "usd": 0.0, "unknown": 0, "failed": 0})
+        for k in ("calls", "unknown", "failed"):
+            d[k] = _rint(d.get(k)) + _rint(b.get(k))
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(b.get("usd")), 6)
+    br = dst.setdefault("by_role", {})
+    for role, r in (src.get("by_role") or {}).items():
+        r = r if isinstance(r, dict) else {}
+        d = br.setdefault(
+            role, {"calls": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0,
+                   "unknown": 0, "failed": 0, "models": {}})
+        for k in ("calls", "tokens_in", "tokens_out", "unknown", "failed"):
+            d[k] = _rint(d.get(k)) + _rint(r.get(k))
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(r.get("usd")), 6)
+        dm = d.setdefault("models", {})
+        for mk, n in (r.get("models") or {}).items():
+            dm[mk] = _rint(dm.get(mk)) + _rint(n)
+    bd = dst.setdefault("by_day", {})
+    for day, b in (src.get("by_day") or {}).items():
+        b = b if isinstance(b, dict) else {}
+        d = bd.setdefault(day, {"calls": 0, "usd": 0.0})
+        d["calls"] = _rint(d.get("calls")) + _rint(b.get("calls"))
+        d["usd"] = round(_rnum(d.get("usd")) + _rnum(b.get("usd")), 6)
+    return dst
+
+
+def _read_store(session):
+    """``(entries, rollup_or_None, discarded)`` for one session ledger.
+
+    The file is the object `_save` writes: ``{"entries": [...], "rollup": {...}}``.
+    A ledger written BEFORE the rollup existed is a bare LIST of rows: its rows
+    come back and the rollup is None, so the reader can SAY its all-time numbers
+    were only DERIVED from what survived. `entries` is BOUNDED (the rolling
+    MAX_CALLS window); the rollup is not.
+
+    `discarded` is True when the FILE carried a rollup this read had to REJECT —
+    the caller then knows a rebuild from the retained rows is not the whole truth
+    (`_rollup_recovered`) WITHOUT re-opening and re-parsing the file.
+    """
     try:
         with open(path(session), encoding="utf-8") as f:
             d = json.load(f)
     except (OSError, ValueError):
-        return []
-    if not isinstance(d, list):
-        return []
-    # JAG-415: bound the ledger to the last month so the file cannot grow forever.
-    # A malformed `ts` (truncated/corrupt write) must be DROPPED, never crash the
-    # caller — `record()` calls this on every LLM call.
+        return [], None, False
+    roll = None
+    discarded = False
+    if isinstance(d, dict):
+        if isinstance(d.get("rollup"), dict) and _rollup_ok(d["rollup"]):
+            roll = d["rollup"]
+        elif "rollup" in d and d.get("rollup") is not None:
+            discarded = True          # a rollup was there and this read rejected it
+        rows = d.get("entries")
+    else:
+        rows = d
+    if not isinstance(rows, list):
+        return [], roll, discarded
+    # JAG-415: bound the ROLLING WINDOW to the last month so the file cannot grow
+    # forever. A malformed `ts` (truncated/corrupt write) must be DROPPED, never
+    # crash the caller — `record()` calls this on every LLM call.
     cutoff = time.time() - retention_days() * 86400
     out = []
-    for c in d:
+    for c in rows:
         if not isinstance(c, dict):
             continue
         try:
@@ -469,14 +746,100 @@ def _load(session):
             ts = 0.0
         if ts >= cutoff:
             out.append(c)
+    return out, roll, discarded
+
+
+def _load(session):
+    """The rolling `entries` window of one session ledger (newest MAX_CALLS)."""
+    return _read_store(session)[0]
+
+
+def _save(session, led, roll=None):
+    """Write the rolling window AND the cumulative rollup as ONE atomic file.
+
+    `led` is sliced to the newest MAX_CALLS rows; the rows that fall out of the
+    window are ALREADY counted in `roll` (folded on append), so dropping them
+    from `entries` cannot lose their spend. A caller that passes no `roll` (a
+    direct `_save` of a bare row list) gets one derived from those rows, so the
+    file on disk is always complete — and when the file already knew MORE, that
+    stored rollup wins, so a window-only write can never shrink an all-time
+    total. To CLEAR a ledger drop the file (`reset(session)`), never shrink it.
+    """
+    discarded = False
+    if roll is None:
+        # A caller that hands us only rows must not REPLACE what the file already
+        # knows: the rows it passed may be a window, while the stored rollup is
+        # cumulative. MERGE the two (the stored counters never shrink), and when
+        # the stored rollup had been discarded as corrupt, keep the `recovered`
+        # provenance so the rebuilt number is never presented as complete.
+        _rows, _stored, discarded = _read_store(session)
+        roll = _rollup_from_rows(led)
+        if _stored:
+            # The stored rollup is CUMULATIVE and already counts the rows in the
+            # window the caller passed — merging the two would double-count. So
+            # the LARGER count wins: the stored history when the caller passed a
+            # window, the caller's rows when they are a strict superset (a
+            # restored ledger). Either way the stored counters never shrink.
+            if _rint(_stored.get("calls")) >= _rint(roll.get("calls")):
+                roll = _stored
+            if _stored.get("recovered"):
+                _rollup_recovered(roll)
+        if discarded:
+            _rollup_recovered(roll)
+    write_json(path(session), {"entries": list(led)[-MAX_CALLS:], "rollup": roll},
+               indent=None)
+
+
+def _session_view(session, since=None, until=None):
+    """``(rows, rollup_or_None, basis)`` for one session ledger read.
+
+    Unbounded -> the rows plus the cumulative rollup (`stored`, or `derived` for
+    a legacy file that has none). A bounded window -> the rows inside it and NO
+    rollup: an all-time counter cannot answer a timeframe question.
+    """
+    raw, stored, _discarded = _read_store(session)
+    if since is not None or until is not None:
+        return _window_rows(raw, since, until), None, "window"
+    if stored is None:
+        return raw, _rollup_from_rows(raw), "derived"
+    if stored.get("recovered"):
+        return raw, stored, "derived"      # rebuilt after corruption: not the whole truth
+    return raw, stored, "stored"
+
+
+def _with_rollup(out, roll, basis):
+    """Overlay ONE session's cumulative rollup onto a `summarise`-shaped dict.
+
+    The ALL-TIME numbers (calls, tokens, usd, per-model, per-role, priced /
+    unknown / provider / estimated / failed / missing-usage) come from the
+    rollup; the row-shaped measures it cannot carry (latency / TTFT / decode /
+    tokens-per-second percentiles) stay as measured over the retained rows, and
+    `rollup_basis` says which of the two the headline numbers came from (`stored`
+    = the file's own cumulative counter; `derived` = a legacy ledger with none).
+    A bounded window passes `roll=None` and `basis="window"`: a cumulative counter
+    cannot answer a timeframe question, so the rows are the whole truth there.
+    """
+    out["rollup_basis"] = basis
+    if not isinstance(roll, dict) or not basis or basis == "window":
+        return out
+    out["calls"] = int(roll.get("calls") or 0)
+    out["attempts"] = out["calls"]
+    out["tokens_in"] = int(roll.get("tokens_in") or 0)
+    out["tokens_out"] = int(roll.get("tokens_out") or 0)
+    out["cached"] = int(roll.get("cached") or 0)
+    out["cache_write"] = int(roll.get("cache_write") or 0)
+    out["total_usd"] = round(float(roll.get("usd") or 0.0), 6)
+    for k in ("priced_calls", "unknown_calls", "provider_calls",
+              "estimated_calls", "failed", "missing_usage"):
+        out[k] = int(roll.get(k) or 0)
+    out["by_model"] = {m: dict(b or {}) for m, b in (roll.get("by_model") or {}).items()}
+    out["by_role"] = {r: dict(b or {}) for r, b in (roll.get("by_role") or {}).items()}
     return out
 
 
-def _save(session, led):
-    write_json(path(session), led[-MAX_CALLS:], indent=None)
-
-
-def summarise(led):
+def summarise(led, roll=None, basis=None):
+    """Totals over a ledger. `roll`/`basis` (optional) overlay the cumulative
+    all-time rollup — see `_with_rollup`; without them it reads the rows alone."""
     tot = 0.0
     priced = unknown = provider_calls = estimated_calls = 0
     tin = tout = tcached = tcached_w = 0
@@ -548,7 +911,7 @@ def summarise(led):
         else:
             r["usd"] = round(r["usd"] + float(c["usd"]), 6)
     latencies.sort()
-    return {"calls": len(led), "attempts": len(led),
+    return _with_rollup({"calls": len(led), "attempts": len(led),
             "tokens_in": tin, "tokens_out": tout,
             "cached": tcached, "cache_write": tcached_w, "total_usd": round(tot, 6),
             "priced_calls": priced, "unknown_calls": unknown,
@@ -559,7 +922,7 @@ def summarise(led):
             "decode_ms_p50": _median(decodes),
             "tokens_per_sec_p50": _median(rates),
             "by_model": by_model,
-            "by_role": by_role}
+            "by_role": by_role}, roll, basis)
 
 
 def record(session, model, usage, run=None, status="completed", error=None,
@@ -641,10 +1004,24 @@ def record(session, model, usage, run=None, status="completed", error=None,
         # Truthful provenance for the estimate: which half of the day was billed.
         rec["off_peak"] = not deepseek_is_peak(ts)
     with _lock:
-        led = _load(session)
+        led, roll, discarded = _read_store(session)
+        if roll is None:
+            # A ledger written before the rollup existed (or one whose rollup was
+            # mangled): count what it still has ONCE, then this row — so the
+            # cumulative counters stay monotonic from here on instead of
+            # restarting at the newest MAX_CALLS rows. When the FILE did carry a
+            # rollup this read rejected, the rebuild is marked `recovered` so the
+            # lost pre-window rows are not silently presented as complete.
+            roll = _rollup_from_rows(led)
+            if discarded:
+                _rollup_recovered(roll)
         led.append(rec)
-        _save(session, led)
-        s = summarise(led)
+        _rollup_add(roll, rec)      # BEFORE the slice: a dropped row is not a lost row
+        _save(session, led, roll)
+        # The row-shaped percentiles describe the persisted window, so the caller
+        # reads the same numbers the NEXT `summary()` will report.
+        s = summarise(led[-MAX_CALLS:], roll,
+                      "derived" if roll.get("recovered") else "stored")
     rec.update({key: s[key] for key in (
         "total_usd", "calls", "tokens_in", "tokens_out", "priced_calls", "unknown_calls",
         "provider_calls", "estimated_calls", "attempts", "failed", "missing_usage",
@@ -662,10 +1039,11 @@ def summary(session, tail=60, end=None, since=None, until=None):
     `since`/`until` optionally bound the window (epoch seconds, inclusive);
     omitting both keeps the whole retained ledger.
     """
-    led = _window_rows(_load(session), since, until)
-    s = summarise(led)
+    led, roll, basis = _session_view(session, since, until)
+    s = summarise(led, roll, basis)
     s["session"] = session
-    s["cost_per_success"] = cost_per_success(session, end=end, led=led)
+    s["cost_per_success"] = cost_per_success(session, end=end, led=led,
+                                             roll=roll, basis=basis)
     s["recent"] = list(reversed(led[-max(1, int(tail or 60)):]))
     s["priced"] = bool(_prices_table())
     s["window"] = {"since": since, "until": until}
@@ -684,6 +1062,22 @@ def for_run(session, run_id):
     `run_id` empty/None sums the whole session (the unbound legacy path).
     """
     led = _load(session) if session else []
+    if run_id is None and session:
+        # `run_id is None` asks for the WHOLE session, which is the all-time total:
+        # the cumulative rollup, not the rolling window (the rows of a run that
+        # fell out of the window cannot answer for it anyway).
+        _rows, _roll, _basis = _session_view(session)
+        if _basis in ("stored", "derived"):
+            _r = _roll or {}
+            return {"calls": int(_r.get("calls") or 0),
+                    "tokens_in": int(_r.get("tokens_in") or 0),
+                    "tokens_out": int(_r.get("tokens_out") or 0),
+                    "cached": int(_r.get("cached") or 0),
+                    "cache_write": int(_r.get("cache_write") or 0),
+                    "usd": (round(float(_r.get("usd") or 0.0), 6)
+                            if int(_r.get("priced_calls") or 0) else None),
+                    "priced_calls": int(_r.get("priced_calls") or 0),
+                    "unknown_calls": int(_r.get("unknown_calls") or 0)}
     if run_id is not None:
         led = [c for c in led if c.get("run") == run_id]
     tin = tout = cached = cache_write = 0
@@ -750,7 +1144,30 @@ def per_success(led, ends):
                                      else None)}
 
 
-def cost_per_success(session, end=None, led=None):
+def _per_success_rolled(rows, ends, roll, basis):
+    """Cross-session `cost_per_success` whose all-time spend is the MERGED rollup.
+
+    Same honesty rules as `per_success` (an unpriced ledger stays unknown and a
+    None total stays None, never 0.0). A bounded window carries no rollup, so the
+    rows are the whole truth there.
+    """
+    out = per_success(rows, ends)
+    if basis not in ("stored", "derived") or not isinstance(roll, dict):
+        return out
+    if not int(roll.get("calls") or 0):
+        return out
+    priced = int(roll.get("priced_calls") or 0)
+    out["calls"] = int(roll.get("calls") or 0)
+    out["priced_calls"] = priced
+    out["unknown_calls"] = int(roll.get("unknown_calls") or 0)
+    out["total_usd"] = round(float(roll.get("usd") or 0.0), 6) if priced else None
+    out["cost_per_success_usd"] = (round(out["total_usd"] / out["successes"], 6)
+                                   if out["total_usd"] is not None
+                                   and out["successes"] else None)
+    return out
+
+
+def cost_per_success(session, end=None, led=None, roll=None, basis=None):
     """ONE session's cost-per-success block (see `per_success`).
 
     The session is ONE task: its outcome is the explicit `end` when given,
@@ -760,8 +1177,10 @@ def cost_per_success(session, end=None, led=None):
     per success, however it ended — spend that was never recorded cannot
     make a success look cheap.
     """
-    rows = _load(session) if led is None else led
-    if not rows:
+    if led is None:
+        led, roll, basis = _session_view(session)
+    rows = led or []
+    if not rows and not (isinstance(roll, dict) and int(roll.get("calls") or 0)):
         return per_success([], [])
     if end is None:
         try:
@@ -769,7 +1188,20 @@ def cost_per_success(session, end=None, led=None):
             end = _life.live_end(session)
         except Exception:  # noqa: BLE001 — a cost read must never raise on a probe
             end = None
-    return per_success(rows, [end])
+    out = per_success(rows, [end])
+    # The session's spend is its ALL-TIME spend: the rolling window cannot carry it
+    # past MAX_CALLS, and an unpriced-only ledger still reports None, never 0.0.
+    if (basis in ("stored", "derived") and isinstance(roll, dict)
+            and int(roll.get("calls") or 0)):
+        priced = int(roll.get("priced_calls") or 0)
+        out["calls"] = int(roll.get("calls") or 0)
+        out["priced_calls"] = priced
+        out["unknown_calls"] = int(roll.get("unknown_calls") or 0)
+        out["total_usd"] = round(float(roll.get("usd") or 0.0), 6) if priced else None
+        out["cost_per_success_usd"] = (round(out["total_usd"] / out["successes"], 6)
+                                       if out["total_usd"] is not None
+                                       and out["successes"] else None)
+    return out
 
 
 def local_midnight(now=None):
@@ -885,7 +1317,7 @@ def _embedding_summary(since=None, until=None):
 def all_summary(since=None, until=None, tail=20):
     """Cross-session cost rollup over every ledger in COSTS_DIR.
 
-    ONE home for the total view: `harness.cost` and the legacy `cost.status`
+    ONE home for the total view: `cost.status` / `cost.reset`
     read THIS. Rows outside [since, until] are excluded; unpriced rows stay
     counted as `unknown` (never a fake zero). `embedding` is the embedding
     ledger over the same window and `combined_total_usd` is the two together.
@@ -893,11 +1325,16 @@ def all_summary(since=None, until=None, tail=20):
     all_entries = []
     ends = []
     sessions_counted = 0
+    total_roll = _empty_rollup()
+    bases = set()
     for sess_name in session_ids():
-        rows = _window_rows(_load(sess_name), since, until)
-        if not rows:
+        rows, roll, basis = _session_view(sess_name, since, until)
+        if not rows and not int((roll or {}).get("calls") or 0):
             continue
         sessions_counted += 1
+        bases.add(basis)
+        if basis in ("stored", "derived") and roll:
+            _rollup_merge(total_roll, roll)
         for c in rows:
             row = dict(c)
             row.setdefault("session", sess_name)
@@ -908,10 +1345,16 @@ def all_summary(since=None, until=None, tail=20):
         except Exception:  # noqa: BLE001
             ends.append(None)
     all_entries.sort(key=lambda r: float(r.get("ts") or 0))
-    agg = summarise(all_entries)
+    # The cross-session ALL-TIME total is the sum of every ledger's cumulative
+    # rollup; a bounded window has none, so the rows are the whole truth there.
+    _basis = ("window" if (since is not None or until is not None) else
+              ("derived" if "derived" in bases else "stored"))
+    _roll_for_agg = None if _basis == "window" else total_roll
+    agg = summarise(all_entries, _roll_for_agg, _basis)
     emb = _embedding_summary(since, until)
     agg.update({
-        "cost_per_success": per_success(all_entries, ends),
+        "cost_per_success": _per_success_rolled(all_entries, ends, total_roll,
+                                               _basis),
         "sessions_counted": sessions_counted,
         "recent": list(reversed(all_entries[-max(1, int(tail or 20)):])),
         "embedding": emb,
@@ -925,17 +1368,53 @@ def all_summary(since=None, until=None, tail=20):
 
 def spent_since(session, since_ts):
     """USD billed to one session at/after `since_ts`. Unpriced rows are skipped —
-    a null price is *unknown*, never a fake 0 (the ledger's own rule)."""
+    a null price is *unknown*, never a fake 0 (the ledger's own rule).
+
+    Read through the cumulative `by_day` buckets, so a WHOLE day at/after the
+    bound is exact even when its rows have fallen out of the rolling window
+    (`spent_today`, the daily money stop, is exactly that case). HONEST LIMITS: a
+    PARTIAL day — a `since_ts` in the middle of a day — is counted from the
+    retained rows, so it undercounts once that day has more than MAX_CALLS rows;
+    and a RECOVERED rollup (rebuilt from the retained rows after a corrupt one)
+    is never treated as exact, so it undercounts the same way instead of
+    reporting a rebuilt number as the whole day.
+    """
+    raw, roll, _discarded = _read_store(session)
+    since = float(since_ts)
+    # A RECOVERED rollup was rebuilt from the retained rows only: its by_day
+    # buckets are NOT the whole truth for a day whose rows fell out of the window,
+    # so they must not be treated as exact — the rows are counted instead (the
+    # honest undercount, never a silent wrong number).
+    _recovered = bool(roll is not None and roll.get("recovered"))
+    # A whole day at/after the bound is answered by its cumulative bucket (the rows
+    # of a day past MAX_CALLS are gone, their spend is not). Track WHICH days were
+    # counted: a raw row is skipped ONLY when its bucket really answered for it, so
+    # a pruned or missing bucket can never silently drop the row it should cover.
     total = 0.0
-    for c in _load(session):
+    counted = set()
+    if not _recovered:
+        for _day, b in ((roll or {}).get("by_day") or {}).items():
+            try:
+                _start, _end = _day_bounds(_day)
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+            if _start < since:
+                continue                   # a day that began before the bound
+            total += _rnum((b or {}).get("usd"))
+            counted.add(_day)
+    for c in raw:
         if c.get("usd") is None:
             continue
         try:
             ts = float(c.get("ts") or 0)
         except (TypeError, ValueError):
             continue
-        if ts >= float(since_ts):
-            total += float(c["usd"])
+        if ts < since:
+            continue
+        _dk = _day_key(ts)
+        if _dk is not None and _dk in counted:
+            continue                       # that day's bucket already answered
+        total += _rnum(c["usd"])
     return round(total, 6)
 
 
@@ -968,10 +1447,16 @@ def reset_all():
         sessions = calls = 0
         total = 0.0
         for sess_name in session_ids():
-            rows = _load(sess_name)
-            calls += len(rows)
-            total += sum(float(r.get("usd") or 0.0)
-                         for r in rows if r.get("usd") is not None)
+            rows, roll, basis = _session_view(sess_name)
+            if basis in ("stored", "derived") and isinstance(roll, dict):
+                # Report what the ledger really HELD (the cumulative rollup), not
+                # only the rows that survived the rolling window.
+                calls += int(roll.get("calls") or 0)
+                total += float(roll.get("usd") or 0.0)
+            else:
+                calls += len(rows)
+                total += sum(float(r.get("usd") or 0.0)
+                             for r in rows if r.get("usd") is not None)
             try:
                 os.remove(path(sess_name))
                 sessions += 1

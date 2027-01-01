@@ -6211,119 +6211,9 @@ def _harness_health():
     return out
 
 
-def _harness_cost(args, run_id):
-    """Cost ledger read + reset (`harness.cost`) — one owner: `model/costs.py`.
-
-    `view` a session id (hex or A<n> agent code) or `total` (default) for
-    every session ledger in the window; `timeframe` any window (`all`,
-    `today`, `1h` / `last 2 days` / `7d`, an ISO date/datetime or epoch =
-    from that instant, or a range `A..B`); `reset` a session id or `total`
-    clears that ledger (total also clears the embedding cost log) and
-    reports what was removed.
-    """
-    from longrun.model import costs
-    a = args if isinstance(args, dict) else {}
-    reset = str(a.get("reset") or "").strip()
-    raw_tf = a.get("timeframe")
-    if reset and str(raw_tf or "").strip():
-        msg = "reset clears the whole ledger; timeframe applies to view only"
-        return {"ok": False, "exit_code": 64, "error": msg, "stdout": msg}
-    try:
-        tail = max(1, min(int(a.get("tail") or 20), 200))
-    except (TypeError, ValueError):
-        tail = 20
-
-    def _resolve(ref):
-        ref = str(ref or "").strip()
-        if ref.lower() in ("", "self", "me", "current", "this"):
-            return str(run_id or "").strip()
-        try:
-            from longrun.agent.agents import AgentRegistry as _AR
-            rec = _AR().resolve(ref)
-            key = (rec or {}).get("session") or None
-            if key:
-                return str(key)
-        except Exception:  # noqa: BLE001 — resolution is a fallback, never a crash
-            pass
-        return ref
-
-    if reset:
-        if reset.lower() in ("total", "all", "all sessions", "*"):
-            res = costs.reset_all()
-            try:
-                from longrun.memory import costlog
-                emb = int(costlog.clear() or 0)
-            except Exception:  # noqa: BLE001 — the LLM ledgers are already cleared
-                emb = 0
-            removed = {"sessions": res["sessions_removed"],
-                       "calls": res["calls_removed"],
-                       "total_usd": res["total_usd_removed"],
-                       "embedding_rows": emb}
-            return {"ok": True, "exit_code": 0, "reset": "total", "removed": removed,
-                    "stdout": ("cleared all cost ledgers: %d session(s), %d call(s) | "
-                               "$%.6f | embedding rows %d"
-                               % (removed["sessions"], removed["calls"],
-                                  removed["total_usd"], emb))}
-        sid = _resolve(reset)
-        if not sid:
-            msg = "reset needs a session id or 'total'"
-            return {"ok": False, "exit_code": 64, "error": msg, "stdout": msg}
-        found = os.path.exists(costs.path(sid))
-        snap = costs.summary(sid, tail=1)
-        costs.reset(sid)
-        removed = {"session": sid, "ledger_found": found,
-                   "calls": snap.get("calls", 0),
-                   "total_usd": snap.get("total_usd", 0.0)}
-        return {"ok": True, "exit_code": 0, "reset": sid, "removed": removed,
-                "stdout": ("cleared cost ledger for session %s: %d call(s) | $%.6f%s"
-                           % (sid, removed["calls"], removed["total_usd"],
-                              "" if found else " (no ledger file)"))}
-
-    try:
-        since, until = costs.parse_timeframe(raw_tf)
-    except ValueError as exc:
-        msg = "timeframe: %s" % exc
-        return {"ok": False, "exit_code": 64, "error": msg, "stdout": msg}
-    win = {"raw": str(raw_tf or ""), "since": since, "until": until}
-    label = (" [%s]" % win["raw"]) if win["raw"] else ""
-
-    view = str(a.get("view") or "total").strip()
-    if view.lower() in ("total", "all", "all sessions", "*"):
-        agg = costs.all_summary(since=since, until=until, tail=tail)
-        emb = agg.get("embedding") or {}
-        agg.update({
-            "ok": True, "exit_code": 0, "view": "total", "timeframe": win,
-            "stdout": ("cost total%s: %d session(s), %d call(s) | in=%d out=%d "
-                       "cached=%d | $%.6f (embedding $%.6f, combined $%.6f)"
-                       % (label, agg.get("sessions_counted", 0), agg.get("calls", 0),
-                          agg.get("tokens_in", 0), agg.get("tokens_out", 0),
-                          agg.get("cached", 0), agg.get("total_usd", 0.0),
-                          float(emb.get("total_cost_usd") or 0.0),
-                          agg.get("combined_total_usd", 0.0))),
-        })
-        return agg
-
-    sid = _resolve(view)
-    if not sid:
-        msg = "view needs a session id or 'total'"
-        return {"ok": False, "exit_code": 64, "error": msg, "stdout": msg}
-    found = os.path.exists(costs.path(sid))
-    s = costs.summary(sid, tail=tail, since=since, until=until)
-    s.update({
-        "ok": True, "exit_code": 0, "view": sid, "timeframe": win,
-        "ledger_found": found,
-        "stdout": ("cost %s%s: %d call(s) | in=%d out=%d cached=%d | $%.6f%s"
-                   % (sid, label, s.get("calls", 0), s.get("tokens_in", 0),
-                      s.get("tokens_out", 0), s.get("cached", 0),
-                      s.get("total_usd", 0.0),
-                      "" if found else " (no ledger file)")),
-    })
-    return s
-
-
 def _harness(args, run_id):
     """Harness lifecycle actions (`harness.restart`, `.reload`, `.status`, `.graph`,
-    `.docsguard`, `.health`, `.cost`).
+    `.docsguard`, `.health`).
 
     2026-11-15: `restart` moved here from the Matrix suite. It drains every
     live turn before the process exits, so it is a harness action, not a
@@ -6333,13 +6223,9 @@ def _harness(args, run_id):
     2026-11-28: `docsguard` joins it — the tracked docs' links/anchors, read-only.
     2026-12-10: `health` joins it — the harness's own gate yield, register, stores
     and ledger verdict, which had no agent-facing read.
-    2027-01-02: `cost` joins it — view the cost ledgers (one session or total,
-    any timeframe) and reset them, through `model/costs.py`.
     """
     from longrun.core import restart
     action = str((args or {}).get("action") or "restart").strip().lower()
-    if action == "cost":
-        return _harness_cost(args, run_id)
     if action == "docsguard":
         return _harness_docsguard()
     if action == "graph":
