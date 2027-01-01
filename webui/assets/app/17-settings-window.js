@@ -548,12 +548,14 @@ async function saveWebhook() {
   };
   const needAim = body.mode !== "triage";
   if (!body.id || !body.agent || (needAim && !body.aim)) {
-    who("user", "id and agent are required" + (needAim ? ", and aim" : ""));
+    // 2026-01-01: UI feedback, not an operator prompt — its success twin below uses
+    // `who("ai", …)`, so the refusal must not pose as a user turn (nor as unattributed).
+    who("ai", "⚠ id and agent are required" + (needAim ? ", and aim" : ""));
     return;
   }
   const res = await api("POST", "/api/webhooks", body);
   if (!res || res.ok !== true) {
-    who("user", "save refused: " + String((res && res.error) || "unknown error"));
+    who("ai", "⚠ save refused: " + String((res && res.error) || "unknown error"));
     return;
   }
   if (res.secret) {
@@ -581,7 +583,7 @@ function copyWebhookSecret(secret) {
     navigator.clipboard.writeText(String(secret || ""));
     who("ai", "✓ secret copied");
   } catch (e) {
-    who("user", "copy failed — select the text and copy it");
+    who("ai", "⚠ copy failed — select the text and copy it");
   }
 }
 async function webhookToggle(id) {
@@ -591,7 +593,7 @@ async function webhookToggle(id) {
     id: h.id, agent: h.agent, aim: (h.aim || h.goal), mode: h.mode,
     event_field: h.event_field, match_any: h.match_any, enabled: !h.enabled,
   });
-  if (!res || res.ok !== true) who("user", "refused: " + String((res && res.error) || "?"));
+  if (!res || res.ok !== true) who("ai", "⚠ refused: " + String((res && res.error) || "?"));
   loadWebhooks();
 }
 async function webhookRotate(id) {
@@ -599,7 +601,7 @@ async function webhookRotate(id) {
                         { okLabel: "rotate" }))) return;
   const res = await api("POST", "/api/webhooks/" + encodeURIComponent(id) + "/rotate");
   if (res && res.ok === true) _showWebhookSecret(res);
-  else who("user", "rotate refused: " + String((res && res.error) || "?"));
+  else who("ai", "⚠ rotate refused: " + String((res && res.error) || "?"));
   loadWebhooks();
 }
 async function webhookDelete(id) {
@@ -607,7 +609,7 @@ async function webhookDelete(id) {
                         { okLabel: "delete", danger: true }))) return;
   const res = await api("DELETE", "/api/webhooks/" + encodeURIComponent(id));
   if (res && res.ok === true) who("ai", "✓ inlet deleted");
-  else who("user", "delete refused: " + String((res && res.error) || "?"));
+  else who("ai", "⚠ delete refused: " + String((res && res.error) || "?"));
   loadWebhooks();
 }
 async function webhookDeliveries(id) {

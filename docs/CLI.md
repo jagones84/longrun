@@ -139,6 +139,17 @@ wrote to — so a turn can never land in an anonymous row again. Without a store
 session, a bare `chat` creates one and adopts its id (as before); `--new` keeps the
 old one-shot behaviour explicitly.
 
+**Identify yourself INSIDE the message you send.** Anyone who uses a session to send
+a message — an agent, a subagent, `agentcall`, a job notice, a harness/restart
+injection, the REMAINS loop — SHALL name itself in the message TEXT itself, not only in
+the message metadata (`sender` / `sender_session` / `subjob`): the receiving transcript
+is read by a model and by the operator, and neither can see a field the text does not
+carry. A turn whose text does not say who wrote it is indistinguishable from one the
+operator typed himself, so the WebUI paints it as his own and the operator cannot tell
+who addressed him. ONE line is enough — e.g. `[harness] [tasks] job J5 FINISHED — …`,
+`Delegation from AX (Telegram) — subjob J5.1`, `[handoff from <session-id>] …` — give it
+the named sender the harness already has for that door, never an invented one.
+
 **`chat` waits for the turn, however long it runs** (up to 6 h). The client socket
 is the turn's lifeline: if it closes, the server's `watch_client` aborts the turn
 (measured 2026-11-16 20:48:37 — a 5-minute CLI timeout killed a live turn). So do not
@@ -679,6 +690,10 @@ python3 forge.py embedding costs   # spend log: total, by model, last 30 days
 ```
 
 ### Subagents, meta, swarm
+
+The sender-identifies-itself rule for anything sent into a session (a `subagent`/`agentcall`
+brief, a job notice, a steer) lives in §2 "Chat & agent": name yourself inside the message
+text, not only in the metadata.
 
 | Command | Endpoint |
 |---|---|

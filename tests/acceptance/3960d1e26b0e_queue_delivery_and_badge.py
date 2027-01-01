@@ -127,7 +127,7 @@ check("C4 every repaint of the queue repaints the badge",
 # is gone. Updated for this INTENDED change, not weakened to land a branch.
 check("D1 steer interrupts the turn and takes over (front + abort, no inject)",
       'steerNow({ raw: _rawMsg' in src("webui", "assets", "app", "08-slash-send.js")
-      and 'who("user", "\U0001f3af steer: " + raw + _attNote);' in src("webui", "assets", "app", "08-slash-send.js")
+      and 'who("user", "\U0001f3af steer: " + raw + _attNote, null, OPERATOR_SRC);' in src("webui", "assets", "app", "08-slash-send.js")
       and '/api/chat/steer' not in src("webui", "assets", "app", "08-slash-send.js"))
 check("D2 queue keeps the raw text + the attachment snapshot and accumulates",
       "_q().push(m);" in UI and "function enqueueMsg(m)" in UI

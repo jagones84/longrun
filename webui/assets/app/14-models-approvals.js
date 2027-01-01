@@ -5,7 +5,7 @@
 import { _markSayWork } from './04-toolcards.js';
 import { $, _nodeIds, sessionId, approvalCardHTML } from './01-core.js';
 import { _logAppend, _setRailBadge } from './02-chat-todos.js';
-import { updateJump, who } from './03-pwa.js';
+import { OPERATOR_SRC, updateJump, who } from './03-pwa.js';
 import { toast } from './06-composer.js';
 import { api, send } from './08-slash-send.js';
 import { _ctxCardHTML, _ctxDisplay, selectSession } from './09-sessions.js';
@@ -991,7 +991,7 @@ async function restartService(sid) {
   // the operator did not type in.
   const _sid = sid || sessionId;
   const _here = !!_sid && _sid === sessionId;
-  if (_here) who("user", "/restart");
+  if (_here) who("user", "/restart", null, OPERATOR_SRC);   // 2026-01-01: he typed the command
   // 2026-11-25 (operator's screenshot: "restart accepted" then "it is still the OLD
   // process" while journalctl showed the unit started at 04:15:18): the old proof was
   // "a poll caught a refused connection", and a ~3 s downtime (0.6 s exit + RestartSec)

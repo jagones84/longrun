@@ -129,7 +129,10 @@ check("A4 loadHistory reconciles AFTER it painted",
       "_reconcilePendingUser(_historySid)" in LOADHIST
       and LOADHIST.find("applyThreadTitles();") < LOADHIST.find("_reconcilePendingUser(_historySid)"))
 check("A5 the reconcile re-appends only what the snapshot lacks",
-      "_userBubblePresent(p.text)" in HTML and "who(\"user\", p.text, p.ts)" in HTML)
+      # 2026-01-01: a pending entry IS a message this tab (the operator) sent, so the
+      # repaint bridge names its source (OPERATOR_SRC) instead of leaving it blank.
+      "_userBubblePresent(p.text)" in HTML
+      and "who(\"user\", p.text, p.ts, OPERATOR_SRC)" in HTML)
 check("A6 presence is tested by CONTAINment (a steer renders its label)",
       "return bubs.some(b => b.indexOf(t) >= 0);" in HTML)
 

@@ -91,7 +91,10 @@ check("B2 _run_agent accepts sender_session and hands it to chat_stream_gen",
       and "sender_session=sender_session" in JOBS_SRC)
 check("B3 the downstream canvas is already wired (httpapi publishes it; the SPA links on it)",
       '"sender_session": sender_session' in HTTPAPI
-      and "if (sender && senderSession) _whoLink(d, senderSession);" in PWA)
+      # 2026-01-01: who() now splits the sender into its three attribution states; the
+      # back-link belongs to the recorded FOREIGN sender (`_aff`), never to unauthored
+      # or operator turns (see 8ddbf4f6d0e6).
+      and "if (_aff && senderSession) _whoLink(d, senderSession);" in PWA)
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

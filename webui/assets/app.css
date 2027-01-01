@@ -1297,6 +1297,11 @@
   /* the date is LEFT of the label and never wears the user accent */
   .msg .who .mts { color: var(--dim); }
   .msg.user .who { color: var(--acc); }
+  /* 2026-01-01 (operator: *"i cant accept messages … they appear sent as YOU … but its not
+     me"*): a user turn NOBODY attributed — neither positive operator, nor a recorded
+     sender, nor a `[harness] ` notice — keeps the user body shape but LOSES the operator
+     accent, so it can never read as the operator's own prompt at a glance. */
+  .msg.user.unatt .who { color: var(--dim); }
   /* 2026-11-22 (operator): *"perché devi continuamente scrivere A54 · LONGRUN?"* — an
      answer carries NO header. The copy control survives on the same line, right-aligned
      and revealed only on hover/focus, so the answer starts where TRAE's does. */
@@ -1322,6 +1327,7 @@
     width: fit-content; max-width: 100%; }
   .msg.user .bubble { border-left: 2px solid color-mix(in srgb, var(--acc) 45%, transparent);
     padding-left: 12px; }
+  .msg.user.unatt .bubble { border-left-color: color-mix(in srgb, var(--dim) 45%, transparent); }
   /* 2026-11-15: the per-turn summary (duration/rounds/steps/tokens) lives UNDER the
      answer and is rebuilt from the persisted message meta, so it stays in the chat
      history instead of appearing live and vanishing on reload. */

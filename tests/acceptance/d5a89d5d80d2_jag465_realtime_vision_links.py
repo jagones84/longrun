@@ -214,7 +214,11 @@ check("C5 both directions get a one-click cross-chat link",
       and "function _openSessionAt(sid, want)" in HTML
       and "function _alignElTop(log, el)" in HTML)
 check("C6 the delegated bubble is attributed with a link button",
-      'd.className = "msg " + (role === "user" ? "user" : "ai") + (sender ? " deleg" : "")' in HTML
+      # 2026-01-01: the class is built from the THREE attribution states (operator /
+      # recorded foreign sender / unattributed) — a foreign sender still gets .deleg,
+      # and only a recorded foreign sender gets the back-link.
+      '(_aff ? " deleg" : "")' in HTML and '(_unatt ? " unatt" : "")' in HTML
+      and "if (_aff && senderSession) _whoLink(d, senderSession);" in HTML
       and "function _xlinkBtn(label, title, fn)" in HTML)
 
 # ------------------------------------------------------------- D: realtime ---

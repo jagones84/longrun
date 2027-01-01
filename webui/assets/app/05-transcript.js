@@ -10,7 +10,7 @@
 // M3: cross-module imports
 import { $, _nodeIds, _wireJobChips, curAns, sessionId } from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatData, _chatSections, _turnGroupKids, _turnGroup, _turnN, _logAppend, _seqPaint, _nowLast, _sysInjectEl, _updateNowBar, _setChatNodes, _setChatData, _setChatSections, _setActiveScope, _setActiveNodeId, _setSysInjectEl, _setTurnGroup, _setTurnN, _setTurnNBase, _setNowLast} from './02-chat-todos.js';
-import { _stampWho, buildDotRail, itemCopyBtn, scroll, who } from './03-pwa.js';
+import { OPERATOR_SRC, _stampWho, buildDotRail, itemCopyBtn, scroll, who } from './03-pwa.js';
 import { TOOL_SVG, _attachSources, _citeIndex, _turnCards, _turnCounts, _turnElapsed, _turnEnd, _turnTimer, _turnClockHold, ensureThink, _proseFold, _draftClear, _draftSaveSoon, _setTurnHeadEl, _setTurnT0, _setTurnElapsed, _setTurnCounts, _setTurnCards, _setCiteIndex, _setTurnTimer} from './04-toolcards.js';
 import { toast } from './06-composer.js';
 import { _openAttachment, api, send } from './08-slash-send.js';
@@ -83,10 +83,11 @@ function _reconcilePendingUser(sid) {
     // entry until expiry (120s above); if a repaint dropped the bubble
     // before the server snapshot includes it, paint it again.
     if (_userBubblePresent(p.text)) continue;
-    if (p._painted) { who("user", p.text, p.ts); continue; }
+    // 2026-01-01: the pending snapshot IS a message this tab (the operator) sent.
+    if (p._painted) { who("user", p.text, p.ts, OPERATOR_SRC); continue; }
     p.sid = sid;
     p._painted = true;
-    who("user", p.text, p.ts);   // the painted snapshot predates the send: keep it
+    who("user", p.text, p.ts, OPERATOR_SRC);   // the painted snapshot predates the send: keep it
   }
 }
 /* 2026-11-15 (operator: "after a work of the session i need to know how much time
@@ -777,7 +778,7 @@ function steerQueued(i) {
   renderQueue();
   const done = steerNow(it);
   const mk = _attMark(done.atts);
-  who("user", "🎯 steer: " + done.text + (mk ? "  " + mk.text : ""));
+  who("user", "🎯 steer: " + done.text + (mk ? "  " + mk.text : ""), null, OPERATOR_SRC);
 }
 function flushQueue(sid) {
   // JAG-174: never flush a message queued in session A into session B — only the

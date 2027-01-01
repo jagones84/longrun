@@ -86,13 +86,14 @@ RENDER = _between("const _plugin = _slashPluginOnly", 'box.innerHTML = "";')
 check("A1 _echoUiCommand exists (one helper, no per-handler copy)",
       "function _echoUiCommand(id, sid) {" in HTML)
 check("A2 it echoes the token as a chat row",
-      'who("user", "/" + id);' in ECHO, ECHO[:200])
+      # 2026-01-01: the operator TYPED the command, so the echo names its source.
+      'who("user", "/" + id, null, OPERATOR_SRC);' in ECHO, ECHO[:200])
 check("A3 it only echoes in the chat that is on screen",
       "S !== sessionId" in ECHO and "const S = sid || sessionId;" in ECHO, ECHO[:200])
 check("A4 /reset is not echoed (the wipe is the feedback)",
       'id === "reset"' in ECHO, ECHO[:200])
 check("A5 /restart is not echoed twice (it writes its own two rows)",
-      'id === "restart"' in ECHO and 'who("user", "/restart")' in HTML)
+      'id === "restart"' in ECHO and 'who("user", "/restart", null, OPERATOR_SRC)' in HTML)
 check("A6 send() echoes the command BEFORE it runs, with the captured id",
       "_echoUiCommand(_tok, _cmdSid)" in SEND
       and SEND.find("_echoUiCommand(_tok, _cmdSid)") < SEND.find("_c.run(_cmdSid)"),
