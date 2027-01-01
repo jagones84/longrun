@@ -1268,8 +1268,10 @@ def _skill_link_health(root=None):
             entries = sorted(os.listdir(dirpath))
         except OSError:
             continue
-        budget[0] -= len(entries)
         for name in entries:
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
             p = os.path.join(dirpath, name)
             rel = os.path.relpath(p, base).replace(os.sep, "/")
             if os.path.islink(p):
@@ -1277,12 +1279,17 @@ def _skill_link_health(root=None):
                     os.stat(p)
                 except OSError as e:
                     # ELOOP: a pure symlink cycle stat cannot resolve.
+                    # ENOENT: target missing -> broken. Other errors
+                    # (permissions etc.) are not link defects: skip.
                     if e.errno == errno.ELOOP:
                         loops.append(rel)
-                    else:
+                    elif e.errno == errno.ENOENT:
                         broken.append(rel)
                     continue
-                resolved = os.path.realpath(p)
+                try:
+                    resolved = os.path.realpath(p)
+                except OSError:
+                    continue
                 if (resolved in chain or resolved == os.path.join(real_dir, name)
                         or base_real == resolved
                         or base_real.startswith(resolved.rstrip(os.sep) + os.sep)):
