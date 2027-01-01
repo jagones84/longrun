@@ -3180,6 +3180,17 @@ def cmd_inter_agent_security(args):
     _emit(inter_agent_security, out)
 
 
+def cmd_compaction_tail_budget(args):
+    """Round 196 (UHP compaction tail budgets, 2026-12): required continuity is not optional retention."""
+    from longrun.harness.checks import compaction_tail_budget
+    doc = _load_doc(args, "compaction-tail-budget audit|advise FILE.json")
+    if args.action == "audit":
+        out = compaction_tail_budget.audit(doc.get("record") or doc)
+    else:
+        out = compaction_tail_budget.advise(doc.get("profile") or doc)
+    _emit(compaction_tail_budget, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8721,6 +8732,12 @@ def _build_parser():
     p.add_argument("file", nargs="?",
                    help="JSON: {handoffs:[{from?, to?, authenticated?, validated?, contract?, approval_recorded_before_transfer?, failed?, halted?}], max_depth?, max_turns?, max_spend?} or {handoff} or {profile}")
     p.set_defaults(fn=cmd_inter_agent_security)
+    p = sub.add_parser("compaction-tail-budget",
+                       help="compaction tail budget: required continuity vs optional retention; continuity exceptions are visible, optional overruns are defects")
+    p.add_argument("action", choices=["audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {messages:[{role?, tokens?, required?}], tail_budget_tokens?, optional_ceiling_factor?} or {record} or {profile}")
+    p.set_defaults(fn=cmd_compaction_tail_budget)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")

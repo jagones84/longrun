@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Compaction tail budget — required continuity is not optional retention.
+
+Source: Unified Harness Protocol, "Context Compaction: Triggers, Tail Budgets,
+and History Boundaries" (Dec-2026 frontier sweep, 2027-01-01 round), and the
+Hermes lean-tail failure it cites: a token-bounded cut widened
+unconditionally to satisfy a recent-message count floor reached 54,818
+protected tail tokens against a 10,000-token budget. The lesson is a
+separation, not a single number:
+
+  * a REQUIRED last-user anchor (plus its atomic tool group) may exceed the
+    tail budget — that is a visible continuity exception, by design;
+  * OPTIONAL retained history must stay under an explicit ceiling
+    (budget x factor) — an optional block over the ceiling is a different
+    defect, and the two must never be merged into one metric, or a
+    legitimate overrun conceals unbounded optional retention.
+
+Longrun's hybrid tail (`core/httpapi._hybrid_tail`) expands the verbatim
+window backwards to a token floor bounded by the window cap, but its stats
+report one tail number: required and optional tokens are not separated, so
+an oversized optional tail is indistinguishable from a continuity exception.
+This module is that missing measurement — a caller-supplied tail record in,
+a deterministic verdict out.
+
+  * `audit(record)`   — required vs optional tokens, the optional ceiling,
+                        the last-user anchor, atomic tool pairs.
+  * `advise(profile)` — map a harness profile onto the tail-budget gaps.
+
+Pure: dicts/lists in, findings out; inputs never mutated; never raises.
+"""
+from __future__ import annotations
+
+FORMAT = "longrun-compaction-tail-budget/1"
+
+VERDICTS = ("bounded", "continuity-exception", "unbounded-optional",
+            "broken-continuity", "insufficient-data")
+
+#: Default optional ceiling multiplier over the tail budget (UHP: 1.5x).
+DEFAULT_OPTIONAL_FACTOR = 1.5
+
+
+def _num(value):
+    try:
+        v = float(value)
+    except Exception:  # noqa: BLE001 — a missing/non-numeric value is "no value"
+        return None
+    return v if v == v and v not in (float("inf"), float("-inf")) else None
+
+
+def _truthy(value):
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "required", "ok")
+    return bool(value)
+
+
+def _tokens(msg):
+    """Token count of one message: explicit `tokens`, else a char estimate."""
+    n = _num(msg.get("tokens"))
+    if n is not None:
+        return max(0.0, n)
+    content = msg.get("content")
+    if isinstance(content, str):
+        return float(len(content) // 4)
+    return 0.0
+
+
+def _rows(record):
+    rec = record if isinstance(record, dict) else {}
+    rows = rec.get("messages") or rec.get("tail") or rec.get("kept")
+    if isinstance(record, list):
+        rows = record
+    if not isinstance(rows, list):
+        return []
+    return [m for m in rows if isinstance(m, dict)]
+
+
+def _is_required(msg, is_last_user):
+    if _truthy(msg.get("required")):
+        return True
+    return bool(is_last_user and str(msg.get("role") or "").strip().lower() == "user")
+
+
+def audit(record):
+    """The tail-budget verdict over one kept-verbatim tail."""
+    rec = record if isinstance(record, dict) else {}
+    rows = _rows(record)
+    findings = []
+    if not rows:
+        findings.append({"kind": "no-tail",
+                         "detail": "record carries no kept tail to audit"})
+        return {"format": FORMAT, "verdict": "insufficient-data",
+                "findings": findings}
+    budget = _num(rec.get("tail_budget_tokens") or rec.get("budget_tokens")
+                  or rec.get("protected_tail_tokens"))
+    if budget is None or budget <= 0:
+        findings.append({"kind": "no-tail-budget",
+                         "detail": "no positive tail budget declared; the tail is unbounded by construction"})
+        return {"format": FORMAT, "verdict": "insufficient-data",
+                "tail_tokens": sum(_tokens(m) for m in rows),
+                "findings": findings}
+    factor = _num(rec.get("optional_ceiling_factor")) or DEFAULT_OPTIONAL_FACTOR
+    if factor <= 0:
+        factor = DEFAULT_OPTIONAL_FACTOR
+    ceiling = budget * factor
+
+    last_user_idx = None
+    for i, m in enumerate(rows):
+        if str(m.get("role") or "").strip().lower() == "user":
+            last_user_idx = i
+    if last_user_idx is None:
+        findings.append({"kind": "missing-last-user-anchor",
+                         "detail": "tail carries no user message: the active request was folded away"})
+
+    required = optional = 0.0
+    seen_calls = set()
+    for i, m in enumerate(rows):
+        kind = str(m.get("kind") or m.get("type") or "").strip().lower()
+        role = str(m.get("role") or "").strip().lower()
+        if kind in ("tool_call", "tool_use") or role == "tool_call":
+            cid = str(m.get("call_id") or m.get("id") or "")
+            if cid:
+                seen_calls.add(cid)
+        elif kind in ("tool_result", "tool_response") or role == "tool":
+            cid = str(m.get("call_id") or m.get("tool_call_id") or "")
+            if cid and cid not in seen_calls:
+                findings.append({"kind": "broken-tool-pair", "index": i,
+                                 "detail": "tool result kept without its call: the tail cut an atomic tool group"})
+        if _is_required(m, i == last_user_idx):
+            required += _tokens(m)
+        else:
+            optional += _tokens(m)
+
+    if optional > ceiling:
+        findings.append({"kind": "optional-over-ceiling",
+                         "detail": "optional retained history %g tokens exceeds the %gx ceiling %g"
+                                   % (optional, factor, ceiling)})
+    continuity = required > budget
+    if continuity:
+        findings.append({"kind": "required-over-budget",
+                         "detail": "required continuity %g tokens exceeds the %g budget: a visible continuity exception, not optional retention"
+                                   % (required, budget)})
+
+    kinds = {f["kind"] for f in findings}
+    if kinds & {"missing-last-user-anchor", "broken-tool-pair"}:
+        verdict = "broken-continuity"
+    elif "optional-over-ceiling" in kinds:
+        verdict = "unbounded-optional"
+    elif continuity:
+        verdict = "continuity-exception"
+    else:
+        verdict = "bounded"
+    return {"format": FORMAT, "verdict": verdict,
+            "tail_budget_tokens": budget, "optional_ceiling_tokens": ceiling,
+            "required_tokens": required, "optional_tokens": optional,
+            "tail_tokens": required + optional, "findings": findings}
+
+
+def advise(profile):
+    """Map a harness profile onto the tail-budget protections it lacks."""
+    p = profile if isinstance(profile, dict) else {}
+    gaps = []
+    checks = (
+        ("separates_required_from_optional", "required continuity measured separately from optional retention"),
+        ("has_optional_ceiling", "an explicit ceiling on optional retained history (budget x factor)"),
+        ("preserves_last_user_anchor", "the last user message kept verbatim as a continuity anchor"),
+        ("keeps_tool_pairs_atomic", "tool call/result pairs kept or folded atomically, never split"),
+        ("reports_continuity_exceptions", "continuity exceptions reported separately from optional overruns"),
+    )
+    for key, label in checks:
+        if not _truthy(p.get(key)):
+            gaps.append({"kind": "missing-protection", "protection": key,
+                         "detail": "no %s" % label})
+    return {"format": FORMAT,
+            "verdict": "bounded" if not gaps else "unbounded-optional",
+            "findings": gaps, "gaps": gaps}
