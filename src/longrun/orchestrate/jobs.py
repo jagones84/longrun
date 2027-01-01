@@ -2864,7 +2864,7 @@ class JobRegistry:
                         reason = ("%d open step(s): %s"
                                   % (len(steps), "; ".join(steps[:5])))
                 if turn_status == "DONE":
-                    self._update(jid, lambda j: j["runs"].__setitem__(
+                    self._update(jid, lambda j: j.setdefault("runs", {}).__setitem__(
                         aid, {"state": "done", "result": out,
                               "ended": round(time.time(), 3)}))
                     receipts.subjob_transition(jid, sub_id, "done",
@@ -2872,7 +2872,8 @@ class JobRegistry:
                                                result=out)
                 else:
                     err = reason or "worker did not finish"
-                    self._update(jid, lambda j, _err=err: j["runs"].__setitem__(
+                    self._update(jid, lambda j, _err=err: j.setdefault(
+                        "runs", {}).__setitem__(
                         aid, {"state": "failed", "error": _err, "result": out,
                               "ended": round(time.time(), 3)}))
                     receipts.subjob_transition(jid, sub_id, "failed",

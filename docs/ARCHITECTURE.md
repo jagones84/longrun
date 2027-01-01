@@ -187,7 +187,10 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    dispatched: `wake()` fails it with `dependency failed`. The job owns its
    workers' next turn, so their stale `data/turnstate/<sid>.json` checkpoint is
    dropped (best-effort) before boot's `inflight.recover()` runs: one delivery per
-   interruption, never two.
+   interruption, never two. A **parked** subjob is the exception (2027-01-01): it
+   stays `parked`, its checkpoint is KEPT for `inflight.recover()` to continue the
+   same turn, no redelivery is made, and a watcher (`_one_parked`) reads the durable
+   state and concludes the subjob ONCE when the resumed turn ends.
 6. **Delegation full control — any delegator, any depth.** Every dispatched agent is
    addressable by NAME / A-id / session id through the ONE `sessions` control surface,
    so a coordinator can steer, re-aim and stop its delegates without a second owner:
@@ -238,6 +241,33 @@ state from its nodes (`n done` / `n open`): it is never stored twice.
    worker's turn checkpoint, the wait registry) and answers `state` / `state_since` /
    `state_on` / `units` — working, waiting (on what), parked, done, failed — identically
    before and after a restart.
+   **ONE entity, ONE truth — the state-machine invariant (2027-01-01, operator
+   order).** Every entity that lives across several components has ONE durable state
+   machine in ONE home; every transition is recorded there and every component READS
+   that state — nobody re-derives it from private timers or local copies. A
+   suspension (park, wait, pause) is a STATE of the entity, never a closure: the
+   entity's life is measured on its own terms, not on those of one of its parts (a
+   turn ending ≠ the work finished). No blind retry: whoever cannot see a conclusion
+   waits on the entity's durable state. For a subjob the home is
+   `orchestrate.receipts` over the durable job row: `delivered → working ⇄
+   parked/waiting → done|failed` (terminal), written ONLY through
+   `subjob_transition`/`apply_transition` (append-only `transitions` history on the
+   row); `subjob_is_open` covers every non-terminal state, the delivery receipt
+   lives as long as the SUBJOB (a durable receipt is honoured even after its owner
+   pid dies, so a restart never re-delivers an open unit), the dispatch doors, the
+   job engine, the boot reconcile, the send wait (`wait_on` resolves the subjob's
+   durable state) and `delegate.status` all read this ONE machine. The messenger is
+   never the defect: REMAINS keeps reopening the real problems it finds (its reopen
+   mechanism is untouched); a loop that spins is fixed by fixing the GENERATORS of
+   its voices — a killed process with a durable checkpoint to resume from, a
+   resumed turn that re-scanned someone else's failures (`inflight.py` now passes
+   the turn's real `since`), a subjob failure no state machine owned to the end.
+   The full class audit lives in `docs/ONE-ENTITY-ONE-STATE-AUDIT-2027-01-01.md`.
+   **The completion notice is delivered ONCE (2027-01-01).** `sessions.send`'s
+   `_watch_send` persists `handoff_delivered` in the durable wait registry BEFORE
+   delivering, boot `delivery.resume()` skips an already-notified record, and a
+   wait whose Orbit job was lost to a restart resolves the peer's DURABLE state
+   (turn checkpoint + transcript; a parked turn is a suspension, not a completion).
    **Reset before delegate (2026-12-17).** A coordinator's `## Your team` block
    (`model.prompt._provider_role`) carries the RESET BEFORE DELEGATE rule: first
    call to a teammate's session or an unrelated topic → `sessions.reset` it first;
