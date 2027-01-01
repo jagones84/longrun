@@ -20,7 +20,7 @@ Locked here (drives `jobs.live_overlay`, the READ model):
     resurrected, and a failed attempt past `limits.job_resuming_window_secs` reads
     failed again even on a busy session.
 
-Run: python3 tests/acceptance/job_state_resuming_overlay_20261230.py
+Run: python3 tests/acceptance/ec4c85d6484b_job_state_resuming_overlay_20261230.py
 """
 import os
 import sys

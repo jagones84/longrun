@@ -13,7 +13,7 @@
    absolute path must still be flagged.
 
 Deterministic, no server/network (restart_verify _sys is stubbed).
-Run: python3 tests/acceptance/autodebug_janitor_20261230_readback_workspaces_restartverify_token.py
+Run: python3 tests/acceptance/8c6df456e1f0_autodebug_janitor_20261230_readback_workspaces_restartverify_token.py
 """
 import importlib.util
 import os
