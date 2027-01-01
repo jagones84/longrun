@@ -192,12 +192,9 @@ def main():
                                               "job": "J1", "subjob": "J1.1"}, run_id=OPERATOR)
         rep("A4 the OTHER door agrees — ONE receipt, every door",
             bool(r3.get("duplicate")), r3)
-        # the delivery is persisted when the turn takes it off the queue: give the
-        # journal a bounded moment to show it (a short turn may still be starting).
-        _hits, _t0 = _marker_hits(tmp, cid), time.time()
-        while _hits == 0 and time.time() - _t0 < 20:
-            time.sleep(0.3)
-            _hits = _marker_hits(tmp, cid)
+        # the delivery is persisted asynchronously with the child's turn: wait for
+        # the durable journal to settle (bounded) instead of racing the write.
+        _hits = _settle_hits(tmp, cid, want=1, timeout=20.0)
         rep("A5 the child journal holds exactly ONE delivery message",
             _hits == 1, _hits)
 
