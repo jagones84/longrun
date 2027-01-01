@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=be9d4fce date=2027-01-01 -->
+<!-- arch-stamp: commit=4bd03d4a date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -603,6 +603,9 @@ Layout (2026-11-20), by runtime role:
   source-control commit door reach `verdict()` at runtime, so the visual-artifact
   rule is a live seam, not a report-only checker; `harness/execution/visual_verify.py`
   records the look and `config/docs.yaml` `doc_review.generated` exempts derived files).
+  `verdict()` accepts the UNION of viewer-named evidence rows inside the TTL, so four
+  artifacts each looked at separately are covered, while a row with NO viewer is still
+  refused — that row is a record that nobody watched the render (pin `5ef1d8c394d2`).
 * `harness/domain_adapter.py` — the GEPA genotype of arXiv:2611.25380: a
   domain-scoped adapter over named fields (`system_prompt`, `tool_schema`,
   `skill`, `exemplar`, `planning`), composition with recorded right-biased
@@ -1640,6 +1643,8 @@ Delete the overlay to revert to shipped defaults.
 | Editor context caps (TTL, selection, diagnostics) | `config/editor_context.local.yaml` (`agent/editorctx.py`) |
 | Marketplace knobs (cache, featured, mirror bounds) | `config/market.local.yaml` (`core/market.py`) |
 | Marketplace categories (fallback, areas) | `config/market_taxonomy.local.yaml` (`core/market_taxonomy.py`) |
+| Turn-side image preparation (`images.yaml`) | `<data>/images.overlay.yaml` (sparse, `model/imageprep.py` `cfg(reload=True)`) |
+| Doc-review contract (`docs.yaml` `doc_review`: threshold, cron, register, perimeter, generated, excluded) | `config/docs.local.yaml` (`core/docreview.py` `_docs_doc` merges it, so a save IS what the checker reads) |
 
 Rules that keep the contract from rotting: ONE writer per setting
 (`core/settings.py` `DEDICATED` + `PANEL_PROOF`, pinned by the settings-forms
@@ -2076,7 +2081,11 @@ diagnostics. A re-stamp also HEALS a stamp comment that landed above the documen
 prolog (an XML declaration or a DOCTYPE declaration): `_prolog_end`/`_stamp_after_prolog` in
 `core/docreview.py` restore the declaration to the top and place the stamp right after
 it, so a misplaced stamp (which made Chrome refuse the SVG) cannot stay broken on
-every later restamp (pin `8c4f2b71d9ae`). Procedure: skill `architecture-docs` §Review.
+every later restamp (pin `8c4f2b71d9ae`). The heal is GATED on the file kind
+(`_may_carry_decl`: an html/svg/xml file, or a declaration at offset 0) — an earlier
+version scanned the whole body and hoisted a literal declaration out of Markdown
+prose to line 1, so a `.md` that merely DOCUMENTS a prolog is never rewritten
+(pin `4c6256585f0f`). Procedure: skill `architecture-docs` §Review.
 
 ## Entry points
 

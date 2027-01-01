@@ -64,7 +64,10 @@ the vision-capability probe all return offline instead of connecting. Every NEW 
 must honour that one predicate (`model/rllm.py` `_offline()`, `model/embed.py`,
 `model/providers.py`); an unguarded one makes a deterministic test reach the machine's real
 router (measured repeatedly, last on the prompt-render path's vision probe, 2027-01-01, pin
-`a63949d17f06`).
+`a63949d17f06`). A test that NEEDS a fake answer to a network call opens it explicitly with
+`model/rllm.py` `stubbed_network()` — an opt-in context manager, never a silent monkeypatch,
+so the killswitch stays honest for every other process of the run (pins `a63949d17f06`,
+`6280a54b4d02`, `d5a89d5d80d2`).
 
 **Run the gate on the FINAL tree.** A runtime change also needs the service restarted on that
 tree; project rules §"The testing head verifies ONLY what it can reach — check before you
