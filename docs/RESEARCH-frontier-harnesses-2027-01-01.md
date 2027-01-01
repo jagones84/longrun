@@ -12,12 +12,16 @@ copy only:
 ## 0. Purpose test
 
 *"Brought to the frontier"* here means Longrun gains a **decision gate** for a
-capability the 2027 field treats as table stakes and Longrun today holds only as
-an all-or-nothing switch: (a) network egress chosen by an allowlist instead of a
-boolean, (b) a memory write that must be corroborated before it is believed,
-(c) an assertion that the stable prompt prefix did not move under the cache.
+capability the 2027 field treats as table stakes and Longrun today holds only
+partially: (a) a memory write that must be corroborated before it is believed,
+(b) an assertion that the stable prompt prefix did not move under the cache.
 Evidence that the mandate is met: each gate is a pure CLI check with an
 acceptance pin, proven on the real surface, with the live code gap cited.
+
+The first candidate axis — network egress by allowlist instead of a boolean —
+was screened out by the gap analysis: the destination allowlist already ships
+(`harness/effect_state.py` + `config/tools.yaml` → `egress.allow_hosts`, pin
+`a13b688a0617`). It is recorded as a negative finding in §3, not re-implemented.
 
 ## 1. Class baseline (B0) — what the field says a harness must do in 2027
 
@@ -43,11 +47,11 @@ Four independent sources converge on the same three sentences.
 
 Verified against the worktree source, not from memory.
 
-| # | Axis | Longrun today | Missing piece (cited) |
+| # | Axis | Longrun before | Status after this worktree |
 |---|---|---|---|
-| 1 | Default-deny egress | **PARTIAL** | `sandbox.py` is a boolean: `"--network", "host" if cfg["sandbox"].get("network") else "none"`. `security_lattice.py` *classifies* `net_egress`; `intent_contract.py` *declares* `egress_hosts` as a subset relation. Neither enforces a host allowlist, and nothing flags a sandbox as **fail-open** (network on, no allowlist). |
-| 2 | Governed memory write | **PARTIAL** | `memory/memory.py` has `origin`, `expires_ts`, `superseded_by`; `operator_memory.py` has an operator-only write path. Missing: a **corroboration requirement**, a **self-corroboration refusal**, and a promotion record carrying class/purpose/source-units/principal/scope/validity/retraction. `memory_commune.proposals()` is the nearest concept but has no corroboration gate. |
-| 3 | Prefix-cache stability | **PARTIAL** | Ordering is already cache-safe (`model/prompt.py` "CACHE-SAFE ORDERING"; `context_engine.py` keeps volatile text last). Missing: any **assertion/measurement that the stable prefix is unchanged between turns**, and any **cache-bust detection** (a mid-conversation mutation inside the stable half). `context_cost.py` prices cached vs uncached but never asks why the cache moved. |
+| 1 | Default-deny egress | Already covered: `harness/effect_state.py` (`destination`/`unlisted_destination`/`reason_destination`) + `config/tools.yaml` → `egress.allow_hosts`, empty = OFF, non-empty refuses an unlisted shell egress before dispatch; pin `a13b688a0617`. `sandbox.py`'s boolean `"--network"` is the process isolation, a separate concern. | **DONE** — no change (negative finding, §3). |
+| 2 | Governed memory write | **PARTIAL**: `memory/memory.py` has `origin`, `expires_ts`, `superseded_by`; `operator_memory.py` has an operator-only write path; `memory_commune.proposals()` proposes writes. Missing: a **corroboration requirement**, a **self-corroboration refusal**, and a promotion record carrying class/purpose/source-units/principal/scope/validity/retraction. | **CLOSED** — `harness/checks/memory_promotion.py`, pin `37c5bbff9120`. |
+| 3 | Prefix-cache stability | **PARTIAL**: ordering is already cache-safe (`model/prompt.py` "CACHE-SAFE ORDERING"; `context_engine.py` keeps volatile text last); `context_cost.py` prices cached vs uncached. Missing: any **assertion that the stable prefix is unchanged between turns**, and any **cache-bust detection**. | **CLOSED** — `harness/checks/prefix_stability.py`, pin `704048da784e`. |
 
 Axes 4-8 of the 2027 baseline were checked and found **DONE** in Longrun, so no
 work was done on them: tool governance & effect classification
@@ -65,9 +69,19 @@ query routing, corrective RAG, and prompt-injection mitigation
 
 | Item | Module | Route | Pin |
 |---|---|---|---|
-| 1. Default-deny egress gate | `harness/checks/egress_policy.py` | `forge egress-policy` | `tests/acceptance/<id>_...py` |
-| 2. Governed memory promotion gate | `harness/checks/memory_promotion.py` | `forge memory-promotion` | `tests/acceptance/<id>_...py` |
-| 3. Prefix-cache stability | `harness/checks/prefix_stability.py` | `forge prefix-stability` | `tests/acceptance/<id>_...py` |
+| 1. Governed memory promotion gate | `harness/checks/memory_promotion.py` | `forge memory-promotion` | `tests/acceptance/37c5bbff9120_...py` |
+| 2. Prefix-cache stability | `harness/checks/prefix_stability.py` | `forge prefix-stability` | `tests/acceptance/704048da784e_...py` |
+
+**Negative finding (axis 1, default-deny egress): already implemented.** During
+the gap analysis the egress destination allowlist was discovered live in
+`harness/effect_state.py` (`destination`, `unlisted_destination`,
+`reason_destination`) with the config key `config/tools.yaml` → `egress.allow_hosts`
+and the existing acceptance pin `tests/acceptance/a13b688a0617_egress_allowlist.py`:
+an empty allowlist means OFF (ship-default changes nothing), a non-empty allowlist
+refuses a shell egress whose host is not listed BEFORE dispatch, and the probe is
+fail-open for hostless calls. A first cut of `harness/checks/egress_policy.py` was
+therefore **reverted** rather than landed — a second truth for one concept is a
+defect (`docs-spec.md` §SSOT). Axis 1 stands DONE, not PARTIAL.
 
 ## 4. Sources
 
