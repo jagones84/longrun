@@ -102,7 +102,10 @@ store (`jobs.json`). Canonical lifecycle:
   message_id, instance alive.
 * `scripts/check.sh`: PASS (syntax, lint 304/304, types 94/94, coupling 0, private
   imports 0, encaps 5/5, cohesion 21/21, fail-open 0, badge + arch regenerated).
-* Battery fast vs base `4fb20d90`: pre-existing reds reproduced identically on the
-  base checkout for `cc40c404a6c7`, `eb46bf19847d`, `7d8fbb21d497`, `39b4919681df`,
-  `a696772be592`, `7be38bfde7c3` (6 tests; unchanged, same failing checks); no new red.
-* Scope note: no merge, no production restart (integration is Muse's).
+* Battery fast on the final tree `8be1d771`: 2163/2169, FAIL=6 — the SAME six
+  pre-existing reds reproduced identically on the base checkout `4fb20d90`
+  (`cc40c404a6c7`, `eb46bf19847d`, `7d8fbb21d497`, `39b4919681df`, `a696772be592`,
+  `7be38bfde7c3`; same failing checks), plus the pre-existing non-blocking quarantine
+  item `fad65c1201cc`. No new red.
+* Scope note: no merge, no production restart (integration is Muse's). Branch
+  `evo/one-entity-one-state-20270101` in worktree `longrun-wt-state`.
