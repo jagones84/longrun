@@ -44,11 +44,45 @@ OUTCOMES = _check.OUTCOMES
 
 
 # ------------------------------------------------------------------ config --
+def _docs_doc(repo):
+    """Shipped `config/docs.yaml`, overlaid by the WebUI's sparse `docs.local.yaml`.
+
+    2027-01-01: the doc-review contract became a SETTINGS FORM (Settings ▸
+    Harness ▸ Document review), and every other settings form writes a sparse
+    overlay beside the shipped file so its comments stay. A save that the
+    checker never reads would be the exact "saved but not applied" defect, so
+    the overlay is merged HERE — one reader, one shape.
+    """
+    import yaml
+    try:
+        from longrun.util import paths as _paths
+        with open(os.path.join(repo, "config", "docs.yaml"), encoding="utf-8") as f:
+            base = yaml.safe_load(f) or {}
+    except Exception:  # noqa: BLE001 — an unreadable config never widens the perimeter
+        return {}
+    try:
+        over_path = _paths.config_overlay_path(
+            os.path.join(repo, "config"), "docs.local.yaml")
+        with open(over_path, encoding="utf-8") as f:
+            over = yaml.safe_load(f) or {}
+    except Exception:  # noqa: BLE001 — no overlay yet is the shipped document
+        over = {}
+    if not isinstance(base, dict):
+        base = {}
+    if isinstance(over, dict):
+        for k, v in over.items():
+            if isinstance(v, dict) and isinstance(base.get(k), dict):
+                merged = dict(base[k])
+                merged.update(v)
+                base[k] = merged
+            else:
+                base[k] = v
+    return base
+
+
 def _yaml_cfg(repo, key):
     try:
-        import yaml
-        with open(os.path.join(repo, "config", "docs.yaml"), encoding="utf-8") as f:
-            return (yaml.safe_load(f) or {}).get(key) or {}
+        return (_docs_doc(repo) or {}).get(key) or {}
     except Exception:  # noqa: BLE001 — an unreadable config never widens the perimeter
         return {}
 

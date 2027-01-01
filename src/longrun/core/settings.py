@@ -53,6 +53,8 @@ SCHEDULER_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "scheduler.local.yaml"
 DEVICES_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "devices.local.yaml")
 EDITOR_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "editor_context.local.yaml")
 MARKET_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "market.local.yaml")
+IMAGE_OVERLAY = os.path.join(paths.DATA_DIR, "images.overlay.yaml")
+DOCS_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "docs.local.yaml")
 TAXONOMY_OVERLAY = paths.config_overlay_path(CONFIG_DIR, "market_taxonomy.local.yaml")
 
 
@@ -108,6 +110,10 @@ SECTIONS = [
                  "skip content. The embedding MODEL itself lives in Models."),
         "fields": [
             _f("enabled", "indexing enabled", "bool"),
+            # 2027-01-01: the vision caption budget (index.yaml). Measured: a 400-token
+            # literal truncated transcripts a blind session depends on.
+            _i("image_caption_max_tokens", "vision caption budget (tokens)", 64, 8192,
+               "Tokens a machine caption of an attached image may use."),
             # 2026-12-16: the "rebuild automatically" checkbox edited `automatic`, a key
             # NOTHING reads — the code reads `auto_index` (indexcfg.auto_index), owned by
             # the right-rail Codebase toggle (DEDICATED ▸ "right rail ▸ Codebase"). The
@@ -953,6 +959,63 @@ SECTIONS = [
                help="One path per line (e.g. .env — the repo's gitignored file)."),
         ],
     },
+    # 2027-01-01 (battery reds d41e6865221b A1 + f523e771060d A1): `config/images.yaml`
+    # and `config/docs.yaml` shipped with NO WebUI form, so an operator could only
+    # edit turn-side image preparation and the doc-review contract by hand. Two
+    # sections, one writer each, both saving to a sparse overlay so the shipped
+    # comments stay intact.
+    {
+        "file": "images.yaml", "id": "images", "panel": "models",
+        "title": "Turn-side image preparation",
+        "help": ("Before an image rides a turn the harness scales its long side down "
+                 "and re-encodes JPEG, so a screenshot is not sent byte for byte "
+                 "(measured: ONE 1.2 MB screenshot cost 309 s / 29 rounds). The file "
+                 "on disk is never touched, and any failure falls back to the "
+                 "original bytes."),
+        "fields": [
+            _f("enabled", "prepare images before sending", "bool"),
+            _i("max_side", "long side cap (px)", 64, 8192,
+               "A bigger image is scaled down to this (never up), aspect kept."),
+            _i("jpeg_quality", "JPEG quality (1-100)", 1, 100,
+               "Quality of the re-encoded image."),
+            _f("max_bytes", "attach cap (bytes)", "int", min=1048576,
+               max=134217728,
+               help="An image larger than this is not attached at all (the turn "
+                    "says so instead of guessing)."),
+            _f("tool", "scaler binary", "text",
+               placeholder="ffmpeg",
+               help="A system prerequisite (like ffmpeg for voice): missing means "
+                    "the original bytes are sent."),
+            _i("timeout_secs", "scaler timeout (s)", 1, 600,
+               "A wedged scaler must not hold a turn hostage."),
+        ],
+    },
+    {
+        "file": "docs.yaml", "id": "doc_review", "panel": "harness",
+        "title": "Document review (Doc Keeper)",
+        "help": ("The doc-review contract: how many commits a document may fall "
+                 "behind before a review is due, when the Doc Keeper round runs, "
+                 "where its append-only register lives, and which paths the round "
+                 "owns. A document's stamp may advance only against a register "
+                 "entry, so these lists ARE the honesty of every stamp."),
+        "fields": [
+            _i("doc_review.threshold_commits", "drift threshold (commits)", 0, 10000,
+               "Commits the code may advance past a document's last reviewed point "
+               "before the review is due."),
+            _f("doc_review.cron", "round schedule (cron)", "text",
+               placeholder="30 4 * * *"),
+            _f("doc_review.register", "review register path", "text",
+               placeholder="docs/reviews.jsonl"),
+            _f("doc_review.files", "reviewed perimeter", "list",
+               help="Every document a reader acts on: each needs a register entry "
+                    "for its stamp to advance."),
+            _f("doc_review.generated", "machine-generated pages", "list",
+               help="Rewritten from the tree by a generator: no human judgement, so "
+                    "the stamp advances freely."),
+            _f("doc_review.excluded", "excluded paths", "list",
+               help="Path patterns the round never owns."),
+        ],
+    },
 ]
 
 # Settings owned by a dedicated panel: file -> {path prefix: panel}.
@@ -1324,6 +1387,14 @@ def sections():
 
 def effective(name):
     """The REAL values the harness is using for `name` (defaults included)."""
+    if name == "images.yaml":
+        from longrun.model import imageprep
+        return imageprep.cfg()
+    if name == "docs.yaml":
+        # the doc-review contract as the checker reads it (overlay merged over the
+        # shipped file), so the form shows the LIVE values, never the file only.
+        from longrun.core import docreview
+        return {"doc_review": docreview.load_config(paths.REPO_ROOT)}
     if name == "index.yaml":
         from longrun.memory import indexcfg
         return indexcfg.load_config()
@@ -1588,6 +1659,32 @@ def _save(name, clean):
         _write_overlay(MARKET_OVERLAY, merged)
         from longrun.core import market
         market.reload()
+    elif name == "images.yaml":
+        # Sparse overlay beside the shipped file (its comments stay), merged so a
+        # save never drops a key; imageprep.cfg is mtime-cached, so the NEXT turn
+        # already prepares with the new values.
+        prev = dataio.read_yaml(IMAGE_OVERLAY) or {}
+        merged = dict(prev)
+        merged.update(clean)
+        _write_overlay(IMAGE_OVERLAY, merged)
+        from longrun.model import imageprep
+        imageprep.cfg(reload=True)
+    elif name == "docs.yaml":
+        # 2027-01-01: the doc-review contract. Nested (doc_review.*), so build the
+        # overlay document with set_path and merge it over the previous one — the
+        # shipped file keeps its comments, and docreview.load_config reads the
+        # overlay merged over config/docs.yaml on every call.
+        prev = dataio.read_yaml(DOCS_OVERLAY) or {}
+        merged = dict(prev)
+        doc = {}
+        for path, val in clean.items():
+            set_path(doc, path, val)
+        for k, v in doc.items():
+            if isinstance(v, dict) and isinstance(merged.get(k), dict):
+                merged[k] = dict(merged[k], **v)
+            else:
+                merged[k] = v
+        _write_overlay(DOCS_OVERLAY, merged)
     elif name == "market_taxonomy.yaml":
         prev = dataio.read_yaml(TAXONOMY_OVERLAY) or {}
         merged = dict(prev)
