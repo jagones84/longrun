@@ -8249,10 +8249,29 @@ def _readback_since(sess, message, goal_mode=False, resume_ts=None):
         except (TypeError, ValueError):
             pass
     _CONT = ("remains", "goal")
-    def _is_cont(m):
-        return isinstance(m, dict) and str(m.get("sender") or "") in _CONT
     try:
-        msgs = [m for m in (sess.get("messages") or []) if isinstance(m, dict)]
+        from longrun.plan import remains_loop as _rl
+    except Exception:  # noqa: BLE001 — the sender tag alone still works
+        _rl = None
+    def _is_cont(m):
+        if not isinstance(m, dict):
+            return False
+        if str(m.get("sender") or "") in _CONT:
+            return True
+        # A restored/compacted transcript may have lost the sender tag; the
+        # harness's own continuation mark is the content prefix (ONE home in
+        # remains_loop), so recognise it there too.
+        try:
+            return bool(_rl and isinstance(m.get("content"), str)
+                        and _rl.is_continuation_message(m.get("content") or ""))
+        except Exception:  # noqa: BLE001 — degrade to the sender check
+            return False
+    try:
+        # Internal rows (tool observations, closure checks) are user-role rows
+        # with no ts/sender; counting them as chain links collapsed the anchor
+        # to "now" (autodebug 20270101-0530, measured on telegram).
+        msgs = [m for m in (sess.get("messages") or [])
+                if isinstance(m, dict) and not m.get("internal")]
     except Exception:  # noqa: BLE001 — a read-back clock must never break a turn
         return time.time()
     _ui = [i for i, m in enumerate(msgs) if m.get("role") == "user"]
