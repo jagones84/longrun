@@ -283,7 +283,33 @@ register = _register
 start_watcher = _start_watcher
 
 
-def send(target, text, from_session=None, idempotency_key="", via=""):
+def _send_for_subjob(job, subjob):
+    """The live wait record for a subjob unit, or ``{}``.
+
+    Consulted by the idempotency gate: a refused duplicate hands the sender the
+    ORIGINAL `message_id`, so its retry becomes a wait on the conclusion instead of
+    a second delivery — no blind timer retry. Reads the durable registry too, so the
+    handle survives a restart.
+    """
+    _load_if_missing()
+    with _LOCK:
+        for rec in list(_SENDS.values()):
+            if (str(rec.get("subjob") or "") == str(subjob or "")
+                    and str(rec.get("job") or "") == str(job or "")):
+                return dict(rec)
+    return {}
+
+
+def _load_if_missing():
+    """Merge the durable wait registry in when the in-process map is empty."""
+    with _LOCK:
+        if _SENDS:
+            return
+    _sends_load()
+
+
+def send(target, text, from_session=None, idempotency_key="", via="",
+         job="", subjob="", attempt=1):
     """Hand `text` to `target`: steer a running turn, start one when idle.
 
     Never waits — the caller continues and reads the reply later with
@@ -291,6 +317,15 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
     returns the original token and delivers nothing twice. The gate ran
     BEFORE this call, in the caller. `target`/`text` must already be
     validated (both non-empty); a breach is a caller bug, refused here.
+
+    2027-01-01 (restart-proof dispatch): when the caller NAMES the unit it is
+    handing over (`job` + `subjob`), the ONE delivery receipt of
+    `orchestrate.jobs` is consulted BEFORE anything is delivered. A subjob that is
+    already OPEN gets a no-op with a `job.subjob.duplicate` receipt — whoever asks
+    (a dispatcher, a parent session resumed after a restart, a retry) — and
+    NOTHING is delivered, so the turn already working on that subjob is never
+    preempted. The sender gets the ORIGINAL `message_id` back and waits on it
+    instead of re-sending.
     """
     target = str(target or "").strip()
     text = str(text or "").strip()
@@ -298,6 +333,31 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
         return {"ok": False, "error": "session and message required"}
     sender = from_session or "unknown"
     key = str(idempotency_key or "").strip()
+    _subjob = str(subjob or "").strip()
+    _jobid = str(job or "").strip()
+    if _subjob:
+        from longrun.orchestrate import jobs as _jobs_mod
+        if _jobs_mod.subjob_is_open(_jobid, _subjob):
+            prior = _send_for_subjob(_jobid, _subjob)
+            try:
+                from longrun.core.events import publish as _publish
+                _publish("job.subjob.duplicate", job=_jobid, subjob=_subjob,
+                         attempt=int(attempt or 1), session=target,
+                         receipt=_jobs_mod.delivery_receipt(_jobid, _subjob, attempt))
+            except Exception:  # noqa: BLE001 — a receipt is observability, not control
+                pass
+            _mid = str((prior or {}).get("message_id") or "")
+            return {"ok": True, "session": target, "duplicate": True,
+                    "idempotent": True, "job": _jobid or None, "subjob": _subjob,
+                    "state": "open", "message_id": _mid,
+                    "mode": (prior or {}).get("mode") or "turn",
+                    "stdout": ("duplicate delivery of subjob %s%s — it is already "
+                               "OPEN and in flight; nothing was delivered and the "
+                               "running turn was NOT interrupted. %s"
+                               % (_subjob, (" of job %s" % _jobid) if _jobid else "",
+                                  ("Wait on message_id=%s for its conclusion."
+                                   % _mid) if _mid else
+                                  "Read the state with delegate.status / job.get."))}
     if key:
         seen = idem_lookup(sender, key, target)
         if seen:
@@ -335,8 +395,14 @@ def send(target, text, from_session=None, idempotency_key="", via=""):
            "before_messages": int(res.get("messages") or 0),
            "state": "running", "created": time.time(),
            "mode": res.get("mode") or "turn"}
+    if _subjob:
+        # The unit this hand-off carries, so a later redelivery of the same OPEN
+        # subjob resolves to THIS message_id (the sender waits instead of resending).
+        rec["job"] = _jobid or None
+        rec["subjob"] = _subjob
+        rec["attempt"] = int(attempt or 1)
     if rec["mode"] == "turn":
-        rec["job"] = res.get("job")
+        rec["job"] = rec.get("job") or res.get("job")
     else:
         rec["queue_depth"] = int(res.get("queue_depth") or 0)
     # The token is the completion signal (not the delivery decision), so it

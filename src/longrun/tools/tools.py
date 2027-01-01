@@ -5066,11 +5066,25 @@ def _sessions(args, run_id):
                     "backend": "host", "sandboxed": False}
         _sres = _delivery.send(_tgt, _text, from_session=run_id,
                                idempotency_key=str(args.get("idempotency_key") or ""),
-                               via="sessions.send")
+                               via="sessions.send",
+                               job=str(args.get("job") or ""),
+                               subjob=str(args.get("subjob") or ""),
+                               attempt=args.get("attempt") or 1)
         if not _sres.get("ok"):
             return {"ok": False, "exit_code": 1, "stdout": "", "stderr": "",
                     "error": _sres.get("error") or "delivery failed",
                     "backend": "host", "sandboxed": False}
+        if _sres.get("duplicate"):
+            # 2027-01-01 (restart-proof dispatch): the named subjob is already OPEN.
+            # The retry is a no-op here too — the sender waits on the ORIGINAL hand-off
+            # instead of preempting the turn that is working on it.
+            return {"ok": True, "exit_code": 0, "session": _tgt,
+                    "duplicate": True, "idempotent": True,
+                    "job": _sres.get("job"), "subjob": _sres.get("subjob"),
+                    "state": _sres.get("state") or "open",
+                    "message_id": _sres.get("message_id"),
+                    "stdout": _sres.get("stdout") or "",
+                    "stderr": "", "backend": "host", "sandboxed": False}
         if _sres.get("idempotent"):
             return {"ok": True, "exit_code": 0, "session": _tgt,
                     "mode": _sres.get("mode") or "turn",

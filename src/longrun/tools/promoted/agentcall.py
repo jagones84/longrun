@@ -421,7 +421,10 @@ def _steer(args, run_id=None):
         return _reject(err)
     res = _delivery.send(dest[0], text, from_session=run_id,
                          idempotency_key=str(args.get("idempotency_key") or ""),
-                         via="agentcall.steer")
+                         via="agentcall.steer",
+                         job=str(args.get("job") or ""),
+                         subjob=str(args.get("subjob") or ""),
+                         attempt=args.get("attempt") or 1)
     if not isinstance(res, dict):
         return _reject("delivery gave no result")
     out = dict(res)
