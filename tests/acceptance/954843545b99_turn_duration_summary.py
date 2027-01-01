@@ -133,7 +133,10 @@ check("C6 the stop label rides on the SAME persisted summary",
       # pattern as duration/rounds/steps — reload nests stats under `meta`,
       # live events carry them flat). Pin the read + the push, not the exact
       # call text.
-      "stopLabel(stop)" in foot
+      # 2027-01-01: the call is `stopLabel(stop, goalTurn)` now (a goal turn names
+      # its verdict); the contract is that the footer renders the label through
+      # that helper, not the exact argument list.
+      "stopLabel(stop" in foot
       and "m.stop_reason || meta.stop_reason" in foot
       and 'stop_reason' in stats)
 check("C7 plan.stopped is no longer a transient chat bubble",

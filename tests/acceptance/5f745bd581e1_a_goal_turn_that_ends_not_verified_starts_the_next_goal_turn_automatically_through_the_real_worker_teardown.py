@@ -156,10 +156,15 @@ check("C2 a VERIFIED goal appends its verdict to the footer",
       "_goalVerdictFoot(true)" in _handler_body("goal.verified"))
 check("C3 a goal that did NOT verify appends THAT verdict to the footer",
       "_goalVerdictFoot(false)" in _handler_body("goal.unverified"))
+_transcript = open(
+    os.path.join(REPO, "webui", "assets", "app", "05-transcript.js"),
+    encoding="utf-8").read()
+# 2027-01-01: the call gained a second argument (`stopLabel(stop, goalTurn)`)
+# so a goal turn can name its verdict; the CONTRACT is that the footer renders
+# the stop/verdict label through that ONE helper, not the exact argument list.
 check("C4 the footer really renders a stop/verdict label",
-      "stopLabel(stop)" in open(
-          os.path.join(REPO, "webui", "assets", "app", "05-transcript.js"),
-          encoding="utf-8").read())
+      "stopLabel(stop" in _transcript and "stopLabel(" in _transcript
+      and "if (stop)" in _transcript)
 
 # ---- D. it MUST SURVIVE a session switch / reload, and be GREEN ----------------
 # 2026-12-13 (operator: "the goal verified disappears changing session and returning …
