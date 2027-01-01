@@ -262,6 +262,28 @@ JOBSEQ_FILE = os.path.join(SESSIONS_DIR, ".jobseq")
 # Both are overridable so tests run against a scratch dir.
 CODEBASE_DIR = os.environ.get("LONGRUN_CODEBASE_DIR") or os.path.join(DATA_DIR, "codebase")
 KNOWLEDGE_DIR = os.environ.get("LONGRUN_KNOWLEDGE_DIR") or os.path.join(DATA_DIR, "knowledge")
+
+# Store dirs the persistence matrix intentionally does NOT guard: each
+# with the reason its content is not matrix state. This dict is the
+# SINGLE home for that classification (2027-01-01, ratchet de-coupling):
+# it used to live inside the store-coverage pin, so adding a directory
+# reddened the pin until a human re-typed the list. A new *_DIR now
+# surfaces in the pin as UNCLASSIFIED until it is either matrix-guarded
+# or declared open HERE with a reason.
+STORE_OPEN = {
+    "BACKUPS_DIR": "restore points, not live state",
+    "BROWSER_PROFILES_DIR": "per-identity browser profiles (cookies/state are the browser's)",
+    "CHROME_PROFILE_DIR": "the default browser profile (same as above)",
+    "CRASH_DIR": "crash reports are diagnostics, not state",
+    "EVAL_DIR": "eval runs are reproducible artefacts",
+    "EVO_WORKTREES_DIR": "evolve worktrees are git state, recreated per job",
+    "LOGS_DIR": "logs are output, not state to guard",
+    "MEDIA_DIR": "generated media is reproducible output",
+    "MISSION_DIR": "mission-control scratch state",
+    "RUN_DIR": "runtime sockets/pids, recreated at start",
+    "STATE_DIR": "host-local runtime state (contains no session data)",
+    "WORKSPACES_DIR": "user project workspaces, not harness state",
+}
 # JAG-403: per-batch embedding cost log (separate small DB, append-only).
 EMBEDDING_DIR = os.environ.get("LONGRUN_EMBEDDING_DIR") or os.path.join(DATA_DIR, "embedding")
 # JAG-431j: the per-session THREAD ledger (durable chat outline, compaction-proof).
