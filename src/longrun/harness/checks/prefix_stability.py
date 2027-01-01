@@ -23,6 +23,10 @@ segments tagged `stable` or `volatile`, and returns a verdict:
   * `moved`    — a byte inside the stable half changed: the warm suffix is a
                  cache bust, named down to the segment.
 
+A segment tagged neither `stable` nor `volatile` is invisible to the stable
+prefix, so a change to it would read as a false `stable`: such kinds are surfaced
+in `unknown_kinds` instead of being dropped silently.
+
 Pure: dicts in, verdict out — no clock, no store, no network, no app imports.
 
 FORMAT: longrun-prefix-stability/1
@@ -43,16 +47,38 @@ def _text(segment):
     return str((segment or {}).get("text") or "")
 
 
+def _kind(segment):
+    """A segment's kind, normalised: `Stable`/`STABLE` are the same tag."""
+    return _txt((segment or {}).get("kind")).lower()
+
+
 def segments(turn, kind=None):
     """The segments of one turn, in order; `kind` filters `stable`/`volatile`."""
     rows = []
     for segment in (turn or {}).get("segments") or []:
         if not isinstance(segment, dict):
             continue
-        if kind and _txt(segment.get("kind")) != kind:
+        if kind and _kind(segment) != kind:
             continue
         rows.append(segment)
     return rows
+
+
+def unknown_kinds(turn):
+    """The segment kinds a turn carries that are neither `stable` nor `volatile`.
+
+    A segment tagged anything else is invisible to the stable prefix, so a change
+    to it reads as a false `stable`. Surface the unknown kinds instead of dropping
+    them silently (2027-01-01 review).
+    """
+    seen = set()
+    for segment in (turn or {}).get("segments") or []:
+        if not isinstance(segment, dict):
+            continue
+        kind = _kind(segment)
+        if kind and kind not in (STABLE, VOLATILE):
+            seen.add(kind)
+    return sorted(seen)
 
 
 def stable_prefix(turn):
@@ -76,7 +102,7 @@ def misordered(turn):
     for segment in (turn or {}).get("segments") or []:
         if not isinstance(segment, dict):
             continue
-        kind = _txt(segment.get("kind"))
+        kind = _kind(segment)
         if kind == VOLATILE and pending is None:
             pending = _txt(segment.get("name")) or "volatile"
         elif kind == STABLE and pending is not None:
@@ -120,20 +146,28 @@ def divergence(previous, current):
         action = "appended"
     else:
         action = "moved"
+    # A segment NAME change with identical text keeps the prefix byte-stable, so
+    # the verdict is `stable` and there is no bust to name (2027-01-01 review).
+    changed = displaced or (_first_change(previous, current)
+                            if action != "stable" else None)
     return {"format": FORMAT, "action": action, "preserved": a == b and not displaced,
             "cache_safe": action in CACHE_SAFE,
             "common_prefix_chars": keep, "warm_chars": keep,
             "previous_chars": len(a), "current_chars": len(b),
             "reread_chars": max(0, len(b) - keep),
             "first_divergence": None if a == b else keep,
-            "first_changed_segment": displaced or _first_change(previous, current),
-            "misordered_segment": displaced}
+            "first_changed_segment": changed,
+            "misordered_segment": displaced,
+            "unknown_kinds": sorted(set(unknown_kinds(previous))
+                                    | set(unknown_kinds(current)))}
 
 
 def track(turns):
     """Assert stability across a whole conversation, turn by turn."""
     turns = [t for t in (turns or []) if isinstance(t, dict)]
-    pairs, breaks, reread = [], [], 0
+    pairs, breaks, reread, unknown = [], [], 0, set()
+    for turn in turns:
+        unknown.update(unknown_kinds(turn))
     for i in range(1, len(turns)):
         d = divergence(turns[i - 1], turns[i])
         pairs.append({"turn": i, "action": d["action"],
@@ -146,7 +180,8 @@ def track(turns):
         reread += d["reread_chars"]
     return {"format": FORMAT, "turns": len(turns), "pairs": pairs, "breaks": breaks,
             "first_break": breaks[0]["turn"] if breaks else None,
-            "reread_chars": reread, "cache_safe": not breaks}
+            "reread_chars": reread, "cache_safe": not breaks,
+            "unknown_kinds": sorted(unknown)}
 
 
 def advise(profile):

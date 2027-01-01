@@ -5,8 +5,9 @@ durable agent fact carries a memory class, a purpose, the source units it came
 from, its originating principal, a corroboration signal, a scope, a validity
 window, a `supersedes` chain and a retraction owner — and the harness refuses a
 proposal corroborated only by its own proposer, refuses the classes that carry
-authority from an untrusted proposer, and never lets a chat-scoped remark become
-a durable fact ("the write policy saves it to the session, not the profile").
+authority from an untrusted proposer, and never lets an UNCORROBORATED chat
+remark become a durable fact ("the write policy saves it to the session, not the
+profile") — an independent witness is what promotes a chat remark into profile.
 
 Longrun today keeps the *storage* side: `memory/memory.py` carries `origin`,
 `expires_ts` and `superseded_by`; `memory/operator_memory.py` guards the
@@ -25,6 +26,9 @@ FORMAT = "longrun-memory-promotion/1"
 # that carry AUTHORITY may not be written by an untrusted proposer at all.
 CLASSES = ("fact", "preference", "procedure", "relationship", "episode", "constraint")
 AUTHORITY_CLASSES = ("authorization", "policy")
+# `episode` is a CLASSES member but deliberately NOT durable: an episode is an
+# event record kept as history, not a claim about the world, so it carries no
+# validity window. Every class that ASSERTS something durable needs one.
 DURABLE_CLASSES = ("fact", "preference", "procedure", "relationship", "constraint")
 REQUIRED = ("memory_class", "purpose", "source_units", "originating_principal",
             "scope", "owner", "retraction", "corroboration")
@@ -77,7 +81,11 @@ def corroborate(proposal, witnesses):
     principal_ok, independent = [], []
     for witness in witnesses or []:
         session = _txt((witness or {}).get("session"))
-        principal = _txt((witness or {}).get("principal"))
+        # Resolve the witness principal the SAME way as the proposer's: a shaped
+        # principal names it. A bare `_txt()` here would stringify a dict witness
+        # principal, so a witness reusing the proposer's own shaped principal
+        # would look different and count as independent (2027-01-01 review).
+        principal = _principal_name((witness or {}).get("principal"))
         if not session and not principal:
             continue
         if session and session in own_sessions:
@@ -121,6 +129,10 @@ def validate(proposal, witnesses=None, now=None):
             return _refuse("untrusted_authority",
                            "class %r carries authority and cannot be written by an "
                            "unauthenticated proposer" % memory_class)
+        if not _principal_name(principal):
+            return _refuse("unnamed_authority",
+                           "class %r carries authority and must NAME the "
+                           "authenticated principal that grounds it" % memory_class)
         return {"format": FORMAT, "admit": True, "code": "authority",
                 "memory_class": memory_class, "detail":
                 "authority class admitted on an authenticated principal"}
@@ -149,6 +161,8 @@ def validate(proposal, witnesses=None, now=None):
         return _refuse("no_validity_window",
                        "class %r is durable and needs a validity window (expires)"
                        % memory_class)
+    # The validity window is compared as ISO-8601 text (the caller's contract):
+    # a zero-padded `YYYY-MM-DD`/`YYYY-MM-DDTHH:MM:SS` string sorts chronologically.
     expires = _txt(proposal.get("expires"))
     if now and expires and expires < _txt(now):
         return _refuse("already_expired",
@@ -195,8 +209,8 @@ def promote(proposal, store, witnesses=None, now=None):
         if same:
             return {"format": FORMAT, "action": "noop", "code": "already_held",
                     "target": _txt(same[0].get("id")),
-                    "detail": "an identical key already exists in this scope; reuse it "
-                              "or supersede it explicitly"}
+                    "detail": "a record with this key already exists in this scope; "
+                              "reuse it or supersede it explicitly to change it"}
     return {"format": FORMAT, "action": "insert", "code": "insert",
             "detail": "admitted with no existing record in the same scope"}
 
