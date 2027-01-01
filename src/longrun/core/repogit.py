@@ -3002,18 +3002,17 @@ def _parse_branch(header):
     return branch.strip() or "HEAD", upstream.strip(), ahead, behind, detached
 
 
-_OUTGOING_LIMIT = 50
-
-
-def _circle(repo, rng, limit=_OUTGOING_LIMIT):
+def _circle(repo, rng):
     """The commits inside one revision range (`@{u}..HEAD`), newest first.
 
     The panel lists the OUTGOING commits as rows, not just a count: a count says
     five things are unsynced and names none of them (the operator could not see
-    what was waiting to be pushed).
+    what was waiting to be pushed). The list covers the WHOLE range: its length
+    always reconciles with the ahead/behind count beside it. A capped list that
+    silently disagrees with its own count is a defect (operator screenshot,
+    2027-01-01: the header said 61 to sync, the list stopped at 50).
     """
-    n = max(1, min(_int(limit, _OUTGOING_LIMIT) or _OUTGOING_LIMIT, _OUTGOING_LIMIT))
-    r = _run(repo, ["log", "-n", str(n), "--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI", rng])
+    r = _run(repo, ["log", "--pretty=format:%H%x1f%h%x1f%s%x1f%an%x1f%aI", rng])
     if not r["ok"]:
         return []
     out = []
