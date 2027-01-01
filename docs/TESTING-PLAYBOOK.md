@@ -57,6 +57,15 @@ desktop headroom (`nproc/3`, floor 2, cap 12), the whole tree runs `nice`d, and 
 whisper/XTTS worker-boot tests run LAST in a single-worker phase so their real model
 loads never overlap the sweep. `LONGRUN_BATTERY_WORKERS=0` skips that phase.
 
+`LONGRUN_OFFLINE=1` is the LOCAL-MODEL KILLSWITCH, not a hint: the battery exports it
+(`tests/battery.sh` `_isolated_py`), and with it set NO process of the run opens a socket —
+the router roster, embeddings, rerank, the provider and model probes, the TTS worker boot and
+the vision-capability probe all return offline instead of connecting. Every NEW live probe
+must honour that one predicate (`model/rllm.py` `_offline()`, `model/embed.py`,
+`model/providers.py`); an unguarded one makes a deterministic test reach the machine's real
+router (measured repeatedly, last on the prompt-render path's vision probe, 2027-01-01, pin
+`a63949d17f06`).
+
 **Run the gate on the FINAL tree.** A runtime change also needs the service restarted on that
 tree; project rules §"The testing head verifies ONLY what it can reach — check before you
 dispatch" owns the freshness gate (idle restart, `ActiveEnterTimestamp` newer than the newest
