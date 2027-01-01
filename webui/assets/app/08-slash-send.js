@@ -5,7 +5,7 @@
 // M3: cross-module imports
 import { $, curAns, curThink, sessionId, uiIcon, setCurAns, setCurThink, setSessionId} from './01-core.js';
 import { _activeNodeId, _activeScope, _atNode, _nowLast, _sysInjectEl, _updateNowBar, applyThreadTitles, loadThreadTitles, _setActiveScope, _setActiveNodeId, _setNowLast, _setSysInjectEl} from './02-chat-todos.js';
-import { authHeaders, authQS, scroll, who } from './03-pwa.js';
+import { OPERATOR_SRC, authHeaders, authQS, scroll, who } from './03-pwa.js';
 import { _draftClear, _historySeq, _isChildFrame, _markSayWork, _subBind, _subCall, _subDone, _subEnsure, _subOutput, _subProse, _subResult, _subStatus, _subTrace, _turnBegin, endStream, liveToolOutput, toolCard, updateToolCard } from './04-toolcards.js';
 import { _applyFinalReply, _attachBlock, _attachmentPending, _attachments, _pendingUser, _pendingUserAdd, _pendingDrop, _renderAttach, _turnFoot, enqueueMsg, flushQueue, harnessDrop, harnessInject, hitlCard, pushThink, steerNow, _setAttachments} from './05-transcript.js';
 import { openPluginMenu, openSkillMenu, toast } from './06-composer.js';
@@ -201,7 +201,7 @@ function _echoUiCommand(id, sid) {
   const S = sid || sessionId;
   if (!S || S !== sessionId) return;   // never write into a chat the operator left
   if (id === "reset" || id === "restart") return;
-  who("user", "/" + id);
+  who("user", "/" + id, null, OPERATOR_SRC);   // 2026-01-01: he typed it
 }
 function _applySlashCatalog(r) {
   if (!r || r.ok === false) return;
@@ -384,7 +384,7 @@ async function send(text, display, atts) {
     if (!_isCmd && !compactionActive(sessionId)
         && (localStorage.getItem("sf_qmode") || "queue") === "steer") {
       _pendingUserAdd(sessionId, (_splitAttBlock(_rawMsg).rest || "").trim());
-      who("user", "🎯 steer: " + raw + _attNote);
+      who("user", "🎯 steer: " + raw + _attNote, null, OPERATOR_SRC);
       // W2: steer is a BOUNDARY INJECTION, not an interrupt — steerNow POSTs a
       // typed `steer_redirect` to the running turn (applied at the next step, the
       // step in flight untouched). Queue (below) is what waits for turn end.
@@ -468,8 +468,10 @@ async function send(text, display, atts) {
   const _pendingId = _pendingUserAdd(turnSession, (_splitAttBlock(msg).rest || "").trim());
   // 2026-11-16: the 8th arg is the MODEL-FACING text — the ↻ retry re-sends it
   // verbatim (attachments included) while the bubble keeps the clean display.
+  // 2026-01-01: the OPERATOR's own composer door names itself as the source — the
+  // only place in the UI allowed to paint a YOU bubble.
   const _uNode = _moved ? null
-    : who("user", (mode ? "🎯 /goal " : "") + _disp + _attNote, null, null, null, null, null,
+    : who("user", (mode ? "🎯 /goal " : "") + _disp + _attNote, null, OPERATOR_SRC, null, null, null,
           (mode ? "/goal " : "") + msg);
   if (_attSnap.length && _uNode) {
     const _bub = _uNode && _uNode.querySelector(".bubble");
@@ -542,7 +544,7 @@ async function send(text, display, atts) {
       const _bubs = $("log").querySelectorAll(".msg.user .bubble");
       const _last = _bubs[_bubs.length - 1];
       if (_t && _last && _last.textContent.indexOf(_t) >= 0) return;
-      who("user", "🎯 steer: " + _t); });
+      who("user", "🎯 steer: " + _t, null, d.sender, null, null, d.sender_session); });
     es.addEventListener("done", () => { _speakLastAnswer(); end(true, true); });
     // JAG-431r4b: the terminal `event: error` frame (a turn that crashed server-side)
     // carried the error text but the handler just closed the stream — the turn looked

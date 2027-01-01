@@ -178,7 +178,8 @@ check("H4 /restart is declared with the captured session in BOTH tables",
       "run: (sid) => restartService(sid)" in FALLBACK
       and "restart: (sid) => restartService(sid)" in RUNMAP)
 check("H5 the command appears in the chat as a row, not only as a toast",
-      'who("user", "/restart")' in RESTART, RESTART[:200])
+      # 2026-01-01: the echo names its source — the operator typed the command.
+      'who("user", "/restart", null, OPERATOR_SRC)' in RESTART, RESTART[:200])
 check("H6 the service's answer appears in the chat (accepted / refused / not delivered)",
       "restart **accepted**" in RESTART and "restart **refused**" in RESTART
       and "restart **not delivered**" in RESTART)

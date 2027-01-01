@@ -361,10 +361,10 @@ function _pinLogBottom() {
   _jumpLogToBottom(() => { _pinningBottom = false; });
 }
 /* JAG-267/JAG-459: only operator-authored prompts get dots. Messages assigned by
- * another agent are displayed as delegated user turns, but are not user prompts. */
+ * another agent (deleg) and turns nobody attributed (unatt) are not user prompts. */
 function _userMsgs() {
   const log = $("log");
-  return log ? [...log.querySelectorAll(".msg.user:not(.deleg)")] : [];
+  return log ? [...log.querySelectorAll(".msg.user:not(.deleg):not(.unatt)")] : [];
 }
 function buildDotRail() {
   const rail = $("dotrail"); if (!rail) return;
@@ -487,11 +487,20 @@ function _stampWho(el, ts) {
   if (!h || h.querySelector(".mts")) return;
   const s = _dateSpan(ts); if (s) h.insertAdjacentHTML("afterbegin", s);
 }
+/* 2026-01-01 (operator, Telegram: *"i cant accept messages sent by external or other
+   agents with no identifications (they appear sent as YOU) but its not me"*).
+   Attribution FAILS CLOSED: the label is decided from the source the server
+   recorded, never from the ABSENCE of one. The operator's own door (the composer,
+   the pending echo, a UI slash command) names itself OPERATOR_SRC; a foreign
+   sender was already recorded as `sender`. A user turn with NEITHER reads
+   `unattributed` — never the operator's YOU. */
+const OPERATOR_SRC = "operator";
 /* 2026-11-22 (operator): *"perché devi continuamente scrivere A54 · LONGRUN? a cosa serve?
    rimuovi quella cosa"* — TRAE stamps nothing above an answer. The assistant header is
-   GONE: an answer is just its text. A user turn keeps its "YOU" label (it is how the prompt
-   is told apart), and a DELEGATED turn keeps its sender + subjob attribution (a worker must
-   never look like the operator asked it directly). The per-message copy button survives,
+   GONE: an answer is just its text. The OPERATOR's own turn keeps its "YOU" label (it is
+   how the prompt is told apart). A DELEGATED turn keeps its sender + subjob attribution
+   (a worker must never look like the operator asked it directly). The per-message copy
+   button survives,
    revealed on hover, so the new line costs no vertical space when nobody is looking. */
 function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   // 2026-12-09 (operator screenshot: a JOB-COMPLETION NOTICE rendered as HIS OWN
@@ -540,14 +549,20 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
     return n;
   }
   const d = document.createElement("div");
-  d.className = "msg " + (role === "user" ? "user" : "ai") + (sender ? " deleg" : "");
+  // 2026-01-01: THREE attribution states, and only one of them is the operator.
+  const _snd = sender ? String(sender) : "";
+  const _op = _snd === OPERATOR_SRC;             // this door proved it was the operator
+  const _aff = _snd && !_op ? _snd : "";        // a recorded FOREIGN sender
+  const _unatt = role === "user" && !_snd;       // nobody recorded a source: fail closed
+  d.className = "msg " + (role === "user" ? "user" : "ai")
+    + (_aff ? " deleg" : "") + (_unatt ? " unatt" : "");
   // v1.6.3 (JAG-55): per-message copy button — the transcript is selectable too,
   // but this one-tap copy is what works reliably from a phone.
   // JAG-322: a DELEGATED turn is attributed to the sending agent + subjob id
   // ("A8 (Master) · J6.1") instead of "YOU" — a worker must never look like the
   // operator asked it directly.
-  const _label = sender ? (sender + (subjob ? " · " + subjob : ""))
-                        : (role === "user" ? "YOU" : "");
+  const _label = _aff ? (_aff + (subjob ? " · " + subjob : ""))
+                      : (_op ? "YOU" : (_unatt ? "unattributed" : ""));
   d.innerHTML = `<div class="who${_label ? "" : " who-bare"}">` +
     _dateSpan(ts) +
     (_label ? '<span class="who-lbl">' + esc(_label) + "</span>" : "") +
@@ -576,7 +591,7 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   // JAG-465: a DELEGATED turn carries the dispatcher's session id — offer a link
   // back to the exact dispatch card in the sender's chat, so the two chats are
   // navigable in both directions instead of being two disconnected transcripts.
-  if (sender && senderSession) _whoLink(d, senderSession);
+  if (_aff && senderSession) _whoLink(d, senderSession);
   // JAG-166/JAG-431g: user turns start a NEW turn group (top-level when a
   // task group is active); harness/agent output nests under the active todo node.
   // 2026-11-11: a user turn is a BOUNDARY — it closes the task scope too, so the
@@ -618,7 +633,7 @@ function _retryTurn(raw, display) {
 }
 
 // M3: module exports
-export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _pinLogBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, itemCopyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick};
+export { tokenState, stripTokenParam, ensureToken, askServerToken, _firstRunClose, _firstRunOpen, firstRunSetup, authQS, authHeaders, _shellAlive, _shellRecover, setupPWA, _stick, _nearBottom, updateJump, scroll, _jumpLogToBottom, _pinLogBottom, _userMsgs, buildDotRail, _dotRailCur, copyBtn, itemCopyBtn, fallbackCopy, copyRulesPath, _dateSpan, _stampWho, who, _retryTurn, _setStick, OPERATOR_SRC};
 
 // M3: globals for inline handlers / classic assets
 window.authHeaders = authHeaders;

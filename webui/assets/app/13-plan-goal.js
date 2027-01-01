@@ -4,7 +4,7 @@
 // M3: cross-module imports
 import { $, _fullJ, _nodeJob, _todoid, _wireJobChips, curJob, sessionId, uiIcon, R, setCurJob} from './01-core.js';
 import { _activeNodeId, _activeScope, _chatNodes, _chatData, _logAppend, _nodeById, _queueHistoryGraphEvent, _scrollToNode, _updateNowBar, _setActiveNodeId, _setActiveScope} from './02-chat-todos.js';
-import { scroll, who } from './03-pwa.js';
+import { OPERATOR_SRC, scroll, who } from './03-pwa.js';
 import { _historyReplaySession } from './04-toolcards.js';
 import { _repaintChatNodes, _resetChatTree, chatNodeAdd, chatNodeUpdate } from './05-transcript.js';
 import { toast } from './06-composer.js';
@@ -271,7 +271,7 @@ const DOC_WAIT_MS = 600000;      // /spec is 3 thinking model calls; 10 min is t
 async function _runDocCommand(kind, ask, sid) {
   const S = _commandTarget(sid, kind);
   if (!S) return;
-  who("user", "/" + kind + " " + ask);
+  who("user", "/" + kind + " " + ask, null, OPERATOR_SRC);   // 2026-01-01: he typed the command
   const pending = _docPendingCard(kind);
   let r = {};
   const ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
