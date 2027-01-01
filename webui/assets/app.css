@@ -1017,12 +1017,17 @@
   .costhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .costtot { font-size: 16px; font-weight: 700; color: var(--txt); letter-spacing: -.02em; cursor: help; }
   .costlist { margin-top: 4px; max-height: 180px; overflow-y: auto; }
-  .costrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0;
-    font-size: 11px; color: var(--dim);
-    padding: 3px 2px; border-bottom: 1px solid var(--line); }
-  .costrow .cm { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-  .costrow .ct { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted); }
-  .costrow .cu { font-weight: 600; color: var(--txt); min-width: 52px; text-align: right; }
+  /* 2027-01-02 (operator: "wrapped model unacceptable … one line only per ledger"):
+     a call row is ONE line — nothing wraps, the model ellipsises, optional facts
+     (cached / latency) drop out in a narrow rail, the full text stays in the tooltip. */
+  .costrow { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0;
+    font-size: 11px; color: var(--dim); overflow: hidden;
+    padding: 2px 2px; border-bottom: 1px solid var(--line); }
+  .costrow .cm { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .costrow .ct { font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted);
+    flex: none; white-space: nowrap; }
+  .costrow .cu { font-weight: 600; color: var(--txt); flex: none; min-width: 46px; text-align: right; white-space: nowrap; }
+  @container (max-width: 430px) { .costrow .opt { display: none; } }
   /* JAG-403f: calls are grouped PER RUN (one user turn). Each run is a collapsed
      row with its own total; click the header to expand the individual calls. */
   .runrow { border-bottom: 1px solid var(--line); }
@@ -1035,7 +1040,8 @@
   .runhd .rm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .runhd .rn { color: var(--muted); font-size: 10px; white-space: nowrap; flex: none; }
   .runhd .cu { font-weight: 700; color: var(--txt); min-width: 46px; text-align: right; flex: none; }
-  .runbody { padding-left: 14px; border-left: 1px solid var(--line); margin-left: 3px; }
+  .runbody { padding-left: 12px; border-left: 1px solid var(--line); margin-left: 3px;
+    container-type: inline-size; }
   .runbody .costrow:last-child { border-bottom: 0; }
 
   /* approvals */

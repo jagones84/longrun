@@ -133,13 +133,18 @@ check("A8 the expanded run lists the individual calls (.runbody)",
 # now lives in the row tooltip (`title="expand this run · <models>"`).
 check("A9 a collapsed run row is ONE line (no wrap at narrow rail width)",
       ".runhd { display: flex; flex-wrap: nowrap;" in HTML)
-check("A10 expanded cost-call rows wrap instead of clipping at narrow rail width",
-      ".costrow { display: flex; flex-wrap: wrap;" in HTML)
+# 2027-01-02 (operator: "wrapped model unacceptable … one line only per ledger"):
+# a call row is ONE line too — no wrap, the model ellipsises, optional facts drop
+# out in a narrow rail, and the full text lives in the row tooltip.
+check("A10 expanded cost-call rows are ONE line (no wrap at narrow rail width)",
+      ".costrow { display: flex; flex-wrap: nowrap;" in HTML
+      and "@container (max-width: 430px) { .costrow .opt { display: none; } }" in HTML)
 check("A11 the model label ellipsises and the full text stays in the tooltip",
       ".runhd .rm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" in HTML
       and "this run \\u00b7 ' + _attr(mtxt)" in HTML)
-check("A12 expanded model labels wrap instead of being clipped",
-      ".costrow .cm { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere;" in HTML)
+check("A12 the call-row model label ellipsises and the full text stays in the tooltip",
+      ".costrow .cm { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" in HTML
+      and '<div class="costrow" title="\' + _attr(full)' in HTML)
 
 # ------------------------------------------------------------------ B) AGENTS table
 check("B1 the agents table fills its panel without a dead right gap",

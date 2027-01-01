@@ -585,34 +585,49 @@ function _isum(id, text, cls) {
 function _base(p) { p = String(p || "").replace(/[\/\\]+$/, ""); const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return i >= 0 ? p.slice(i + 1) : p; }
 /* JAG-403f: one row per API call inside an expanded run.
    JAG-560: an attempt can be failed (no money moved) or succeed without the
-   provider reporting counters — both are shown instead of being hidden. */
+   provider reporting counters — both are shown instead of being hidden.
+   2027-01-02 (operator: "wrapped model unacceptable … one line only per ledger"):
+   the row is ONE line — compact tokens ("75.3k→108"), the role chip only for a
+   subagent call (the run header already names `main`), cached/latency marked
+   `.opt` (dropped in a narrow rail by the container query), full text in title. */
 function _costCallsHtml(calls) {
   return calls.map(r => {
+    const role = _costRole(r);
     const bad = r.status === "failed"
       ? '<span class="ct" title="' + _attr(r.error || "the call failed") + '">failed</span>'
       : (r.usage_basis === "missing"
         ? '<span class="ct" title="the provider reported no token counters for this call">no usage</span>'
         : "");
-    const lat = (r.latency_ms != null)
-      ? '<span class="ct">' + (r.latency_ms >= 1000
-        ? (r.latency_ms / 1000).toFixed(1) + "s" : r.latency_ms + "ms") + "</span>"
+    const latTxt = (r.latency_ms != null)
+      ? (r.latency_ms >= 1000 ? (r.latency_ms / 1000).toFixed(1) + "s" : r.latency_ms + "ms")
       : "";
-    // The role rides BESIDE the model, in the panel's own `.ct` vocabulary: the
-    // operator asked for exactly this pair (which agent · which LLM) on one row.
-    const role = _costRole(r);
-    const roleTag = '<span class="ct cr" title="' +
-      _attr(role === "main" ? "the main turn (no subagent role)"
-                            : "subagent role: " + role) + '">' + esc(role) + "</span>";
-    return '<div class="costrow"><span class="cm" title="' + _attr(r.model || "") + '">' + esc(_shortModel(r.model)) + "</span>" +
-      roleTag +
+    const lat = latTxt ? '<span class="ct opt">' + latTxt + "</span>" : "";
+    const roleTag = role === "main" ? ""
+      : '<span class="ct cr" title="' + _attr("subagent role: " + role) + '">' + esc(role) + "</span>";
+    const inTxt = "in " + _fmtTok(r.prompt) + " \u2192 out " + _fmtTok(r.completion);
+    const tokTxt = _fmtTok(r.prompt) + "\u2192" + _fmtTok(r.completion);
+    const cw = [];
+    if (r.cached) cw.push(_fmtTok(r.cached) + " cached");
+    if (r.cache_write) cw.push(_fmtTok(r.cache_write) + " write");
+    const cacheTag = cw.length
+      ? '<span class="ct opt" title="' + _attr("cached prompt " + _fmtTok(r.cached)
+          + " \u00b7 cache write " + _fmtTok(r.cache_write)) + '">' + cw.join(" \u00b7 ") + "</span>"
+      : "";
+    const costTxt = (r.src === "estimate" ? "\u2248" : "") + _usd(r.usd);
+    const full = [role, String(r.model || ""), _hhmmss(r.ts), inTxt,
+      cw.length ? cw.join(" \u00b7 ") : "",
+      r.status === "failed" ? "failed: " + (r.error || "")
+        : (r.usage_basis === "missing" ? "no usage" : ""),
+      latTxt, costTxt].filter(Boolean).join(" \u00b7 ");
+    return '<div class="costrow" title="' + _attr(full) + '">' +
       '<span class="ct">' + esc(_hhmmss(r.ts)) + "</span>" +
-      '<span class="ct">in ' + _fmtTok(r.prompt) + " \u2192 out " + _fmtTok(r.completion) + "</span>" +
-      ((r.cached || r.cache_write) ? '<span class="ct">' + _fmtTok(r.cached) + " cached \u00b7 "
-        + _fmtTok(r.cache_write) + " cache write</span>" : "") +
-      bad + lat +
+      roleTag +
+      '<span class="cm" title="' + _attr(r.model || "") + '">' + esc(_shortModel(r.model)) + "</span>" +
+      '<span class="ct" title="' + _attr(inTxt + " tokens") + '">' + tokTxt + "</span>" +
+      cacheTag + bad + lat +
       '<span class="cu" title="' + (r.src === "provider" ? "exact \u2014 charged by the provider"
         : (r.src === "estimate" ? "estimated from the real token counts \u00d7 rates" : "no price known for this model")) + '">'
-        + (r.src === "estimate" ? "\u2248" : "") + _usd(r.usd) + "</span></div>";
+        + costTxt + "</span></div>";
   }).join("");
 }
 /* JAG-403f: one COLLAPSED row per run — its total, call count and model(s). */
