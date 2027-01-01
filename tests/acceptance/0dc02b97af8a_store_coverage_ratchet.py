@@ -51,6 +51,12 @@ OPEN = {
     "CODEBASE_DIR": "the regenerable per-workspace code index",
     "EMBEDDING_DIR": "holds only costs.db, which is denied (5318167158cb)",
     "ROLES_DIR": "the per-session role prompt (app-written in-process)",
+    # 2027-01-01: the REMAINS-loop round counter (plan/remains_loop.py:177
+    # writes <sid>.json; stores.py:290 declares it in the store table). A
+    # per-session COUNTER, no authority record and no prompt text — the loop
+    # reads it to bound re-entering the goal; an agent writing it can only
+    # shorten its own loop, never widen an authority.
+    "REMAINS_DIR": "the REMAINS-loop round counter (per-session integer)",
 }
 
 results = []
