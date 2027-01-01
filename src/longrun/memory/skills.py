@@ -19,6 +19,7 @@ API:
   skills_context()         -> compact block for the agent system prompt
 """
 
+import errno
 import hashlib
 import io
 import math
@@ -1236,54 +1237,69 @@ def _skill_link_health(root=None):
     """Symlink health of the skill library: (broken, loops), library-relative.
 
     A broken link is a symlink whose target does not exist. A loop is a
-    symlink whose resolved target lies on the current traversal chain (its
-    parent, an ancestor, itself, or an indirect A->B->A cycle) — following
+    symlink that cannot be followed without revisiting a directory already
+    on the traversal chain (direct ancestor/self, indirect A->B->A, an
+    ELOOP cycle, or a jump to an ancestor of the library itself) — following
     it makes `find -L` / recursive globs spin and invent phantom skills at
     growing depths (2027-01-01: one self-referential link inflated a glob
     460 -> 508). Read-only and fail-open: an unreadable tree yields empty
     lists, never an exception. Symlinked category/skill dirs ARE descended
-    (that is how this library is laid out), but descent is bounded in depth
-    and a directory already on the chain is never re-entered, so a loop can
-    neither hang the scan nor walk the whole filesystem.
+    (that is how this library is laid out: targets live in an external
+    store), but descent is depth-bounded, chain-checked, and capped by a
+    total scan budget, so a loop can neither hang the scan nor walk the
+    whole filesystem. Findings are deduplicated.
     """
     broken, loops = [], []
     base = os.path.abspath(root or SKILLS_DIR)
     if not os.path.isdir(base):
         return broken, loops
+    base_real = os.path.realpath(base)
     max_depth = 12
-    # stack entries: (logical dirpath, real dirs on the chain incl. this dir)
-    stack = [(base, (os.path.realpath(base),))]
+    budget = [20000]
+    visited_regular = {base_real}
+    # stack entries: (logical dirpath, real dirs on the chain, depth)
+    stack = [(base, (base_real,), 0)]
     while stack:
-        dirpath, chain = stack.pop()
+        if budget[0] <= 0:
+            break
+        dirpath, chain, depth = stack.pop()
         real_dir = chain[-1]
-        depth = len(os.path.relpath(dirpath, base).split(os.sep)) if dirpath != base else 0
         try:
             entries = sorted(os.listdir(dirpath))
         except OSError:
             continue
+        budget[0] -= len(entries)
         for name in entries:
             p = os.path.join(dirpath, name)
             rel = os.path.relpath(p, base).replace(os.sep, "/")
             if os.path.islink(p):
                 try:
-                    resolved = os.path.realpath(p)
-                except OSError:
-                    broken.append(rel)
+                    os.stat(p)
+                except OSError as e:
+                    # ELOOP: a pure symlink cycle stat cannot resolve.
+                    if e.errno == errno.ELOOP:
+                        loops.append(rel)
+                    else:
+                        broken.append(rel)
                     continue
-                if resolved in chain or resolved == os.path.join(real_dir, name):
+                resolved = os.path.realpath(p)
+                if (resolved in chain or resolved == os.path.join(real_dir, name)
+                        or base_real == resolved
+                        or base_real.startswith(resolved.rstrip(os.sep) + os.sep)):
                     loops.append(rel)
                     continue
-                if not os.path.exists(p):
-                    broken.append(rel)
-                    continue
                 if os.path.isdir(p) and depth < max_depth:
-                    stack.append((p, chain + (resolved,)))
+                    stack.append((p, chain + (resolved,), depth + 1))
             elif os.path.isdir(p) and depth < max_depth:
                 try:
-                    stack.append((p, chain + (os.path.realpath(p),)))
+                    rp = os.path.realpath(p)
                 except OSError:
                     continue
-    return sorted(broken), sorted(loops)
+                if rp in chain or rp in visited_regular:
+                    continue
+                visited_regular.add(rp)
+                stack.append((p, chain + (rp,), depth + 1))
+    return sorted(set(broken)), sorted(set(loops))
 
 
 def audit_skills():
