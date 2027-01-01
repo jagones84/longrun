@@ -117,7 +117,11 @@ narrate a stop the tool did not measure.
     advance what is now backed. `deferred` REQUIRES the reason in `--note`. The
     recurring owner is the Doc Keeper round (`doc-keeper`, cadence
     `config/docs.yaml` `doc_review.cron`), separate from the Janitor so neither
-    starves the other; the verdict is also live at `GET /api/diagnostics`
+    starves the other. The keeper is SCHEDULE-ONLY (2027-01-01):
+    `doc_keeper.refusal_for` refuses any agent-originated turn at
+    `sessions.send`/`agentcall` and on delegation, so do NOT try to trigger a
+    round — the next scheduled one covers the perimeter; the verdict is also live
+    at `GET /api/diagnostics`
     (`docs.stamp_unreviewed`, `docs.review_overdue`, `docs.never_reviewed`, plus
     the per-file rows in `metrics.doc_review`).
 13. Perimeter and threshold are config, never code: `doc_review.files` (reviewed),

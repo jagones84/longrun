@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=e4477459 date=2027-01-01 -->
+<!-- arch-stamp: commit=1e67bdf0 date=2027-01-01 -->
 # Longrun Architecture
 
 
@@ -355,6 +355,16 @@ retried or skipped in silence (pin `b858bc06742c`). The `sessions.wait` registry
 (`_sends_write`/`_sends_load`/`resume()`): after a restart the boot re-arms every live
 wait, so a resumed turn's wait resolves its peer's durable message. Locked by pin `8781b8b3589f`.
 
+**The chat shows a live activity line for the running turn** (2027-01-01). `#actBar` — a
+slim strip in the `#compactBar` family above the composer — reports the current phase
+(`tool` / `wait` / `model` / `reply` / `work` / `parked`) plus elapsed, anchored to server
+timestamps and fed by the turn stream (`chat.run`, `chat.phase`, `tool.call`,
+`tool.progress`, `tool.output`, `tool.result`, `chat.delta`, `chat.parked`,
+`chat.final`/`chat.error`). After `ACT_STUCK_SECS` (90 s — three missed 30 s heartbeats) it
+degrades to an absence report ("no progress for Xm — last activity: …"), never a death
+verdict. Seeded from `/api/tools/running` on session open, switch, reconcile and re-attach
+(`webui/assets/app/15-feed.js` `_actSet`/`_actProgress`/`_actIdle`/`_actSeed`).
+
 **The `harness → LLM` chat label is the wire** (2026-11-05). One chip exists per
 message actually appended to the outgoing list, its body is that message verbatim
 (role + `[harness] ` prefix), and a suppressed repeat is only a counter on the
@@ -454,6 +464,18 @@ label), leaving the goal active and the session resumable. The loop's action
 lanes (`todo.write`, `todo.update`, `todo.replan`, `subagent`, `goal`, `batch`)
 are guarded the same way: a raised lane failure becomes a typed `lane.error`
 event plus an observation the model can act on, and the turn continues.
+
+**An explicit model never silently falls back, and an error names the model that refused**
+(2027-01-01). `server.stream_with_fallback(explicit=True)` — passed when the resolved model
+is the operator's intent (a composer pick or a session pin) — makes the chain the SELECTED
+model alone, so a refusal from one provider is never papered over by walking the role chain;
+role-default turns keep the chain. The loop classifies/publishes `model.error` against the
+raised error's `failed_model` annotation with `requested_model` preserved, so the ledger
+names the model that actually refused instead of the one configured. `rllm.completion_body`
+dedupes `tools` by function name (keep-first) at the ONE body builder every provider call
+passes through, and the turn's native-schema offer never appends a wire name already in the
+list — the wire list never carries two functions with the same name.
+(`core/server.py` `stream_with_fallback`, `model/rllm.py` `completion_body`.)
 
 **Every context budget is config** (2026-11-05). How much of the harness's own text
 reaches the model — the 6000-char verbatim observation limit, the 200 000 render
@@ -1825,6 +1847,13 @@ world-touching → configured **shell sandbox** (`docker`, `bwrap`, `nsjail`, or
 operator-selected `none`). This is not whole-agent confinement. Hard-denied patterns
 (`rm -rf /`, `mkfs`, `git push`, …) are blocked even with approval.
 
+The gitevolve guard (`scripts/hooks/guard_git.py`) resolves the checkout a git invocation
+names — `-C` (separate or attached) and `--work-tree`/`--git-dir` — so a write inside a
+linked worktree is allowed; a value it cannot read statically (shell variable, command
+substitution, empty) becomes the `_UNRESOLVED` sentinel and FAILS CLOSED on a write
+subcommand, with a message that names a door the guard actually accepts
+(`cd <linked worktree> && git …`).
+
 ## Interfaces
 
 - **Editor context (thin client, 2026-12-12)** — `POST /api/context/editor` accepts what a
@@ -2122,7 +2151,9 @@ each subsystem is checked against THIS file's **Complete module inventory**
 spec: archify PAINTS a component's `detail` string into the page as one
 numbered 13px line per block (28 lines / 3926 chars on the pre-2026-12-31
 SVG), so a module list in the spec is a rendering defect. A spec that carries
-`detail` fails the gate by name.
+`detail` fails the gate by name, and the prohibition runs over EVERY component — not only
+the primary block of each subsystem — so a `detail` on a non-primary block is reported
+(`block <name> carries a detail field`) instead of passing.
 
 `scripts/arch_diagram_check.py --refresh` does ONE thing: it STRIPS every
 component `detail` from the spec (a spec that keeps one fails the gate). The
@@ -2165,6 +2196,13 @@ cadence are `config/docs.yaml` `doc_review`; the verdict logic is
 `src/longrun/harness/checks/doc_review.py` (pure), the live half
 `src/longrun/core/docreview.py`, the CLI `scripts/doc_review.py`, and the
 recurring owner the `doc-keeper` routine (`src/longrun/orchestrate/doc_keeper.py`).
+**The Doc Keeper is schedule-only** (2027-01-01): only the routine and operator origins may
+start a turn on it. `doc_keeper.refusal_for(target_sid, origin)` is the ONE policy, enforced
+for `sessions.send`/`agentcall`/dual in `util/inbox.deliver` (before any stopped-session
+reactivation) and for delegations in `jobs._one_impl` (the subjob closes failed with the
+refusal as its error — no turn started, no retry); the `docs.stamp_unreviewed` and
+`docs.review_overdue` diagnostics name the daily scheduled ownership and forbid triggering
+a round.
 Verdicts per file: `current`, `stale`, `never-reviewed`, `unreviewed-stamp`
 (the defect the checker exists for), `missing-stamp`, `unknown-distance`;
 generated files (the inventory HTML) are exempt. The drift distance is NOT the raw
