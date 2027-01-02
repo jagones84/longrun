@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the compacted view carries a mechanical MANIFEST of the calls it folded.) — pins wording/structure/call-shape in agent, core, model; drift reddens it with the behaviour intact
 """a589fa0a64c4 — the compacted view carries a mechanical MANIFEST of the calls it folded.
 
 Folio (arXiv:2611.16627) keeps three linked levels: the model's turn note, a

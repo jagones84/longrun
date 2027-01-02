@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (ONE kind per gate: the chip and the metric must name WHICH gate fired.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """d832b912ac12 — ONE kind per gate: the chip and the metric must name WHICH gate fired.
 
 Live report 2026-11-07 (session `765d2ea340a1`): two `closure-check` chips a few

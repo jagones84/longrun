@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (compaction webui config sync single writer) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """7bf4bfc54660 — compaction webui config sync single writer
 
 WHY: Settings (overlay/effective) and the raw file editor (shipped) showed

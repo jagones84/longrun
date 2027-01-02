@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (two robustness fixes (JAG-256).) — pins wording/structure/call-shape in agent/agent.py, core/server.py, tools/tools.py; drift reddens it with the behaviour intact
 """6f78c50c6c19 — two robustness fixes (JAG-256).
 
 A) `tools.execute()` called `_dispatch_execute()` unprotected: a tool whose body

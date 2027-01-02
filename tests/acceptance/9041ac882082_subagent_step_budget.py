@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a child run's step budget is CONFIG, never a literal `4`.) — pins wording/structure/call-shape in agent, core, interop; drift reddens it with the behaviour intact
 """9041ac882082 — a child run's step budget is CONFIG, never a literal `4`.
 
 Evidence (2026-11-07): session job SJ1.1 (`sub_3f8156c3a6.json`) ended with

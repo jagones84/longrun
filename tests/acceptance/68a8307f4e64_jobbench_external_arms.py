@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (JobBench as an EXTERNAL-arms benchmark, with the upstream judge (EV-23).) — pins wording/structure/call-shape in agent, core, model; drift reddens it with the behaviour intact
 """68a8307f4e64 — JobBench as an EXTERNAL-arms benchmark, with the upstream judge (EV-23).
 
 The operator asked for an official benchmark from the web to measure Longrun and

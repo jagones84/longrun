@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (identical empty tool calls repeat as a one-liner after the first full note) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """48a3f3183862 — identical empty tool calls repeat as a one-liner after the first full note
 
 WHY: measured 2026-12-09 (session `architect`): EIGHT byte-identical

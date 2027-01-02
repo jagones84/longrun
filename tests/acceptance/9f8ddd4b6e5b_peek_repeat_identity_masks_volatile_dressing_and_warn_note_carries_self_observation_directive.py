@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (peek repeat identity masks volatile dressing and the warn) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """9f8ddd4b6e5b — peek repeat identity masks volatile dressing and the warn
 note carries a one-line self-observation directive.
 

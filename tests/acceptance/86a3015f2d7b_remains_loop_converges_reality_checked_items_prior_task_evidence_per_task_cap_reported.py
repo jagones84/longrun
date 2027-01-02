@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the REMAINS loop CONVERGES: reality-checked items, prior-task evidence, per-task cap reported.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """86a3015f2d7b — the REMAINS loop CONVERGES: reality-checked items, prior-task evidence, per-task cap reported.
 
 WHY (operator, 2026-12-30, live session ed002625fb17): the optional REMAINS

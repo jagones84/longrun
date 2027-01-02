@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the DSML marker drift that made the harness tell a LIE (A8 "Master", 2026-11-21).) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """2c173a64c557 — the DSML marker drift that made the harness tell a LIE (A8 "Master", 2026-11-21).
 
 Operator: *"it was not true that the harness was saying in that case A8 master, why it

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (an unmatched LEADING `/token` is RECORDED, not silently prose.) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """4374851c6041 — an unmatched LEADING `/token` is RECORDED, not silently prose.
 
 WHY (ReVERIFY-REGANTI, 2026-12-25): the gap report for S-2026-12-24-002 (Reganti,

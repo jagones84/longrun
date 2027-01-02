@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the cost ledger names the CALLER (subagent role) beside the model.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 # REPIN-LOG 2027-01-01 sha256=b8a318ff956573155b1c72ac2020a61aeaa2dcbaec975f3bacbdccb4884ce13c checks=36 justification: the ledger file now carries the rolling entries window beside the cumulative rollup (costs._save); the pin reads the rows from entries, same expectation, no check removed
 """ee219e3925f1 — the cost ledger names the CALLER (subagent role) beside the model.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`goal_verified` is PUBLIC and no private cross-module import remains.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """7073798fd9d4 — `goal_verified` is PUBLIC and no private cross-module import remains.
 
 2026-12-15 (S1): `agent/agent.py` reached into `core/httpapi.py` for the

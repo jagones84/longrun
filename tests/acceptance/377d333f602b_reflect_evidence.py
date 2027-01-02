@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the lesson distiller reads the turn's tool OUTCOMES, not just the prose.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """377d333f602b — the lesson distiller reads the turn's tool OUTCOMES, not just the prose.
 
 Evidence for the need (2026-11-04): `maybe_reflect` was sent

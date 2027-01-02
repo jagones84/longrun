@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the best-of-N spend gate must ask the question the LOOP asks.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """77d640d3fc75 — the best-of-N spend gate must ask the question the LOOP asks.
 
 4e35c91e43ef stopped sampling ACTION steps, because the ranker (`prm.rank_text`) scores

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (job.create: refusals never instruct a reworded retry,) — pins wording/structure/call-shape in agent, orchestrate, plan; drift reddens it with the behaviour intact
 """4043e4a3b13c — job.create: refusals never instruct a reworded retry,
 normalized-aim dedup reuses the existing job as an idempotent success, and a
 per-session creation budget bounds a create loop.

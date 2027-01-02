@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a BLOCKED tool call says WHY (it is not an approval and never will be).) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """b3a1cebf6de5 — a BLOCKED tool call says WHY (it is not an approval and never will be).
 
 Live incident 2026-11-04 (operator: *"the shell is blocked … I am on full settings

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a FORCED close is verified too: the one close that happens outside the) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """d42c81791c83 — a FORCED close is verified too: the one close that happens outside the
 loop was the only one with no verify-class message at all.
 

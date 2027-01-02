@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (live-test (2026-12-06) bugs: the swapped coordinator and the) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """cc27c2261779 — live-test (2026-12-06) bugs: the swapped coordinator and the
 unattended worker that could not even run a read-only tool.
 

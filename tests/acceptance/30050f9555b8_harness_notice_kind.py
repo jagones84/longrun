@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the mid-turn notices MUST stay exempt, and a card reads the SAME bytes twice.) — pins wording/structure/call-shape in agent, memory; drift reddens it with the behaviour intact
 """30050f9555b8 — the mid-turn notices MUST stay exempt, and a card reads the SAME bytes twice.
 
 2026-12-07, audit C-001. The first draft of this test claimed the two mid-turn

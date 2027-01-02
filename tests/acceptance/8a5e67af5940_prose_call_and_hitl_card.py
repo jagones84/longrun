@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a prose-prefixed, raw-newline tool call RUNS (never leaks), and the) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """8a5e67af5940 — a prose-prefixed, raw-newline tool call RUNS (never leaks), and the
 `human.ask` call is a real, PERSISTED tool card in the chat.
 

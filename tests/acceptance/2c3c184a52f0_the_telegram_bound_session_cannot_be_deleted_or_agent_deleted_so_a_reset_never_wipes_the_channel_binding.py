@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a reset/delete of the bound Telegram session must not wipe the channel.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """2c3c184a52f0 — a reset/delete of the bound Telegram session must not wipe the channel.
 
 WHY (measured 2026-12-13, this DGX): the operator issued one instruction —

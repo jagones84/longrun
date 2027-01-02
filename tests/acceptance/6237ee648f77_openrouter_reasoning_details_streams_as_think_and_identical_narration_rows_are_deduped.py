@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (openrouter reasoning_details streams as think and identical narration rows are deduped) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """6237ee648f77 — openrouter reasoning_details streams as think and identical narration rows are deduped
 
 WHY: <the measurement that shows the defect>.

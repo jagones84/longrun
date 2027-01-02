@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a continuation turn must not claim "nothing written" for a file) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """a7c3e91f04b2 — a continuation turn must not claim "nothing written" for a file
 from the previous round of the SAME chain.
 

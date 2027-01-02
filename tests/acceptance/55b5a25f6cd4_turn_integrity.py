@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (turn integrity, wired (round 164).) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """55b5a25f6cd4 — turn integrity, wired (round 164).
 
 Sources (2026-11-19 batch, read in full from the archive):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the system-prompt chip SURVIVES a reload, exactly once.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """5e2a0c3a38fe — the system-prompt chip SURVIVES a reload, exactly once.
 
 2026-12-07 (operator: *"il system prompt non ti è mai arrivato — verifica come mai"*).

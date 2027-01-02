@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (JAG-466: task-list indices and dependencies must not drift.) — pins wording/structure/call-shape in agent, plan, src/longrun/agent; drift reddens it with the behaviour intact
 """47504768e4dd — JAG-466: task-list indices and dependencies must not drift.
 
 Three proven defects fixed together:

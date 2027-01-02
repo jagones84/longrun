@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the DOING marker is a fact of the turn, not a model courtesy.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """3822e472b668 — the DOING marker is a fact of the turn, not a model courtesy.
 
 `doing` used to exist only if the MODEL remembered a `todo.update`. Measured on

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (compaction settings are honoured: keep_recent is a floor and) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """36c883e529af — compaction settings are honoured: keep_recent is a floor and
 target_pct is a share of the PRE-compaction prompt.
 

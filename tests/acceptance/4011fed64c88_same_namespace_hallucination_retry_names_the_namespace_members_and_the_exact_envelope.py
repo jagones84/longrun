@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (same-namespace hallucination retry names the namespace members and the exact envelope) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """4011fed64c88 — same-namespace hallucination retry names the namespace members and the exact envelope
 
 WHY: measured 2026-12-09 (session `architect`, operator screenshot): the model sent

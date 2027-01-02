@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (WIP warnings name the dead/unknown owner and reach the panel and the harness) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """81fccff546c8 — WIP warnings name the dead/unknown owner and reach the panel and the harness
 
 WHY: the operator (2026-12-08): *"se un WIP è in run da un agente va messo l'agente e lo

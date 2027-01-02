@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the delegation banner carries a plain-prose job link, in BOTH producers.) — pins wording/structure/call-shape in agent, orchestrate, src/longrun/agent; drift reddens it with the behaviour intact
 """64111e913d8b - the delegation banner carries a plain-prose job link, in BOTH producers.
 
 Operator: "non vedo nessun hyperlink del job J133, ne nella risposta dell'agente che

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a failed plan is no longer SILENT: the run record carries its error (IR-3).) — pins wording/structure/call-shape in agent, core, util; drift reddens it with the behaviour intact
 """1e9a932cbfec — a failed plan is no longer SILENT: the run record carries its error (IR-3).
 
 The integration audit (2026-11-30) found `graph.error` emitted at 8 sites with NO

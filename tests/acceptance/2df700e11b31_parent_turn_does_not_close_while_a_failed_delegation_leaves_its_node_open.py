@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a turn cannot CLOSE while a FAILED delegation leaves its node open) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """2df700e11b31 — a turn cannot CLOSE while a FAILED delegation leaves its node open
 
 Operator (2026-12-14, img5): *"why did architect finish the turn abruptly after a tool

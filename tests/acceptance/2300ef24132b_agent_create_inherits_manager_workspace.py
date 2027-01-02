@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (agent.create inherits its manager's workspace (WORKSPACE = PROJECT).) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """2300ef24132b — agent.create inherits its manager's workspace (WORKSPACE = PROJECT).
 
 Operator (2026-12-09): *"il workspace = progetto"*. Measured before this change: 151

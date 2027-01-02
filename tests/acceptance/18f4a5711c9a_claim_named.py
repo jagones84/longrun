@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a plan step closed on the model's WORD is named even when no file was written (R-3).) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """18f4a5711c9a — a plan step closed on the model's WORD is named even when no file was written (R-3).
 
 Sources: arXiv:2608.01964 (LongHorizon-Harness) — task state must be updated only with facts

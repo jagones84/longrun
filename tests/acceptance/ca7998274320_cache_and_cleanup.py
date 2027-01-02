@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (duplicated-task-list removal, cache-hit meter, cache-safe order, junk cleanup (JAG-273).) — pins wording/structure/call-shape in agent/agent.py, core/server.py; drift reddens it with the behaviour intact
 """ca7998274320 — duplicated-task-list removal, cache-hit meter, cache-safe order, junk cleanup (JAG-273).
 
 Four things, all deterministic (no live server, no network):

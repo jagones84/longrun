@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (one `tool.result` per call, and a failure that explains itself (round 88).) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """990d29d48278 — one `tool.result` per call, and a failure that explains itself (round 88).
 
 Measured on the live store: 1,836 recent `tool.result` events for ~950 tool calls.

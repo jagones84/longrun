@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a parked subagent run is AUTO-RESUMED at boot and names the resume door.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """e94969af6f50 — a parked subagent run is AUTO-RESUMED at boot and names the resume door.
 
 WHY (measured 2026-12-29): every `harness.restart` parks the in-flight subagent

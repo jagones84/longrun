@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a done-claim with an UNRESOLVED failure earns one structured round.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """e007da55f106 — a done-claim with an UNRESOLVED failure earns one structured round.
 
 Failure-Transparent Agents (arXiv:2609.35732) measures the defect this closes:

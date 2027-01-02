@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (BUG-018 (+ BUG-015, BUG-013 guards): notebook namespace,) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """61b87e750a41 — BUG-018 (+ BUG-015, BUG-013 guards): notebook namespace,
 hotload schema gap, tunnelled-action refusal.
 

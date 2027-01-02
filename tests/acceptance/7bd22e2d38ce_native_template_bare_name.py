@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a native tool-call template whose NAME lost its tag is still a call.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """7bd22e2d38ce — a native tool-call template whose NAME lost its tag is still a call.
 
 Round 72. The live store held 63 replies the harness bounced with

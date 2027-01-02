@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (read-loop note carries the self-observation directive and) — pins wording/structure/call-shape in agent, harness; drift reddens it with the behaviour intact
 """169774207d63 — read-loop note carries the self-observation directive and
 `new_test.py --help` mints no file.
 

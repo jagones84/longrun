@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (routing a turn AWAY from the operator's pinned model must SAY so.) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """4b4e17ea45ad — routing a turn AWAY from the operator's pinned model must SAY so.
 
 Operator (2026-12-30, session telegram): pinned the DeepSeek model and the turn

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (c — the two measured causes of the 05:32 `no progress` footer.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """a25c20261229c — the two measured causes of the 05:32 `no progress` footer.
 
 Screenshot 2026-12-29 05:32 (session A25): footer "no progress · 2m 41s ·

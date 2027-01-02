@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (swarm child gets budget-derived wait; coder children need a worktree.) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """649bb643f3a8 — swarm child gets budget-derived wait; coder children need a worktree.
 
 Defects (diagnosis, 2026-12-15):

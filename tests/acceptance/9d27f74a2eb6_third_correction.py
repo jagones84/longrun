@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the THIRD correction on the same point becomes a durable rule (HA-6).) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """9d27f74a2eb6 — the THIRD correction on the same point becomes a durable rule (HA-6).
 
 `agent._is_correction` already classifies ONE user message (a regex on "no /

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (every tool.call card carries the round narration say across batch and harness actions) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """dcd48af41965 — every tool.call card carries the round narration say across batch and harness actions
 
 WHY: measured 2026-12-14 in a live turn (session efaf664e5321): the model wrote

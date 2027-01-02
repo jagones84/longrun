@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the agent loop must see its OWN previous steps (no open loop).) — pins wording/structure/call-shape in agent/agent.py, core/server.py; drift reddens it with the behaviour intact
 """c3c9647c4a4d — the agent loop must see its OWN previous steps (no open loop).
 
 Open loop found by the loop audit: `/api/agent/run` (server.agent_run) rebuilt its

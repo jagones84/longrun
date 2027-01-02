@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (schema discipline and narration sentence live in the system prompt) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """0eccc55cb0b0 — schema discipline and narration sentence live in the system prompt
 
 WHY: in 30k real tool results the model's red calls come from calling

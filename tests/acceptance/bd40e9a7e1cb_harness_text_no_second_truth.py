@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the harness stops re-pasting the plan, and a chat-only request is not a file.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """bd40e9a7e1cb — the harness stops re-pasting the plan, and a chat-only request is not a file.
 
 Two defects measured in session `e29b47815bf3` (operator: *"i messaggi harness

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a `no_progress` stop with OPEN todos must face the verifier.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """a25c20261229 — a `no_progress` stop with OPEN todos must face the verifier.
 
 Operator screenshot 2026-12-29 05:22: a turn closed ``no progress · 0/5

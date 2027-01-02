@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (autodebug core skill is mandatory always-injected and names the central register outside the rep) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """9173d56d0754 — autodebug core skill is mandatory always-injected and names the central register outside the repo
 
 WHY: before this change only `gitevolve` was `always: true`, so no procedure

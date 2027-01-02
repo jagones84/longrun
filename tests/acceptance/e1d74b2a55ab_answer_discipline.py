@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the ANSWER is a value, and a REJECTION is a contract (2026-11-01).) — pins wording/structure/call-shape in agent, tools; drift reddens it with the behaviour intact
 """e1d74b2a55ab — the ANSWER is a value, and a REJECTION is a contract (2026-11-01).
 
 Three defects found by reading the GAIA transcripts of the sandbox arms, all of them

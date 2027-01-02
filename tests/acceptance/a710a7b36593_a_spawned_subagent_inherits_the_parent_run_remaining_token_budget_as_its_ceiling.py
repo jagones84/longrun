@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a spawned subagent inherits the parent run's remaining token budget as its ceiling) — pins wording/structure/call-shape in agent, core, src/longrun/agent; drift reddens it with the behaviour intact
 """a710a7b36593 — a spawned subagent inherits the parent run's remaining token budget as its ceiling
 
 WHY: `_run_tree_spent` (core/api_v02.py) lets a parent SEE what its children

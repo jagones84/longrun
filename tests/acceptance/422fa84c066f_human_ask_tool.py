@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the HUMAN IN THE LOOP card is the AGENT's call, not a harness reflex.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """422fa84c066f — the HUMAN IN THE LOOP card is the AGENT's call, not a harness reflex.
 
 Operator, 2026-10-30: *"HUMAN IN THE LOOP che chiede a me in chat quando si

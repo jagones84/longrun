@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the janitor (`Janitor (autofix)`) is a PINNED resident session.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """1f1c5f106909 — the janitor (`Janitor (autofix)`) is a PINNED resident session.
 
 Operator (2026-12-17): the janitor must be undeletable like the Architect and

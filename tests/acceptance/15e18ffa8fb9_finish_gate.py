@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((RED) — OctoMind done-gate: an explicit finish with open work is a) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """15e18ffa8fb9 (RED) — OctoMind done-gate: an explicit finish with open work is a
 claim, not proof.
 
