@@ -256,6 +256,27 @@ have actually broken.
 
 ---
 
+## 7b. Pin authoring (the generic rules)
+
+Pins break on deliberate changes when they freeze text instead of behaviour
+(diagnosed 2027-01-01: at least 519 of 2161 pins were text-freeze; the freeze
+stock is still in the suite, so these rules govern every NEW or re-derived pin):
+
+- **Assert observable behaviour and outcomes** — a return value, a state
+  transition, an HTTP response, a rendered structure. Never the exact text of
+  source, prompts or UI labels, never a call shape, never membership in a
+  hand-maintained central enumeration. Those belong in the quarantine lane
+  (`# PIN-LANE: quarantine` header) and need a justification at repin time;
+  full doctrine: `CODING_STANDARDS.md` §Acceptance pins.
+- **One pin = one behaviour of one entity.** A pin that fails must name the
+  single behaviour that broke.
+- **A pin is environment-isolated.** Own throwaway dirs and fixtures only:
+  no live host state, no operator data, no other session's files, no network
+  or clock dependence the pin does not control.
+- **A red pin on a deliberate change is suspect first.** Re-derive it from
+  the behaviour it was meant to protect; never just re-freeze the new text.
+  Re-pins go through `forge.py pins repin --accept` with a justification.
+
 ## 8. The SELF-only live self-test prompt (Longrun testing ITSELF)
 
 **Scope: SELF only — Longrun testing Longrun.** It is NOT a rule for other codebases in
@@ -303,6 +324,12 @@ read-only tool) — the battery was green the whole time.
 that tree, and the operator can WATCH the fixed behaviour in the WebUI.
 
 ## 9. The single live session test (S1–S7) — the session/orchestrator protocol
+
+> The generic live-test method for ANY change (gate, bounds, output table)
+> has ONE home: the `livetest` core skill (`skills/core/livetest/SKILL.md`).
+> This section is only its specialised protocol for session/orchestrator
+> changes; do not generalise from it and do not copy it elsewhere.
+
 
 **When:** after ANY change to session messaging, steering, jobs, the scheduler or peer
 (`agentcall`) calls, BEFORE claiming it done. Pins and the battery are the PREREQUISITE for this
