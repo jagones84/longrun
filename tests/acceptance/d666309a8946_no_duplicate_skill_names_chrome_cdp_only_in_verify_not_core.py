@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — core-skill allowlist FUNDAMENTAL is a hand-maintained enumeration; a new deliberate core skill reddens it until the list is updated
 # REPIN-LOG 2027-01-01 sha256=796ba38bb20683a10e8b3384d97ea6443c1e35cd86abd437ecdace2f34e57f0b checks=7 justification: expectations unchanged; enumeration de-coupled into the git index (git ls-files) (merge e552b626) — the pin now derives it
 """d666309a8946 — no duplicate skill names; chrome-cdp lives only in verify.
 
