@@ -24,6 +24,8 @@
 #   [6/9] encapsulation - private cross-module attribute reaches (count_private_attrs.py)
 #   [7/9] cohesion      - oversized modules and functions (count_god_units.py)
 #   [8/9] fail-open     - silent broad excepts (count_silent_excepts.py)
+#   [10]  pin gate     - a new/modified gate-lane pin in the text-freeze shape
+#                         fails (scripts/pin_authoring_lint.py)
 #
 # This is the ONE definition of the repo's static analysis — tests/mega_test.sh calls
 # it, so the two cannot drift.
@@ -195,15 +197,17 @@ if [ "$FAIL" = 0 ]; then
   fi
 fi
 
-# 10) pin warnings (2027-01-01, pin-design mandate) — NEVER a gate: an
-#     unrecorded re-pin in the working tree and a NEW pin in the
-#     text-freeze shape are flagged here so they are VISIBLE at the one
-#     moment they can still be cheaply corrected, but drift adjudication
-#     is a batch act (forge.py pins), not a check.sh fire. The verdict
-#     below is unchanged by anything this section prints.
-echo "-- pin warnings (non-blocking) --------------------------------"
+# 10) pin gate (2027-01-02, root-cause pin programme) — the authoring lint
+#     is a GATE, not a warning: a NEW or MODIFIED pin in the gate lane with
+#     the text-freeze shape FAILS the guardrail (a declared
+#     `# PIN-LANE: quarantine (...)` pin is the sanctioned exception). The
+#     unrecorded re-pin audit stays a warning: drift adjudication is a
+#     batch act (forge.py pins repin).
+echo "-- pin gate --------------------------------------------------"
 python3 scripts/pin_lanes.py --worktree-flags 2>/dev/null || true
-python3 scripts/pin_authoring_lint.py 2>/dev/null || true
+if ! python3 scripts/pin_authoring_lint.py; then
+  FAIL=1
+fi
 
 echo "---------------------------------------------------------------"
 if [ "$FAIL" = 0 ]; then echo "guardrail: PASS"; else echo "guardrail: FAIL"; fi

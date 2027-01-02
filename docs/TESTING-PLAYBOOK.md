@@ -259,8 +259,10 @@ have actually broken.
 ## 7b. Pin authoring (the generic rules)
 
 Pins break on deliberate changes when they freeze text instead of behaviour
-(diagnosed 2027-01-01: at least 519 of 2161 pins were text-freeze; the freeze
-stock is still in the suite, so these rules govern every NEW or re-derived pin):
+(diagnosed 2027-01-01: at least 519 of 2161 pins were text-freeze; on
+2027-01-02 all 784 lint-flagged pins were triaged — `docs/pin-triage.jsonl`,
+class a/b/c/d per pin — and the lint became a GATE, so these rules govern
+every NEW or re-derived pin):
 
 - **Assert observable behaviour and outcomes** — a return value, a state
   transition, an HTTP response, a rendered structure. Never the exact text of
@@ -276,6 +278,10 @@ stock is still in the suite, so these rules govern every NEW or re-derived pin):
 - **A red pin on a deliberate change is suspect first.** Re-derive it from
   the behaviour it was meant to protect; never just re-freeze the new text.
   Re-pins go through `forge.py pins repin --accept` with a justification.
+- **The lint is a gate.** A new or modified gate-lane pin in the text-freeze
+  shape fails `scripts/check.sh` (and so preship): assert behaviour, or
+  declare `# PIN-LANE: quarantine (text-freeze|enumeration-ratchet) — <reason>`
+  and record the triage row in `docs/pin-triage.jsonl`.
 
 ## 8. The SELF-only live self-test prompt (Longrun testing ITSELF)
 

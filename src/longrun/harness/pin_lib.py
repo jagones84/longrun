@@ -23,8 +23,10 @@ This module is the mechanism that replaces the prose:
     header line to the pin. The audit below recomputes the hash of a
     pin's last change and flags a change no record covers — as far as
     mechanically detectable (see `audit_history` for the honest limit).
-  * AUTHORING LINT. A heuristic scan for NEW pins that freeze source
-    text (the class the doctrine forbids); warning-grade only.
+  * AUTHORING LINT. A heuristic scan for NEW or MODIFIED pins that freeze
+    source text (the class the doctrine forbids). It is a GATE on the
+    gate lane: scripts/check.sh fails when one fires; a declared
+    `# PIN-LANE: quarantine (...)` pin is the sanctioned exception.
 
 One home: the battery (scripts/pin_lanes.py), check.sh and forge.py all
 read lanes/records through here, so the three can never drift apart.
@@ -211,11 +213,13 @@ def audit_history(repo, since=REPIN_ERA_START, accdir_rel="tests/acceptance"):
 
 
 # --------------------------------------------------------------------------
-# Authoring lint (item 3): heuristic, warning-grade. It flags a NEW pin that
-# READS a file under src/ or webui/ into a variable and then asserts string
-# MEMBERSHIP against that variable (the text-freeze shape). It cannot see
-# freezes built from constants, imported helpers or rendered output — those
-# remain doctrine (CODING_STANDARDS) plus review. It never blocks.
+# Authoring lint (item 3, a GATE since 2027-01-02): heuristic. It flags a NEW
+# or MODIFIED pin that READS a file under src/ or webui/ into a variable and
+# then asserts string MEMBERSHIP against that variable (the text-freeze
+# shape). It cannot see freezes built from constants, imported helpers or
+# rendered output — those remain doctrine (CODING_STANDARDS) plus review.
+# `gate_lint_violations` is the ONE gate predicate: scripts/check.sh fails
+# on a gate-lane violation; a declared quarantine pin is exempt.
 # --------------------------------------------------------------------------
 _ASSIGN_RE = re.compile(r"(?m)^\s*(\w+)\s*=\s*")
 _SRC_RE = re.compile(r"[\"']src[\"']|[\"']webui[\"']|/src/|/webui/|_read_spa")
@@ -303,14 +307,46 @@ def unrunnable_pins(accdir):
     return out
 
 
-def new_pin_files(repo, accdir_rel="tests/acceptance"):
-    """Pin files that are NEW relative to HEAD (untracked or added)."""
+def changed_pin_files(repo, accdir_rel="tests/acceptance"):
+    """Pin files NEW or MODIFIED relative to HEAD (untracked, added, edited, renamed).
+
+    Deleted pins are excluded; a rename contributes its NEW path. The
+    authoring gate scans THIS set (2027-01-02): a pin edited in the working
+    tree is as new as an untracked one.
+    """
     out = []
-    names = run_git(repo, "status", "--porcelain", "--", accdir_rel)
+    # -uall: a fresh checkout may hold the whole tests/acceptance dir untracked;
+    # plain porcelain would collapse it to `?? tests/acceptance/` and miss every
+    # new pin (measured in the gate's own fixture).
+    names = run_git(repo, "status", "--porcelain", "-uall", "--", accdir_rel)
     if names is None:
         return out
     for line in names.splitlines():
         code, rel = line[:2], line[3:].strip()
-        if rel.endswith(".py") and ("?" in code or "A" in code):
+        if " -> " in rel:
+            rel = rel.split(" -> ", 1)[1]
+        if not rel.endswith(".py") or "D" in code:
+            continue
+        if any(c in code for c in "?AMRC"):
             out.append(rel)
+    return out
+
+
+def gate_lint_violations(repo, accdir_rel="tests/acceptance"):
+    """[(relpath, reason)] for NEW/MODIFIED GATE-lane pins in the text-freeze shape.
+
+    ONE gate predicate: scripts/pin_authoring_lint.py (and through it
+    check.sh / preship) calls this; nothing re-implements the rule. A pin
+    already declared `# PIN-LANE: quarantine (...)` is a recorded exception
+    and never violates; a gate-lane pin (the default) in the freeze shape does.
+    """
+    out = []
+    for rel in changed_pin_files(repo, accdir_rel):
+        path = os.path.join(repo, rel)
+        lane, _kind, _reason = lane_of(path)
+        if lane != LANE_GATE:
+            continue
+        for reason in authoring_lint(path):
+            out.append((rel, reason))
+            break
     return out

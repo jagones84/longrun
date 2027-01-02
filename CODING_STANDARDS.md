@@ -96,6 +96,11 @@ Every rule below is a judgement call, so each one says *what it is* and *why it 
   (text-freeze|enumeration-ratchet) — <reason>` header: it still runs in every
   battery and its reds are reported (count + names), but it never gates.
   Classification is that header — `longrun.harness.pin_lib` is the one reader.
+- **The authoring lint is a gate (2027-01-02).** A NEW or MODIFIED gate-lane
+  pin in the text-freeze shape fails `scripts/check.sh` (through
+  `scripts/pin_authoring_lint.py` -> `pin_lib.gate_lint_violations`); the
+  quarantine header is the sanctioned exception. Every lint-flagged pin is
+  triaged in `docs/pin-triage.jsonl` (class a/b/c/d + justification).
 - **Enumerations live with the code.** A new config leaf, store dir, action or
   knob declares its own metadata in the module that owns it (e.g.
   `core.settings.SERVER_ONLY`, `util.paths.STORE_OPEN`); a coverage pin
