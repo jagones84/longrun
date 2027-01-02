@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as tmp:
     proc = _run_child(tests_dir, {"HOME": marker_home})
     body = open(seed, encoding="utf-8").read()
     check("A test process with a non-isolated home is refused (None)",
-          "RESULT=None" in proc.stdout, proc.stdout[-300:] + proc.stderr[-300:])
+          proc.returncode == 0 and "RESULT=None" in proc.stdout, proc.stdout[-300:] + proc.stderr[-300:])
     check("A no entry created/bumped in the marker register",
           _entries(marker_reg) == [os.path.basename(seed)]
           and "occurrences: 7" in body,
@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory() as tmp:
                                   "LONGRUN_DATA_HOME": iso_home})
     filed = [n for n in _entries(os.path.join(iso_home, "autodebug")) if "guard-probe-slug" in n]
     check("B isolated test process DOES file the entry",
-          "RESULT=None" not in proc.stdout and bool(filed),
+          proc.returncode == 0 and "RESULT=None" not in proc.stdout and "RESULT=" in proc.stdout and bool(filed),
           proc.stdout[-300:] + proc.stderr[-300:])
     if filed:
         txt = open(os.path.join(iso_home, "autodebug", filed[0]),
@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as tmp:
     proc = _run_child(plain_dir, {"HOME": real_home})
     filed_c = [n for n in _entries(os.path.join(real_home, ".longrun", "autodebug")) if "guard-probe-slug" in n]
     check("C a non-test process keeps the write path (files normally)",
-          "RESULT=None" not in proc.stdout and bool(filed_c),
+          proc.returncode == 0 and "RESULT=None" not in proc.stdout and "RESULT=" in proc.stdout and bool(filed_c),
           proc.stdout[-300:] + proc.stderr[-300:])
 
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

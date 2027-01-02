@@ -958,10 +958,13 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
         from longrun.util import paths as _paths
         _argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
         _argv0_norm = _argv0.replace(os.sep, "/")
-        _is_test_process = "/tests/" in _argv0_norm
+        _is_test_process = ("/tests/" in _argv0_norm
+                            or "PYTEST_CURRENT_TEST" in os.environ
+                            or "pytest" in sys.modules)
         _home_source = getattr(_paths, "HOME_SOURCE", "platform")
         _home_is_platform = (
-            str(getattr(_paths, "HOME_DIR", "")) == str(_paths.platform_home()))
+            os.path.realpath(str(getattr(_paths, "HOME_DIR", "")))
+            == os.path.realpath(str(_paths.platform_home())))
         if _is_test_process and _home_source in ("platform", "config") and _home_is_platform:
             logging.getLogger(__name__).warning(
                 "autodebug register write REFUSED for test process %s: "
