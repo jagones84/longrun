@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — docs freshness contract (arch_staleness stamp threshold): reads docs stamps via the script; a stale doc reddens it by design
 """spec-c (points 4/5/7/8/11) — arch-staleness tool, stamps, inventory, orient-first.
 
 Deterministic: no server, no model, no network. The git-distance leg uses the
