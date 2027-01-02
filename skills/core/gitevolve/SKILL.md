@@ -33,6 +33,8 @@ status → `create{name}` (`evo/<name>`, edit only inside) → test INSIDE → `
 
 <!-- always-end -->
 
+**Live-test gate:** behaviour changes close only via the `livetest` core skill.
+
 ## Tool map
 
 - `evolve`: status · prepare · create · list · diff · commit · review · overlaps · plan · rebase · continue · abort · merge · abandon · rollback · restore_trunk · failure/ack-failure.
