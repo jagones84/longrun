@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=d0c0916aad313684aefea49418f81b61fb603e238b35570eb3f3a4ec02df6af3 checks=20 justification: Operator order 2027-01-02: two mandatory rules (never break what works; machinery proportional to the item) added to the gitevolve blast-radius section, full text in prompt Change discipline. The B3 baseline for gitevolve is re-measured 15730 -> 16350 so the >=30% compression ratchet guards from the new accepted size; the C-section phrase checks are untouched and all pass — no existing rule or phrase was removed or simplified to make room.
 """01e1125f766f — mandatory core skills are references, not embedded bodies.
 
 WHY: `mandatory_bodies()` embedded the always-on heads of the three core
@@ -38,7 +39,7 @@ SKILLS = {
     "autodebug": "skills/core/autodebug/SKILL.md",
     "report-to-user": "skills/core/report-to-user/SKILL.md",
 }
-BEFORE = {"gitevolve": 15730, "autodebug": 8919, "report-to-user": 2841}
+BEFORE = {"gitevolve": 16350, "autodebug": 8919, "report-to-user": 2841}
 
 # --- A: mandatory_bodies() is a compact reference block ---------------------
 try:
