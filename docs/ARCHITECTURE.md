@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=23ce552b date=2027-01-01 -->
+<!-- arch-stamp: commit=d668c1dc date=2027-01-02 -->
 # Longrun Architecture
 
 
@@ -378,7 +378,10 @@ A resume DELIVERY does not consume the interruption: the mark in `inflight_resum
 is generation-tracked (`_resumed_entry`/`_mark_resumed` carry ts, count and the turn
 counters seen at delivery), so a continuation killed before its first persisted step reads
 as a NEW interruption at the next boot and is resumed again — never skipped as "already
-resumed" while its journal turn is still open; past `restart_resume_zero_progress_max`
+resumed" while its journal turn is still open; Mid-round tool completions count as resume progress (`tools_completed`,
+pending-gated and guarded against missing/corrupt counters), so a resumed turn
+that is working through tools is never falsely exhausted as zero-progress
+(pin `1e5c3aab` lineage, hardened `8e209eb5`). Past `restart_resume_zero_progress_max`
 (default 3) zero-progress deliveries the turn is closed LOUDLY (`_resume_exhausted`: honest
 banner, `inflight.resume_exhausted` event, autodebug entry, checkpoint dropped) instead of
 retried or skipped in silence (pin `b858bc06742c`). The `sessions.wait` registry is durable
@@ -460,6 +463,18 @@ this very call, so a `batch` item on a pool worker deadlocked the session
 tombstone and the save lock keep the write safe. `86a5c67b3845` pins the whole order
 (9/9), `3323a2e5a10b` the lock rule (9/9); `66fe636d3976` (reset), `09ca5f8f0c75` (merge) and `4d496cc30e26`
 (deliberate truncate) stay green.
+
+**A display cutoff hides the thread without touching the context** (2027-01-01).
+`ui_from` is a DISPLAY cutoff, not a transcript edit: `POST /api/thread_hide` (the
+WebUI control behind the `/thread hide` slash command, `/thread show` to undo)
+persists `ui_from=len(messages)` and records it as a live-operator field
+(`stores.live_fields_changed`), so a running turn's own save re-applies the
+operator's choice instead of reverting it. `_history_window` in `core/httpapi.py`
+renders from the cutoff on (clamped, corrupt-safe, `has_more` keeps its visible
+meaning) while `messages` — everything the model sees — is untouched, and
+`memory/threads.outline` drops ledger groups that end before or straddle the
+cutoff so the chapters rail describes the same visible thread (pins
+`7c1d0e5a9b34`, `3f6a2b8c1d47`).
 
 **A session is interviewable without reading its transcript** (J16.1; `memory/lifecycle.py`).
 The session DOCUMENT carries a `lifecycle` block stamped by `save_session`
@@ -684,7 +699,7 @@ Harness² upstream (arXiv:2610.14224): that is only a comparison arm in
 
 Layout (2026-11-20), by runtime role:
 
-* `harness/checks/` — the 177 report-only checkers: the per-paper groups plus the
+* `harness/checks/` — the 178 report-only checkers: the per-paper groups plus the
   first-party readers of Longrun's own stores (`autodebug_register`, the register's
   open queue, its repeats and its unguarded fixes — `forge.py autodebug`). Pure data
   in, verdict out; only `core/forge.py` imports them. Two Round-197 gates live here
@@ -699,7 +714,13 @@ Layout (2026-11-20), by runtime role:
   CONTRACT — consecutive turns tagged `stable`/`volatile` return `stable`,
   `appended` (prefix only grew, cache stays warm) or `moved` (a byte INSIDE the stable
   half changed — a cache bust, named down to the segment). Both are pure: dicts in,
-  verdict out.
+  verdict out. A third Round-198 gate lives here too: `tool_definition_drift`
+  (`forge tool-definition-drift audit|advise`) fingerprints each external MCP tool
+  definition (full canonical JSON) at first sight, so a later inventory whose
+  description/schema/annotations changed — a rug pull / tool poisoning (OWASP
+  MCP03:2025) — is flagged by field class instead of being trusted forever because
+  it was approved once; poisoning signals in the texts are scanned recursively
+  (pin `b41777232220`).
 * `harness/execution/` — the 11 gated executors (`probe`, `runner`, `editors`,
   `compose`, `contrast`, `whole`, `snapshot`, `gateway`, `unixshim`,
   `visual_verify`, `external`). The ten experiment executors are reached only by `cycle` (with
@@ -734,6 +755,11 @@ Layout (2026-11-20), by runtime role:
   refused — that row is a record that nobody watched the render (pin `5ef1d8c394d2`);
   its refusal names the fix: pin `roles.vision` in `config/routing.yaml` (the vision
   role added 2027-01-01 alongside the union verdict) and re-run `visual_verify`.
+  `model/vision.caption_ex` (2027-01-02) returns the REAL caption-failure reason
+  alongside the surrogate text (guarded JSON parse, no path/URL leakage in the
+  reason), so `visual_verify` and the blind-session attachment notice name the
+  provider's actual refusal instead of blaming an empty config (pin
+  `7c3f9a1d2be4`).
 * `agent/agent.py` batch lane — every `batch` item is validated BEFORE any of them runs
   (2027-01-01): a top-level harness action inside `calls` refuses the WHOLE batch, naming
   the item index and the correct shape, instead of being dropped silently while its tool
@@ -2302,7 +2328,14 @@ version scanned the whole body and hoisted a literal declaration out of Markdown
 prose to line 1, so a `.md` that merely DOCUMENTS a prolog is never rewritten
 (pin `4c6256585f0f`). `scripts/check.sh`'s arch step likewise regenerates for the check
 then restores ONLY paths that were clean beforehand, warning instead of clobbering
-pre-existing local edits (2027-01-01). Procedure: skill `architecture-docs` §Review.
+pre-existing local edits (2027-01-01). Two merge-time gates guard the cost of the
+round itself (2027-01-01): `evolve.review` stamps every branch diff with a
+`severity` (`classify_severity` in `core/evolution.py` — trivial presentation/docs
+diffs skip the AI review pass, severe machinery diffs classify up, unreadable
+diffs are severe), and a stamp-only arch re-stamp mints NO commit until the lag
+cap (`_ARCH_RESTAMP_LAG_CAP`) — content changes always land, a comment-only stamp
+advance is dropped and reported as `arch_restamp_skipped` (pin `efba366a3d6c`).
+Procedure: skill `architecture-docs` §Review.
 
 ## Entry points
 

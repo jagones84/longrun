@@ -46,6 +46,7 @@ Written down so a future session does not have to rediscover it.
 Static layer — the ONLY canonical regression set:
 
 ```bash
+bash tests/battery.sh --status                 # checkable flag: who holds the one host lock (check BEFORE launching)
 bash tests/battery.sh                          # FAST gate: heavy tests skipped, tests PARALLEL
 LONGRUN_BATTERY_FULL=1 bash tests/battery.sh   # FULL suite
 LONGRUN_BATTERY_JOBS=1 bash tests/battery.sh   # force sequential (debug a flaky test)
