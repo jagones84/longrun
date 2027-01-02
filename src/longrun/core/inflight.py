@@ -915,9 +915,14 @@ def _resume_turnstate(sid, info, _ts, *, active, load, mark, stale_before,
     # at clear_pending_tool — a turn killed while blocked in its next tool
     # (job.wait) never reaches the next loop-head checkpoint, so without
     # this element every productive continuation read as zero-progress.
-    _prog = (int(_ts.get("iters") or 0),
-             int(_ts.get("total_work_steps") or _ts.get("work_steps") or 0),
-             int(_ts.get("tools_completed") or 0))
+    def _safe_int(v):
+        try:
+            return int(v or 0)
+        except (TypeError, ValueError):
+            return 0
+    _prog = (_safe_int(_ts.get("iters")),
+             _safe_int(_ts.get("total_work_steps") or _ts.get("work_steps")),
+             _safe_int(_ts.get("tools_completed")))
     if _mark_prog is not None and tuple(_mark_prog) == _prog:
         _gen = int(_mark_count or 1) + 1
     else:

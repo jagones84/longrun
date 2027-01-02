@@ -9954,10 +9954,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _announce_nudges = int(resume.get("nudges") or 0)
         except (TypeError, ValueError):
             pass
-        try:
-            _tools_completed = int(resume.get("tools_completed") or 0)
-        except (TypeError, ValueError):
-            _tools_completed = 0
+        # Missing key stays None so begin() preserves the on-disk count
+        # (legacy resume sources); only a present value is passed through.
+        _tools_completed = resume.get("tools_completed")
+        if _tools_completed is not None:
+            try:
+                _tools_completed = int(_tools_completed)
+            except (TypeError, ValueError):
+                _tools_completed = 0
         try:
             _turn_origin = float(resume.get("started_ts")) \
                 if resume.get("started_ts") else None

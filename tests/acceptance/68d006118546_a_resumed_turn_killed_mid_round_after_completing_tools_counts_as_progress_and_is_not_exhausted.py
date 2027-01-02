@@ -127,10 +127,14 @@ try:
           TS.load("tele").get("tools_completed") == 0, TS.load("tele"))
     TS.pending_tool("tele", "shell.exec", {"command": "ls"})
     TS.clear_pending_tool("tele")
+    TS.pending_tool("tele", "shell.exec", {"command": "ls"})
     TS.clear_pending_tool("tele")
     _cp = TS.load("tele")
     check("A2 clear_pending_tool increments tools_completed and clears pending",
           _cp.get("tools_completed") == 2 and _cp.get("pending_tool") is None, _cp)
+    TS.clear_pending_tool("tele")  # nothing pending: spurious clear
+    check("A2b a clear with nothing pending does NOT fabricate progress",
+          TS.load("tele").get("tools_completed") == 2, TS.load("tele"))
     TS.checkpoint("tele", tools_completed=7)
     check("A3 checkpoint() persists tools_completed",
           TS.load("tele").get("tools_completed") == 7, TS.load("tele"))
@@ -160,7 +164,9 @@ try:
           and tuple(_entry("tele")[2]) == (10, 10, 3), (_r2, _entry("tele")))
     _survived = True
     for _round in range(4):
+        TS.pending_tool("tele", "job.wait", {"job": "J19"})
         TS.clear_pending_tool("tele")
+        TS.pending_tool("tele", "job.wait", {"job": "J19"})
         TS.clear_pending_tool("tele")
         _rr = _recover()
         _survived = _survived and _rr["resumed"] == ["tele"] \

@@ -184,10 +184,15 @@ def clear_pending_tool(sid):
     the NEXT tool still proves it made progress since the last boot.
     """
     cur = load(sid) or {}
-    try:
-        _tc = int(cur.get("tools_completed") or 0) + 1
-    except (TypeError, ValueError):
-        _tc = 1
+    # Only a REAL dispatch counts: a clear with nothing pending is a
+    # spurious/idempotent call and must not fabricate progress.
+    if cur.get("pending_tool"):
+        try:
+            _tc = int(cur.get("tools_completed") or 0) + 1
+        except (TypeError, ValueError):
+            _tc = 1
+    else:
+        _tc = cur.get("tools_completed")
     checkpoint(sid, pending_tool=None, tools_completed=_tc)
 
 
