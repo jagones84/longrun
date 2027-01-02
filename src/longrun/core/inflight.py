@@ -147,9 +147,12 @@ def _resumed_entry(raw):
         except (TypeError, ValueError):
             count = 0
         prog = raw.get("progress")
-        if isinstance(prog, (list, tuple)) and len(prog) == 2:
+        if isinstance(prog, (list, tuple)) and len(prog) in (2, 3):
             try:
-                prog = (int(prog[0]), int(prog[1]))
+                # Legacy 2-element marks (iters, total) pad tools_completed=0:
+                # they predate the counter, so 0 is their exact meaning.
+                prog = (int(prog[0]), int(prog[1]),
+                        int(prog[2]) if len(prog) == 3 else 0)
             except (TypeError, ValueError):
                 prog = None
         else:
@@ -181,7 +184,8 @@ def _mark_resumed(sid, ts, count=None, progress=None):
                 data[sid] = ts
             else:
                 data[sid] = {"ts": ts, "count": int(count),
-                             "progress": ([int(progress[0]), int(progress[1])]
+                             "progress": ([int(progress[0]), int(progress[1]),
+                                           int(progress[2]) if len(progress) > 2 else 0]
                                           if progress is not None else None)}
             if len(data) > RESUMED_KEEP:
                 for k in sorted(data, key=lambda k: _resumed_entry(data.get(k))[0] or 0)[:-RESUMED_KEEP]:
@@ -907,8 +911,18 @@ def _resume_turnstate(sid, info, _ts, *, active, load, mark, stale_before,
     # that finds ADVANCED counters resets the count: a turn that keeps
     # making progress across restarts is resumed at every boot, which
     # is the design goal — runs survive restarts.
-    _prog = (int(_ts.get("iters") or 0),
-             int(_ts.get("total_work_steps") or _ts.get("work_steps") or 0))
+    # tools_completed (2027-01-02, telegram): completions counted mid-round
+    # at clear_pending_tool — a turn killed while blocked in its next tool
+    # (job.wait) never reaches the next loop-head checkpoint, so without
+    # this element every productive continuation read as zero-progress.
+    def _safe_int(v):
+        try:
+            return int(v or 0)
+        except (TypeError, ValueError):
+            return 0
+    _prog = (_safe_int(_ts.get("iters")),
+             _safe_int(_ts.get("total_work_steps") or _ts.get("work_steps")),
+             _safe_int(_ts.get("tools_completed")))
     if _mark_prog is not None and tuple(_mark_prog) == _prog:
         _gen = int(_mark_count or 1) + 1
     else:

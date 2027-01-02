@@ -9844,6 +9844,7 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     # so 'announce → work → announce again' is caught again, while a turn that
     # answers the nudge with a real result is not nagged twice.
     _announce_nudges = 0
+    _tools_completed = 0
     _hitl = None   # JAG-171: set when the turn stops with OPEN todos → ask the human
     # JAG-84: only REAL tool calls consume the work budget. Plan/todo bookkeeping
     # (write_todos / update_todos / replan_todos) and invalid-JSON retries used to
@@ -9953,6 +9954,14 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
             _announce_nudges = int(resume.get("nudges") or 0)
         except (TypeError, ValueError):
             pass
+        # Missing key stays None so begin() preserves the on-disk count
+        # (legacy resume sources); only a present value is passed through.
+        _tools_completed = resume.get("tools_completed")
+        if _tools_completed is not None:
+            try:
+                _tools_completed = int(_tools_completed)
+            except (TypeError, ValueError):
+                _tools_completed = 0
         try:
             _turn_origin = float(resume.get("started_ts")) \
                 if resume.get("started_ts") else None
@@ -9961,7 +9970,8 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
     if _turnstate is not None:
         _turnstate.begin(sess["id"], iters=iters, work_steps=work_steps,
                          total_work_steps=_total_work_steps,
-                         nudges=_announce_nudges, started_ts=_turn_origin)
+                         nudges=_announce_nudges, started_ts=_turn_origin,
+                         tools_completed=_tools_completed)
     used_tools = []
     # 2026-12-02: the native `tools` schema list is the SAME for every round of the
     # turn — resolve it once (config-gated; [] when off, so the body is unchanged).
@@ -10935,6 +10945,9 @@ def chat_once(sess, message, model=None, on_delta=None, trace=None, on_event=Non
                               "reason": "service_restart",
                               "model": model}}, model)
         if _turnstate is not None:
+            # tools_completed deliberately NOT passed here: it is counted
+            # on disk at clear_pending_tool mid-round; writing the
+            # turn-entry snapshot back would erase those increments.
             _turnstate.checkpoint(sess["id"], iters=iters,
                                   work_steps=work_steps,
                                   total_work_steps=_total_work_steps,

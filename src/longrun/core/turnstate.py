@@ -72,7 +72,8 @@ def _write(sid, data):
         pass
 
 
-def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=None):
+def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=None,
+          tools_completed=None):
     """Open the turn's checkpoint (counters start at zero for a fresh turn).
 
     `started_ts` (2026-12-26, operator: *"the turn time … resets at restart …
@@ -111,16 +112,30 @@ def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=N
                 _o = None
     if _o is None:
         _o = time.time()
+    # `tools_completed` (2027-01-02, telegram run 987be2022ff4): tools that
+    # COMPLETED mid-round, counted at the completion door
+    # (`clear_pending_tool`). A resumed turn passes its durable value back
+    # in; a same-turn re-begin (worker -> chat_once, no value passed)
+    # preserves the on-disk count instead of resetting it. Only a fresh
+    # turn (no checkpoint on disk) starts at 0.
+    _tc = tools_completed
+    if _tc is None:
+        _tc = (load(sid) or {}).get("tools_completed")
+    try:
+        _tc = int(_tc or 0)
+    except (TypeError, ValueError):
+        _tc = 0
     _write(sid, {"state": "running", "iters": int(iters or 0),
                  "work_steps": int(work_steps or 0),
                  "total_work_steps": int(total_work_steps or 0),
                  "nudges": int(nudges or 0), "pending_tool": None,
+                 "tools_completed": _tc,
                  "started_ts": round(_o, 3)})
     return _o
 
 
 def checkpoint(sid, *, iters=None, work_steps=None, total_work_steps=None,
-               nudges=None, pending_tool=..., state=None):
+               nudges=None, pending_tool=..., state=None, tools_completed=None):
     """Persist the loop's counters (call at every step boundary).
 
     Only the fields passed are written — pass `pending_tool=None` explicitly
@@ -139,6 +154,8 @@ def checkpoint(sid, *, iters=None, work_steps=None, total_work_steps=None,
         cur["pending_tool"] = pending_tool
     if state is not None:
         cur["state"] = state
+    if tools_completed is not None:
+        cur["tools_completed"] = int(tools_completed)
     cur.setdefault("state", "running")
     _write(sid, cur)
 
@@ -159,8 +176,24 @@ def pending_tool(sid, tool, args):
 
 
 def clear_pending_tool(sid):
-    """The tool returned and its card is durable — no longer unknown."""
-    checkpoint(sid, pending_tool=None)
+    """The tool returned and its card is durable — no longer unknown.
+
+    Also counts the completion (2027-01-02, telegram): this is the ONE
+    door every executed tool passes through after its card persists, so
+    the count reaches disk mid-round — a turn killed while blocked in
+    the NEXT tool still proves it made progress since the last boot.
+    """
+    cur = load(sid) or {}
+    # Only a REAL dispatch counts: a clear with nothing pending is a
+    # spurious/idempotent call and must not fabricate progress.
+    if cur.get("pending_tool"):
+        try:
+            _tc = int(cur.get("tools_completed") or 0) + 1
+        except (TypeError, ValueError):
+            _tc = 1
+    else:
+        _tc = cur.get("tools_completed")
+    checkpoint(sid, pending_tool=None, tools_completed=_tc)
 
 
 def load(sid):
