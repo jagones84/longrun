@@ -2560,7 +2560,7 @@ def _arch_staged_now():
             if ln.strip() in gen]
 
 
-def _drop_arch_refresh():
+def _drop_arch_refresh(paths=None):
     """Undo a re-stamp that will NOT be committed, leaving the checkout CLEAN.
 
     `git checkout --` alone leaves the refresh STAGED (index vs HEAD dirty), so
@@ -2568,8 +2568,12 @@ def _drop_arch_refresh():
     defect this change removes. Handled ONE path at a time: a generated file the
     merge's HEAD does not track (a generator that ADDS a doc) would fail a whole
     combined pathspec and leave every other path dirty; it is deleted instead.
+
+    `paths` SCOPES the drop to the validated set. Without it every generated doc
+    is restored, which would clobber a staged or unstaged change on a path the
+    caller never classified (evolve.review 2027-01-02, critical).
     """
-    for rel in _arch_generated_paths():
+    for rel in (list(paths) if paths is not None else _arch_generated_paths()):
         if _git(["cat-file", "-e", "HEAD:%s" % rel])["ok"]:
             if not _git(["restore", "--staged", "--worktree", "--", rel])["ok"]:
                 _git(["checkout", "--", rel])
@@ -2625,6 +2629,38 @@ def _arch_staged_stamp_only():
         if _stamp_normalised(head["out"] or "") != _stamp_normalised(idx["out"] or ""):
             return False
     return True
+
+
+def _arch_stamp_only_worktree(rel, ref="HEAD", index_ref=None):
+    """True when the WORKING copy of `rel` differs from `ref:rel` only in stamps.
+
+    2027-01-02 (autodebug 20270102-0455, repeat of 20261231-1705): the stamp-only
+    gate read ONLY the index (`_arch_staged_now` / `_arch_staged_stamp_only`), so
+    a generator run that rewrote a generated doc in the WORKING TREE without
+    staging it was invisible — the merge commit landed, the process was
+    preempted mid re-stamp, and the shared checkout stayed DIRTY with a
+    stamp-only delta nothing could drop (`restore_trunk` refused it as UNIQUE
+    edits because it compared bytes, not stamp-normalised text).
+    """
+    if rel not in set(_arch_generated_paths()):
+        return False
+    # The INDEX must still equal `index_ref` (default `ref`) for the path: a
+    # STAGED content change whose working copy happens to match `ref` is unique
+    # work, never a stamp-only leftover — dropping it would lose the change.
+    # `restore_trunk` passes index_ref="HEAD" because it restores to HEAD while
+    # comparing the working copy against the integration branch.
+    if not _git(["diff", "--cached", "--quiet", index_ref or ref, "--", rel])["ok"]:
+        return False
+    r = _git(["show", "%s:%s" % (ref, rel)])
+    if not r["ok"]:
+        return False
+    try:
+        with open(os.path.join(repo_root(), rel), encoding="utf-8",
+                  errors="replace") as fh:
+            cur = fh.read()
+    except OSError:
+        return False
+    return _stamp_normalised(r["out"] or "") == _stamp_normalised(cur)
 
 
 def _arch_stamp_lag():
@@ -2781,6 +2817,20 @@ def merge(name, push=False):
                      and _merge_head
                      and not _untracked
                      and _paused_merge_rows((st["out"] or "").splitlines()))
+    # 2027-01-02 (autodebug 20270102-0455): a generator run that rewrote a
+    # generated doc in the WORKING TREE without staging it (a merge preempted
+    # between the re-stamp generator write and its staging) left the shared
+    # checkout DIRTY with a delta that is ONLY the arch-stamp — and every door
+    # refused it: this gate as DIRTY, `restore_trunk` as UNIQUE edits. Drop it
+    # here, so the next merge self-heals instead of deadlocking the round.
+    _wt_stamp_dropped = []
+    if dirty and not _merge_head:
+        if all(_arch_stamp_only_worktree(p, "HEAD") for p in dirty):
+            _wt_stamp_dropped = list(dirty)
+            # SCOPED to the validated paths: never restore a generated doc the
+            # caller did not classify (a staged change there is unique work).
+            _drop_arch_refresh(_wt_stamp_dropped)
+            dirty = []
     if (dirty and not _paused_merge) or (_merge_head and _untracked):
         dirty = dirty + [u for u in _untracked if u not in dirty] if _merge_head else dirty
         return {"ok": False, "name": n, "branch": merge_branch, "dirty": dirty,
@@ -3117,6 +3167,10 @@ def merge(name, push=False):
                     _drop_arch_refresh()
                     out["arch_restamp_error"] = ((_rs["err"] or _rs["out"]
                                                   or "git commit failed").strip()[-300:])
+    if _wt_stamp_dropped:
+        out["arch_worktree_stamp_dropped"] = (
+            "stamp-only working-tree delta of generated doc(s) dropped before "
+            "the merge (no content change): %s" % ", ".join(_wt_stamp_dropped))
     if _acked:
         out["deletion_ack"] = sorted(_acked)
     if _badge_out:
@@ -3452,6 +3506,13 @@ def restore_trunk(branch=None):
             # whose unique WORKING edits must still be refused.
             same = (_git(["diff", "--cached", "--quiet", base, "--", p])["ok"]
                     and _git(["diff", "--quiet", "--", p])["ok"])
+        if not same:
+            # 2027-01-02 (autodebug 20270102-0455): a generated doc whose ONLY
+            # delta is the arch-stamp is the SAME content — the merge gate
+            # already classifies it that way with `_stamp_normalised`, so
+            # restore_trunk must not call it UNIQUE edits and deadlock the
+            # round. A real content change is still refused below.
+            same = _arch_stamp_only_worktree(p, base, index_ref="HEAD")
         if not same:
             refused.append(p)
             continue
