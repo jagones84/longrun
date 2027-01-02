@@ -106,6 +106,40 @@ check("6 an ok=True row is still dropped",
           [{"ts": 504, "kind": "tool.result",
             "data": {"tool": "fs.read", "ok": True, "output": "fine"}}]) == [])
 
+# ---- 7. an UNMARKED stderr reason outranks the benign output head ----------
+# (evolve.review 2027-01-02: 'step n1 not found' carries NO marker)
+unmarked = RR.observed_failures(
+    [{"ts": 505, "kind": "tool.result",
+      "data": {"tool": "todo.update", "ok": False, "exit_code": 1,
+               "output": "no step changed",
+               "stderr": "step 'n1' not found — this session has no plan yet"}}])[0]
+check("7 an unmarked stderr reason beats the output head",
+      "not found" in unmarked["error"] and "no step changed" not in unmarked["error"],
+      unmarked["error"])
+
+# ---- 8. empty output AND stderr: the row is still never empty --------------
+nothing = RR.observed_failures(
+    [{"ts": 506, "kind": "tool.result",
+      "data": {"tool": "shell.exec", "ok": False, "exit_code": 2,
+               "output": "", "stderr": ""}}])[0]
+check("8 an empty output+stderr row still names the exit code",
+      "exit=2" in nothing["error"], nothing["error"])
+
+# ---- 9. a negated / benign marker line is not a cause --------------------
+if callable(_cause):
+    check("9 'no exception' is not a cause, the real ERROR below it is",
+          _cause("build ok: no exception raised\nERROR: real cause") ==
+          "ERROR: real cause",
+          _cause("build ok: no exception raised\nERROR: real cause"))
+    check("9b a markdown image line is not a cause",
+          _cause("![diagram](x.png)\nTraceback: boom") == "Traceback: boom",
+          _cause("![diagram](x.png)\nTraceback: boom"))
+    # the OLD regex `exit=\s*[1-9-]` missed a padded code: exit=01 IS exit 1
+    check("9c exit=01 is a NON-zero exit (a cause); exit=00 is not",
+          _cause("preamble exit=01\n") == "preamble exit=01"
+          and _cause("preamble exit=00 ok\nERROR: real") == "ERROR: real",
+          (_cause("preamble exit=01\n"), _cause("preamble exit=00 ok\nERROR: real")))
+
 import shutil  # noqa: E402
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%d/%d PASS" % (sum(RESULTS), len(RESULTS)))

@@ -68,7 +68,24 @@ def _head(text, n=200):
 #: A NON-ZERO exit marker. `exit=0` is a success preamble, never a cause — it
 #: matched the old substring test and made a benign line the row's evidence
 #: (2027-01-02, autodebug 20270101-0727-telegram / 20270101-0731-architect).
-_EXIT_RE = re.compile(r"exit=\s*[1-9-]", re.IGNORECASE)
+_EXIT_RE = re.compile(r"exit=\s*(-?\d+)", re.IGNORECASE)
+
+#: Lines that DENY a failure are not causes (evolve.review 2027-01-02): 'no
+#: exception' / 'error: none' matched the plain substring test before the real
+#: reason and quoted a clean line as the evidence.
+_NEGATED = ("no error", "no exception", "without error", "0 error",
+            "error: none")
+
+
+def _nonzero_exit(low):
+    """True when the line names a NON-ZERO exit code (`exit=0` is not a cause)."""
+    for m in _EXIT_RE.finditer(low):
+        try:
+            if int(m.group(1)) != 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
 
 
 def _cause(text, n=200):
@@ -76,15 +93,18 @@ def _cause(text, n=200):
 
     The markers are the ones the harness ITSELF writes: `! <reason>` (the
     todo.update refusal lines, agent.py `_out + "\n! " + ...`), plus ERROR /
-    traceback / refuse / stderr / exception / a non-zero exit.
+    traceback / refuse / stderr / exception / a non-zero exit. A negated line
+    ('no exception') and `exit=0` are NOT causes.
     """
     for line in str(text or "").splitlines():
         low = line.strip().lower()
-        if not low:
+        if not low or any(neg in low for neg in _NEGATED):
             continue
-        if (low.startswith("!") or low.startswith("fail") or "error:" in low
+        _fail_word = (low == "fail" or low.startswith("fail ")
+                      or low.startswith("fail:"))
+        if (low.startswith("! ") or _fail_word or "error:" in low
                 or "traceback" in low or "refus" in low or "stderr:" in low
-                or "exception" in low or _EXIT_RE.search(low)):
+                or "exception" in low or _nonzero_exit(low)):
             return line.strip()[:n]
     return ""
 
@@ -136,12 +156,19 @@ def observed_failures(records, since=None):
             # journals the refusal in `stderr` while its output opens with
             # "no step changed" (2027-01-02, autodebug 20270101-0727-telegram /
             # 20270101-0731-architect: the register quoted the useless head).
+            # An UNMARKED stderr reason outranks the output head: stderr is the
+            # failure channel, the output is often a success-looking preamble
+            # (evolve.review 2027-01-02 — 'step n1 not found' has no marker).
+            try:
+                _ec = int(d.get("exit_code"))
+            except (TypeError, ValueError):
+                _ec = None
             err = (_cause(d.get("output")) or _cause(d.get("stderr"))
-                   or _head(d.get("output")) or _head(d.get("stderr"))
+                   or _head(d.get("stderr")) or _head(d.get("output"))
                    or d.get("summary") or "")
-            if err and not _cause(err) and d.get("exit_code") not in (None, 0):
+            if err and not _cause(err) and _ec not in (None, 0):
                 # a head with no cause marker still keeps the only fact we have
-                err = "%s (exit=%s)" % (err, d.get("exit_code"))
+                err = "%s (exit=%s)" % (err[:180], _ec)
         if not err:
             ec = d.get("exit_code")
             err = "exit=%s" % (ec if ec is not None else "?")
