@@ -89,6 +89,11 @@ The mechanical rules it owns — the ones a reviewer no longer has to police:
   redefinitions. This is the class of mistake that used to be caught only by the full battery.
 - **types** (mypy, lenient) — it must not get *worse* (`--ignore-missing-imports`; only
   the modules named are reported).
+- **pin authoring gate** — a NEW or MODIFIED gate-lane acceptance pin that reads
+  `src/`/`webui/` text and asserts membership fails `scripts/pin_authoring_lint.py`
+  (check.sh step 10). A genuine text contract declares
+  `# PIN-LANE: quarantine (text-freeze) — <reason>` and records its triage row in
+  `docs/pin-triage.jsonl`.
 
 It is a **ratchet**: the tree carries a known number of findings
 ([`scripts/guardrail-baseline.txt`](scripts/guardrail-baseline.txt)), so the check fails

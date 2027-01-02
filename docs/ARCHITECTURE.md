@@ -1,4 +1,4 @@
-<!-- arch-stamp: commit=d668c1dc date=2027-01-02 -->
+<!-- arch-stamp: commit=99f728b3 date=2027-01-02 -->
 # Longrun Architecture
 
 
@@ -387,6 +387,11 @@ banner, `inflight.resume_exhausted` event, autodebug entry, checkpoint dropped) 
 retried or skipped in silence (pin `b858bc06742c`). The `sessions.wait` registry is durable
 (`_sends_write`/`_sends_load`/`resume()`): after a restart the boot re-arms every live
 wait, so a resumed turn's wait resolves its peer's durable message. Locked by pin `8781b8b3589f`.
+A repeated `recover()` for the SAME attempt is idempotent (2027-01-02): the mark also
+records the re-stamped checkpoint `ts` it wrote, and only an open/parked journal verdict
+lets the zero-progress retry fire (pins `cc40c404a6c7`, `eb46bf19847d`); `turnstate._write`
+keeps `ts` monotonic (`prev + 1 ms`) so a re-stamp inside one millisecond still yields a
+fresh interruption identity (pin `b858bc06742c`).
 
 **The chat shows a live activity line for the running turn** (2027-01-01). `#actBar` — a
 slim strip in the `#compactBar` family above the composer — reports the current phase
@@ -768,6 +773,8 @@ Layout (2026-11-20), by runtime role:
   asked of a test double: `_offline()` is `_env_offline() and _STUB_DEPTH == 0`, and a pin
   that replaces the opener declares it explicitly with `stubbed_network()` (never inferred
   from the opener's identity, which a logging wrapper could defeat) (2027-01-01).
+  `router_stream` obeys the same killswitch: under `LONGRUN_OFFLINE=1` it refuses a model
+  call unless a `stubbed_network()` double is declared (pin `1d8f2646727d`).
 * `harness/domain_adapter.py` — the GEPA genotype of arXiv:2611.25380: a
   domain-scoped adapter over named fields (`system_prompt`, `tool_schema`,
   `skill`, `exemplar`, `planning`), composition with recorded right-biased
@@ -946,6 +953,12 @@ with a declared effect: untyped and read tools stay authorized, and a goal that
 names no namespace or effect verb authorizes everything, so generic prose never
 invents a restriction. These are approval gates, not denials, and
 `approvals.mode=full` remains the operator's explicit "never ask" opt-out.
+**A suspended pending approval expires** (2027-01-02): a PENDING card written
+because a standing auto-approval was suspended (`_SUSPENDED_MARK`) carries a
+deadline (`approvals.pending_ttl_days`, default 7 days; an explicit `expires_at`
+still wins, and a legacy `expires_at: null` row is judged from its own `ts`);
+`expire_stale()` flips it to `expired` (`decided_by: timeout`) on the read paths,
+while a plain question to the operator still never expires (`_pending_deadline`).
 
 `memory_channel` and `memory_authority` participate on both sides of the memory
 path. At write time, `memory.store()` records `origin` and `trigger` on every
@@ -1266,6 +1279,16 @@ abandoned explicitly (never auto-closed). The rule itself is one line; every
 other place that documents git (`.trae/rules/git-workflows.md`, the `gitevolve`
 skill) points at THIS paragraph.
 
+**A dirty integration checkout is named, not silently restored** (2027-01-02):
+`diagnostics.trunk_dirty_issues()` raises `evo.trunk_dirty` (stable id `git:trunk`)
+when the shared checkout carries uncommitted TRACKED changes, reading only the MAIN
+checkout (`repogit.git_dir` == `repogit.git_common_dir`; a linked worktree is never
+flagged) and skipping conflicted paths (a merge in progress is not leftover dirt);
+the registered remedy is `evolve{action:'restore_trunk'}`, which restores ONLY paths
+byte-identical to the named branch and refuses unique edits. A stamp-only
+working-tree delta of a generated doc is dropped by the merge and accepted by
+`restore_trunk` (pin `3d9a71c5e8b2`).
+
 Because a self-evolution can poison the very process that would fix it, an IMMUTABLE
 in-repo watchdog (`src/longrun/watchdog.py`, stdlib-only, systemd user timer,
 write-locked for every tool door) owns the rollback: it tags the failed commit
@@ -1444,6 +1467,22 @@ Optional knobs (all owned by `harness/execution/whole.py:DEFAULTS`): `LONGRUN_HA
 `LONGRUN_GATEWAY_MAX_TOKENS`, `LONGRUN_GATEWAY_MAX_SECONDS`. `GET
 /api/harness/cycle` reports the real readiness and the reason it is not ready; the
 Improvement panel renders that same answer.
+
+**Acceptance pin lanes and the authoring gate** (2027-01-02, root-cause pin
+programme): every acceptance pin declares its lane in a `# PIN-LANE:` header —
+`gate` (default, blocking) or `quarantine (text-freeze|enumeration-ratchet) —
+<reason>` (still runs, its reds are reported by `tests/battery.sh`, never gating).
+`longrun.harness.pin_lib` is the ONE reader (`lane_of`, `classify_dir`,
+`quarantine_stems`). The authoring lint is a GATE (`pin_lib.changed_pin_files` +
+`gate_lint_violations`; `scripts/pin_authoring_lint.py`, called by `scripts/check.sh`
+step 10): a NEW or MODIFIED gate-lane pin that reads `src/` or `webui/` text and
+asserts string membership against it fails the guardrail; a quarantine declaration
+is the sanctioned exception. Every lint-flagged pin is triaged in
+`docs/pin-triage.jsonl` (class a/b/c/d + justification, one row per pin); re-pins go
+through `forge.py pins repin --accept` with a REPIN-LOG record (pin `b08c77f0b0c8`).
+The 2027-01-02 round triaged all 784 lint-flagged pins (quarantine) and the
+baseline reds (real code/docs fixes + recorded re-pins); the docs rule lives in
+`CODING_STANDARDS.md` §Acceptance pins and `docs/TESTING-PLAYBOOK.md` §7b.
 
 ## Retrieval, and its second stage
 

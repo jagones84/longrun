@@ -6,6 +6,28 @@ All notable changes to Longrun are documented here. The format follows
 
 ## [Unreleased]
 
+- **Root-cause pin/battery round (2027-01-02):** the acceptance suite's
+  text-freeze stock was triaged end to end. All 784 lint-flagged pins are declared
+  in the lane doctrine assigns to text contracts (`# PIN-LANE: quarantine
+  (text-freeze|enumeration-ratchet) — <reason>`, still running and reporting) and
+  every pin carries its row in the new durable register `docs/pin-triage.jsonl`
+  (class a/b/c/d + justification). The 16 baseline reds plus the ones the targeted
+  and full runs surfaced were adjudicated: real defects fixed in code/docs
+  (`sessions.thread_hide` registry guidance; public `repogit.git_dir`/`git_common_dir`
+  so the dirty-trunk check stops reaching `repogit._run`; diagnostics typing back to
+  the 5-error mypy baseline; `inflight.recover` mark stores the re-stamped
+  checkpoint `ts` so a same-attempt second call is skipped; `turnstate._write` keeps
+  `ts` monotonic so a fast re-stamp cannot collide; README link to the 2027-01-02
+  research note; the placeholder-id pin renamed to content-hash `b78da43a57f9`;
+  `livetest` registered in the core-skill allowlist), the stale text/enumeration
+  expectations re-pinned through `forge.py pins repin --accept` with REPIN-LOG
+  records. ANTI-REGROWTH: the authoring lint is now a GATE —
+  `pin_lib.changed_pin_files`/`gate_lint_violations` feed `scripts/pin_authoring_lint.py`
+  and `scripts/check.sh` step 10, so a NEW or MODIFIED gate-lane pin in the
+  text-freeze shape fails the guardrail (a quarantine declaration is the exception;
+  pin `b08c77f0b0c8`). The rule lives in `CODING_STANDARDS.md` §Acceptance pins and
+  `docs/TESTING-PLAYBOOK.md` §7b.
+
 - **Doc Keeper round at `d668c1dc` (2027-01-02):** the 16-file perimeter read over `23ce552b..d668c1dc` / `1e4f3df1..d668c1dc` and re-stamped there, closing `docs.review_overdue`. `docs/ARCHITECTURE.md` now narrates the tool-definition drift checker (178 checkers), the `ui_from` display cutoff (`/api/thread_hide`, `/thread hide`), `vision.caption_ex` failure reasons, mid-round `tools_completed` resume progress, and the severity + stamp-lag merge gates; `docs/CLI.md` lists `POST /api/thread_hide`; `docs/TESTING-PLAYBOOK.md` documents `battery.sh --status`.
 
 - **The transcript wipe has ONE owner, and the context meter dies with the transcript it describes (2027-01-01):** `docs/ARCHITECTURE.md` kept the clear rule at transcript level only, so the doc itself never said that the meter state of a wiped session goes WITH it. `stores.wipe_transcript` is the one wipe body (`_clear_now` for `/clear` and the Architect's `reset_stateless_session` both route through it) and `stores.forget_meter_state` is the one owner of the meter half — the persisted `sess["ctx"]` snapshot, the in-memory rail backfill (`_CTX_BACKFILL*`) and the router's real-token register — called by the wipe, by `compact_session` and by `save_session`'s `stale` branch; without it a stateless wipe served the deleted transcript's 111840 tokens as the numerator of an empty chat (pin `92f443cda620`).
