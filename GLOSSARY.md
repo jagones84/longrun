@@ -41,6 +41,18 @@ plan is broken into. It is an artifact of the *process*, never a `Subjob` (which
 Job) and never a `Todo` (which is a step in a session's plan).
 _Avoid_: issue, task, work item.
 
+**Pin lane** (`gate` / `quarantine`):
+The `# PIN-LANE:` header on an acceptance pin. `gate` (default) blocks the battery exit
+code; `quarantine (text-freeze|enumeration-ratchet) — <reason>` still runs and reports
+its reds but never gates. `longrun.harness.pin_lib` is the one reader.
+_Avoid_: skip list, xfail, disabled test.
+
+**Pin triage register** (`docs/pin-triage.jsonl`):
+One JSON row per lint-flagged or baseline-red pin: id, class (a behavioural conversion /
+b quarantined text contract / c removed obsolete-or-duplicate / d real defect fixed), and
+the justification.
+_Avoid_: waiver file, ignore list.
+
 ### Work and time
 
 **Plan**:
