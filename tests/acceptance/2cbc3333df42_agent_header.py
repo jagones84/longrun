@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an ANSWER carries no header; a user turn keeps "YOU"; a delegated turn keeps its) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2cbc3333df42 — an ANSWER carries no header; a user turn keeps "YOU"; a delegated turn keeps its
 sender.
 

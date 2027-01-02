@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (live voice mode: a conversation, not a button that lights up.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """185a63d0d2a8 — live voice mode: a conversation, not a button that lights up.
 
 2026-12-05 (operator): "quella dovrebbe fare la stessa cosa che fa il microfono per

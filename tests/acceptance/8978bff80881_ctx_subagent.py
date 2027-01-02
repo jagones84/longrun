@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ctx window comes from the REAL local server, and the subagent role is) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8978bff80881 — ctx window comes from the REAL local server, and the subagent role is
 honoured (JAG-259).
 

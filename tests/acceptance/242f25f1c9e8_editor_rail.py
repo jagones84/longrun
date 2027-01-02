@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the editor toggle lives in the rail and wears the rail's anatomy.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """242f25f1c9e8 — the editor toggle lives in the rail and wears the rail's anatomy.
 
 Source (operator, 2026-11-03): "open editor button shall be in the sidebar (icon). look

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a delegation is ONE tool row; the brief opens on click, like every tool.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """599a3c26c04d — a delegation is ONE tool row; the brief opens on click, like every tool.
 
 2026-12-03 (operator, screenshot): *"the dispatch tool shall not show all of that. only

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (JAG-464: MCP clients must say WHY they are down (and what is missing).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f378fa7aba8d — JAG-464: MCP clients must say WHY they are down (and what is missing).
 
 Live problem: the filesystem MCP process initialized but returned zero tools. Its

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: a commit SELECTION reviewed into findings (GitLens' Review).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """11d0df93d949 — Source Control: a commit SELECTION reviewed into findings (GitLens' Review).
 
 Operator (2026-12-04): *"con ctrl+click invece di espandere il commit selezioni più

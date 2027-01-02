@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (runtime group at the top of the rail, and the composer's saturation ring.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ee456415f4c3 — runtime group at the top of the rail, and the composer's saturation ring.
 
 Operator, 2026-11-21:

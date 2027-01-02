@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a team must end with reporting lines, and a team header must be clickable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """db4a5c28f295 — a team must end with reporting lines, and a team header must be clickable.
 
 Operator, 2026-11-08:

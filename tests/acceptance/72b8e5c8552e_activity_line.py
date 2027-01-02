@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a running turn answers "what are you doing RIGHT NOW, and) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """72b8e5c8552e — a running turn answers "what are you doing RIGHT NOW, and
 since when" in the chat itself: the live activity line (#actBar).
 

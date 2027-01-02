@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Inspector control row: a field and its action are ONE control.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2e17b3cdc1fd — the Inspector control row: a field and its action are ONE control.
 
 The rail grammar set the head (36px) and the row (29px). Inside a card the row

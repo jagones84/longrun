@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control on a phone: the nested `*`, chips that stay inside the) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5d199236550a — Source Control on a phone: the nested `*`, chips that stay inside the
 row, and the DATE of a clicked commit.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the marketplace filters by CATALOGUE, and the chips are scoped.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0a6e07882d74 — the marketplace filters by CATALOGUE, and the chips are scoped.
 
 `#mktSource` only ever chose what a sync reads; no request carried a source, so the

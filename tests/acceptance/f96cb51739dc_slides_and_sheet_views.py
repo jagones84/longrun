@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (slides, multi-sheet workbooks, video and audio have real viewers.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f96cb51739dc — slides, multi-sheet workbooks, video and audio have real viewers.
 
 Measured gap: a `.pptx` fell through to the binary message and a workbook showed

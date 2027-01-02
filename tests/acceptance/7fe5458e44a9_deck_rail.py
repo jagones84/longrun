@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control deck is left-bar driven (graphical refactor only).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7fe5458e44a9 — Control deck is left-bar driven (graphical refactor only).
 
 The top panel-select is gone; a LH rail names every pane and shows it

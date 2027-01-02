@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control team headers drag (Sessions sidebar parity) + A1 fix.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f3f81935554b — Control team headers drag (Sessions sidebar parity) + A1 fix.
 
   A  the group header shows a grip and grabs (same affordance as rows).

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the same rule everywhere in the rail: one primary action, the rest inline.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """fcc018ad8dd5 — the same rule everywhere in the rail: one primary action, the rest inline.
 
 v632-b34eb2491b9b established the pattern (data first, actions as inline links, prose only

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE control per job in the rails (the operator's +/− and eye report).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d2e58ffba442 — ONE control per job in the rails (the operator's +/− and eye report).
 
 Operator, 2026-11-08: *"+ / − button to expand collapse why shall be two icons? one

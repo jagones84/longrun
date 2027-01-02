@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (subjob ids must order NUMERICALLY, not as strings (JAG-326).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ed9972d368bb — subjob ids must order NUMERICALLY, not as strings (JAG-326).
 
 Subjobs are JN.1, JN.2, … JN.10. Sorting the ids as STRINGS puts "JN.10" before

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (delete ALL old plans at once, per session and per team (not WebUI-only).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """28f2ba89bdb8 — delete ALL old plans at once, per session and per team (not WebUI-only).
 
 Operator ask: "delete all old plans? for a team? for all the agents?"

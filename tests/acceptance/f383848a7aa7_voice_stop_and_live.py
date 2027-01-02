@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (stopping the voice must ACTUALLY stop it, and live mode must barge in.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f383848a7aa7 — stopping the voice must ACTUALLY stop it, and live mode must barge in.
 
 The operator reported two failures that only a real user finds:

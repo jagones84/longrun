@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (6 differentiated themes, the context donut, and the live cost ledger (JAG-355).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """52c8272f5063 — 6 differentiated themes, the context donut, and the live cost ledger (JAG-355).
 
 Deterministic (no model, no network beyond a refused localhost port + a file:// payload):

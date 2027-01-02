@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (JAG-451 UI/knowledge round: subagents failover picker, skills provenance,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7b6232f7505a — JAG-451 UI/knowledge round: subagents failover picker, skills provenance,
 org-chart -> Agents-panel focus, and session-scoped knowledge retrieval.
 

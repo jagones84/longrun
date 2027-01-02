@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a malformed stored transcript must never crash /api/context (JAG-238).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1687b41f4713 — a malformed stored transcript must never crash /api/context (JAG-238).
 
 A client POSTed `{"message": 123}` to `/api/chat`; the int was persisted verbatim

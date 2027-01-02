@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the automate block is a bounded scroller, every popover has an ✕, and a panel) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5dd5ebfa25e8 — the automate block is a bounded scroller, every popover has an ✕, and a panel
 clips its own X overflow.
 

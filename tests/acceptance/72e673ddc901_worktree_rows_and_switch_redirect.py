@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: a LINKED worktree is a selectable repository, not a fatal.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """72e673ddc901 — Source Control: a LINKED worktree is a selectable repository, not a fatal.
 
 Operator (2026-12-03), TRAE side by side: *"if in source control pane i change the

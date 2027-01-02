@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the inspector head masks its scroll, the fold control loses its frame, and) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2cbc537223de — the inspector head masks its scroll, the fold control loses its frame, and
 the sessions rail stops paying three layers of vertical air (round 183).
 

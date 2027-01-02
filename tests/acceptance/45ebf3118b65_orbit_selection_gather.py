@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Orbit selection contract: click ONE, the OTHER follows (silently),) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """45ebf3118b65 — the Orbit selection contract: click ONE, the OTHER follows (silently),
 and ONE right-click vocabulary on every object.
 

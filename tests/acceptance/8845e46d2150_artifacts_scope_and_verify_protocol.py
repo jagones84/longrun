@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (My Artifacts lists FOLDERS (this session's, or every session's), and the) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8845e46d2150 — My Artifacts lists FOLDERS (this session's, or every session's), and the
 rules say how to verify a change.
 

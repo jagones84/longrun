@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a todo can be ABANDONED with a why from the panel (not just cancelled).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bba0f231393d — a todo can be ABANDONED with a why from the panel (not just cancelled).
 
 `update_node` has required a `reason` for `superseded` since JAG-266/JAG-269, but

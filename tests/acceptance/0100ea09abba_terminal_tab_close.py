@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Terminal panel's "×": an extra tab can be CLOSED, not only opened.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0100ea09abba — the Terminal panel's "×": an extra tab can be CLOSED, not only opened.
 
 54bcb4239f44 gave the operator a "+"; without a per-tab door the only way to free one

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an unexecutable reply must be REPAIRED or SHOWN, never loop into a stopped goal.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d40ea115eddd — an unexecutable reply must be REPAIRED or SHOWN, never loop into a stopped goal.
 
 Operator report (2026-11-02, "GRAVISSIMO"): a goal stopped with

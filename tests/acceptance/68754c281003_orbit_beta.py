@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the optional Orbit command deck (longrun/orbit).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """68754c281003 — the optional Orbit command deck (longrun/orbit).
 
 JAG-285 (user): rebuild the /console deck as a coherent, OOP deck that orchestrates

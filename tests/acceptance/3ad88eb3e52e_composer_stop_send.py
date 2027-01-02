@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (while a turn runs, a typed prompt SENDS (queue/steer); Stop stays reachable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3ad88eb3e52e: while a turn runs, a typed prompt SENDS (queue/steer); Stop stays reachable.
 
 The operator asked for exactly this: during a steer/queue turn the red stop button

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the marketplace card scans, the DETAIL reads: full description + origin page.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e4084fdfa941 — the marketplace card scans, the DETAIL reads: full description + origin page.
 
 Operator (2026-11-21): *"nel catalogo marketplace non c'è modo di leggere descrizioni

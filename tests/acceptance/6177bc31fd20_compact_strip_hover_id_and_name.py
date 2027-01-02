@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the round-174 contract of the composer strip, the chat header, the todo rows) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6177bc31fd20 — the round-174 contract of the composer strip, the chat header, the todo rows
 and the tool row's two readings.
 

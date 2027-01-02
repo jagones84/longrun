@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a `/` command belongs to the session it was TYPED in.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """efbcaac52d63 — a `/` command belongs to the session it was TYPED in.
 
 Operator (2026-11-24): *"se eseguo un comando in una chat session per esempio /reset …

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (architect (VEO) exclusive tools are COMPLETE objects (JAG-537).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7e7be3893dc0 — architect (VEO) exclusive tools are COMPLETE objects (JAG-537).
 
 Locks:

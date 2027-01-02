@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the message box keeps an UNSENT draft per session.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6d6bc9f67132 — the message box keeps an UNSENT draft per session.
 
 Operator (2026-11-10): *"se scrivo un draft e non lo invio, poi cambio sessione devo

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a verdict is a glyph that follows the theme, not a colour emoji.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4872b8b231d7 — a verdict is a glyph that follows the theme, not a colour emoji.
 
 Source (operator, 2026-11-01, PWA/mobile round): the chrome still painted every

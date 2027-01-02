@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (compaction model routing, abortable compaction and honest replay (JAG-461).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """08648c157269 — compaction model routing, abortable compaction and honest replay (JAG-461).
 
 The operator's live incident: clicking "Compact" loaded 121GB of LOCAL weights and

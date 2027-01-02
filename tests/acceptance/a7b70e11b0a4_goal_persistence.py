@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (G-1: `/goal` is a DURABLE object, not a per-request flag.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a7b70e11b0a4 — G-1: `/goal` is a DURABLE object, not a per-request flag.
 
 Before this, `mode=goal` existed only for the duration of one HTTP request

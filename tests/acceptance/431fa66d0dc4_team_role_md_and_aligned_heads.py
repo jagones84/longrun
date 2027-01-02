@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a team's description IS its ROLE.md (label + a box that grows with the text),) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """431fa66d0dc4 — a team's description IS its ROLE.md (label + a box that grows with the text),
 and every panel head is the same height so the rule under the titles lines up.
 

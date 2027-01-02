@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (TEAM bulk session actions: RESET ALL / COMPACT ALL (JAG-482).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """059b6efccd4c — TEAM bulk session actions: RESET ALL / COMPACT ALL (JAG-482).
 
 Requested (user): "there shall be the reset all button to reset all sessions (not

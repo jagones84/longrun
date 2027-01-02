@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the whole RH rail reports data (collapsible detail, one-line rows).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b34eb2491b9b — the whole RH rail reports data (collapsible detail, one-line rows).
 
 Operator report: the Context ring + 10 bars were always open, the Cost panel

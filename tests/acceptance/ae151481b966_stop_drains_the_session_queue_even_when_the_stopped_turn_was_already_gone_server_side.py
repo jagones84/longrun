@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Stopping a turn drains THIS session's queue even when the turn) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ae151481b966 — Stopping a turn drains THIS session's queue even when the turn
 the page stopped was ALREADY gone server-side (a phantom handle).
 

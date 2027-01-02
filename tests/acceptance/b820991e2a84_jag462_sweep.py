@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (JAG-462 sweep: the bugs found by the bug-hunt run.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b820991e2a84 — JAG-462 sweep: the bugs found by the bug-hunt run.
 
 Covers, each with an independent failure mode:

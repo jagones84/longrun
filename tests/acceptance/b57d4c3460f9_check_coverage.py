@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the register states how much of itself is provable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b57d4c3460f9 — the register states how much of itself is provable.
 
 Round 44. `FAMILY_FIX` names a test id only for four of the nine families, so a

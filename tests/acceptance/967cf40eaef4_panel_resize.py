@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Resizing the side panels: mouse AND touch, columns AND drawers (JAG-368).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """967cf40eaef4 — Resizing the side panels: mouse AND touch, columns AND drawers (JAG-368).
 
 Locked here:

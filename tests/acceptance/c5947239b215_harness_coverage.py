@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ETCSLV harness coverage: the survey's matrix as a rule, and Longrun's own rating.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c5947239b215 — ETCSLV harness coverage: the survey's matrix as a rule, and Longrun's own rating.
 
 Source (read in full, 2026-11-26): the survey *Agent Harness for Large Language Model

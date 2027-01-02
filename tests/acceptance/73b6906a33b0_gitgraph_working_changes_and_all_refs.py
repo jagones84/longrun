@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control graph: GitLens' Working Changes rows, and every live branch.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """73b6906a33b0 — Source Control graph: GitLens' Working Changes rows, and every live branch.
 
 The operator (2026-12-07): the panel's GRAPH and GitLens' Commit Graph are

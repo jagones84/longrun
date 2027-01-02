@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the RH Plan / chat-thread todo row: badge + ids on one line, the label on its) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """dc56b5ae0fd6 — the RH Plan / chat-thread todo row: badge + ids on one line, the label on its
 own full-width line under it.
 

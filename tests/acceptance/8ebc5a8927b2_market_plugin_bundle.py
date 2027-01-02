@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a plugin is a CONTAINER (skills + MCP servers); a Matrix module is its own kind.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8ebc5a8927b2 — a plugin is a CONTAINER (skills + MCP servers); a Matrix module is its own kind.
 
 The defect this pins: `plugin` used to mean an in-process Matrix module, so the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a turn NEVER ends on the model's OWN open todos (JAG-449).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1854aaefe7f7 — a turn NEVER ends on the model's OWN open todos (JAG-449).
 
 Observed live: the "Master" room finished a turn reporting "audit complete" while

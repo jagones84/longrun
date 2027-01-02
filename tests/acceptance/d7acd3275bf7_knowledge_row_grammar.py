@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE row grammar, ONE scrollbar, no prose in cards (Settings ▸ Knowledge).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d7acd3275bf7 — ONE row grammar, ONE scrollbar, no prose in cards (Settings ▸ Knowledge).
 
 Operator, on a Knowledge screenshot: "guarda questa pagina ti prego. vedi che

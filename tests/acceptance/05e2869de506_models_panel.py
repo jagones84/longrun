@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings ▸ Models reorg + Workspace panel trim (JAG-403i).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """05e2869de506 — Settings ▸ Models reorg + Workspace panel trim (JAG-403i).
 
 Stdlib-only, deterministic, no browser. Covers two UI points:

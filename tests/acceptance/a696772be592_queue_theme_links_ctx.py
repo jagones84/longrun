@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (queued-message attachments, themed text colours, working links, ctx bars (JAG-364).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a696772be592 — queued-message attachments, themed text colours, working links, ctx bars (JAG-364).
 
 Deterministic (no model, no network):

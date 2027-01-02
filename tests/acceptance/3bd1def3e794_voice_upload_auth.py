@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the voice upload must AUTHENTICATE, and its failure must be VISIBLE.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3bd1def3e794 — the voice upload must AUTHENTICATE, and its failure must be VISIBLE.
 
 The operator held the button, the ring blinked RED (so the VAD was hearing him),

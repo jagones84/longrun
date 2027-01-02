@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: the LLM-GUIDED review (GitLens' "Review Diff").) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """31a158b16a41 — Source Control: the LLM-GUIDED review (GitLens' "Review Diff").
 
 Operator (2026-12-04): *"Tutta la parte dei review e findings LLM guided di GitLens

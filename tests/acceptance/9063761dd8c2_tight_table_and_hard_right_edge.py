@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the table spends its width on the values, the ⋮ has no frame, the job id sits) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9063761dd8c2 — the table spends its width on the values, the ⋮ has no frame, the job id sits
 under its status, and the deck cannot scroll sideways.
 

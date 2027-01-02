@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a chatbox message the agent received must be IN the operator's chat, and) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e50c80813b7f — a chatbox message the agent received must be IN the operator's chat, and
 the composer queue must accumulate instead of evaporating.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control panel backend: `core/repogit.py`.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """88d1f11c197a — Source Control panel backend: `core/repogit.py`.
 
 The panel's whole backend, exercised against a throwaway repository under a temp

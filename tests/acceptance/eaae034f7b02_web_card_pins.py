@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the WebUI renders a web call as rows, not as a text blob.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """eaae034f7b02 — the WebUI renders a web call as rows, not as a text blob.
 
 Deterministic source pins (no browser, server, model or network), the same style

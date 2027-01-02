@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a headless/background turn must show its "running" signal (JAG-323).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """444bb7a6adec — a headless/background turn must show its "running" signal (JAG-323).
 
 SEVERE finding: an agent session was RUNNING (GPU busy, tokens burning) but the

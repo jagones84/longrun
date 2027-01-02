@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (custom OpenAI-compatible local model providers are selectable.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5cfcdb488f72 — custom OpenAI-compatible local model providers are selectable."""
 import os
 import re

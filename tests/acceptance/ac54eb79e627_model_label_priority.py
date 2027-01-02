@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Agent NAME never pays for the Model column, and the model label degrades) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ac54eb79e627 — the Agent NAME never pays for the Model column, and the model label degrades
 in steps (provider prefix → path → model name → ellipsis) as the panel narrows.
 

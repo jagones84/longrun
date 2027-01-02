@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (document ingestion (PDF/Office/OCR), flat composer, notebooks menu (JAG-403j).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d5937b85b7b3 — document ingestion (PDF/Office/OCR), flat composer, notebooks menu (JAG-403j).
 
 Stdlib-only, deterministic, no browser. Covers:

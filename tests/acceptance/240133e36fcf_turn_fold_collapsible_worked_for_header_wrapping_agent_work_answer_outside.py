@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (turn group: ONE collapsible Turn.N header with the Worked-for timer, answer in-group) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """240133e36fcf — turn group: ONE collapsible Turn.N header with the Worked-for timer, answer in-group
 
 WHY: operator, 2026-12-13: "I want to say worked for x minutes that shall be collapsable

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the popup lands on its button at every UI zoom, and "All sessions" is everything.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f62f8a082369 — the popup lands on its button at every UI zoom, and "All sessions" is everything.
 
 Source (operator, 2026-11-14): *"switching on myartifacts all session doesnt show html

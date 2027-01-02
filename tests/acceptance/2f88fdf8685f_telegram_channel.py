@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Telegram channel: a DM drives the bound Longrun session.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2f88fdf8685f — the Telegram channel: a DM drives the bound Longrun session.
 
 The bot @Jago_agent proved the Bot API (report 2026-11-26), NOT an integration.

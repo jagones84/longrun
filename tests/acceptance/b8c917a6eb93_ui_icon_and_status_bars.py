@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the drawn-icon vocabulary and the full-border status bars.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b8c917a6eb93 — the drawn-icon vocabulary and the full-border status bars.
 
 Two operator-visible chrome fixes, both from the "graphics" round (2026-12-02):

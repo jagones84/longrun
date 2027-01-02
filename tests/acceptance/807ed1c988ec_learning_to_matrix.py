@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (verified learning reaches the Matrix zone through ONE reviewed path.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """807ed1c988ec — verified learning reaches the Matrix zone through ONE reviewed path.
 
 The audit gap: learning (`harness/`) could only admit project guardrails, while

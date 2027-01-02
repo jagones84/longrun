@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the wait before my message must be human, not five seconds.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a9273ae2fc8d — the wait before my message must be human, not five seconds.
 
 2026-12-05 (operator): "dura troppo tempo l'ascolto a me prima di chiudere ... passa

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control/chat UI round: camera, "No team", collapsed CoT, slash anywhere (JAG-513).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a8c1da27bdf6 — Control/chat UI round: camera, "No team", collapsed CoT, slash anywhere (JAG-513).
 
 Four operator-reported behaviours, pinned as static guards (the WebUI is vanilla

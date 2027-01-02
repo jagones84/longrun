@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (WebUI wiring for the true deletes (JAG-317/318).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """268f35a60964 — WebUI wiring for the true deletes (JAG-317/318).
 
 The Memories panel gets a per-record forget (✕) and a purge button; the

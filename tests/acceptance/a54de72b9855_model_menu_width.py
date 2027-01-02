@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the model menu is as wide as the screen allows, on desktop and phone.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a54de72b9855 — the model menu is as wide as the screen allows, on desktop and phone.
 
 Measured defect (live, 2026-11-14): at 820 px the menu was 217 px wide — the width

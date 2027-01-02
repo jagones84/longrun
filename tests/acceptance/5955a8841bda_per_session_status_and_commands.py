@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the rail tells the truth PER SESSION, and a command stays a command.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5955a8841bda — the rail tells the truth PER SESSION, and a command stays a command.
 
 Two live reports (2026-11-07):

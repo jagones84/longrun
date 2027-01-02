@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a harness-proposed skill can be admitted and installed.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c4da2b318a5b — a harness-proposed skill can be admitted and installed.
 
 The Harness tab DOES have a self-evolve half: a scoped editor may propose a

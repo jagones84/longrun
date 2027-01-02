@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the finished/unread reset is always visible, and hide-remotes is a glyph.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7089f0273e19 — the finished/unread reset is always visible, and hide-remotes is a glyph.
 
 2026-12-03 (operator, two screenshots):

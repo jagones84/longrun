@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Per-session ROLE.md: the role patch merged into the prompt (JAG-294).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """66cf5513b374 — Per-session ROLE.md: the role patch merged into the prompt (JAG-294).
 
 Locked here:

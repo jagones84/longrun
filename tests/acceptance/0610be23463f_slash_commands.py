@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the `/` command menu: a real command registry, and `/skills` that RUNS.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0610be23463f — the `/` command menu: a real command registry, and `/skills` that RUNS.
 
 Operator, verbatim: *"comando /skill non fa nulla non capisco. dovrebbe essere

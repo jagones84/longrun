@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (file cards, one rail head, movable windows, `/context` + `/restart`.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0475bf046b99 — file cards, one rail head, movable windows, `/context` + `/restart`.
 
 Operator (2026-11-22), four asks in one message:

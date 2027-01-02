@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (one complete Rules panel, REAL per-call cost, UI polish (JAG-361).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ffaa70b214f8 — one complete Rules panel, REAL per-call cost, UI polish (JAG-361).
 
   A) the side inspector has ONE "Rules" section (the old Role-only pane is gone)

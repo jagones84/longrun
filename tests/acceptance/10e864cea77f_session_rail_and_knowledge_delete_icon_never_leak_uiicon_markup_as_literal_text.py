@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (session rail and knowledge icons never leak as literal text.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """10e864cea77f — session rail and knowledge icons never leak as literal text.
 
 WHY: 2026-12-13 the new drawn icons (`pin`, `trash`) were spliced into four

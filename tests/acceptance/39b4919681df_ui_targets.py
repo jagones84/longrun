@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chrome is legible and its targets are hittable (measured, not assumed).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """39b4919681df — the chrome is legible and its targets are hittable (measured, not assumed).
 
 Source (operator, 2026-11-01): "see for any other things to change according to your

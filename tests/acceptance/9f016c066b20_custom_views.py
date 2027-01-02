@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control custom views: up to 3 panels side by side, no All board.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9f016c066b20 — Control custom views: up to 3 panels side by side, no All board.
 
   A  rail: six single panes + a VIEWS section (list + new-view button);

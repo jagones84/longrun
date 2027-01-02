@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control deck: feed never void, lone panels fill the page.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bb6b46322604 — Control deck: feed never void, lone panels fill the page.
 
   A  Feed paints the backlog first (SSE `backlog` replay + GET

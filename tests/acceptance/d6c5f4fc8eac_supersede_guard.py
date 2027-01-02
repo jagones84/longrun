@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a 'superseded' must be JUSTIFIED; unrecognized actions are coerced.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d6c5f4fc8eac — a 'superseded' must be JUSTIFIED; unrecognized actions are coerced.
 
 JAG-278 root cause (live session 86f0cfb0d728): the model force-closed 5 OPEN steps

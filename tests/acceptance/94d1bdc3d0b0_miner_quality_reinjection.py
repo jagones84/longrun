@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (miner quality bar + standing-instruction re-injection (v657).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """94d1bdc3d0b0 — miner quality bar + standing-instruction re-injection (v657).
 
 The operator's functional review found two classes of quality debt:

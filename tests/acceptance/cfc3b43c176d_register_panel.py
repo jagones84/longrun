@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the register the agent reads reaches the operator's panel.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cfc3b43c176d — the register the agent reads reaches the operator's panel.
 
 Round 42. Rounds 21–41 built `self.failures`: classes, remedy, check, retries,

@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (PDF/KB pipeline (JAG-431r5).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """03e8275521af — PDF/KB pipeline (JAG-431r5).
 
 Covers the changes that closed the loop between the chat attach button and the

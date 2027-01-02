@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (english promise verbs stop a dangling Testing it now from shipping as the final answer, and the) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """747769b8acb4 — english promise verbs stop a dangling Testing it now from shipping as the final answer, and the data home panel lives in Settings Data
 
 WHY: operator, 2026-12-13 (telegram screenshot): "il verifier dice di

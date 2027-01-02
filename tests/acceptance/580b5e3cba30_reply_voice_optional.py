@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the reply-voice layer is OPTIONAL and can never break the chat.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """580b5e3cba30 — the reply-voice layer is OPTIONAL and can never break the chat.
 
 The operator's constraint (2026-12-05) is not "add text-to-speech": it is "add it so

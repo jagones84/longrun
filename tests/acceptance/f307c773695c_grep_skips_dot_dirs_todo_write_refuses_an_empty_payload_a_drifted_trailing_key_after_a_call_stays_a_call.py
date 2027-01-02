@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (three defects measured live in session c3481bce7b5c (2026-12-16).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f307c773695c — three defects measured live in session c3481bce7b5c (2026-12-16).
 
 A. `grep.search` walked `.agent/` and `.longrun/scratch` (56 630 files) BEFORE `src/`

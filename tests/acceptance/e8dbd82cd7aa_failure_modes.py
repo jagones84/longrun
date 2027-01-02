@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every failure MODE has its own harness message, and nothing is hidden.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e8dbd82cd7aa — every failure MODE has its own harness message, and nothing is hidden.
 
 Operator rule (2026-11-16): "all that goes to llm I want to see in chat history …

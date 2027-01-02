@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (team fixes batch A: shell survival, observation warning, browser guard.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2666c392bf8a — team fixes batch A: shell survival, observation warning, browser guard.
 
 Fix1: a hung child (ssh prompt, dead host, unbalanced quote) used to nuke the

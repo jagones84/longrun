@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (improvement panel moved to Settings (and shows what changed) + the) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7212da62c417 — improvement panel moved to Settings (and shows what changed) + the
 subagent LLM is config-driven (no hardcoded model) with a real failover chain.
 

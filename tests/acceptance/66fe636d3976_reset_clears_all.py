@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ("reset" must TRULY clear the chat, not only the message list (JAG-321).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """66fe636d3976 — "reset" must TRULY clear the chat, not only the message list (JAG-321).
 
 Reported by the user: the reset buttons do not clear the chat completely. Root

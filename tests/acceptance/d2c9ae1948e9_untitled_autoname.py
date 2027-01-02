@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the 🏷 button names EVERY untitled Turn.* group in ONE subroutine (JAG-473).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d2c9ae1948e9 — the 🏷 button names EVERY untitled Turn.* group in ONE subroutine (JAG-473).
 
 The button used to just PROMPT the agent ("use `chapters` action=untitled …"), and

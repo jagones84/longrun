@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chrome is ONE instrument: monochrome icons, one box, no colour emoji.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b0844a242519 — the chrome is ONE instrument: monochrome icons, one box, no colour emoji.
 
 Source (operator, 2026-11-01): "what is on top that orrible icon? a folder? thats

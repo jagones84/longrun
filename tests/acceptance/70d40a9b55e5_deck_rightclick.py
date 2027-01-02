@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (right-click on every object of the deck, and menus that keep their promise.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """70d40a9b55e5 — right-click on every object of the deck, and menus that keep their promise.
 
 Operator, 2026-11-16:

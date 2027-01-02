@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chat shows the ACTIVE session's name in its own header (JAG-480).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """da274f5041c7 — the chat shows the ACTIVE session's name in its own header (JAG-480).
 
 Operator request: "the name of the current chat session shall be put in the chat

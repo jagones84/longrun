@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: compare two worktrees (GitLens' two-step compare).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """819d135cce7a — Source Control: compare two worktrees (GitLens' two-step compare).
 
 Operator (2026-12-04): *"perché doppia checkbox nei nomi repositories worktree? no

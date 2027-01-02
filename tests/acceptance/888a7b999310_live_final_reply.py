@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the session shows EVERYTHING that happens, live (not only after a reload).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """888a7b999310 — the session shows EVERYTHING that happens, live (not only after a reload).
 
 Operator, 2026-11-11: *"in sessione devo vedere tutto quello che succede, non è che le

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the WebUI must escape model/graph-controlled text inside innerHTML.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """96cc517bda8e — the WebUI must escape model/graph-controlled text inside innerHTML.
 
 Regression for a proven XSS (JAG-226): a crafted `tool.call` name and an

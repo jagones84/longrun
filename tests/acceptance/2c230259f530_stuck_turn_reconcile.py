@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a dead turn stream must not leave the composer "stuck".) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2c230259f530 — a dead turn stream must not leave the composer "stuck".
 
 Operator report: the chat looked stuck with the LLM "running" and no approval.

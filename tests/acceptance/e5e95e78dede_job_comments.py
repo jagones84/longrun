@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((IS-3) — a Job carries a discussion thread: `comments`.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e5e95e78dede (IS-3) — a Job carries a discussion thread: `comments`.
 
 Operator chose "Durable issues + board" (Paperclip tracker parity). IS-1 gave the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the diff's SCOPE and its scrolling (the operator's GitLens rule).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2b6afea328a8 — the diff's SCOPE and its scrolling (the operator's GitLens rule).
 
 Operator: *"clicking on the diffs … shall open only those diffs not the whole diff.

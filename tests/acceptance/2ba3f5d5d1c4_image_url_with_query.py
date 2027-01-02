@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an image URL carrying a QUERY STRING must be recognised as an image.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2ba3f5d5d1c4 — an image URL carrying a QUERY STRING must be recognised as an image.
 
 The operator reported it plainly: the same picture showed on Telegram and not in

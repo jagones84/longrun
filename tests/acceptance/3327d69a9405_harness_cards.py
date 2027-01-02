@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings ▸ Harness: ONE card format (title · subtitle · save on one row).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3327d69a9405 — Settings ▸ Harness: ONE card format (title · subtitle · save on one row).
 
 Operator, verbatim: "guarda 3 immagini cristo bold eccetera no è rispettato allo

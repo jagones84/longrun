@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a session IS an agent: it is born with `A<n>`, and the number RESETS (EV-30).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """615ab728cef4 — a session IS an agent: it is born with `A<n>`, and the number RESETS (EV-30).
 
 The operator rule is explicit (`.trae/rules/project_rules.md`): *"IDs reset after

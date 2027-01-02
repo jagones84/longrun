@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Permissions page shows the other half of the ledger (round 80).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """522b68de56a7 — the Permissions page shows the other half of the ledger (round 80).
 
 `policy_report()` has two halves: the rules that fired (`firings`) and the calls that

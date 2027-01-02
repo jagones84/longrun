@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the session's FILE is one tap away (JAG-933).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a12ed33b8485 — the session's FILE is one tap away (JAG-933).
 
 Operator: *"a way to copy the session file (absolute path) so you have the path in

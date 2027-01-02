@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a browser with NO Web Speech API must still get a microphone.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4b5cb65a4708 — a browser with NO Web Speech API must still get a microphone.
 
 THE CASE (measured 2026-12-09). `micToggle()` had two dead ends and both ended in a

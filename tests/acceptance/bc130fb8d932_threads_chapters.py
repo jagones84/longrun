@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the session THREAD ledger + the `chapters` tool (JAG-431j).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bc130fb8d932 — the session THREAD ledger + the `chapters` tool (JAG-431j).
 
 A long session's chat is a stream of GROUPS: TASK groups (todo nodes) and TURN

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Agents & Jobs (JAG-287): the orchestration domain model.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5408802d2b70 — Agents & Jobs (JAG-287): the orchestration domain model.
 
 Agent = a session (id AX, todos AX.TY). Job = a higher-level goal (JN) that

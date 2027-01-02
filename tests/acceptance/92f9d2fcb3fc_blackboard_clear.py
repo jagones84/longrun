@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the blackboard can be emptied, and the editor survives the Control deck.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """92f9d2fcb3fc — the blackboard can be emptied, and the editor survives the Control deck.
 
 Operator: "Swarm and blackboard non capisco … si possono cancellare le cose che

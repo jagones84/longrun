@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the turn that was still WORKING, and the Stop that killed the wrong turn.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9bcaf9b91ab2 — the turn that was still WORKING, and the Stop that killed the wrong turn.
 
 Two live reports from the operator (2026-12-04/05), both harness defects:

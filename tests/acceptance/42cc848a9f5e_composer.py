@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (composer + context panel: real attachments, pickers, copy URLs, voice help.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """42cc848a9f5e — composer + context panel: real attachments, pickers, copy URLs, voice help.
 
 JAG-279 (live UI feedback): the "+" menu was a stub — "Attach a file" popped a

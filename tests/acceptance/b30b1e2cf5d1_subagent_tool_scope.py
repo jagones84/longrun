@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (I-1: a delegated role can only call the tools its role was granted.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b30b1e2cf5d1 — I-1: a delegated role can only call the tools its role was granted.
 
 Longrun delegates through SEVERAL paths — the in-session `subagent` tool, the

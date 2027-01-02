@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (OLD PLAN gap label + research zero-source warning.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e70e69a81b16 — OLD PLAN gap label + research zero-source warning.
 
 1. OLD PLAN counts DISTINCT stored plans, not max id. A deleted plan (JAG-514)

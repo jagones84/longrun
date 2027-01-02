@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the job/subjob/todo hierarchy is coherent (JAG-324).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """fca916a9d1e0 — the job/subjob/todo hierarchy is coherent (JAG-324).
 
 User's fundamental model (states the links between the codebase's key objects):

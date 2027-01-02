@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chat header follows the SESSION SWITCH, not only a rail load.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5b8a3d1c7e42 — the chat header follows the SESSION SWITCH, not only a rail load.
 
 Operator (mobile, 2026-12-16): "in mobile mode the chat name at the top left does not

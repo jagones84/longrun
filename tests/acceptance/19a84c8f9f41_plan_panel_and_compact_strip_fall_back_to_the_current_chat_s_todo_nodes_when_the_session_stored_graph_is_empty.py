@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (plan panel and compact strip fall back to the current chat's todo nodes when the session stored) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """19a84c8f9f41 — plan panel and compact strip fall back to the current chat's todo nodes when the session stored graph is empty
 
 MEASURED (operator, 2026-12-14, Chrome DevTools against the live server): session

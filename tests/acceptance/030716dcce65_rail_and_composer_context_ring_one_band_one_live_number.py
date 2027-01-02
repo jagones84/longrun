@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the LH rail's ctx ring IS the composer's ring: one band, one number.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """030716dcce65 — the LH rail's ctx ring IS the composer's ring: one band, one number.
 
 Operator, 2026-12-08: *"compatction circle in the LH panel not aligned ... leaving the

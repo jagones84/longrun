@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the repair outcomes reach the operator's panel.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1579145d3491 — the repair outcomes reach the operator's panel.
 
 Round 36. Rounds 34–35 gave a repair draft a lifecycle (the commit that answered

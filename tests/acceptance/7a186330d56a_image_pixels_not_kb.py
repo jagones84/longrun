@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (JAG-565: images go to the model as PIXELS, not through the KB.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7a186330d56a — JAG-565: images go to the model as PIXELS, not through the KB.
 
 Operator report (2026-10-24): two attached images made the agent invent an OCR

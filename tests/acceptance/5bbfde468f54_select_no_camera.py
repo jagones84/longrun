@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (cross-panel selection moves NO camera except on explicit take-me-there.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5bbfde468f54 — cross-panel selection moves NO camera except on explicit take-me-there.
 
 Operator (5bbfde468f54, refined 09c53a1285a2): polls, bridges and node clicks must select

@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (WebUI fidelity: the UI must mirror REAL backend state (JAG-431b/c).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """adb0e3c06777 — WebUI fidelity: the UI must mirror REAL backend state (JAG-431b/c).
 
 The user's rule: "the graphics must be a mirror of the real existing things — not

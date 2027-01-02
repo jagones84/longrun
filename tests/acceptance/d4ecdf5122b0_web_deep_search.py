@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (`web.deep_search`: the agent's DEEP WEB RESEARCH, named and wired.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d4ecdf5122b0 — `web.deep_search`: the agent's DEEP WEB RESEARCH, named and wired.
 
 Live report 2026-12-03 (session `telegram`). Asked *"are there skills online better

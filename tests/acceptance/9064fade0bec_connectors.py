@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a connector is an MCP preset plus the key NAMES it needs.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9064fade0bec — a connector is an MCP preset plus the key NAMES it needs.
 
   A  an empty catalogue means no connector, and the note is explicit about names

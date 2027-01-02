@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (image preview is OPT-IN on both surfaces, and a local file travels as bytes.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """08754c896234 — image preview is OPT-IN on both surfaces, and a local file travels as bytes.
 
 Operator, 2026-12-04: "voglio preview di immagini come url sia nella chat session deskto

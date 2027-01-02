@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a reset survives the turn that issued it.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """86a5c67b3845 — a reset survives the turn that issued it.
 
 Measured 2026-11-15 18:28:50: the model ran `sessions.reset` on its own session.

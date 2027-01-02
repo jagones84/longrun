@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (YAML/JSON (and XML) get a structured TREE next to their source.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0f32a4aaf861 — YAML/JSON (and XML) get a structured TREE next to their source.
 
 The preview window used to offer only Source for a `.yaml`: the operator reads a

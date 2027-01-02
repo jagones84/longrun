@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Team derivation + job-by-recipient + the simplified Orbit page (JAG-293).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5160c6071509 — Team derivation + job-by-recipient + the simplified Orbit page (JAG-293).
 
 Locked here:

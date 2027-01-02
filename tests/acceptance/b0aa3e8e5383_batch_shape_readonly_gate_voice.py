@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a batch payload is still a batch, a read-only probe needs no grant,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b0aa3e8e5383 — a batch payload is still a batch, a read-only probe needs no grant,
 and voice input starts instead of explaining itself.
 

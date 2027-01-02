@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Permissions page: hard blocks are the operator's to edit (2026-11-05).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """245086cd21da — the Permissions page: hard blocks are the operator's to edit (2026-11-05).
 
 Operator: *"And hard denial can be changed by the user in the settings permission

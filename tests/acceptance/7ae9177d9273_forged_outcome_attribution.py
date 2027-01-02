@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (did the forged tool actually help AFTER it landed? (EV-20)) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7ae9177d9273 — did the forged tool actually help AFTER it landed? (EV-20)
 
 arXiv 2610.34938 ("How Do Coding-Agent Harnesses Self-Evolve?"): of 12 implemented

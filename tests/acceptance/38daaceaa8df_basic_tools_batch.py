@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (deterministic batch smoke test for basic namespaced tools.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """38daaceaa8df — deterministic batch smoke test for basic namespaced tools."""
 import os
 import sys

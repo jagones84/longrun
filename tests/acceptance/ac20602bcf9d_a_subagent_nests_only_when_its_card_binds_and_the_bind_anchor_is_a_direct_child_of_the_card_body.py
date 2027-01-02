@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a subagent nests only when its card binds, and the bind anchor is a direct child of the card bod) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ac20602bcf9d — a subagent nests only when its card binds, and the bind anchor is a direct child of the card body
 
 WHY (measured 2026-12-13): the operator saw a subagent's tool rows ("self.tools",

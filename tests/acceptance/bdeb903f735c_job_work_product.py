@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((IS-4) — a job lists its WORK PRODUCT, and its write conflicts reach the panel.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bdeb903f735c (IS-4) — a job lists its WORK PRODUCT, and its write conflicts reach the panel.
 
 Paperclip tracker parity: an issue states what the work PRODUCED, not only its

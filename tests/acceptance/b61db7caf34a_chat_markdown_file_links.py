@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Markdown file links in chat replies open in the editor.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b61db7caf34a — Markdown file links in chat replies open in the editor.
 
 Deterministic source-contract checks. Web links and fragments must keep normal

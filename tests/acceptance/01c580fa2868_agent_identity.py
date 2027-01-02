@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (harmonise the prompt layers: the AGENT identity is real (JAG-362).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """01c580fa2868 — harmonise the prompt layers: the AGENT identity is real (JAG-362).
 
 Before this, `_provider_role` returned "" whenever the session had no ROLE.md, so

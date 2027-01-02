@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (deterministic price refresh + hot reload (JAG-527).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0d3e70b42378 — deterministic price refresh + hot reload (JAG-527).
 
 The Cost panel's "refresh prices" action updates BOTH sources: OpenRouter's

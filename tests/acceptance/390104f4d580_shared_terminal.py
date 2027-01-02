@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the agent's `shell` tool and the RH Terminal panel are ONE shell (JAG-2.9).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """390104f4d580 — the agent's `shell` tool and the RH Terminal panel are ONE shell (JAG-2.9).
 
 Before: the panel kept a persistent shell (JAG-281) while the agent's `shell` tool

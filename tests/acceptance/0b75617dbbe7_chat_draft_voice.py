@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the composer's ✨ drafts the OPERATOR's message, never the agent's.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0b75617dbbe7 — the composer's ✨ drafts the OPERATOR's message, never the agent's.
 
 Reported 2026-11-11. The operator clicked the AI-draft control in the chat composer

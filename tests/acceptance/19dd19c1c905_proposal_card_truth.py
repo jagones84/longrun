@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an approval card must say WHAT it decides, and only while it is open.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """19dd19c1c905 — an approval card must say WHAT it decides, and only while it is open.
 
 Source (operator, on a screenshot full of identical proposal cards): "la lista di

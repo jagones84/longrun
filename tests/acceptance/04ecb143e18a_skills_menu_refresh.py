@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — `/skills` refreshes a stale catalogue instead of answering "none".) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """04ecb143e18a (RED) — `/skills` refreshes a stale catalogue instead of answering "none".
 
 Operator, 2026-11-22: the composer's `/skills` picker said "no skill present"

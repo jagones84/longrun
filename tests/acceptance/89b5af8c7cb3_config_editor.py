@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every config/*.yaml is editable from the WebUI (JAG-488).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """89b5af8c7cb3 — every config/*.yaml is editable from the WebUI (JAG-488).
 
 The structured SETTINGS panels covered routing, tool policy, providers, subagents,

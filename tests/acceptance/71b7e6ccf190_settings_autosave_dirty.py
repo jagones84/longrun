@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (approval settings auto-save; Config Files save buttons reflect dirtiness.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """71b7e6ccf190 — approval settings auto-save; Config Files save buttons reflect dirtiness."""
 import os
 import sys

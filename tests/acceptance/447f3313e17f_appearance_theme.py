@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Appearance: themes + compaction model in the chat menu + panel handles (JAG-352/353).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """447f3313e17f — Appearance: themes + compaction model in the chat menu + panel handles (JAG-352/353).
 
 Static guards for the WebUI/Bridge work:

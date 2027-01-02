@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the architect automation ledger: the record a stateless run leaves.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b593081d7a32 — the architect automation ledger: the record a stateless run leaves.
 
 I-9. `reset_stateless_session()` wipes the VEO session, its tool cards, its

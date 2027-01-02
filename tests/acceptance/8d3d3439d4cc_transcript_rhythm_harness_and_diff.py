@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE transcript rhythm: aligned rows, no chevrons, a plain "harness" row,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8d3d3439d4cc — ONE transcript rhythm: aligned rows, no chevrons, a plain "harness" row,
 frameless messages, and an edit row that opens its diff.
 

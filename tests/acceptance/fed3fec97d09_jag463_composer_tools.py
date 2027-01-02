@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (JAG-463: composer send-while-running, bookmark reveal, bulk tool policy.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """fed3fec97d09 — JAG-463: composer send-while-running, bookmark reveal, bulk tool policy.
 
   A) a HUMAN STEER must not be dropped by a budget / no-progress stop (live:

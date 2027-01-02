@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE context number for the selected chat (rail row == composer ring).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ff2844e59052 — ONE context number for the selected chat (rail row == composer ring).
 
 Operator, 2026-12-05: *"nell'estpanel il context è diverso da quello che vedo nella

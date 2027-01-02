@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the RH "constellation" shows the ACTIVE chat session, not the team board.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9022704efa18: the RH "constellation" shows the ACTIVE chat session, not the team board.
 
 Defect (operator report): the Plan panel's constellation landed on the deck's

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (self-improvement: effective, segregated, auditable, visible (JAG-447).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """62a4a0e9fbff — self-improvement: effective, segregated, auditable, visible (JAG-447).
 
 The old `improve.nudge` was cosmetic: the MODEL never saw it (it was only an SSE

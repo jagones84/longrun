@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a GOAL is verified INDEPENDENTLY; the bar never lies; work is delegated.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ed0fc41bb5d0 — a GOAL is verified INDEPENDENTLY; the bar never lies; work is delegated.
 
 Operator report (2026-11-02), five incoherences turned into contracts:

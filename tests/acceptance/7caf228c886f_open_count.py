@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the UI must not count CLOSED states as open (JAG-307).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7caf228c886f — the UI must not count CLOSED states as open (JAG-307).
 
 After JAG-306 closed the job's todos, the coordinator session still LOOKED

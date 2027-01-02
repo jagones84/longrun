@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE live health system (2026-11-06).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """62484e22a6a5 — ONE live health system (2026-11-06).
 
 Operator: *"health systme mine is in diagnosis (diag?) . imprve taht one and complete

@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (CODEBASE index, PER WORKSPACE (JAG-400).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ac4700d1112f — CODEBASE index, PER WORKSPACE (JAG-400).
 
 Deterministic, stdlib-only. The codebase index is scoped to a workspace PATH

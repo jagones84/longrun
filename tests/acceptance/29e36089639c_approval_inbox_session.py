@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an approval in the inbox NAMES the session it belongs to.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """29e36089639c — an approval in the inbox NAMES the session it belongs to.
 
 Operator: *"approvals open permission instead of the specific session where

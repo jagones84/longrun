@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (chat attachments stay OPENABLE after a reload (JAG-431r11).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3930e671c9e4 — chat attachments stay OPENABLE after a reload (JAG-431r11).
 
 The live send built clickable attachment chips from the in-memory snapshot, but a

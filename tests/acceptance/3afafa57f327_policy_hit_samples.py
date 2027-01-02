@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the hit ledger keeps the call that was blocked, not only its count (round 79).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3afafa57f327 — the hit ledger keeps the call that was blocked, not only its count (round 79).
 
 The loop could refute a removal with a synthetic witness (round 78) but not the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — task plans are 1-based, legacy 0-based graphs migrate.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bbe2a3f4e1bf (RED) — task plans are 1-based, legacy 0-based graphs migrate.
 
 Plans started at 0, so the panel reads "older plan 0 .. older plan 19" +

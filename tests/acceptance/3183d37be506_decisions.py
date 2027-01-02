@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Decision queue (JAG-287 D, Paperclip parity).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3183d37be506 — Decision queue (JAG-287 D, Paperclip parity).
 
 Paperclip funnels everything that needs a human into ONE inbox. Longrun already

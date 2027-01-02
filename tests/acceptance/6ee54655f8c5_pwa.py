@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the WebUI ships PWA scaffolding, so it can be installed as an app (JAG-390).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6ee54655f8c5 — the WebUI ships PWA scaffolding, so it can be installed as an app (JAG-390).
 
 Static assertions (no browser, no server): the WebUI must expose a manifest, a

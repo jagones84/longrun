@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (chat file links, pinned-session marker, todos survive compaction, doc honesty (JAG-354).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7007850817e8 — chat file links, pinned-session marker, todos survive compaction, doc honesty (JAG-354).
 
 Deterministic (no model, no network). Two halves:

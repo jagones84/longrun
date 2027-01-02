@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((IS-1) — a Job carries the issue's categorization: `labels` + `priority`.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """55e40a9f2961 (IS-1) — a Job carries the issue's categorization: `labels` + `priority`.
 
 Operator chose "Durable issues + board" (Paperclip tracker parity). Gap analysis:

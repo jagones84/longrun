@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (composer toolbar never wraps; editor tabs expose their path + copy-path.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """97b6c3a724f8 — composer toolbar never wraps; editor tabs expose their path + copy-path.
 
 JAG-282 (user): the composer toolbar wrapped onto a second line and looked broken,

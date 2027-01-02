@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the verifier verdict and the goal verdict render as expandable) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0845e63b3781 — the verifier verdict and the goal verdict render as expandable
 harness Verifier rows in the chat thread
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (when the browser's recogniser fails, the microphone must still work.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0f7c701f75f1 — when the browser's recogniser fails, the microphone must still work.
 
 Rescued 2026-12-05 from the `evo/voice-server-stt-fallback` worktree (a `wip` commit

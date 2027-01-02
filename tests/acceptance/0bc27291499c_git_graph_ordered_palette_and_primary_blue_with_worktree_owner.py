@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the graph's palette is ORDERED (primary = blue, left), and each) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0bc27291499c — the graph's palette is ORDERED (primary = blue, left), and each
 open branch names the agent working it.
 

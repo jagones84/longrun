@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the permit gate is ONE truth and secrets never reach the model.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """79bc40383511 — the permit gate is ONE truth and secrets never reach the model.
 
 Operator proof: session b7329cccf94c ("Head of Longrun Testing") had NO

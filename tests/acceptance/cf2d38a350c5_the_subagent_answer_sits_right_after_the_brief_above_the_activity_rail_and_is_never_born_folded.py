@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the subagent answer sits right after the brief above the activity rail and is never born folded) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cf2d38a350c5 — the subagent answer sits right after the brief above the activity rail and is never born folded
 
 WHY (measured 2026-12-13): the operator, expanding a subagent card, saw the child's

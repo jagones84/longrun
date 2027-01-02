@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (theme completeness, a click-proof handle, and a chat that can't be crushed (JAG-360).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e2c520a163a9 — theme completeness, a click-proof handle, and a chat that can't be crushed (JAG-360).
 
 Static guards only (deterministic, no model, no network):

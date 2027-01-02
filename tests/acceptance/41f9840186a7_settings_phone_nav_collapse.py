@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a phone's Settings window is not pushed down by a dead nav column.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """41f9840186a7 — a phone's Settings window is not pushed down by a dead nav column.
 
 Round 71. The 640px block (webui/index.html ~2264) turns the settings nav into a

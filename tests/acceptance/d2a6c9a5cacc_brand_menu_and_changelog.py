@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the brand ⋮ menu beside LONGRUN, and the changelog button + endpoint.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d2a6c9a5cacc — the brand ⋮ menu beside LONGRUN, and the changelog button + endpoint.
 
 Operator, 2026-11-21:

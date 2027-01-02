@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chat footer says less (composer).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4aafef005a00 — the chat footer says less (composer).
 
 Operator: the footer carried a placeholder that repeated the shortcut, a native

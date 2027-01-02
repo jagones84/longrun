@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Stop targets THE CHAT it is pressed in, not every running session.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f3736681579c — Stop targets THE CHAT it is pressed in, not every running session.
 
 Operator, 2026-12-05: *"the stop acts on all the sessions thats wrong"* — the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (UI/CLI consistency fixes (JAG-240..244).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """601920b0e2ef — UI/CLI consistency fixes (JAG-240..244).
 
 JAG-240  WebUI: the reloaded/finished turn put the chain-of-thought BELOW its

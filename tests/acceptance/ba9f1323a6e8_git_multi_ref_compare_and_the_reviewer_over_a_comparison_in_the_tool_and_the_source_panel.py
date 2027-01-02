@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: the MULTI-ref compare + the reviewer over a comparison.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ba9f1323a6e8 — Source Control: the MULTI-ref compare + the reviewer over a comparison.
 
 Operator (2026-12-08): *"non c'è un tool compare … una specie di compare multirami? …

@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Knowledge rows are one line, and nothing spills out of its box.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c6ccdf53124a — Knowledge rows are one line, and nothing spills out of its box.
 
 Operator, on the Knowledge panel: "vedi immagine spazi non rispettati

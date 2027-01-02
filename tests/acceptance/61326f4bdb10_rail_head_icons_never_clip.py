@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (squeezing the sessions rail never makes a panel icon disappear (JAG-936).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """61326f4bdb10 — squeezing the sessions rail never makes a panel icon disappear (JAG-936).
 
 Operator, 2026-11-17: *"squeezing session LH panel causes icon to disappear"* — with

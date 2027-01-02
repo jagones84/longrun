@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a parallel job's write paths are recorded and overlaps are reported (I-7).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """890a4227e541 — a parallel job's write paths are recorded and overlaps are reported (I-7).
 
 Two teammates of one job run concurrently (different addresses dispatch in

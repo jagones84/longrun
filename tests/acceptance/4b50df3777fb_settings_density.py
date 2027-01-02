@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings and its dialogs use the rail's size.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4b50df3777fb — Settings and its dialogs use the rail's size.
 
 The window was the last surface still authored at the 14px/8-14px-padding scale:

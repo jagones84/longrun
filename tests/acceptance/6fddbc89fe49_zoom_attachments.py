@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (gradual zoom, clickable chat attachments, and plan/dispatch guidance.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6fddbc89fe49 — gradual zoom, clickable chat attachments, and plan/dispatch guidance.
 
 JAG-283 (user):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (inspector/context/composer polish + voice-input guidance.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ff1a2f853914 — inspector/context/composer polish + voice-input guidance.
 
 JAG-284 (user): (1) put Approvals at the top — it matters; (2) the Context panel

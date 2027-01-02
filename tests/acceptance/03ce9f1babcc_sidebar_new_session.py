@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the create-session entry stays visible as the sidebar narrows.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """03ce9f1babcc — the create-session entry stays visible as the sidebar narrows.
 
 296680ba48ca superseded the inline "title input + new" row: the rail top is now ONE

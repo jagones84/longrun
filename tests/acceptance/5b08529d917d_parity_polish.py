@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (five parity fixes: the shortcut, the issue door, the approvals chip,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5b08529d917d — five parity fixes: the shortcut, the issue door, the approvals chip,
 the second door to the Marketplace, and the Recommended row.
 

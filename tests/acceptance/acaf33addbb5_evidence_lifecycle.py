@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (F3: evidence carries sources, revisions and a claim marker.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """acaf33addbb5 — F3: evidence carries sources, revisions and a claim marker.
 
 `evidence` was a free-text string, so "closed on a sentence" and "closed on a

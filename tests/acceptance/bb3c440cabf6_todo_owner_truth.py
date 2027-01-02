@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((evolved 8a74f5953eca) — todo labels name a REAL owner (single source of truth).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bb3c440cabf6 (evolved 8a74f5953eca) — todo labels name a REAL owner (single source of truth).
 
 "A155.n40" was a phantom: the node is "n40", its session's agent is A49,

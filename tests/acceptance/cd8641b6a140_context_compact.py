@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Context panel is a stat readout; the session role starts open.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cd8641b6a140 — the Context panel is a stat readout; the session role starts open.
 
 Operator report (screenshot of the RH Context panel): two full-width buttons

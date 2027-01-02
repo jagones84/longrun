@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (cost ledger records ATTEMPTS, not only successful calls (JAG-560).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """350c9d9790a9 — cost ledger records ATTEMPTS, not only successful calls (JAG-560).
 
 Shape borrowed from Maka's `usage_model_call_attempts`: every model attempt is a

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the compaction policy is really FILE-driven and settable from the WebUI (JAG-487).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """388aa8c5a8cf — the compaction policy is really FILE-driven and settable from the WebUI (JAG-487).
 
 Regression: `compaction_config._PATH` went up only THREE parents from

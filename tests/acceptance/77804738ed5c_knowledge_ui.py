@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (knowledge/research UI + Browser removal + org-chart click (JAG-403h).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """77804738ed5c — knowledge/research UI + Browser removal + org-chart click (JAG-403h).
 
 Stdlib-only, deterministic, no browser. Covers the user's 6 points:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (job bridge Plan<->Control + research model in Settings Models.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b45a709c376e — job bridge Plan<->Control + research model in Settings Models.
 
 1. Clicking a J-chip in the RH Plan panel shows the TEAM job text (same
