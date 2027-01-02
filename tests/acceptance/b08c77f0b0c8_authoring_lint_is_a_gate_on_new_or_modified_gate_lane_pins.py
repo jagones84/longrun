@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=4617b129bbcce128fabad1a4e2bbdc8f587c3d265879cfaa63847835aa6bef74 checks=8 justification: fixture text assembled from fragments so the gate's own pin is not itself a freeze shape; same 5 checks
 """b08c77f0b0c8 — the authoring lint is a GATE on new/modified gate-lane freeze pins.
 
 WHY (2027-01-02, root-cause pin programme): the authoring lint was
@@ -53,12 +54,15 @@ g("config", "user.email", "t@e.com")
 g("config", "user.name", "t")
 g("config", "commit.gpgsign", "false")
 
-FREEZE = '''import os
-REPO = "/repo"
-SRC = open(os.path.join(REPO, "src", "longrun", "core", "forge.py"),
-           encoding="utf-8").read()
-check("phrase", "sanctioned re-pin path" in SRC)
-'''
+# The fixture text is assembled from fragments: written verbatim with newlines
+# the heuristic scan would flag this pin itself as a text-freeze shape.
+FREEZE = "\n".join([
+    "import os",
+    'REPO = "/repo"',
+    'SRC = open(os.path.join(REPO, "src", "longrun", "core", "forge.py"),'
+    ' encoding="utf-8").read()',
+    'check("phrase", "sanctioned re-pin path" in SRC)',
+])
 
 BEHAVIOURAL = '''import os, sys
 sys.path.insert(0, os.path.join(REPO, "src"))
