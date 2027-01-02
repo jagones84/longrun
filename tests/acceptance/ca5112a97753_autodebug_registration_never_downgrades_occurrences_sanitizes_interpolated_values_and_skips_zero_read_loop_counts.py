@@ -37,6 +37,10 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 
 _TMP = tempfile.mkdtemp(prefix="lr-ca51-")
 os.environ["LONGRUN_DATA_DIR"] = _TMP
+# Isolate the data home before importing longrun so the crossing guard
+# (agent._register_autodebug_crossing) sees an env-isolated home; the
+# HOME_DIR patch below stays as the pin's explicit register root.
+os.environ["LONGRUN_DATA_HOME"] = _TMP
 
 RESULTS = []
 

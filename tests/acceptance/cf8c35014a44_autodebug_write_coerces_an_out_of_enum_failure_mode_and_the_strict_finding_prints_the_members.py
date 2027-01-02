@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """cf8c35014a44 failure_mode enum pin (autodebug 20270101-0122)."""
 import os,sys,tempfile,pathlib
+_TMPHOME=tempfile.mkdtemp(prefix="lr-cf8c-")
+os.environ["LONGRUN_DATA_HOME"]=_TMPHOME
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","src"))
 fails=[]
 def check(n,c):

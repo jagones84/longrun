@@ -17,8 +17,10 @@ module.
 """
 import hashlib
 import json
+import logging
 import os
 import re
+import sys
 import time
 import uuid
 from collections import Counter
@@ -944,6 +946,33 @@ def _register_autodebug_crossing(sess_id, slug, occurrences, headline,
                         "incomplete_verification", "incorrect_verification",
                         "tool_error", "environment", "other", "unknown"):
             mode = "other"
+    # Class guard (autodebug janitor 2027-01-02): an acceptance-test process
+    # must NEVER write the operator's live register. Measured: pin b4f7e87b027e
+    # never isolated LONGRUN_DATA_HOME, so its crossings bumped the real
+    # ~/.longrun/autodebug entries (t-b/t-c) on every direct run. Refuse when
+    # this process looks like a test (argv0 under tests/) AND the data home is
+    # not isolated (HOME_SOURCE platform/config AND HOME_DIR still the platform
+    # home). Env-isolated tests and pins that patch HOME_DIR to a temp dir keep
+    # the byte-identical write path below.
+    try:
+        from longrun.util import paths as _paths
+        _argv0 = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+        _argv0_norm = _argv0.replace(os.sep, "/")
+        _is_test_process = ("/tests/" in _argv0_norm
+                            or "PYTEST_CURRENT_TEST" in os.environ
+                            or "pytest" in sys.modules)
+        _home_source = getattr(_paths, "HOME_SOURCE", "platform")
+        _home_is_platform = (
+            os.path.realpath(str(getattr(_paths, "HOME_DIR", "")))
+            == os.path.realpath(str(_paths.platform_home())))
+        if _is_test_process and _home_source in ("platform", "config") and _home_is_platform:
+            logging.getLogger(__name__).warning(
+                "autodebug register write REFUSED for test process %s: "
+                "data home %s is not isolated (set LONGRUN_DATA_HOME to a temp dir)",
+                _argv0, _paths.HOME_DIR)
+            return None
+    except Exception:  # noqa: BLE001 — the guard must never break a turn
+        pass
     try:
         import time as _time
         from longrun.util import paths as _paths
