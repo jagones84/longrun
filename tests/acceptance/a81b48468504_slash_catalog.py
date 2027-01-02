@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — enumeration-ratchet: slash catalogue ids pinned as an exact list — a new deliberate built-in reddens it until re-pinned
+# REPIN-LOG 2027-01-02 sha256=be371b51d578c8f30416d265521816b4534d3fa9dd5bdd76f3f2bf2702575ed4 checks=19 justification: deliberate /thread built-in joined the slash catalogue; reserved set still derived from the same table
 """a81b48468504 (RED) — ONE `/` catalogue: built-ins, user commands, plugins, docs paths.
 
 The composer menu used to be a hardcoded JavaScript array with three rows, and a
@@ -53,10 +55,10 @@ ids = [c["id"] for c in slash.BUILTINS]
 # 2026-11-24: `/reset` now RESETS the session it is typed in (the harness's own
 # `sessions.reset`), so the fresh-chat verb is its own entry, `/new`.
 # 2026-11-28: `/models` (alias `/model`) joined between `context` and `restart`.
-check("A1 the thirteen built-ins are declared once",
+check("A1 the fourteen built-ins are declared once",
       ids == ["goal", "plan", "spec", "plugins", "skills", "compact",
-              "status", "reset", "new", "unlock", "context", "models",
-              "restart"], ids)
+              "status", "thread", "reset", "new", "unlock", "context",
+              "models", "restart"], ids)
 check("A2 plan/spec are DOCUMENT commands with a doc kind",
       all(c.get("kind") == "doc" and c.get("doc") in ("plan", "spec")
           for c in slash.BUILTINS if c["id"] in ("plan", "spec")))

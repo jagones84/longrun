@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (three operator-reported defects (2026-11-02).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
+# REPIN-LOG 2027-01-02 sha256=2c8842467a4388b6f69c3df2440a1478ec112c5ba2ae89a5c126b1f695a0c1fa checks=21 justification: deliberate ui_from field joined stores.LIVE_OPERATOR_FIELDS; live-choice behaviour intact (A2 passes)
 """040da5fed219 — three operator-reported defects (2026-11-02).
 
 1. "why doesn't automatic codebase indexing work?" — the background indexer was
@@ -100,7 +101,8 @@ check("A1 LIVE_OPERATOR_FIELDS names the fields an operator can change mid-run",
       # 2026-12-13: the external-harness field joined LIVE_OPERATOR_FIELDS by this
       # same test; 2026-12-26 it became the harness RESUME id (`harness_session`) —
       # still a live operator field that must survive a stale writer (stores.py).
-      stores.LIVE_OPERATOR_FIELDS == ("model", "workspace", "title", "harness_session"),
+      stores.LIVE_OPERATOR_FIELDS == ("model", "workspace", "title",
+                                     "harness_session", "ui_from"),
       stores.LIVE_OPERATOR_FIELDS)
 
 stores.save_session({"id": "sessA", "model": "old:model", "workspace": "/old/ws",

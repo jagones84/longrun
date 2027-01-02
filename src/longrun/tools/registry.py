@@ -2527,6 +2527,7 @@ _SUBTOOL_GUIDANCE = {
     "sessions.reset_all": "Reset every managed session EXCEPT the caller in one call (caller excluded as skipped_self, never cleared mid-turn); per-session refusals/failures are reported, never silent. No arguments. Destructive: aborts running peer turns. Single-session reset stays `sessions.reset`.",
     "sessions.goal": "Give a target agent a durable objective: it delivers `/goal <objective>` into that session so its next turn runs the evidence-backed goal loop; `session`(or `to`) + `objective`(or `message`/`text`).",
     "sessions.stop": "HARD abort the target agent's live run (in-flight turn + its background runs) immediately; a coordinator may stop any agent below it, never upward-sideways; `session`(or `to`) required.",
+    "sessions.thread_hide": "Hide one graphical thread (thread group) in a session's WebUI, anchored by its first message index; the transcript is preserved and the conversation log keeps the content.",
     "chapters.list": "List this session's thread groups in order with ids, ranges, previews and justifications; optional `session`.",
     "chapters.untitled": "List turn groups missing a title (ids plus previews) so you can title them; optional `session` and `limit`.",
     "chapters.read": "Read one thread group by `id`; optional `session`.",

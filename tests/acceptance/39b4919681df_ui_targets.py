@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chrome is legible and its targets are hittable (measured, not assumed).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
+# REPIN-LOG 2027-01-02 sha256=60bfd95b85088c5531742c0bd9882eb6e20ada282451357af2d7d2d559b5269c checks=18 justification: focus-visible accessibility selector joined the copy-hover rule; accent colour unchanged
 """39b4919681df — the chrome is legible and its targets are hittable (measured, not assumed).
 
 Source (operator, 2026-11-01): "see for any other things to change according to your
@@ -145,7 +146,7 @@ check("B6 the tool-card verdict is a pip painted by the row state",
 
 # ---- C. no regression of the pins that matter --------------------------------
 check("C1 the copy hover still uses the accent",
-      ".msg .copy:hover { color: var(--txt); border-color: var(--acc); }" in ui)
+      ".msg .copy:hover, .msg .copy:focus-visible { color: var(--txt); border-color: var(--acc); }" in ui)
 check("C2 the rail rewind buttons keep their class names (behaviour pins)",
       'class="tc-rw"' in ui and 'class="task-rw"' in ui and 'class="tgroup-rw"' in ui)
 

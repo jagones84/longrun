@@ -65,7 +65,17 @@ def _write(sid, data):
     if not p:
         return
     data["sid"] = str(sid)
-    data["ts"] = round(time.time(), 3)
+    # 2027-01-02 (pin b858bc06742c B1, flaked 4/5 on a fast re-stamp): the
+    # re-stamp at resume delivery writes a FRESH interruption identity, so a
+    # write inside the same millisecond must still advance `ts`.
+    _ts = round(time.time(), 3)
+    try:
+        _prev = float(data.get("ts") or 0)
+    except (TypeError, ValueError):
+        _prev = 0.0
+    if _ts <= _prev:
+        _ts = round(_prev + 0.001, 3)
+    data["ts"] = _ts
     try:
         fswrite.write_json(p, data)
     except Exception:  # noqa: BLE001 — bookkeeping must never break a turn

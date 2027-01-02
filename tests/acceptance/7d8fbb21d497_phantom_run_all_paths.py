@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — text-freeze: exact turn_begin/turn_end call shape in server/httpapi source (C2/C3) — a signature change reddens it with behaviour intact
+# REPIN-LOG 2027-01-02 sha256=0463a954c2b832a34f381a887de83aeebc3ac82e57ab583b274c8506138837b0 checks=15 justification: turn_end gained publish_done=not _parked so a parked turn stays open; finally bracket intact
 """7d8fbb21d497 — EVERY turn entry point must register its "running" signal (JAG-325).
 
 Follow-up to the SEVERE phantom-run finding (JAG-323). JAG-323 fixed the
@@ -95,9 +97,10 @@ check("C1 the shared bracket lives in events.py and is re-exported by server",
       "def turn_begin(" in ev and "def turn_end(" in ev and "turn_begin" in srv)
 check("C2 the sync /api/chat path brackets its turn",
       '_turn_tok = turn_begin(sess["id"])' in srv
-      and 'turn_end(sess["id"], _turn_tok)' in srv)
+      and 'turn_end(sess["id"], _turn_tok, publish_done=not _parked)' in srv)
 check("C3 the sync path releases in a finally (any outcome)",
-      "finally:" in srv and 'turn_end(sess["id"], _turn_tok)' in srv)
+      "finally:" in srv and
+      'turn_end(sess["id"], _turn_tok, publish_done=not _parked)' in srv)
 check("C4 the streaming path still registers (JAG-323 regression)",
       'events.register_active(sess["id"]' in srv
       and '_ACTIVE_CHAT[sess["id"]] =' not in srv)
