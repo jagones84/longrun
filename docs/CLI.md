@@ -1321,6 +1321,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `api_teams` | `GET` | `/api/teams` |
 | `api_teams_post` | `POST` | `/api/teams` |
 | `api_threads` | `GET` | `/api/threads` |
+| `api_thread_hide` | `POST` | `/api/thread_hide` |
 | `api_tools` | `GET` | `/api/tools` |
 | `api_tools_call` | `POST` | `/api/tools/call` |
 | `api_tools_cancel` | `POST` | `/api/tools/cancel` |
@@ -1429,6 +1430,7 @@ are aliases of the same verbs.
 | POST | `/api/tasks` | `tasks add` |
 | POST | `/api/runs/<id>/graph/nodes` | `runs node` |
 | POST | `/api/sessions/<id>/graph/reset` | `sessions reset` |
+| POST | `/api/thread_hide` | (WebUI-only — the `/thread hide` display-cutoff control; no CLI verb; `{session, undo?}` sets/clears `ui_from`, the model's context is untouched) |
 | POST | `/api/context/compact` | `context compact` |
 | POST | `/api/context/preview` | `context preview` |
 | POST | `/api/context/editor` | (thin client — stores selection/range/diagnostics for the next turn) |
