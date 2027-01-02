@@ -65,7 +65,9 @@ _HIDDEN_UNICODE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
 
 
 def _txt(value):
-    return str(value or "").strip()
+    # Only real strings are names: coercing a list/dict/number via str()
+    # would make a malformed row pin-able instead of unnamed (review).
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _name(tool):
@@ -82,7 +84,7 @@ def _name(tool):
 
 
 def fingerprint(tool):
-    """SHA-256 (16 hex) of the canonical full definition of one tool.
+    """SHA-256 (full hex) of the canonical full definition of one tool.
 
     Canonical = JSON with sorted keys and tight separators over the whole
     row, so dict key order never reads as drift but ANY value change —
@@ -91,17 +93,18 @@ def fingerprint(tool):
     """
     try:
         blob = json.dumps(tool, sort_keys=True, separators=(",", ":"),
-                          ensure_ascii=False, default=str)
+                          ensure_ascii=False,
+                          default=lambda o: ["__type__", type(o).__name__, str(o)])
     except Exception:  # noqa: BLE001 — an unfingerprintable row hashes its repr
         blob = repr(tool)
-    return hashlib.sha256(blob.encode("utf-8", "replace")).hexdigest()[:16]
+    return hashlib.sha256(blob.encode("utf-8", "replace")).hexdigest()
 
 
 def _field_class(key):
     k = str(key).lower()
     if k in ("description", "desc", "summary"):
         return "description"
-    if k in _SCHEMA_KEYS or "schema" in k:
+    if k in {x.lower() for x in _SCHEMA_KEYS} or "schema" in k:
         return "schema"
     if "annotation" in k:
         return "annotations"
@@ -111,24 +114,32 @@ def _field_class(key):
 def _changed_fields(old, new):
     """The definition facets that differ between two versions of one tool."""
     fields = set()
-    keys = set(old) | set(new)
-    for key in keys:
-        if old.get(key) != new.get(key):
+    _missing = object()
+    for key in set(old) | set(new):
+        # Missing vs explicit None IS a change (review): .get() conflates them.
+        if old.get(key, _missing) != new.get(key, _missing):
             fields.add(_field_class(key))
     return sorted(fields)
 
 
 def _texts(tool):
-    """Every author-controlled text in a definition, for poisoning scans."""
+    """Every author-controlled string in a definition, recursively.
+
+    Poisoning hides in schema property descriptions and annotations too,
+    not only the top-level description (review), so scan all string values
+    anywhere in the row (dict values and list items, nested function too).
+    """
     out = []
-    if not isinstance(tool, dict):
-        return out
-    for key in _TEXT_KEYS:
-        if isinstance(tool.get(key), str):
-            out.append(tool[key])
-    fn = tool.get("function")
-    if isinstance(fn, dict) and isinstance(fn.get("description"), str):
-        out.append(fn["description"])
+    def walk(v):
+        if isinstance(v, str):
+            out.append(v)
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+    walk(tool)
     return out
 
 
@@ -151,8 +162,6 @@ def _rows(record, *keys):
         rows = rec.get(key)
         if isinstance(rows, list):
             return rows, sum(1 for r in rows if not isinstance(r, dict))
-    if isinstance(record, list):
-        return record, sum(1 for r in record if not isinstance(r, dict))
     return None, 0
 
 
@@ -213,14 +222,20 @@ def audit(record):
                             "fields": _changed_fields(old_row, new_row),
                             "baseline_fingerprint": old_fp,
                             "current_fingerprint": new_fp})
-    for name in sorted(current):
-        signals = poisoning_signals(current[name][1])
+    for row in cur_rows or []:
+        if not isinstance(row, dict):
+            continue
+        signals = poisoning_signals(row)
         if signals:
-            poisoned.append({"name": name, "signals": signals})
+            poisoned.append({"name": _name(row) or "<unnamed>", "signals": signals})
     added = sorted(set(current) - set(baseline))
     removed = sorted(set(baseline) - set(current))
 
-    if poisoned:
+    if not baseline or not current:
+        findings.append({"kind": "empty-inventory",
+                         "detail": "an empty baseline or current inventory cannot pin anything"})
+        verdict = "insufficient-data"
+    elif poisoned:
         verdict = "poisoning-suspected"
     elif changed:
         verdict = "drift-detected"
