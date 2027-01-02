@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a mined draft can actually be verified, and its check speaks the truth.) — pins wording/structure/call-shape in tools, util; drift reddens it with the behaviour intact
 """c24e39182629 — a mined draft can actually be verified, and its check speaks the truth.
 
 Found on the live service, in order:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (answer reasoning renders above its answer on history rebuild) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """41a13dd1ed2b — answer reasoning renders above its answer on history rebuild
 
 Operator screenshot: a FINISHED turn ended with an orphan "Thought" block rendered

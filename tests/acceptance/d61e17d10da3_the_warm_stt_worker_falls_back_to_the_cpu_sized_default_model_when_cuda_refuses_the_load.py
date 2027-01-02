@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a CUDA load failure must fall back to the CPU-SIZED model, not to) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """d61e17d10da3 — a CUDA load failure must fall back to the CPU-SIZED model, not to
 the same big model on CPU.
 

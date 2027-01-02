@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a promotion may REPLACE an installed skill of the same name (64feec4f6fec).) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """64feec4f6fec — a promotion may REPLACE an installed skill of the same name (64feec4f6fec).
 
 The video's memory/skill lifecycle: refinement is "update or delete what is

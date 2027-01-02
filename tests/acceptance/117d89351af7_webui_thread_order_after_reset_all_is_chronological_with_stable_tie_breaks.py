@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (_webui_thread_order_after_reset_all_is_chronological_with_stable_tie_breaks — chat thread render) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """117d89351af7_webui_thread_order_after_reset_all_is_chronological_with_stable_tie_breaks — chat thread renders in chronological order after
 sessions.reset_all + reload (operator 2026-12-28, subjob J22.1).
 

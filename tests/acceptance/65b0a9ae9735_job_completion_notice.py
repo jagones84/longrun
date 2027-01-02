@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a finished job tells the AGENT that assigned it (2026-11-08).) — pins wording/structure/call-shape in orchestrate, tools, util; drift reddens it with the behaviour intact
 """65b0a9ae9735 — a finished job tells the AGENT that assigned it (2026-11-08).
 
 Operator: *"when the delegated agent has finished he shall send the message to

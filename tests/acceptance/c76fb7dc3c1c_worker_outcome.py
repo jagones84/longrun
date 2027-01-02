@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a subjob outcome is explicit, retried, and never silently returned (JAG-337).) — pins wording/structure/call-shape in orchestrate/jobs.py; drift reddens it with the behaviour intact
 """c76fb7dc3c1c — a subjob outcome is explicit, retried, and never silently returned (JAG-337).
 
 Reported by the user: in the last job run "coder 2" FAILED — it was not retried, the

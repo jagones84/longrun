@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a fold that shrinks the transcript never arms the bottom pin, and the) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """7d94f6c8598a — a fold that shrinks the transcript never arms the bottom pin, and the
 settle chain yields to a reader who scrolled away.
 

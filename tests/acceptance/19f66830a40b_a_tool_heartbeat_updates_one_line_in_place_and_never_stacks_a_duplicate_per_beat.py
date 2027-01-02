@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a tool heartbeat is STATE: one line, replaced in place.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """19f66830a40b — a tool heartbeat is STATE: one line, replaced in place.
 
 2027-01-01 (operator screenshot, session 0f3d55228d16): a long `shell.exec` showed

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the version the service and the agents report is the CHECKOUT's own.) — pins wording/structure/call-shape in __init__.py; drift reddens it with the behaviour intact
 """1b9e42b2176f — the version the service and the agents report is the CHECKOUT's own.
 
 Operator (2026-11-25): *"Poi non e la versione 1.0 di longrun ..perche mente l'agente?"*.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the master may use tools/skills and author its OWN plan (JAG-338).) — pins wording/structure/call-shape in orchestrate/jobs.py; drift reddens it with the behaviour intact
 """3ec0bddcd991 — the master may use tools/skills and author its OWN plan (JAG-338).
 
 Item 1 (user): "master can use skills and tools and PLAN in its own chat, even deciding

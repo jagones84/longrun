@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the floating Jobs window drags FULLY free.) — pins wording/structure/call-shape in webui/17-settings-window.js, webui/23-layout-boot.js; drift reddens it with the behaviour intact
 """b966ea4a338e — the floating Jobs window drags FULLY free.
 
 Operator (2026-12-10): the floating Jobs pane felt pinned — it could never

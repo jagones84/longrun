@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (registry.catalog() crashed (and dropped the HTTP connection) when the) — pins wording/structure/call-shape in tools/registry.py; drift reddens it with the behaviour intact
 """bb3bf20f7bd3 — registry.catalog() crashed (and dropped the HTTP connection) when the
 external MCP tool set changed between the two lookups (JAG-253).
 

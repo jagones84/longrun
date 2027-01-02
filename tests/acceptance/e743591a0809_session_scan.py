@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a scan reads the operator's own sessions and PROPOSES routines (disabled).) — pins wording/structure/call-shape in orchestrate; drift reddens it with the behaviour intact
 """e743591a0809 — a scan reads the operator's own sessions and PROPOSES routines (disabled).
 
 Evidence for the need (2026-11-04): the harness could mine sequences of tool NAMES

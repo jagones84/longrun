@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the vision caption budget is CONFIG, not a hardcoded 400.) — pins wording/structure/call-shape in model, src/longrun/model; drift reddens it with the behaviour intact
 """3be3e6d58378 — the vision caption budget is CONFIG, not a hardcoded 400.
 
 2027-01-01 (operator mandate, case A). Measured LIVE while proving the surrogate

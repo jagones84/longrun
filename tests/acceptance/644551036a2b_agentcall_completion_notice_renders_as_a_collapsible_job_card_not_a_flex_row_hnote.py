@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (agentcall completion notice renders as a collapsible job card, not a flex-row hnote) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """644551036a2b — agentcall completion notice renders as a collapsible job card, not a flex-row hnote
 
 WHY (measured 2026-12-13, operator screenshot): a finished AgentCall job

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a mined pattern must be replayable: only real tools enter a skill.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """5c1e0906a1b5 — a mined pattern must be replayable: only real tools enter a skill.
 
 Found on the live service: `improve{verify}` on the draft

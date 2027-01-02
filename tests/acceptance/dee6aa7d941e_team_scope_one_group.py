@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a team scope shows ONE team; the team option list is the shared module's.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """dee6aa7d941e — a team scope shows ONE team; the team option list is the shared module's.
 
 Operator (2026-11-22): *"if I filter a team I want only that team not also other teams

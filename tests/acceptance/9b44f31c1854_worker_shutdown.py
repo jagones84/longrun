@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the service has ONE idempotent shutdown owner for its background loops.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """9b44f31c1854 — the service has ONE idempotent shutdown owner for its background loops.
 
 C-002 (quality ledger, 2026-12-01): the routine scheduler, the event pruner and the

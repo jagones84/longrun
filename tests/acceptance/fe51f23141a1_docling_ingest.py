@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (docling as the top document-ingestion backend (JAG-430).) — pins wording/structure/call-shape in memory, src/longrun/memory; drift reddens it with the behaviour intact
 """fe51f23141a1 — docling as the top document-ingestion backend (JAG-430).
 
 The user chose "optimal RAG ingestion": docling (IBM, MIT) is a pure-Python package

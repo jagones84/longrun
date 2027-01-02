@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((IS-2) — the Jobs BOARD: list ⇄ board, one column per status.) — pins wording/structure/call-shape in orbit; drift reddens it with the behaviour intact
 """452bdeda0f29 (IS-2) — the Jobs BOARD: list ⇄ board, one column per status.
 
 Operator (the lot): *"in webui i create a job … theres no controll at all"*. The

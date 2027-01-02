@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a reply CUT by the repetition guard is not a finished one (round 101).) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """5424efbbcfcf — a reply CUT by the repetition guard is not a finished one (round 101).
 
 Measured 2026-11-18: 13 `model.runaway` events in 24 h; each returned the text

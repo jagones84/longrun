@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a visual artifact needs a LOOK before it can be committed.) — pins wording/structure/call-shape in core, harness, src/longrun/core; drift reddens it with the behaviour intact
 """36b97d4180f2 — a visual artifact needs a LOOK before it can be committed.
 
 2027-01-01 (operator mandate, Case 2). The operator's session A44 confessed:

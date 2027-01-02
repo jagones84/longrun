@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (sessions.stop is MEASURED and DURABLE (a stop really stops)) — pins wording/structure/call-shape in tools; drift reddens it with the behaviour intact
 """1fdaadff7f70 — sessions.stop is MEASURED and DURABLE (a stop really stops)
 
 WHY: measured live 2026-12-31 ~12:47. `sessions.stop{session:"A25"}` resolved

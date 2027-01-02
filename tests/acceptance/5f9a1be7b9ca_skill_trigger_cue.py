@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((RED) — a skill should name WHEN to use it (a trigger), not only WHAT.) — pins wording/structure/call-shape in memory, tools; drift reddens it with the behaviour intact
 """5f9a1be7b9ca (RED) — a skill should name WHEN to use it (a trigger), not only WHAT.
 
 Source: Harness² (Google Cloud AI Research, 2026-10; video `youtube:yCgfyQmqhPM`)

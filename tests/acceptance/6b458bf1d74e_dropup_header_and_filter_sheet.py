@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Workspace/Plan menu drops UP, the phone header has ONE anatomy, and the) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6b458bf1d74e — the Workspace/Plan menu drops UP, the phone header has ONE anatomy, and the
 filter panel is a themed sheet.
 

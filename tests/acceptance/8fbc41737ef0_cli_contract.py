@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the CLI contract, read from the LIVE parser (not the source text).) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """8fbc41737ef0 — the CLI contract, read from the LIVE parser (not the source text).
 
 `v312` and `v587` used to pin the command surface by regexing `core/forge.py`'s

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the Stop button carries a PENDING state until the server) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """5e5bc77ea2a9 — the Stop button carries a PENDING state until the server
 reports the session idle.
 

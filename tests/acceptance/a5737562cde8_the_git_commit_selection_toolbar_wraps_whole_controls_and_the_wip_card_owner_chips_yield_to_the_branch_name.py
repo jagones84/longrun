@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the git commit-selection toolbar wraps whole controls and the wip card owner chips yield to the) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """a5737562cde8 — the git commit-selection toolbar wraps whole controls and the wip card owner chips yield to the branch name
 
 Operator, 2026-12-25, one phone screenshot (390 px) of the Source Control panel,

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (keyboard file/folder search, workspace auto-refresh, DSML self-heal (JAG-501).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5b606a9ddce9 — keyboard file/folder search, workspace auto-refresh, DSML self-heal (JAG-501).
 
 Live findings this locks:

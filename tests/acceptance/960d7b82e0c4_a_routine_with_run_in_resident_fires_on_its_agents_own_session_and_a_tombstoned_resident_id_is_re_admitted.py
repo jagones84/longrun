@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a routine with `run_in: "resident"` fires on its agent's OWN session.) — pins wording/structure/call-shape in orchestrate; drift reddens it with the behaviour intact
 """960d7b82e0c4 — a routine with `run_in: "resident"` fires on its agent's OWN session.
 
 WHY (operator, 2027-01-01): the Janitor's rounds ran in the detached

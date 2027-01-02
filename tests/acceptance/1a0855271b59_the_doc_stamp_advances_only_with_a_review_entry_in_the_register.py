@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a document's freshness date advances ONLY with its review entry.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """1a0855271b59 — a document's freshness date advances ONLY with its review entry.
 
 Operator (2026-12-31), measured at HEAD 4dde1b30: `scripts/arch_inventory.py

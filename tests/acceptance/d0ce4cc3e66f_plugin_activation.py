@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a plugin install is an INSTALL: its servers are enabled, verified and reported.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """d0ce4cc3e66f — a plugin install is an INSTALL: its servers are enabled, verified and reported.
 
 The measured failure this pins (Architect session, 2026-11-15): `plugin/chrome-devtools`

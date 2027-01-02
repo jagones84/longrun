@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the routing config is handed out as a copy and saved atomically (DR-N).) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """5ba48c04a2d5 — the routing config is handed out as a copy and saved atomically (DR-N).
 
 Two defects, one owner:

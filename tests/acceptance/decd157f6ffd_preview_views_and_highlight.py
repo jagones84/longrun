@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the preview window is expandable and paints each file type the standard way.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """decd157f6ffd — the preview window is expandable and paints each file type the standard way.
 
 Source (operator, 2026-11-14): *"the page is not expanible..i dont like how the

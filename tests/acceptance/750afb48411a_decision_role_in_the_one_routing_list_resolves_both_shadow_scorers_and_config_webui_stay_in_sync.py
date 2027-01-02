@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (decision role in the one routing list resolves both shadow scorers and config/webui stay in sync) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """750afb48411a — decision role in the one routing list resolves both shadow scorers and config/webui stay in sync
 
 WHY: the two Jev-pilot shadow scorers (tier choice, after-stage support)

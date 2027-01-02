@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the constellation draws the RELATIONS that exist, in the view you opened.) — pins wording/structure/call-shape in orbit; drift reddens it with the behaviour intact
 """6a27e04fbc69 — the constellation draws the RELATIONS that exist, in the view you opened.
 
 Operator: *"no vedo in constellation i jobs solo i tasks"*, then, looking at the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the themed <select> popup scrolls with a finger and no longer vanishes on) — pins wording/structure/call-shape in webui/filtersort.js; drift reddens it with the behaviour intact
 """593e79beaaa5 — the themed <select> popup scrolls with a finger and no longer vanishes on
 touch (round 184).
 

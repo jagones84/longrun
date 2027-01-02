@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a malformed job plan topology is validated and reported before scheduling) — pins wording/structure/call-shape in orchestrate, src/longrun/orchestrate; drift reddens it with the behaviour intact
 """cfa8c9aa04db — a malformed job plan topology is validated and reported before scheduling
 
 WHY: the coordinator DECLARES the order of its workers in prose ("(after AX)")

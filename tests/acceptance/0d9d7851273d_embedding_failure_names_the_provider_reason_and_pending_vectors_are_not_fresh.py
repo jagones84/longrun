@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (embedding failure names the provider reason and pending vectors are not fresh) — pins wording/structure/call-shape in memory; drift reddens it with the behaviour intact
 """0d9d7851273d — embedding failure names the provider reason and pending vectors are not fresh
 
 WHY (measured 2026-12-09, live panel): the workspace had 7,989 chunks, 3,179

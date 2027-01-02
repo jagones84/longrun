@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the job-completion notice is machine-authored, chip-able, coalesced.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """49bbed3b1bbc — the job-completion notice is machine-authored, chip-able, coalesced.
 
 WHY (measured 2026-12-09, operator screenshot: a harness notice rendered as HIS OWN

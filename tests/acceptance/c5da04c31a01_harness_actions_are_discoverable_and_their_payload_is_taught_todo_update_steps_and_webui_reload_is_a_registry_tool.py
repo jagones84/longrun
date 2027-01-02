@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (harness actions are discoverable and their payload is taught) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """c5da04c31a01 — harness actions are discoverable and their payload is taught
 (2026-12-13).
 

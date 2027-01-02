@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (janitor title is `Janitor (autofix)`; a legacy title repaired once.) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """db149a6faacd — janitor title is `Janitor (autofix)`; a legacy title repaired once.
 
 Operator (2026-12-17): "you shall rename yourself in all codebase Janitor (autofix)".

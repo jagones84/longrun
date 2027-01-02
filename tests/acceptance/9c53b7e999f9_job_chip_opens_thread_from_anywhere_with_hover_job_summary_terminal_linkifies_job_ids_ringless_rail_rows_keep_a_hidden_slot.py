@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (job links open the thread from anywhere; hover shows the job.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """9c53b7e999f9 — job links open the thread from anywhere; hover shows the job.
 
 WHY: (1) a hyperlinked J-id must open the job panel wherever it appears — a

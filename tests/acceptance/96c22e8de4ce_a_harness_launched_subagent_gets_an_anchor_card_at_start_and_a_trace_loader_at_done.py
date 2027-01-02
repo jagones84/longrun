@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a harness-launched subagent gets an anchor card at start) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """96c22e8de4ce — a harness-launched subagent gets an anchor card at start
 
 WHY (operator 2026-12-13: see the child MID-through, inputs before outputs):

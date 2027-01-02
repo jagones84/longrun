@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (context breakdown per-item tokens, sorted by impact.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """e6cce48e8631 — context breakdown per-item tokens, sorted by impact.
 
 WHY: the operator's screenshot (2026-12-16) showed the WebUI Context panel

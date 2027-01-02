@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — source-text contract (rewind must restore the REAL todo list (JAG-431).) — pins wording/structure/call-shape in memory; drift reddens it with the behaviour intact
 """34492eb1548f — rewind must restore the REAL todo list (JAG-431).
 
 The live todo list is the per-SESSION task graph (`longrun.plan.taskgraph` →

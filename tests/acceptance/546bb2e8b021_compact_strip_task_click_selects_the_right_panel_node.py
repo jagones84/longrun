@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (compact strip task click selects the right panel node) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """546bb2e8b021 — compact strip task click selects the right panel node
 
 MEASURED (operator, 2026-12-14, Chrome DevTools against the live server): clicking a

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`self.trace` tells the truth about loops and about its own cost.) — pins wording/structure/call-shape in tools; drift reddens it with the behaviour intact
 """b725eda48a8d — `self.trace` tells the truth about loops and about its own cost.
 
 Found while MONITORING a live session (operator request 2026-11-02: watch the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the 'worked for' turn timer stays continuous across a service restart) — pins wording/structure/call-shape in agent, core, src/longrun/agent; drift reddens it with the behaviour intact
 """7acf4339b841 — the 'worked for' turn timer stays continuous across a service restart
 
 WHY (operator, 2026-12-26): *"The turn time is not continuous, it resets at

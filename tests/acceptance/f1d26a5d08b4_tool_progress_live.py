@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a tool call IN FLIGHT is visible and heartbeated.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """f1d26a5d08b4 — a tool call IN FLIGHT is visible and heartbeated.
 
 Deterministic — no model, no server, no network. Regression for the

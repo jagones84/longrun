@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the trace-store deny covers the PYTHON spelling too.) — pins wording/structure/call-shape in tools; drift reddens it with the behaviour intact
 """4ec0e175d55a — the trace-store deny covers the PYTHON spelling too.
 
 Rounds 2–3 denied the run/transcript/event/held-out store through `fs.*` and

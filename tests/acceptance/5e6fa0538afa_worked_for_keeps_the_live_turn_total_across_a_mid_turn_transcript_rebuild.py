@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ('worked for' keeps the LIVE turn's total across a mid-turn rebuild) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """5e6fa0538afa — 'worked for' keeps the LIVE turn's total across a mid-turn rebuild
 
 WHY (operator, 2026-12-16): *"il worked for è rotto: non si resetta mentre live in

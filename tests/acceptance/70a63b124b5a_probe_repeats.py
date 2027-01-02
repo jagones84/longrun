@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the matched-run probe compares TWO repeated trials by default, not one.) — pins wording/structure/call-shape in harness; drift reddens it with the behaviour intact
 """70a63b124b5a — the matched-run probe compares TWO repeated trials by default, not one.
 
 Evidence for the need (2026-11-04): `harness/execution/whole.py` shipped `"repeats": 1` and

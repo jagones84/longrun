@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the diagnostics badge EXPLAINS itself.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """ffef39d4246d — the diagnostics badge EXPLAINS itself.
 
 2027-01-01 (operator mandate): the badge in the top bar showed a mute "1 issue"

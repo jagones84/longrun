@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (context inspector itemized lists sum exactly to their category slice for web rules files skills) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """1c3b254d6191 — context inspector itemized lists sum exactly to their category slice for web rules files skills other
 
 WHY: the operator's screenshot (2026-12-20, session architect, total 164k)

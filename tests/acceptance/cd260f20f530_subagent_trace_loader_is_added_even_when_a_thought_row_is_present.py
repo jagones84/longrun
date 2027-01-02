@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (subagent trace loader is added even when a thought row is present) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """cd260f20f530 — subagent trace loader is added even when a thought row is present
 
 WHY (operator 2026-12-13, measured regression from the one-thread-style merge):
