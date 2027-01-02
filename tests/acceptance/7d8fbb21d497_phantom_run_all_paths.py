@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — text-freeze: exact turn_begin/turn_end call shape in server/httpapi source (C2/C3) — a signature change reddens it with behaviour intact
 """7d8fbb21d497 — EVERY turn entry point must register its "running" signal (JAG-325).
 
 Follow-up to the SEVERE phantom-run finding (JAG-323). JAG-323 fixed the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — text-freeze: sessions action enum exact set (A4) — a new deliberate action reddens it until re-pinned
 """8d3ed365012b — the coordinator can INSPECT other sessions (the missing eye).
 
 SEVERE finding: told "coder 1 is failing a lot, understand why and help him",

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — enumeration-ratchet: slash catalogue ids pinned as an exact list — a new deliberate built-in reddens it until re-pinned
 """a81b48468504 (RED) — ONE `/` catalogue: built-ins, user commands, plugins, docs paths.
 
 The composer menu used to be a hardcoded JavaScript array with three rows, and a
