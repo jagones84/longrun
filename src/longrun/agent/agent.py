@@ -6715,7 +6715,7 @@ def _image_content_blocks(text, paths):
     return blocks
 
 
-def _vision_surrogate(paths):
+def _vision_surrogate(paths, with_reason=False):
     """Machine captions for `paths` from the CONFIGURED vision model, or None.
 
     A session whose model cannot read pixels must still be USABLE, not merely
@@ -6726,24 +6726,53 @@ def _vision_surrogate(paths):
     `image_caption_model`) for a factual description plus a verbatim transcription
     of the visible text, and hands that TEXT to the turn. No model is hardcoded:
     with nothing configured this returns None and the caller warns instead.
+
+    `with_reason=True` returns `(captions, reason)`: `reason` is "" when there is
+    nothing to blame (no surrogate configured) and names the REAL cause when a
+    configured surrogate failed (HTTP status, timeout, empty answer). Without it
+    the notice claimed `routing.vision_model` was empty while it was pinned —
+    autodebug 20270101-1712 filed a wrong cause and kept re-filing.
     """
+    def _done(caps, why):
+        return (caps, why) if with_reason else caps
     try:
         from longrun.model import routing as _routing
         from longrun.model import vision as _vision
         ref = _routing.vision_model()
-    except Exception:  # noqa: BLE001 — vision is optional, never a failure
-        return None
+    except Exception as exc:  # noqa: BLE001 — vision is optional, never a failure
+        return _done(None, "the vision surrogate could not be resolved: %s" % (exc,))
     if not ref:
-        return None
-    out = []
+        return _done(None, "")
+    out, why = [], ""
     for p in paths:
         try:
-            cap = str(_vision.caption(p, ref) or "").strip()
-        except Exception:  # noqa: BLE001 — a caption is an enhancement
-            cap = ""
+            cap, why_one = _vision.caption_ex(p, ref)
+            cap = str(cap or "").strip()
+        except Exception as exc:  # noqa: BLE001 — a caption is an enhancement
+            cap, why_one = "", "the caption call raised: %s" % (exc,)
         if cap:
             out.append((p, cap))
-    return out or None
+        elif why_one and not why:
+            why = why_one
+    if out:
+        return _done(out, "")
+    return _done(None, "the configured vision surrogate %r FAILED: %s"
+                 % (ref, why or "no reason reported"))
+
+
+def _surrogate_with_reason(paths):
+    """`(captions, reason)` from `_vision_surrogate`, honouring a monkeypatch.
+
+    A test or a Matrix overlay may replace `_vision_surrogate` with a ONE-arg
+    callable; that shape still works and reports no reason (the generic notice).
+    """
+    try:
+        got = _vision_surrogate(paths, with_reason=True)
+    except TypeError:
+        return _vision_surrogate(paths), ""
+    if isinstance(got, tuple) and len(got) == 2:
+        return got
+    return got, ""
 
 
 #: (session, image set, reason) already announced — one notice per distinct
@@ -6751,7 +6780,8 @@ def _vision_surrogate(paths):
 _VISION_NOTIFIED = set()
 
 
-def _vision_notice(sess, paths, model_ref, why, autodebug=True):
+def _vision_notice(sess, paths, model_ref, why, autodebug=True, cause=None,
+                   fix_dir=None):
     """Harness-side, deterministic observability for image attachments.
 
     The harness OBSERVES an outcome the operator can act on, instead of trusting
@@ -6796,10 +6826,11 @@ def _vision_notice(sess, paths, model_ref, why, autodebug=True):
             % (model_ref or "?", ", ".join(paths)[:300], why),
             "The agent reasons about images it never saw and the operator learns "
             "it only from the chat text — a silent degradation.",
-            "The session model is not vision-capable and no vision surrogate is "
-            "configured (`routing.vision_model` empty).",
-            "Pin a `vision` role in config/routing.yaml (or config/index.yaml "
-            "image_caption_model) so the harness can caption attachments instead.",
+            cause or ("The session model is not vision-capable and no vision "
+                      "surrogate is configured (`routing.vision_model` empty)."),
+            fix_dir or ("Pin a `vision` role in config/routing.yaml (or config/index.yaml "
+                        "image_caption_model) so the harness can caption attachments "
+                        "instead."),
             "assemble_turn/_inject_vision_blocks",
             failure_mode="incomplete_verification")
     except Exception:  # noqa: BLE001 — registering must never break a turn
@@ -6869,7 +6900,7 @@ def _vision_delivery(paths, model, sess=None):
     except Exception:  # noqa: BLE001 — never block a turn on vision detection
         eff_model, can_see = model, False
     if not can_see:
-        sur = _vision_surrogate(paths)
+        sur, sur_why = _surrogate_with_reason(paths)
         if sur:
             body = "\n".join(
                 "--- image %d: %s (machine caption — not pixels) ---\n%s"
@@ -6888,6 +6919,24 @@ def _vision_delivery(paths, model, sess=None):
         # "non ho capacità vision, mmproj va configurato" invented a cause). The image
         # stays a path the model cannot read; the note makes that explicit and the
         # model stops pretending.
+        if sur_why:
+            # A surrogate IS configured and it FAILED: say which, never blame an
+            # empty config (autodebug 20270101-1712 recorded the wrong cause).
+            _vision_notice(
+                sess, paths, eff_model,
+                "the vision surrogate failed (%s)" % sur_why,
+                cause=("The session model is not vision-capable and the configured "
+                       "vision surrogate failed: %s" % sur_why),
+                fix_dir=("Fix the vision provider (quota, key, endpoint, timeout) so "
+                         "the surrogate can describe attachments again."))
+            return [], ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "
+                        "deliver image pixels to this session's model (`%s` is not marked "
+                        "vision-capable) AND the configured vision surrogate could not "
+                        "describe them: %s. You CANNOT see these images — say so plainly and "
+                        "never invent a description. Do NOT search the knowledge base for "
+                        "their text and do NOT run OCR/shell tools on them: the harness does "
+                        "not index images and any OCR guess would be a fabrication."
+                        % (len(paths), eff_model or "?", sur_why))
         _vision_notice(sess, paths, eff_model,
                        "no vision-capable model and no vision surrogate configured")
         return [], ("\n\n[harness] %d image attachment(s) detected, but the harness cannot "

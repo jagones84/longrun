@@ -61,14 +61,20 @@ def run(artifacts, image, note="", data_dir=None, viewer=""):
         return None, ("--image <render.png> is required: the gate needs an actual "
                       "rendered image that a vision model can look at.")
     from longrun.model import vision
-    caption = ""
+    caption, why = "", ""
     try:
-        caption = str(vision.caption(image, ref) or "").strip()
-    except Exception:  # noqa: BLE001 — reported, never raised
-        caption = ""
+        caption, why = vision.caption_ex(image, ref)
+        caption = str(caption or "").strip()
+    except Exception as exc:  # noqa: BLE001 — reported, never raised
+        caption, why = "", "the caption call raised: %s" % (exc,)
     if not caption:
-        return None, ("the vision model %r returned no description for %s — the "
-                      "render was NOT verified" % (ref, image))
+        # 2027-01-01 (autodebug 20270101-1220): the old message blamed the model
+        # for "no description" while the real cause (HTTP 500, timeout, empty
+        # answer, no endpoint) was swallowed — the gate's own remedy was a dead
+        # end. Name WHICH.
+        return None, ("the vision model %r could not describe %s: %s — the "
+                      "render was NOT verified"
+                      % (ref, image, why or "no reason reported"))
     row = vg.record(art, viewer=ref, note=(note + "\n" + caption).strip(),
                     image=image, data_dir=data_dir)
     return row, None

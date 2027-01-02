@@ -8,12 +8,17 @@ OpenAI-compatible vision model, this module asks it for a factual description
 indexes that caption next to the OCR text.
 
 Optional by design: an empty model ref, a missing key or any provider error
-returns ``None`` and the caller keeps the OCR text.
+returns ``None`` and the caller keeps the OCR text. ``caption_ex`` returns the
+SAME text plus the REASON when there is none — a caller that has to explain a
+missing caption (`visual_verify`, the attachment notice) must name the real
+cause instead of blaming "no description".
 """
 import base64
 import json
 import mimetypes
 import os
+import socket
+import urllib.error
 import urllib.request
 
 PROMPT = (
@@ -41,45 +46,83 @@ def _caption_max_tokens():
         return 1200
 
 
-def caption(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=None):
-    """A vision-model description of ``path`` (or None). Never raises."""
-    if not model or not path or not os.path.isfile(path):
-        return None
+def caption_ex(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=None):
+    """`(text, reason)` for `path` — `reason` is "" on success, else WHY not.
+
+    Never raises: a caption is an enhancement, never a failure. `caption()` used
+    to swallow EVERY cause into a bare None, so a caller could not tell "no image
+    support" from "the provider refused / timed out / answered nothing" —
+    `visual_verify` then reported a caption that never came, and the attachment
+    notice claimed an empty `routing.vision_model` that WAS configured.
+    """
+    if not model:
+        return None, "no vision model configured (empty model ref)"
+    if not path or not os.path.isfile(path):
+        return None, "unreadable: no such file %r" % (path,)
     if max_tokens is None:
         max_tokens = _caption_max_tokens()
     try:
-        if os.path.getsize(path) > max_bytes:
-            return None
+        size = os.path.getsize(path)
+        if size > max_bytes:
+            return None, ("image too large: %d bytes over the %d byte cap"
+                          % (size, max_bytes))
         mime = mimetypes.guess_type(path)[0] or "image/png"
         if not mime.startswith("image/"):
-            return None
+            return None, "not an image: %s" % (mime,)
         with open(path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
+    except Exception as exc:  # noqa: BLE001 — an unreadable file is a reason
+        return None, "unreadable: %s" % (exc,)
+    try:
         from longrun.model import providers
         ep = providers.endpoint(model)
-        if not ep:
-            return None
-        url, headers, mid = ep
-        body = {
-            "model": mid,
-            "messages": [{"role": "user", "content": [
-                {"type": "text", "text": PROMPT},
-                {"type": "image_url",
-                 "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}},
-            ]}],
-            "max_tokens": max_tokens,
-            "temperature": 0.1,
-        }
-        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
-                                     headers=headers, method="POST")
+    except Exception as exc:  # noqa: BLE001 — reported, never raised
+        return None, "provider lookup failed: %s" % (exc,)
+    if not ep:
+        return None, ("no endpoint for model %r (not in config/providers.yaml)"
+                      % (model,))
+    url, headers, mid = ep
+    body = {
+        "model": mid,
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": PROMPT},
+            {"type": "image_url",
+             "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}},
+        ]}],
+        "max_tokens": max_tokens,
+        "temperature": 0.1,
+    }
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                 headers=headers, method="POST")
+    try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8", "replace"))
-        choices = data.get("choices") or []
-        msg = (choices[0] or {}).get("message") or {} if choices else {}
-        text = msg.get("content")
-        if isinstance(text, list):  # some providers return content blocks
-            text = " ".join(str(b.get("text") or "") for b in text
-                            if isinstance(b, dict))
-        return str(text or "").strip() or None
-    except Exception:  # noqa: BLE001 — a caption is an enhancement, never a failure
-        return None
+            raw = resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return None, ("the provider answered HTTP %s %s"
+                      % (exc.code, exc.reason or ""))
+    except (socket.timeout, TimeoutError):
+        return None, "the provider timed out after %ss" % (timeout,)
+    except urllib.error.URLError as exc:
+        return None, "the provider is unreachable: %s" % (exc.reason,)
+    except Exception as exc:  # noqa: BLE001 — a provider error is a reason
+        return None, "the provider call failed: %s" % (exc,)
+    try:
+        data = json.loads(raw)
+    except Exception as exc:  # noqa: BLE001 — a malformed answer is a reason
+        return None, "unreadable provider response: %s" % (exc,)
+    choices = data.get("choices") or []
+    msg = (choices[0] or {}).get("message") or {} if choices else {}
+    text = msg.get("content")
+    if isinstance(text, list):  # some providers return content blocks
+        text = " ".join(str(b.get("text") or "") for b in text
+                        if isinstance(b, dict))
+    text = str(text or "").strip()
+    if not text:
+        return None, "the provider returned an empty response"
+    return text, ""
+
+
+def caption(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=None):
+    """A vision-model description of ``path`` (or None). Never raises."""
+    return caption_ex(path, model, timeout=timeout, max_bytes=max_bytes,
+                      max_tokens=max_tokens)[0]
