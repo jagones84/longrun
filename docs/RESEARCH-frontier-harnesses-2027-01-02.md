@@ -7,8 +7,9 @@ authorised; the operator may merge.**
 
 This report owns the **Longrun verdicts** and the change log of this worktree.
 The **source synthesis and retrieval trail** live in the research archive, one
-copy only:
-`/home/jagones/Repositories/MyRepos/Reserach/.agent/cycles/2027-01-02_longrun-harness-frontier/`.
+copy only: the Research archive's cycle folder
+`.agent/cycles/2027-01-02_longrun-harness-frontier/` (its root is the archive
+repo, sources registered there as `S-2027-01-02-001..006` in `SOURCES.md`).
 
 ## 0. Purpose test
 
@@ -52,7 +53,7 @@ Verified against the worktree source, not from memory.
 
 | # | Axis | Longrun before | Status after this worktree |
 |---|---|---|---|
-| 1 | Tool-definition drift / rug pull (OWASP MCP03) | **MISSING**: `tools/registry.py:3938` fetches external MCP tools lazily and resolves their schema on demand, but nothing fingerprints a definition at approval time or diffs a later inventory against it — a changed description/schema/annotation is invisible. | **CLOSED** — `harness/checks/tool_definition_drift.py`, pin `b41777232220`, route `forge tool-definition-drift`. |
+| 1 | Tool-definition drift / rug pull (OWASP MCP03) | **MISSING**: `tools/registry.py:3938` fetches external MCP tools lazily and resolves their schema on demand, but nothing fingerprints a definition at approval time or diffs a later inventory against it — a changed description/schema/annotation is invisible. | **CLOSED (report-only gate)** — `harness/checks/tool_definition_drift.py`, pin `b41777232220`, route `forge tool-definition-drift`. The gate detects and reports; it does not yet pin at approval or quarantine drift in the live registry path (open item, §5). |
 | 2 | OWASP MCP01 secret exposure | **DONE** — `harness/checks/transcript_privacy.py`, `privacy_audit.py`, `privacy_memory.py`, `exfil_defense.py` already occupy the secret-exposure surface. | **DONE** — no change (a fourth checker would be a second truth). |
 | 3 | OWASP MCP02 scope creep | **PARTIAL** — system-level privilege escalation is formalised (`harness/checks/principals.py`, Conflux, arXiv:2611.08768); MCP-scope-specific creep has no local data model. | **PARK** — reopen with a scope-grant ledger. |
 | 4 | IETF execution finality | **PARTIAL** — effect classification and approval/reversibility gates exist (`harness/effect_state.py`, `effect_types.py`, `effect_recovery.py`; `harness/checks/approval_audit.py`, `autonomy.py`, `reversibility.py`); the drafts' single-use authority bound to one exact action is protocol-level. | **PARK** — operator call. |
@@ -82,3 +83,25 @@ different concept).
 - [IETF draft-das-agent-security-finality-00](https://datatracker.ietf.org/doc/draft-das-agent-security-finality/) — Execution Finality Architecture: "Beyond AI Guardrails and Zero Trust".
 - [The next evolution of the Agents SDK — OpenAI](https://openai.com/index/the-next-evolution-of-the-agents-sdk/) — configurable memory, sandbox-aware orchestration, Codex-like filesystem tools, route subagents to isolated environments, parallelise across containers, code mode and subagents.
 - [awesome-agent-harness — Picrew](https://github.com/Picrew/awesome-agent-harness) — the harness landscape used as the B0 checklist.
+
+## 5. Follow-up — evolve.review fixes (2027-01-02)
+
+The merged diff was reviewed (`evolve.review`, scope `613b804..e2b1baa`): 0
+critical, 3 warnings, 6 suggestions. Applied in worktree
+`evo/autosession-reviewfixes-2027-01-02`:
+
+- the fingerprint is deterministic for non-JSON shapes — set iteration order
+  and an object's memory address no longer read as false drift (proven: a
+  string-set value hashed differently per `PYTHONHASHSEED`);
+- the recursive text scan is cycle- and depth-safe — a self-referential or very
+  deep row no longer raises, honouring the never-raises contract;
+- a type-only change (`1` vs `True`, `1` vs `1.0`) is named in the facet list
+  instead of drifting with an empty one;
+- the archive path is no longer host-absolute, and axis 1 is stated honestly as
+  a report-only gate.
+
+Open item kept deliberately, not fixed: wiring the gate into the live MCP
+fetch/approval path (pin at approval, quarantine on drift). That needs an
+app-side consumer and is out of scope for a pure `harness/checks/` module
+(ADR-0003), so it stays a finding rather than a silent behaviour change.
+
