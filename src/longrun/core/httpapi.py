@@ -487,6 +487,14 @@ def _history_window(sess, limit):
         ui_from = max(0, int(sess.get("ui_from") or 0))
     except (TypeError, ValueError):
         ui_from = 0
+    if ui_from > len(msgs):
+        # 2027-01-02 (the Architect thread that rendered only its live
+        # tail): a cutoff PAST THE END of this transcript was set against
+        # a previous one — the wipe that emptied that transcript left the
+        # cutoff behind (wipe_transcript now pops it; this guards any
+        # session already poisoned). A display cutoff fails VISIBLE:
+        # hide nothing rather than hide everything, forever.
+        ui_from = 0
     vis = [i for i, m in enumerate(msgs)
            if isinstance(m, dict) and not m.get("internal") and i >= ui_from]
     keep = vis[-limit:] if limit < len(vis) else vis

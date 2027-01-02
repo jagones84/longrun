@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=1c0f220184caea2f8a026e5f28f374ae62526b698cd37986bd0a7b3e0c7272a1 checks=16 justification: D3 semantics changed by the ui_from-wipe fix (pin edf05cde9c8d): a cutoff past the transcript end is a dead transcripts cutoff and is now ignored (fail visible) instead of clamping to hide-all — the clamp hid the operators live Architect thread forever on 2027-01-02 (ui_from=546 over 112 messages). The original guarantee (offset never out of range) is preserved and still asserted.
 """7c1d0e5a9b34 — `sessions.thread_hide`: a DISPLAY cutoff hides the chat, not the context.
 
 WHY (operator, 2027-01-01): "I can't see any chat thread in you, but you still have more
@@ -101,14 +102,23 @@ check("D2 a limited window inside the cutoff never renders a message before the 
       and [m["content"] for m in win_lim["messages"]] == ["second question", "second answer"],
       {k: win_lim.get(k) for k in ("offset", "total")})
 
-# D3 — a cutoff past the end of the transcript cannot emit an out-of-range offset
+# D3 — a cutoff past the end of the transcript is a DEAD transcript's cutoff.
+# It cannot have been set against THIS transcript (the only writer sets it to
+# len(messages) of its own moment; the transcript only shrinks via a wipe,
+# which now pops it — pin edf05cde9c8d). The 2027-01-01 clamp (offset = the
+# transcript length, render nothing) made that state hide a live thread
+# FOREVER — measured live 2027-01-02 on session architect (ui_from=546 over
+# 112 messages: the operator's new conversation was invisible). The cutoff is
+# therefore IGNORED (fail VISIBLE), and the original guarantee — the offset
+# is never out of range — still holds: it is 0.
 past = stores.load_session(SID)
 past["ui_from"] = 99
 stores.save_session(past)
 win_past = httpapi._history_window(stores.load_session(SID), 0)
-check("D3 a cutoff past the transcript clamps the offset to the transcript length",
-      win_past["offset"] == 4 and win_past["messages"] == [],
-      {k: win_past.get(k) for k in ("offset", "total")})
+check("D3 a cutoff past the transcript is ignored (fail visible), offset in range",
+      win_past["offset"] == 0 and len(win_past["messages"]) == 4
+      and win_past["ui_from"] == 0,
+      {k: win_past.get(k) for k in ("offset", "total", "ui_from")})
 
 # D4 — a corrupt ui_from is ignored, never an exception
 bad = stores.load_session(SID)

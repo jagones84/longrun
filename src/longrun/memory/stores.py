@@ -811,6 +811,16 @@ def wipe_transcript(sid, sess=None):
     # the transcript this wipe just deleted; left in the document it re-enters
     # restart-recovery's orphan scan as if a turn had died mid-flight.
     sess.pop("interrupted", None)
+    # 2027-01-02 (measured live, session architect): the DISPLAY cutoff is
+    # transcript-derived state too. `ui_from` (2027-01-01, the graphical
+    # thread hide) survived this wipe at 546 while the new transcript had
+    # 112 messages, so /api/history rendered NOTHING of the new thread —
+    # the operator watched a chat that "reset itself", showing only the
+    # live tail of the running turn. The cutoff dies with its transcript,
+    # like the meter below: a field that describes the transcript is
+    # enrolled in the wipe the day it is born, or it lies about the next
+    # one (pin edf05cde9c8d).
+    sess.pop("ui_from", None)
     forget_meter_state(sid, sess)
     return sess
 
