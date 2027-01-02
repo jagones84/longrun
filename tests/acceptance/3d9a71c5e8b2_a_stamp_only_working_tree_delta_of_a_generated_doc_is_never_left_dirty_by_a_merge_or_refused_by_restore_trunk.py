@@ -27,7 +27,13 @@ The contract this pin fixes:
   3. (b) `restore_trunk` accepts a stamp-only delta (restores it) and still
      REFUSES a real content change;
   4. (c) a stamp-only delta that is STAGED is not silently dropped by the
-     working-tree path, and a content change in the tree is still refused.
+     working-tree path, and a content change in the tree is still refused;
+  5. (d) a MIXED dirty set (stamp-only doc + a real edit) refuses the merge and
+     drops NOTHING — the drop is all-or-nothing and SCOPED to the validated
+     paths (`_drop_arch_refresh(paths)` never restores an unclassified doc);
+  6. (e) a STAGED change on ANOTHER generated doc refuses the merge and its
+     unique work survives in the index and on disk;
+  7. (f) a PAUSED merge (MERGE_HEAD) never takes the working-tree drop branch.
 
 Deterministic: throwaway `git init` repos under /tmp, no network, no model,
 no server. Scaffolding follows pin 91c5a0d17e42.
@@ -229,6 +235,71 @@ _write(repo, "src/longrun/m.py", "v=2\n")
 r3 = ev.restore_trunk("Experimental-Refactor")
 check("C1 a real edit to a source file is still REFUSED by restore_trunk",
       r3.get("ok") is False and "src/longrun/m.py" in (r3.get("refused") or []), r3)
+
+# ---- D: a MIXED dirty set is still refused, and NOTHING is dropped ----------
+repo = _mk_repo("mixed")
+_branch(repo, "stampmix", _add_pin)
+_env(repo)
+_inv = os.path.join(repo, INV)
+_head_blob = _git(repo, "show", "HEAD:" + INV).stdout
+_write(repo, INV, _head_blob.replace("commit=aaaa111", "commit=dddd444"))
+_write(repo, "src/longrun/m.py", "v=999\n")   # a REAL unique edit beside it
+out_d = ev.merge("stampmix")
+check("D1 a MIXED dirty set (stamp-only doc + a real source edit) is REFUSED",
+      out_d.get("ok") is False and "DIRTY" in str(out_d.get("error") or ""), out_d)
+check("D2 the real source edit SURVIVED the refusal (nothing dropped)",
+      "v=999" in open(os.path.join(repo, "src/longrun/m.py"),
+                      encoding="utf-8").read())
+check("D3 the stamp-only doc was NOT dropped either (all-or-nothing)",
+      "dddd444" in open(_inv, encoding="utf-8").read(), _porcelain(repo))
+_git(repo, "checkout", "--", INV)
+_git(repo, "checkout", "--", "src/longrun/m.py")
+
+# ---- E: a STAGED change on ANOTHER generated doc is never clobbered --------
+repo = _mk_repo("stagedother")
+_branch(repo, "stampso", _add_pin)
+_env(repo)
+_arch = os.path.join(repo, "docs", "ARCHITECTURE.md")
+_inv = os.path.join(repo, INV)
+_head_blob = _git(repo, "show", "HEAD:" + INV).stdout
+_write(repo, INV, _head_blob.replace("commit=aaaa111", "commit=eeee555"))
+_write(repo, "docs/ARCHITECTURE.md",
+       open(_arch, encoding="utf-8").read() + "\nUNIQUE STAGED WORK\n")
+_git(repo, "add", "--", "docs/ARCHITECTURE.md")
+out_e = ev.merge("stampso")
+check("E1 a staged change on another generated doc REFUSES the merge",
+      out_e.get("ok") is False and "DIRTY" in str(out_e.get("error") or ""), out_e)
+check("E2 the staged unique work is still in the index and on disk",
+      "UNIQUE STAGED WORK" in open(_arch, encoding="utf-8").read()
+      and "docs/ARCHITECTURE.md" in _git(repo, "diff", "--cached",
+                                          "--name-only").stdout,
+      _porcelain(repo))
+check("E3 the stamp-only doc was not dropped while another path was staged",
+      "eeee555" in open(_inv, encoding="utf-8").read(), _porcelain(repo))
+_git(repo, "reset", "-q", "HEAD", "--", "docs/ARCHITECTURE.md")
+_git(repo, "checkout", "--", "docs/ARCHITECTURE.md", INV)
+
+# ---- F: a PAUSED merge (MERGE_HEAD) never takes the working-tree drop path --
+repo = _mk_repo("paused")
+_branch(repo, "stamppause", _add_pin)
+_env(repo)
+_inv = os.path.join(repo, INV)
+_head_blob = _git(repo, "show", "HEAD:" + INV).stdout
+_write(repo, INV, _head_blob.replace("commit=aaaa111", "commit=ffff666"))
+# fake a paused merge: MERGE_HEAD present, the doc STAGED as the merge content
+_git(repo, "add", "--", INV)
+_git(repo, "update-ref", "MERGE_HEAD", "HEAD")
+out_f = ev.merge("stamppause")
+_git(repo, "update-ref", "-d", "MERGE_HEAD")
+# The invariant is that the WORKING-TREE drop branch is never taken while a
+# merge is paused (MERGE_HEAD present): a paused merge resumes its own staged
+# content, it must not have a generated doc restored under it.
+check("F1 a paused merge never takes the working-tree stamp-drop branch",
+      "arch_worktree_stamp_dropped" not in out_f, out_f)
+check("F2 the paused-merge path still reports a result (no crash)",
+      isinstance(out_f, dict) and "ok" in out_f, out_f)
+_git(repo, "reset", "-q", "HEAD", "--", INV)
+_git(repo, "checkout", "--", INV)
 
 import shutil as _shutil  # noqa: E402
 _shutil.rmtree(TMP, ignore_errors=True)

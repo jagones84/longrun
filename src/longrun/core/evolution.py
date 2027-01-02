@@ -2560,7 +2560,7 @@ def _arch_staged_now():
             if ln.strip() in gen]
 
 
-def _drop_arch_refresh():
+def _drop_arch_refresh(paths=None):
     """Undo a re-stamp that will NOT be committed, leaving the checkout CLEAN.
 
     `git checkout --` alone leaves the refresh STAGED (index vs HEAD dirty), so
@@ -2568,8 +2568,12 @@ def _drop_arch_refresh():
     defect this change removes. Handled ONE path at a time: a generated file the
     merge's HEAD does not track (a generator that ADDS a doc) would fail a whole
     combined pathspec and leave every other path dirty; it is deleted instead.
+
+    `paths` SCOPES the drop to the validated set. Without it every generated doc
+    is restored, which would clobber a staged or unstaged change on a path the
+    caller never classified (evolve.review 2027-01-02, critical).
     """
-    for rel in _arch_generated_paths():
+    for rel in (list(paths) if paths is not None else _arch_generated_paths()):
         if _git(["cat-file", "-e", "HEAD:%s" % rel])["ok"]:
             if not _git(["restore", "--staged", "--worktree", "--", rel])["ok"]:
                 _git(["checkout", "--", rel])
@@ -2627,7 +2631,7 @@ def _arch_staged_stamp_only():
     return True
 
 
-def _arch_stamp_only_worktree(rel, ref="HEAD"):
+def _arch_stamp_only_worktree(rel, ref="HEAD", index_ref=None):
     """True when the WORKING copy of `rel` differs from `ref:rel` only in stamps.
 
     2027-01-02 (autodebug 20270102-0455, repeat of 20261231-1705): the stamp-only
@@ -2640,10 +2644,12 @@ def _arch_stamp_only_worktree(rel, ref="HEAD"):
     """
     if rel not in set(_arch_generated_paths()):
         return False
-    # The INDEX must still equal `ref` for the path: a STAGED content change
-    # whose working copy happens to match `ref` is unique work, never a
-    # stamp-only leftover — dropping it would lose the change.
-    if not _git(["diff", "--cached", "--quiet", ref, "--", rel])["ok"]:
+    # The INDEX must still equal `index_ref` (default `ref`) for the path: a
+    # STAGED content change whose working copy happens to match `ref` is unique
+    # work, never a stamp-only leftover — dropping it would lose the change.
+    # `restore_trunk` passes index_ref="HEAD" because it restores to HEAD while
+    # comparing the working copy against the integration branch.
+    if not _git(["diff", "--cached", "--quiet", index_ref or ref, "--", rel])["ok"]:
         return False
     r = _git(["show", "%s:%s" % (ref, rel)])
     if not r["ok"]:
@@ -2821,7 +2827,9 @@ def merge(name, push=False):
     if dirty and not _merge_head:
         if all(_arch_stamp_only_worktree(p, "HEAD") for p in dirty):
             _wt_stamp_dropped = list(dirty)
-            _drop_arch_refresh()
+            # SCOPED to the validated paths: never restore a generated doc the
+            # caller did not classify (a staged change there is unique work).
+            _drop_arch_refresh(_wt_stamp_dropped)
             dirty = []
     if (dirty and not _paused_merge) or (_merge_head and _untracked):
         dirty = dirty + [u for u in _untracked if u not in dirty] if _merge_head else dirty
@@ -3504,7 +3512,7 @@ def restore_trunk(branch=None):
             # already classifies it that way with `_stamp_normalised`, so
             # restore_trunk must not call it UNIQUE edits and deadlock the
             # round. A real content change is still refused below.
-            same = _arch_stamp_only_worktree(p, base)
+            same = _arch_stamp_only_worktree(p, base, index_ref="HEAD")
         if not same:
             refused.append(p)
             continue
