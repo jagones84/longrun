@@ -523,6 +523,23 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
   const _afterSteer = _steered ? _raw.slice(_STEER_PFX.length) : _raw;
   if (role === "user" && _afterSteer.startsWith(_HM)) {
     const body = _afterSteer.slice(_HM.length);
+    // 2027-01-02 (operator: "raggruppa anche i round da inject"): a harness
+    // delivery that STARTS a turn — it carries a recorded sender (remains,
+    // internal, a peer) and is not a steer — opens its own Turn.N group,
+    // exactly like an operator request. The ledger (threads._feed) already
+    // opens a turn group for the same delivery; only this painter
+    // dissented, so a resident session driven by injects (Janitor: 3
+    // operator messages in 470) rendered as ONE flat wall with no group
+    // headers. Sender-less harness rows (in-turn notices) and steers keep
+    // the old behaviour: they nest, they never open a group.
+    const _opensTurn = !!sender && !_steered;
+    const _place = (el) => {
+      if (!_opensTurn) { _logAppend(el); return; }
+      _setActiveNodeId(null); _setActiveScope(null);
+      _turnGroupClose(); _turnGroupAppend(el, chapter);
+      if (rawText != null && _turnStart(el)) _turnGroupAppendWithTurn();
+      buildDotRail();
+    };
     // 2026-12-13 (operator: an AgentCall completion renders as three one-word
     // columns): a LONG job notice (the FINISHED/ENDED banner, ~500 chars + job
     // chips) was stuffed into `.hnote` — a one-line flex ROW — so every text
@@ -534,7 +551,7 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
       if (card) {
         const _sum = card.querySelector(".hnote-job-h");
         if (_sum) _sum.appendChild(itemCopyBtn(() => body, "copy this harness message"));
-        _logAppend(card); _linkJobsIn(card); scroll(); return card;
+        _place(card); _linkJobsIn(card); scroll(); return card;
       }
     } catch (e) {}
     const n = document.createElement("div");
@@ -543,7 +560,7 @@ function who(role, text, ts, sender, subjob, chapter, senderSession, rawText) {
     const _hnoteText = (_steered ? "🎯" : "") + "⚙ " + body;
     n.textContent = _hnoteText;
     n.appendChild(itemCopyBtn(() => _hnoteText, "copy this harness message"));
-    _logAppend(n);
+    _place(n);
     _linkJobsIn(n);
     scroll();
     return n;
