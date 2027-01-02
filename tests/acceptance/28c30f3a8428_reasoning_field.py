@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# REPIN-LOG 2027-01-02 sha256=abdf228f75e891cc80ad34e17a7be5b943a6b693743068e7a7121399d8af7e1c checks=8 justification: autodebug 20270101-1508: the pin stubs the transport and calls the REAL router_stream, so it now declares rllm.stubbed_network() around its double; the offline guard refuses a completion, and no expectation changed
+# REPIN-LOG 2027-01-02 sha256=c84e725c2b4f5de8325d7cb31c8d4e6a40aa8eedbf9b6ba2575371e52f01f247 checks=8 justification: 28c30f3a8428: declares its transport double with stubbed_network() (entered and closed) because it calls the REAL router_stream; expectations unchanged
 """28c30f3a8428 — the reasoning delta has no single field name across providers (JAG-383).
 
 llama.cpp / vLLM (OpenAI-compatible) stream reasoning in `delta.reasoning_content`,
@@ -27,7 +27,7 @@ for d in ("cfg", "sessions"):
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.model import rllm  # noqa: E402
-# 2027-01-02 (autodebug 20270101-1508): this pin REPLACES the transport
+# 2027-01-02 (autodebug 20270101-1508): 28c30f3a8428 replaces the transport
 # (`_open_with_retry`) and calls the REAL `router_stream`, so it declares the
 # double explicitly — LONGRUN_OFFLINE forbids a SOCKET, not a stub.
 _stub_net = rllm.stubbed_network()
@@ -140,6 +140,7 @@ finally:
     for k, v in _orig.items():
         setattr(rllm, k, v)
 
+_stub_net.__exit__(None, None, None)
 print("---")
 ok = sum(results)
 print("%d/%d PASS" % (ok, len(results)))

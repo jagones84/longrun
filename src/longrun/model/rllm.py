@@ -1648,9 +1648,10 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
     chat path can keep the wide 16k budget. None falls back to MAX_TOKENS.
     """
     # OFFLINE (20270101-1508): under `LONGRUN_OFFLINE=1` with no declared double
-    # this REFUSES (no socket, no model). One check covers BOTH the streaming
-    # request and the non-streaming fallback below, so a deterministic pin can
-    # never reach a real model through either path.
+    # this REFUSES (no socket, no model). The check sits ABOVE both the
+    # streaming request and the non-streaming fallback below, so neither path
+    # can be reached offline; the tagged error is a fatal one (classify_retry
+    # returns 0 retries), never a provider failure to walk the chain for.
     if _offline():
         raise OfflineModelCall(
             "offline: no model call — `router_stream` refuses while "

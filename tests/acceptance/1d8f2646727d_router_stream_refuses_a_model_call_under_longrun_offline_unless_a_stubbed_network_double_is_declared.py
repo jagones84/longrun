@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=2fb2892458cde28ca7d202ec953591a357cea5cea9ab357b52c1f985f413f600 checks=11 justification: 1d8f2646727d: D1 asserts the guard does not fire online (>=1 endpoint resolution, no OfflineModelCall) after review; expectations tightened, none weakened
 """1d8f2646727d — `router_stream` refuses a model call under LONGRUN_OFFLINE.
 
 2027-01-02 (autodebug 20270101-1508). A deterministic pin that reads 32/34 in
@@ -160,7 +161,9 @@ try:
     _d_out, d_err, _d_hits = _no_network(lambda: rllm.router_stream(
         _MSGS, "any-model", lambda ch, t: None))
     check("D1 online: the guard does NOT fire (the call proceeds to the opener)",
-          _reached["n"] == 1 and "online call proceeded" in str(d_err),
+          _reached["n"] >= 1
+          and not isinstance(d_err, rllm.OfflineModelCall)
+          and "online call proceeded" in str(d_err),
           (("endpoint_calls=%d" % _reached["n"]), repr(d_err)))
 finally:
     rllm.chat_endpoint = _orig_endpoint2

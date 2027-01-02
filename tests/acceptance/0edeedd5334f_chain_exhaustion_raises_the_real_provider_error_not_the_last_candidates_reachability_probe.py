@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# REPIN-LOG 2027-01-02 sha256=aefa192cd0d6e4b683f779c99c28a350cc30ab90bbbf369d933a93c4ba6998de checks=8 justification: autodebug 20270101-1508: the pin stubs the transport and calls the REAL router_stream, so it now declares rllm.stubbed_network() around its double; the offline guard refuses a completion, and no expectation changed
+# REPIN-LOG 2027-01-02 sha256=254a490a010444316ad9a094693031dc6e4390d0361021b28c2f9f20361ec006 checks=8 justification: 0edeedd5334f: A5 calls the REAL router_stream, so the pin declares stubbed_network() (entered and closed); expectations unchanged
 """0edeedd5334f — chain exhaustion raises the REAL provider error, not the
 last candidate's reachability probe.
 
@@ -144,5 +144,7 @@ except urllib.error.URLError as e:
     check("A5 router_stream probe failure is tagged",
           getattr(e, "probe_unreachable", False) is True, str(e)[:80])
 
+# 0edeedd5334f closes the declared double (A1-A5 above ran inside it).
+_stub_net.__exit__(None, None, None)
 print("TOTAL %d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)
