@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every run is VISIBLE, and the rail counts what is in flight (JAG-479).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f9de68340d7a — every run is VISIBLE, and the rail counts what is in flight (JAG-479).
 
 Operator report (two parts):

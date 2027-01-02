@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (three WebUI surfaces the operator asked for (2026-11-20).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4665f22163ae — three WebUI surfaces the operator asked for (2026-11-20).
 
   1. An image the agent SHOWS is previewed INLINE as a medium box (not only a path

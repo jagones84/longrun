@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: create a worktree, and a held branch is never a dead end.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8d5d7cd9f736 — Source Control: create a worktree, and a held branch is never a dead end.
 
 Operator (2026-12-03), TRAE side by side: *"in repositories if i click on longrun i

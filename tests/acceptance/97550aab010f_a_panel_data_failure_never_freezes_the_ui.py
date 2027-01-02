@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a panel's data failure never freezes the UI.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """97550aab010f — a panel's data failure never freezes the UI.
 
 Source (operator, 2026-12-26): the WebUI sat frozen after the 13:56 service

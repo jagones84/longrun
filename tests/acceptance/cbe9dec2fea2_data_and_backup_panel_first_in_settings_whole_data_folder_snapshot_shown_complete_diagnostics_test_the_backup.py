@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (data and backup panel first in settings, whole data folder snapshot shown complete, diagnostics) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cbe9dec2fea2 — data and backup panel first in settings, whole data folder snapshot shown complete, diagnostics test the backup
 
 WHY: operator, 2026-12-13: "data & backup shall be the name of the panel and

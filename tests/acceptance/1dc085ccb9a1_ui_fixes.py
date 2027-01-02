@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (UI/config fixes (JAG-403 follow-up).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1dc085ccb9a1 — UI/config fixes (JAG-403 follow-up).
 
 Stdlib-only, deterministic. Covers the four points the user raised:

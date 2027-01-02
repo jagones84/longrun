@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a SCOPE is a view, not a filter over a second copy of the board.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a36188345680 — a SCOPE is a view, not a filter over a second copy of the board.
 
 Operator, on the Control deck: "se filtro per team mi appaiono altri team e blocchi

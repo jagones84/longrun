@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the WebUI performance work must stay shipped, not drift back.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """67117a9588a1 — the WebUI performance work must stay shipped, not drift back.
 
 WHY: 2026-12-08 the WebUI was optimized with measured wins (gzip −74%, HTTP/1.1

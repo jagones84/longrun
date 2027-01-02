@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a truncated child run is NOT a delivered result (one verdict, everywhere).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3e8386539bc2 — a truncated child run is NOT a delivered result (one verdict, everywhere).
 
 Live reproduction (2026-11-28, the session behind the operator's check): the durable

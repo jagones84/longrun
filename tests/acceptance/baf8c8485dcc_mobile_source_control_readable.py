@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Source Control panel at phone width: readable names, no chip painted) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """baf8c8485dcc — the Source Control panel at phone width: readable names, no chip painted
 past the edge, a subject that is never squeezed to `merg…`, and a hint that teaches
 the gesture the DEVICE can perform.

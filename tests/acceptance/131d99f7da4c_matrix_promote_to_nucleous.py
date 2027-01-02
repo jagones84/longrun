@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Deterministic Matrix -> Nucleous promotion, line-number diagnostics, mandatory test gate & check) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """131d99f7da4c — Deterministic Matrix -> Nucleous promotion, line-number diagnostics, mandatory test gate & checkbox-only policy."""
 import json
 import os

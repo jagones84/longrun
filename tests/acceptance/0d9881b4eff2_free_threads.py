@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ("turn" chat-thread groups (JAG-431g).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0d9881b4eff2 — "turn" chat-thread groups (JAG-431g).
 
 Between task groups a chat has "free" threads (a user turn + its answer). They are now

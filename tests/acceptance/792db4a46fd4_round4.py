@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (JAG-451 round 4: fs.read of large files, chapter [UNTITLED], sand-theme buttons.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """792db4a46fd4 — JAG-451 round 4: fs.read of large files, chapter [UNTITLED], sand-theme buttons.
 
 Three operator points, each pinned deterministically (no model, no network):

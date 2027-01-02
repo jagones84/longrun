@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (`[wN]` citations: assigned by the tool, resolved by the UI.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """805ce342bf6d — `[wN]` citations: assigned by the tool, resolved by the UI.
 
 The tool must emit ids in the observation it gives the model; the WebUI must

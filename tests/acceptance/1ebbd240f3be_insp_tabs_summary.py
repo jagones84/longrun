@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an ordered live SUMMARY beside each inspector tab (JAG-403g).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1ebbd240f3be — an ordered live SUMMARY beside each inspector tab (JAG-403g).
 
 Stdlib-only, deterministic, no browser. The RH inspector tabs now carry a one-line

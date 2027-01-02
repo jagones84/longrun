@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the GitLens-shaped REVIEW VIEW (per-commit checklist + Orient plan).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """edb5dddecbaa — the GitLens-shaped REVIEW VIEW (per-commit checklist + Orient plan).
 
 Operator (2026-12-06, GitLens screenshot): *"you did the review similar to gitlens?

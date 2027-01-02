@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a reply produced by a FALLBACK model must say so in that chat.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9846032572ac — a reply produced by a FALLBACK model must say so in that chat.
 
 Operator (2026-11-10): *"he reply came from a REMOTE model … not from local llama.cpp

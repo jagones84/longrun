@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — the AGENTS table gets the same explicit "go to chat session") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7af7bb90f2a8 (RED) — the AGENTS table gets the same explicit "go to chat session"
 button the JOBS list already has, reusing the deck's shared `onOpenAgent`
 callback (no duplicated open logic, JAG-335/484 precedent).

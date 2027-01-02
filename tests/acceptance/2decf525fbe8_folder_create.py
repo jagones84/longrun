@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every browser window in the app creates a folder, with ONE affordance.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2decf525fbe8 — every browser window in the app creates a folder, with ONE affordance.
 
 The folder picker (#dirPicker), the workspace FILE picker (#pickModal) and the

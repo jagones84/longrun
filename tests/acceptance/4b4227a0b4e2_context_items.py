@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Context-panel item breakdown (JAG-267).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4b4227a0b4e2 — Context-panel item breakdown (JAG-267).
 
 `context_items(session)` derives, from the session's RETAINED transcript only, the

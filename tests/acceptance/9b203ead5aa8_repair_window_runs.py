@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a repair is judged on the whole trace store, not only on sessions.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9b203ead5aa8 — a repair is judged on the whole trace store, not only on sessions.
 
 Round 39. Round 38 taught the register to name its two corpora, and exposed the

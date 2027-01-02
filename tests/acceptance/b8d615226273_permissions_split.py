@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Permissions is its own page; an always-ask rule survives FULL; the system) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b8d615226273 — Permissions is its own page; an always-ask rule survives FULL; the system
 agent can never park a HUMAN IN THE LOOP card (2026-11-05).
 

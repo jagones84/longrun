@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the ✨ control: ONE registry, ONE engine, the RIGHT context and model.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cff4ad764cb2 — the ✨ control: ONE registry, ONE engine, the RIGHT context and model.
 
 Operator request (2026-11-02, `.agent/docs/reference/USER_NOTES.md` §"LLM AUTO-EDIT"): an AI

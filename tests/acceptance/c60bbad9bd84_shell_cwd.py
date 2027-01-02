@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the `shell` tool honours an explicit working directory (JAG-386).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c60bbad9bd84 — the `shell` tool honours an explicit working directory (JAG-386).
 
 Reported: the model asked to run a command in a specific repo, but the command

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the HUMAN IN THE LOOP card carries the DECISION, not a generic form.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """759e45eb0259 — the HUMAN IN THE LOOP card carries the DECISION, not a generic form.
 
 Operator, 2026-11-11: *"quando esce la finestra human in the loop la domanda fatta

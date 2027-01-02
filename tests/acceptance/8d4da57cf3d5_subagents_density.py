@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings ▸ Subagents: no prose, the explanation is the hover.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8d4da57cf3d5 — Settings ▸ Subagents: no prose, the explanation is the hover.
 
 Operator, verbatim: "in menu subagents troppo scritte sui models e failover son

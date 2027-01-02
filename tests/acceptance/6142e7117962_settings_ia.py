@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings: one place per subject, prose in the tooltip, one type scale.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6142e7117962 — Settings: one place per subject, prose in the tooltip, one type scale.
 
 Operator, verbatim: "idagnostics mettilo on top", "che sta roba delle rules? ah

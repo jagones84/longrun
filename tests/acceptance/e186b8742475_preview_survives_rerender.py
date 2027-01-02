@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a requested preview must SURVIVE a re-render.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e186b8742475 — a requested preview must SURVIVE a re-render.
 
 The operator's report was the signature of this exact bug: "l'ho vista solo per

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Control deck fills the page, never pushes a panel past the right border,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b393ef4ac309 — the Control deck fills the page, never pushes a panel past the right border,
 and every row's actions live in ONE vertical ⋮ menu.
 

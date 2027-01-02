@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (queue really queues (and is visible), steer really steers.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3960d1e26b0e — queue really queues (and is visible), steer really steers.
 
 Operator (2026-11-21): *"queue message doesn't work, message is sent; steer interrupting

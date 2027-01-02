@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (fs.edit diffs resolve relative paths only when the journal is unambiguous.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6e9ee88ccea0 — fs.edit diffs resolve relative paths only when the journal is unambiguous."""
 
 import os

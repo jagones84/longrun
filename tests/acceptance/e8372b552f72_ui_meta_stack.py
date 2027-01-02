@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the status badge anchors the todo row; the IDs live UNDER it.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e8372b552f72 — the status badge anchors the todo row; the IDs live UNDER it.
 
 Operator report (mobile chat, then the RH Plan panel): "why not move the agent

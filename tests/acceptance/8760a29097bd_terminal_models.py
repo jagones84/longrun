@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (real terminal, model menu, browser copy-URLs, max-context + thinking effort.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8760a29097bd — real terminal, model menu, browser copy-URLs, max-context + thinking effort.
 
 Locks in JAG-281:

@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Plan ↔ constellation navigation (JAG-431r10).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a111e4cbd48e — Plan ↔ constellation navigation (JAG-431r10).
 
 Two directions the operator asked for, pinned deterministically:

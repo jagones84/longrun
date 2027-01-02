@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (self-evolve output must be VISIBLE and its refusals must not lie.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9b81cbe68049 — self-evolve output must be VISIBLE and its refusals must not lie.
 
 Found by driving the real WebUI:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (change REVIEW flow + compact rail buttons + chat timestamps (JAG-275).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b4d266f6a18e — change REVIEW flow + compact rail buttons + chat timestamps (JAG-275).
 
 (1) The edit journal now has a REVIEW flow: a change stays PENDING until the

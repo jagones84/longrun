@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the phone transcript keeps a phone gutter, not the desktop one (JAG-934).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d67539408c61 — the phone transcript keeps a phone gutter, not the desktop one (JAG-934).
 
 Operator, 2026-11-17: *"why in mobile format is all that empty space in the chat on

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an image URL must be promoted even when `marked` already linked it.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a99c39efdcb6 — an image URL must be promoted even when `marked` already linked it.
 
 The operator's report was exact: "non vedo l'immagine". A correct `_isImage` was

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (job lookup never misses on id shape; subjob is its own row.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """670b74bf0bd6 — job lookup never misses on id shape; subjob is its own row.
 
 b45a709c376e's bridge stripped the J before lookup while the registry is keyed "JN",

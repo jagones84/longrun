@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a phone in LANDSCAPE gives its room to the CHAT (RH-19).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4e5055978edd — a phone in LANDSCAPE gives its room to the CHAT (RH-19).
 
 Operator, verbatim: *"se metto il cellulare in orizzontale ruota lo schermo però in quel

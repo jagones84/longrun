@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a job's assign edge goes to its COORDINATOR only (JAG-328).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """140a0e40c9a8 — a job's assign edge goes to its COORDINATOR only (JAG-328).
 
 In the constellation, J7 was drawn with an assign arrow to EVERY member (J7 -> A8

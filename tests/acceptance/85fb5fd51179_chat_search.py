@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (current-chat search supports word globs, OR, and saved queries.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """85fb5fd51179 — current-chat search supports word globs, OR, and saved queries."""
 import os
 import re

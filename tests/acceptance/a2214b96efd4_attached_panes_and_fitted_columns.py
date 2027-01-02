@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (panes are ONE continuous surface, the ROLE.md pencil lives in the row's ⋮) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a2214b96efd4 — panes are ONE continuous surface, the ROLE.md pencil lives in the row's ⋮
 menu, the two prompt marks are glyphs on the row's second line, and the Model column
 is as wide as the refs it shows.

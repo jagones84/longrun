@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: the graph survives a PHONE (ref chips + merge lanes).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e6c1653c85ca — Source Control: the graph survives a PHONE (ref chips + merge lanes).
 
 Operator, 2026-12-05, phone screenshot (390px wide): *"ma guarda lo screenshot perché

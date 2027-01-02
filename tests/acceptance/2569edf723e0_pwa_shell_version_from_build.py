@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the PWA shell cache can never go stale again (2026-11-24).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2569edf723e0 — the PWA shell cache can never go stale again (2026-11-24).
 
 Operator, verbatim: *"Again stale pwa ...fix forever please"*.

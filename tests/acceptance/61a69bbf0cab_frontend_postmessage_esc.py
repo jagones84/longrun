@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (two frontend fixes from the 2026-11-27 audit (CodeQL JS).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """61a69bbf0cab — two frontend fixes from the 2026-11-27 audit (CodeQL JS).
 
   A  `editor.js` `esc()` escaped `&`, `<`, `>` but not `"`/`'`, yet it is used

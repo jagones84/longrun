@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (per-turn header, activity tally, Sources block, retry.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a6a5f3eee15a — per-turn header, activity tally, Sources block, retry.
 
 Static source pins: the turn header must be created at the first work item of a

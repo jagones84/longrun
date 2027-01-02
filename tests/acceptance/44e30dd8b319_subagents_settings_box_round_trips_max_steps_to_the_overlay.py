@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Subagents panel round-trips max_per_run/max_steps, and its) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """44e30dd8b319 — the Subagents panel round-trips max_per_run/max_steps, and its
 static defaults never drift from the shipped config
 

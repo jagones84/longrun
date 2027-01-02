@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (LH rail organisation, justification under every todo, org-depth jobs.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1ff7d486083f — LH rail organisation, justification under every todo, org-depth jobs.
 
 Six operator items in one deterministic test (no server, no model, no network):

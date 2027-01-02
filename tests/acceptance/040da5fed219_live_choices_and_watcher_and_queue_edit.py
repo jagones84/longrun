@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (three operator-reported defects (2026-11-02).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """040da5fed219 — three operator-reported defects (2026-11-02).
 
 1. "why doesn't automatic codebase indexing work?" — the background indexer was

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (external sources: every file type, real URLs, hybrid retrieval (JAG-490).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d0cc67261507 — external sources: every file type, real URLs, hybrid retrieval (JAG-490).
 
 Audit found four broken paths in the knowledge pipeline:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the diff window header bar stays ONE row; its file name truncates.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5d658252ea15 — the diff window header bar stays ONE row; its file name truncates.
 
 Operator: *"Clicking on write in the chat thread, I got this problem graphical

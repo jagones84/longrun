@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the same tool failing with the same error signature past) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """02640d43a46b — the same tool failing with the same error signature past
 the failed-repeat cap no longer stops the turn (the chain is forgiven
 with the recorded exact failure), and job.create refuses a duplicate of

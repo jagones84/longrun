@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the two phone arrows are never one target with two meanings.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6ec72e55a3bb — the two phone arrows are never one target with two meanings.
 
 Measured on the shipped build at 390×844: with the sessions drawer open (full width)

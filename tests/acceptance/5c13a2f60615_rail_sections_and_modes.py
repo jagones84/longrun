@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the message box keeps its width; the rail owns the controls (operator, 2026-11-07).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5c13a2f60615 — the message box keeps its width; the rail owns the controls (operator, 2026-11-07).
 
 Operator, verbatim: "i tre tarttini e di quel menu nel MESSAGE BOX CHAT sotto la chat di

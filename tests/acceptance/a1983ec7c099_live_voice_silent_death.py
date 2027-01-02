@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (live voice mode must never be ON and DEAD at the same time.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a1983ec7c099 — live voice mode must never be ON and DEAD at the same time.
 
 2026-12-05 (operator, screenshot attached): the hold gesture DID enter live mode —

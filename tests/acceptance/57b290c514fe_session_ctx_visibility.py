@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every chat shows its own context snapshot, and a manager sees its team.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """57b290c514fe — every chat shows its own context snapshot, and a manager sees its team.
 
 Operator 2026-11-16: *"each chat context status shall be visible in the sessions webui

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the `harness → LLM` label is the WIRE, not a summary (2026-11-05).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d43a7c6d88bd — the `harness → LLM` label is the WIRE, not a summary (2026-11-05).
 
 Operator, verbatim: *"what i see in UI in the chat under harness label shall be

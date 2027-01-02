@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the phone topbar fits OnePlus 15R, and an image link carries ONE truth.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f965e3f1383b — the phone topbar fits OnePlus 15R, and an image link carries ONE truth.
 
 Operator (2026-11-20): *"on mobile la barra superiore è satura e non si vede tutta, i

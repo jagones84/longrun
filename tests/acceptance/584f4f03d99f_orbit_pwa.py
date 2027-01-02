@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control page has PWA parity with the main app.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """584f4f03d99f — Control page has PWA parity with the main app.
 
 The main WebUI is installable (manifest + worker + icons); /orbit had none

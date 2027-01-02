@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the deck's ghost controls are glyphs (no frame), and the model-policy button) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """efcbae2aa223 — the deck's ghost controls are glyphs (no frame), and the model-policy button
 reports what it did instead of firing silently and ending in a modal.
 

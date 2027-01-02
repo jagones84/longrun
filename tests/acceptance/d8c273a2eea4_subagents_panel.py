@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (subagents are CONFIG-driven, manageable in the WebUI, with an explicit) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d8c273a2eea4 — subagents are CONFIG-driven, manageable in the WebUI, with an explicit
 context model (JAG-451).
 

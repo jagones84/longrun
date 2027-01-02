@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — the Plan panel header no longer silently truncates the run goal.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2286b5279c16 (RED) — the Plan panel header no longer silently truncates the run goal.
 
 - the 40-char hard cut (`goal.slice(0, 40)` with no ellipsis) is gone;

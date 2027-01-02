@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (three WebUI reports (2026-11-29), pinned structurally.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """192ee327d91f — three WebUI reports (2026-11-29), pinned structurally.
 
 Operator, verbatim: "Vedi immagini, non c'è continuità nelle linee degli antenati,

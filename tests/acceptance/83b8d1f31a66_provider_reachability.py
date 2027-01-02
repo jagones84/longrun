@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (`available` must not claim a dead provider is callable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """83b8d1f31a66 — `available` must not claim a dead provider is callable.
 
 A54 P5: `/api/models` reported `available: true` for providers whose endpoint

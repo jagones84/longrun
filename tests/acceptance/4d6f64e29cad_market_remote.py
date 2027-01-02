@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (breadth without mirroring: live search, then import ONE row.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4d6f64e29cad — breadth without mirroring: live search, then import ONE row.
 
 Mirroring ~10k ClawHub skills costs one download per skill (the digest is pinned by

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (automatic codebase indexing is observable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ccde23197649 — automatic codebase indexing is observable.
 
 The background pass used to be silent: the Codebase panel showed a stale

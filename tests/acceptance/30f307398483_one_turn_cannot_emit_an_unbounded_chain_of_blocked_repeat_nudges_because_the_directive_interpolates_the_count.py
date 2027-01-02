@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (one turn cannot emit an unbounded chain of blocked-repeat nudges.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """30f307398483 — one turn cannot emit an unbounded chain of blocked-repeat nudges.
 
 Measured 2026-12-18 (operator screenshot: a wall of `harness Nudge · user` rows).

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the diff window IS the screen on a phone (the change rail stays inside).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """010d2f50b2f9 — the diff window IS the screen on a phone (the change rail stays inside).
 
 Operator: *"La barra laterale dei diff con i bookmark dei changes è completamente

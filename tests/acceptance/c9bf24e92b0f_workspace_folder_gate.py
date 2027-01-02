@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Workspace folder is browsable, and ONE dirty-gate drives every Save.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c9bf24e92b0f — Workspace folder is browsable, and ONE dirty-gate drives every Save.
 
 The WebUI has a single save/apply behaviour for every settings panel:

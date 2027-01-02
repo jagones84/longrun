@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Orbit job rows: subjobs are INDENTED by depth and open their agent (JAG-335/JAG-484).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cb9b87850e67 — Orbit job rows: subjobs are INDENTED by depth and open their agent (JAG-335/JAG-484).
 
 The job panel listed the subjobs AND a flat per-agent `runs` list ("A8 done, A9 done,

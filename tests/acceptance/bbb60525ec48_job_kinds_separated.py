@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (team jobs (J<n>) and in-chat Session Jobs (SJ<n>) are separate objects.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bbb60525ec48 — team jobs (J<n>) and in-chat Session Jobs (SJ<n>) are separate objects.
 
 Measured 2026-11-20 (operator): the Jobs panel opened on a wall of `SJ` rows

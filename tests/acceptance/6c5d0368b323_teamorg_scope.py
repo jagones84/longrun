@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Teamorg automate is scoped, empty-only by default, relations yes / models no (I-8).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6c5d0368b323 — the Teamorg automate is scoped, empty-only by default, relations yes / models no (I-8).
 
 The ⚡ automate (Teamorg) control writes ROLE.md files, so what it is ALLOWED to

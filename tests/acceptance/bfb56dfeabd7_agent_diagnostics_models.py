@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (diagnosable failures, generic local models, no stray Automate.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bfb56dfeabd7 — diagnosable failures, generic local models, no stray Automate.
 
 Covers the operator-facing gaps found live:

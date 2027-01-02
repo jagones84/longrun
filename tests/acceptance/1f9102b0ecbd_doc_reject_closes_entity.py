@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (rejecting a plan/spec CLOSES the entity, in every state it can be in (JAG-935).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1f9102b0ecbd — rejecting a plan/spec CLOSES the entity, in every state it can be in (JAG-935).
 
 Operator, 2026-11-17: *"rejecting spec or plan into the approvals RH panel doesn't

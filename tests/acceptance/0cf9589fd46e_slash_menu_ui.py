@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — the composer `/` menu is grouped and the doc bar is graphical.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0cf9589fd46e (RED) — the composer `/` menu is grouped and the doc bar is graphical.
 
 Pins the frontend contract of a81b48468504/daa8986e62f3: the backend catalogue is applied on

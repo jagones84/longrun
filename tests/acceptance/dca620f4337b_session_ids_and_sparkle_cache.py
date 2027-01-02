@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a failed generate catalog must not hide every ✨, and the Control deck) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """dca620f4337b — a failed generate catalog must not hide every ✨, and the Control deck
 must show the A-id a session ALREADY has (RH-20).
 

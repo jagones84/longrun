@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Routines (scheduled heartbeats) + per-agent daily budget (JAG-287 D).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """57718b44c2f7 — Routines (scheduled heartbeats) + per-agent daily budget (JAG-287 D).
 
 A Routine binds an AGENT (AX) to a goal and a cadence; the scheduler wakes the agent

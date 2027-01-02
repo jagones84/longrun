@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — /plan and /spec write documents and use the existing plan gate.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """daa8986e62f3 (RED) — /plan and /spec write documents and use the existing plan gate.
 
 `/plan` is NOT the todo list: the task graph is never touched. The document is a

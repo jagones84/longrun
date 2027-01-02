@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (user-defined `/` commands are one store, validated by name.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """07d8a8e1e197 — user-defined `/` commands are one store, validated by name.
 
   A  the store starts empty and lives under the data home, not in shipped config

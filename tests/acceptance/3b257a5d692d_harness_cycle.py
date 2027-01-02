@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (H2-7 conservative cycle + API/panel source contracts.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3b257a5d692d — H2-7 conservative cycle + API/panel source contracts.
 
 The cycle is the point where the five modules become one behaviour:

@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (mobile theme + Plan goal box (JAG-431h).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """000af65f041a — mobile theme + Plan goal box (JAG-431h).
 
 Two WebUI fixes:

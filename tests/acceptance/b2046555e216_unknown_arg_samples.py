@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an undeclared-argument record names the call that carried it (round 81).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b2046555e216 — an undeclared-argument record names the call that carried it (round 81).
 
 Round 79 gave the deny/always_ask records the refused input, and left the R4 staging

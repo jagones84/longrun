@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE language control, for BOTH capture paths, NO auto.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ef9a10b65065 — ONE language control, for BOTH capture paths, NO auto.
 
 2026-12-10 INTENT CHANGE (operator: the it/en control belongs in the sidebar,

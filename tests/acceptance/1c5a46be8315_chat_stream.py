@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (chat/todo UI coherence (JAG-274).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1c5a46be8315 — chat/todo UI coherence (JAG-274).
 
 The chat must read as a CHRONOLOGICAL stream: the newest work is always at the

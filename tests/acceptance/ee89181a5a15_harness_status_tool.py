@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (`harness.status`: the ONE deterministic session report (tool + `/status`).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ee89181a5a15 — `harness.status`: the ONE deterministic session report (tool + `/status`).
 
 Operator, 2026-11-21:

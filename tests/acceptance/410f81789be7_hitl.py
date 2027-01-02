@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (HITL: no gate on a headless turn + the card survives a reload (JAG-295);) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """410f81789be7 — HITL: no gate on a headless turn + the card survives a reload (JAG-295);
 plus the Orbit tactical view / role editor / main-app link.
 

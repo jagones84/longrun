@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Workspace list is reconciled with the disk, and MyArtifacts reads it.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a7a1a62cd831 — the Workspace list is reconciled with the disk, and MyArtifacts reads it.
 
 Source (operator, 2026-11-14): *"i edited a file in the editor and saved but did not

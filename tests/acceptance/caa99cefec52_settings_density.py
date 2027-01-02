@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every Settings menu is as wide as its content, not as wide as the panel.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """caa99cefec52 — every Settings menu is as wide as its content, not as wide as the panel.
 
 Source (operator): "ma poi in generale tutti i menu sono poco compatti, super

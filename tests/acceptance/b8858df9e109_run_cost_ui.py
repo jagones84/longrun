@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (run-grouped cost panel + Bridge org-table/org-chart UX (JAG-403f).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b8858df9e109 — run-grouped cost panel + Bridge org-table/org-chart UX (JAG-403f).
 
 Stdlib-only, deterministic, no browser, no model. Covers the three points:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the context ring really opens, one neutral sparkle, the bar as the message box's) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7d4be285a5fa — the context ring really opens, one neutral sparkle, the bar as the message box's
 top strip, one-line session rows, the todo id beside its badge, and the Agents funnel.
 

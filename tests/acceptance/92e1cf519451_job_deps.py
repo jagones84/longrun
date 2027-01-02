@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Inter-job dependencies (blocked_by) + org-chart cycle guard (JAG-292).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """92e1cf519451 — Inter-job dependencies (blocked_by) + org-chart cycle guard (JAG-292).
 
 A job may declare ``blocked_by=[JN, ...]``: it stays "blocked" until every blocker

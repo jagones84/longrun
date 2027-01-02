@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (one row per session, one shape per model, one exit per store.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """76f64a41f747 — one row per session, one shape per model, one exit per store.
 
 Operator: "riguarda tutta la webui e codebase (che devono essere synced) per

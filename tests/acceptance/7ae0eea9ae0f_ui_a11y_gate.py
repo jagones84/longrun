@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the accessibility gate: every control is named, every theme stays readable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7ae0eea9ae0f — the accessibility gate: every control is named, every theme stays readable.
 
 Source (operator, 2026-11-07): "which best and recent github repos can help for me in

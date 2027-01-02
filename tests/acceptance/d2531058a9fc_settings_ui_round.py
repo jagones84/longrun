@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings/WebUI round: compact editor chrome, provenance, live feedback (JAG-511).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d2531058a9fc — Settings/WebUI round: compact editor chrome, provenance, live feedback (JAG-511).
 
 Locked here (all STATIC — deterministic, no browser, no network):

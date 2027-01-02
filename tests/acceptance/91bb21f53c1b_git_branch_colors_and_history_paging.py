@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: distinct lane colours, and the history is pageable.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """91bb21f53c1b — Source Control: distinct lane colours, and the history is pageable.
 
 Two operator questions (2026-12-02): *"why the branch in the source control doesn't

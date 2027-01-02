@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Readiness and panel text fail closed even when the enable flag is on.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """Readiness and panel text fail closed even when the enable flag is on."""
 import json
 import glob

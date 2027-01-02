@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the transcriber must be TOLD the language, not left to guess.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b73e24d88657 — the transcriber must be TOLD the language, not left to guess.
 
 2026-12-05 (operator): "io parlo in italiano, ma posso anche parlare in inglese: se parlo

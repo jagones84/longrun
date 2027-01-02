@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (session CLEAR, session RENAME, JOB DELETE, and zoom/pan wiring) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """331c2a9e63fb — session CLEAR, session RENAME, JOB DELETE, and zoom/pan wiring
 (JAG-311).
 

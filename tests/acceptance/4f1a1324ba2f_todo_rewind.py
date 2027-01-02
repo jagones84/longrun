@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (rewind to just BEFORE a specific todo (JAG-431d).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4f1a1324ba2f — rewind to just BEFORE a specific todo (JAG-431d).
 
 The user's gesture: "delete from this todo" / "redo this step". `rewind_to_node` prunes

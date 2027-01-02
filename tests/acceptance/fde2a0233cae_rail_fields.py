@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the rest of the RH rail: one field, one save, icon-only hand-offs.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """fde2a0233cae — the rest of the RH rail: one field, one save, icon-only hand-offs.
 
 Operator: "goal and graph node still not compact", "the save button eats space in

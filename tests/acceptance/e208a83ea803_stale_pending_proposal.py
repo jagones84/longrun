@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a pending proposal that can no longer apply is not pending work.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e208a83ea803 — a pending proposal that can no longer apply is not pending work.
 
 Round 74. Measured 2026-11-18 on the live store: the only pending proposal removes

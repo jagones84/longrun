@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE rail grammar: same head, movable + collapsed-by-default views.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """52bdeae425c4 — ONE rail grammar: same head, movable + collapsed-by-default views.
 
 Operator, verbatim: *"no mi piace ancora RH panel non è il massimo, apri tutti i

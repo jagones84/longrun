@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (EMBEDDING models catalogue + COST tracking (JAG-403).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """02f70e92c1ae — EMBEDDING models catalogue + COST tracking (JAG-403).
 
 Stdlib-only, deterministic. The catalogue ships with KNOWN embedding models

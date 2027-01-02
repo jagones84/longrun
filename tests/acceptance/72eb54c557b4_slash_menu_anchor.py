@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the `/` menu is pinned to the INPUT box and never leaves the window.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """72eb54c557b4 — the `/` menu is pinned to the INPUT box and never leaves the window.
 
 2026-12-03 (operator, with a screenshot): *"slash command in the msg chat box opens a menu

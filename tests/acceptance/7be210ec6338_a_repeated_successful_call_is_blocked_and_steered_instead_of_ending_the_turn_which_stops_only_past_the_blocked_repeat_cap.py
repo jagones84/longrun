@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a repeated SUCCESSFUL call is blocked and steered, NOT a stop.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7be210ec6338 — a repeated SUCCESSFUL call is blocked and steered, NOT a stop.
 
 WHY (measured 2026-12-23, session `architect`, "the A10 peek loop"): the

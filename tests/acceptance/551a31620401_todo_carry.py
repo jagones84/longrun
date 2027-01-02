@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (an open step stranded in an OLD plan can be carried into the current one.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """551a31620401 — an open step stranded in an OLD plan can be carried into the current one.
 
 A plan is only a SCOPE: `render_todos` feeds the CURRENT plan to the model and the

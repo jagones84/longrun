@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the "can't edit or delete it after creating it" class of UI/API gaps.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c73f82ff5b57 — the "can't edit or delete it after creating it" class of UI/API gaps.
 
 Requested (user): "can't I delete teams? can't I edit all the properties once

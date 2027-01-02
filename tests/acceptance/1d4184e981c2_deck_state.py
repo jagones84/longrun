@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Control deck's views are SERVER state, and the selection is shared.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1d4184e981c2 — the Control deck's views are SERVER state, and the selection is shared.
 
 The deck kept its views only in `localStorage`, which is per ORIGIN: the app is served

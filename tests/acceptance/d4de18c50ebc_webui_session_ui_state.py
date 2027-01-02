@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (per-session chat state and instant history replay (JAG-455/JAG-458).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d4de18c50ebc — per-session chat state and instant history replay (JAG-455/JAG-458).
 
 Pins the WebUI's local-only todo disclosure and chat viewport lifecycle. Guards

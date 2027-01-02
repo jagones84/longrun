@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the rail ring uses one per-session value, regardless of focus.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """fbc31b989a72 — the rail ring uses one per-session value, regardless of focus.
 
 Reported (operator, 2026-11-24): the saturation ring changes when leaving a

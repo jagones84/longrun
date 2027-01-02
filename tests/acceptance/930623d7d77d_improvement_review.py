@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the LLM backlog audit: obsolete / implemented / needs an update (JAG-491).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """930623d7d77d — the LLM backlog audit: obsolete / implemented / needs an update (JAG-491).
 
 The self-improvement backlog (rule/skill proposals + distilled lessons) grows on

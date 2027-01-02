@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a compaction must trim the UI transcript, not only `messages` (JAG-485).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """dbeda5f5b005 — a compaction must trim the UI transcript, not only `messages` (JAG-485).
 
 The WebUI transcript is the merge of three stores: `messages`, `tool_cards` and

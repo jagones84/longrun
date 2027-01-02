@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (first-run WebUI token setup.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5f025f158dc3 — first-run WebUI token setup.
 
 The first browser visit must be usable without hand-editing `.env`. A local

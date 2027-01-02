@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (New-session dialog opacity, workspace auto-creation, CoT collapse (JAG-429).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7d0417e3b288 — New-session dialog opacity, workspace auto-creation, CoT collapse (JAG-429).
 
 Three user-reported issues, pinned as static guards:

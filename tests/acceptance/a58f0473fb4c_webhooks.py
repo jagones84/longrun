@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (webhook inlets: one external event, one authorized job (2026-11-06).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a58f0473fb4c — webhook inlets: one external event, one authorized job (2026-11-06).
 
 Operator: *"just do webooks (in settings menus?) copy from dsah but armonized with

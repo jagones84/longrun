@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a TRAE-clean transcript, and the project rules FOLDER loaded whole.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """cf135d8c706e — a TRAE-clean transcript, and the project rules FOLDER loaded whole.
 
 Operator (2026-11-22, round 177): *"guarda che orrore gli orari e gli exit code e la roba a

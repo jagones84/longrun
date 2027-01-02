@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (auto-save on leaving a field, and config files <-> WebUI in sync.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f88a9582c155 — auto-save on leaving a field, and config files <-> WebUI in sync.
 
 Operator, 2026-12-05: *"the config files and the webui shall be real time synced,

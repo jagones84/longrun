@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a workbook opens as a TABLE in the editor, not "binary file".) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4caaaf4e7516 — a workbook opens as a TABLE in the editor, not "binary file".
 
 Operator: *"perché nell'editor non posso vedere file xlsx? fix please."* He is

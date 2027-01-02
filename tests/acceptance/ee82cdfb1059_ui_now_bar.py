@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the sticky "now" bar above the composer only claims work that RUNS.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ee82cdfb1059 — the sticky "now" bar above the composer only claims work that RUNS.
 
 Live 2026-10-30: the operator saw `A1.n39 (doing) Export/preview …` pinned above

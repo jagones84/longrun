@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the inspector's order and the empty states that were pure decoration.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """67f6ac7fc0bd — the inspector's order and the empty states that were pure decoration.
 
 Operator, verbatim: "il serch deve stare sopra", "togli quel titolone pending

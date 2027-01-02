@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (approval card folds as turn work at arrival and the RH inbox keeps a decided history) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e80a9cb9daa7 — approval card folds as turn work at arrival and the RH inbox keeps a decided history
 
 WHY: operator, 2026-12-13 (screenshot): "perché approval sono alla fine del chat

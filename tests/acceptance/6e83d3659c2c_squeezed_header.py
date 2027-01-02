@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the squeezed topbar keeps EVERY object visible, at every width.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """6e83d3659c2c — the squeezed topbar keeps EVERY object visible, at every width.
 
 Operator, 2026-11-15:

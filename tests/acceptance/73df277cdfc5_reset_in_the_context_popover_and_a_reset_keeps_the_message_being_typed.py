@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (reset is in the context popover, and a reset keeps what you are typing.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """73df277cdfc5 — reset is in the context popover, and a reset keeps what you are typing.
 
 Operator (2026-12-19), verbatim:

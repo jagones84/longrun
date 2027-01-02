@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (RESEARCH agent (JAG-403b).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """66f62d1807d3 — RESEARCH agent (JAG-403b).
 
 Stdlib-only, deterministic. Research = iterative web discovery + summarisation

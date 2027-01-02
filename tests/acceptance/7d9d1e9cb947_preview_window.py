@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a file opens in a dedicated preview window, with a first frame on its card.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7d9d1e9cb947 — a file opens in a dedicated preview window, with a first frame on its card.
 
 Source (operator, 2026-11-14): *"i want previews thanks. also dont open in the

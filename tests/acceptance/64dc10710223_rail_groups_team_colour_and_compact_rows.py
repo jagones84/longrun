@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the sidebar points at its panel and toggles it, the deck's rows shrink, and a) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """64dc10710223 — the sidebar points at its panel and toggles it, the deck's rows shrink, and a
 team's colour is a real property that tints the org chart.
 

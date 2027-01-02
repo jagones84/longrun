@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a skill pill is a door, and the jump arrow is a persistent state.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1b0d30ec3a09 — a skill pill is a door, and the jump arrow is a persistent state.
 
 Two live reports (2026-11-08):

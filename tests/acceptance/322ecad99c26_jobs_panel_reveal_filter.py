@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Orbit Jobs panel: a created job is REVEALED, and the pane has a filter.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """322ecad99c26 — the Orbit Jobs panel: a created job is REVEALED, and the pane has a filter.
 
 Operator (2026-12-02): *"job dispatch from panel doesnt work no job appears when

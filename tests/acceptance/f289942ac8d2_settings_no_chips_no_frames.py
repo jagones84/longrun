@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings: no LIVE/SAVE chips, no card frames, one row per model stage.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f289942ac8d2 — Settings: no LIVE/SAVE chips, no card frames, one row per model stage.
 
 Operator (2026-12-04): "cancella live save da tutta la webui. togli i frame fanno

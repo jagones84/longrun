@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control deck: a custom view always ends ON the browser edge.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4ba7e14e7c7f — Control deck: a custom view always ends ON the browser edge.
 
 Operator, verbatim: "guarda immagine (control page views) perché la fine dell'ultimo

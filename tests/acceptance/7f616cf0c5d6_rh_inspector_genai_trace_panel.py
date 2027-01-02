@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (RH inspector GenAI trace panel.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7f616cf0c5d6 — RH inspector GenAI trace panel.
 
 WHY: GET /api/runs/<id>/trace serves an additive `genai` block (span_name,

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (no gringe: one marker size, no boxes for numbers, no status paragraphs.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """872d11cde77f — no gringe: one marker size, no boxes for numbers, no status paragraphs.
 
 Operator (screenshot of Codebase): "ti sembrava elegante o è GRINGE?", "frecce di

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a mid-run STEER is a real user message: visible, durable, never dropped.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """654154304944 — a mid-run STEER is a real user message: visible, durable, never dropped.
 
 Live 2026-11-04 (session `b7329cccf94c`). The operator typed a message while a turn

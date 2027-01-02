@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (malformed input must degrade gracefully, never crash (JAG-229).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """048f6248e0a8 — malformed input must degrade gracefully, never crash (JAG-229).
 
 Two proven bugs, one class:

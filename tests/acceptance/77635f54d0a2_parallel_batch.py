@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (parallel `batch`: concurrent tool calls + parallel subagents (JAG-533).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """77635f54d0a2 — parallel `batch`: concurrent tool calls + parallel subagents (JAG-533).
 
 Deterministic — no model, no server, no network.

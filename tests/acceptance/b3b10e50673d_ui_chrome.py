@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chrome: a jump control that clears the composer, standard topbar icons,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b3b10e50673d — the chrome: a jump control that clears the composer, standard topbar icons,
 and a Settings window that opens centred.
 

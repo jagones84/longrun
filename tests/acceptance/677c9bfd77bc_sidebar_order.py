@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (sidebar ordering is server-backed and shared across clients.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """677c9bfd77bc — sidebar ordering is server-backed and shared across clients.
 
 Locks the API contract for team ordering and per-group session ordering. A move

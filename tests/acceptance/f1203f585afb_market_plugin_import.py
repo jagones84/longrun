@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (commercial plugin packages are read by an adapter and installed as a bundle.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f1203f585afb — commercial plugin packages are read by an adapter and installed as a bundle.
 
 The three standards are read from the package's own manifest, never guessed:

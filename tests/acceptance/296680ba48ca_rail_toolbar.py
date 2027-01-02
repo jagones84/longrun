@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the rail top is ONE tight toolbar; self-explanatory prose is gone.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """296680ba48ca — the rail top is ONE tight toolbar; self-explanatory prose is gone.
 
 Operator report (screenshot of the LH panel): the permanent "new session title"

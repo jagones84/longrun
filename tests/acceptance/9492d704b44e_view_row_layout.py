@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (view layout: rows × columns grid with reversible resize.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9492d704b44e — view layout: rows × columns grid with reversible resize.
 
   A  panels chunk into rows of N columns (N = columns the deck fits ≥280px):

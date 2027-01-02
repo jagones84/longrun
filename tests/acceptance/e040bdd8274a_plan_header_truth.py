@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((evolved 8a74f5953eca) — the Plan header carries no session/job number.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e040bdd8274a (evolved 8a74f5953eca) — the Plan header carries no session/job number.
 
 A bare "J155"/"J182" prefix read as a team job that does not exist (registry

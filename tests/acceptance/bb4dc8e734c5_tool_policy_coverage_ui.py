@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the guardrail coverage reaches the operator's Permissions page.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bb4dc8e734c5 — the guardrail coverage reaches the operator's Permissions page.
 
 Round 69. Rounds 67/68 built the coverage instrument on `/api/tools` and on the

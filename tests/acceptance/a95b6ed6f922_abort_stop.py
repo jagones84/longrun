@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Stop really stops: the abort is cleared at TURN START, and Stop reaches the right turn.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a95b6ed6f922 — Stop really stops: the abort is cleared at TURN START, and Stop reaches the right turn.
 
 The reported bug: pressing ■ did not stop the running work. Root cause — `chat_once`

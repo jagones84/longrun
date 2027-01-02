@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a subagent's activity is NESTED in the chat, and the TODO strip is compact.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b87bdeec3d2b — a subagent's activity is NESTED in the chat, and the TODO strip is compact.
 
 Operator (2026-12-06, TRAE screenshots): *"in chat sessions the agents behave like that

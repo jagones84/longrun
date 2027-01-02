@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a `/` UI command leaves a trace IN THE THREAD, and `/plugins` lists plugins.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9ff87ca8f2a6 — a `/` UI command leaves a trace IN THE THREAD, and `/plugins` lists plugins.
 
 Operator (2026-11-29): *"Se lancio comandi come status non succede nulla nel chat thread

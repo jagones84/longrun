@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Source Control panel's Repositories list (many checkouts, one panel).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c83220692a03 — the Source Control panel's Repositories list (many checkouts, one panel).
 
 Operator: *"anche repositories va aperto ci possono essere piu repositories nel

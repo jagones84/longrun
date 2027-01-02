@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the composer status strip (TRAE reference): five icons, one label, one panel.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b5112a01d438 — the composer status strip (TRAE reference): five icons, one label, one panel.
 
 Operator (2026-11-22, round 180): *"vedi la barra sopra msg box di trae come è strutturata?

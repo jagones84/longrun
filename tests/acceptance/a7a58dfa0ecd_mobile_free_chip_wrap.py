@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (mobile free-chip wrap + thread-title matching (72e626dcba52, operator screenshots).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """a7a58dfa0ecd — mobile free-chip wrap + thread-title matching (72e626dcba52, operator screenshots).
 
 Three defects from the operator's phone screenshots:

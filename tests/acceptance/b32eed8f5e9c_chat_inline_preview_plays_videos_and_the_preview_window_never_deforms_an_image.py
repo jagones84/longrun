@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (chat preview: videos PLAY inline, and the preview window never deforms.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b32eed8f5e9c — chat preview: videos PLAY inline, and the preview window never deforms.
 
 Operator, 2026-12-09: *"the preview is deformed image and i want capable also of

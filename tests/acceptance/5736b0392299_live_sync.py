@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a change made ANYWHERE repaints the WebUI without F5 (JAG-532).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5736b0392299 — a change made ANYWHERE repaints the WebUI without F5 (JAG-532).
 
 The WebUI, Orbit, the CLI and an agent all end up in the SAME layer-2 writers. A

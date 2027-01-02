@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Job ops: reconcile after restart, re-run semantics, UI designate/retry.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c14a9cd9c896 — Job ops: reconcile after restart, re-run semantics, UI designate/retry.
 
 A hard restart kills the in-process job worker, so a job left "running" must be

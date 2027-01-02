@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the tab is just "Longrun", and the composer's context ring is a real button that) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """566e66700cbc — the tab is just "Longrun", and the composer's context ring is a real button that
 opens a compact context card with `compact`.
 

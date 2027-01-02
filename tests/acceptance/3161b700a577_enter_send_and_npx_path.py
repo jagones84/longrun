@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Enter sends in the composer, and a launcher is found on the PATH we launch with.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3161b700a577 — Enter sends in the composer, and a launcher is found on the PATH we launch with.
 
 Two operator-reported defects, 2026-10-26:

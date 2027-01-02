@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chat must keep painting without a manual ↻ (live-channel liveness).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """770ed7c4e09a — the chat must keep painting without a manual ↻ (live-channel liveness).
 
 Operator report: "spesso la chat rimane intrappolata senza mostrare i progressi …

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (WebUI: single-line composer + chat todo-group expand/collapse-all (JAG-427).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8a2cfa591b5c — WebUI: single-line composer + chat todo-group expand/collapse-all (JAG-427).
 
 Two UI complaints pinned at the static level:

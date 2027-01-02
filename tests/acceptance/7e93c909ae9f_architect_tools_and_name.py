@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the architect can shape the whole deck (jobs included), and is named Architect.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7e93c909ae9f — the architect can shape the whole deck (jobs included), and is named Architect.
 
 Operator: *"the create jobs shall be made better … capability of longrunagents to assign

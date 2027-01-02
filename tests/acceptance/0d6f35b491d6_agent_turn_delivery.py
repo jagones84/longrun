@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a headless turn on the OPEN session must reach the screen, and a job) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0d6f35b491d6 — a headless turn on the OPEN session must reach the screen, and a job
 must not be "accepted" without its coordinator's reply (JAG-310).
 

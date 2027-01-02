@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Tools panel states WHO may call each tool, from the gate itself.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5146ea684a88 — the Tools panel states WHO may call each tool, from the gate itself.
 
 Operator (2026-11-10): *"ci sono tools nominati exclusive per architect ma non è

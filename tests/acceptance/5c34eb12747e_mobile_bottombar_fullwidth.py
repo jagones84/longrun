@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (on a portrait phone the bottom nav spans the WHOLE viewport.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """5c34eb12747e — on a portrait phone the bottom nav spans the WHOLE viewport.
 
 Operator, verbatim: *"Is there a misalignment of the ui in mobile mode low bar not fully

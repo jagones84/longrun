@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Control deck on a phone: tidy layout + finger gestures (JAG-431i).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9201ba7f93b5 — Control deck on a phone: tidy layout + finger gestures (JAG-431i).
 
 Reported (user), two issues on mobile:

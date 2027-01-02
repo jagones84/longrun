@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Orbit constellation: aggregate endpoint + non-modal window + deep-link (JAG-296).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """9a258f0a0a2c — Orbit constellation: aggregate endpoint + non-modal window + deep-link (JAG-296).
 
 Locked here:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every org-chart child is connected, the agent row stacks its identity, and a) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1ab4eabcda21 — every org-chart child is connected, the agent row stacks its identity, and a
 job never prints `A12 → A12`.
 

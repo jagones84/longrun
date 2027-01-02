@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the inspector reads as data, not as chrome (Approvals / Cost / Workspace).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """2e1155cf286a — the inspector reads as data, not as chrome (Approvals / Cost / Workspace).
 
 Operator report: the RH rail spent a card, a sentence and a row of zeroes on

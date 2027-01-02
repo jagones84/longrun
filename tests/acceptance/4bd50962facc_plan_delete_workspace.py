@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (delete an older plan for real, compact Workspace rail, clickable policy (JAG-514).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4bd50962facc — delete an older plan for real, compact Workspace rail, clickable policy (JAG-514).
 
 Three operator asks, each pinned at the level where it can actually regress:

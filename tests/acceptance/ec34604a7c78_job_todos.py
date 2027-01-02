@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (job↔todo coherence (JAG-299): scope an agent's task graph to the job.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ec34604a7c78 — job↔todo coherence (JAG-299): scope an agent's task graph to the job.
 
 Fixes the confusion where J2's still-open todos leaked into J3's run on the same

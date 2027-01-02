@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a requested preview must survive the turn's FINAL reply.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """980d55dc160a — a requested preview must survive the turn's FINAL reply.
 
 The operator reported the defect three times: "l'ho vista per pochi secondi poi

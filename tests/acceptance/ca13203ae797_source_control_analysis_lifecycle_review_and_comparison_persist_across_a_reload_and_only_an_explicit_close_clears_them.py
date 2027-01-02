@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Source Control: the ANALYSIS lifecycle (review + comparison survive a reload).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ca13203ae797 — Source Control: the ANALYSIS lifecycle (review + comparison survive a reload).
 
 Operator (2026-12-08): *"se faccio refresh o restart si perde NO si deve perdere…

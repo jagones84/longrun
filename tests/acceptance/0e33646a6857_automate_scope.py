@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (architect automation is scoped to text surfaces (Rules + Teamorg).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0e33646a6857 — architect automation is scoped to text surfaces (Rules + Teamorg).
 
 The operator's rule: an agent may help with prompts and rules, never rewrite

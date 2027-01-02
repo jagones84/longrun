@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Control window: tabs pinned left, the agent menu reaches the other) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """b3c937afcd78 — the Control window: tabs pinned left, the agent menu reaches the other
 sheets, and the ONE selection is visible on every sheet you open.
 

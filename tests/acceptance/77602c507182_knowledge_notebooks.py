@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (KNOWLEDGE base: GLOBAL, notebook-scoped (JAG-401).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """77602c507182 — KNOWLEDGE base: GLOBAL, notebook-scoped (JAG-401).
 
 Deterministic, stdlib-only, OFFLINE (the URL fetch is stubbed). The knowledge base

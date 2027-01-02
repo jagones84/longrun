@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the live chat nests the turn's work under its todo, exactly like a reload.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """66a680f880a7 — the live chat nests the turn's work under its todo, exactly like a reload.
 
 Operator: *"the chat session is not refreshed realtime … i don't see the chat

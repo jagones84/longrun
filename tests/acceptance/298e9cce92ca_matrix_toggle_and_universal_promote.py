@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Live Matrix disable/enable toggle (pure Nucleous mode) & universal promote_to_nucleous across al) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """298e9cce92ca — Live Matrix disable/enable toggle (pure Nucleous mode) & universal promote_to_nucleous across all src/Matrix and .Matrix artifacts."""
 import json
 import os

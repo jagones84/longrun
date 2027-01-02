@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (three small verified bugs, three areas.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1f90dadee5b6 — three small verified bugs, three areas.
 
 W1 composer chips: the #cmdChips div carries inline `display:flex`, which beats

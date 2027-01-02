@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (WebUI "reveal the active session in the rail" (JAG-428).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """7fdf0f539f29 — WebUI "reveal the active session in the rail" (JAG-428).
 
 The user, while talking in a chat, could collapse the active session's team group in

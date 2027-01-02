@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the rail shows the two pending states, from real endpoints only.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """26902f99d2e4 — the rail shows the two pending states, from real endpoints only.
 
 Source (operator, 2026-11-03): "if any other function in the sidebar suggest them ...

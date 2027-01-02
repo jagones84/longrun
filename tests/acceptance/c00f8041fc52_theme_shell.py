@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (themed popups, graphic topbar indicators, and a zoom-proof shell (JAG-359).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """c00f8041fc52 — themed popups, graphic topbar indicators, and a zoom-proof shell (JAG-359).
 
 Static guards only (deterministic, no model, no network):

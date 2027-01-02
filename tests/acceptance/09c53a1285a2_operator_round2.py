@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (operator round 2: grabbable rows, AX->org scroll, roomier table,) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """09c53a1285a2 — operator round 2: grabbable rows, AX->org scroll, roomier table,
 live sync everywhere, headed views rail, 6-wide views with resize,
 model-switch vector invalidation, build watcher, SW v2.

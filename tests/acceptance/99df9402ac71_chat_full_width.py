@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the chat column uses the full horizontal space (JAG-431l).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """99df9402ac71 — the chat column uses the full horizontal space (JAG-431l).
 
 The AI answer bubbles were capped at `max-width: 860px` while the tool cards spanned

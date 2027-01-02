@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the WebUI renders the two turn events it used to dispatch and drop (IR-9).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """22e1118435cf — the WebUI renders the two turn events it used to dispatch and drop (IR-9).
 
 `model.loading` (a cold-model wait) and `chat.error` (a turn that ended with no reply)

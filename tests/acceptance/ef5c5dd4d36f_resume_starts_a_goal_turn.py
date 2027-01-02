@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a resumed goal STARTS the turn that pursues it; a paused goal serves the operator.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ef5c5dd4d36f — a resumed goal STARTS the turn that pursues it; a paused goal serves the operator.
 
 Operator (2026-11-22): *"1 resume goal shall start the LLM to pursuit the goal. when

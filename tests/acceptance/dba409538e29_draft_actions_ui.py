@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a mined draft can be MOVED from the panel, and the panel tells the truth.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """dba409538e29 — a mined draft can be MOVED from the panel, and the panel tells the truth.
 
 9b81cbe68049 made the drafts visible; nothing could act on them, so the operator had to

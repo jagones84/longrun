@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Orbit 5s poll must not destroy an OPEN <select> (JAG-329).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """62c61fdb2550 — the Orbit 5s poll must not destroy an OPEN <select> (JAG-329).
 
 The agents table is rebuilt every 5 seconds (`setInterval(() => this.refresh(), 5000)`

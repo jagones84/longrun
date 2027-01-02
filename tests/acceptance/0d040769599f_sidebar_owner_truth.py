@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ((RED) — sidebar session rows must never fabricate an agent id.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0d040769599f (RED) — sidebar session rows must never fabricate an agent id.
 
 The rail badge used `A${_anum}` for EVERY session: a roster agent shows its

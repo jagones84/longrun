@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (which memories were injected, and were they USED (B-6).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8aa7b92ea3b5 — which memories were injected, and were they USED (B-6).
 
 Longrun counted how many memories it injected and never whether the answer used

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Matrix scaffold & deterministic Nucleous write-guard (deny-only).""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f18491200fe6 — Matrix scaffold & deterministic Nucleous write-guard (deny-only)."""
 import os
 import sys

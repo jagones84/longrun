@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a pressed edge grip must stay PUT until the user really drags it.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """237a99b9c2dc — a pressed edge grip must stay PUT until the user really drags it.
 
 2026-12-03 (operator): "this edge, moving it, causes a strange edge move once the mouse is

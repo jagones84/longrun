@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the "No team" bucket bulk actions + the delete-all cascade.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8b6ff15dc187 — the "No team" bucket bulk actions + the delete-all cascade.
 
 Requested (user): the No-team pile (100+ sessions) had no bulk menu — add the

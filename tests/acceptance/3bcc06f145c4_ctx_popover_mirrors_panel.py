@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the composer context popover IS the inspector's Context card.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3bcc06f145c4 — the composer context popover IS the inspector's Context card.
 
 Operator (2026-11-21): *"clicking on compact in msg box doesn't open the wanted menu

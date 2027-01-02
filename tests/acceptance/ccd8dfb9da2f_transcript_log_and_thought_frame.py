@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the transcript is a log, not a stack of boxes; only "Thought" is framed.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ccd8dfb9da2f — the transcript is a log, not a stack of boxes; only "Thought" is framed.
 
 Operator (2026-11-22), looking at a turn with four model-retry rows and their harness

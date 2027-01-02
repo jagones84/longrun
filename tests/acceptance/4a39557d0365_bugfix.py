@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (bug-hunt fixes (JAG-298): WebUI + backend defects found in a live audit.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """4a39557d0365 — bug-hunt fixes (JAG-298): WebUI + backend defects found in a live audit.
 
 Locked here:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (editor file tree reveal/expand-collapse + Settings order + diagnostics verdict.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """96985810bfd4 — editor file tree reveal/expand-collapse + Settings order + diagnostics verdict.
 
 Operator feedback (three items):

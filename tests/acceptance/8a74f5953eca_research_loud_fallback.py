@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (research degrades LOUD, never silently (and the chain stays usable).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """8a74f5953eca — research degrades LOUD, never silently (and the chain stays usable).
 
 A dead summary model (no key, retired catalogue id, router down) used to

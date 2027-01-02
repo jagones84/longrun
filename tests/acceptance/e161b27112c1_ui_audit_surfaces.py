@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the lot-H audits are VISIBLE in the Settings panels (no second fetch).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """e161b27112c1 — the lot-H audits are VISIBLE in the Settings panels (no second fetch).
 
 The three blocks already travel in payloads the panels fetch (`/api/rules`,

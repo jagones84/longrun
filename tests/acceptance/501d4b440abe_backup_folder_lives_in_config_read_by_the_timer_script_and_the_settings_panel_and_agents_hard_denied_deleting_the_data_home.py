@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (backup folder lives in config read by the timer script and the Settings panel, and agents hard-d) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """501d4b440abe — backup folder lives in config read by the timer script and the Settings panel, and agents hard-denied deleting the data home
 
 WHY: operator, 2026-12-13 (data loss): "i dati vanno bakuppati in un afodler

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a removed shipped rule can be put back (2026-11-05).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """93c4c3a79380 — a removed shipped rule can be put back (2026-11-05).
 
 Operator: *"but i can delete hard blocks but never set them again to defaults!

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a phone/PWA is ASKED for the token, in the app's own dialog.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1a7b485e6b6c — a phone/PWA is ASKED for the token, in the app's own dialog.
 
 2026-11-11 (operator, from mobile): the installed PWA never asked for the token.

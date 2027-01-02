@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Control deck's panels: one head anatomy, honest widths, one toggle.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """11eb9c7b0bfe — the Control deck's panels: one head anatomy, honest widths, one toggle.
 
 Operator, 2026-11-08: *"control sheet page is horrible see the image. refactor with

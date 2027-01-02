@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (graph events received during history replay do not duplicate chat todos.""") — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3133bc38f0fe — graph events received during history replay do not duplicate chat todos."""
 import os
 import sys

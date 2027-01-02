@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (sync an EXTERNAL marketplace into the catalogue, without trusting it.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f3e08cc8fb24 — sync an EXTERNAL marketplace into the catalogue, without trusting it.
 
 OpenClaw/ClawHub and the official MCP Registry publish machine-readable APIs, so the

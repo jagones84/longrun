@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the WebUI must show ONE object, in ONE form, with a way out.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """11470fa4b9b7 — the WebUI must show ONE object, in ONE form, with a way out.
 
 Source (operator, on the Improvements panel): "ma che è sto schifo? file

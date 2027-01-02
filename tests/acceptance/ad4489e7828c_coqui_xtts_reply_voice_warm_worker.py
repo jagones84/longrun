@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (longrun replies in a high-quality Coqui XTTS v2 voice, without torch) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ad4489e7828c — longrun replies in a high-quality Coqui XTTS v2 voice, without torch
 in the harness and without a 45-second wait on every reply.
 
