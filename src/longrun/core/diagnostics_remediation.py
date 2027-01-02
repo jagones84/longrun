@@ -268,6 +268,11 @@ def _act_restore_trunk(issue, entry, now, data_dir, seams):
     res = res if isinstance(res, dict) else {}
     restored = list(res.get("restored") or [])
     refused = list(res.get("refused") or [])
+    if res.get("ok") is False and not refused:
+        # restore_trunk returned a plain failure (git error, unknown branch):
+        # never report that as a successful remedy (evolve.review 2027-01-02).
+        return {"ok": False, "action": "restore_failed", "restored": restored,
+                "error": str(res.get("error") or "trunk restore failed")[:200]}
     _ledger("diagnostics.trunk_restored", restored=restored, refused=refused)
     _publish("diagnostics.trunk_restored", restored=len(restored),
              refused=len(refused))

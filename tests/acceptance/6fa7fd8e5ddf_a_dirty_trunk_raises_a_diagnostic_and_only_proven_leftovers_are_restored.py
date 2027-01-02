@@ -141,6 +141,36 @@ with tempfile.TemporaryDirectory() as state_dir:
     check("E2 a fresh collect reads NO evo.trunk_dirty",
           D.trunk_dirty_issues(dirty) == [], D.trunk_dirty_issues(dirty))
 
+# ---- H: a LINKED worktree is NEVER flagged (review: critical false positive) ---
+_wt_root = os.path.join(tempfile.mkdtemp(prefix="lr-6fa7-wt-"), "linked")
+_git(dirty, "worktree", "add", _wt_root, "-b", "evo/dirty-wt")
+open(os.path.join(_wt_root, "a.txt"), "w").write("wip\n")   # normal WIP dirt
+check("H a linked WORKTREE with WIP is never flagged evo.trunk_dirty",
+      D.trunk_dirty_issues(_wt_root) == [], D.trunk_dirty_issues(_wt_root))
+# and the MAIN checkout of the same repo still IS (the fixture's own dirt)
+open(os.path.join(dirty, "b.txt"), "w").write("main-dirt\n")
+check("H2 the MAIN checkout of that repo is still flagged",
+      len(D.trunk_dirty_issues(dirty)) == 1, D.trunk_dirty_issues(dirty))
+
+# ---- I: the REAL restore_trunk refuses UNIQUE edits --------------------------
+from longrun.core import evolution as EVO  # noqa: E402
+_uniq = _repo("unique")
+open(os.path.join(_uniq, "a.txt"), "w").write("unique-edit\n")
+# restore_trunk has no repo argument: point the ONE repo resolver at the fixture
+_prev_repo = os.environ.get("LONGRUN_EVO_REPO")
+os.environ["LONGRUN_EVO_REPO"] = _uniq
+try:
+    _r = EVO.restore_trunk("main")
+finally:
+    if _prev_repo is None:
+        os.environ.pop("LONGRUN_EVO_REPO", None)
+    else:
+        os.environ["LONGRUN_EVO_REPO"] = _prev_repo
+check("I1 the real restore_trunk REFUSES a path with unique edits",
+      _r.get("ok") is False and "a.txt" in (_r.get("refused") or []), _r)
+check("I2 the unique edit survives untouched on disk",
+      open(os.path.join(_uniq, "a.txt")).read() == "unique-edit\n")
+
 # ---- G: registry + wiring ----------------------------------------------------
 check("G1 the remediation registry carries evo.trunk_dirty -> restore_trunk",
       "evo.trunk_dirty" in DR._REGISTRY

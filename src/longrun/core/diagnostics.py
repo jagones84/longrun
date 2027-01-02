@@ -1231,6 +1231,11 @@ def trunk_dirty_issues(repo_root: str | None = None) -> list[dict]:
     committed inside a worktree first — never dropped by a diagnostic.
     """
     root = repo_root or REPO_ROOT
+    if not _is_main_checkout(root):
+        # a LINKED worktree is SUPPOSED to be dirty while work is in progress —
+        # only the shared integration checkout is the contract this code guards
+        # (evolve.review 2027-01-02, critical false positive).
+        return []
     try:
         from longrun.core import repogit
         st = repogit.status(root)
@@ -1238,23 +1243,51 @@ def trunk_dirty_issues(repo_root: str | None = None) -> list[dict]:
         return []
     if not st.get("ok"):
         return []
+    # CONFLICTED paths are a conflict, not a leftover: their remedy is to
+    # resolve the merge, never `restore_trunk` (evolve.review 2027-01-02).
+    if st.get("conflicted"):
+        return []
     tracked = [r.get("path") for r in
-               ((st.get("staged") or []) + (st.get("unstaged") or [])
-                + (st.get("conflicted") or [])) if isinstance(r, dict) and r.get("path")]
+               ((st.get("staged") or []) + (st.get("unstaged") or []))
+               if isinstance(r, dict) and r.get("path")]
     if not tracked:
         return []
     names = sorted(set(tracked))
     return [_issue(
         "evo.trunk_dirty", "warning",
         "The integration checkout is DIRTY (%d file(s))" % len(names),
-        "The shared checkout has %d uncommitted tracked change(s): %s. Until they are "
+        "The shared checkout has %d uncommitted tracked change(s): %s%s. Until they are "
         "committed, `self.info` reads `.dirty` and the next `evolve.merge` refuses the "
         "checkout as DIRTY. If the delta is a derived leftover (byte-identical to the "
         "integration branch, or a generated doc whose only delta is the arch-stamp) "
         "drop it with `evolve{action:'restore_trunk'}`; otherwise commit it inside an "
         "evolve worktree first — never hand-edit the shared checkout."
-        % (len(names), ", ".join(names[:6])),
-        "git:trunk:%s" % (names[0] if names else ""), panel="diagnostics")]
+        % (len(names), ", ".join(names[:6]),
+           (" (+%d more)" % (len(names) - 6)) if len(names) > 6 else ""),
+        # ONE stable identity for the class: a file-name id made a new
+        # alphabetical first file a NEW issue, defeating dedup and cooldown.
+        "git:trunk", panel="diagnostics")]
+
+
+def _is_main_checkout(root: str) -> bool:
+    """True when `root` is a git checkout's MAIN worktree, not a linked one.
+
+    A linked worktree's `.git` is a FILE pointing at the main repo's
+    `.git/worktrees/<name>`: `--git-dir` and `--git-common-dir` then DIFFER.
+    Only the main checkout is the integration checkout the rule guards.
+    """
+    try:
+        from longrun.core import repogit
+        r = repogit._run(root, ["rev-parse", "--git-dir", "--git-common-dir"])
+        if not r.get("ok"):
+            return False
+        parts = [ln.strip() for ln in (r.get("out") or "").splitlines() if ln.strip()]
+        if len(parts) < 2:
+            return False
+        return (os.path.realpath(os.path.join(root, parts[0]))
+                == os.path.realpath(os.path.join(root, parts[1])))
+    except Exception:  # noqa: BLE001 — an unreadable checkout is never flagged
+        return False
 
 
 def mcp_issues() -> list[dict]:
