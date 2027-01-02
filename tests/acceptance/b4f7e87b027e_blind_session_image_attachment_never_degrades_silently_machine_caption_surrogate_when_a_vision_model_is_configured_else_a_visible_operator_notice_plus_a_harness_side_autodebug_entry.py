@@ -40,7 +40,18 @@ def _read(*parts):
         return f.read()
 
 
+import atexit
+import shutil
 import tempfile  # noqa: E402
+
+# Isolate the data home BEFORE importing longrun (janitor 2027-01-02): this pin
+# files real autodebug crossings (t-b/t-c); without LONGRUN_DATA_HOME they
+# landed in the operator's live register on every direct run.
+_TMP_HOME_ROOT = tempfile.mkdtemp(prefix="lr-b4f7-home-")
+atexit.register(lambda: shutil.rmtree(_TMP_HOME_ROOT, ignore_errors=True))
+HOME_TMP = os.path.join(_TMP_HOME_ROOT, "home")
+os.makedirs(HOME_TMP, exist_ok=True)
+os.environ["LONGRUN_DATA_HOME"] = HOME_TMP
 
 from longrun.agent import agent as A  # noqa: E402
 from longrun.core import events as EV  # noqa: E402
@@ -139,7 +150,7 @@ with tempfile.TemporaryDirectory() as tmp:
               and d.get("inject_kind") == "vision"]
     check("B2 the operator gets a VISIBLE notice (harness.inject/vision)",
           len(notice) == 1 and "cannot read image pixels" in str(notice[0].get("text")))
-    reg = os.path.join(str(P.HOME_DIR), "autodebug")
+    reg = os.path.join(HOME_TMP, "autodebug")
     filed = [n for n in (os.listdir(reg) if os.path.isdir(reg) else [])
              if "vision-attachment-not-delivered" in n]
     check("B3 the harness files an autodebug entry from ITS OWN observation",
