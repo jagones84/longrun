@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # PIN-LANE: quarantine (text-freeze) — text-freeze: sessions action enum exact set (A4) — a new deliberate action reddens it until re-pinned
+# REPIN-LOG 2027-01-02 sha256=fe7a8ee690dcde7ff8af812c6072b3672ffeb764e5fa8176a6a1d0e458737625 checks=24 justification: deliberate thread_hide action joined the sessions enum with handler and field map
 """8d3ed365012b — the coordinator can INSPECT other sessions (the missing eye).
 
 SEVERE finding: told "coder 1 is failing a lot, understand why and help him",
@@ -64,7 +65,7 @@ check("A4 it documents list + read + send + wait (+ compact/reset, b4c7176b0330,
                    "reset_all",
                    "card", "counterfactual", "model_counterfactual",
                    "counterfactual_chain", "peek", "goal", "stop",
-                   "lifecycle"},
+                   "lifecycle", "thread_hide"},
       str(sorted(_actions)))
 
 # --- B: list — discovery (which session?) -----------------------------------

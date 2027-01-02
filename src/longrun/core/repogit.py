@@ -1636,6 +1636,15 @@ def git_common_dir(repo):
     return os.path.realpath(os.path.join(repo, p))
 
 
+def git_dir(repo):
+    """The `.git` dir of THIS checkout (a linked worktree has its own)."""
+    r = _run(repo, ["rev-parse", "--git-dir"])
+    p = (r["out"] or "").strip()
+    if not r["ok"] or not p:
+        return None
+    return os.path.realpath(os.path.join(repo, p))
+
+
 def tip(repo):
     """The current branch and commit of a checkout — the labels a compare shows."""
     r = _run(repo, ["symbolic-ref", "--quiet", "--short", "HEAD"])

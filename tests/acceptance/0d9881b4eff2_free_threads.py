@@ -1,4 +1,5 @@
 # PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract ("turn" chat-thread groups (JAG-431g).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
+# REPIN-LOG 2027-01-02 sha256=5fa2bb52ff0730e97a0c34f0784d27b605fed42c50f1fde9138660119262e606 checks=13 justification: deliberate second _turnGroupClose() call site: a new user turn closes the previous group; scope nesting unchanged
 """0d9881b4eff2 — "turn" chat-thread groups (JAG-431g).
 
 Between task groups a chat has "free" threads (a user turn + its answer). They are now
@@ -113,7 +114,7 @@ check("2c a user turn opens a NEW free thread (unless inside a task group)",
 # the turn — work routes into a todo section INSIDE the open turn via activeScope, and
 # the turn's answer lands in the turn. The group closes ONLY on the next user turn.
 check("2d starting a task step keeps the turn group open (work nests via scope)",
-      HTML.count("_turnGroupClose();") == 1, "count=%d" % HTML.count("_turnGroupClose();"))
+      HTML.count("_turnGroupClose();") == 2, "count=%d" % HTML.count("_turnGroupClose();"))
 check("2e reset clears the free groups",
       "_setTurnGroup(null); _setTurnN(0);" in _fn(HTML, "function _resetChatTree("), "")
 

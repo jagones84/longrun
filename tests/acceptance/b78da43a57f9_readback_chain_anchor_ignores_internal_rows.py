@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""0530abcdef123 — autodebug 20270101-0530: the read-back must anchor on the
+"""b78da43a57f9 — autodebug 20270101-0530: the read-back must anchor on the
 CHAIN even when internal harness rows sit between the real user messages.
 
 Live shape (session `telegram`, measured): the transcript carries internal
@@ -19,7 +19,7 @@ a deliverable written in the previous round of the same chain.
   E  a continuation recognised by content prefix alone (sender lost) -> chain.
 
 Deterministic: temp dirs, os.utime, no model/network/server.
-Run: python3 tests/acceptance/0530abcdef123_readback_chain_anchor_ignores_internal_rows.py
+Run: python3 tests/acceptance/b78da43a57f9_readback_chain_anchor_ignores_internal_rows.py
 """
 import os, sys, tempfile, time
 TMP = tempfile.mkdtemp(prefix="sf-readback-chain-internal-")
@@ -79,4 +79,4 @@ os.remove(os.path.join(WS,"report.md"))
 s2=dict(sess); s2["messages"]=_live_msgs(sender=None)
 got2=AG._readback_since(s2,REM)
 check("E1 prefix-only continuation -> chain start T0", got2==T0, got2)
-print("---"); ok=sum(results); print("\n0530abcdef123: %d/%d PASS"%(ok,len(results))); sys.exit(0 if ok==len(results) else 1)
+print("---"); ok=sum(results); print("\nb78da43a57f9: %d/%d PASS"%(ok,len(results))); sys.exit(0 if ok==len(results) else 1)

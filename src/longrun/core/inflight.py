@@ -74,6 +74,7 @@ RESUMED = os.path.join(DATA_DIR, "inflight_resumed.json")
 RESUMED_SEARCH_N = 50
 #: Bound on the durable guard map, so it cannot grow without limit.
 RESUMED_KEEP = 500
+
 #: 2026-12-20: floor of the staleness bound in `recover()`. A turn live at
 #: shutdown shows activity — a checkpoint write at a step boundary, the
 #: drain's park, or a pending tool dispatch — within this many seconds of
@@ -165,14 +166,18 @@ def _resumed_entry(raw):
     return ts, (1 if ts is not None else 0), None
 
 
-def _mark_resumed(sid, ts, count=None, progress=None):
+def _mark_resumed(sid, ts, count=None, progress=None, stamped=None):
     """Record that `sid`'s interruption (record `ts`) was resumed (never raises).
 
     With `count`/`progress` (the turnstate delivery path) the record also
     carries the delivery generation and the turn counters seen at delivery,
     so a later boot can tell a resume that RAN (its counters advanced) from
-    one that died before its first persisted step (2027-01-01). Without them
-    the legacy bare-`ts` shape is kept.
+    one that died before its first persisted step (2027-01-01). With
+    `stamped` it records the re-stamped checkpoint ts this delivery wrote, so
+    a second recover() whose checkpoint still carries that stamp is recognised
+    as the SAME attempt: only an open journal verdict lets it retry (pins
+    cc40c404a6c7 F1 / eb46bf19847d A4, 2027-01-02). Without them the legacy
+    bare-`ts` shape is kept.
     """
     sid = str(sid or "").strip()
     if not sid or ts is None:
@@ -184,6 +189,8 @@ def _mark_resumed(sid, ts, count=None, progress=None):
                 data[sid] = ts
             else:
                 data[sid] = {"ts": ts, "count": int(count),
+                             "stamped": (float(stamped)
+                                         if stamped is not None else None),
                              "progress": ([int(progress[0]), int(progress[1]),
                                            int(progress[2]) if len(progress) > 2 else 0]
                                           if progress is not None else None)}
@@ -949,11 +956,14 @@ def _resume_turnstate(sid, info, _ts, *, active, load, mark, stale_before,
     # consumes the turn's only identity. The mark keeps the `ts` AS
     # FOUND (the interruption just resumed) plus the generation and
     # the counters seen, for the zero-progress accounting above.
+    _stamped = None
     try:
         _turnstate.checkpoint(sid)
+        _stamped = (_turnstate.load(sid) or {}).get("ts")
     except Exception:  # noqa: BLE001 — bookkeeping must never break recovery
         pass
-    _mark_resumed(sid, info.get("ts"), count=_gen, progress=_prog)
+    _mark_resumed(sid, info.get("ts"), count=_gen, progress=_prog,
+                  stamped=_stamped)
 
 
 def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
@@ -1130,7 +1140,10 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
                 continue
         except Exception:  # noqa: BLE001 — an unreadable flag is "not stopped"
             pass
-        _mark_ts, _mark_count, _mark_prog = _resumed_entry(resumed.get(str(sid)))
+        _raw_mark = resumed.get(str(sid))
+        _mark_ts, _mark_count, _mark_prog = _resumed_entry(_raw_mark)
+        _mark_stamped = (_raw_mark.get("stamped")
+                         if isinstance(_raw_mark, dict) else None)
         # 2026-12-13: this exact interruption (its record `ts`) was already resumed by
         # a PREVIOUS `recover()` — do not deliver the SAME continuation again.
         # 2027-01-01 (architect, measured live): that skip had a hole. The mark is
@@ -1148,8 +1161,18 @@ def recover(window_secs=60, max_sessions=10, *, load=None, active=None,
         # the historical skip, and a journal with no verdict keeps it too (no
         # proof of an open turn — never resurrect on a guess).
         _reinterrupted = False
-        if info.get("ts") is not None and _mark_ts is not None \
-                and _mark_ts == info.get("ts"):
+        # 2027-01-02: the SAME attempt covers both the ts as found AND the
+        # re-stamped ts this module wrote at delivery (the mark's `stamped`):
+        # a checkpoint still carrying that stamp means no new interruption
+        # happened (no persisted step, no begin()) — only a journal verdict of
+        # open/parked lets it retry (the 2027-01-01 zero-progress path); with
+        # no verdict it is a duplicate recover() and must skip.
+        _same_attempt = (
+            info.get("ts") is not None and _mark_ts is not None
+            and (info.get("ts") == _mark_ts
+                 or (_mark_stamped is not None
+                     and info.get("ts") == _mark_stamped)))
+        if _same_attempt:
             try:
                 from longrun.core import turnstate as _ts_probe
                 _probe = _ts_probe.load(sid)

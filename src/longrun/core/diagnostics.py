@@ -1247,9 +1247,10 @@ def trunk_dirty_issues(repo_root: str | None = None) -> list[dict]:
     # resolve the merge, never `restore_trunk` (evolve.review 2027-01-02).
     if st.get("conflicted"):
         return []
-    tracked = [r.get("path") for r in
-               ((st.get("staged") or []) + (st.get("unstaged") or []))
-               if isinstance(r, dict) and r.get("path")]
+    tracked: list[str] = [
+        str(r["path"]) for r in
+        ((st.get("staged") or []) + (st.get("unstaged") or []))
+        if isinstance(r, dict) and isinstance(r.get("path"), str)]
     if not tracked:
         return []
     names = sorted(set(tracked))
@@ -1278,14 +1279,9 @@ def _is_main_checkout(root: str) -> bool:
     """
     try:
         from longrun.core import repogit
-        r = repogit._run(root, ["rev-parse", "--git-dir", "--git-common-dir"])
-        if not r.get("ok"):
-            return False
-        parts = [ln.strip() for ln in (r.get("out") or "").splitlines() if ln.strip()]
-        if len(parts) < 2:
-            return False
-        return (os.path.realpath(os.path.join(root, parts[0]))
-                == os.path.realpath(os.path.join(root, parts[1])))
+        gd = repogit.git_dir(root)
+        gcd = repogit.git_common_dir(root)
+        return bool(gd and gcd and gd == gcd)
     except Exception:  # noqa: BLE001 — an unreadable checkout is never flagged
         return False
 

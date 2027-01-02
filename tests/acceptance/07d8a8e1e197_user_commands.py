@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (user-defined `/` commands are one store, validated by name.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
+# REPIN-LOG 2027-01-02 sha256=c1c4a805509a40b2a099ebb64fe45258ada1543532464c529978c241bf9c3411 checks=30 justification: deliberate /hide and /thread built-ins joined core.slash.BUILTINS; RESERVED derives from it
 """07d8a8e1e197 — user-defined `/` commands are one store, validated by name.
 
   A  the store starts empty and lives under the data home, not in shipped config
@@ -90,8 +91,9 @@ check("A3 the built-in tokens are declared as reserved",
       # WebUI model picker), so both tokens are reserved too.
       set(commands.RESERVED) == {"goal", "skills", "skill", "compact",
                                  "plan", "spec", "plugins", "plugin",
-                                 "status", "reset", "new", "unlock",
-                                 "context", "ctx", "restart", "models", "model"},
+                                 "status", "hide", "thread", "reset", "new",
+                                 "unlock", "context", "ctx", "restart",
+                                 "models", "model"},
       commands.RESERVED)
 
 # ── B: round-trip ───────────────────────────────────────────────────────────

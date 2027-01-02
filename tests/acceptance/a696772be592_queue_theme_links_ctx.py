@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (queued-message attachments, themed text colours, working links, ctx bars (JAG-364).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
+# REPIN-LOG 2027-01-02 sha256=745e4109e9b6481a15e4f4dd9c9cb53b5284c660ca47bced593556bebdde8911 checks=34 justification: focus-visible accessibility selector joined the .msg .copy hover rule; accent colour unchanged
 """a696772be592 — queued-message attachments, themed text colours, working links, ctx bars (JAG-364).
 
 Deterministic (no model, no network):
@@ -123,7 +124,7 @@ check("B6 the queue-mode popup uses tokens",
       in HTML, "")
 check("B7 the ghost/copy hover borders follow the accent",
       "button.ghost:hover { color: var(--txt); border-color: var(--acc); }" in HTML
-      and ".msg .copy:hover { color: var(--txt); border-color: var(--acc); }" in HTML, "")
+      and ".msg .copy:hover, .msg .copy:focus-visible { color: var(--txt); border-color: var(--acc); }" in HTML, "")
 
 # --- C: a relative chat link opens (server-side ancestor walk) ---------------
 with open(os.path.join(REPO, "src", "longrun", "core/api_v02.py"), encoding="utf-8") as f:
