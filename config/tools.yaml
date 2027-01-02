@@ -55,6 +55,12 @@ sandbox:
 # ---- approvals ---------------------------------------------------------------
 approvals:
   timeout_secs: 300             # how long a run waits for a human decision
+  # autodebug 20270102-0545: a PENDING approval that SUSPENDED a standing
+  # auto-approval (untrusted content in the proposing context) carries a
+  # deadline, so an ignored card leaves the inbox by itself instead of sitting
+  # there for ever (the live row had been pending 11 days and kept
+  # `pending_total` non-zero). 0 disables the lifetime.
+  pending_ttl_days: 7
   # DR-O: how many DECIDED approval records the store keeps. A pending request
   # is a question the operator has not answered yet: it does not count towards
   # this cap and is never evicted — the store grows instead.

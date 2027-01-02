@@ -48,6 +48,82 @@ def _max_records():
     return cap if cap > 0 else DEFAULT_MAX_RECORDS
 
 
+#: autodebug 20270102-0545: a PENDING approval that SUSPENDED a standing
+#: auto-approval (`untrusted content in proposing context`) used to be written
+#: with `expires_at: null`, so an ignored card sat in the inbox for ever (the
+#: live row had been pending 11 days) and the operator's `pending_total` never
+#: returned to zero. Such a card now carries a deadline.
+DEFAULT_PENDING_TTL_DAYS = 7
+_SUSPENDED_MARK = "standing auto-approval suspended"
+
+
+def _pending_ttl_secs():
+    """Lifetime of a suspended pending approval, from config (0 disables it)."""
+    try:
+        days = float((registry.load_config().get("approvals") or {})
+                     .get("pending_ttl_days", DEFAULT_PENDING_TTL_DAYS))
+    except (TypeError, ValueError, AttributeError):
+        days = DEFAULT_PENDING_TTL_DAYS
+    return days * 86400.0 if days > 0 else 0.0
+
+
+def _is_suspended(reason):
+    """True when the record exists because a standing auto-approval was SUSPENDED."""
+    return _SUSPENDED_MARK in str(reason or "").lower()
+
+
+def _pending_deadline(rec):
+    """The epoch deadline of a PENDING record, or None when it never expires.
+
+    An explicit `expires_at` wins. A LEGACY suspended row (written before the
+    TTL existed, `expires_at: null`) is judged from its own `ts`: its clock
+    started when it was written, so an old card resolves itself on the next
+    read instead of needing a hand edit of the store. A plain pending question
+    to the operator has NO deadline — the operator may answer it whenever.
+    """
+    if str(rec.get("status")) != "pending":
+        return None
+    exp = rec.get("expires_at")
+    if exp is not None:
+        try:
+            return float(exp)
+        except (TypeError, ValueError):
+            return None
+    if not _is_suspended(rec.get("reason")):
+        return None
+    try:
+        ts = float(rec.get("ts") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    ttl = _pending_ttl_secs()
+    return (ts + ttl) if (ts > 0 and ttl > 0) else None
+
+
+def expire_stale():
+    """Flip every PENDING record past its deadline to `expired`. Returns the ids.
+
+    One owner for the whole class: the read paths call it, so an ignored card
+    leaves `pending` (and `pending_total`) with no timer and no human action.
+    """
+    now = time.time()
+    with _lock:
+        store = _load()
+        flipped = []
+        for rec in store["approvals"]:
+            dl = _pending_deadline(rec)
+            if dl is None or now <= dl:
+                continue
+            rec["status"] = "expired"
+            rec["decided_by"] = "timeout"
+            rec["decided_ts"] = round(now, 3)
+            if rec.get("expires_at") is None:
+                rec["expires_at"] = round(dl, 3)
+            flipped.append(rec.get("id"))
+        if flipped:
+            _persist()
+    return flipped
+
+
 def _trim(store, cap):
     """Bound the store WITHOUT ever dropping a pending request (DR-O).
 
@@ -150,6 +226,9 @@ def create(tool, args, run_id=None, decision="pending", reason="",
     cap = _max_records()
     with _lock:
         store = _load()
+        if decision == "pending" and expires_at is None and _is_suspended(reason):
+            _ttl = _pending_ttl_secs()
+            expires_at = round(time.time() + _ttl, 3) if _ttl else None
         rec = {
             "id": uuid.uuid4().hex[:10],
             "ts": round(time.time(), 3),
@@ -239,6 +318,7 @@ def get(aid):
 
 
 def list_all(status=None, limit=100):
+    expire_stale()
     with _lock:
         items = list(_load()["approvals"])
     if status:
@@ -247,6 +327,7 @@ def list_all(status=None, limit=100):
 
 
 def stats():
+    expire_stale()
     with _lock:
         items = _load()["approvals"]
     out = {"total": len(items), "pending": 0, "approved": 0, "denied": 0,
@@ -477,11 +558,26 @@ def unified_bundle(status=None, limit=100):
         sessions = []
     rows = list_all(None, 100000)
     _sess = _session_titles(sessions)
+    _now = time.time()
     for rec in rows:
         rec.setdefault("kind", "tool")
         rec.setdefault("source", "tool")
         rec.setdefault("can_approve", rec.get("status") == "pending")
         rec.setdefault("blocked_reason", "")
+        # autodebug 20270102-0545: an inbox row says HOW LONG it has waited, so
+        # `pending_total` reads as 'waiting on the operator NOW' instead of a
+        # card nobody can date (the live row had been pending 11 days).
+        if rec.get("ts") is not None and rec.get("age_secs") is None:
+            try:
+                rec["age_secs"] = max(0, int(_now - float(rec["ts"])))
+                rec["age_days"] = round(rec["age_secs"] / 86400.0, 1)
+            except (TypeError, ValueError):
+                pass
+        if rec.get("status") == "pending" and rec.get("expires_at") is not None:
+            try:
+                rec["expires_in_secs"] = max(0, int(float(rec["expires_at"]) - _now))
+            except (TypeError, ValueError):
+                pass
         # 2026-11-21 (operator): "approvals open permission instead of the specific
         # session where approval is placed!". A decision belongs to the session
         # waiting on it — NAME it here so every consumer can show/jump to it.
@@ -502,6 +598,10 @@ def unified_bundle(status=None, limit=100):
     st["documents_pending"] = sum(1 for r in docs_rows if r.get("status") == "pending")
     st["pending_total"] = (st.get("pending", 0) + st["improvement_pending"]
                            + st["documents_pending"])
+    # the age of the OLDEST pending item, so a stale queue is visible at a glance
+    _ages = [r.get("age_secs") for r in rows
+             if r.get("status") == "pending" and r.get("age_secs") is not None]
+    st["oldest_pending_age_secs"] = max(_ages) if _ages else None
     return rows[:limit], st
 
 
