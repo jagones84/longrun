@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a stray human.ask must not swallow a batch or park a placeholder card.) — pins wording/structure/call-shape in agent, tools; drift reddens it with the behaviour intact
 """0810b326a71b — a stray human.ask must not swallow a batch or park a placeholder card.
 
 Measured incident (2026-11-05, session `architect` msg 138): the model emitted

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a task is never abandoned: the plan survives a restart, and `finish`) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """4d619adfe668 — a task is never abandoned: the plan survives a restart, and `finish`
 faces the same closing contract as a prose answer.
 

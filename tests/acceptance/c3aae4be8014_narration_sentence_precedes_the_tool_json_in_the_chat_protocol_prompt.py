@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (narration sentence precedes the tool JSON in the chat protocol prompt) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """c3aae4be8014 — narration sentence precedes the tool JSON in the chat protocol prompt
 
 WHY: the identity section (`- No tool call without ONE short prose sentence before it

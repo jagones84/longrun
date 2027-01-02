@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the system-prompt chip is deduped by the SESSION, not by process memory.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """228f4f23f666 — the system-prompt chip is deduped by the SESSION, not by process memory.
 
 The operator asked why a later user message shows the system prompt again when

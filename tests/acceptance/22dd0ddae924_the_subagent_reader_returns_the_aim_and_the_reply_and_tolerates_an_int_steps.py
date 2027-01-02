@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the subagent reader returns the aim and the reply, INT steps.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """22dd0ddae924 — the subagent reader returns the aim and the reply, INT steps.
 
 WHY (measured 2026-12-09): the durable subagent record (`data/subagents/sub_*.json`)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (turn end and peer wait are OBSERVABLE.) — pins wording/structure/call-shape in agent, src/longrun/agent, src/longrun/tools; drift reddens it with the behaviour intact
 """96ed67ac4653 — turn end and peer wait are OBSERVABLE.
 
 2027-01-01 (operator mandate, Case 3 — "Architect ferma senza messaggio di fine"):

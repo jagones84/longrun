@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (reasoning deltas are COALESCED in the agent run loops too (H6).) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """33dfdc85b1be — reasoning deltas are COALESCED in the agent run loops too (H6).
 
 The chat path has batched per-token chain-of-thought since JAG-265

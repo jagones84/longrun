@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a finished background job announces itself (2026-11-05).) — pins wording/structure/call-shape in agent, tools; drift reddens it with the behaviour intact
 """3dbbc737cdae — a finished background job announces itself (2026-11-05).
 
 Operator: *"1. Yes."* — answering "a background job that finishes should

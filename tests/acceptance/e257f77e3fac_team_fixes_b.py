@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (team fixes batch B: busy dispatch, knowledge race, forget guard, remove.) — pins wording/structure/call-shape in agent, core, memory; drift reddens it with the behaviour intact
 """e257f77e3fac — team fixes batch B: busy dispatch, knowledge race, forget guard, remove.
 
 Fix2: dispatch to a busy session must fail fast with a retry/steer signal,

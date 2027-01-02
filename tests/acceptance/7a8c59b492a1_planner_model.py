@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (ONE model per turn: the planner is the session's chat model (JAG-455).) — pins wording/structure/call-shape in agent, core, memory; drift reddens it with the behaviour intact
 """7a8c59b492a1 — ONE model per turn: the planner is the session's chat model (JAG-455).
 
 Reported live: benchmark sessions whose model read `deepseek-reasoner` while the DGX

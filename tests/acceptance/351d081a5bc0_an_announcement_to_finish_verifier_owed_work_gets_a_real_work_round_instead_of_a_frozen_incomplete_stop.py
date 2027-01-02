@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (an announcement to finish verifier-owed work gets a real work round.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """351d081a5bc0 — an announcement to finish verifier-owed work gets a real work round.
 
 Measured 2026-12-13 (session `architect`, turn 9bba0c58fa88438a909f3fbb1dcc230e).

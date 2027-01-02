@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the scaffolding adapts to the turn, not to the operator's patience.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """c593685f09fd — the scaffolding adapts to the turn, not to the operator's patience.
 
 Problem measured 2026-11-07: a request that fits in one tool call (`out/hello.txt`

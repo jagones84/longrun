@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (d — remote etiologies of the no_progress class, fixed generally.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """a25c20261229d — remote etiologies of the no_progress class, fixed generally.
 
 Operator 2026-12-29: fix the REMOTE, GENERAL causes so no_progress can

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the post-turn completeness verifier (the operator's "generic verifier").) — pins wording/structure/call-shape in agent, plan, tools; drift reddens it with the behaviour intact
 """8ad98950c0b3 — the post-turn completeness verifier (the operator's "generic verifier").
 
 Operator, 2026-11-20: *"non doveva esserci dopo ogni fine messaggio (che non

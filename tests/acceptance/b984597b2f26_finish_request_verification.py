@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ("ho finito" is a CLAIM: the harness grades the close against the) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """b984597b2f26 — "ho finito" is a CLAIM: the harness grades the close against the
 operator's REQUEST THREAD, not against the last sentence.
 

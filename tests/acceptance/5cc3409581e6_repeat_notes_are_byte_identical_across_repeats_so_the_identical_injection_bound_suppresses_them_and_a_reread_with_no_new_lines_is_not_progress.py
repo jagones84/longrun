@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (repeat notes are byte identical across repeats so the) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """5cc3409581e6 — repeat notes are byte identical across repeats so the
 identical injection bound suppresses them, and a reread with no new lines
 is not progress.

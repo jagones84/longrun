@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (explicit-model-no-silent-fallback — operator selection, error attribution, unique tool names.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """explicit-model-no-silent-fallback — operator selection, error attribution, unique tool names.
 
 Measured live, session `architect`, 2027-01-01 16:46: the operator's session

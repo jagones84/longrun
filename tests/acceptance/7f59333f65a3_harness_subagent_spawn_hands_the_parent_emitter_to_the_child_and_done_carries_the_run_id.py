@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (harness subagent spawn hands the parent emitter to the child) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """7f59333f65a3 — harness subagent spawn hands the parent emitter to the child
 
 WHY (operator 2026-12-13: see the child MID-through, inputs before outputs):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (BUG-004: subagent accepts `aim`; depth gate fires before) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """da1794435178 — BUG-004: subagent accepts `aim`; depth gate fires before
 authority.
 

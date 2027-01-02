@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a failed delegation cannot be followed by a "done" claim (JAG-320).) — pins wording/structure/call-shape in agent/agent.py, core/server.py, plan/taskgraph.py; drift reddens it with the behaviour intact
 """6f0087982b0c — a failed delegation cannot be followed by a "done" claim (JAG-320).
 
 Observed live: an agent delegated a step to a subagent; the subagent TIMED OUT

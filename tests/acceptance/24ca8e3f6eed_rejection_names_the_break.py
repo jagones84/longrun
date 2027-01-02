@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a rejected reply names the break the model can fix.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """24ca8e3f6eed — a rejected reply names the break the model can fix.
 
 Round 73. The store held 63 replies bounced with "Your reply could not be

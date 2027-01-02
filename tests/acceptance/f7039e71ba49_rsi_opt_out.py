@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the post-turn proposer can be switched off (round 90).) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """f7039e71ba49 — the post-turn proposer can be switched off (round 90).
 
 Measured on the live store: `agent.chat_once` ends every turn with

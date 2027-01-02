@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (deliveries/scratch NEVER at repo root (dirty-checkout recurrence fix).) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """a5182b618983 — deliveries/scratch NEVER at repo root (dirty-checkout recurrence fix).
 
 WHY (J53 incident, verified): agents fs.wrote delivery/report files at the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a file link in the answer OPENS, even when the model wrote it from) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """6b8c630f370a — a file link in the answer OPENS, even when the model wrote it from
 another folder (2026-11-07).
 

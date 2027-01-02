@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a chat subagent is recallable with its own context until the session ends) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """48f3bc961d0b — a chat subagent is recallable with its own context until the session ends
 
 WHY (operator report 2026-12-17): a `subagent` child in a chat session was

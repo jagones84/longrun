@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (dispatch survives a restart: idempotent on EVERY door, and the parent reads the child) — pins wording/structure/call-shape in agent, orchestrate, src/longrun/agent; drift reddens it with the behaviour intact
 """5f11a9d6944d — dispatch survives a restart: idempotent on EVERY door, and the parent reads the child
 
 Operator mandate 2027-01-01 ("e' davvero importante"): turns, parent->child calls

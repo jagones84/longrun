@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a reloaded subagent card binds from its persisted string args and reveals its nested trace in on) — pins wording/structure/call-shape in agent, memory; drift reddens it with the behaviour intact
 """bdcb5107a891 — a reloaded subagent card binds from its persisted string args and reveals its nested trace in one click
 
 WHY (measured 2026-12-13): the operator asked whether a subagent is displayed "session

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (best-of-N samples that can actually differ (B-5).) — pins wording/structure/call-shape in agent, plan; drift reddens it with the behaviour intact
 """dd4eb28a7da4 — best-of-N samples that can actually differ (B-5).
 
 The adaptive fan-out re-sent the SAME messages with the SAME sampling parameters,

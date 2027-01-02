@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`job.create` honours an EXPLICIT worker list (no forced team expansion).) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """bd9e22388aa4 — `job.create` honours an EXPLICIT worker list (no forced team expansion).
 
 Operator (A54 live finding): *"la lista agents viene ignorata, il roster è sempre

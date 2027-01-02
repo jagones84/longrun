@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Session Jobs (SJ): dependency-ordered subagents INSIDE one session.) — pins wording/structure/call-shape in agent, core, memory; drift reddens it with the behaviour intact
 """548eb41276ba — Session Jobs (SJ): dependency-ordered subagents INSIDE one session.
 
 Deterministic — no model, no server, no network. Covers:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the module is `architect.py`, and only RISKY tools ask for approval.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """3fb3b361c31a — the module is `architect.py`, and only RISKY tools ask for approval.
 
 Operator, 2026-11-08:

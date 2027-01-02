@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the loop drains the TYPED inbox at step boundaries, rendering by) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """a7252b33808e — the loop drains the TYPED inbox at step boundaries, rendering by
 kind; a turn-start clear keeps a FRESH Stop and drops only a STALE abort.
 

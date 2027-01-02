@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a volatile block already in the history is not sent a second time.) — pins wording/structure/call-shape in agent, core, src/longrun/agent; drift reddens it with the behaviour intact
 """e05ba270fc8d — a volatile block already in the history is not sent a second time.
 
 Once the history became append-only (`wire`, 72ea7bb54971), repeating the live task list and

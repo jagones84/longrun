@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a refused call is never a new fact, so a payload-varying) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """5711baab46e2 — a refused call is never a new fact, so a payload-varying
 refusal loop trips the fact-free `no_progress` stop.
 

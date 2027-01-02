@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`git conflicts` reports a paused merge with its files and a summary.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """173079464b09 — `git conflicts` reports a paused merge with its files and a summary.
 
 WHY: a merge/rebase/cherry-pick left PAUSED was only discovered when a later write

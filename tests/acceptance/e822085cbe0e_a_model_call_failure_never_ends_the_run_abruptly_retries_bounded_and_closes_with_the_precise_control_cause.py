@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a model/provider failure never ends a run abruptly: it retries a) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """e822085cbe0e — a model/provider failure never ends a run abruptly: it retries a
 bounded number of times and closes with the PRECISE control cause (J16.1 B).
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (autodebug registration review fixes (J123.1, review of 46cce37d).) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """ca5112a97753 — autodebug registration review fixes (J123.1, review of 46cce37d).
 
 WHY: evolve.review of the J55.1 registration (46cce37d) flagged four warnings:

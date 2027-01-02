@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Pin the agency-agents default clone path (third-parties relok).""") — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """Pin the agency-agents default clone path (third-parties relok)."""
 import os
 import sys

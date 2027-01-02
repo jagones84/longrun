@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (mandate 2027-01-01: prose image paths, PREPARED pixels, the) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """e5c1a7b39d24 — mandate 2027-01-01: prose image paths, PREPARED pixels, the
 turn's real model identity, a badge equal to the issue list, no phantom resume.
 

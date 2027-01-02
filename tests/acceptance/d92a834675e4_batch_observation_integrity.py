@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a batched observation is never SHORTENED behind the model's back.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """d92a834675e4 — a batched observation is never SHORTENED behind the model's back.
 
 Found 2026-10-30 by reading the transcript of the Longrun arm on JobBench

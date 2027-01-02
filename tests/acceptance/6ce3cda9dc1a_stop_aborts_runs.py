@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the Stop button must stop the RUN, not only the streaming chat turn.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """6ce3cda9dc1a — the Stop button must stop the RUN, not only the streaming chat turn.
 
 Operator (2026-11-10): *"il tasto stop delle webui non interrompe subito il

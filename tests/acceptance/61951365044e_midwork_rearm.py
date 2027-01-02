@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a turn the verifier judged INCOMPLETE is not cut mid-work.) — pins wording/structure/call-shape in agent, model; drift reddens it with the behaviour intact
 """61951365044e — a turn the verifier judged INCOMPLETE is not cut mid-work.
 
 Measured 2026-12-07 (session `Git_merger`, 331 msgs). The operator: *"sessions git

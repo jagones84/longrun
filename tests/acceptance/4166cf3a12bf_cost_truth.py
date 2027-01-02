@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the cost truth: one ledger, cache-aware, persisted per run.) — pins wording/structure/call-shape in agent, core, util; drift reddens it with the behaviour intact
 """4166cf3a12bf — the cost truth: one ledger, cache-aware, persisted per run.
 
 Three defects are pinned here, each with a real call (no model, no network,

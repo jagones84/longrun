@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the junk-draft sweep has ONE owner, so every miner prunes.) — pins wording/structure/call-shape in agent, tools, util; drift reddens it with the behaviour intact
 """2a1814818420 — the junk-draft sweep has ONE owner, so every miner prunes.
 
 Found on the live store: `<DATA>/proposals/skills/` held 77 drafts that are all

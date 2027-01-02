@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a batched subagent item recalls an existing child and keeps its thread) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """c71d139d0ee8 — a batched subagent item recalls an existing child and keeps its thread
 
 WHY (operator follow-up 2026-12-17): the SINGLE `subagent` action became

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the harness WIP notice gives a phantom-dir the ONLY remedy that works) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """a09731adb484 — the harness WIP notice gives a phantom-dir the ONLY remedy that works
 
 WHY (measured live 2026-12-13): the phantom folder `evo-jobthread-worker-link` sat in the

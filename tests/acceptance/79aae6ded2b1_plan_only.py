@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the coordinator's PLANNING turn is plan-only; assignments are specific (JAG-344).) — pins wording/structure/call-shape in agent/agent.py, core/server.py, orchestrate/jobs.py; drift reddens it with the behaviour intact
 """79aae6ded2b1 — the coordinator's PLANNING turn is plan-only; assignments are specific (JAG-344).
 
 Two live bugs this locks down:

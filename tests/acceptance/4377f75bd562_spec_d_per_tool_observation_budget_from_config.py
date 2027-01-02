@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (spec D point 10b: a PER-TOOL observation budget in config.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """4377f75bd562 — spec D point 10b: a PER-TOOL observation budget in config.
 
 Measured at HEAD 400391c8: context budgeting had ONE global cap

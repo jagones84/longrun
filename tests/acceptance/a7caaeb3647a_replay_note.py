@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (N9: the compaction overflow is a DURABLE note, not a silent clip.) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """a7caaeb3647a — N9: the compaction overflow is a DURABLE note, not a silent clip.
 
 Two paths shrink the context:

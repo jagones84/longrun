@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a child that exhausted its step budget is NOT a dependency input.) — pins wording/structure/call-shape in agent, core, src/longrun/agent; drift reddens it with the behaviour intact
 """8adb84fd8b0c — a child that exhausted its step budget is NOT a dependency input.
 
 Deterministic — no model, no server, no network. Regression for the live

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (subagent child edit card reuses same diff panel and stat as main thread) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """f6a5d3aa505c — subagent child edit card reuses same diff panel and stat as main thread
 
 WHY (measured 2026-12-13): a subagent's fs.edit/fs.write painted a child card

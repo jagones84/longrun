@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a turn that ends on PROSE + its call keeps the prose, never the note.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """30a930e096c6 — a turn that ends on PROSE + its call keeps the prose, never the note.
 
 Operator, 2026-12-05 (session `architect`): the turn's LAST message was a real

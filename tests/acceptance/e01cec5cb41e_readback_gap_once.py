@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the read-back's "incomplete delivery" extra cycle is ONE-SHOT.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """e01cec5cb41e — the read-back's "incomplete delivery" extra cycle is ONE-SHOT.
 
 Found 2026-11-04 on the live event log (`~/.longrun/data/events.db`), session

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the closure verifier never relaunches a turn that ended in) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """e7acd0016115 — the closure verifier never relaunches a turn that ended in
 a BLOCKING stop (autodebug 20261220-1405).
 

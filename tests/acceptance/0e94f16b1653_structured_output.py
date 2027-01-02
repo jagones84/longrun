@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((staged, RED) — structured output contract for model replies.) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """0e94f16b1653 (staged, RED) — structured output contract for model replies.
 
 M1 of the upgrade plan: `model/structured.py` coerces a JSON Schema (rejecting

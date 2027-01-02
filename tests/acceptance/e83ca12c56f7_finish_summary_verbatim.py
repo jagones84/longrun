@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the finish summary is stored VERBATIM, never cut at 600 chars (H1).) — pins wording/structure/call-shape in agent, core; drift reddens it with the behaviour intact
 """e83ca12c56f7 — the finish summary is stored VERBATIM, never cut at 600 chars (H1).
 
 A live run (2026-11-14, `run_44ea468b`) ended with `agent.finish.data.summary`

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ("what YOU WROTE this turn" must be the TURN's, not the folder's.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """9c4603c68ba2 — "what YOU WROTE this turn" must be the TURN's, not the folder's.
 
 Operator (2026-11-02): *"perche dopo un semplice prompt mio l harness ha buttato

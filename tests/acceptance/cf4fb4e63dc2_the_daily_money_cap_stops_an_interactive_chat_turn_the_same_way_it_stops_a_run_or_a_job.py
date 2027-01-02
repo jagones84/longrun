@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the daily MONEY cap also stops an INTERACTIVE chat turn.) — pins wording/structure/call-shape in agent, src/longrun/agent; drift reddens it with the behaviour intact
 """cf4fb4e63dc2 — the daily MONEY cap also stops an INTERACTIVE chat turn.
 
 `budget.max_usd_per_day` is documented (config/tools.yaml) as a hard stop that

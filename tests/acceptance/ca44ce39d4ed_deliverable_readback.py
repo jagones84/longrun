@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the harness READS BACK the artifacts a turn wrote before it closes.) — pins wording/structure/call-shape in agent; drift reddens it with the behaviour intact
 """ca44ce39d4ed — the harness READS BACK the artifacts a turn wrote before it closes.
 
 Found 2026-10-30 on JobBench `online_merchants/task1`: Longrun delivered both
