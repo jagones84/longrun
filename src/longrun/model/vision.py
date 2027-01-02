@@ -29,6 +29,15 @@ PROMPT = (
 )
 
 
+def _scrub(text, limit=120):
+    """`text` with any URL removed and bounded — a reason is surfaced, not logged."""
+    s = str(text or "")
+    for tok in s.split():
+        if "://" in tok or tok.lower().startswith(("http", "www.")):
+            s = s.replace(tok, "<url>")
+    return s[:limit]
+
+
 def _caption_max_tokens():
     """The caption completion budget, from the config home the ref comes from.
 
@@ -58,7 +67,9 @@ def caption_ex(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=N
     if not model:
         return None, "no vision model configured (empty model ref)"
     if not path or not os.path.isfile(path):
-        return None, "unreadable: no such file %r" % (path,)
+        # the BASENAME only: a reason reaches the model prompt and the autodebug
+        # register, so it must not leak the host's directory layout.
+        return None, "unreadable: no such file %r" % (os.path.basename(str(path or "")),)
     if max_tokens is None:
         max_tokens = _caption_max_tokens()
     try:
@@ -72,12 +83,12 @@ def caption_ex(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=N
         with open(path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
     except Exception as exc:  # noqa: BLE001 — an unreadable file is a reason
-        return None, "unreadable: %s" % (exc,)
+        return None, "unreadable: %s" % (type(exc).__name__,)
     try:
         from longrun.model import providers
         ep = providers.endpoint(model)
     except Exception as exc:  # noqa: BLE001 — reported, never raised
-        return None, "provider lookup failed: %s" % (exc,)
+        return None, "provider lookup failed: %s" % (type(exc).__name__,)
     if not ep:
         return None, ("no endpoint for model %r (not in config/providers.yaml)"
                       % (model,))
@@ -98,25 +109,35 @@ def caption_ex(path, model, timeout=120, max_bytes=8 * 1024 * 1024, max_tokens=N
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
-        return None, ("the provider answered HTTP %s %s"
-                      % (exc.code, exc.reason or ""))
+        # the STATUS only: a URL or a raw reason can carry a key or a host name
+        # and these strings now reach the prompt and the register.
+        return None, "the provider answered HTTP %s" % (exc.code,)
     except (socket.timeout, TimeoutError):
         return None, "the provider timed out after %ss" % (timeout,)
     except urllib.error.URLError as exc:
-        return None, "the provider is unreachable: %s" % (exc.reason,)
+        return None, "the provider is unreachable (%s)" % (
+            type(exc.reason).__name__ if not isinstance(exc.reason, str)
+            else _scrub(exc.reason),)
     except Exception as exc:  # noqa: BLE001 — a provider error is a reason
-        return None, "the provider call failed: %s" % (exc,)
+        return None, "the provider call failed: %s" % (type(exc).__name__,)
     try:
         data = json.loads(raw)
+        if not isinstance(data, dict):
+            return None, "unreadable provider response: not a JSON object"
+        choices = data.get("choices") or []
+        first = choices[0] if choices else None
+        msg = (first.get("message") or {}) if isinstance(first, dict) else {}
+        if not isinstance(msg, dict):
+            msg = {}
+        text = msg.get("content")
+        if isinstance(text, list):  # some providers return content blocks
+            text = " ".join(str(b.get("text") or "") for b in text
+                            if isinstance(b, dict))
+        text = str(text or "").strip()
     except Exception as exc:  # noqa: BLE001 — a malformed answer is a reason
-        return None, "unreadable provider response: %s" % (exc,)
-    choices = data.get("choices") or []
-    msg = (choices[0] or {}).get("message") or {} if choices else {}
-    text = msg.get("content")
-    if isinstance(text, list):  # some providers return content blocks
-        text = " ".join(str(b.get("text") or "") for b in text
-                        if isinstance(b, dict))
-    text = str(text or "").strip()
+        # the whole parse is guarded: `caption()` must NEVER raise, and a
+        # provider that answers HTML or a bare list is a real case.
+        return None, "unreadable provider response: %s" % (type(exc).__name__,)
     if not text:
         return None, "the provider returned an empty response"
     return text, ""

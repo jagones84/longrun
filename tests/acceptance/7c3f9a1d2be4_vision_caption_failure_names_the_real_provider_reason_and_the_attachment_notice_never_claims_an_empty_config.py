@@ -213,6 +213,71 @@ with tempfile.TemporaryDirectory() as tmp:
     check("C4 the healthy surrogate still delivers the machine caption",
           CAP in txt3 and "machine caption" in txt3, txt3[-300:])
 
+# ---- D: the REAL caption_ex parser (never mocked) never raises ----------------
+from longrun.model import providers as _prov  # noqa: E402
+
+
+class _Resp:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self.body
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    img = _png(tmp)
+    for label, body in (("a bare JSON list", b"[1,2,3]"),
+                        ("malformed JSON", b"<html>502</html>"),
+                        ("a non-dict choice", b'{"choices": ["oops"]}'),
+                        ("an empty choices list", b'{"choices": []}')):
+        with _Patch([(V.urllib.request, "urlopen", lambda req, timeout=None, _b=body: _Resp(_b)),
+                     (_prov, "endpoint", lambda ref: ("http://fake/v1/chat/completions", {}, "mid"))]):
+            try:
+                got = V.caption(img, REF)
+                raised = None
+            except Exception as exc:  # noqa: BLE001
+                got, raised = None, exc
+            check("D1 caption() never raises on %s (docio indexes it)" % label,
+                  raised is None and got is None, raised)
+            _t, _w = V.caption_ex(img, REF)
+            check("D2 caption_ex names a reason for %s" % label, bool(_w), _w)
+
+    # a healthy provider answer still yields the text
+    with _Patch([(V.urllib.request, "urlopen", lambda req, timeout=None: _Resp(
+            b'{"choices": [{"message": {"content": "a chart"}}]}')),
+                 (_prov, "endpoint", lambda ref: ("http://fake/v1/chat/completions", {}, "mid"))]):
+        _t, _w = V.caption_ex(img, REF)
+    check("D3 a healthy provider answer yields the text and no reason",
+          _t == "a chart" and _w == "", (_t, _w))
+
+    # a reason never leaks the host directory layout or a URL
+    _t, _w = V.caption_ex(os.path.join(tmp, "nope.png"), REF)
+    check("D4 a missing-file reason carries the BASENAME, not the host path",
+          tmp not in _w and "nope.png" in _w, _w)
+
+# ---- E: a ONE-arg _vision_surrogate monkeypatch still works -------------------
+with tempfile.TemporaryDirectory() as tmp:
+    img = _png(tmp)
+    A._VISION_NOTIFIED.clear()
+    seen3 = []
+    with _Patch([
+        (A, "model_supports_vision", lambda m: False),
+        (routing, "vision_model", lambda *a, **k: REF),
+        (A, "_vision_surrogate", lambda paths: None),
+        (EV, "publish", lambda kind, **d: seen3.append((kind, d))),
+    ]):
+        out4 = A._inject_vision_blocks(_wire(img), "deepseek:deepseek-chat",
+                                       sess={"id": "t-vision-one-arg", "messages": []})
+    check("E1 a one-arg _vision_surrogate patch still yields the generic notice",
+          "You CANNOT see these images" in _text_of(out4), _text_of(out4)[-200:])
+
 print("----")
 print("%d/%d PASS" % (sum(RESULTS), len(RESULTS)))
 sys.exit(0 if all(RESULTS) else 1)

@@ -6767,9 +6767,16 @@ def _surrogate_with_reason(paths):
     callable; that shape still works and reports no reason (the generic notice).
     """
     try:
-        got = _vision_surrogate(paths, with_reason=True)
-    except TypeError:
+        import inspect as _inspect
+        params = list(_inspect.signature(_vision_surrogate).parameters.values())
+        takes_reason = any(p.name == "with_reason" or p.kind == p.VAR_KEYWORD
+                           for p in params)
+    except Exception:  # noqa: BLE001 — an unreadable signature is the old shape
+        takes_reason = False
+    if not takes_reason:
+        # a one-arg monkeypatch (a test, a Matrix overlay): still works, no reason
         return _vision_surrogate(paths), ""
+    got = _vision_surrogate(paths, with_reason=True)
     if isinstance(got, tuple) and len(got) == 2:
         return got
     return got, ""
