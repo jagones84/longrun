@@ -1206,7 +1206,55 @@ def worktree_issues(repo_root: str | None = None) -> list[dict]:
                 "explicitly: remove the worktree and declare why with a `refs/notes/longrun` "
                 "note." % (name, base, _age_label(age), idle_days),
                 "git:worktree:%s" % name, panel="diagnostics"))
+    # (d) the INTEGRATION CHECKOUT ITSELF is dirty (autodebug 20270102-0620).
+    #     Two plain `git merge` commits bypassed evolve.merge, so the derived-doc
+    #     sync it normally commits was left as 3 modified tracked files and
+    #     `self.info` read `1.3.4+g031c692f.dirty` — while diagnostics said
+    #     total 0. Nothing OBSERVED a dirty trunk, so the state could sit there
+    #     for ever and every later merge deadlocked on it.
+    issues.extend(trunk_dirty_issues(root))
     return issues
+
+
+def trunk_dirty_issues(repo_root: str | None = None) -> list[dict]:
+    """`evo.trunk_dirty` — the integration checkout carries uncommitted changes.
+
+    Read-only. Untracked files are NOT a dirty trunk (they are nobody's
+    leftover to guess about); only modified/staged/deleted TRACKED paths count,
+    which is exactly what makes `self.info` read `.dirty` and what blocks the
+    next `evolve.merge` (its pre-gate refuses a dirty checkout).
+
+    The remedy is named in the message and depends on the delta: a path whose
+    content is byte-identical to the integration branch, or a generated doc
+    whose only delta is the arch-stamp, is dropped by
+    `evolve{action:'restore_trunk'}`; anything else is UNIQUE work to be
+    committed inside a worktree first — never dropped by a diagnostic.
+    """
+    root = repo_root or REPO_ROOT
+    try:
+        from longrun.core import repogit
+        st = repogit.status(root)
+    except Exception:  # noqa: BLE001 — a git read must never break diagnostics
+        return []
+    if not st.get("ok"):
+        return []
+    tracked = [r.get("path") for r in
+               ((st.get("staged") or []) + (st.get("unstaged") or [])
+                + (st.get("conflicted") or [])) if isinstance(r, dict) and r.get("path")]
+    if not tracked:
+        return []
+    names = sorted(set(tracked))
+    return [_issue(
+        "evo.trunk_dirty", "warning",
+        "The integration checkout is DIRTY (%d file(s))" % len(names),
+        "The shared checkout has %d uncommitted tracked change(s): %s. Until they are "
+        "committed, `self.info` reads `.dirty` and the next `evolve.merge` refuses the "
+        "checkout as DIRTY. If the delta is a derived leftover (byte-identical to the "
+        "integration branch, or a generated doc whose only delta is the arch-stamp) "
+        "drop it with `evolve{action:'restore_trunk'}`; otherwise commit it inside an "
+        "evolve worktree first — never hand-edit the shared checkout."
+        % (len(names), ", ".join(names[:6])),
+        "git:trunk:%s" % (names[0] if names else ""), panel="diagnostics")]
 
 
 def mcp_issues() -> list[dict]:
