@@ -29,6 +29,12 @@ language and hidden unicode in text a tool author controls).
                           poisoning signals, unreadable/duplicate rows.
   * `advise(profile)`   — map a harness profile onto the protections it lacks.
 
+`audit` reports a single headline `verdict` by precedence — poisoning >
+drift > unpinned > shrunk — but always returns the structured
+`changed`/`added`/`removed`/`poisoned` lists, so no simultaneous condition is
+hidden. The poisoning patterns are a heuristic: a flagged suspicion to triage,
+not a proof.
+
 Pure: dicts/lists in, verdict out — no clock, no store, no network, no app
 imports; inputs never mutated; never raises on malformed rows (they are
 flagged, never silently dropped into a false pinned verdict).
@@ -83,21 +89,53 @@ def _name(tool):
     return ""
 
 
+_MAX_DEPTH = 64
+
+
+def _jsonable(value, depth=0):
+    """Deterministic, JSON-safe projection of any value.
+
+    MCP definitions are JSON, but a hand-built or malformed row may carry a
+    set, a tuple or an object. Each is projected to a canonical shape so the
+    fingerprint depends ONLY on the logical content — never on set iteration
+    order (hash-seed dependent) or an object's memory address (review,
+    2027-01-02: `str()` of a string set hashed differently per PYTHONHASHSEED,
+    a false drift). Depth is capped so a cyclic or very deep row cannot
+    recurse forever.
+    """
+    if depth > _MAX_DEPTH:
+        return ["__depth__"]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v, depth + 1) for v in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted(_canonical(v, depth + 1) for v in value)
+    attrs = getattr(value, "__dict__", None)
+    if isinstance(attrs, dict):
+        return {"__type__": type(value).__name__,
+                "__attrs__": _jsonable(attrs, depth + 1)}
+    return {"__type__": type(value).__name__}
+
+
+def _canonical(value, depth=0):
+    """Tight, key-sorted JSON of `_jsonable(value)` — the one canonical blob."""
+    return json.dumps(_jsonable(value, depth), sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=False)
+
+
 def fingerprint(tool):
     """SHA-256 (full hex) of the canonical full definition of one tool.
 
-    Canonical = JSON with sorted keys and tight separators over the whole
-    row, so dict key order never reads as drift but ANY value change —
+    Canonical = key-sorted, tight JSON over the whole row (see `_canonical`),
+    so dict key order never reads as drift but ANY value change —
     description, schema, annotations, metadata — does (OWASP: hash the full
-    definition, not just the description).
+    definition, not just the description). Deterministic for JSON and for the
+    non-JSON shapes a malformed row may carry (sets, tuples, objects).
     """
-    try:
-        blob = json.dumps(tool, sort_keys=True, separators=(",", ":"),
-                          ensure_ascii=False,
-                          default=lambda o: ["__type__", type(o).__name__, str(o)])
-    except Exception:  # noqa: BLE001 — an unfingerprintable row hashes its repr
-        blob = repr(tool)
-    return hashlib.sha256(blob.encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256(_canonical(tool).encode("utf-8", "replace")).hexdigest()
 
 
 def _field_class(key):
@@ -114,10 +152,12 @@ def _field_class(key):
 def _changed_fields(old, new):
     """The definition facets that differ between two versions of one tool."""
     fields = set()
-    _missing = object()
     for key in set(old) | set(new):
-        # Missing vs explicit None IS a change (review): .get() conflates them.
-        if old.get(key, _missing) != new.get(key, _missing):
+        # Presence differs (missing vs explicit None/anything) IS a change;
+        # otherwise compare canonical blobs, so a type-only change (1 vs True,
+        # 1 vs 1.0) is named instead of drifting with an empty facet list.
+        if (key not in old or key not in new
+                or _canonical(old[key]) != _canonical(new[key])):
             fields.add(_field_class(key))
     return sorted(fields)
 
@@ -128,18 +168,25 @@ def _texts(tool):
     Poisoning hides in schema property descriptions and annotations too,
     not only the top-level description (review), so scan all string values
     anywhere in the row (dict values and list items, nested function too).
+    A per-path visited-id set plus a depth cap keep a self-referential or very
+    deep row from recursing forever — the never-raises contract holds (review,
+    2027-01-02).
     """
-    out = []
-    def walk(v):
+    out, seen = [], set()
+    def walk(v, depth):
         if isinstance(v, str):
             out.append(v)
-        elif isinstance(v, dict):
-            for x in v.values():
-                walk(x)
-        elif isinstance(v, (list, tuple)):
-            for x in v:
-                walk(x)
-    walk(tool)
+            return
+        if depth > _MAX_DEPTH or not isinstance(v, (dict, list, tuple)):
+            return
+        vid = id(v)
+        if vid in seen:  # only ancestors on the current path: exact cycles
+            return
+        seen.add(vid)
+        for x in (v.values() if isinstance(v, dict) else v):
+            walk(x, depth + 1)
+        seen.discard(vid)
+    walk(tool, 0)
     return out
 
 
