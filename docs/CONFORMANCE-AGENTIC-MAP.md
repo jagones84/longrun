@@ -65,12 +65,15 @@ in §7 (the ONE home for it). Summary shape used by the map:
 
 | Map node | Longrun mechanism | Evidence | Status |
 |---|---|---|---|
-| Query routing | Routing exists at INGESTION time only (a new source is assigned to a notebook). At QUERY time the caller names the store: there is no classifier that reads a query and picks stores/sources, and no fusion layer across them | `memory/knowledge.py` (`_route_notebook` — ingestion only); query entry points are per-store (`knowledge.search`, `memory.search`, `codeindex.search`, `skills.search_skills`, `recall_log.search`) | **absent** |
-| Corrective RAG | Post-retrieval reranking (cross-encoder + usage attribution) exists; there is NO relevance-graded self-check, query rewrite or retry-on-weak-result loop | `model/rerank.py`, `model/context_engine.py` (`retrieve` + rerank) | partial |
+| Query routing | Routing exists at INGESTION time (a new source is assigned to a notebook) and at QUERY time at the AGENT level: the agent holds the same backend functions as tools (`knowledge.search`, `index.search`, `memory.recall`, `skills.search`, `grep.search`, `web.search`) and the mandatory `## HOW TO SEARCH` prompt routes each query type to its store. No backend router exists in `context_engine.retrieve()` — that path is the automatic memory-injection path, single-store by design; a backend router there would duplicate the agent's own routing | `memory/knowledge.py` (`_route_notebook` — ingestion); `tools/registry.py` (tool layer); `agent/prompts.py` (`## HOW TO SEARCH`) | present (agent level) |
+| Corrective RAG | Backend: post-retrieval reranking (cross-encoder + usage attribution). Agent level: `## HOW TO SEARCH` carries the corrective rule — on empty/weak/off-target results, reformulate the query ONCE and try the other relevant store before concluding not found. No backend retry loop: grading, rewriting and retrying are the agent's, with its tools | `model/rerank.py`, `model/context_engine.py` (`retrieve` + rerank); `agent/prompts.py` (`## HOW TO SEARCH`) | present (agent level) |
 
-Measured verdict (2026-12-31): routing is a genuine gap, corrective RAG is a
-partial by design. The smallest harmonised fix is recorded as an OPEN item in
-§9 — no speculative retrieval rework was done.
+Measured verdict (2026-12-31, corrected 2027-01-02): the 2026-12-31 audit read
+only the backend and filed routing/corrective as gaps. Both exist at the agent
+level via the tool layer; the missing piece was the prompt routing (the
+knowledge and index stores went unnamed in `## HOW TO SEARCH`), fixed
+2027-01-02. A backend router/corrective loop in `retrieve()` is deliberately
+NOT built (§9).
 
 ## 6. Build stack, LLMOps & safety
 
@@ -163,13 +166,14 @@ Discover (use case & ROI) is an operator process, not harness code —
 
 **Open items (filed, not implemented):**
 
-1. **Agentic RAG query routing (§5).** `absent`. A router that reads a query and
-   selects stores + fuses results is a real, self-contained feature, but it
-   touches the retrieval path of a delicate live system. Filed here as a
-   proposal for the operator rather than implemented speculatively.
-2. **Corrective RAG (§5).** `partial`. A relevance-graded retry/re-write loop on
-   weak results. Same reasoning: measures first, no rework without a demonstrated
-   need.
+1. **Agentic RAG query routing (§5).** `present at the agent level` (corrected
+   2027-01-02). Agents route queries themselves via the tool layer +
+   `## HOW TO SEARCH`; a backend router in `context_engine.retrieve()` is
+   deliberately NOT built — it would duplicate agent capability, and
+   `retrieve()` stays the memory-only injection path.
+2. **Corrective RAG (§5).** `present at the agent level` (corrected
+   2027-01-02). The one-retry reformulate-and-switch-store rule lives in
+   `## HOW TO SEARCH`; no backend retry loop, for the same reason.
 3. **Prompt-injection mitigation (§6).** `partial`. Detection exists; a
    mitigation layer does not. Not in scope of the metrics gap.
 
