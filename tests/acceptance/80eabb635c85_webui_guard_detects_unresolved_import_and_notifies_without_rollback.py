@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (webui guard detects unresolved import and notifies without rollback) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """80eabb635c85 — webui guard detects unresolved import and notifies without rollback
 
 WHY: measured 2026-12-08 — 04-toolcards.js imported `_attr` from 01-core.js

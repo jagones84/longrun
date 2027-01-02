@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Source Control: the WORKING CHANGES are reviewable like a commit.) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """20e1bad5502d — Source Control: the WORKING CHANGES are reviewable like a commit.
 
 Operator (2026-12-07): *"anche gli WIP changes devono essere reviewabili e avere tutte

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py architect`: the exclusive-tool grants + the automation ledger, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """e3a21d370ddd — `forge.py architect`: the exclusive-tool grants + the automation ledger, from the CLI.
 
 Fourteenth twin-parity hole in the sweep (… diagnostics → health/threads → architect):

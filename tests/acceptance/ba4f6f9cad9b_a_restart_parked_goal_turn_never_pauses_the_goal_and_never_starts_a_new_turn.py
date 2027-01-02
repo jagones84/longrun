@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a restart-PARKED goal turn never pauses the goal) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """ba4f6f9cad9b — a restart-PARKED goal turn never pauses the goal
 
 WHY: operator screenshot (2026-12-16): a goal went `paused` at the EXACT instant

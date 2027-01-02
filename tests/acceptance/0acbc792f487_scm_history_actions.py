@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (GitLens' HISTORY actions: cherry-pick / revert / reset (+ the abort).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """0acbc792f487 — GitLens' HISTORY actions: cherry-pick / revert / reset (+ the abort).
 
 Operator (2026-12-07): *"tutti i comandi dai branch e worktree per fare cose … e chissa che

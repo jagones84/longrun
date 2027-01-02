@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a graph belongs to an OWNER (session or run) and dies with it.) — pins wording/structure/call-shape in core, memory; drift reddens it with the behaviour intact
 """84e12b42c9ee — a graph belongs to an OWNER (session or run) and dies with it.
 
 A chat/agent turn keys its graph by the session, but a RUN keys it by the run id and

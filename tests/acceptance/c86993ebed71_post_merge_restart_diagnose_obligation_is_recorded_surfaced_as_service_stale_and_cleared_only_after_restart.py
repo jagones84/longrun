@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (post-merge restart+diagnose is a mechanical gate, not prose.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """c86993ebed71 — post-merge restart+diagnose is a mechanical gate, not prose.
 
 WHY (operator 2026-12-27 20:50): "Why i see upper right issue in diagnostic?

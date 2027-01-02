@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the tool footprint: enabled but never used (HA-5, lot H).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """e46ca2146105 — the tool footprint: enabled but never used (HA-5, lot H).
 
 Every enabled connector puts its tool names and descriptions in the model-facing

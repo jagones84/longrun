@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (labelling a chat with MANY untitled groups: batch the ask, salvage the cut.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """74579f68626f — labelling a chat with MANY untitled groups: batch the ask, salvage the cut.
 
 Live report 2026-11-07: on the "Master" chat (372 groups, 144 untitled) the 🏷 button

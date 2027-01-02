@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a turn killed by a restart stops saying "running" (round 92).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """19a4459544a6 — a turn killed by a restart stops saying "running" (round 92).
 
 `runmetrics.start()` writes `outcome: "running"` and only `finish()` replaces it.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the WIP card names the agent id beside the session id) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """6bf7f4587b6f — the WIP card names the agent id beside the session id
 
 WHY: the Git graph's Working Changes cards named only the OWNER SESSION id (8 hex

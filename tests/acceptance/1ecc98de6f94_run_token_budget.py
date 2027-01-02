@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((staged, RED) — cumulative per-run token budget.) — pins wording/structure/call-shape in core, src/longrun/core; drift reddens it with the behaviour intact
 """1ecc98de6f94 (staged, RED) — cumulative per-run token budget.
 
 M6 of the upgrade plan: `RunState.tokens_spent` accumulates prompt+completion

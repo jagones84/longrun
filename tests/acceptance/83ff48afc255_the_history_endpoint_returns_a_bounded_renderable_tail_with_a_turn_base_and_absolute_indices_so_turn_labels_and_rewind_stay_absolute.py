@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`GET /api/history?limit=N` returns a bounded TAIL of the) — pins wording/structure/call-shape in core, src/longrun/core; drift reddens it with the behaviour intact
 """83ff48afc255 — `GET /api/history?limit=N` returns a bounded TAIL of the
 RENDERABLE transcript (internal rows dropped), stamps every row with its
 ABSOLUTE index, keeps cards/injects absolute and reports `turn_base`, so the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py diagnostics`: the config health report, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """212b7b4972ae — `forge.py diagnostics`: the config health report, from the CLI.
 
 `GET /api/diagnostics` backs the WebUI Settings → Diagnostics panel (config

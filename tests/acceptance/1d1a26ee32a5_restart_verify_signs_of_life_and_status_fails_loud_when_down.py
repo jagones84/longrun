@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (restart verify signs of life and status fails loud when down) — pins wording/structure/call-shape in core, harness; drift reddens it with the behaviour intact
 """1d1a26ee32a5 — restart verify signs of life and status fails loud when down
 
 WHY: 2026-12-15 (operator): after a restart the agent must PROVE the new code is

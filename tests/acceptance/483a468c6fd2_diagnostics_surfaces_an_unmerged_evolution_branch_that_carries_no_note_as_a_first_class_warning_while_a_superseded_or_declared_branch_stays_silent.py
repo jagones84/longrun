@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (diagnostics surfaces an UNMERGED evolution branch that carries) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """483a468c6fd2 — diagnostics surfaces an UNMERGED evolution branch that carries
 no note as a first-class warning, while a SUPERSEDED or DECLARED branch stays
 silent.

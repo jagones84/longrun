@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (clearing a session with a turn in flight is refused (409).) — pins wording/structure/call-shape in core, src/longrun/core; drift reddens it with the behaviour intact
 """5cea49493f92 — clearing a session with a turn in flight is refused (409).
 
 Measured 2026-12-20 (diagnosis of session `architect`): the operator cleared

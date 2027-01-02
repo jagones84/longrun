@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (round-2 bug fixes (JAG-299).) — pins wording/structure/call-shape in core/events.py, core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """9ea50d885c3f — round-2 bug fixes (JAG-299).
 
 Locked here:

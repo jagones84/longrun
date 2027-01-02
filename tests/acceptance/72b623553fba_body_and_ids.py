@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (wire-type robustness: non-object JSON bodies + non-int numeric fields (JAG-231).) — pins wording/structure/call-shape in core/api_v02.py, core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """72b623553fba — wire-type robustness: non-object JSON bodies + non-int numeric fields (JAG-231).
 
 Three proven bugs of the same family (untrusted wire data):

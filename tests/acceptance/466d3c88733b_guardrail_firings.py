@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a guardrail nobody triggers should be visible as such.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """466d3c88733b — a guardrail nobody triggers should be visible as such.
 
 The Cursor talk keeps a "shims registry": every deterministic guardrail is logged

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (benchmark adapter + API parity (JAG-426 · Domain 3).) — pins wording/structure/call-shape in core, interop, memory; drift reddens it with the behaviour intact
 """099629aa7042 — benchmark adapter + API parity (JAG-426 · Domain 3).
 
 A harness that cannot be measured cannot be improved. This pins:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a steer is never stranded: an idle steer starts a turn and turn end re-delivers queued steers) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """5dde0cb0ad33 — a steer is never stranded: an idle steer starts a turn and turn end re-delivers queued steers
 
 WHY (measured 2026-12-09, session `architect`, live + from its log/JSON):

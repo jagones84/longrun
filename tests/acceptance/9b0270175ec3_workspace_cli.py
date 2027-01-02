@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py workspace`: the resolved folder + the global default, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """9b0270175ec3 — `forge.py workspace`: the resolved folder + the global default, from the CLI.
 
 The WebUI links a folder to a SESSION (`POST /api/workspace {session, path}`) or sets

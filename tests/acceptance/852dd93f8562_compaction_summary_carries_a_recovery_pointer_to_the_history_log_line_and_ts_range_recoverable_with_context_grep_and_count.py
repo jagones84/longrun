@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the compaction summary carries a recovery pointer) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """852dd93f8562 — the compaction summary carries a recovery pointer
 
 WHY (converged with longrun's critique, 2026-12-15): after a compaction the

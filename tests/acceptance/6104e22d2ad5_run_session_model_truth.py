@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a run's model and its session's model are the SAME model (JAG-478).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """6104e22d2ad5 — a run's model and its session's model are the SAME model (JAG-478).
 
 Operator report: a Paperclip task's session showed `deepseek:deepseek-reasoner`

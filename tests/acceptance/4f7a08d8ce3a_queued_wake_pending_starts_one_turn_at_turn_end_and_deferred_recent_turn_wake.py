@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (queued wake: wake_pending starts one turn at turn end and) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """4f7a08d8ce3a — queued wake: wake_pending starts one turn at turn end and
 deferred recent-turn wake fires.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (one curated vocabulary for the marketplace macro-areas.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """87abf5148676 — one curated vocabulary for the marketplace macro-areas.
 
 The registry publishes no category and ClawHub's topics are inconsistent, so the

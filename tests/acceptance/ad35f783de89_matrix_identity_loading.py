@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (one identity per skill, one installer, and fault-isolated legacy code.) — pins wording/structure/call-shape in core, util; drift reddens it with the behaviour intact
 """ad35f783de89 — one identity per skill, one installer, and fault-isolated legacy code.
 
 The audit found three seams that made "the harness learns and modifies itself"

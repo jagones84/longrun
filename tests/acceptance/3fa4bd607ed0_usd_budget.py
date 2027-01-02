@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the daily MONEY hard stop (Paperclip-class per-agent budget).) — pins wording/structure/call-shape in core, orchestrate, src/longrun/core; drift reddens it with the behaviour intact
 """3fa4bd607ed0 — the daily MONEY hard stop (Paperclip-class per-agent budget).
 
 The harness already had a per-run TOKEN ceiling (`budget.max_tokens_per_run`) and a

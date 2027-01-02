@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (deletion is a TRUE delete that cascades (JAG-314).) — pins wording/structure/call-shape in agent/agents.py, core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """c7674945ed42 — deletion is a TRUE delete that cascades (JAG-314).
 
 The audit found two severe dangling-reference defects:

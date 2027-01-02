@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a todo cannot claim to be `doing` when no turn is running.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """ccc7b4cd2475 — a todo cannot claim to be `doing` when no turn is running.
 
 `doing` means "this step is being worked RIGHT NOW", but only the model ever moved

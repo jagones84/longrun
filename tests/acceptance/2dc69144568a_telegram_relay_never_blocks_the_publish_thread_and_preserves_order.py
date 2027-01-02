@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the telegram relay never blocks the publish thread.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """2dc69144568a — the telegram relay never blocks the publish thread.
 
 WHY (diagnosis, 2026-12-15): `core/events.py` calls listeners inline on the

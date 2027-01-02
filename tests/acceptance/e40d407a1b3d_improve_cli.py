@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py improve`: the self-improvement proposals, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """e40d407a1b3d — `forge.py improve`: the self-improvement proposals, from the CLI.
 
 The WebUI's Improvement panel drives `/api/improve` (list + approve/deny),

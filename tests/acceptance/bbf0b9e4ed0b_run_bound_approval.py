@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((RED) — canonical permission, Maka `rememberForTurn` direction.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """bbf0b9e4ed0b (RED) — canonical permission, Maka `rememberForTurn` direction.
 
 M4a grants are consumable (digest + uses_left + expiry) but NOT bound to the

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the read-path caches (sessions list + git log) are warmed at) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """8a0e6400e54b — the read-path caches (sessions list + git log) are warmed at
 boot on a daemon thread, so the first open after a restart is not cold.
 

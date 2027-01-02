@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a verified (and unverified) goal SAYS so in the chat.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """43300ebe91c3 — a verified (and unverified) goal SAYS so in the chat.
 
 WHY: a verified goal silently disappeared (`goalVisible()` hides a `completed` goal)

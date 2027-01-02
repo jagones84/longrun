@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (cold diagnostics placeholder is not a countable issue.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """2e06e85796eb — cold diagnostics placeholder is not a countable issue.
 
 WHY (measured 2026-12-27 20:50, Architect): badge showed "1 issue"

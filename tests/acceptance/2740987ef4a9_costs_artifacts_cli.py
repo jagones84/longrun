@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py costs` + `forge.py artifacts`: the operator read-outs, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """2740987ef4a9 — `forge.py costs` + `forge.py artifacts`: the operator read-outs, from the CLI.
 
 Two WebUI read-out surfaces had no CLI verb (the same twin-parity hole the webhooks,

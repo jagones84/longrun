@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (diagnostics flags a clean MERGED open worktree and an IDLE) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """1679a15fa85c — diagnostics flags a clean MERGED open worktree and an IDLE
 unmerged worktree, but never a dirty / live-owned / unmerged / main one.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the unmerged branch count is measured against the checkout's own branch, not the newest commit's) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """71407fa7792e — the unmerged branch count is measured against the checkout's own branch, not the newest commit's ref
 
 WHY: the Source Control panel read "8 unmerged branches" when Git had three. The

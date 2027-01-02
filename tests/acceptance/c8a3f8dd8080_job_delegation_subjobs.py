@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Paperclip-style job delegation: subjobs + attributed hand-off (JAG-322).) — pins wording/structure/call-shape in agent/agents.py, core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """c8a3f8dd8080 — Paperclip-style job delegation: subjobs + attributed hand-off (JAG-322).
 
 Reported by the user: a job assigned to ONE master ran, but (a) the worker's chat

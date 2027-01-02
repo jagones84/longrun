@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a delegated job worker turn carries the dispatcher's session id so its chat links back to the di) — pins wording/structure/call-shape in core, orchestrate, src/longrun/core; drift reddens it with the behaviour intact
 """3ef02f5780df — a delegated job worker turn carries the dispatcher's session id so its chat links back to the dispatch card
 
 WHY: the WebUI builds the "back to the dispatch card" link from the turn's

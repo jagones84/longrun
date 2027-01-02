@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (pin authoring lint flags new text freeze pins — the lint's own pin.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """pin authoring lint flags new text freeze pins — the lint's own pin.
 
 WHY: the pin-design mandate (2027-01-01) made new pins BEHAVIOURAL by

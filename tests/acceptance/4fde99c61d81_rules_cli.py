@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py rules`: the operator's rules + the read-only rules doctor, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """4fde99c61d81 — `forge.py rules`: the operator's rules + the read-only rules doctor, from the CLI.
 
 `GET /api/rules?session=` carries the workspace/global/project rules state AND the

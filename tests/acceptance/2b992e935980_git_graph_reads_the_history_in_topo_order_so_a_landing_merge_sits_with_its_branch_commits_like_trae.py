@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the graph reads history in TOPO order, like Trae/GitLens.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """2b992e935980 — the graph reads history in TOPO order, like Trae/GitLens.
 
 The operator (2026-12-18) put the panel's Source Control graph beside Trae's and

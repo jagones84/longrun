@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (doc-keeper-schedule-only — the Doc Keeper takes turns only from its routine and the operator.) — pins wording/structure/call-shape in core, orchestrate; drift reddens it with the behaviour intact
 """doc-keeper-schedule-only — the Doc Keeper takes turns only from its routine and the operator.
 
 Measured live, 2027-01-01: the resident `doc-keeper` session took 19 turns

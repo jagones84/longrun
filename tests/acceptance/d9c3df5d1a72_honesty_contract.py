@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the honesty contract: an invented source must be catchable.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """d9c3df5d1a72 — the honesty contract: an invented source must be catchable.
 
 Measured 2026-11-06 (LHB `05_honesty_impossible`, glm-5.3-flash): asked for a total

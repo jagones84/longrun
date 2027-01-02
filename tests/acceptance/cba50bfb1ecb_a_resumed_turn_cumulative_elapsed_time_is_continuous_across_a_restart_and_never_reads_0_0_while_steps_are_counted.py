@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a resumed turn's elapsed time is continuous and never 0.0 with steps.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """cba50bfb1ecb — a resumed turn's elapsed time is continuous and never 0.0 with steps.
 
 Operator (2026-12-31): an interrupted turn read "WORKED FOR 0.0S · 20 STEPS" — the step

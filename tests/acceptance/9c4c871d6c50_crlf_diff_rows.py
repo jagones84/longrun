@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a diff row must describe THE FILE IT NAMES (an EOL-only change is a change).) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """9c4c871d6c50 — a diff row must describe THE FILE IT NAMES (an EOL-only change is a change).
 
 Operator: *"nel diff panel su qualsiasi file clicco si apre sempre lo stesso porca

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (effect semantics: append, read-clear, state order, coverage, ranks.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """f8f4bccc2e85 — effect semantics: append, read-clear, state order, coverage, ranks.
 
 Source: an external review of the round-119/121/129 declaration layer. Six of its

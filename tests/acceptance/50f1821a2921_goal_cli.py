@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py goal`: the CLI twin of the WebUI's Active-goal bar (G-1).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """50f1821a2921 — `forge.py goal`: the CLI twin of the WebUI's Active-goal bar (G-1).
 
 The durable GOAL behind `/goal` is an operator object: the WebUI renders an

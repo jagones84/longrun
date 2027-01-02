@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the CLI is the WebUI's twin: webhook inlets get their `forge.py` verbs.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """8faa1984ee61 — the CLI is the WebUI's twin: webhook inlets get their `forge.py` verbs.
 
 The Webhooks panel exists in the WebUI and the API serves `GET/POST /api/webhooks`,

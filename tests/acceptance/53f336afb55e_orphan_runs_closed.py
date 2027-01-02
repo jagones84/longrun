@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a run killed by a restart is CLOSED, and the work that SURVIVED says so.) — pins wording/structure/call-shape in core, memory, util; drift reddens it with the behaviour intact
 """53f336afb55e — a run killed by a restart is CLOSED, and the work that SURVIVED says so.
 
 Operator, 2026-11-16: *"there are agents that stop unexpectedly that's the worst thing

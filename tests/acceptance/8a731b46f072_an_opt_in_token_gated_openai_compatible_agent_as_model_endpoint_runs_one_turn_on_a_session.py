@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (an opt-in token-gated OpenAI-compatible agent-as-model endpoint runs one turn on a session) — pins wording/structure/call-shape in core, interop, src/longrun/core; drift reddens it with the behaviour intact
 """8a731b46f072 — an opt-in token-gated OpenAI-compatible agent-as-model endpoint runs one turn on a session
 
 WHY: Longrun CONSUMES harnesses as providers (`config/providers.yaml` `kind:

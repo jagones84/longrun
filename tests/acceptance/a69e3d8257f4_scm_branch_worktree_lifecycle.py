@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the branch/worktree LIFECYCLE: create, rename, delete, fork, remove, prune.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """a69e3d8257f4 — the branch/worktree LIFECYCLE: create, rename, delete, fork, remove, prune.
 
 Operator (2026-12-07): *"tutti i comandi dai branch e worktree per fare cose, eliminarli,

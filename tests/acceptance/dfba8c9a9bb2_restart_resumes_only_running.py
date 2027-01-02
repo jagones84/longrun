@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — source-text contract (restart resumes only running) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 import os
 import sys
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (is a skill REACHABLE, and was it ever opened? (HA-2, lot H)) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """5354369b301e — is a skill REACHABLE, and was it ever opened? (HA-2, lot H)
 
 `audit_skills` reports library hygiene (duplicate descriptions, oversized bodies).

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (checkpoints and approvals can be truly DELETED (JAG-318).) — pins wording/structure/call-shape in core/api_v02.py, memory/checkpoints.py, tools/approvals.py; drift reddens it with the behaviour intact
 """e92ab9a96070 — checkpoints and approvals can be truly DELETED (JAG-318).
 
 Neither module had any delete: snapshots and the approval queue only ever grew.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (diagnostics remediation registry sweeps a merged-open worktree) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """5e8a3868fb68 — diagnostics remediation registry sweeps a merged-open worktree
 and RE-VERIFIES the issue is gone, under per-code guards.
 

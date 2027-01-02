@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (fork a session at a message: a NEW branch, the source untouched.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """560a5644599c — fork a session at a message: a NEW branch, the source untouched.
 
 DeepSeek's harness lists "append-only session log you can resume, fork and replay"
