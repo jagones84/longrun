@@ -65,6 +65,30 @@ def _head(text, n=200):
     return (line[0] if line else "")[:n]
 
 
+#: A NON-ZERO exit marker. `exit=0` is a success preamble, never a cause — it
+#: matched the old substring test and made a benign line the row's evidence
+#: (2027-01-02, autodebug 20270101-0727-telegram / 20270101-0731-architect).
+_EXIT_RE = re.compile(r"exit=\s*[1-9-]", re.IGNORECASE)
+
+
+def _cause(text, n=200):
+    """The first CAUSE line of a failure text, or "" when the text holds none.
+
+    The markers are the ones the harness ITSELF writes: `! <reason>` (the
+    todo.update refusal lines, agent.py `_out + "\n! " + ...`), plus ERROR /
+    traceback / refuse / stderr / exception / a non-zero exit.
+    """
+    for line in str(text or "").splitlines():
+        low = line.strip().lower()
+        if not low:
+            continue
+        if (low.startswith("!") or low.startswith("fail") or "error:" in low
+                or "traceback" in low or "refus" in low or "stderr:" in low
+                or "exception" in low or _EXIT_RE.search(low)):
+            return line.strip()[:n]
+    return ""
+
+
 def _excerpt(text, n=200):
     """A short clue for a failed tool row: the CAUSE, not the output's first line.
 
@@ -77,16 +101,7 @@ def _excerpt(text, n=200):
     back to the head when the text holds none (the existing pins' 'boom: nope'
     has no cause marker and keeps its head).
     """
-    raw = str(text or "")
-    for line in raw.splitlines():
-        low = line.strip().lower()
-        if not low:
-            continue
-        if ("error:" in low or "traceback" in low or "refus" in low
-                or "stderr:" in low or "exit=" in low or "exception" in low
-                or low.startswith("fail")):
-            return line.strip()[:n]
-    return _head(raw, n)
+    return _cause(text, n) or _head(text, n)
 
 
 def observed_failures(records, since=None):
@@ -117,8 +132,16 @@ def observed_failures(records, since=None):
         tool = str(d.get("tool") or "?")
         err = str(d.get("error") or d.get("blocked") or "").strip()
         if not err:
-            err = (_excerpt(d.get("output")) or _head(d.get("stderr"))
+            # The CAUSE may live in the OUTPUT or in `stderr`: `todo.update`
+            # journals the refusal in `stderr` while its output opens with
+            # "no step changed" (2027-01-02, autodebug 20270101-0727-telegram /
+            # 20270101-0731-architect: the register quoted the useless head).
+            err = (_cause(d.get("output")) or _cause(d.get("stderr"))
+                   or _head(d.get("output")) or _head(d.get("stderr"))
                    or d.get("summary") or "")
+            if err and not _cause(err) and d.get("exit_code") not in (None, 0):
+                # a head with no cause marker still keeps the only fact we have
+                err = "%s (exit=%s)" % (err, d.get("exit_code"))
         if not err:
             ec = d.get("exit_code")
             err = "exit=%s" % (ec if ec is not None else "?")
