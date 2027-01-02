@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (docs/ARCHITECTURE.md's countable claims match reality.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """db8293674e3d — docs/ARCHITECTURE.md's countable claims match reality.
 
 The architecture doc is the primary "how the system is wired" text in `AGENTS.md`'s read

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (ONE filter+sort control, shared by the Sessions rail and the Control) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """f853eef9ef04 — ONE filter+sort control, shared by the Sessions rail and the Control
 AGENTS table.
 

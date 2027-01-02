@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a session switch keeps its restored position; a system card never yanks.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """84e72dc5b1ab — a session switch keeps its restored position; a system card never yanks.
 
 Operator (2026-12-08): "la sessione si sposta il puntatore sulla chat thread" — switching

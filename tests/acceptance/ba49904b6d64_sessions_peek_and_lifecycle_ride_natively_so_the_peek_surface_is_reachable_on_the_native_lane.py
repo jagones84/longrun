@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (sessions.peek/lifecycle ride natively (the peek surface is REACHABLE).) — pins wording/structure/call-shape in src/longrun/tools, tools; drift reddens it with the behaviour intact
 """ba49904b6d64 — sessions.peek/lifecycle ride natively (the peek surface is REACHABLE).
 
 WHY (measured 2026-12-23, session `architect`, "the A10 peek loop"): the operator

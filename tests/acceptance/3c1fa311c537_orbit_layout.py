@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Orbit layout: single column, whole org chart visible (JAG-342).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """3c1fa311c537 — Orbit layout: single column, whole org chart visible (JAG-342).
 
 Reported (user): the ORG CHART panel was CLIPPED (did not show the whole organigram),

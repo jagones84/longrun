@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (every improvement record says WHICH harness produced it.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """69ebab9eea55 — every improvement record says WHICH harness produced it.
 
 Evidence for the need (2026-11-04): a decision row was built from `id/ts/kind/origin`

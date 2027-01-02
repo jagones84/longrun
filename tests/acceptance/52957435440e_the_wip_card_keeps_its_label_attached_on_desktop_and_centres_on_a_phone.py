@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — source-text contract (The WIP card: its label stays attached on desktop, and it stays CENTRED on a phone.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """The WIP card: its label stays attached on desktop, and it stays CENTRED on a phone.
 
 Two operator reports, one surface (`_gitGraphWcRow` + `.gitwcbox`):

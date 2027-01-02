@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (collapsing the sessions panel must never leave the session list) — pins wording/structure/call-shape in webui/09-sessions.js, webui/15-feed.js, webui/23-layout-boot.js; drift reddens it with the behaviour intact
 """56b2fd2094f8 - collapsing the sessions panel must never leave the session list
 hidden.  (operator, 2026-12-27: "the collapse of the sessions panel can cause the
 list of sessions to totally disappear.")

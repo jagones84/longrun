@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Command Deck interactive console regression gate (JAG-210).) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """56ab9e685e49 — Command Deck interactive console regression gate (JAG-210).
 
 Deterministic, no server. Guarantees the deck is a real *app* (not just a

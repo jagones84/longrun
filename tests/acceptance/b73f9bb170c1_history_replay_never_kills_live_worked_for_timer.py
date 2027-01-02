@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (history replay never kills live worked-for timer) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """b73f9bb170c1 — history replay never kills live worked-for timer
 
 WHY: operator 2026-12-15: the live "Worked for" clock reset mid-turn instead of

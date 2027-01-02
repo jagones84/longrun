@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (shared DragSort engine: Sessions sidebar + Control agents, one truth.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ec021d5524a9 — shared DragSort engine: Sessions sidebar + Control agents, one truth.
 
   A  the engine lives exactly once (webui/assets/dragsort.js): moveItem,

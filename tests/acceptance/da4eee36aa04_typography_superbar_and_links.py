@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (one transcript typography, the Workspace/Plan bar above the message box, the ✨) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """da4eee36aa04 — one transcript typography, the Workspace/Plan bar above the message box, the ✨
 inside the message box, +A −D opens the diff, and an out-of-workspace read opens the preview.
 

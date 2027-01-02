@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py teams`: the CLI twin of the Control deck's org-chart team panel.) — pins wording/structure/call-shape in orchestrate; drift reddens it with the behaviour intact
 """d591b285ce3e — `forge.py teams`: the CLI twin of the Control deck's org-chart team panel.
 
 The org chart's **teams** object (a named group of agents — JAG-339, served by

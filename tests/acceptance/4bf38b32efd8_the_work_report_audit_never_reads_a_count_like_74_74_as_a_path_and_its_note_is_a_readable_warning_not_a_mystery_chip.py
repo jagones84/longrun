@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the work-report audit never reads a COUNT as a path, and its note is readable) — pins wording/structure/call-shape in harness; drift reddens it with the behaviour intact
 """4bf38b32efd8 — the work-report audit never reads a COUNT as a path, and its note is readable
 
 WHY (operator, 2026-12-13, after a turn that deleted the NO-TEAM sessions):

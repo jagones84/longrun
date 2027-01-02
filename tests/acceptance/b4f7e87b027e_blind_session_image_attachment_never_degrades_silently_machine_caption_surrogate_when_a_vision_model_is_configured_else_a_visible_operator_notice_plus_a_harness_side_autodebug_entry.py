@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (image attachments never degrade SILENTLY.) — pins wording/structure/call-shape in model, src/longrun/model; drift reddens it with the behaviour intact
 """b4f7e87b027e — image attachments never degrade SILENTLY.
 
 2027-01-01 (operator mandate, after three WebUI screenshots): the harness observed

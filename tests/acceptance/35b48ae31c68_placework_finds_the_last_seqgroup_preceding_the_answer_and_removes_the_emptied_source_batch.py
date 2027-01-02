@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (_placeWork finds the last seqgroup preceding the answer and removes the emptied source batch) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """35b48ae31c68 — _placeWork finds the last seqgroup preceding the answer and removes the emptied source batch
 
 Operator screenshot: after a WebUI reload a FINISHED turn carried an EMPTY fold

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the exclusive catalog is the DELTA, never a second copy of the builtins.) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """6b41c7cb8124 — the exclusive catalog is the DELTA, never a second copy of the builtins.
 
 Operator (2026-10-30): *"exclusive builtin tools overlap the builtins, it makes no

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the self-improvement reviewer is not the model that produced the artifact.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """74cf68917061 — the self-improvement reviewer is not the model that produced the artifact.
 
 Evidence for the need (2026-11-04): `improve.review()` asks for `role="reviewer"`

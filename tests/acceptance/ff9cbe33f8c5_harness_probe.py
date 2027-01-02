@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (H2-5 probe: production fails closed; injected trials are gated.) — pins wording/structure/call-shape in harness; drift reddens it with the behaviour intact
 """ff9cbe33f8c5 — H2-5 probe: production fails closed; injected trials are gated.
 
 The probe is the only part of this lot that WRITES, so this test is mostly about

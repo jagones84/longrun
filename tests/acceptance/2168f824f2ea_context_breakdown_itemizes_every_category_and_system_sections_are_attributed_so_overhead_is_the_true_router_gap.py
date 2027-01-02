@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (context breakdown itemizes every category and system sections are attributed so overhead is the) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """2168f824f2ea — context breakdown itemizes every category and system sections are attributed so overhead is the true router gap
 
 WHY (operator screenshot 2026-12-25, session architect): the Context panel's

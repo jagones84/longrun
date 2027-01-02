@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the automatic evolve path carries the purpose the miner derived.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """a5c36f912da4 — the automatic evolve path carries the purpose the miner derived.
 
 Bug hunt 2026-11-23 (F-004). `mine()` derives a `purpose` from the `purpose`

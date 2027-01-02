@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (review checklist commit group header carries one disclosure caret not two) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """e7be27eb57df — review checklist commit group header carries one disclosure caret not two
 
 WHY: operator (2026-12-16, screenshot of the Git panel's review CHECKLIST):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Sessions page owns the AGENTS affordances and one reusable panel window.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """1464c378cd7a — the Sessions page owns the AGENTS affordances and one reusable panel window.
 
 Operator, 2026-11-16:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (background process logs are selectable terminal tabs) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """49d74085c007 — background process logs are selectable terminal tabs
 
 WHY: detached shell jobs only appeared in the composer status panel; the

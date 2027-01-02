@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (routing roster qualified ref) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """5607e41a58ad — routing roster qualified ref
 
 WHY: two CONFIRMED routing defects (integrator-reproduced 2026-12-14).

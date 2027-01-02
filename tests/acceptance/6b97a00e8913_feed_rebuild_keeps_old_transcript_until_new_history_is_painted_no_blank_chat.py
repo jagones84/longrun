@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (feed rebuild keeps old transcript until new history is painted.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """6b97a00e8913 — feed rebuild keeps old transcript until new history is painted.
 
 WHY: every chat.done on a turn this tab did not stream cleared #log BEFORE the

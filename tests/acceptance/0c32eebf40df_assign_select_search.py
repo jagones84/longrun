@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a long themed <select> carries a filter field (round 185).) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """0c32eebf40df — a long themed <select> carries a filter field (round 185).
 
 Operator, 2026-11-22: *"Assign to shall have the search bar to filter agents, see other

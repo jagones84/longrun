@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the git unmerged and worktree-attention lines WRAP their names instead of cutting them with an e) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """b78e9bf9c5ac — the git unmerged and worktree-attention lines WRAP their names instead of cutting them with an ellipsis
 
 WHY: the operator (2026-12-13): *"in image 2 i cant see all the text its not wrapped …

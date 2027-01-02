@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the three headline capability claims are REAL (JAG-489).) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """5d67732eaa00 — the three headline capability claims are REAL (JAG-489).
 
 The repo description says: "AI agent harness with bounded context, a verification

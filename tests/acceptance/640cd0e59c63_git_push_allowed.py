@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the git tool may push again (operator authorisation, 2026-11-05).) — pins wording/structure/call-shape in src/longrun/tools, tools; drift reddens it with the behaviour intact
 """640cd0e59c63 — the git tool may push again (operator authorisation, 2026-11-05).
 
 Operator: "Yes agent may push and be connected by the token to github".

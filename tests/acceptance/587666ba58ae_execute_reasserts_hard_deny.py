@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`tools.execute` re-asserts the hard deny on EVERY call.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """587666ba58ae — `tools.execute` re-asserts the hard deny on EVERY call.
 
 Bug hunt 2026-11-23. The gate (`registry.classify`) is applied by the CALLER

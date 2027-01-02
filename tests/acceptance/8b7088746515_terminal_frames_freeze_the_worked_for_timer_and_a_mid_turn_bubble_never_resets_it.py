@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (terminal frames freeze the worked-for timer and a mid-turn bubble never resets it) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """8b7088746515 — terminal frames freeze the worked-for timer and a mid-turn bubble never resets it
 
 WHY (operator, 2026-12-16): *"'worked for' in chat thread erroneous continues timing

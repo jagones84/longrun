@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a refused send drops the optimistic user bubble so it is never re-painted.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """3b25af0e0f0b — a refused send drops the optimistic user bubble so it is never re-painted.
 
 WHY (measured 2026-12-29, operator screenshot): the operator sent a message at

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (self-evolution via isolated git worktrees (real RSI, deterministic).) — pins wording/structure/call-shape in m.py; drift reddens it with the behaviour intact
 """e29550d6b75a — self-evolution via isolated git worktrees (real RSI, deterministic).
 
 Pins the operator decision of 2026-12-03:

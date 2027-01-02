@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (user data lives OUTSIDE the checkout, and can be moved (JAG-533).) — pins wording/structure/call-shape in memory, util; drift reddens it with the behaviour intact
 """4fe94d6cae59 — user data lives OUTSIDE the checkout, and can be moved (JAG-533).
 
 The repository is a checkout: `git pull` replaces it, a container may mount it

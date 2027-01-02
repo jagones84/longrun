@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (Settings points at the Marketplace, and the Control deck stands alone.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """d830c4698349 — Settings points at the Marketplace, and the Control deck stands alone.
 
 Operator, 2026-11-15:

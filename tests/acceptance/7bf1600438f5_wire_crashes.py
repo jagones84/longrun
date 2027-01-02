@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (wire-input crashes that DROPPED the HTTP connection (JAG-233..237).) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """7bf1600438f5 — wire-input crashes that DROPPED the HTTP connection (JAG-233..237).
 
 A live surface fuzz (tests/live surface scan) sent malformed queries and

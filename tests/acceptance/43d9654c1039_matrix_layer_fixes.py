@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the Matrix extension layer answers the same on every path.) — pins wording/structure/call-shape in memory, tools; drift reddens it with the behaviour intact
 """43d9654c1039 — the Matrix extension layer answers the same on every path.
 
 Operator's extension-layer audit (10 probes, 6 defects): "6 difetti nel layer di

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the vision capability probe respects LONGRUN_OFFLINE.) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """a63949d17f06 — the vision capability probe respects LONGRUN_OFFLINE.
 
 2027-01-01. `b935d6ac529a` (a deterministic chat pin: "no live model, network,

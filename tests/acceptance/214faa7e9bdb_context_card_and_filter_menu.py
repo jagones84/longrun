@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the composer context card opens where the finger is, and a filter menu survives) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """214faa7e9bdb — the composer context card opens where the finger is, and a filter menu survives
 the click that opened it.
 

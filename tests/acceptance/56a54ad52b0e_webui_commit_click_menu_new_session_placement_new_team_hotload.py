@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (WebUI: commit click/menu, new-session placement, new-team hotload.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """WebUI: commit click/menu, new-session placement, new-team hotload.
 
 1) A commit click must NOT auto-expand the review findings or jump the view;

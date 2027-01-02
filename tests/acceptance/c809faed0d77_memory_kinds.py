@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a durable USER PREFERENCE and an OPEN QUESTION are first-class memory.) — pins wording/structure/call-shape in tools; drift reddens it with the behaviour intact
 """c809faed0d77 — a durable USER PREFERENCE and an OPEN QUESTION are first-class memory.
 
 The Oracle memory talk names two kinds an agent memory needs beyond facts and

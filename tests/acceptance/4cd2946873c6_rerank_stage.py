@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the retrieval re-ranker: one implementation, two consumers, no leakage.) — pins wording/structure/call-shape in memory; drift reddens it with the behaviour intact
 """4cd2946873c6 — the retrieval re-ranker: one implementation, two consumers, no leakage.
 
 Why: hybrid retrieval fuses a lexical and a semantic list by reciprocal rank, which

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the sessions rail reveal opens the PINNED group when the active session is pinned) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """0b3f82cfef96 — the sessions rail reveal opens the PINNED group when the active session is pinned
 
 WHY: the operator (2026-12-13): *"the pinned sessions in lh panel dind auto expand on

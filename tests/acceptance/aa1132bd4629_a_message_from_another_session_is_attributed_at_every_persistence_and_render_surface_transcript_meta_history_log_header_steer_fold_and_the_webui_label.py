@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a peer message is attributed everywhere it is persisted.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """aa1132bd4629 — a peer message is attributed everywhere it is persisted.
 
 The operator reported sessions where a message he never typed rendered as his

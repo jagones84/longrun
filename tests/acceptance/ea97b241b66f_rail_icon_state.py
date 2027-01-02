@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (every rail door keeps the accent while the surface it opens is expanded.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """ea97b241b66f — every rail door keeps the accent while the surface it opens is expanded.
 
 Operator, 2026-11-15:

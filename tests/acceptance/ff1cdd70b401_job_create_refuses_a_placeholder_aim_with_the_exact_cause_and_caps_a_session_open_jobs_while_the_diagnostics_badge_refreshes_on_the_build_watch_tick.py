@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (job.create refuses a placeholder aim with the exact cause and caps a session's open jobs, while) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """ff1cdd70b401 — job.create refuses a placeholder aim with the exact cause and caps a session's open jobs, while the diagnostics badge refreshes on the build-watch tick
 
 WHY (measured live, 2026-12-26, hand-on by the operator):

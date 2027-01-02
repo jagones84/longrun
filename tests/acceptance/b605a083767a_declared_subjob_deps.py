@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the coordinator DECLARES subjob dependencies; the order is ENFORCED (JAG-330).) — pins wording/structure/call-shape in orchestrate/jobs.py; drift reddens it with the behaviour intact
 """b605a083767a — the coordinator DECLARES subjob dependencies; the order is ENFORCED (JAG-330).
 
 SEVERE finding: in a coordinator job, coder 2's work must happen AFTER coder 1's, but

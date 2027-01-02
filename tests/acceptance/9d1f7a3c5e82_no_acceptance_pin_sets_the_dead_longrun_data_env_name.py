@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (no acceptance pin may isolate itself with the DEAD `LONGRUN_DATA` name.) — pins wording/structure/call-shape in util; drift reddens it with the behaviour intact
 """9d1f7a3c5e82 — no acceptance pin may isolate itself with the DEAD `LONGRUN_DATA` name.
 
 WHY (2026-12-30 janitor round): 5424efbbcfcf_repetition_cut.py set

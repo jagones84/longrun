@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the Marketplace page reads real backend state and never hides its gate.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """113bdcd5a692 — the Marketplace page reads real backend state and never hides its gate.
 
   A  the page exists as a fourth top-level tab, with the same contract as My Artifacts

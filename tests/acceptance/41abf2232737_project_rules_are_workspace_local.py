@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the rules layering: GLOBAL harness default + user, PROJECT workspace-only.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """41abf2232737 — the rules layering: GLOBAL harness default + user, PROJECT workspace-only.
 
 Operator clarification (2026-11-24): `AGENTS.md` is NOT a project file — it is the

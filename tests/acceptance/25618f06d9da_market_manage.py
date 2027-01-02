@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Manage: the installed record tracks the catalogue, and drift is reported.) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """25618f06d9da — Manage: the installed record tracks the catalogue, and drift is reported.
 
   A  a newer catalogue entry marks the installed row `update_available`

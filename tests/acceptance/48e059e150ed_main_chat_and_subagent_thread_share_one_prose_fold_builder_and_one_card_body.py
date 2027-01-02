@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (main chat and subagent thread share one prose fold builder and one card body) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """48e059e150ed — main chat and subagent thread share one prose fold builder and one card body
 
 WHY (operator 2026-12-13: one thread style, no doubles): the main chat folded

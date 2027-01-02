@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (the served stylesheet carries a build query so a merged CSS change reaches the tab.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """bc4304726264 — the served stylesheet carries a build query so a merged CSS change reaches the tab.
 
 WHY (measured 2026-12-12): `webui/index.html` linked the two stylesheets with NO version

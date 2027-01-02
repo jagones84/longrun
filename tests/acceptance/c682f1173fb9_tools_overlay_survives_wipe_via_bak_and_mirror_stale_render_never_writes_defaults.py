@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (tools overlay survives wipe via bak and mirror, stale render never writes defaults) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """c682f1173fb9 — tools overlay survives wipe via bak and mirror, stale render never writes defaults
 
 WHY: 2026-12-13 the data home was recreated empty (cause unknown) and every

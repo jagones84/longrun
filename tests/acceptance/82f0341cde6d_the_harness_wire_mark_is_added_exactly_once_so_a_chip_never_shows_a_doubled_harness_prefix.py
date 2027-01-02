@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the harness wire mark is added exactly once so a chip never shows a doubled harness prefix) — pins wording/structure/call-shape in agent, webui/03-pwa.js; drift reddens it with the behaviour intact
 """82f0341cde6d — the harness wire mark is added exactly once so a chip never shows a doubled harness prefix
 
 WHY: observed LIVE 2026-12-27 — the diagnostics note the turn loop drains reached

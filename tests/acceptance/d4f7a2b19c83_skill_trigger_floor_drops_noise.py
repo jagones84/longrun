@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the per-turn skill trigger must not surface NOISE as if it were a match.) — pins wording/structure/call-shape in memory; drift reddens it with the behaviour intact
 """d4f7a2b19c83 — the per-turn skill trigger must not surface NOISE as if it were a match.
 
 Operator (2026-12-12): *"Poi vedo che non usi da solo le skill che hai. Audit di

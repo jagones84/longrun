@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a selected TEAM scopes the whole board; todos are AX.nY (JAG-339).) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """0ca299012ee7 — a selected TEAM scopes the whole board; todos are AX.nY (JAG-339).
 
 Item 5 (user): the team selection on Orbit changes everything (org, chats,

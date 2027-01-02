@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (orchestration parity: dependency-driven worker scheduling (Paperclip-style).) — pins wording/structure/call-shape in orchestrate, src/longrun/orchestrate; drift reddens it with the behaviour intact
 """9b9cedce56e5 — orchestration parity: dependency-driven worker scheduling (Paperclip-style).
 
 The team-job runner used a per-wave BARRIER (`waves()` + `t.join()`), so a worker

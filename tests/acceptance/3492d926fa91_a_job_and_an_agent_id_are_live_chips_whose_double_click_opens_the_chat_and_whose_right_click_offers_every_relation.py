@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a job and an agent id are live chips whose double click opens the chat and whose right click off) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """3492d926fa91 — a job and an agent id are live chips whose double click opens the chat and whose right click offers every relation
 
 WHY (measured 2026-12-13): the operator, on an AgentCall card, saw *"no interactive

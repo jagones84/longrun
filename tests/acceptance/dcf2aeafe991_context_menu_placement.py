@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a right-click menu opens AT the pointer, whatever the page zoom.) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """dcf2aeafe991 — a right-click menu opens AT the pointer, whatever the page zoom.
 
 Operator, 2026-11-15:

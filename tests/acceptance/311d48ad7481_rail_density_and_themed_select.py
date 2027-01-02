@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — WebUI SPA text contract (a tighter Sessions rail (the agent id asked for, not printed) and ONE themed) — pins index.html + assets markup/CSS/JS text via _read_spa; deterministic battery has no browser (livetest owns rendered proof)
 """311d48ad7481 — a tighter Sessions rail (the agent id asked for, not printed) and ONE themed
 popup for every native <select>.
 

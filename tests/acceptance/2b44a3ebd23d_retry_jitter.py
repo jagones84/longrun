@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the retry backoff is JITTERED, so a concurrent burst does not retry in lockstep.) — pins wording/structure/call-shape in model; drift reddens it with the behaviour intact
 """2b44a3ebd23d — the retry backoff is JITTERED, so a concurrent burst does not retry in lockstep.
 
 Recent video transcriptions 2026-11-30 (Agents of Dev, "Beyond AI Doomer Hype:

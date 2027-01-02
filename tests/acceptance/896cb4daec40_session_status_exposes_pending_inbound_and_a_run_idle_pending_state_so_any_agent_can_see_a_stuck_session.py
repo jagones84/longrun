@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (session status exposes pending inbound + a run/idle/pending state so any agent can see a stuck s) — pins wording/structure/call-shape in tools; drift reddens it with the behaviour intact
 """896cb4daec40 — session status exposes pending inbound + a run/idle/pending state so any agent can see a stuck session
 
 WHY (operator, 2026-12-09): *"cannot the architect and telegram (coordinator agents)

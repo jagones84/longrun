@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (parallel batch subagent results close the card they belong to, not the last pending card) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """f97836b19afb — parallel batch subagent results close the card they belong to, not the last pending card
 
 WHY (operator 2026-12-14): TWO parallel batch children each stayed `working`

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (an empty agentcall.wait is TAUGHT its one-of payload, and the) — pins wording/structure/call-shape in source/config text read by the pin; drift reddens it with the behaviour intact
 """038cef649d07 — an empty agentcall.wait is TAUGHT its one-of payload, and the
 verifier verdict row is never a VOID fold.
 
