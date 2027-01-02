@@ -26,7 +26,7 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHECK = os.path.join(REPO, "scripts", "arch_diagram_check.py")
-CAND_REL = os.path.join(".agent", "docs", "diagrams",
+CAND_REL = os.path.join("docs", "diagrams",
                         "longrun-architecture.candidate.json")
 RESULTS = []
 
