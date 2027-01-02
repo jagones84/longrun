@@ -935,9 +935,9 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 
 ### Complete parser and route reference
 
-> Generated from the live parser (`forge._build_parser()`, 241 top-level parsers) and the
-> declared route table (`forge.ROUTES` in `src/longrun/core/forge.py`, 142 entries) on
-> 2026-12-28. No command below is invented: every row is a parser or route the code
+> Generated from the live parser (`forge._build_parser()`, 252 top-level parsers) and the
+> declared route table (`forge.ROUTES` in `src/longrun/core/forge.py`, 144 entries),
+> refreshed 2027-01-02 (was 241/142 on 2026-12-28). No command below is invented: every row is a parser or route the code
 > actually defines. The per-paper `harness` groups are listed by `forge harness` and
 > each group's own `-h` (`forge harness GROUP -h`); §2 above covers the common groups.
 > Pin: `tests/acceptance/d4da06d07f72_cli_docs_cover_every_parser_and_route.py` asserts
@@ -1177,6 +1177,7 @@ A remote row is **not** installable until it is pinned: `market install skill/<s
 | `telegram` | `forge telegram [-h] [{status,setup,pair,unpair,reconnect,logout}] [value]` | {status, setup, pair, unpair, reconnect, logout}; value? — setup: bot token · pair: code · unpair: chat id |
 | `threads` | `forge threads [-h] [--session SESSION]` | --session SESSION |
 | `token-efficiency` | `forge token-efficiency [-h] {reduction,saving,advise} [file]` | {reduction, saving, advise}; file? — JSON: {mechanisms:{action_fusion\\|observation_pack\\|online_context_compact\\|evidence_preserving_reducer:{before_tokens, after_tokens}}, cost_per_1k?} or {profile} |
+| `tool-definition-drift` | `forge tool-definition-drift [-h] {audit,advise} [file]` | {audit, advise}; file? — JSON: {baseline:[{name, description?, inputSchema?}], current:[...]} or {record} or {profile} |
 | `toolext` | `forge toolext [-h] {verified,retention,gain,drift,decisions,cost,admit,audit,advise} [file]` | {verified, retention, gain, drift, decisions, cost, admit, audit, advise}; file? — JSON: {rows}, {record}, or {profile} |
 | `toolgraph` | `forge toolgraph [-h] {build,feedback} [file]` | {build, feedback}; file? — JSON: catalog + transitions + probes (+ goal/candidate) |
 | `tools` | `forge tools [-h] {ls,call,running,cancel} [value] [value2]` | {ls, call, running, cancel}; value?; value2? |
