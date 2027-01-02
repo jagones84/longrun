@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=aefa192cd0d6e4b683f779c99c28a350cc30ab90bbbf369d933a93c4ba6998de checks=8 justification: autodebug 20270101-1508: the pin stubs the transport and calls the REAL router_stream, so it now declares rllm.stubbed_network() around its double; the offline guard refuses a completion, and no expectation changed
 """0edeedd5334f — chain exhaustion raises the REAL provider error, not the
 last candidate's reachability probe.
 
@@ -76,6 +77,13 @@ def stub(messages, alias, on_delta, timeout, usage, guard, cancel,
         raise r
     return r if r is not None else ("ok:" + alias, "")
 
+
+# 2027-01-02 (autodebug 20270101-1508): the server-level chain is stubbed, but
+# A5 below calls the REAL `rllm.router_stream` (its probe must tag the error),
+# so the pin declares its double explicitly — LONGRUN_OFFLINE forbids a SOCKET,
+# not a stub.
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
 
 S.router_stream = stub
 S.routing.model_chain = lambda role: ["m2"]

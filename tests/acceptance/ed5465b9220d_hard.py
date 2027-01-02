@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=616654152c3b34c2a7ce06525fe4ae39f29aac808a4a6d8aba85c296cdf6313c checks=22 justification: autodebug 20270101-1508: the pin stubs the transport and calls the REAL router_stream, so it now declares rllm.stubbed_network() around its double; the offline guard refuses a completion, and no expectation changed
 """ed5465b9220d — HARD / adversarial suite (JAG-191/192/194).
 
 Deterministic, no model, no network, isolated temp data dirs. It tries to break
@@ -217,6 +218,11 @@ check("G5 _missing does NOT drop a re-used label from an old plan",
 import socket as _socket  # noqa: E402
 import time as _time  # noqa: E402
 
+# 2027-01-02 (autodebug 20270101-1508): H1/H2 stub the transport and call the
+# REAL `router_stream`, so they declare the double explicitly (scoped to this
+# section) — LONGRUN_OFFLINE forbids a SOCKET, not a stub.
+_stub_net = _rllm.stubbed_network()
+_stub_net.__enter__()
 _real_open = _rllm._open_with_retry
 _real_idle = _rllm.ROUTER_IDLE_TIMEOUT
 _real_reachable = _rllm._reachable
@@ -290,6 +296,7 @@ finally:
     _rllm._reachable = _real_reachable
 check("H2 abort does NOT enter the blocking non-streaming fallback",
       _calls["n"] == 1, "open_calls=%d" % _calls["n"])
+_stub_net.__exit__(None, None, None)
 
 
 # ---- I: the planner model call is abortable (JAG-197) ----------------------

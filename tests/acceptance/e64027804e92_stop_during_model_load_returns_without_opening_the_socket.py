@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=b6568d50267380beb2b23f1db7d5264dc1eebbe8831eb6b5729d184675840562 checks=4 justification: autodebug 20270101-1508: the pin stubs the transport and calls the REAL router_stream, so it now declares rllm.stubbed_network() around its double; the offline guard refuses a completion, and no expectation changed
 """e64027804e92 — Stop during model load must NOT open (or keep opening) the socket.
 
 Operator (2026-12-15): pressing Stop while the model is LOADING does nothing —
@@ -44,6 +45,13 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
+
+# 2027-01-02 (autodebug 20270101-1508): the pin stubs the transport and calls the
+# REAL `router_stream` (it must still refuse BEFORE any open when cancel is
+# true), so it declares the double explicitly — LONGRUN_OFFLINE forbids a SOCKET,
+# not a stub.
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
 
 # ---- recording spy on urlopen ------------------------------------------------
 OPENED = []
