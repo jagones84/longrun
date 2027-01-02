@@ -62,7 +62,8 @@ _DEFAULTS = {
 
 #: Highest wins when more than one class reports at once (the waterfall the
 #: single-issue case collapses to one entry).
-_PRIORITY = ("restart_scheduled", "sweep_done", "remediated", "sweep_unverified",
+_PRIORITY = ("restart_scheduled", "sweep_done", "restore_done", "remediated",
+             "sweep_unverified", "restore_refused", "restore_failed",
              "attempts_exhausted", "cooldown", "disabled", "verified_clean", "clean")
 
 
@@ -244,12 +245,52 @@ def _act_sweep(issue, entry, now, data_dir, seams):
     return {"ok": True, "action": "sweep_done", "removed": removed}
 
 
+def _act_restore_trunk(issue, entry, now, data_dir, seams):
+    """`evo.trunk_dirty` remedy: drop only PROVEN derived leftovers.
+
+    2027-01-02 (autodebug 20270102-0620): a raw `git merge` bypassed
+    evolve.merge, so the derived-doc sync it normally commits stayed as three
+    modified tracked files in the shared checkout (`self.info` read `.dirty`,
+    diagnostics read total 0). The remedy is the sanctioned recovery door —
+    `evolution.restore_trunk()` restores ONLY a path byte-identical to the
+    integration branch (or a generated doc whose only delta is the arch-stamp)
+    and REFUSES anything carrying unique edits. A refusal is reported, never
+    forced: uncommitted work is never dropped by a diagnostic.
+    """
+    restore_fn = seams.get("restore_fn")
+    if restore_fn is None:
+        from longrun.core import evolution as _evo
+        restore_fn = _evo.restore_trunk
+    try:
+        res = restore_fn()
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "action": "restore_failed", "error": str(exc)[:200]}
+    res = res if isinstance(res, dict) else {}
+    restored = list(res.get("restored") or [])
+    refused = list(res.get("refused") or [])
+    if res.get("ok") is False and not refused:
+        # restore_trunk returned a plain failure (git error, unknown branch):
+        # never report that as a successful remedy (evolve.review 2027-01-02).
+        return {"ok": False, "action": "restore_failed", "restored": restored,
+                "error": str(res.get("error") or "trunk restore failed")[:200]}
+    _ledger("diagnostics.trunk_restored", restored=restored, refused=refused)
+    _publish("diagnostics.trunk_restored", restored=len(restored),
+             refused=len(refused))
+    if refused:
+        # unique edits: the remedy must NOT force them away, and the operator
+        # has to act — report it as a refusal, never as a success.
+        return {"ok": False, "action": "restore_refused", "restored": restored,
+                "refused": refused, "error": str(res.get("error") or "")[:200]}
+    return {"ok": True, "action": "restore_done", "restored": restored}
+
+
 #: The REGISTRY: an issue code -> its remedy. `verify` names how the outcome is
 #: confirmed: `deferred` (the restart replaces this process, so the NEW one
 #: verifies) or `immediate` (re-collect in-process right after the act).
 _REGISTRY = {
     "service.stale": {"act": _act_restart, "verify": "deferred"},
     "evo.merged_worktree_open": {"act": _act_sweep, "verify": "immediate"},
+    "evo.trunk_dirty": {"act": _act_restore_trunk, "verify": "immediate"},
 }
 
 
@@ -282,7 +323,7 @@ def _pick(results):
 
 
 def check_once(now=None, data_dir=None, collect_fn=None, restart_fn=None,
-               sweep_fn=None, cfg=None):
+               sweep_fn=None, restore_fn=None, cfg=None):
     """One remediation pass over the registry. Returns a verdict dict; never raises.
 
     `collect_fn`/`restart_fn`/`sweep_fn` are the test seams; the defaults are the
@@ -295,7 +336,8 @@ def check_once(now=None, data_dir=None, collect_fn=None, restart_fn=None,
     if issues is None:
         return {"ok": False, "action": "collect_failed"}
     codes_present = {i.get("code") for i in issues if isinstance(i, dict)}
-    seams = {"restart_fn": restart_fn, "sweep_fn": sweep_fn}
+    seams = {"restart_fn": restart_fn, "sweep_fn": sweep_fn,
+             "restore_fn": restore_fn}
     results = []
     for code, spec in _REGISTRY.items():
         entry = _entry(state, code)
