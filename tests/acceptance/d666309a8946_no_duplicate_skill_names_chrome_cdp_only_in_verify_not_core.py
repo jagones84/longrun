@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (enumeration-ratchet) — core-skill allowlist FUNDAMENTAL is a hand-maintained enumeration; a new deliberate core skill reddens it until the list is updated
 # REPIN-LOG 2027-01-01 sha256=796ba38bb20683a10e8b3384d97ea6443c1e35cd86abd437ecdace2f34e57f0b checks=7 justification: expectations unchanged; enumeration de-coupled into the git index (git ls-files) (merge e552b626) — the pin now derives it
+# REPIN-LOG 2027-01-02 sha256=1f099f69c191ae16e233dc985253c3e4a4b6b44815ce4cd55d34809489855c20 checks=7 justification: deliberate livetest core skill (merge 021a30f1): the generic live-verification method is fundamental, allowlist updated
 """d666309a8946 — no duplicate skill names; chrome-cdp lives only in verify.
 
 WHY (2026-12-29): chrome-cdp-auth-testing existed twice and differed
@@ -49,7 +51,8 @@ check("A2 chrome-cdp-auth-testing absent from skills/core",
 # topical skill that creeps in, and it no longer breaks on an intended addition.
 FUNDAMENTAL = {
     "archify-1to1", "architecture-docs", "autodebug", "debug", "gitevolve",
-    "graph-engineering", "preship", "repo-orientation", "report-to-user",
+    "graph-engineering", "livetest", "preship", "repo-orientation",
+    "report-to-user",
 }
 core = sorted({os.path.basename(d) for d in SKILL_DIRS
                if d.startswith("skills/core/")})
