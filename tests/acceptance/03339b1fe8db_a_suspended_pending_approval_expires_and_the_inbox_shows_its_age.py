@@ -125,6 +125,40 @@ check("F2 the stats carry the oldest pending age",
 check("F3 a pending row with a deadline reports expires_in_secs",
       isinstance(row.get("expires_in_secs"), int), row.get("expires_in_secs"))
 
+# ---- H: an OLD plain pending row is NOT expired (the operator may answer) ----
+_plain_old = {"id": "plainold1", "ts": time.time() - 30 * 86400, "run_id": "s6",
+              "turn_scope": "s6", "tool": "fs.write", "args": {"path": "y"},
+              "summary": "y", "status": "pending", "reason": "needs the operator",
+              "decided_by": None, "decided_ts": None, "uses_left": 1,
+              "expires_at": None, "digest": approvals._digest("fs.write", {"path": "y"})}
+with approvals._lock:
+    approvals._load()["approvals"].append(_plain_old)
+    approvals._persist()
+approvals.stats()
+check("H an old NON-suspended pending row is never expired by the sweep",
+      approvals.get("plainold1")["status"] == "pending",
+      approvals.get("plainold1")["status"])
+
+# ---- I: a decision cannot act on a card past its deadline -------------------
+r_late = approvals.create("shell.exec", {"command": "late"}, run_id="s7",
+                          decision="pending", reason=SUSPENDED)
+with approvals._lock:
+    for rec in approvals._load()["approvals"]:
+        if rec["id"] == r_late["id"]:
+            rec["expires_at"] = time.time() - 5
+    approvals._persist()
+_dec = approvals.decide(r_late["id"], "approve", by="test")
+check("I approving a card past its deadline resolves it EXPIRED, never approved",
+      _dec and _dec["status"] == "expired", _dec and _dec["status"])
+
+# ---- J: a caller-supplied expiry cannot stretch a suspended card ------------
+r_clamp = approvals.create("shell.exec", {"command": "clamp"}, run_id="s8",
+                           decision="pending", reason=SUSPENDED,
+                           expires_at=time.time() + 365 * 86400)
+check("J the suspended path owns its TTL (a far-future caller expiry is clamped)",
+      isinstance(r_clamp.get("expires_at"), (int, float))
+      and r_clamp["expires_at"] < time.time() + 30 * 86400, r_clamp.get("expires_at"))
+
 # ---- G: the knob disables the lifetime --------------------------------------
 _cfg = registry.load_config()
 _ap = _cfg.setdefault("approvals", {})
