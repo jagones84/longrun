@@ -48,6 +48,93 @@ def _max_records():
     return cap if cap > 0 else DEFAULT_MAX_RECORDS
 
 
+#: autodebug 20270102-0545: a PENDING approval that SUSPENDED a standing
+#: auto-approval (`untrusted content in proposing context`) used to be written
+#: with `expires_at: null`, so an ignored card sat in the inbox for ever (the
+#: live row had been pending 11 days) and the operator's `pending_total` never
+#: returned to zero. Such a card now carries a deadline.
+DEFAULT_PENDING_TTL_DAYS = 7
+_SUSPENDED_MARK = "standing auto-approval suspended"
+
+
+def _pending_ttl_secs():
+    """Lifetime of a suspended pending approval, from config (0 disables it)."""
+    try:
+        days = float((registry.load_config().get("approvals") or {})
+                     .get("pending_ttl_days", DEFAULT_PENDING_TTL_DAYS))
+    except (TypeError, ValueError, AttributeError):
+        days = DEFAULT_PENDING_TTL_DAYS
+    return days * 86400.0 if days > 0 else 0.0
+
+
+def _is_suspended(reason):
+    """True when the record exists because a standing auto-approval was SUSPENDED."""
+    return _SUSPENDED_MARK in str(reason or "").lower()
+
+
+def _pending_deadline(rec, ttl=None):
+    """The epoch deadline of a PENDING record, or None when it never expires.
+
+    An explicit `expires_at` wins (the caller asked for a deadline). A LEGACY
+    suspended row (written before the TTL existed, `expires_at: null`) is judged
+    from its own `ts`: its clock started when it was written, so an old card
+    resolves itself on the next read instead of needing a hand edit of the
+    store. A plain pending question to the operator has NO deadline — the
+    operator may answer it whenever.
+
+    `ttl` is passed by `expire_stale`, which reads the config ONCE for the whole
+    sweep (evolve.review 2027-01-02: per-record config reads inside the loop).
+    """
+    if str(rec.get("status")) != "pending":
+        return None
+    exp = rec.get("expires_at")
+    if exp is not None:
+        try:
+            return float(exp)
+        except (TypeError, ValueError):
+            return None
+    if not _is_suspended(rec.get("reason")):
+        return None
+    try:
+        ts = float(rec.get("ts") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    ttl = _pending_ttl_secs() if ttl is None else ttl
+    return (ts + ttl) if (ts > 0 and ttl > 0) else None
+
+
+def _expire_one(rec, now, ttl):
+    """Flip ONE record past its deadline. Returns True when it changed."""
+    dl = _pending_deadline(rec, ttl=ttl)
+    if dl is None or now <= dl:
+        return False
+    rec["status"] = "expired"
+    rec["decided_by"] = "timeout"
+    rec["decided_ts"] = round(now, 3)
+    if rec.get("expires_at") is None:
+        rec["expires_at"] = round(dl, 3)
+    return True
+
+
+def expire_stale():
+    """Flip every PENDING record past its deadline to `expired`. Returns the ids.
+
+    One owner for the whole class: the read paths call it, so an ignored card
+    leaves `pending` (and `pending_total`) with no timer and no human action.
+    `_lock` is an RLock and `_persist` takes no lock of its own, so calling this
+    from a reader that already holds the lock is safe.
+    """
+    now = time.time()
+    ttl = _pending_ttl_secs()
+    with _lock:
+        store = _load()
+        flipped = [rec.get("id") for rec in store["approvals"]
+                   if _expire_one(rec, now, ttl)]
+        if flipped:
+            _persist()
+    return flipped
+
+
 def _trim(store, cap):
     """Bound the store WITHOUT ever dropping a pending request (DR-O).
 
@@ -150,6 +237,13 @@ def create(tool, args, run_id=None, decision="pending", reason="",
     cap = _max_records()
     with _lock:
         store = _load()
+        if decision == "pending" and _is_suspended(reason):
+            # the suspended path OWNS its lifetime: a caller-supplied expiry
+            # cannot stretch a suspended card past the configured TTL (nor
+            # expire it early). evolve.review 2027-01-02.
+            _ttl = _pending_ttl_secs()
+            if _ttl:
+                expires_at = round(time.time() + _ttl, 3)
         rec = {
             "id": uuid.uuid4().hex[:10],
             "ts": round(time.time(), 3),
@@ -234,11 +328,17 @@ def get(aid):
     with _lock:
         for r in _load()["approvals"]:
             if r["id"] == aid:
+                # a record past its deadline is EXPIRED the moment anybody looks
+                # at it: `decide`/`consume` can never act on a stale card even if
+                # no inbox poll ran in between (evolve.review 2027-01-02).
+                if _expire_one(r, time.time(), _pending_ttl_secs()):
+                    _persist()
                 return r
     return None
 
 
 def list_all(status=None, limit=100):
+    expire_stale()
     with _lock:
         items = list(_load()["approvals"])
     if status:
@@ -247,6 +347,7 @@ def list_all(status=None, limit=100):
 
 
 def stats():
+    expire_stale()
     with _lock:
         items = _load()["approvals"]
     out = {"total": len(items), "pending": 0, "approved": 0, "denied": 0,
@@ -475,13 +576,33 @@ def unified_bundle(status=None, limit=100):
         sessions = _st.list_sessions() or []
     except Exception:  # noqa: BLE001 — a broken store is simply an empty inbox
         sessions = []
-    rows = list_all(None, 100000)
+    # COPIES: the inbox stamps age/expires_in on every row, and `list_all` hands
+    # back the store's own dicts — stamping them in place wrote read-only
+    # metadata into the record and froze the first computed age for ever
+    # (evolve.review 2027-01-02).
+    rows = [dict(r) for r in list_all(None, 100000)]
     _sess = _session_titles(sessions)
+    _now = time.time()
     for rec in rows:
         rec.setdefault("kind", "tool")
         rec.setdefault("source", "tool")
         rec.setdefault("can_approve", rec.get("status") == "pending")
         rec.setdefault("blocked_reason", "")
+        # autodebug 20270102-0545: an inbox row says HOW LONG it has waited, so
+        # `pending_total` reads as 'waiting on the operator NOW' instead of a
+        # card nobody can date (the live row had been pending 11 days).
+        if rec.get("ts") is not None:
+            try:
+                rec["age_secs"] = max(0, int(_now - float(rec["ts"])))
+                rec["age_days"] = round(rec["age_secs"] / 86400.0, 1)
+            except (TypeError, ValueError):
+                pass
+        _dl = _pending_deadline(rec)
+        if _dl is not None:
+            # a legacy suspended row derives its deadline from `ts`, so the
+            # inbox must show ITS urgency too, not only one with a stored
+            # expires_at (evolve.review 2027-01-02).
+            rec["expires_in_secs"] = max(0, int(_dl - _now))
         # 2026-11-21 (operator): "approvals open permission instead of the specific
         # session where approval is placed!". A decision belongs to the session
         # waiting on it — NAME it here so every consumer can show/jump to it.
@@ -502,6 +623,10 @@ def unified_bundle(status=None, limit=100):
     st["documents_pending"] = sum(1 for r in docs_rows if r.get("status") == "pending")
     st["pending_total"] = (st.get("pending", 0) + st["improvement_pending"]
                            + st["documents_pending"])
+    # the age of the OLDEST pending item, so a stale queue is visible at a glance
+    _ages = [r.get("age_secs") for r in rows
+             if r.get("status") == "pending" and r.get("age_secs") is not None]
+    st["oldest_pending_age_secs"] = max(_ages) if _ages else None
     return rows[:limit], st
 
 
@@ -728,6 +853,12 @@ def decide(aid, decision, by="human"):
         if not rec:
             return None
         if rec["status"] != "pending":
+            return rec
+        # a decision on a card whose deadline already passed is a decision on an
+        # EXPIRED record (`get` above normally flipped it already; this guards a
+        # race between the read and the write). evolve.review 2027-01-02.
+        if _expire_one(rec, time.time(), _pending_ttl_secs()):
+            _persist()
             return rec
         rec["status"] = status
         rec["decided_by"] = by
