@@ -87,7 +87,7 @@ The battery needs NO restart (imports disk); restart LIVE only via `harness.rest
 
 ## Blast radius · cause-first
 
-Live in prompt `## Change discipline`/`## Git workflow`; git-specific: a dependent moves in the SAME commit (code+pin+spec, why), an unupdated consumer is a defect, unrelated breakage is reported never fixed in the same diff.
+Live in prompt `## Change discipline`/`## Git workflow`; git-specific: a dependent moves in the SAME commit (code+pin+spec, why), an unupdated consumer is a defect, unrelated breakage is reported never fixed in the same diff. **Never break what works** (prompt `## Change discipline`): a diff that removes/simplifies/weakens an existing behaviour to make room for the new one is refused at review — integrate or escalate. **Proportionality** (same home): machinery scaled to the item — no branch+battery+review for a trivial diff (severity gate), no work opened about a quick check.
 
 - **No land with a diagnostic error standing.** An `error`/`warning` from `harness.self {action:"diagnostics"}`, or a red `check.sh` design ratchet (coupling / encapsulation / cohesion), BLOCKS the land until remediated and re-read clean — 
 - **Diagnostic cause-first.** Fix WHY the gate or diagnostic did not catch or auto-remediate it BEFORE fixing the reported instance. Do not trust a red diagnostic until it names its OWN fault: isolate the CHECKER first. PRECEDENCE: a checker you have PROVEN faulty is repaired first and does NOT block the land; the block above applies to a diagnostic whose checker is sound.
