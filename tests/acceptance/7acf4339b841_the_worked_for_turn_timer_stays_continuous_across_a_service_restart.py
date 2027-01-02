@@ -55,7 +55,7 @@ FEED = _read("webui", "assets", "app", "15-feed.js")
 
 # --- A: the server persists + publishes the turn ORIGIN ---------------------
 check("A1 turnstate.begin records the turn origin `started_ts`",
-      "def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=None)"
+      "def begin(sid, iters=0, work_steps=0, total_work_steps=0, nudges=0, started_ts=None,"
       in TURNSTATE and '"started_ts": round(_o, 3)' in TURNSTATE,
       "the durable checkpoint must carry the turn's ORIGINAL start time")
 check("A2 inflight.begin records the turn origin `started_ts`",

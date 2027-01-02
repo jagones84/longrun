@@ -167,7 +167,7 @@ try:
           (_cp["iters"], _cp["total_work_steps"]) == (38, 35), _cp)
     _e = I._resumed_entry(I._resumed_map().get("victim"))
     check("B3 the mark records the ts AS FOUND + generation 1 + the counter snapshot",
-          _e[0] == _T and _e[1] == 1 and tuple(_e[2]) == (38, 35), _e)
+          _e[0] == _T and _e[1] == 1 and tuple(_e[2]) == (38, 35, 0), _e)
     _F = _cp["ts"]
 
     # ---- C: a second pre-step kill is a NEW interruption --------------------
@@ -211,7 +211,7 @@ try:
     _ee = I._resumed_entry(I._resumed_map().get("prog"))
     check("E1 a turn that PERSISTED a step resumes with the generation reset to 1",
           _re["resumed"] == ["prog"] and _ee[1] == 1
-          and tuple(_ee[2]) == (11, 11), (_re, _ee))
+          and tuple(_ee[2]) == (11, 11, 0), (_re, _ee))
 
     # ---- F: the historical skips still hold ---------------------------------
     _reset()
