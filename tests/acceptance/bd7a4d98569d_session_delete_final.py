@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (deleting a session is FINAL (JAG-315).) — pins wording/structure/call-shape in core/httpapi.py, core/server.py, memory/stores.py; drift reddens it with the behaviour intact
 """bd7a4d98569d — deleting a session is FINAL (JAG-315).
 
 JAG-222 tombstoned a deleted session id and blocked late writes, but

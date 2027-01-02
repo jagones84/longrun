@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the context meter coalesces identical concurrent requests.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """c9d9a0e8cb92 — the context meter coalesces identical concurrent requests.
 
 WHY (stress test, 2026-12-08, operator: "the app is completely overwhelmed ... shall survive

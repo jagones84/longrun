@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a Telegram answer that opted into a preview must actually ASK for it.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """90c85e0d2352 — a Telegram answer that opted into a preview must actually ASK for it.
 
 The operator's report was exact and it was the mirror of the WebUI bug: "in telegram

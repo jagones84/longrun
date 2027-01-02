@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the agent-run loop records a scrubbed failover reason.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """3298707cc0dd — the agent-run loop records a scrubbed failover reason.
 
 WHY (the measurement): the CHAT path (`server.stream_with_fallback`) was fixed on

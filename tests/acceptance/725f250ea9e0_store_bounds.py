@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the two file stores the harness writes have a bound AND a caller.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """725f250ea9e0 — the two file stores the harness writes have a bound AND a caller.
 
 Measured 2026-11-14 on the live data home:

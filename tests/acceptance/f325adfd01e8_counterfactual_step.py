@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a recorded read-only call can be re-executed with ONE fact changed.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """f325adfd01e8 — a recorded read-only call can be re-executed with ONE fact changed.
 
 HD-1 asks for the instrument the attribution literature uses: freeze a step,

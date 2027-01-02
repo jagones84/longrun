@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (session model dropdown truth: /api/sessions reports the runtime model recorded on a CLI-launched) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """6ebbce95cff7 — session model dropdown truth: /api/sessions reports the runtime model recorded on a CLI-launched session and the chat label prefers it over the browser choice and the default
 
 WHY: measured live on 2026-12-21, sessions `muse-ab-nano-t1..t4` were

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (one classified failure cause per run (B-4).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """9f44a624a35a — one classified failure cause per run (B-4).
 
 The cause of a failed run was only inferable from several separate fields

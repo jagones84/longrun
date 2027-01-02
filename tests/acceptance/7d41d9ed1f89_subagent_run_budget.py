@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((STAGED — M8 per-run subagent spawn budget): a run cannot spawn forever.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """7d41d9ed1f89 (STAGED — M8 per-run subagent spawn budget): a run cannot spawn forever.
 
 Contract (`M8-subagent-run-budget.md`): `max_per_run` (default 6, 0 = no cap)

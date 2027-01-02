@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (one hard-deny answer for every filesystem door.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """92efbdba4660 — one hard-deny answer for every filesystem door.
 
 Bug hunt 2026-11-21 (Chapter 1, API boundary), CONFIRMED high severity:

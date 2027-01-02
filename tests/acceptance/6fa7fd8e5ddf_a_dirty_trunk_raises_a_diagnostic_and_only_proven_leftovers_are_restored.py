@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a DIRTY trunk raises a diagnostic; only proven leftovers are restored.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """6fa7fd8e5ddf — a DIRTY trunk raises a diagnostic; only proven leftovers are restored.
 
 WHY (autodebug 20270102-0620, filed by the Architect 2027-01-02): two plain

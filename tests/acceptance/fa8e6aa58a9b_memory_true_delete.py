@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (memory: a TRUE delete, distinct from the soft tombstone (JAG-317).) — pins wording/structure/call-shape in core/api_v02.py, memory/memory.py; drift reddens it with the behaviour intact
 """fa8e6aa58a9b — memory: a TRUE delete, distinct from the soft tombstone (JAG-317).
 
 `invalidate` (JAG-204) is append-only: the record STAYS on disk and is merely

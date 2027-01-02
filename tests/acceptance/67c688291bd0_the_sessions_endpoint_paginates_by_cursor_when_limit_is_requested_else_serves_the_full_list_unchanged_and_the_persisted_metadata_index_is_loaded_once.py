@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the sessions endpoint paginates by cursor when `limit` is) — pins wording/structure/call-shape in core, memory, src/longrun/core; drift reddens it with the behaviour intact
 """67c688291bd0 — the sessions endpoint paginates by cursor when `limit` is
 requested, else serves the full list unchanged, and the persisted metadata
 index is loaded ONCE per process.

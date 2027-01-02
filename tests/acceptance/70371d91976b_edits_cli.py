@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py edits`: review an agent's file changes, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """70371d91976b — `forge.py edits`: review an agent's file changes, from the CLI.
 
 The WebUI reviews the changes an agent made to workspace files over `/api/edits` (the

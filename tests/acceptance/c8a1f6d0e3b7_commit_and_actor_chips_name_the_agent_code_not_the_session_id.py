@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the commit/actor chip names the AGENT code (A<n>), never a raw session id.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """c8a1f6d0e3b7 — the commit/actor chip names the AGENT code (A<n>), never a raw session id.
 
 Operator (2026-12-31), on the green 12-char code the Source Control graph printed beside

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a delegated worker turn is VISIBLE in the chat that launched it.) — pins wording/structure/call-shape in core, orchestrate; drift reddens it with the behaviour intact
 """3a5806236267 — a delegated worker turn is VISIBLE in the chat that launched it.
 
 MEASURED (operator, 2026-12-12): after `dispatch` was retired (commit 6ae55602) every

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (git notes record WHY a branch stays unmerged, and every agent can read them) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """018820505fbe — git notes record WHY a branch stays unmerged, and every agent can read them
 
 WHY: the operator (2026-12-08) has three branches that are "unmerged" by ANCESTRY

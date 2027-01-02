@@ -1,3 +1,4 @@
+# PIN-LANE: quarantine (text-freeze) — source-text contract (ONE ceiling for an attachment: upload and preview cannot disagree.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """3d28a73d975b — ONE ceiling for an attachment: upload and preview cannot disagree.
 
 Operator's SSOT audit of the whole codebase: "general single source of truth AUDIT

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (REGRESSION: the REMAINS reopen mechanism is unchanged and works.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """08d6414aaeed — REGRESSION: the REMAINS reopen mechanism is unchanged and works.
 
 Mandate 2027-01-01: the messenger is never the defect. REMAINS keeps reopening the

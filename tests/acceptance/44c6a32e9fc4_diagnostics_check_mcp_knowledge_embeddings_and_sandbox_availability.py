@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (diagnostics must check the MCP, knowledge and sandbox subsystems.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """44c6a32e9fc4 — diagnostics must check the MCP, knowledge and sandbox subsystems.
 
 The Settings ▸ Diagnostics panel (and the top-bar badge, `#settingsDiagBadge`)

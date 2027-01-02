@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Paperclip adapter documentation parity (Paperclip Task 7).) — pins wording/structure/call-shape in core, src/longrun/core; drift reddens it with the behaviour intact
 """a760c7edfc2e — Paperclip adapter documentation parity (Paperclip Task 7).
 
 An integration nobody can install or reason about is not delivered. This test

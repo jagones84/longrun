@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the My Artifacts list cap is ONE config value, settable from the WebUI.) — pins wording/structure/call-shape in core, src/longrun/core, src/longrun/tools; drift reddens it with the behaviour intact
 """43a3a4e1e1cd — the My Artifacts list cap is ONE config value, settable from the WebUI.
 
 Source (operator, 2026-12-07): *"My Artifacts 500 of 3312 files — perche la pagina

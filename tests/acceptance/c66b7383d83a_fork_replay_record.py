@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a fork records what it can and cannot replay.) — pins wording/structure/call-shape in core, memory; drift reddens it with the behaviour intact
 """c66b7383d83a — a fork records what it can and cannot replay.
 
 DeepSeek lists "resume, fork and replay" as one capability; round 7 shipped the

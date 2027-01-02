@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (rail justification, diagnostics self-panel fix, 12 themes.) — pins wording/structure/call-shape in core, src/longrun/core; drift reddens it with the behaviour intact
 """2c0ac562ef3e — rail justification, diagnostics self-panel fix, 12 themes.
 
 WHY: (1) rail rows with "2%" vs "20%" / "4h" vs "20h" started the ctx ring at a

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the Source Control panel must refresh itself on a merge (JAG-666).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """fd74e187bfef — the Source Control panel must refresh itself on a merge (JAG-666).
 
 Live defect (2026-12-08): after `evolve.merge` of `evo/seed-branch-generic` the panel

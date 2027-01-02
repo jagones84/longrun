@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract ((RED) — the CHAT path revalidates delegation too (trace policy, DR-S).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """e6d60754c5f1 (RED) — the CHAT path revalidates delegation too (trace policy, DR-S).
 
 `config/trace_policy.yaml` turns on M3a R1/R2 (`agent/trace_policy.escalate`):

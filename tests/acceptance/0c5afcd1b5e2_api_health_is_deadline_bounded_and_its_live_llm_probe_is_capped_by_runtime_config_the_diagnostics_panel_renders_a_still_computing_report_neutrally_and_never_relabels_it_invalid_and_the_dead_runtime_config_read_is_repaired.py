@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (/api/health bounded + capped, and the panel stops mislabelling.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """0c5afcd1b5e2 — /api/health bounded + capped, and the panel stops mislabelling.
 
 WHY (measured 2026-12-28, operator screenshot after a restart + WebUI reload):

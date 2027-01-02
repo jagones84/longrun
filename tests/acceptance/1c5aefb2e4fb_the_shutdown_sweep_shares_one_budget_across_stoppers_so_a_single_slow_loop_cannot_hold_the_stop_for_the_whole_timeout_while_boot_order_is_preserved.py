@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the shutdown sweep shares ONE budget across stoppers so a single) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """1c5aefb2e4fb — the shutdown sweep shares ONE budget across stoppers so a single
 slow loop cannot hold the stop for the whole timeout, while boot order is preserved.
 

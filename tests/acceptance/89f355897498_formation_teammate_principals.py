@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (multi-agent formations, teammate evaluation, multi-principal policy (round 159).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """89f355897498 — multi-agent formations, teammate evaluation, multi-principal policy (round 159).
 
 Sources:

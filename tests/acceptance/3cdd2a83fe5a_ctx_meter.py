@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the context meter must measure with the SAME model as the turn (JAG-258).) — pins wording/structure/call-shape in core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """3cdd2a83fe5a — the context meter must measure with the SAME model as the turn (JAG-258).
 
 The WebUI's meter (`loadCtx` -> GET /api/context without `model`) used to fall

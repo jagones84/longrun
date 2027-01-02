@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the full registry mirror, and the background job the page polls.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """73efb27fc8d2 — the full registry mirror, and the background job the page polls.
 
 The old import stopped after `limit // 100 + 2` pages, so asking for 200 servers

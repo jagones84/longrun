@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py health` + `forge.py threads`: two more WebUI surfaces, from the CLI.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """54ac2f04fcb7 — `forge.py health` + `forge.py threads`: two more WebUI surfaces, from the CLI.
 
 Twelfth/thirteenth twin-parity holes in the sweep (webhooks → teams → goal →

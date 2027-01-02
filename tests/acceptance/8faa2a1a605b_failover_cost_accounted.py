@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a model hop that fails AFTER being paid for is still accounted (DR-R).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """8faa2a1a605b — a model hop that fails AFTER being paid for is still accounted (DR-R).
 
 The run loop walks the failover chain and calls `_account_call` only after a hop

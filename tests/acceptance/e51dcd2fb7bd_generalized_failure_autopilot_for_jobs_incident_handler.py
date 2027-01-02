@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (generalized failure autopilot for jobs incident handler) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """e51dcd2fb7bd — generalized failure autopilot for jobs incident handler
 
 WHY: the per-concept audit ("Failure autopilot", agents-memory) found the

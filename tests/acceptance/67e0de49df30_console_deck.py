@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Command Deck regression gate (JAG-209).) — pins wording/structure/call-shape in core/httpapi.py; drift reddens it with the behaviour intact
 """67e0de49df30 — Command Deck regression gate (JAG-209).
 
 Deterministic, no server. Guarantees the sci-fi deck ships correctly and stays

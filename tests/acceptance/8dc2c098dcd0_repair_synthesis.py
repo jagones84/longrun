@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the counterfactual yields a REPAIR, not only a verdict (HD-1).) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """8dc2c098dcd0 — the counterfactual yields a REPAIR, not only a verdict (HD-1).
 
 HD-1's step instrument (`f325adfd01e8`) answers WHETHER one fact moved the

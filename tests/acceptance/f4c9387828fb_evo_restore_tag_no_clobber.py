@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a restore point is never silently overwritten by `prepare()`.) — pins wording/structure/call-shape in core, m.py; drift reddens it with the behaviour intact
 """f4c9387828fb — a restore point is never silently overwritten by `prepare()`.
 
 Found in the self-evolution controller: `prepare()` names its save point

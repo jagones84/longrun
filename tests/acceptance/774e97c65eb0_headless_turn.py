@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a headless caller never parks for a human, and its prompt stays verbatim.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """774e97c65eb0 — a headless caller never parks for a human, and its prompt stays verbatim.
 
 Found by running the JobBench sweep (EV-23d): `statisticians/task2` spent 339 s

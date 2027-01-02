@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Source Control: AI review passes can be DELETED, one by one and in bulk.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """c65798fe57f5 — Source Control: AI review passes can be DELETED, one by one and in bulk.
 
 Operator (2026-12-16): *"questi messaggi che vedi nel review panel sono rimasti hard

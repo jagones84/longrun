@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the guardrail coverage report reconciles with the policy it describes.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """657440732f23 — the guardrail coverage report reconciles with the policy it describes.
 
 Round 67 (arXiv:2611.15223 guardscope — a control is checked, bypassed or

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a rules corpus can be AUDITED (HA-1, lot H).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """10926eb49492 — a rules corpus can be AUDITED (HA-1, lot H).
 
 The harness assembles global + project rules into every turn's system prompt and

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (the checkpoint/rewind route must be REACHABLE (JAG-426 follow-up).) — pins wording/structure/call-shape in core, memory, src/longrun/core; drift reddens it with the behaviour intact
 """a65160dcbe7d — the checkpoint/rewind route must be REACHABLE (JAG-426 follow-up).
 
 Two live-end-to-end bugs found while QA-ing the WebUI:

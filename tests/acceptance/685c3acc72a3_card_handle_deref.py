@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a manifest handle dereferences to the tool card it names.) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """685c3acc72a3 — a manifest handle dereferences to the tool card it names.
 
 Round 8 put a mechanical MANIFEST into the compacted view, but a row was a dead

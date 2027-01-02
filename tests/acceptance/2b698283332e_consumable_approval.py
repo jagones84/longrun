@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (consumable approvals (M4a, Petri AEPN spent vs tested).) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """2b698283332e — consumable approvals (M4a, Petri AEPN spent vs tested).
 
 An approved mark is consumed once: a replayed approval id cannot execute

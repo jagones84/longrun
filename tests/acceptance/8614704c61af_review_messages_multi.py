@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (Source Control review: ONE-OR-MORE operator messages ("messaggi o piu' AI review").) — pins wording/structure/call-shape in core, tools; drift reddens it with the behaviour intact
 """8614704c61af — Source Control review: ONE-OR-MORE operator messages ("messaggi o piu' AI review").
 
 Operator (2026-12-07): *"nella review la barra review devo poter mettere uno o piu'

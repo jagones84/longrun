@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (`forge.py chat` printed nothing (and exited 1) on a SUCCESSFUL reply.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """41002fae83b1 — `forge.py chat` printed nothing (and exited 1) on a SUCCESSFUL reply.
 
 `/api/chat` answers `{"error": false, "reply": ...}` on success (httpapi.py, the

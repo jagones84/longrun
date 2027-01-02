@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (a paused merge with zero unmerged paths is resumable, not refused as dirty.) — pins wording/structure/call-shape in core; drift reddens it with the behaviour intact
 """7e79405b5310 — a paused merge with zero unmerged paths is resumable, not refused as dirty.
 
 WHY (measured 2026-12-29): a service restart mid-merge left the integration

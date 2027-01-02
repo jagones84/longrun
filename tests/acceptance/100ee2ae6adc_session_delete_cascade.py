@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (deleting a session removes ALL its artifacts (JAG-179).) — pins wording/structure/call-shape in core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """100ee2ae6adc — deleting a session removes ALL its artifacts (JAG-179).
 
 The red X called DELETE /api/sessions/<id>, which unlinked ONLY the transcript.

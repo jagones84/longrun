@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PIN-LANE: quarantine (text-freeze) — source-text contract (/api/fs/raw must never serve a script container inline (JAG-232).) — pins wording/structure/call-shape in core/api_v02.py, core/httpapi.py, core/server.py; drift reddens it with the behaviour intact
 """7f6ad21de26a — /api/fs/raw must never serve a script container inline (JAG-232).
 
 PROVEN stored XSS: `/api/fs/raw` allowed any `image/*` — including
