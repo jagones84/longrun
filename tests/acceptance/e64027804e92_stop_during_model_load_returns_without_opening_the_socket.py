@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=13db458732a3cc79e6d7c7269121f4a591af7a37ceb1cfa722c9b2425c784b20 checks=4 justification: e64027804e92: stubs urlopen and calls router_stream, so the double is declared with stubbed_network() (entered and closed); expectations unchanged
 """e64027804e92 — Stop during model load must NOT open (or keep opening) the socket.
 
 Operator (2026-12-15): pressing Stop while the model is LOADING does nothing —
@@ -44,6 +45,13 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name
           + ((" :: " + str(detail)[:300]) if detail and not ok else ""))
 
+
+# 2027-01-02 (autodebug 20270101-1508): the pin stubs the transport and calls the
+# REAL `router_stream` (it must still refuse BEFORE any open when cancel is
+# true), so it declares the double explicitly — LONGRUN_OFFLINE forbids a SOCKET,
+# not a stub.
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
 
 # ---- recording spy on urlopen ------------------------------------------------
 OPENED = []
@@ -122,5 +130,7 @@ except Exception:  # noqa: BLE001
 check("C the non-streaming fallback honours cancel during its retries "
       "(exactly TWO opens)", len(OPENED) == 2, OPENED)
 
+# e64027804e92 closes the declared double (A/B/C above ran inside it).
+_stub_net.__exit__(None, None, None)
 print("%d/%d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

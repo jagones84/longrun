@@ -92,6 +92,23 @@ def _offline():
     """
     return _env_offline() and _STUB_DEPTH == 0
 
+
+class OfflineModelCall(RuntimeError):
+    """`LONGRUN_OFFLINE=1` refused a COMPLETION: no model call, no socket.
+
+    A probe has a conservative answer (an empty roster, a text-only model), so
+    the offline guard there returns one. A completion has NO conservative
+    answer, so `router_stream` raises this instead.
+
+    20270101-1508: the guards covered only the probes, so a deterministic pin
+    that stubbed a HIGHER level (`chat_once`) still reached the machine's real
+    router whenever the checkout carried the operator's gitignored routing
+    overlay — the same pin read 32/34 in 30.6s on the main checkout and 34/34
+    in 1.0s in a worktree. The refusal is tagged so the failure names the
+    contract instead of looking like a handler bug.
+    """
+
+
 def _parse_roster(data):
     """Normalise a router ``/v1/models`` payload into roster entries.
 
@@ -1630,6 +1647,15 @@ def router_stream(messages, model, on_delta, timeout=300, usage=None, guard=None
     so the summarizer can ask the router for a tight token budget (~200) and the
     chat path can keep the wide 16k budget. None falls back to MAX_TOKENS.
     """
+    # OFFLINE (20270101-1508): under `LONGRUN_OFFLINE=1` with no declared double
+    # this REFUSES (no socket, no model). The check sits ABOVE both the
+    # streaming request and the non-streaming fallback below, so neither path
+    # can be reached offline; the tagged error is a fatal one (classify_retry
+    # returns 0 retries), never a provider failure to walk the chain for.
+    if _offline():
+        raise OfflineModelCall(
+            "offline: no model call — `router_stream` refuses while "
+            "LONGRUN_OFFLINE=1 and no stubbed_network() double is declared")
     url, headers, model_id = chat_endpoint(model)
     # JAG-217: fail fast on an UNREACHABLE provider, BEFORE the blocking open, so
     # neither the streaming attempt nor the non-streaming fallback (inside the

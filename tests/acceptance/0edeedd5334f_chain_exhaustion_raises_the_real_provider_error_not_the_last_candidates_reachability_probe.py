@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=254a490a010444316ad9a094693031dc6e4390d0361021b28c2f9f20361ec006 checks=8 justification: 0edeedd5334f: A5 calls the REAL router_stream, so the pin declares stubbed_network() (entered and closed); expectations unchanged
 """0edeedd5334f — chain exhaustion raises the REAL provider error, not the
 last candidate's reachability probe.
 
@@ -77,6 +78,13 @@ def stub(messages, alias, on_delta, timeout, usage, guard, cancel,
     return r if r is not None else ("ok:" + alias, "")
 
 
+# 2027-01-02 (autodebug 20270101-1508): the server-level chain is stubbed, but
+# A5 below calls the REAL `rllm.router_stream` (its probe must tag the error),
+# so the pin declares its double explicitly — LONGRUN_OFFLINE forbids a SOCKET,
+# not a stub.
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
+
 S.router_stream = stub
 S.routing.model_chain = lambda role: ["m2"]
 S.routing.order_candidates = lambda c: c
@@ -136,5 +144,7 @@ except urllib.error.URLError as e:
     check("A5 router_stream probe failure is tagged",
           getattr(e, "probe_unreachable", False) is True, str(e)[:80])
 
+# 0edeedd5334f closes the declared double (A1-A5 above ran inside it).
+_stub_net.__exit__(None, None, None)
 print("TOTAL %d/%d" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

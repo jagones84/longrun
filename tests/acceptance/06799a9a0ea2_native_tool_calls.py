@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# REPIN-LOG 2027-01-02 sha256=2c8b320f6f39790554dda846720ecfb121a44f7e20b57cc799191bcc7c1aa56e checks=20 justification: 06799a9a0ea2: declares its transport double with stubbed_network() (entered and closed) because it calls the REAL router_stream; expectations unchanged
 """06799a9a0ea2 — NATIVE tool calling: a provider `tool_calls` reply becomes the SAME
 harness action, so a tool call can no longer leak into the chat as prose.
 
@@ -43,6 +44,11 @@ for d in ("cfg", "sessions"):
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from longrun.model import rllm              # noqa: E402
+# 2027-01-02 (autodebug 20270101-1508): 06799a9a0ea2 replaces the transport
+# (`_open_with_retry`) and calls the REAL `router_stream`, so it declares the
+# double explicitly — LONGRUN_OFFLINE forbids a SOCKET, not a stub.
+_stub_net = rllm.stubbed_network()
+_stub_net.__enter__()
 from longrun.core import server             # noqa: E402
 from longrun.tools import registry as REG   # noqa: E402
 from longrun.agent import agent as AG       # noqa: E402
@@ -230,6 +236,7 @@ finally:
     for k, v in _orig.items():
         setattr(rllm, k, v)
 
+_stub_net.__exit__(None, None, None)
 print("\n---")
 ok = sum(results)
 print("06799a9a0ea2: %d/%d PASS" % (ok, len(results)))
