@@ -3201,6 +3201,22 @@ def cmd_compaction_tail_budget(args):
     _emit(compaction_tail_budget, out)
 
 
+def cmd_tool_definition_drift(args):
+    """Round 198 (OWASP MCP03 rug pull, 2026-12): a tool approved once is not trusted forever."""
+    from longrun.harness.checks import tool_definition_drift
+    doc = _load_doc(args, "tool-definition-drift audit|advise FILE.json", allow_list=True)
+    if not isinstance(doc, dict):
+        out = (tool_definition_drift.audit(doc) if args.action == "audit"
+               else tool_definition_drift.advise(doc))
+        _emit(tool_definition_drift, out)
+        return
+    if args.action == "audit":
+        out = tool_definition_drift.audit(doc.get("record") if "record" in doc else doc)
+    else:
+        out = tool_definition_drift.advise(doc.get("profile") if "profile" in doc else doc)
+    _emit(tool_definition_drift, out)
+
+
 def cmd_dialogue(args):
     """Round 135 (arXiv:2611.23119): what a teammate says is evidence about hidden state."""
     from longrun.harness.checks import dialogue_allocation
@@ -8759,6 +8775,12 @@ def _build_parser():
     p.add_argument("file", nargs="?",
                    help="JSON: {messages:[{role?, tokens?, required?}], tail_budget_tokens?, optional_ceiling_factor?} or {record} or {profile}")
     p.set_defaults(fn=cmd_compaction_tail_budget)
+    p = sub.add_parser("tool-definition-drift",
+                       help="tool definition drift: fingerprint MCP tool definitions at approval; a changed description/schema/annotation is a rug pull until re-approved")
+    p.add_argument("action", choices=["audit", "advise"])
+    p.add_argument("file", nargs="?",
+                   help="JSON: {baseline:[{name, description?, inputSchema?}], current:[...]} or {record} or {profile}")
+    p.set_defaults(fn=cmd_tool_definition_drift)
     p = sub.add_parser("harness",
                        help="list the per-paper groups, their actions and their input")
     p.add_argument("group", nargs="?", help="one group: print its own -h")
